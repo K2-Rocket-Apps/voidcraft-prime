@@ -1,0 +1,30 @@
+{
+  "environment": "environment-1794934323032353448.json",
+  "serverLog": "server-1794934323032353448.log",
+  "cases": [
+    {
+      "label": "ships-30-waited",
+      "request": "ram 1 2 30",
+      "dimension": "voidcraft:space",
+      "report": "range-1794934361696-1.jsonl"
+    },
+    {
+      "label": "ships-100-waited",
+      "request": "ram 3 4 100",
+      "dimension": "voidcraft:space",
+      "report": "range-1794934389084-2.jsonl"
+    },
+    {
+      "label": "ships-300-waited",
+      "request": "ram 5 6 300",
+      "dimension": "voidcraft:space",
+      "report": "range-1794934411483-3.jsonl"
+    },
+    {
+      "label": "ships-1000-waited",
+      "request": "ram 7 8 1000",
+      "dimension": "voidcraft:space",
+      "report": "range-1794934431983-4.jsonl"
+    }
+  ]
+}

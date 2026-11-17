@@ -43,6 +43,7 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     private final VsShipAdapter ships;
     private final VsTestShipFixture fixture;
     private final CollisionObservations observations = new CollisionObservations(8192);
+    private final VsNativeContacts contacts;
     private final List<Placed> terrain = new ArrayList<>();
     private final Set<Ticket> tickets = new HashSet<>();
     private final Set<Long> owned = new HashSet<>();
@@ -72,6 +73,7 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         this.server = server;
         this.ships = ships;
         fixture = VsTestShipFixture.attachedTo(server);
+        contacts = new VsNativeContacts(8192, ships::physicsStep);
         ships.blocks().addStructureListener(change -> {
             if (!census.containsKey(change.ship())) { return; }
             if (change.region().cellCount() > 4096) { censusOverflow = true; return; }
@@ -209,8 +211,15 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     @Override
     public void observe(List<ShipHandle> bodies) {
         requireThread();
+        // Resolve every engine id first, so a refusal leaves the previous selection untouched.
+        Set<Long> engineIds = new HashSet<>();
+        for (ShipHandle body : bodies) {
+            engineIds.add(ships.engineIdFor(body.ship())
+                    .orElseThrow(() -> new IllegalStateException("collision body has no engine ship: " + body)));
+        }
         ships.observeCollisionPhysics(bodies.isEmpty() ? null : observations);
         observations.select(bodies);
+        contacts.select(engineIds);
         census.clear();
         regions.clear();
         fullDigests.clear();
@@ -221,9 +230,46 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     @Override public List<Observation> drain() { return observations.drain(); }
     @Override public long dropped() { return observations.dropped(); }
 
+    @Override
+    public List<Contact> drainContacts() {
+        requireThread();
+        List<Contact> mapped = new ArrayList<>();
+        for (VsNativeContacts.Raw raw : contacts.drain()) {
+            mapped.add(new Contact(raw.phase(), dimension(raw.dimension()), label(raw.engineA()), label(raw.engineB()),
+                    raw.globalStep(), raw.capturedNanos(), raw.pointCount(), raw.points()));
+        }
+        return mapped;
+    }
+
+    @Override public long contactsDropped() { return contacts.dropped(); }
+    @Override public long contactsUnselected() { return contacts.unselected(); }
+
+    /** The engine's dimension string matched, not parsed, against each level's (as VsShipAdapter does). */
+    private DimensionKey dimension(String engineDimensionId) {
+        for (ServerLevel level : server.getAllLevels()) {
+            if (ValkyrienSkies.api().getDimensionId(level).equals(engineDimensionId)) {
+                ResourceLocation location = level.dimension().location();
+                return new DimensionKey(location.getNamespace(), location.getPath());
+            }
+        }
+        return new DimensionKey("valkyrienskies", "unmapped");
+    }
+
+    private String label(long engineId) {
+        return ships.handleForEngineId(engineId).map(h -> "ship#" + h.ship().value())
+                .orElse("engine#" + engineId);
+    }
+
     public List<String> ownedShips() {
-        return owned.stream().sorted().map(id -> "collision hull engine=" + id + " ship="
-                + ships.handleForEngineId(id).map(h -> h.ship().toString()).orElse("pending")).toList();
+        return owned.stream().sorted().map(id -> {
+            ServerShip ship = engine(id);
+            String yard = ship == null ? "unloaded" : String.format(Locale.ROOT, "%d %d %d %d %d %d",
+                    ship.getShipAABB().minX(), ship.getShipAABB().minY(), ship.getShipAABB().minZ(),
+                    ship.getShipAABB().maxX() - 1, ship.getShipAABB().maxY() - 1, ship.getShipAABB().maxZ() - 1);
+            return "collision hull engine=" + id + " ship="
+                    + ships.handleForEngineId(id).map(h -> h.ship().toString()).orElse("pending")
+                    + " shipyard=" + yard;
+        }).toList();
     }
 
     @Override

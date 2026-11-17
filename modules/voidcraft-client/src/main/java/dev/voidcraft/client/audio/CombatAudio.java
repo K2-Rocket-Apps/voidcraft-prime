@@ -3,6 +3,7 @@ package dev.voidcraft.client.audio;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.shield.ShieldImpactEffects.ImpactCue;
 import dev.voidcraft.model.audio.CombatCue;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.weapon.WeaponKind;
 import java.util.Objects;
@@ -72,6 +73,9 @@ public final class CombatAudio {
             case PHASER_ARRAY -> play(CombatCue.PHASER_FIRE, PHASER_WEIGHT, NATURAL_PITCH, config);
             // Placeholder until the Nullstar client effects task gives it its own launch cue.
             case NULLSTAR -> play(CombatCue.TORPEDO_LAUNCH, SPINAL_WEIGHT, TORPEDO_PITCH, config);
+            // Issue #716: a flak cannon's resolved fire is heard through its class's own cue; this generic
+            // discharge has no class, so it is the standard gun's.
+            case FLAK -> play(CombatCue.FLAK_FIRE_STANDARD, 1.0, NATURAL_PITCH, config);
         };
     }
 
@@ -126,13 +130,79 @@ public final class CombatAudio {
      */
     public static Optional<CuePlay> launch(MunitionKind kind, AccessibilityConfig config) {
         Objects.requireNonNull(kind, "kind");
+        // Issue #716: a flak shell is not a guided launch. Its gun's report is flakFire, played from the turret's
+        // own shot, so the generic launch stays silent rather than adding a second, wrong sound.
+        if (kind == MunitionKind.FLAK) {
+            return Optional.empty();
+        }
         float pitch = switch (kind) {
-            case TORPEDO -> TORPEDO_PITCH;
+            case TORPEDO, FLAK -> TORPEDO_PITCH;
             case MISSILE -> MISSILE_PITCH;
             // Placeholder until the Nullstar client effects task gives it its own launch cue.
             case NULLSTAR -> TORPEDO_PITCH;
         };
         return play(CombatCue.TORPEDO_LAUNCH, 1.0, pitch, config);
+    }
+
+    /**
+     * Issue #716: a flak cannon's report, by class. Each shot's pitch varies a little with its shell, so a battery's
+     * rapid fire does not machine-gun one identical sample.
+     *
+     * @param grade the firing class
+     * @param seed the shell's id
+     * @param config the viewer's accessibility settings
+     * @return the report to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> flakFire(ComponentGrade grade, long seed, AccessibilityConfig config) {
+        Objects.requireNonNull(grade, "grade");
+        CombatCue cue = switch (grade) {
+            case LIGHT -> CombatCue.FLAK_FIRE_LIGHT;
+            case STANDARD -> CombatCue.FLAK_FIRE_STANDARD;
+            case CAPITAL -> CombatCue.FLAK_FIRE_CAPITAL;
+        };
+        return play(cue, 1.0, flakPitch(seed), config);
+    }
+
+    /**
+     * Issue #716: a flak shell bursting, by class.
+     *
+     * @param grade the firing class
+     * @param seed the shell's id
+     * @param config the viewer's accessibility settings
+     * @return the burst to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> flakBurst(ComponentGrade grade, long seed, AccessibilityConfig config) {
+        Objects.requireNonNull(grade, "grade");
+        CombatCue cue = switch (grade) {
+            case LIGHT -> CombatCue.FLAK_BURST_LIGHT;
+            case STANDARD -> CombatCue.FLAK_BURST_STANDARD;
+            case CAPITAL -> CombatCue.FLAK_BURST_CAPITAL;
+        };
+        return play(cue, 1.0, flakPitch(seed), config);
+    }
+
+    /**
+     * Issue #716: a flak shell passing the listener. A bigger shell is a deeper whistle.
+     *
+     * @param grade the firing class
+     * @param config the viewer's accessibility settings
+     * @return the pass to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> flakFlight(ComponentGrade grade, AccessibilityConfig config) {
+        Objects.requireNonNull(grade, "grade");
+        float pitch = switch (grade) {
+            case LIGHT -> 1.1f;
+            case STANDARD -> 1.0f;
+            case CAPITAL -> 0.9f;
+        };
+        return play(CombatCue.FLAK_FLIGHT, 1.0, pitch, config);
+    }
+
+    /** A shot's pitch: 0.92 to 1.08, from its shell, never below the profiles' 0.9. */
+    static float flakPitch(long seed) {
+        long mixed = seed * 0x9E3779B97F4A7C15L;
+        double unit = ((mixed >>> 11) & 0xFFFF) / 65535.0;
+        return (float) (0.92 + 0.16 * unit);
     }
 
     /**

@@ -172,6 +172,27 @@ class ShipSpawnServiceTest {
     }
 
     @Test
+    void anEndeavourThreeSpawnsWithEveryReactorStandardAndCapped() {
+        Rig rig = new Rig();
+        int number = rig.spawn("endeavour3");
+        rig.runUntilBuilt(number);
+        ScenarioShip spawned = rig.spawns.ship(number).orElseThrow();
+        ScenarioReadouts read = new ScenarioReadouts(rig.harness.systems);
+        assertFalse(read.generators(spawned.key()).isEmpty(), "her warp cores were discovered");
+        read.generators(spawned.key()).forEach(core -> assertEquals(ComponentGrade.STANDARD, core.grade(),
+                "every core is STANDARD: " + core));
+        assertFalse(read.reactors(spawned.key()).isEmpty(), "her reactors report");
+        read.reactors(spawned.key()).values().forEach(status -> {
+            assertEquals(SandboxScenario.CORE_CAP_WATTS, status.state().targetWatts());
+            assertEquals(ReactorMode.RUNNING, status.state().mode());
+        });
+        assertTrue(rig.transcript().contains("Endeavour 3 spawned as ship#" + spawned.key().value()),
+                rig.transcript());
+        assertFalse(rig.transcript().contains("timed out"), rig.transcript());
+        assertTrue(rig.spawns.despawn(Integer.toString(number)).get(0).contains("given back"));
+    }
+
+    @Test
     void aDroneIsSpawnedAndALostOneGivesBackWhatItHeld() {
         Rig rig = new Rig();
         int pads = rig.stage.padsStanding();
@@ -201,6 +222,7 @@ class ShipSpawnServiceTest {
         java.util.Map<ShipSpawnService.Kind, String> marker = new java.util.EnumMap<>(ShipSpawnService.Kind.class);
         marker.put(ShipSpawnService.Kind.ENDEAVOUR, "endeavour-pad");
         marker.put(ShipSpawnService.Kind.ENDEAVOUR_2, "e2--endeavour-pad");
+        marker.put(ShipSpawnService.Kind.ENDEAVOUR_3, "e3--endeavour-pad");
         marker.put(ShipSpawnService.Kind.DRONE, "drone-pad");
         marker.put(ShipSpawnService.Kind.STRAKE, "strake-pad");
         marker.put(ShipSpawnService.Kind.HALCYON, "halcyon-pad");
@@ -216,7 +238,7 @@ class ShipSpawnServiceTest {
         harness.spawns = spawns;
         harness.step(null);
         assertEquals(
-                List.of("endeavour", "endeavour2", "drone", "strake", "halcyon", "tempest", "bastion"),
+                List.of("endeavour", "endeavour2", "endeavour3", "drone", "strake", "halcyon", "tempest", "bastion"),
                 spawns.kinds());
         for (ShipSpawnService.Kind kind : ShipSpawnService.Kind.values()) {
             List<String> told = spawns.spawn(kind.id, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
@@ -267,7 +289,7 @@ class ShipSpawnServiceTest {
         DevCommandException unknown = assertThrows(DevCommandException.class,
                 () -> spawns.spawn("enterprise", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER)));
         assertTrue(
-                unknown.getMessage().contains("endeavour, endeavour2, drone, strake, halcyon, tempest"),
+                unknown.getMessage().contains("endeavour, endeavour2, endeavour3, drone, strake, halcyon, tempest"),
                 unknown.getMessage());
 
         spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));

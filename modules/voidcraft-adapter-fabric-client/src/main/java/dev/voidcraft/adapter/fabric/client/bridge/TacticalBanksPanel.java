@@ -120,6 +120,21 @@ public final class TacticalBanksPanel {
         return new TacticalConsolePanel.Slot(MOUNTS_X + MOUNTS_WIDTH - NULLSTAR_WIDTH, GLOBAL_Y, NULLSTAR_WIDTH);
     }
 
+    /** The BARRAGE key's width: its label drawn whole (Issue #716). */
+    static final int BARRAGE_WIDTH = 56;
+
+    /**
+     * BARRAGE (Issue #716): the one key that fires a Capital Barrage, beside the transport-window key under the mount
+     * list, well clear of FIRE ALL and ENGAGE ALL, neither of which ever fires one.
+     *
+     * @return its slot
+     */
+    public static TacticalConsolePanel.Slot barrageSlot() {
+        return new TacticalConsolePanel.Slot(MOUNTS_X + WINDOWS_WIDTH + GAP,
+                ROWS_Y + MOUNT_ROWS * BIG_BUTTON_HEIGHT + 2,
+                BARRAGE_WIDTH);
+    }
+
     /**
      * @param row the bank row on the page, from 0
      * @return that row's FIRE key

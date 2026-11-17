@@ -1,6 +1,7 @@
 package dev.voidcraft.model.projectile;
 
 import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.weapon.FlakTuning;
 import dev.voidcraft.model.weapon.NullstarTuning;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,6 +48,7 @@ public record ProjectileTuning(PropulsionSpec propulsion, WarheadSpec warhead, G
             case TORPEDO -> torpedoDefaults();
             case MISSILE -> missileDefaults();
             case NULLSTAR -> nullstar(launcherGrade);
+            case FLAK -> flak(launcherGrade, FlakTuning.of(launcherGrade).maxRangeMetres());
         };
     }
 
@@ -101,6 +103,52 @@ public record ProjectileTuning(PropulsionSpec propulsion, WarheadSpec warhead, G
         for (ComponentGrade grade : ComponentGrade.values()) {
             ProjectileTuning candidate = nullstar(grade);
             if (candidate.propulsion().equals(tuning.propulsion()) && candidate.warhead().equals(tuning.warhead())) {
+                return Optional.of(grade);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * A flak shell of one class with its fuse set (Issue #716): unguided, at the class's constant
+     * muzzle speed, with a {@link FuseKind#TIMED} warhead whose energy and burst radius are the
+     * class's. The fuse is carried as the round's range budget: the shell bursts where it has flown
+     * {@code fuseMetres} unless contact or proximity bursts it first, so {@link FuseKind#TIMED} is a
+     * real fuse rather than an enum value. The proximity radius rides the warhead for the projectile
+     * system's own hull-proximity test.
+     *
+     * @param grade the firing mount's class
+     * @param fuseMetres the server-set fuse distance, clamped to the class's arming and maximum range
+     * @return the shell's tuning
+     */
+    public static ProjectileTuning flak(ComponentGrade grade, int fuseMetres) {
+        FlakTuning flak = FlakTuning.of(Objects.requireNonNull(grade, "grade"));
+        int fuse = flak.fuseMetres(fuseMetres);
+        // Acceleration and turn rate are placeholders the record requires: the shell leaves the
+        // barrel at full speed and an UNGUIDED round is never steered.
+        PropulsionSpec propulsion = new PropulsionSpec(flak.muzzleSpeedMetresPerTick(), 1, 1, fuse);
+        WarheadSpec warhead = new WarheadSpec(flak.shellEnergy(), flak.burstRadiusCells(), FuseKind.TIMED,
+                flak.proximityRadiusMetres(), FlakTuning.ARM_DELAY_TICKS);
+        return new ProjectileTuning(propulsion, warhead, GuidanceMode.UNGUIDED);
+    }
+
+    /**
+     * Which flak class a live round belongs to, if it is a flak shell: the warhead (energy, radius,
+     * TIMED fuse, proximity, arming) and the shell's speed are unique per class, and the range — the
+     * shell's own fuse — is ignored.
+     *
+     * @param tuning a live round's tuning
+     * @return its flak class, or empty for every other munition
+     */
+    public static Optional<ComponentGrade> flakGrade(ProjectileTuning tuning) {
+        Objects.requireNonNull(tuning, "tuning");
+        if (tuning.warhead().fuseKind() != FuseKind.TIMED || tuning.guidanceMode() != GuidanceMode.UNGUIDED) {
+            return Optional.empty();
+        }
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            ProjectileTuning candidate = flak(grade, FlakTuning.of(grade).maxRangeMetres());
+            if (candidate.warhead().equals(tuning.warhead())
+                    && candidate.propulsion().maxSpeedMetresPerTick() == tuning.propulsion().maxSpeedMetresPerTick()) {
                 return Optional.of(grade);
             }
         }

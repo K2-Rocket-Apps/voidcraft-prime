@@ -58,6 +58,8 @@ import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.celestial.OrbitElements;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -596,6 +598,60 @@ public final class SpaceSkyService {
 
         public NearbyReport {
             objects = List.copyOf(objects);
+        }
+    }
+
+    /**
+     * A planet's authoritative body frame in the space dimension at one tick (Issue #39): its world centre, its
+     * analytic orbital velocity (never a difference of metre-rounded positions), its spin, and its drawn half-extent
+     * and atmosphere in world metres from its admitted look. Empty when the body is unknown, unplaced, or orbits a
+     * parent that itself moves: the prototype supports bodies whose parent is anchored, which Sol's Earth is.
+     *
+     * @param key the body
+     * @param dimension the space dimension the frame is expressed in
+     * @param tick the server tick
+     * @return the frame and extents
+     */
+    public Optional<PlanetGeometry> planetGeometry(CelestialKey key, DimensionKey dimension, long tick) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(dimension, "dimension");
+        Optional<CelestialBody> found = registry.body(key);
+        if (found.isEmpty() || found.orElseThrow().orbit().isEmpty()) {
+            return Optional.empty();
+        }
+        CelestialBody body = found.orElseThrow();
+        OrbitElements orbit = body.orbit().orElseThrow();
+        Optional<CelestialBody> parent = registry.body(orbit.parent());
+        if (parent.isEmpty() || !parent.orElseThrow().isAnchored()) {
+            return Optional.empty();
+        }
+        Optional<SystemDescriptor> system = registry.system(body.system());
+        SpaceResult<WorldPoint> centre = registry.worldPositionOf(key, tick, layout);
+        if (system.isEmpty() || !centre.isAvailable()) {
+            return Optional.empty();
+        }
+        long compression = system.orElseThrow().metresPerWorldMetre();
+        BodyLook look = looks.of(key, body.kind());
+        double radius = (double) look.drawnRadiusMetres(body.radiusMetres()) / compression;
+        double atmosphere = radius * look.atmosphereThicknessPermille() / 1_000.0;
+        WorldVector velocity = dev.voidcraft.domain.planet.PlanetTransforms.orbitVelocity(
+                orbit, tick, compression, new WorldVector(0, 0, 0));
+        var frame = dev.voidcraft.domain.planet.PlanetTransforms.spinningFrame(
+                key, dimension, tick, centre.orElseThrow(), velocity, look);
+        return Optional.of(new PlanetGeometry(frame, radius, atmosphere));
+    }
+
+    /**
+     * One body's frame and drawn extents in world metres.
+     *
+     * @param frame the body frame at the tick
+     * @param radiusMetres the drawn cube's half-extent
+     * @param atmosphereMetres the drawn atmosphere's thickness above a face
+     */
+    public record PlanetGeometry(dev.voidcraft.model.planet.PlanetFrames.BodyFrame frame, double radiusMetres,
+            double atmosphereMetres) {
+        public PlanetGeometry {
+            Objects.requireNonNull(frame, "frame");
         }
     }
 

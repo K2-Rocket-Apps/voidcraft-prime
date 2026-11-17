@@ -254,4 +254,31 @@ class NullstarFrontierTest {
         }
         assertTrue(f.held().contains(new BlockCell(1, 0, 0)));
     }
+
+    @Test
+    void aWaveStartingInsideTheStruckShipIsCarriedThroughHerToTheGroundBeyond() {
+        // Her hull: a solid 9-cell cube about the origin; dirt from y = -6 down, one air cell under her keel.
+        ShipKey her = new ShipKey(7L);
+        TerrainProbe probe = c -> {
+            if (Math.abs(c.x()) <= 4 && Math.abs(c.y()) <= 4 && Math.abs(c.z()) <= 4) {
+                return new TerrainProbe.Cell(Kind.SHIP, BlockTypeId.AIR, Optional.of(her));
+            }
+            return c.y() <= -6 ? solid("minecraft", "dirt") : air();
+        };
+        NullstarTuning t = NullstarTuning.of(ComponentGrade.CAPITAL);
+
+        NullstarFrontier walled = NullstarFrontier.start(ORIGIN, t, CAT);
+        var first = walled.step(probe, 10_000, t.breaksPerTick(), t.popsPerTick());
+        assertTrue(first.exhausted(), "her own cells wall a wave in at its first cell");
+        assertEquals(List.of(new NullstarFrontier.ShipTouch(her, ORIGIN)), first.shipTouches());
+        assertTrue(first.breaks().isEmpty());
+
+        NullstarFrontier carried = NullstarFrontier.start(ORIGIN, t, CAT, Optional.of(her));
+        int[] ticks = {0};
+        int[] max = {0};
+        long spent = runToEnd(carried, probe, 10_000, t, ticks, max);
+        assertTrue(spent > 0, "the wave reached the dirt under her");
+        var after = carried.step(probe, 0, t.breaksPerTick(), t.popsPerTick());
+        assertTrue(after.shipTouches().isEmpty(), "the conduit is never splashed by its own wave");
+    }
 }

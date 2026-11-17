@@ -21,6 +21,8 @@ import net.minecraft.world.phys.Vec3;
  * <ul>
  *   <li>{@code space go [x y z]}: puts the player who runs it in {@code voidcraft:space}, at the position given or
  *       at the default arrival in front of the Cradle ({@link SpaceTravel}); the one command here that moves anything.
+ *   <li>{@code space back [x y z]}: the way home; puts the player who runs it in the overworld at the position
+ *       given or at their respawn point (else the world spawn).
  *   <li>{@code space stats} and {@code space stats reset}: Issue #37's counters: observers, active
  *       sectors, the runtime's own cost per tick, the sky bytes it queued, the server's tick time and
  *       heap, and since Issue #38 the content's counts and planned-cell cache.
@@ -44,7 +46,8 @@ import net.minecraft.world.phys.Vec3;
  * </ul>
  *
  * <p>Registered only beside the other developer commands, behind the same
- * {@code -Dvoidcraft.devCommands=true} flag and permission level 4. Every one reads except {@code go}, which moves
+ * {@code -Dvoidcraft.devCommands=true} flag and permission level 4. Every one reads except {@code go} and {@code back},
+ * which move
  * the player who runs it, and {@code reload}, which re-reads one file and swaps content in only if it validates
  * (ADR-0109 D3).
  */
@@ -78,6 +81,11 @@ public final class SpaceDevCommands {
                                 .executes(ctx -> SpaceTravel.go(ctx.getSource(), Optional.empty()))
                                 .then(Commands.argument("position", Vec3Argument.vec3(false))
                                         .executes(ctx -> SpaceTravel.go(ctx.getSource(), Optional.of(
+                                                Vec3Argument.getVec3(ctx, "position"))))))
+                        .then(Commands.literal("back")
+                                .executes(ctx -> SpaceTravel.back(ctx.getSource(), Optional.empty()))
+                                .then(Commands.argument("position", Vec3Argument.vec3(false))
+                                        .executes(ctx -> SpaceTravel.back(ctx.getSource(), Optional.of(
                                                 Vec3Argument.getVec3(ctx, "position"))))))
                         .then(Commands.literal("stats")
                                 .executes(ctx -> print(ctx.getSource(), diagnostics.stats()))

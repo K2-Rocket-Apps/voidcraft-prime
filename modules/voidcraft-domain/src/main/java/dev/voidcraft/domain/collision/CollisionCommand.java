@@ -11,6 +11,8 @@ public sealed interface CollisionCommand {
             WorldVector spin) implements CollisionCommand { }
     record Graze(String ship, String target, double speed, double angle) implements CollisionCommand { }
     record Rest(String ship) implements CollisionCommand { }
+    /** Read only (#644): where a ship's world anchor is now, so a run can aim from it. */
+    record Where(String ship) implements CollisionCommand { }
     record Simple(String verb) implements CollisionCommand { }
     record Record(int ticks) implements CollisionCommand { }
     record Fixture(String kind, int x, int y, int z, boolean hull) implements CollisionCommand { }
@@ -23,6 +25,7 @@ public sealed interface CollisionCommand {
                 case "status", "reset", "stop" -> { size(a, 1); yield new Simple(a[0]); }
                 case "record" -> { size(a, 2); yield new Record(integer(a[1], 1, 10000)); }
                 case "rest" -> { size(a, 2); yield new Rest(a[1]); }
+                case "where" -> { size(a, 2); yield new Where(a[1]); }
                 case "drop" -> {
                     if (a.length != 3 && a.length != 4) { throw bad(); }
                     yield new Drop(a[1], number(a[2], 0, 256), a.length == 4 ? number(a[3], -1000, 1000) : -0.0);

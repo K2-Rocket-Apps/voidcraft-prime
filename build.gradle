@@ -456,6 +456,7 @@ apply from: rootProject.file("gradle/conformance-evidence.gradle")
 apply from: rootProject.file("gradle/identity-persistence-evidence.gradle")
 apply from: rootProject.file("gradle/force-evidence.gradle")
 apply from: rootProject.file("gradle/weapon-combat-evidence.gradle")
+apply from: rootProject.file("gradle/obfuscation.gradle")
 
 // Issue #424: keep editor sources and committed client assets in lockstep. The Python
 // exporter uses only the standard library and never runs inside Minecraft.

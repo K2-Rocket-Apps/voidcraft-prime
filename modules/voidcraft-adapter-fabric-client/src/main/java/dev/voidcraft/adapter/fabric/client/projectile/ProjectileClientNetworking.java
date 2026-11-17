@@ -1,11 +1,11 @@
 package dev.voidcraft.adapter.fabric.client.projectile;
 
-import dev.voidcraft.adapter.fabric.time.SimulationTimescalePacket;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.ProjectileEventAudio;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
+import dev.voidcraft.adapter.fabric.time.SimulationTimescalePacket;
 import dev.voidcraft.client.audio.CuePlay;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -40,6 +40,11 @@ public final class ProjectileClientNetworking {
     /** Plays what the committed moment sounds like, at the authoritative world position it carries. */
     private static void announce(Minecraft client, ProjectileEventPacket.Payload payload) {
         if (client.level == null) {
+            return;
+        }
+        if (FlakFxState.shell(payload.projectileVisualId()) != null) {
+            // Issue #716: a flak shell's detonation is heard through its own class's burst, from the burst packet
+            // the same moment sends, so the guided round's impact and explosion would be a second, wrong sound.
             return;
         }
         for (CuePlay play : ProjectileEventAudio.plan(

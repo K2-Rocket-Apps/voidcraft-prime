@@ -215,6 +215,10 @@ public final class ProductionMaterialCatalog {
                 "nullstar_launcher",
                 "nullstar_launcher_light",
                 "nullstar_launcher_capital",
+                // Issue #716: the flak cannon, priced as a weapon mount.
+                "flak_cannon",
+                "flak_cannon_light",
+                "flak_cannon_capital",
                 // ADR-0081 D1: the light and capital tractor emitters, priced as the standard one.
                 "tractor_emitter_light",
                 "tractor_emitter_capital")) {

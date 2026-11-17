@@ -27,7 +27,7 @@ final class CrewCaptainPage {
 
     private final List<Button> buttons = new ArrayList<>();
     private final CrewCaptainController controls = new CrewCaptainController();
-    private EditBox name;
+    private SizedEditBox name;
     private String parsedRosterText;
     private List<RosterRow> rosterRows = List.of();
     private Rect rosterClip = new Rect(0, 0, 0, 0);
@@ -41,7 +41,7 @@ final class CrewCaptainPage {
     /** @return the name field, created once */
     EditBox field(Font font) {
         if (name == null) {
-            name = new EditBox(font, 0, 0, 140, 16, Component.translatable("voidcraft.systems.crew.name"));
+            name = new SizedEditBox(font, 0, 0, 140, 16, Component.translatable("voidcraft.systems.crew.name"));
             name.setMaxLength(CrewChannels.MAX_NAME);
             name.setHint(Component.translatable("voidcraft.systems.crew.name"));
             name.setBordered(false);
@@ -258,6 +258,7 @@ final class CrewCaptainPage {
             name.setX(x + 4);
             name.setY(y + 1);
             name.setWidth(Math.max(24, width - 8));
+            name.resize(fieldHeight - 2);
         }
         y += fieldHeight + (dense ? 1 : compact ? 2 : 6);
         if (!compact) {
@@ -504,6 +505,21 @@ final class CrewCaptainPage {
     private record Button(int x, int y, int width, int height, String label, int accentRgb, Runnable press) {
         boolean contains(double px, double py) {
             return px >= x && px < x + width && py >= y && py < y + height;
+        }
+    }
+
+    /**
+     * Minecraft 1.20.1's {@link EditBox} has no public height setter ({@code AbstractWidget.setHeight} arrived later),
+     * so the field this page lays out at three densities is resized through the protected field instead.
+     */
+    private static final class SizedEditBox extends EditBox {
+
+        SizedEditBox(Font font, int x, int y, int width, int height, Component message) {
+            super(font, x, y, width, height, message);
+        }
+
+        void resize(int newHeight) {
+            this.height = newHeight;
         }
     }
 }

@@ -7,22 +7,22 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.adapter.fabric.defense.DefenseRegistrations;
 import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.hullfield.CloakVisibility;
 import dev.voidcraft.client.hullfield.HullFieldClientStore;
 import dev.voidcraft.client.hullfield.HullSkin;
+import dev.voidcraft.client.hullfield.HullSkinLook;
 import dev.voidcraft.contract.hullfield.HullFieldEventProjection;
 import dev.voidcraft.contract.hullfield.HullFieldStateProjection;
 import dev.voidcraft.model.hullfield.BreachFieldPhase;
-import dev.voidcraft.model.hullfield.HullFieldBand;
-import dev.voidcraft.model.hullfield.SectionState;
 import dev.voidcraft.model.hullfield.StealthMode;
 import dev.voidcraft.model.hullfield.StealthPhase;
-import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,17 +30,24 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
+import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,12 +56,12 @@ import org.slf4j.LoggerFactory;
  * so every one stays welded to a moving, turning hull.
  *
  * <ul>
- *   <li><b>Polarization</b>: a blue skin that spreads outward from each emitter along her surface at the server's
- *       spread speed when it is switched on, then idles as a faint moving shimmer whose strength is each section's
- *       charge band; low sections flicker. A hit flares at its point and ripples outward across her plating.</li>
- *   <li><b>Breach fields</b>: while a field forms, a bright pulse leaves its emitter, runs along her surface to the
- *       hole's rim, and the field spreads across the opening cell by cell, each at the delay the server gave it; then
- *       the block's own animated honeycomb holds the hole shut. A hit flashes; a collapse shatters and fades.</li>
+ *   <li><b>Polarization</b>: a blue skin that spreads outward from each emitter at the server's spread speed when it is
+ *       switched on, then idles as a faint moving shimmer whose strength is each section's charge band; low sections
+ *       flicker; switched off, it fades out. A hit flares at its point and ripples outward across her plating.</li>
+ *   <li><b>Breach fields</b>: while a field forms, a bright pulse leaves its emitter, runs to the hole's rim, and the
+ *       field spreads across the opening cell by cell, each at the delay the server gave it; then the block's own
+ *       animated honeycomb holds the hole shut. A hit flashes; a collapse shatters and fades.</li>
  *   <li><b>Camouflage</b> (for a player outside her): a translucent skin coloured from each face's block, washed toward
  *       the sky, with moving distortion bands and brighter edges at grazing angles, in place of her real blocks.</li>
  *   <li><b>Cloak</b>: a bright sweep along her length as the field rises and as it falls, and a brief local ripple when
@@ -62,8 +69,18 @@ import org.slf4j.LoggerFactory;
  *       outline.</li>
  * </ul>
  *
- * <p>Skins are built off the render thread from block snapshots copied a slice a frame; nothing is drawn beyond
- * {@value #FAR_METRES} m, and beyond {@value #NEAR_METRES} m only the moments (hits, sweeps), not the idle skin.
+ * <p><b>Issue #600.</b> Polarization and the moments on the skin are drawn on the GPU: each ship's whole exterior skin
+ * is uploaded once a build ({@link HullSkinMesh}), and every frame only uniforms change ({@link HullSkinShader}), so a
+ * capital hull costs one draw call rather than a hundred thousand quads transformed, allocated and uploaded each frame.
+ * Coverage is the server's own rule (each emitter's reach, its front at the server's spread speed), the skin is every
+ * exterior face with no cap, and "exterior" is what the server's shell counts: any block but air is hull, so an open
+ * door, a torch or a sign in her plating does not let the outside flood into her rooms. Under a shader pack, or when
+ * the program did not load, the same arithmetic ({@link HullSkinLook}) is drawn on the CPU.
+ *
+ * <p>Skins are built off the render thread from snapshots read a few chunk sections a frame, and rebuilt when her
+ * blocks change (no sooner than {@value #CHANGE_REBUILD_TICKS} ticks after the last build, the server shell's own
+ * refresh). Nothing is drawn beyond {@value #FAR_METRES} m, and beyond {@value #NEAR_METRES} m only the moments
+ * (hits, sweeps), not the idle skin.
  */
 public final class HullFieldRenderer {
 
@@ -71,50 +88,113 @@ public final class HullFieldRenderer {
     public static final double FAR_METRES = 192.0;
     /** Beyond this, only moments are drawn. */
     public static final double NEAR_METRES = 96.0;
-    /** Blocks read into a skin snapshot a frame. */
-    public static final int SNAPSHOT_CELLS_PER_FRAME = 48_000;
-    /** How often a skin is rebuilt while it is used, in client ticks. */
-    public static final int REBUILD_TICKS = 300;
+    /** Non-empty chunk sections read into skin snapshots a frame, across every ship. */
+    public static final int SNAPSHOT_SECTIONS_PER_FRAME = 24;
+    /** Chunk sections looked at (empty or not) a frame, across every ship. */
+    public static final int SNAPSHOT_VISITS_PER_FRAME = 2_048;
+    /** After her blocks change, the least time from her last build to the next: the server shell's refresh. */
+    public static final int CHANGE_REBUILD_TICKS = 40;
+    /** A skin is rebuilt this long after its last build even when no change was seen. */
+    public static final int REBUILD_TICKS = 1_200;
     /** How fast polarization spreads, in blocks a tick: the server's own rate (HullFieldSystem). */
-    public static final double SPREAD_BLOCKS_PER_TICK = 0.6;
-    /** The most faces drawn a frame across every ship. */
+    public static final double SPREAD_BLOCKS_PER_TICK = HullSkinLook.SPREAD_BLOCKS_PER_TICK;
+    /** The most faces the CPU-drawn camouflage, sweep and outline passes draw a frame across every ship. */
     public static final int FACE_BUDGET = 90_000;
 
     private static final ResourceLocation SKIN = new ResourceLocation("voidcraft", "textures/effect/hull_skin.png");
     private static final ResourceLocation GLOW = new ResourceLocation("voidcraft", "textures/effect/hull_glow.png");
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/hull-field");
     private static final boolean DIAGNOSTICS = Boolean.getBoolean("voidcraft.defense.renderDiagnostics");
+    /** {@code -Dvoidcraft.defense.renderPath=cpu} draws polarization on the CPU even when the program loaded. */
+    private static final boolean FORCE_CPU = "cpu".equalsIgnoreCase(System.getProperty("voidcraft.defense.renderPath"));
     private static final ExecutorService BUILDER = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "voidcraft-hull-skin");
         thread.setDaemon(true);
         return thread;
     });
 
-    private static final int BLUE = 0x4FB8FF;
+    private static final int BLUE = HullSkinLook.BLUE;
     private static final int HOT = 0xD8F2FF;
+    private static final double POLARIZATION_LIFT = 0.03;
+    private static final double MOMENT_LIFT = 0.05;
+    /** The shimmer's clock wraps here, identically on both paths, so a float holds it to a hundredth of a tick. */
+    private static final double LOOK_PERIOD = 65_536.0;
+    private static final HullSkin.Emitter[] NO_EMITTERS = new HullSkin.Emitter[0];
 
     private static final Map<Long, ShipSkin> SKINS = new HashMap<>();
 
-    /** One ship's skin and the snapshot being copied for its next build. */
+    /** A finished build waiting for the render thread: the skin and its vertices. */
+    private record Built(HullSkin skin, ByteBuffer vertices) {
+
+        void free() {
+            if (vertices != null) {
+                MemoryUtil.memFree(vertices);
+            }
+        }
+    }
+
+    /** One ship's skin, its mesh, the snapshot being read for its next build and her polarization's last emitters. */
     private static final class ShipSkin {
         volatile HullSkin skin;
+        HullSkinMesh mesh;
+        final AtomicReference<Built> built = new AtomicReference<>();
         volatile boolean building;
+        volatile boolean closed;
         String builtFor = "";
         long builtTick = Long.MIN_VALUE / 2;
         long usedTick;
+        boolean dirty;
+        boolean warnedTooLarge;
+        boolean warnedWaiting;
+        long loggedTick = -1;
+        /**
+         * How far her snapshot box reaches past the box Valkyrien Skies' client gives her, per side (-x, +x, -y, +y,
+         * -z, +z): that box can lag her blocks, and a box short of her slices her open, lets the outside into her
+         * rooms through the cut and leaves the far part of her unskinned.
+         */
+        final int[] grow = new int[6];
+        String growFor = "";
         BlockRegion region;
         int cursor;
         boolean[] solid;
         int[] colour;
         boolean[] sealed;
-        List<int[]> emitters;
         String snapshotFor;
+        // Polarization, as the last state that said she was polarized named it: kept to fade it out.
+        HullFieldClientStore.State seen;
+        HullSkin.Emitter[] emitters = NO_EMITTERS;
+        double[] starts = new double[0];
+        boolean[] online = new boolean[0];
+        int[] ages = new int[0];
+        boolean wasPolarized;
+        double offAt = Double.NaN;
+
+        /** Frees everything native this entry holds; render thread. */
+        void close() {
+            closed = true;
+            Built pending = built.getAndSet(null);
+            if (pending != null) {
+                pending.free();
+            }
+            if (mesh != null) {
+                mesh.close();
+                mesh = null;
+            }
+            skin = null;
+        }
+    }
+
+    /** One ship's polarization and moments to draw on the GPU this frame. */
+    private record GpuDraw(HullSkinMesh mesh, HullSkin skin, Matrix4dc toWorld, HullSkinLook.Polarization polarization,
+            List<HullSkinLook.Ripple> ripples) {
     }
 
     /** Ships whose whole ghost was drawn in the last frame; render thread only. */
     private static final java.util.Set<Long> GHOST_READY = new java.util.HashSet<>();
-    /** Snapshot cells left this frame, shared by every ship. */
-    private static int snapshotBudget;
+    /** Snapshot sections left this frame, shared by every ship. */
+    private static int snapshotSections;
+    private static int snapshotVisits;
+    private static long sectionsRead;
 
     private record Seen(long ship, Matrix4dc transform, BlockRegion box, double distance, CloakVisibility.Mode mode) {
     }
@@ -134,18 +214,69 @@ public final class HullFieldRenderer {
         return GHOST_READY.contains(engineId);
     }
 
-    /** Forgets every skin and snapshot: on leaving a world, so none outlives it. */
+    /** Forgets every skin and snapshot, freeing their meshes: on leaving a world, so none outlives it. */
     public static void reset() {
+        for (ShipSkin entry : SKINS.values()) {
+            entry.close();
+        }
         SKINS.clear();
         GHOST_READY.clear();
     }
 
-    /** Registers the world-render hook; once, at client start. */
+    /**
+     * A block changed on this client: a skin over it is rebuilt (no sooner than {@value #CHANGE_REBUILD_TICKS} ticks
+     * after its last build), so damage, repairs and opened or closed doors reach the drawn exterior as they reach the
+     * server's shell. Render thread.
+     *
+     * @param pos the block
+     * @param before its state before
+     * @param after its state now
+     */
+    public static void blockChanged(BlockPos pos, BlockState before, BlockState after) {
+        if (SKINS.isEmpty() || kind(before) == kind(after)) {
+            // A door opening, a light switching, a console turning: still hull, as the server's shell counts it.
+            return;
+        }
+        int x = pos.getX();
+        int y = pos.getY();
+        int z = pos.getZ();
+        for (ShipSkin entry : SKINS.values()) {
+            BlockRegion region = entry.region;
+            if (region != null && x >= region.min().x() && x <= region.max().x() && y >= region.min().y()
+                    && y <= region.max().y() && z >= region.min().z() && z <= region.max().z()) {
+                entry.dirty = true;
+            }
+        }
+    }
+
+    /** What a block is to a skin: 0 air, 1 a breach field (shut, not hull), 2 hull. */
+    private static int kind(BlockState state) {
+        if (state.isAir()) {
+            return 0;
+        }
+        return state.is(DefenseRegistrations.BREACH_FIELD_BLOCK) ? 1 : 2;
+    }
+
+    private static void chunkLoaded(int chunkX, int chunkZ) {
+        for (ShipSkin entry : SKINS.values()) {
+            BlockRegion region = entry.region;
+            if (region != null && chunkX >= region.min().x() >> 4 && chunkX <= region.max().x() >> 4
+                    && chunkZ >= region.min().z() >> 4 && chunkZ <= region.max().z() >> 4) {
+                entry.dirty = true;
+            }
+        }
+    }
+
+    /** Registers the world-render hook, the GPU program and the chunk hook; once, at client start. */
     public static void registerAll() {
+        HullSkinShader.register();
+        HullFieldProfile.register();
         WorldRenderEvents.AFTER_TRANSLUCENT.register(HullFieldRenderer::render);
+        ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> chunkLoaded(chunk.getPos().x, chunk.getPos().z));
     }
 
     private static void render(WorldRenderContext context) {
+        long started = System.nanoTime();
         ClientLevel level = context.world();
         if (level == null || context.matrixStack() == null || context.camera() == null) {
             return;
@@ -158,8 +289,15 @@ public final class HullFieldRenderer {
         List<Quad> skin = new ArrayList<>();
         List<Quad> ghost = new ArrayList<>();
         List<Quad> glow = new ArrayList<>();
+        List<GpuDraw> gpu = new ArrayList<>();
+        Optional<ShaderInstance> program = HullSkinShader.get();
+        boolean gpuPath = program.isPresent() && !FORCE_CPU && !SpaceVisualSettings.shaderPackActive();
         int budget = FACE_BUDGET;
-        snapshotBudget = SNAPSHOT_CELLS_PER_FRAME;
+        long uploaded = 0;
+        long cpuPolarized = 0;
+        snapshotSections = SNAPSHOT_SECTIONS_PER_FRAME;
+        snapshotVisits = SNAPSHOT_VISITS_PER_FRAME;
+        sectionsRead = 0;
         java.util.Set<Long> ships = new java.util.LinkedHashSet<>(store.ships());
         for (HullFieldClientStore.Stealth stealthed : store.stealthed()) {
             ships.add(stealthed.engineId());
@@ -169,6 +307,10 @@ public final class HullFieldRenderer {
             Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(level, ship);
             Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
             if (transform.isEmpty() || extent.isEmpty()) {
+                if (DIAGNOSTICS && tick % 100 == 0) {
+                    LOG.info("ADR-0148 ship {}: no render transform ({}) or extent ({}) on this client", ship,
+                            transform.isPresent(), extent.isPresent());
+                }
                 continue;
             }
             BlockRegion box = extent.orElseThrow();
@@ -198,29 +340,45 @@ public final class HullFieldRenderer {
             Optional<HullFieldStateProjection.Detail> detail = state.flatMap(s -> s.projection().detail());
             Optional<HullFieldClientStore.Stealth> stealth = store.stealth(ship);
             boolean aboard = store.aboard(ship);
-            boolean polarizedNear = detail.isPresent() && state.orElseThrow().projection().polarized()
-                    && distance <= NEAR_METRES;
-            boolean wantsSkin = mode == CloakVisibility.Mode.GHOST || stealth.isPresent() || polarizedNear
-                    || store.effects().stream().anyMatch(e -> e.event().engineId() == ship);
+            boolean near = detail.isPresent() && distance <= NEAR_METRES;
+            List<HullFieldClientStore.Effect> moments = new ArrayList<>();
+            for (HullFieldClientStore.Effect effect : store.effects()) {
+                if (effect.event().engineId() == ship) {
+                    moments.add(effect);
+                }
+            }
+            // A ship with hull fields near enough to polarize visibly keeps her skin built before she is switched on,
+            // so the spread starts at the emitters the moment the server says so.
+            boolean wantsSkin = mode == CloakVisibility.Mode.GHOST || stealth.isPresent() || near || !moments.isEmpty();
             ShipSkin entry = SKINS.computeIfAbsent(ship, k -> new ShipSkin());
             entry.usedTick = tick;
+            if (DIAGNOSTICS && tick % 100 == 0 && tick != entry.loggedTick) {
+                entry.loggedTick = tick;
+                LOG.info("ADR-0148 ship {}: {} m, mode {}, state {}, detail {}, polarized {}, skin {}, mesh {}, "
+                        + "snapshot {}/{}", ship, Math.round(distance), mode, state.isPresent(), detail.isPresent(),
+                        state.map(s -> s.projection().polarized()).orElse(false),
+                        entry.skin == null ? "none" : entry.skin.size() + " faces", entry.mesh != null,
+                        entry.cursor, entry.solid == null ? "-" : "reading");
+            }
+            uploaded += adopt(entry);
             if (wantsSkin) {
                 advanceSnapshot(level, ship, entry, box, detail, tick);
             }
             HullSkin built = entry.skin;
             Draw draw = new Draw(view.transform(), eye, now);
             // Breach field formation and hits: drawn for everyone the server told about them.
-            detail.ifPresent(d -> fields(draw, d, state.orElseThrow(), glow, skin));
+            detail.ifPresent(d -> fields(draw, d, state.orElseThrow(), moments, glow, skin));
             if (built == null) {
                 continue;
             }
+            HullSkinLook.Polarization polarization = null;
             if (mode == CloakVisibility.Mode.GHOST) {
                 if (!built.cut() && built.size() <= budget) {
                     budget -= ghost(draw, built, budget, ghost, now);
                     ghostsDrawn.add(ship);
                 }
-            } else if (mode == CloakVisibility.Mode.NORMAL && polarizedNear) {
-                budget -= polarization(draw, built, detail.orElseThrow(), state.orElseThrow(), budget, skin);
+            } else if (mode == CloakVisibility.Mode.NORMAL && near) {
+                polarization = polarization(entry, state.orElseThrow(), detail.orElseThrow(), now);
             }
             if (distance > FAR_METRES) {
                 continue;
@@ -233,10 +391,17 @@ public final class HullFieldRenderer {
                     budget -= outline(draw, built, budget, skin);
                 }
             }
-            for (HullFieldClientStore.Effect effect : store.effects()) {
-                if (effect.event().engineId() == ship) {
-                    budget -= moment(draw, built, effect, mode, budget, skin, glow);
-                }
+            List<HullSkinLook.Ripple> ripples = new ArrayList<>();
+            for (HullFieldClientStore.Effect effect : moments) {
+                moment(draw, effect, mode, ripples, glow);
+            }
+            if (polarization == null && ripples.isEmpty()) {
+                continue;
+            }
+            if (gpuPath && entry.mesh != null) {
+                gpu.add(new GpuDraw(entry.mesh, built, view.transform(), polarization, ripples));
+            } else {
+                cpuPolarized += cpu(draw, built, polarization, ripples, skin);
             }
         }
         // A camouflaged hull is kept out of the frame only while her whole ghost stands in for it
@@ -247,114 +412,243 @@ public final class HullFieldRenderer {
             GHOST_READY.addAll(ghostsDrawn);
             VsShipHide.refresh();
         }
-        SKINS.entrySet().removeIf(entry -> tick - entry.getValue().usedTick > 600);
-        if (skin.isEmpty() && ghost.isEmpty() && glow.isEmpty()) {
-            return;
+        SKINS.entrySet().removeIf(entry -> {
+            if (tick - entry.getValue().usedTick > 600) {
+                entry.getValue().close();
+                return true;
+            }
+            return false;
+        });
+        long gpuFaces = 0;
+        long draws = 0;
+        if (!skin.isEmpty() || !ghost.isEmpty() || !glow.isEmpty() || !gpu.isEmpty()) {
+            PoseStack poses = context.matrixStack();
+            poses.pushPose();
+            try {
+                RenderSystem.enableBlend();
+                RenderSystem.disableCull();
+                RenderSystem.depthMask(false);
+                RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+                Matrix4f pose = poses.last().pose();
+                // The ghost is a surface, not light: ordinary blending, so she darkens what is behind her a little.
+                RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+                RenderSystem.defaultBlendFunc();
+                draws += draw(pose, SKIN, ghost);
+                for (GpuDraw job : gpu) {
+                    long[] counted = drawGpu(program.orElseThrow(), pose, eye, now, job);
+                    gpuFaces += counted[0];
+                    draws += counted[1];
+                }
+                // Polarization, fields and sweeps are emitted light: additive, as the shield bubble is.
+                RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+                RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
+                draws += draw(pose, SKIN, skin);
+                draws += draw(pose, GLOW, glow);
+            } finally {
+                RenderSystem.depthMask(true);
+                RenderSystem.enableCull();
+                RenderSystem.defaultBlendFunc();
+                RenderSystem.disableBlend();
+                poses.popPose();
+            }
         }
-        PoseStack poses = context.matrixStack();
-        poses.pushPose();
-        try {
-            RenderSystem.enableBlend();
-            RenderSystem.disableCull();
-            RenderSystem.depthMask(false);
-            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-            Matrix4f pose = poses.last().pose();
-            // The ghost is a surface, not light: ordinary blending, so she darkens what is behind her a little.
-            RenderSystem.defaultBlendFunc();
-            draw(pose, SKIN, ghost);
-            // Polarization, fields and sweeps are emitted light: additive, as the shield bubble is.
-            RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
-            draw(pose, SKIN, skin);
-            draw(pose, GLOW, glow);
-        } finally {
-            RenderSystem.depthMask(true);
-            RenderSystem.enableCull();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.disableBlend();
-            poses.popPose();
+        HullFieldProfile.pass(System.nanoTime() - started, gpuFaces, skin.size() + ghost.size() + glow.size(), draws,
+                uploaded, sectionsRead);
+        if (cpuPolarized > 0 && DIAGNOSTICS && tick % 200 == 0) {
+            LOG.info("ADR-0148 polarization drawn on the CPU this frame: {} faces (program {}, shader pack {})",
+                    cpuPolarized, program.isPresent() ? "loaded" : "absent", SpaceVisualSettings.shaderPackActive());
         }
     }
 
-    // ------------------------------------------------------------------ snapshots
+    // ------------------------------------------------------------------ skins
+
+    /** Puts a finished build in place of the drawn skin, uploading its mesh; returns the bytes uploaded. */
+    private static long adopt(ShipSkin entry) {
+        Built next = entry.built.getAndSet(null);
+        if (next == null) {
+            return 0L;
+        }
+        if (entry.mesh != null) {
+            entry.mesh.close();
+            entry.mesh = null;
+        }
+        long bytes = 0L;
+        if (next.vertices() != null) {
+            bytes = next.vertices().remaining();
+            entry.mesh = HullSkinMesh.upload(next.vertices(), next.skin().size());
+        }
+        entry.skin = next.skin();
+        return bytes;
+    }
 
     private static void advanceSnapshot(ClientLevel level, long ship, ShipSkin entry, BlockRegion box,
             Optional<HullFieldStateProjection.Detail> detail, long tick) {
-        List<int[]> emitters = new ArrayList<>();
+        // Which emitters she has does not change her skin (the frame's emitters are read from the state), so only
+        // her box and her breach fields name a build.
         StringBuilder key = new StringBuilder(box.toString());
         detail.ifPresent(d -> {
-            for (HullFieldStateProjection.Emitter emitter : d.emitters()) {
-                emitters.add(new int[] {emitter.cell().x(), emitter.cell().y(), emitter.cell().z()});
-                key.append('|').append(emitter.cell());
-            }
             for (HullFieldStateProjection.Field field : d.fields()) {
                 key.append('#').append(field.id()).append(':').append(field.nonce()).append(':')
                         .append(field.phase());
             }
         });
         String wanted = key.toString();
-        boolean stale = !wanted.equals(entry.builtFor) || tick - entry.builtTick > REBUILD_TICKS;
-        if (entry.building || (!stale && entry.skin != null)) {
+        boolean stale = !wanted.equals(entry.builtFor)
+                || (entry.dirty && tick - entry.builtTick >= CHANGE_REBUILD_TICKS)
+                || tick - entry.builtTick > REBUILD_TICKS;
+        // A snapshot under way for this same box is finished whatever the triggers say now: it was wanted when begun.
+        boolean underWay = entry.solid != null && wanted.equals(entry.snapshotFor);
+        if (entry.building || (!underWay && !stale && (entry.skin != null || entry.built.get() != null))) {
             return;
         }
+        if (!wanted.equals(entry.growFor)) {
+            java.util.Arrays.fill(entry.grow, 0);
+            entry.growFor = wanted;
+        }
+        int[] grow = entry.grow;
         if (entry.solid == null || !wanted.equals(entry.snapshotFor)) {
-            long cells = (long) (box.max().x() - box.min().x() + 3) * (box.max().y() - box.min().y() + 3)
-                    * (box.max().z() - box.min().z() + 3);
-            if (cells > 4_000_000L) {
-                // Larger than any hull this is fitted to: drawn without a skin.
+            long cells = (long) (box.max().x() - box.min().x() + 3 + grow[0] + grow[1])
+                    * (box.max().y() - box.min().y() + 3 + grow[2] + grow[3])
+                    * (box.max().z() - box.min().z() + 3 + grow[4] + grow[5]);
+            if (cells > HullSkin.MAX_CELLS) {
+                if (!entry.warnedTooLarge) {
+                    entry.warnedTooLarge = true;
+                    LOG.warn("ADR-0148 ship {} spans {} cells, more than a skin is built for ({}): her hull fields are "
+                            + "drawn without a skin", ship, cells, HullSkin.MAX_CELLS);
+                }
                 return;
             }
-            entry.region = BlockRegion.between(new BlockCell(box.min().x() - 1, box.min().y() - 1, box.min().z() - 1),
-                    new BlockCell(box.max().x() + 1, box.max().y() + 1, box.max().z() + 1));
+            entry.region = BlockRegion.between(
+                    new BlockCell(box.min().x() - 1 - grow[0], box.min().y() - 1 - grow[2],
+                            box.min().z() - 1 - grow[4]),
+                    new BlockCell(box.max().x() + 1 + grow[1], box.max().y() + 1 + grow[3],
+                            box.max().z() + 1 + grow[5]));
             entry.solid = new boolean[(int) cells];
             entry.colour = new int[(int) cells];
             entry.sealed = new boolean[(int) cells];
             entry.cursor = 0;
-            entry.emitters = emitters;
             entry.snapshotFor = wanted;
         }
         BlockRegion region = entry.region;
-        if (entry.cursor == 0 && !chunksLoaded(level, region)) {
-            // Her blocks are still arriving: a snapshot now would read the missing chunks as air, and the skin
-            // would keep those holes until its next rebuild.
-            return;
+        if (entry.cursor == 0) {
+            // Her own columns only: the one-cell pad is air by construction, and the shipyard column it may fall in
+            // holds none of her blocks, so the server need never send it.
+            if (!chunksLoaded(level, box)) {
+                if ((DIAGNOSTICS || HullFieldProfile.ENABLED) && !entry.warnedWaiting) {
+                    entry.warnedWaiting = true;
+                    LOG.info("ADR-0148 skin for ship {} waits for her chunks to arrive ({})", ship, box);
+                }
+                // Her blocks are still arriving: a snapshot now would read the missing chunks as air, letting the
+                // outside into her rooms until the next build.
+                return;
+            }
+            // A change from here on lands after this snapshot may have read past it: it marks the next build.
+            entry.dirty = false;
         }
-        if (snapshotBudget <= 0) {
-            return;
-        }
-        int sizeX = region.max().x() - region.min().x() + 1;
-        int sizeY = region.max().y() - region.min().y() + 1;
-        int total = entry.solid.length;
+        int minX = region.min().x();
+        int minY = region.min().y();
+        int minZ = region.min().z();
+        int sizeX = region.max().x() - minX + 1;
+        int sizeY = region.max().y() - minY + 1;
+        int sx0 = minX >> 4;
+        int sy0 = minY >> 4;
+        int sz0 = minZ >> 4;
+        int nx = (region.max().x() >> 4) - sx0 + 1;
+        int ny = (region.max().y() >> 4) - sy0 + 1;
+        int nz = (region.max().z() >> 4) - sz0 + 1;
+        int total = nx * ny * nz;
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        int end = Math.min(total, entry.cursor + snapshotBudget);
-        snapshotBudget -= end - entry.cursor;
-        for (int index = entry.cursor; index < end; index++) {
-            int x = index % sizeX + region.min().x();
-            int y = (index / sizeX) % sizeY + region.min().y();
-            int z = index / (sizeX * sizeY) + region.min().z();
-            pos.set(x, y, z);
-            BlockState state = level.getBlockState(pos);
-            if (state.is(DefenseRegistrations.BREACH_FIELD_BLOCK)) {
-                // Shut, as the server's shell counts it: the room behind a sealed hole is not her outside.
-                entry.sealed[index] = true;
+        while (entry.cursor < total && snapshotVisits > 0 && snapshotSections > 0) {
+            int c = entry.cursor;
+            int sx = sx0 + c % nx;
+            int sy = sy0 + (c / nx) % ny;
+            int sz = sz0 + c / (nx * ny);
+            snapshotVisits--;
+            boolean hers = sx >= box.min().x() >> 4 && sx <= box.max().x() >> 4 && sz >= box.min().z() >> 4
+                    && sz <= box.max().z() >> 4;
+            boolean loaded = level.hasChunk(sx, sz);
+            if (!loaded && !hers) {
+                // A column only the pad reaches into: air, as the pad is.
+                entry.cursor++;
                 continue;
             }
-            if (state.isAir()) {
+            // The same accessor level.getBlockState reads through, so Valkyrien Skies' shipyard chunks resolve here
+            // exactly as they do there (its client cache answers hasChunk and Level#getChunk, not a raw lookup).
+            LevelChunk chunk = loaded ? level.getChunk(sx, sz) : null;
+            if (chunk == null) {
+                // A chunk of hers went away mid-read: start again, from fresh arrays, once it is back.
+                entry.cursor = 0;
+                entry.solid = null;
+                entry.colour = null;
+                entry.sealed = null;
+                return;
+            }
+            entry.cursor++;
+            int sectionIndex = level.getSectionIndexFromSectionY(sy);
+            LevelChunkSection[] sections = chunk.getSections();
+            if (sectionIndex < 0 || sectionIndex >= sections.length) {
                 continue;
             }
-            if (state.getCollisionShape(level, pos).isEmpty()) {
+            LevelChunkSection section = sections[sectionIndex];
+            if (section == null || section.hasOnlyAir()) {
                 continue;
             }
-            entry.solid[index] = true;
-            entry.colour[index] = state.getMapColor(level, pos).col;
+            snapshotSections--;
+            sectionsRead++;
+            int x0 = Math.max(minX, sx << 4);
+            int x1 = Math.min(region.max().x(), (sx << 4) + 15);
+            int y0 = Math.max(minY, sy << 4);
+            int y1 = Math.min(region.max().y(), (sy << 4) + 15);
+            int z0 = Math.max(minZ, sz << 4);
+            int z1 = Math.min(region.max().z(), (sz << 4) + 15);
+            for (int z = z0; z <= z1; z++) {
+                for (int y = y0; y <= y1; y++) {
+                    int row = sizeX * ((y - minY) + sizeY * (z - minZ)) - minX;
+                    for (int x = x0; x <= x1; x++) {
+                        BlockState state = section.getBlockState(x & 15, y & 15, z & 15);
+                        if (state.isAir()) {
+                            continue;
+                        }
+                        int index = row + x;
+                        if (state.is(DefenseRegistrations.BREACH_FIELD_BLOCK)) {
+                            // Shut, as the server's shell counts it: the room behind a sealed hole is not her outside.
+                            entry.sealed[index] = true;
+                            continue;
+                        }
+                        // Hull, as the server's shell counts it: any block but air, whatever its collision shape.
+                        entry.solid[index] = true;
+                        entry.colour[index] = state.getMapColor(level, pos.set(x, y, z)).col;
+                    }
+                }
+            }
         }
-        entry.cursor = end;
-        if (end < total) {
+        if (entry.cursor < total) {
             return;
         }
-        HullSkin.Snapshot snapshot = new HullSkin.Snapshot(region.min().x(), region.min().y(), region.min().z(),
-                sizeX, sizeY, region.max().z() - region.min().z() + 1, entry.solid, entry.colour, entry.sealed);
-        List<int[]> forEmitters = entry.emitters;
+        int sizeZ = region.max().z() - minZ + 1;
+        boolean[] cut = HullSkin.padHolds(entry.solid, sizeX, sizeY, sizeZ);
+        boolean grown = false;
+        for (int side = 0; side < 6; side++) {
+            if (cut[side] && grow[side] < MAX_GROW) {
+                // Doubling: a box the size of her assembly plate reaches a capital hull in a few reads.
+                grow[side] = Math.min(MAX_GROW, Math.max(16, grow[side] * 2));
+                grown = true;
+            }
+        }
+        if (grown) {
+            // Her blocks reach the pad, which must be open space: the box is short of her. Read again, wider.
+            if (DIAGNOSTICS || HullFieldProfile.ENABLED) {
+                LOG.info("ADR-0148 skin for ship {}: her blocks reach past her client box {} on sides {}; reading "
+                        + "again {} wider", ship, box, java.util.Arrays.toString(cut), java.util.Arrays.toString(grow));
+            }
+            entry.solid = null;
+            entry.colour = null;
+            entry.sealed = null;
+            entry.cursor = 0;
+            return;
+        }
+        HullSkin.Snapshot snapshot = new HullSkin.Snapshot(minX, minY, minZ, sizeX, sizeY,
+                region.max().z() - minZ + 1, entry.solid, entry.colour, entry.sealed);
         entry.solid = null;
         entry.colour = null;
         entry.sealed = null;
@@ -362,19 +656,71 @@ public final class HullFieldRenderer {
         entry.builtFor = wanted;
         entry.builtTick = tick;
         BUILDER.execute(() -> {
-            long started = System.nanoTime();
+            long begun = System.nanoTime();
             try {
-                entry.skin = HullSkin.build(snapshot, forEmitters);
-                if (DIAGNOSTICS) {
-                    LOG.info("ADR-0148 skin for ship {}: {} faces{} in {} ms", ship, entry.skin.size(),
-                            entry.skin.cut() ? " (cut)" : "", (System.nanoTime() - started) / 1_000_000);
+                HullSkin skin = HullSkin.build(snapshot, NO_EMITTERS);
+                ByteBuffer vertices = HullSkinMesh.vertices(skin);
+                Built previous = entry.built.getAndSet(new Built(skin, vertices));
+                if (previous != null) {
+                    previous.free();
                 }
-            } catch (RuntimeException failure) {
+                if (entry.closed) {
+                    Built orphan = entry.built.getAndSet(null);
+                    if (orphan != null) {
+                        orphan.free();
+                    }
+                }
+                if (DIAGNOSTICS || HullFieldProfile.ENABLED) {
+                    // Exterior cells, comparable cell for cell with the server's shell (inspect defense: shell=N).
+                    java.util.BitSet cells = new java.util.BitSet(snapshot.solid().length);
+                    for (int face = 0; face < skin.size(); face++) {
+                        cells.set((skin.x(face) - snapshot.minX()) + snapshot.sizeX() * ((skin.y(face)
+                                - snapshot.minY()) + snapshot.sizeY() * (skin.z(face) - snapshot.minZ())));
+                    }
+                    int solid = 0;
+                    for (boolean s : snapshot.solid()) {
+                        solid += s ? 1 : 0;
+                    }
+                    if (Boolean.getBoolean("voidcraft.defense.dumpSkin")) {
+                        dump(ship, snapshot);
+                    }
+                    LOG.info("ADR-0148 skin for ship {}: {} exterior faces on {} exterior cells, {} hull blocks, "
+                            + "box {} cells {}, in {} ms", ship, skin.size(), cells.cardinality(), solid,
+                            snapshot.solid().length, snapshot.minX() + "," + snapshot.minY() + "," + snapshot.minZ()
+                            + " size " + snapshot.sizeX() + "x" + snapshot.sizeY() + "x" + snapshot.sizeZ(),
+                            (System.nanoTime() - begun) / 1_000_000);
+                }
+            } catch (RuntimeException | OutOfMemoryError failure) {
                 LOG.warn("ADR-0148 skin for ship {} could not be built: {}", ship, failure.toString());
             } finally {
                 entry.building = false;
             }
         });
+    }
+
+    /**
+     * The most a snapshot box is grown past her client box on one side, in blocks: past any hull this mod fits;
+     * {@link HullSkin#MAX_CELLS} bounds the box as a whole.
+     */
+    private static final int MAX_GROW = 512;
+
+    /** Dev only ({@code -Dvoidcraft.defense.dumpSkin=true}): a snapshot's box and hull bits, for offline comparison. */
+    private static void dump(long ship, HullSkin.Snapshot snapshot) {
+        java.nio.file.Path path = java.nio.file.Path.of("voidcraft", "hull-skin-" + ship + ".txt");
+        try {
+            java.nio.file.Files.createDirectories(path.getParent());
+            StringBuilder out = new StringBuilder();
+            out.append(snapshot.minX()).append(' ').append(snapshot.minY()).append(' ').append(snapshot.minZ())
+                    .append(' ').append(snapshot.sizeX()).append(' ').append(snapshot.sizeY()).append(' ')
+                    .append(snapshot.sizeZ()).append('\n');
+            boolean[] solid = snapshot.solid();
+            for (int i = 0; i < solid.length; i++) {
+                out.append(solid[i] ? '1' : (snapshot.sealed()[i] ? '2' : '0'));
+            }
+            java.nio.file.Files.writeString(path, out);
+        } catch (java.io.IOException failure) {
+            LOG.warn("could not dump the skin snapshot: {}", failure.toString());
+        }
     }
 
     private static boolean chunksLoaded(ClientLevel level, BlockRegion region) {
@@ -395,55 +741,183 @@ public final class HullFieldRenderer {
         return Math.sqrt(dx * dx + dy * dy + dz * dz) / 2.0;
     }
 
-    // ------------------------------------------------------------------ passes
+    // ------------------------------------------------------------------ polarization
 
-    private static int polarization(Draw draw, HullSkin skin, HullFieldStateProjection.Detail detail,
-            HullFieldClientStore.State state, int budget, List<Quad> out) {
-        List<HullFieldStateProjection.Emitter> emitters = detail.emitters();
-        double[] front = new double[emitters.size()];
-        for (int e = 0; e < emitters.size(); e++) {
-            HullFieldStateProjection.Emitter emitter = emitters.get(e);
-            front[e] = emitter.online() && emitter.activationAge() < HullFieldStateProjection.MAX_AGE
-                    ? (draw.now - state.startOf(emitter.activationAge())) * SPREAD_BLOCKS_PER_TICK : -1.0;
-        }
-        int drawn = 0;
-        for (int face = 0; face < skin.size() && drawn < budget; face++) {
-            double reached = -1.0;
-            double behind = Double.MAX_VALUE;
-            for (int e = 0; e < Math.min(front.length, skin.emitters()); e++) {
-                float distance = skin.distance(e, face);
-                if (front[e] >= distance) {
-                    reached = 1.0;
-                    behind = Math.min(behind, front[e] - distance);
+    /**
+     * This frame's polarization of one ship, from her latest state; while she is being switched off, from the last
+     * state that said she was polarized, fading over {@link HullSkinLook#COLLAPSE_TICKS}.
+     *
+     * @return the frame, null when nothing of it is drawn
+     */
+    private static HullSkinLook.Polarization polarization(ShipSkin entry, HullFieldClientStore.State state,
+            HullFieldStateProjection.Detail detail, double now) {
+        double fade;
+        if (state.projection().polarized()) {
+            if (entry.seen != state) {
+                entry.seen = state;
+                List<HullFieldStateProjection.Emitter> list = detail.emitters();
+                int count = Math.min(list.size(), HullSkinShader.MAX_EMITTERS);
+                entry.emitters = new HullSkin.Emitter[count];
+                entry.starts = new double[count];
+                entry.online = new boolean[count];
+                entry.ages = new int[count];
+                for (int e = 0; e < count; e++) {
+                    HullFieldStateProjection.Emitter emitter = list.get(e);
+                    entry.emitters[e] = new HullSkin.Emitter(emitter.cell().x(), emitter.cell().y(),
+                            emitter.cell().z(), emitter.radius());
+                    entry.starts[e] = state.startOf(emitter.activationAge());
+                    entry.online[e] = emitter.online();
+                    entry.ages[e] = emitter.activationAge();
                 }
             }
-            if (reached < 0) {
-                continue;
+            entry.wasPolarized = true;
+            entry.offAt = Double.NaN;
+            fade = 1.0;
+        } else if (entry.wasPolarized) {
+            if (Double.isNaN(entry.offAt)) {
+                entry.offAt = now;
             }
-            ShieldRegion region = regionOf(skin, face);
-            HullFieldStateProjection.Section section = detail.sections().get(region);
-            double base = section == null ? 0.14 : switch (section.band()) {
-                case STRONG -> 0.34;
-                case FAIR -> 0.25;
-                case LOW -> 0.15;
-                case DEPLETED -> 0.06;
-            };
-            if (section != null && (section.band() == HullFieldBand.LOW || section.band() == HullFieldBand.DEPLETED
-                    || section.state() == SectionState.FAILING)) {
-                base *= flicker(draw.now, skin.x(face) * 31 + skin.z(face) * 17);
+            fade = HullSkinLook.collapse(now - entry.offAt);
+            if (fade <= 0.0) {
+                entry.wasPolarized = false;
+                return null;
             }
-            double shimmer = 0.75
-                    + 0.25 * Math.sin(draw.now * 0.12 + (skin.x(face) + skin.y(face) + skin.z(face)) * 0.6);
-            double alpha = base * shimmer;
-            if (behind < 2.5) {
-                // The spreading front: a bright band just behind it.
-                alpha += 0.70 * (1.0 - behind / 2.5);
+        } else {
+            return null;
+        }
+        double[] fronts = new double[entry.emitters.length];
+        boolean any = false;
+        for (int e = 0; e < fronts.length; e++) {
+            fronts[e] = HullSkinLook.front(now, entry.starts[e], entry.online[e], entry.ages[e]);
+            any |= fronts[e] >= 0;
+        }
+        if (!any) {
+            return null;
+        }
+        double[] base = new double[HullSkin.DIRECTIONS.length];
+        boolean[] flicker = new boolean[HullSkin.DIRECTIONS.length];
+        for (int d = 0; d < base.length; d++) {
+            HullFieldStateProjection.Section section = detail.sections().get(HullSkinLook.regionOf(d));
+            base[d] = HullSkinLook.base(section);
+            flicker[d] = HullSkinLook.flickers(section);
+        }
+        return new HullSkinLook.Polarization(now % LOOK_PERIOD, entry.emitters, fronts, base, flicker, fade);
+    }
+
+    /** Draws one ship's polarization and moments on the CPU; returns the faces it wrote. */
+    private static long cpu(Draw draw, HullSkin skin, HullSkinLook.Polarization polarization,
+            List<HullSkinLook.Ripple> ripples, List<Quad> out) {
+        long drawn = 0;
+        for (int face = 0; face < skin.size(); face++) {
+            if (polarization != null) {
+                double alpha = HullSkinLook.polarization(skin, face, polarization);
+                if (alpha > 0) {
+                    out.add(draw.face(skin, face, POLARIZATION_LIFT, BLUE, alpha, draw.now * 0.01));
+                    drawn++;
+                }
             }
-            out.add(draw.face(skin, face, 0.03, BLUE, alpha, draw.now * 0.01));
-            drawn++;
+            for (HullSkinLook.Ripple ripple : ripples) {
+                double alpha = HullSkinLook.ripple(ripple, skin, face);
+                if (alpha > 0) {
+                    out.add(draw.face(skin, face, MOMENT_LIFT, ripple.rgb(), alpha, draw.now * 0.03));
+                    drawn++;
+                }
+            }
         }
         return drawn;
     }
+
+    /** Draws one ship's polarization and moments with the program; returns {faces, draw calls}. */
+    private static long[] drawGpu(ShaderInstance shader, Matrix4f pose, Vector3d eye, double now, GpuDraw job) {
+        HullSkin skin = job.skin();
+        int ox = skin.originX();
+        int oy = skin.originY();
+        int oz = skin.originZ();
+        // Camera-relative in double first: the shipyard puts her millions of blocks out, past what a float holds.
+        Matrix4d model = new Matrix4d().translation(-eye.x, -eye.y, -eye.z).mul(job.toWorld()).translate(ox, oy, oz);
+        Matrix4f modelView = new Matrix4f(pose).mul(new Matrix4f(model));
+        if (shader.MODEL_VIEW_MATRIX != null) {
+            shader.MODEL_VIEW_MATRIX.set(modelView);
+        }
+        if (shader.PROJECTION_MATRIX != null) {
+            shader.PROJECTION_MATRIX.set(RenderSystem.getProjectionMatrix());
+        }
+        HullSkinLook.Polarization polarization = job.polarization();
+        shader.safeGetUniform("Now").set((float) (polarization != null ? polarization.now() : now % LOOK_PERIOD));
+        shader.safeGetUniform("Lift").set((float) POLARIZATION_LIFT);
+        shader.safeGetUniform("Fade").set(polarization == null ? 0.0f : (float) polarization.fade());
+        RenderSystem.setShaderTexture(0, SKIN);
+        shader.setSampler("Sampler0", RenderSystem.getShaderTexture(0));
+        List<HullSkinLook.Ripple> ripples = job.ripples();
+        int batches = Math.max(polarization != null ? 1 : 0,
+                (ripples.size() + HullSkinShader.MAX_RIPPLES - 1) / HullSkinShader.MAX_RIPPLES);
+        long draws = 0;
+        try {
+            shader.apply();
+            HullSkinShader.Locations at = HullSkinShader.locations(shader);
+            if (polarization != null) {
+                HullSkin.Emitter[] emitters = polarization.emitters();
+                float[] cells = new float[emitters.length * 4];
+                float[] fronts = new float[HullSkinShader.MAX_EMITTERS];
+                for (int e = 0; e < emitters.length; e++) {
+                    cells[e * 4] = emitters[e].x() - ox;
+                    cells[e * 4 + 1] = emitters[e].y() - oy;
+                    cells[e * 4 + 2] = emitters[e].z() - oz;
+                    cells[e * 4 + 3] = emitters[e].radius() == HullSkin.UNLIMITED ? -1.0f : emitters[e].radius();
+                    fronts[e] = (float) polarization.fronts()[e];
+                }
+                HullSkinShader.setInt(at.emitterCount(), emitters.length);
+                HullSkinShader.setVec4(at.emitters(), cells, emitters.length);
+                HullSkinShader.setVec4(at.fronts(), fronts, (emitters.length + 3) / 4);
+                float[] base = new float[HullSkin.DIRECTIONS.length];
+                float[] flicker = new float[HullSkin.DIRECTIONS.length];
+                for (int d = 0; d < base.length; d++) {
+                    base[d] = (float) polarization.base()[d];
+                    flicker[d] = polarization.flicker()[d] ? 1.0f : 0.0f;
+                }
+                HullSkinShader.setFloats(at.dirBase(), base);
+                HullSkinShader.setFloats(at.dirFlicker(), flicker);
+            } else {
+                HullSkinShader.setInt(at.emitterCount(), 0);
+            }
+            for (int batch = 0; batch < batches; batch++) {
+                if (batch == 1) {
+                    // Every further batch adds only its ripples: the polarization is already in the frame.
+                    shader.safeGetUniform("Fade").set(0.0f);
+                    shader.apply();
+                }
+                int from = batch * HullSkinShader.MAX_RIPPLES;
+                int count = Math.max(0, Math.min(HullSkinShader.MAX_RIPPLES, ripples.size() - from));
+                float[] a = new float[count * 4];
+                float[] b = new float[count * 4];
+                float[] c = new float[count * 4];
+                for (int r = 0; r < count; r++) {
+                    HullSkinLook.Ripple ripple = ripples.get(from + r);
+                    a[r * 4] = (float) (ripple.x() - ox);
+                    a[r * 4 + 1] = (float) (ripple.y() - oy);
+                    a[r * 4 + 2] = (float) (ripple.z() - oz);
+                    a[r * 4 + 3] = (float) ripple.reach();
+                    b[r * 4] = ((ripple.rgb() >> 16) & 0xFF) / 255.0f;
+                    b[r * 4 + 1] = ((ripple.rgb() >> 8) & 0xFF) / 255.0f;
+                    b[r * 4 + 2] = (ripple.rgb() & 0xFF) / 255.0f;
+                    b[r * 4 + 3] = (float) ripple.strength();
+                    c[r * 4] = ripple.ring() ? 1.0f : 0.0f;
+                    c[r * 4 + 1] = (float) ripple.fade();
+                }
+                HullSkinShader.setInt(at.rippleCount(), count);
+                HullSkinShader.setVec4(at.rippleA(), a, count);
+                HullSkinShader.setVec4(at.rippleB(), b, count);
+                HullSkinShader.setVec4(at.rippleC(), c, count);
+                job.mesh().draw();
+                draws++;
+            }
+        } finally {
+            shader.clear();
+        }
+        return new long[] {(long) job.mesh().faces() * draws, draws};
+    }
+
+    // ------------------------------------------------------------------ passes
 
     private static int ghost(Draw draw, HullSkin skin, int budget, List<Quad> out, double now) {
         int sky = skyColour();
@@ -470,17 +944,13 @@ public final class HullFieldRenderer {
         } else {
             return 0;
         }
-        if (position < 0.0 || position > 1.05) {
+        if (position < 0.0 || position > 1.05 || skin.size() == 0) {
             return 0;
         }
-        int minZ = Integer.MAX_VALUE;
-        int maxZ = Integer.MIN_VALUE;
-        for (int face = 0; face < skin.size(); face++) {
-            minZ = Math.min(minZ, skin.z(face));
-            maxZ = Math.max(maxZ, skin.z(face));
-        }
+        int minZ = skin.faceMinZ();
+        int maxZ = skin.faceMaxZ();
         double plane = maxZ - position * (maxZ - minZ);
-        int colour = stealth.mode() == StealthMode.CLOAK ? HOT : 0xC9B6FF;
+        int colour = stealth.mode() == StealthMode.CLOAK ? HOT : HullSkinLook.VIOLET;
         int drawn = 0;
         for (int face = 0; face < skin.size() && drawn < budget; face++) {
             double d = Math.abs(skin.z(face) - plane);
@@ -502,71 +972,32 @@ public final class HullFieldRenderer {
         return drawn;
     }
 
-    private static int moment(Draw draw, HullSkin skin, HullFieldClientStore.Effect effect, CloakVisibility.Mode mode,
-            int budget, List<Quad> skinOut, List<Quad> glowOut) {
+    /** One moment: its flare, and the ripple it leaves on the skin. */
+    private static void moment(Draw draw, HullFieldClientStore.Effect effect, CloakVisibility.Mode mode,
+            List<HullSkinLook.Ripple> ripples, List<Quad> glowOut) {
         HullFieldEventProjection event = effect.event();
         double age = draw.now - effect.startTick();
-        if (age < 0 || age > HullFieldClientStore.EFFECT_TICKS) {
-            return 0;
+        if (mode == CloakVisibility.Mode.HIDDEN && event.kind() != HullFieldEventProjection.Kind.CLOAKED_HIT) {
+            return;
         }
         double px = event.point().x();
         double py = event.point().y();
         double pz = event.point().z();
-        int colour = BLUE;
-        double reach;
-        double strength;
-        switch (event.kind()) {
-            case POLARIZED_IMPACT -> {
-                reach = 1.0 + age * 0.45;
-                strength = 0.7;
-                glowOut.add(draw.flare(px, py, pz, 2.6 * (1.0 - age / 14.0), HOT, Math.max(0.0, 1.0 - age / 12.0)));
-            }
-            case CLOAKED_HIT -> {
-                if (age > 10) {
-                    return 0;
-                }
-                reach = 3.0;
-                strength = 0.5 * (1.0 - age / 10.0);
-                colour = 0xC9B6FF;
-            }
-            case FIRE_EXPOSURE -> {
-                reach = 2.0 + age * 0.2;
-                strength = 0.4;
-                colour = 0xC9B6FF;
-            }
-            case EMITTER_FAILURE -> {
-                reach = 1.5;
-                strength = 0.6 * flicker(draw.now, 7);
-                colour = 0xFFB347;
-                glowOut.add(draw.flare(px, py, pz, 0.8, 0xFFB347, 0.8 * (1.0 - age / 30.0)));
-            }
-            default -> {
-                return 0;
-            }
+        Optional<HullSkinLook.Ripple> ripple = HullSkinLook.ripple(event.kind(), new double[] {px, py, pz}, age,
+                draw.now);
+        if (ripple.isEmpty()) {
+            return;
         }
-        if (mode == CloakVisibility.Mode.HIDDEN && event.kind() != HullFieldEventProjection.Kind.CLOAKED_HIT) {
-            return 0;
+        if (event.kind() == HullFieldEventProjection.Kind.POLARIZED_IMPACT) {
+            glowOut.add(draw.flare(px, py, pz, 2.6 * (1.0 - age / 14.0), HOT, Math.max(0.0, 1.0 - age / 12.0)));
+        } else if (event.kind() == HullFieldEventProjection.Kind.EMITTER_FAILURE) {
+            glowOut.add(draw.flare(px, py, pz, 0.8, HullSkinLook.AMBER, 0.8 * (1.0 - age / 30.0)));
         }
-        int drawn = 0;
-        for (int face = 0; face < skin.size() && drawn < budget; face++) {
-            double dx = skin.x(face) + 0.5 - px;
-            double dy = skin.y(face) + 0.5 - py;
-            double dz = skin.z(face) + 0.5 - pz;
-            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            double ring = event.kind() == HullFieldEventProjection.Kind.POLARIZED_IMPACT
-                    ? Math.max(0.0, 1.0 - Math.abs(d - reach) / 1.2) * (1.0 - age / HullFieldClientStore.EFFECT_TICKS)
-                    : Math.max(0.0, 1.0 - d / reach);
-            if (ring <= 0.02) {
-                continue;
-            }
-            skinOut.add(draw.face(skin, face, 0.05, colour, strength * ring, draw.now * 0.03));
-            drawn++;
-        }
-        return drawn;
+        ripples.add(ripple.orElseThrow());
     }
 
     private static void fields(Draw draw, HullFieldStateProjection.Detail detail, HullFieldClientStore.State state,
-            List<Quad> glow, List<Quad> skin) {
+            List<HullFieldClientStore.Effect> moments, List<Quad> glow, List<Quad> skin) {
         for (HullFieldStateProjection.Field field : detail.fields()) {
             double start = state.startOf(field.formAge());
             double age = draw.now - start;
@@ -612,11 +1043,8 @@ public final class HullFieldRenderer {
                 }
             }
         }
-        for (HullFieldClientStore.Effect effect : HullFieldClient.store().effects()) {
+        for (HullFieldClientStore.Effect effect : moments) {
             HullFieldEventProjection event = effect.event();
-            if (event.engineId() != state.projection().engineId()) {
-                continue;
-            }
             double age = draw.now - effect.startTick();
             if (event.kind() == HullFieldEventProjection.Kind.FIELD_HIT && age < 12) {
                 glow.add(draw.flare(event.point().x(), event.point().y(), event.point().z(), 1.5, HOT,
@@ -624,7 +1052,7 @@ public final class HullFieldRenderer {
             }
             if (event.kind() == HullFieldEventProjection.Kind.FIELD_COLLAPSE && age < 16) {
                 glow.add(draw.flare(event.point().x(), event.point().y(), event.point().z(), 2.5 + age * 0.1,
-                        0xFFB347, 0.8 * (1.0 - age / 16.0)));
+                        HullSkinLook.AMBER, 0.8 * (1.0 - age / 16.0)));
             }
             if (event.kind() == HullFieldEventProjection.Kind.CELL_REPAIRED && age < 10) {
                 glow.add(draw.flare(event.point().x(), event.point().y(), event.point().z(), 0.8, BLUE,
@@ -639,7 +1067,7 @@ public final class HullFieldRenderer {
     private record Quad(float[] xyz, float u0, float v0, int argb) {
     }
 
-    /** What every pass needs to place a quad in the camera's frame. */
+    /** What every CPU pass needs to place a quad in the camera's frame. */
     private static final class Draw {
         final Matrix4dc toWorld;
         final Vector3d eye;
@@ -738,27 +1166,6 @@ public final class HullFieldRenderer {
         return new double[][] {{0, 0, z}, {1, 0, z}, {1, 1, z}, {0, 1, z}};
     }
 
-    /** The section a face looks out of: the region whose outward axis is the face's normal. */
-    private static ShieldRegion regionOf(HullSkin skin, int face) {
-        int[] n = HullSkin.DIRECTIONS[skin.direction(face)];
-        ShieldRegion best = ShieldRegion.FORWARD;
-        double bestDot = -2;
-        for (ShieldRegion region : ShieldRegion.values()) {
-            double dot = region.outwardAxis().x() * n[0] + region.outwardAxis().y() * n[1]
-                    + region.outwardAxis().z() * n[2];
-            if (dot > bestDot) {
-                bestDot = dot;
-                best = region;
-            }
-        }
-        return best;
-    }
-
-    private static double flicker(double now, int seed) {
-        double phase = Math.sin(now * 0.9 + seed) * Math.sin(now * 0.37 + seed * 0.5);
-        return 0.35 + 0.65 * Math.abs(phase);
-    }
-
     private static int skyColour() {
         net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
         if (minecraft.level == null || minecraft.gameRenderer == null) {
@@ -780,9 +1187,9 @@ public final class HullFieldRenderer {
         return (a << 24) | (rgb & 0xFFFFFF);
     }
 
-    private static void draw(Matrix4f pose, ResourceLocation texture, List<Quad> quads) {
+    private static int draw(Matrix4f pose, ResourceLocation texture, List<Quad> quads) {
         if (quads.isEmpty()) {
-            return;
+            return 0;
         }
         RenderSystem.setShaderTexture(0, texture);
         Tesselator tesselator = Tesselator.getInstance();
@@ -804,5 +1211,6 @@ public final class HullFieldRenderer {
         } finally {
             tesselator.end();
         }
+        return 1;
     }
 }

@@ -78,6 +78,7 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
     private final DoorOutcomePort doorOutcomes;
     private final AirlockTuning tuning;
     private final double interlockThresholdPascals;
+    private final ExteriorAirPort exteriorAir;
     private final Map<ShipKey, ShipWork> ships = new LinkedHashMap<>();
 
     /**
@@ -104,6 +105,26 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
             DoorOutcomePort doorOutcomes,
             AirlockTuning tuning,
             double interlockThresholdPascals) {
+        this(components, topology, atmosphere, allocation, doors, doorOutcomes, tuning,
+                interlockThresholdPascals, ExteriorAirPort.VACUUM);
+    }
+
+    /**
+     * As above, with the pressure outside the exterior door supplied. On a ship landed in open air
+     * that is not vacuum, so a lock already at a safe pressure opens at once instead of pumping
+     * down first; the door system must be given the same port so both judge the same differential.
+     */
+    public AirlockSystem(
+            ComponentRegistry components,
+            CompartmentTopologySource topology,
+            CompartmentAtmosphereSystem atmosphere,
+            PowerAllocationSystem allocation,
+            DoorCommandPort doors,
+            DoorOutcomePort doorOutcomes,
+            AirlockTuning tuning,
+            double interlockThresholdPascals,
+            ExteriorAirPort exteriorAir) {
+        this.exteriorAir = Objects.requireNonNull(exteriorAir, "exteriorAir");
         this.components = Objects.requireNonNull(components, "components");
         this.topology = Objects.requireNonNull(topology, "topology");
         this.atmosphere = Objects.requireNonNull(atmosphere, "atmosphere");
@@ -618,9 +639,16 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
                 : layout.exteriorDoor().orElseThrow();
         double lockPressure = pressureOf(ship.ship(), lock);
         double interiorPressure = pressureOf(ship.ship(), interior);
+        double exteriorPressure = exteriorAir.pressurePascals(ship);
+        // Open air outside the exterior door: the lock is brought to a pressure that door may open
+        // across, not pumped to vacuum, and a lock already there opens with no cycle at all.
+        boolean openAir = exteriorPressure > 0.0
+                && next.target() == AirlockSide.EXTERIOR
+                && targetDoor.vacuum();
         PressureInterlock interlock = DoorInterlock.evaluate(
                 targetDoor,
                 endpoint -> pressureOf(ship.ship(), endpoint),
+                exteriorPressure,
                 interlockThresholdPascals,
                 false);
         // The reseal repressurises toward the ship, so it is judged on the inner door whichever
@@ -655,7 +683,7 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
                     next = next.ticked();
                 } else if (targetDoor.open()) {
                     next = next.inPhase(AirlockPhase.UNLOCKED);
-                } else if (equalised(next.target(), lockPressure, interlock)
+                } else if (equalised(next.target(), openAir, lockPressure, interlock)
                         && interlock.permitsOpening()) {
                     if (!commandAperture(ship, tick, targetDoor, true)
                             || refusedLastTick(ship.ship(), targetDoor)) {
@@ -668,9 +696,11 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
                     if (served < demand) {
                         stall = AirlockStall.UNPOWERED;
                     } else {
-                        Pumped result = pump(
-                                ship, view, next.target(), lock, interior,
-                                lockPressure, interiorPressure);
+                        Pumped result = openAir
+                                ? pumpToAmbient(ship, view, lock, interior, lockPressure,
+                                        interiorPressure, exteriorPressure)
+                                : pump(ship, view, next.target(), lock, interior,
+                                        lockPressure, interiorPressure);
                         pumped = result.moles();
                         stall = result.stall();
                     }
@@ -738,7 +768,10 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
 
     /** Whether the lock has reached the pressure this cycle was aiming at. */
     private boolean equalised(
-            AirlockSide target, double lockPressure, PressureInterlock interlock) {
+            AirlockSide target, boolean openAir, double lockPressure, PressureInterlock interlock) {
+        if (openAir) {
+            return interlock.permitsOpening();
+        }
         return target == AirlockSide.EXTERIOR
                 ? lockPressure <= tuning.evacuatedPressurePascals()
                 : interlock.permitsOpening();
@@ -795,6 +828,57 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
                     : new Pumped(
                             atmosphere.transfer(ship, lock, interior, move), AirlockStall.NONE);
         }
+        return drawFromInterior(ship, lock, interior, move, interiorPressure, interiorVolume,
+                molarPressure);
+    }
+
+    /**
+     * Bring the lock to the open air outside its exterior door, using the ship's air.
+     *
+     * <p>The lock is judged against the outside, not against the ship, so it is filled (or relieved)
+     * toward the ambient pressure rather than toward the interior's. Only used when the exterior
+     * is open air; in vacuum the lock is pumped down instead.
+     */
+    private Pumped pumpToAmbient(
+            ShipHandle ship,
+            CompartmentPublishedView view,
+            CompartmentId lock,
+            CompartmentId interior,
+            double lockPressure,
+            double interiorPressure,
+            double ambientPressure) {
+        double molarPressure = atmosphere.tuning().molarPressurePerCubicMetre();
+        int lockVolume = volumeOf(view, lock);
+        int interiorVolume = volumeOf(view, interior);
+        if (lockVolume <= 0 || interiorVolume <= 0 || molarPressure <= 0.0) {
+            return new Pumped(0.0, AirlockStall.ATMOSPHERE_UNAVAILABLE);
+        }
+        if (lockPressure > ambientPressure) {
+            double move = Math.min(
+                    tuning.pumpMolesPerTick(),
+                    moles(lockPressure - ambientPressure, lockVolume, molarPressure));
+            return move <= 0.0
+                    ? new Pumped(0.0, AirlockStall.NONE)
+                    : new Pumped(
+                            atmosphere.transfer(ship, lock, interior, move), AirlockStall.NONE);
+        }
+        double move = Math.min(
+                tuning.pumpMolesPerTick(),
+                moles(ambientPressure - lockPressure, lockVolume, molarPressure));
+        return drawFromInterior(ship, lock, interior, move, interiorPressure, interiorVolume,
+                molarPressure);
+    }
+
+    /** Move gas from the ship into the lock, never below the interior's reserve. */
+    private Pumped drawFromInterior(
+            ShipHandle ship,
+            CompartmentId lock,
+            CompartmentId interior,
+            double wanted,
+            double interiorPressure,
+            int interiorVolume,
+            double molarPressure) {
+        double move = wanted;
         double spare = moles(
                 interiorPressure - tuning.minimumInteriorPressurePascals(),
                 interiorVolume,

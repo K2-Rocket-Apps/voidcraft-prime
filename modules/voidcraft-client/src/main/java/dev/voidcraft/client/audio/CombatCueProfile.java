@@ -85,6 +85,13 @@ public record CombatCueProfile(
             case TRANSPORTER_EQUIPMENT_FAILURE, TRANSPORTER_CHARGE, TRANSPORTER_SENSOR_SCAN -> 16;
             case TRANSPORTER_ENERGIZE, TRANSPORTER_DEMATERIALIZE, TRANSPORTER_TRANSFER, TRANSPORTER_MATERIALIZE -> 24;
             case PHASER_EQUIP, PHASER_SETTING, PHASER_CELL_SWAP, PHASER_EMPTY, PHASER_LOW_ENERGY -> 16;
+            // Issue #716: a bigger gun is heard further; a passing shell only by those it passes.
+            case FLAK_FIRE_LIGHT -> 48;
+            case FLAK_FIRE_STANDARD, FLAK_BURST_LIGHT -> 64;
+            case FLAK_BURST_STANDARD -> 80;
+            case FLAK_FIRE_CAPITAL -> 96;
+            case FLAK_BURST_CAPITAL -> 112;
+            case FLAK_FLIGHT -> 24;
         };
     }
 
@@ -177,6 +184,23 @@ public record CombatCueProfile(
                     "a tractor beam's hum is a loop budgeted per emitter by TractorLoopController, not a one-shot");
             // A transporter part failing: 0.60 s -> 13 ticks; a hit can damage several at once.
             case TRANSPORTER_EQUIPMENT_FAILURE -> new CombatCueProfile(0.8, 1.0, 13, 2, 4);
+            // Issue #716's flak cues: each file's length at pitch 0.9 (the low end of the shot-to-shot variation),
+            // rounded up a tick. A light battery fires many shells a second, so the light cues admit the most voices
+            // and the capital cues the fewest; every extra voice past the limit is simply not played.
+            // Light fire 0.35 s -> 8 ticks.
+            case FLAK_FIRE_LIGHT -> new CombatCueProfile(0.8, 0.9, 9, 3, 6);
+            // Standard fire 0.50 s -> 12 ticks.
+            case FLAK_FIRE_STANDARD -> new CombatCueProfile(0.9, 0.9, 13, 2, 5);
+            // Capital fire 0.90 s -> 20 ticks.
+            case FLAK_FIRE_CAPITAL -> new CombatCueProfile(1.0, 0.9, 21, 2, 3);
+            // A shell's pass 0.60 s -> 14 ticks; quiet, and only a few at once.
+            case FLAK_FLIGHT -> new CombatCueProfile(0.5, 0.9, 15, 2, 3);
+            // Light burst 0.60 s -> 14 ticks.
+            case FLAK_BURST_LIGHT -> new CombatCueProfile(0.8, 0.9, 15, 3, 6);
+            // Standard burst 0.90 s -> 20 ticks.
+            case FLAK_BURST_STANDARD -> new CombatCueProfile(0.9, 0.9, 21, 2, 5);
+            // Capital burst 1.50 s -> 34 ticks.
+            case FLAK_BURST_CAPITAL -> new CombatCueProfile(1.0, 0.9, 35, 2, 4);
             case TRANSPORTER_CHARGE, TRANSPORTER_CORE_HUM, TRANSPORTER_SENSOR_SCAN ->
                 throw new IllegalArgumentException(
                     "a transporter loop is budgeted per installation by TransporterLoopController, not a one-shot");

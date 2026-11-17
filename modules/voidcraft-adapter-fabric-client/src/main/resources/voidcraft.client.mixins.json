@@ -19,6 +19,7 @@
     "GameRendererGravityMixin",
     "GuiFlightViewMixin",
     "PlayerTravelGravityMixin",
+    "LocalPlayerGravityPoseMixin",
     "MinecraftSeatMixin",
     "MouseHandlerSeatMixin",
     "KeyMappingFighterMixin",
@@ -42,7 +43,9 @@
     "GuiPersonalSightMixin",
     "EntityRenderDispatcherTransportMixin",
     "EntityRenderDispatcherDissolveMixin",
-    "ItemInHandRendererDissolveMixin"
+    "ItemInHandRendererDissolveMixin",
+    "ClientLevelHullSkinMixin",
+    "GameRendererFlakKickMixin"
   ],
   "injectors": {
     "defaultRequire": 1

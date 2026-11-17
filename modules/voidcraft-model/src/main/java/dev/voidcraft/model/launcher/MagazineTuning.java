@@ -46,6 +46,7 @@ public record MagazineTuning(int capacity, int reloadTicksPerRound) {
             case TORPEDO -> torpedoMagazineDefaults();
             case MISSILE -> missileMagazineDefaults();
             case NULLSTAR -> throw new IllegalArgumentException("a Nullstar is never held in a magazine");
+            case FLAK -> throw new IllegalArgumentException("a flak shell is never held in a magazine");
         };
     }
 

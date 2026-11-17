@@ -284,6 +284,17 @@ public interface BridgeStatusSource {
     }
 
     /**
+     * Every Capital flak cannon on one ship, in weapon-slot order (Issue #716): what the Tactical console's
+     * dedicated BARRAGE key fires a Barrage from. Light and Standard cannons have no Barrage and are not listed.
+     *
+     * @param ship the ship
+     * @return the cannons' component keys, empty when the ship carries none
+     */
+    default java.util.List<Long> capitalFlakMountComponentKeys(ShipKey ship) {
+        return java.util.List.of();
+    }
+
+    /**
      * The launcher in one slot (L1 is slot 1), by the readiness report's numbering.
      *
      * @param ship the ship

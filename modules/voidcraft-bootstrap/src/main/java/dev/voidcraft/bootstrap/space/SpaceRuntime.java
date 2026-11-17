@@ -820,6 +820,18 @@ public final class SpaceRuntime {
     }
 
     /**
+     * A planet's authoritative frame in the space dimension at one tick (Issue #39's transfer prototype).
+     *
+     * @param body the body
+     * @param tick the server tick
+     * @return its frame and drawn extents, or empty when it is unknown or unplaced
+     */
+    public java.util.Optional<dev.voidcraft.replication.space.SpaceSkyService.PlanetGeometry> planetGeometry(
+            CelestialKey body, long tick) {
+        return service.planetGeometry(body, dev.voidcraft.adapter.fabric.space.SpaceDimension.KEY, tick);
+    }
+
+    /**
      * What the ion currents push a weightless player at a position, per tick: the one thing the life-support hook
      * asks of space.
      *

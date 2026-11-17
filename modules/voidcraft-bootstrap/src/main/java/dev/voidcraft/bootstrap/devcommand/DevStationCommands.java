@@ -12,6 +12,9 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandPayload;
@@ -30,6 +33,10 @@ import dev.voidcraft.model.station.ControlLease;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.weapon.FlakTuning;
+import dev.voidcraft.model.weapon.WeaponExtension;
+import dev.voidcraft.model.weapon.WeaponKind;
+import dev.voidcraft.model.weapon.WeaponTuning;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -131,8 +138,97 @@ public final class DevStationCommands {
             ComponentKey mount,
             Optional<ShipHandle> target) {
         Objects.requireNonNull(ctx, "ctx");
+        Optional<ModelVector> aim = target.flatMap(at -> flakRecord(ctx.registry(), ship, mount)
+                .map(cannon -> flakLine(ctx, ship, cannon, at)));
         return fire(ctx.stationGateway(), ctx.registry(), ctx.stations(),
-                ctx.stationProtocol().permissions(), ctx.tick(), ship, actor, mount, target);
+                ctx.stationProtocol().permissions(), ctx.tick(), ship, actor, mount, target, aim, false);
+    }
+
+    /**
+     * Issue #716: a Capital flak cannon's Barrage through the same seat, lease and envelope a fire uses,
+     * as the console's CAPITAL BARRAGE key sends it ({@code weapon.request_barrage}). With a target ship
+     * the payload's line is the line from the cannon to that ship's centre; without one, the cannon's
+     * facing. The weapon system refuses it exactly as it refuses the console's: off a capital flak
+     * cannon, short of three shots of charge, too hot, cooling, or out of the Barrage's arc.
+     *
+     * @param ctx the dev command context
+     * @param ship the firing ship
+     * @param actor the actor the seat is opened for
+     * @param mount the flak cannon
+     * @param target the ship to aim at, if any
+     * @return the submission-stage outcome
+     * @throws DevCommandException when the mount is not a flak cannon or no station may fire it
+     */
+    public String barrage(DevCommandContext ctx, ShipHandle ship, ActorKey actor, ComponentKey mount,
+            Optional<ShipHandle> target) {
+        Objects.requireNonNull(ctx, "ctx");
+        Objects.requireNonNull(target, "target");
+        ComponentRecord cannon = flakRecord(ctx.registry(), ship, mount).orElseThrow(() -> new DevCommandException(
+                "refused, NOT_A_FLAK_CANNON: component#" + mount.value() + " on ship#" + ship.ship().value()
+                        + " is not a flak cannon"));
+        Optional<ModelVector> aim = target.map(at -> flakLine(ctx, ship, cannon, at));
+        return fire(ctx.stationGateway(), ctx.registry(), ctx.stations(),
+                ctx.stationProtocol().permissions(), ctx.tick(), ship, actor, mount, target, aim, true);
+    }
+
+    /**
+     * Issue #716: where a flak cannon would aim at a ship, read only: the line from the cannon to the
+     * target's centre, its range, and how far it lies off the cannon's facing against the class's arc and
+     * the Barrage's narrower one. Nothing is fired and nothing changes.
+     *
+     * @param ctx the dev command context
+     * @param ship the ship the cannon is on
+     * @param mount the flak cannon
+     * @param target the ship to aim at
+     * @return one line naming the answer
+     * @throws DevCommandException when the mount is not a flak cannon or either ship has no frame
+     */
+    public String aim(DevCommandContext ctx, ShipHandle ship, ComponentKey mount, ShipHandle target) {
+        Objects.requireNonNull(ctx, "ctx");
+        ComponentRecord cannon = flakRecord(ctx.registry(), ship, mount).orElseThrow(() -> new DevCommandException(
+                "refused, NOT_A_FLAK_CANNON: component#" + mount.value() + " on ship#" + ship.ship().value()
+                        + " is not a flak cannon"));
+        ModelVector line = flakLine(ctx, ship, cannon, target);
+        ModelVector forward = cannon.placement().forward();
+        double off = Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0,
+                line.dot(forward) / (line.length() * forward.length())))));
+        double arc = WeaponTuning.forKind(WeaponKind.FLAK, cannon.grade()).arcToleranceMilliDegrees() / 1000.0;
+        double barrageArc = arc - FlakTuning.BARRAGE_SPREAD_DEGREES * Math.hypot(1.0, 0.5);
+        int fuse = (int) Math.min(Math.round(line.length()), FlakTuning.of(cannon.grade()).maxRangeMetres());
+        return String.format(java.util.Locale.ROOT,
+                "flak aim: component#%d (%s) on ship#%d at ship#%d: range %.1f m, %.1f deg off its facing"
+                        + " (arc %.1f, Barrage %.1f): %s; fuse ~%d m",
+                mount.value(), cannon.grade(), ship.ship().value(), target.ship().value(), line.length(), off, arc,
+                barrageArc, off <= barrageArc ? "IN_ARC (Barrage too)" : off <= arc ? "IN_ARC (not for a Barrage)"
+                        : "OUT_OF_ARC", fuse);
+    }
+
+    /** The flak cannon a component is, if it is one. */
+    private static Optional<ComponentRecord> flakRecord(ComponentRegistry registry, ShipHandle ship,
+            ComponentKey mount) {
+        return registry.get(mount, ship.ship()).value()
+                .filter(record -> record.extension().orElse(null) instanceof WeaponExtension extension
+                        && extension.kind() == WeaponKind.FLAK);
+    }
+
+    /** The ship-local line from a cannon to a target ship's centre, both read from the Ship API this tick. */
+    private static ModelVector flakLine(DevCommandContext ctx, ShipHandle ship, ComponentRecord cannon,
+            ShipHandle target) {
+        var own = ctx.shipState().frameOf(ship);
+        var theirs = ctx.shipState().frameOf(target);
+        if (!own.isAvailable() || !theirs.isAvailable()) {
+            throw new DevCommandException("refused, NO_FRAME: ship#"
+                    + (own.isAvailable() ? target : ship).ship().value()
+                    + " has no frame this tick");
+        }
+        ShipFrame frame = own.orElseThrow();
+        ModelPoint at = frame.toModel(theirs.orElseThrow().worldAnchor());
+        ModelVector line = at.minus(cannon.placement().cell().centreInModel());
+        if (!(line.length() > 0.5)) {
+            throw new DevCommandException("refused, TARGET_IN_MOUNT: ship#" + target.ship().value()
+                    + "'s centre is inside the cannon's own cell");
+        }
+        return line;
     }
 
     /**
@@ -162,6 +258,21 @@ public final class DevStationCommands {
             ActorKey actor,
             ComponentKey mount,
             Optional<ShipHandle> target) {
+        return fire(gateway, registry, stations, permissions, now, ship, actor, mount, target, Optional.empty(), false);
+    }
+
+    private String fire(
+            StationGateway gateway,
+            ComponentRegistry registry,
+            StationRegistry stations,
+            StationPermissions permissions,
+            TickStamp now,
+            ShipHandle ship,
+            ActorKey actor,
+            ComponentKey mount,
+            Optional<ShipHandle> target,
+            Optional<ModelVector> aim,
+            boolean barrage) {
         Objects.requireNonNull(gateway, "gateway");
         Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(stations, "stations");
@@ -185,15 +296,21 @@ public final class DevStationCommands {
             payload = new CommandPayload.LauncherFireRequestPayload(
                     target.map(handle -> new TargetRef(handle.ship())), record.placement().forward());
         } else if (capabilities.contains(WeaponTypes.WEAPON_MOUNT)) {
-            kind = StationCommandKinds.WEAPON_REQUEST_FIRE;
-            payload = new CommandPayload.WeaponFireRequestPayload(record.placement().forward());
+            // Issue #716: a flak cannon fired at a named ship is aimed at it, a Barrage is its own command.
+            kind = barrage ? StationCommandKinds.WEAPON_REQUEST_BARRAGE : StationCommandKinds.WEAPON_REQUEST_FIRE;
+            payload = new CommandPayload.WeaponFireRequestPayload(aim.map(line -> line.scaled(1.0 / line.length()))
+                    .orElse(record.placement().forward()));
         } else {
             throw new DevCommandException("refused, NOT_A_WEAPON: component#" + mount.value()
                     + " is " + record.typeId() + ", which is neither a launcher nor a weapon mount");
         }
         return submit(gateway, stations, permissions, now, ship, actor, kind, mount, payload,
                 "refused, NO_FIRE_CONTROL_STATION", "voidcraft:tactical_console",
-                target.map(handle -> " at ship#" + handle.ship().value()).orElse(""));
+                (barrage ? " (Barrage)" : "") + target.map(handle -> " at ship#" + handle.ship().value()).orElse("")
+                        + aim.map(line -> String.format(java.util.Locale.ROOT,
+                                ", aimed %.1f m along (%.2f, %.2f, %.2f)",
+                                line.length(), line.x() / line.length(), line.y() / line.length(),
+                                line.z() / line.length())).orElse(""));
     }
 
     /**

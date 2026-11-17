@@ -20,29 +20,30 @@ physical repair task. The bridge reports those real failures to the crew.
 > two-side match with `/vcmatch`. Every ship has her own computer, Lumen, which carries out her crew's orders through
 > her own consoles, by the same station commands a crew member's keys send. It runs on a model on the player's own
 > machine or a cloud provider they choose, and holds nothing a station does not. Enemy
-> crews are scripted developer seats, not AI. Planets, warp, NPC crew, and enemy AI (Phases 13–16) are **not**
+> crews are scripted developer seats, not AI. Playable planets, warp, NPC crew, and enemy AI (Phases 13–16) are **not**
 > built. `VISION.md` is the canonical progress tracker, and its checkboxes
 > are the authority on what is implemented, partial, or planned; this README summarises it.
 
 ## What exists today
 
-Snapshot counts as of 2026-11-15 (including this adaptive viewscreen change); commit count is the base on `develop`. They drift, so refresh them when work moves them
+Snapshot counts as of 2026-11-17 (including this adaptive viewscreen change); commit count is the base on `develop`. They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | 1,186, through `7c65b502` |
-| ADR files | 165, numbered through 0161 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 3,009 production and 1,440 test-source |
-| Test classes (files containing `@Test`) | 1,317 |
+| Commits on `develop` | 1,282, through `c8c10ec6` |
+| ADR files | 170, numbered through 0166 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
+| Java files under `modules/` | 3,109 production and 1,495 test-source |
+| Test classes (files containing `@Test`) | 1,367 |
 | Block definitions with blockstates | 135. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
-| Named `voidcraft:` payload channels | 52 |
-| Directories under `verification/` | 138 |
-| Scripts under `scripts/` | 134 files |
+| Named `voidcraft:` payload channels | 53 |
+| Directories under `verification/` | 144 |
+| Scripts under `scripts/` | 152 files |
 
 | System | State | Evidence |
 |---|---|---|
-| Developer collision range | Commands, terrain/material fixtures and bounded raw physics/block recorder; no damage or production contact witness; capital qualification remains #599 | [Range reference](docs/collision-range.md); `scripts/collision-range-smoke.sh`, seeded live speed gate |
+| Developer collision range | Commands, terrain/material fixtures and bounded raw physics/block recorder; no damage or production contact witness; capital qualification remains #599 | [Range reference](docs/collision-range.md); `scripts/collision-range-smoke.sh`, seeded live speed gate. A1 #644 measured what the engine reports about contacts on all three backends: no impulse anywhere, nothing at all on the default Krunch Classic, a supported detection envelope of 300 m/s closing speed against a 3-block wall or another hull, 30 m/s against a 1-block wall ([ADR-0166](docs/decisions/0166-engine-contact-feasibility.md), `verification/collision-feasibility/`). A7 #660 adds the collision configuration: nine gates (all off), caps, an operator kill switch and the one joule-to-EU boundary that refuses until calibrated; no damage yet ([`docs/collisions.md`](docs/collisions.md), `scripts/collision-config-smoke.sh`) |
+| Hull surface index for contact sampling | Implemented, not yet consumed: a demanded hull's occupied and exterior cells near a box, exact on every hull (the Cosco included) from per-section air pockets, labelled `UNKNOWN`/`STALE` when not known; updated from commits and damage plans with one section re-read; `inspect surface`. The collision broad phase (#645) that will demand ships is not built | ADR-0164; `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`) |
 | Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player | ADR-0006/0007/0008, ADR-0145, ADR-0146; `scripts/dev-ship-spawn-smoke.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
 | Component registry, incremental discovery, spatial index | Implemented and composed | ADR-0009/0010; 25,000-placement convergence fixture |
@@ -69,7 +70,7 @@ Snapshot counts as of 2026-11-15 (including this adaptive viewscreen change); co
 | Client surfaces: combat HUD, Tactical console, tactical plot, ship alerts, viewscreens, hull camera, MSD, IFF overlay | Shipped | ADR-0045/0050/0052/0056/0061/0078/0094 |
 | Component classes (light/standard/capital), capital armour | Implemented | ADR-0070 |
 | Hangars, shuttles, escape pods | Implemented but **developer-gated** (`-Dvoidcraft.devCommands=true`, permission level 4) | ADR-0076; `docs/hangars-and-shuttles.md` |
-| Turbolifts, artificial gravity, inertial dampers, lift engines | Implemented | ADR-0064/0075/0079 |
+| Turbolifts, artificial gravity, inertial dampers, lift engines | Implemented. Since Issue #513 the field is judged from the walker's feet in her frame, so crew stay aboard under way (live: walking held to 152 m/s and beyond; the old rule released at 39 to 59 m/s) | ADR-0064/0075/0079; `scripts/crew-speed-smoke.sh` |
 | Ship automation: ENGAGE ALL, PURSUE & DESTROY, return fire, autopilot, kept Helm courses | Implemented through the production station pipeline; not AI | ADR-0077/0087/0091/0093/0096/0098/0100/0106 |
 | Automation Console: every automation's state, per-ship Return Fire and course-keeper switches, crew-made WHEN/IF/THEN rules | Implemented. Rules use a closed vocabulary of existing station commands, pressed from the ship's own consoles and never over a crew member; saved per ship. Return Fire and custom rules are off in a Fleet Battle. Fitted on the Endeavour and the Strake. Not yet run in a real client | ADR-0147; [`docs/automation-console.md`](docs/automation-console.md); `scripts/automation-console-smoke.sh` |
 | Survival ship ownership and crew | A player who assembles a ship owns it. A level-4 operator can commission an unclaimed ship that is not a scenario or match ship. `/shipcrew` invites, roles, and transfers. An owned ship enforces those permissions. Fleet Battle does not read the record. The Captain console's Crew tab and the Voidcraft menu's Crew invitations page call that same service. The security smoke's saved logs were rejudged 15/15; the script process itself exited 1 before that judge was on disk. `scripts/survival-crew-gui-smoke.sh` checks the crew page and the inbox | ADR-0160; [`docs/survival-ownership.md`](docs/survival-ownership.md) |
@@ -78,7 +79,8 @@ Snapshot counts as of 2026-11-15 (including this adaptive viewscreen change); co
 | Streamed capital hulls: USS Cosco (1,180,244 blocks) and USS Tempest (243,709 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
 | Matches (`/vcmatch`): two sides, a fixed arena, seats, boarding, role kits, results | Implemented as the production match runtime. Each participant is put at their own console with their seat's kit and given everything back after (#316); NPC crew in unheld seats (#336) and the M1 exit gate (#320, a multi-client live match) are still open | ADR-0120 (accepted), ADR-0122 to ADR-0125, ADR-0142 (Lumen off in a match), ADR-0143; [`docs/fleet-battle.md`](docs/fleet-battle.md); `scripts/match-loop-smoke.sh`, `scripts/match-block-guard-smoke.sh`, `scripts/match-crew-smoke.py` |
 | Space dimension, sector lattice, celestial registry, space content, vessels | **Phase 12 complete** ([#37](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37), [#38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38); both checked in `VISION.md`). `voidcraft:space` is live with zero gravity and a per-player sky. Content is realized near players and vessels are built from templates. **Cross-sector ship relocation is still unsupported** (`ShipRelocationPort.unsupported()`); completing Phase 12 does not mean warp or playable planetary surfaces exist | ADR-0025 (accepted), ADR-0107, ADR-0109, ADR-0111, ADR-0113; `scripts/space-content-smoke.sh`, `space-realization-smoke.sh`, `space-discovery-smoke.sh`, `vessel-spawn-smoke.sh` |
-| Planets, orbit, warp, NPC crew, enemy AI | **Not built** (Phases 13–16, #39–#47) | `VISION.md` Phases 13–16 |
+| Planet, orbit and surface transitions | **Staged prototype** ([#39](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/39)): Earth's six faces map to six Overworld regions; a hull of up to 512 blocks is captured from upper orbit into the Overworld and released back to space at Earth's current pose, each crossing one journalled, recoverable native move with its crew, cargo, components, power and velocities preserved. Developer-only (`/voidcraftdev planet`); the crossing shows Minecraft's dimension-change screen. Final planet visuals (#40), production and seamless handoff and flight to a moving planet (#41) are not built | ADR-0163; `scripts/planet-transition-smoke.py` (two clients, fault matrix) |
+| Warp, NPC crew, enemy AI | **Not built** (Phases 14–16, #42–#47) | `VISION.md` Phases 14–16 |
 | Cluster, realms, distributed ship/player handoff | **Proposed contracts only.** ADR-0102 is accepted for the ownership boundary and the single-server Public Alpha. ADR-0103/0104/0105 are Proposed with no composed runtime | `docs/architecture/ISSUE_GRAPH.md` |
 
 **Hulls you can build today.** The USS Endeavour (a bridge with every console role and a main viewscreen),

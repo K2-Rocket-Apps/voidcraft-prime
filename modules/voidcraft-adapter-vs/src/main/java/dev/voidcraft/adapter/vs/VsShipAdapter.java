@@ -16,6 +16,7 @@ import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShipPhysicsPort;
 import dev.voidcraft.domain.ship.ShipProximityPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.ship.ShipTransferPort;
 import dev.voidcraft.domain.ship.ShipStructureListener;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.atmosphere.DecompressionEntityCategory;
@@ -41,6 +42,7 @@ import dev.voidcraft.model.physics.FlightProbeSample;
 import dev.voidcraft.model.physics.PhysicsForceSnapshot;
 import dev.voidcraft.model.physics.PhysicsResultFrame;
 import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.planet.PlanetFrames.Motion;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.MassProperties;
@@ -320,6 +322,11 @@ public final class VsShipAdapter {
         collisionObservations = observations;
     }
 
+    /** How many times the physics callback has fired; the range's common physics step (#659, #644). */
+    public long physicsStep() {
+        return physicsFirings.get();
+    }
+
     private final Map<ShipKey, BlockRegion> authoredRegions = new LinkedHashMap<>();
     private final AtomicReference<List<PhysicsShipView>> physicsViews =
             new AtomicReference<>(List.of());
@@ -346,6 +353,7 @@ public final class VsShipAdapter {
     private final Lifecycle lifecycle = new Lifecycle();
     private final Proximity proximity = new Proximity();
     private final EntityEffects entityEffects = new EntityEffects();
+    private final VsShipTransfer transfers = new VsShipTransfer(new TransferHost());
 
     private final ShipIdentityStore identityStore;
     private final ShipIdentityRegistry identityRegistry;
@@ -372,6 +380,7 @@ public final class VsShipAdapter {
     private long publishedFrameVersions;
     private TickStamp tick = new TickStamp(0L);
     private Predicate<ShipHandle> indexPublicationGate = ignored -> true;
+    private Predicate<ShipHandle> transferIndexPublicationGate = ignored -> false;
 
     private VsShipAdapter(MinecraftServer server, ShipIdentityStore identityStore, ShipIdentitySnapshot loaded,
             boolean worldResidency, boolean flightProbeEnabled) {
@@ -459,6 +468,30 @@ public final class VsShipAdapter {
         return state;
     }
 
+    public ShipTransferPort transfers() { return transfers; }
+
+    /**
+     * Developer fixture only (Issue #39's {@code planet park}): moves a ship within her own dimension to a pose, with
+     * the given velocities, by the same qualified native route a transfer uses. Not a gameplay movement path.
+     */
+    public void placeForFixture(ShipHandle handle, Motion target) {
+        VsShipRecord record = byKey.get(handle.ship());
+        if (record == null || !record.handle().equals(handle) || record.transferOwned()
+                || !record.dimension().equals(target.frame().dimension())) {
+            throw new IllegalStateException("fixture placement needs the current incarnation in its own dimension");
+        }
+        ServerLevel level = levelOf(record.dimension());
+        if (level == null) { throw new IllegalStateException("ship dimension is not loaded"); }
+        server.getCommands().performPrefixedCommand(
+                server.createCommandSourceStack().withLevel(level).withPermission(4).withSuppressedOutput(),
+                VsTransferCommand.encode(record.engineId(), target));
+    }
+
+    /** Transfer indexes require explicit rebuilt-epoch evidence; the normal no-discovery-job gate is insufficient. */
+    public void setTransferIndexPublicationGate(Predicate<ShipHandle> gate) {
+        transferIndexPublicationGate = Objects.requireNonNull(gate, "gate");
+    }
+
     public ShipLocatorPort locator() {
         return locator;
     }
@@ -507,9 +540,6 @@ public final class VsShipAdapter {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(position, "position");
         if (!level.getServer().isSameThread()) {
-            return;
-        }
-        if (PROJECTED_STATE_MUTATION_DEPTH.get() > 0) {
             return;
         }
         VsShipAdapter adapter = ACTIVE_BY_SERVER.get(level.getServer());
@@ -1012,7 +1042,7 @@ public final class VsShipAdapter {
         for (LoadedServerShip ship : shipWorld.getLoadedShips()) {
             VsShipRecord record = recordFor(ship);
             record.markSeen();
-            record.dimension(dimensionKeyOf(ship.getChunkClaimDimension()));
+            record.observeDimension(dimensionKeyOf(ship.getChunkClaimDimension()), tick).ifPresent(this::publish);
             keepBlockRegionResident(ship, record.dimension());
             keepPhysicsResident(ship, record);
             disableCapitalAerodynamics(ship, record, physicsFirings::get);
@@ -1028,7 +1058,7 @@ public final class VsShipAdapter {
         }
 
         for (VsShipRecord record : List.copyOf(byEngineId.values())) {
-            if (!record.seenThisReconciliation()) {
+            if (!record.seenThisReconciliation() && !record.transferOwned()) {
                 releaseWorldResidency(record);
             }
             if (!record.seenThisReconciliation() && record.state() == ShipLifecycleState.ACTIVE) {
@@ -1137,14 +1167,26 @@ public final class VsShipAdapter {
         }
         Vector3dc velocity = ship.getVelocity();
         AABBdc bound = ship.getWorldAABB();
-        ShipPhysicsResidency.ChunkRect footprint = ShipPhysicsResidency.worldFootprint(
+        ShipPhysicsResidency.Fitted fitted = ShipPhysicsResidency.fittedFootprint(
                 bound.minX(), bound.minZ(), bound.maxX(), bound.maxZ(), velocity.x(), velocity.z());
-        if (footprint.count() > ShipPhysicsResidency.MAX_WORLD_CHUNKS) {
-            if (record.worldFootprint() != null || !record.worldFootprintRefused()) {
-                LOGGER.warn("Issue #279: {} spans {} world chunks, more than the {} its physics residency"
-                        + " tickets; the terrain around it is left to the engine", record.key(), footprint.count(),
-                        ShipPhysicsResidency.MAX_WORLD_CHUNKS);
-                record.markWorldFootprintRefused();
+        ShipPhysicsResidency.ChunkRect footprint = fitted.rect();
+        // Issue #513: over the cap the look-ahead is shortened; the chunks under her are never given back. Logged once
+        // each time she goes over it, and counted.
+        if (fitted.overBudget() && !record.worldFootprintOverBudget()) {
+            LOGGER.warn("Issue #513: {} would span {} world chunks with {} s of look-ahead at {} m/s, more than the {}"
+                    + " her physics residency tickets; look-ahead shortened to {} s ({} chunks), the chunks under her"
+                    + " kept", record.key(), ShipPhysicsResidency.worldFootprint(bound.minX(), bound.minZ(),
+                            bound.maxX(), bound.maxZ(), velocity.x(), velocity.z()).count(),
+                    ShipPhysicsResidency.LOOKAHEAD_SECONDS, String.format(java.util.Locale.ROOT, "%.1f",
+                            Math.hypot(velocity.x(), velocity.z())), ShipPhysicsResidency.MAX_WORLD_CHUNKS,
+                    String.format(java.util.Locale.ROOT, "%.2f", fitted.lookaheadSeconds()), footprint.count());
+        }
+        record.worldFootprintBudget(fitted);
+        if (fitted.refused()) {
+            if (record.worldFootprint() != null) {
+                LOGGER.warn("Issue #513: {}'s own world bound spans {} chunks, more than the {} any hull's may; her"
+                        + " world residency is refused", record.key(), footprint.count(),
+                        ShipPhysicsResidency.MAX_REQUIRED_WORLD_CHUNKS);
             }
             releaseWorldResidency(record);
             return;
@@ -1159,6 +1201,27 @@ public final class VsShipAdapter {
             }
         }
         record.worldFootprint(footprint);
+    }
+
+    /**
+     * Issue #513's operator lines: for each tracked ship, the world chunks her physics residency last ticketed, the
+     * look-ahead they were given, and how many times her footprint has gone over the cap. A read; server thread.
+     *
+     * @return one line per ship with a world footprint, and a header
+     */
+    public List<String> physicsResidencyReport() {
+        List<String> lines = new ArrayList<>();
+        lines.add("physics residency: world footprint cap " + ShipPhysicsResidency.MAX_WORLD_CHUNKS
+                + " chunks, look-ahead up to " + ShipPhysicsResidency.LOOKAHEAD_SECONDS + " s"
+                + (worldResidency ? "" : " (world residency off)"));
+        for (VsShipRecord record : byEngineId.values()) {
+            ShipPhysicsResidency.ChunkRect rect = record.worldFootprint();
+            lines.add(String.format(java.util.Locale.ROOT, "  %s: %s, look-ahead %.2f s, over budget %s (%d times)",
+                    record.key(), rect == null ? "no world chunks" : rect.count() + " world chunks",
+                    record.worldFootprintLookahead(), record.worldFootprintOverBudget(),
+                    record.worldFootprintBudgetEvents()));
+        }
+        return lines;
     }
 
     /**
@@ -1288,6 +1351,7 @@ public final class VsShipAdapter {
      */
     private void sweepStaleRecords() {
         for (VsShipRecord record : List.copyOf(byEngineId.values())) {
+            if (record.transferOwned()) { continue; }
             long ticksInState = tick.tick() - record.stateEnteredAt().tick();
             if (record.state() == ShipLifecycleState.RECONCILING && ticksInState >= RECONCILIATION_DEADLINE_TICKS) {
                 publish(record.transitionTo(
@@ -1388,6 +1452,7 @@ public final class VsShipAdapter {
      * the real index build when Issue #9 lands.
      */
     private void promote(VsShipRecord record) {
+        if (record.transferOwned()) { return; }
         switch (record.state()) {
             case DISCOVERED -> {
                 if (extentIsReadable(record) && indexPublicationGate.test(record.handle())) {
@@ -1802,12 +1867,82 @@ public final class VsShipAdapter {
             return;
         }
         VsShipRecord record = byEngineId.get(managed.getId());
+        // The transfer census fingerprints actual states, including system projections and edits while fenced.
+        if (record != null) { record.transferCellChanged(); }
+        if (PROJECTED_STATE_MUTATION_DEPTH.get() > 0) { return; }
         if (record == null || (record.state() != ShipLifecycleState.ACTIVE
                 && record.state() != ShipLifecycleState.DISCOVERED)) {
             return;
         }
         BlockRegion cell = BlockRegion.of(new BlockCell(position.getX(), position.getY(), position.getZ()));
         authoredRegions.merge(record.key(), cell, VsShipAdapter::union);
+    }
+
+    private final class TransferHost implements VsShipTransfer.Host {
+        @Override public VsShipRecord record(ShipKey key) { return byKey.get(key); }
+
+        @Override public VsShipTransfer.Sample sample(VsShipRecord record) {
+            LoadedServerShip ship = engineShipOf(record);
+            if (ship == null) { return null; }
+            DimensionKey actualDimension = dimensionKeyOf(ship.getChunkClaimDimension());
+            AABBic box = ship.getShipAABB();
+            if (levelOf(actualDimension) == null || box == null || box.maxX() <= box.minX()
+                    || box.maxY() <= box.minY() || box.maxZ() <= box.minZ()) { return null; }
+            BlockRegion bounds = BlockRegion.between(new BlockCell(box.minX(), box.minY(), box.minZ()),
+                    new BlockCell(box.maxX() - 1, box.maxY() - 1, box.maxZ() - 1));
+            var frame = VsConversions.frameOf(record.handle(), actualDimension, ship.getTransform());
+            var linear = VsConversions.worldVector(record.handle(), ship.getVelocity());
+            var angular = VsConversions.worldVector(record.handle(), ship.getAngularVelocity());
+            // A present sample with absent motion is an invalid native pose/scale, not missing terrain to wait for.
+            Motion motion = frame.isAvailable() && linear.isAvailable() && angular.isAvailable()
+                    ? new Motion(frame.orElseThrow(), linear.orElseThrow(), angular.orElseThrow()) : null;
+            return new VsShipTransfer.Sample(motion, bounds, ship.getActiveChunksSet().getSize(),
+                    record.transferStructureVersion(), "vs-2.4.11/" + record.engineId(),
+                    VsTransferConstraints.inspectWorld(serverShipWorld(), record.engineId()));
+        }
+
+        @Override public String cell(DimensionKey dimension, BlockCell cell) {
+            ServerLevel level = levelOf(dimension);
+            BlockPos position = new BlockPos(cell.x(), cell.y(), cell.z());
+            if (level == null || !blocks.resident(level, position)) { return null; }
+            BlockState block = level.getBlockState(position);
+            // BlockState.toString includes the namespaced key and property values, stable across registry ID ordering.
+            return block.isAir() ? "" : block.toString();
+        }
+
+        @Override public void publish(ShipLifecycleTransition transition) { VsShipAdapter.this.publish(transition); }
+
+        /** The source dimension's physics tickets were held for the fence; hand back any the move left behind. */
+        @Override public void release(VsShipRecord record) {
+            VsTransferReload.disarm(record.engineId());
+            if (!record.seenThisReconciliation()) { releaseWorldResidency(record); }
+        }
+        /**
+         * The transfer's own gate only. The ordinary gate is how the composition root keeps an unresolved transfer's
+         * ship from being promoted by the normal path; consulting it here would also refuse the one resume allowed to.
+         */
+        @Override public boolean indexesReady(ShipHandle handle) {
+            return transferIndexPublicationGate.test(handle);
+        }
+
+        @Override public void move(VsShipRecord record, Motion destination) {
+            ServerLevel level = levelOf(destination.frame().dimension());
+            if (level == null) { throw new IllegalStateException("transfer destination unavailable"); }
+            long started = System.nanoTime();
+            // ADR-0163's one-use momentum repair: VS 2.4.11 builds the destination body from a zero-velocity pose.
+            VsTransferReload.arm(record.engineId(), ValkyrienSkies.api().getDimensionId(level));
+            try {
+                // Actual engine ownership is inspected afterwards, independently of the dispatcher's return text/code.
+                server.getCommands().performPrefixedCommand(
+                        server.createCommandSourceStack().withLevel(level).withPermission(4).withSuppressedOutput(),
+                        VsTransferCommand.encode(record.engineId(), destination));
+            } finally {
+                // Not disarmed here: VS builds the destination body's creation frame on a later game tick. The hook
+                // is spent by that one creation, or disarmed when this transfer releases its resources.
+                LOGGER.info("planet native transfer ship={} elapsedNanos={}",
+                        record.key(), System.nanoTime() - started);
+            }
+        }
     }
 
     private void publishAuthoredRegions() {

@@ -27,7 +27,18 @@ def judge(rows):
         check("no telemetry lost", end["dropped"] == 0 and end["writerDropped"] == 0)
         expected = start["bodies"]
         schema = start.get("schema", 1)
-        check("supported recording schema", type(schema) is int and schema in (1, 2))
+        check("supported recording schema", type(schema) is int and schema in (1, 2, 3))
+        if schema >= 3:
+            check("no engine contact telemetry lost", end.get("contactsDropped") == 0)
+            recorded = {f"ship#{ship}" for ship in start["bodies"]}
+            contact_rows = [r for r in rows if r["type"] == "contact"]
+            check("engine contact rows are well formed and name a recorded body", all(
+                r.get("phase") in ("start", "persist", "end") and (r.get("a") in recorded or r.get("b") in recorded)
+                and isinstance(r.get("pointCount"), int) and isinstance(r.get("points"), list)
+                and len(r["points"]) <= min(16, r["pointCount"])
+                and all(math.isfinite(x) for p in r["points"] for key in ("position", "normal", "velocity")
+                        for x in p[key]) and all(math.isfinite(p["separation"]) for p in r["points"])
+                for r in contact_rows))
         check("one or two distinct bodies", 1 <= len(expected) <= 2 and len(set(expected)) == len(expected))
         physics = {ship: [r for r in rows if r["type"] == "physics" and r["ship"] == ship] for ship in expected}
         blocks = {ship: [r for r in rows if r["type"] == "blocks" and r["ship"] == ship] for ship in expected}
@@ -38,7 +49,7 @@ def judge(rows):
             observed_ticks = sorted({r["tick"] for r in samples})
             # Game ticks can catch up rapidly after a stall. Schema 2 measures real capture time;
             # old recordings retain their conservative game-clock verdict, never an inferred timestamp.
-            if schema == 2:
+            if schema >= 2:
                 elapsed = end.get("elapsedNanos")
                 times = [r.get("elapsedNanos") for r in samples]
                 valid_times = type(elapsed) is int and elapsed > 0 and bool(times) and all(

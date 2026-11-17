@@ -1,0 +1,36 @@
+package org.valkyrienskies.core.api.physics
+
+import org.joml.Vector3dc
+import org.valkyrienskies.core.api.VsBeta
+import org.valkyrienskies.core.api.events.CollisionEvent
+import org.valkyrienskies.core.api.util.PhysTickOnly
+
+@VsBeta
+@PhysTickOnly
+/**
+ * A holder for all information pertaining to a specific contact point in a [CollisionEvent].
+ *
+ * A contact point is a point of contact between two ships in the physics simulation.
+ */
+interface ContactPoint {
+    /**
+     * The position of the contact point.
+     */
+    val position: Vector3dc
+
+    /**
+     * The normal of the contact point.
+     */
+    val normal: Vector3dc
+
+    /**
+     * The separation of the contact point. Negative values imply penetration.
+     */
+    val separation: Float
+
+    /**
+     * The velocities of the contact points. These velocities are relative to Ship A's velocity at that point - Ship
+     * B's velocity at that point.
+     */
+    val velocity: Vector3dc
+}

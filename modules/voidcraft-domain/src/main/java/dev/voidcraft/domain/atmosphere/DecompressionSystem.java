@@ -78,6 +78,7 @@ public final class DecompressionSystem
     private final ShipStatePort shipState;
     private final DecompressionEntityPort entities;
     private final DecompressionTuning tuning;
+    private final ExteriorAirPort exteriorAir;
     private final Map<ShipKey, ShipWork> ships = new LinkedHashMap<>();
 
     public DecompressionSystem(
@@ -89,6 +90,22 @@ public final class DecompressionSystem
             ShipStatePort shipState,
             DecompressionEntityPort entities,
             DecompressionTuning tuning) {
+        this(components, topology, topologyMutations, atmosphere, allocation, shipState, entities,
+                tuning, ExteriorAirPort.VACUUM);
+    }
+
+    /** As above, with the pressure outside the vacuum-facing doors supplied (open air when landed). */
+    public DecompressionSystem(
+            ComponentRegistry components,
+            CompartmentTopologySource topology,
+            DoorMutationPort topologyMutations,
+            CompartmentAtmosphereSystem atmosphere,
+            PowerAllocationSystem allocation,
+            ShipStatePort shipState,
+            DecompressionEntityPort entities,
+            DecompressionTuning tuning,
+            ExteriorAirPort exteriorAir) {
+        this.exteriorAir = Objects.requireNonNull(exteriorAir, "exteriorAir");
         this.components = Objects.requireNonNull(components, "components");
         this.topology = Objects.requireNonNull(topology, "topology");
         this.topologyMutations = Objects.requireNonNull(topologyMutations, "topologyMutations");
@@ -554,12 +571,13 @@ public final class DecompressionSystem
             return new SourceBatch(List.of(), false);
         }
         work.sourceCursor = active.nextCursor();
+        double exterior = work.handle == null ? 0.0 : exteriorAir.pressurePascals(work.handle);
         for (ConnectionId id : active.ids()) {
             CompartmentConnection connection = view.connections().get(id);
             if (connection == null || !connection.open()) {
                 continue;
             }
-            PressureSides sides = pressureSides(view.ship(), connection);
+            PressureSides sides = pressureSides(view.ship(), connection, exterior);
             if (sides == null || sides.gradient() < tuning.minimumPressureGradientPascals()) {
                 continue;
             }
@@ -762,6 +780,7 @@ public final class DecompressionSystem
                 ? DoorInterlock.evaluate(
                         connection,
                         endpoint -> pressureOf(ship.ship(), endpoint),
+                        exteriorAir.pressurePascals(ship),
                         tuning.pressureInterlockThresholdPascals(),
                         override)
                 : PressureInterlock.notEvaluated();
@@ -833,9 +852,14 @@ public final class DecompressionSystem
         if (connection == null) {
             return PressureInterlock.notEvaluated();
         }
+        ShipWork work = ships.get(ship);
+        double exterior = work == null || work.handle == null
+                ? 0.0
+                : exteriorAir.pressurePascals(work.handle);
         return DoorInterlock.evaluate(
                 connection,
                 endpoint -> pressureOf(ship, endpoint),
+                exterior,
                 tuning.pressureInterlockThresholdPascals(),
                 override);
     }
@@ -954,11 +978,17 @@ public final class DecompressionSystem
         work.failedOriginals.clear();
     }
 
-    private PressureSides pressureSides(ShipKey ship, CompartmentConnection connection) {
+    /**
+     * The high side and the gradient of one aperture. The exterior side of a vacuum-facing one is
+     * at {@code exteriorPascals}: zero in space, the atmosphere when landed. Gas only ever leaves,
+     * as in the flow solve, so a room at or under the exterior has no gradient and no source.
+     */
+    private PressureSides pressureSides(
+            ShipKey ship, CompartmentConnection connection, double exteriorPascals) {
         CompartmentId high = null;
         CompartmentId low = null;
         double highPressure = -1.0;
-        double lowPressure = connection.vacuum() ? 0.0 : Double.POSITIVE_INFINITY;
+        double lowPressure = connection.vacuum() ? exteriorPascals : Double.POSITIVE_INFINITY;
         for (CompartmentId endpoint : connection.endpoints()) {
             Optional<CompartmentAtmosphereStatus> status = atmosphere.status(ship, endpoint);
             if (status.isEmpty()) {

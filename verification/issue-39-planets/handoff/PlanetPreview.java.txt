@@ -1,0 +1,165 @@
+package dev.voidcraft.probe;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.GameRenderer;
+import org.joml.Matrix4f;
+import org.joml.Matrix4d;
+import org.joml.Vector3d;
+import org.lwjgl.opengl.GL11;
+
+/** Read-only geometry from the server's actual test blocks; never a framebuffer capture. */
+public final class PlanetPreview {
+    public record Cell(float x, float y, float z, boolean hull) { }
+    private static List<Cell> cells = List.of();
+    private static String destination = "";
+    private static int request;
+    private static boolean active;
+    private static long prepared;
+    private static float yaw;
+    private static float pitch;
+    private static double cameraX;
+    private static double cameraY;
+    private static double cameraZ;
+    private static Matrix4d previousPose = new Matrix4d();
+    private static Matrix4d nextPose = new Matrix4d();
+    private static long poseAt;
+
+    private PlanetPreview() { }
+
+    public static void prepare(int nextRequest, String target, List<Cell> snapshot, double[] pose) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || nextRequest <= request || snapshot.isEmpty() || snapshot.size() > 2048) {
+            throw new IllegalStateException("invalid preview request");
+        }
+        cells = List.copyOf(snapshot);
+        destination = target;
+        request = nextRequest;
+        prepared = System.nanoTime();
+        cameraX = client.player.getX();
+        cameraY = client.player.getEyeY();
+        cameraZ = client.player.getZ();
+        yaw = client.player.getYRot();
+        pitch = client.player.getXRot();
+        active = true;
+        nextPose = new Matrix4d().set(pose);
+        previousPose = new Matrix4d(nextPose);
+        poseAt = System.nanoTime();
+    }
+
+    public static void pose(int expected, double[] pose) {
+        if (active && expected == request) {
+            previousPose = displayedPose();
+            nextPose = new Matrix4d().set(pose);
+            poseAt = System.nanoTime();
+        }
+    }
+
+    private static Matrix4d displayedPose() {
+        double blend = Math.min(1, (System.nanoTime() - poseAt) / 50_000_000.0);
+        return new Matrix4d(previousPose).lerp(nextPose, blend);
+    }
+
+    public static boolean active() {
+        return active;
+    }
+
+    public static String destination() {
+        return destination;
+    }
+
+    public static double[] camera() {
+        return new double[] {cameraX, cameraY, cameraZ, pitch, yaw};
+    }
+
+    public static double[] hullBounds() {
+        double[] bounds = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY,
+                Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
+        for (Cell cell : cells) {
+            if (cell.hull) {
+                for (int corner = 0; corner < 8; corner++) {
+                    var p = displayedPose().transformPosition(new Vector3d(cell.x + (corner & 1),
+                            cell.y + ((corner >> 1) & 1), cell.z + ((corner >> 2) & 1)));
+                    bounds[0] = Math.min(bounds[0], p.x);
+                    bounds[1] = Math.min(bounds[1], p.y);
+                    bounds[2] = Math.min(bounds[2], p.z);
+                    bounds[3] = Math.max(bounds[3], p.x);
+                    bounds[4] = Math.max(bounds[4], p.y);
+                    bounds[5] = Math.max(bounds[5], p.z);
+                }
+            }
+        }
+        return bounds;
+    }
+
+    public static void camera(float nextYaw, float nextPitch) {
+        yaw = nextYaw;
+        pitch = nextPitch;
+    }
+
+    public static void release() {
+        active = false;
+        cells = List.of();
+    }
+
+    public static void render() {
+        if (!active) {
+            return;
+        }
+        if (System.nanoTime() - prepared > 65_000_000_000L) {
+            throw new IllegalStateException("preview readiness timed out");
+        }
+        Minecraft client = Minecraft.getInstance();
+        Matrix4f oldProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
+        var model = RenderSystem.getModelViewStack();
+        model.pushPose();
+        model.last().pose().identity();
+        model.last().normal().identity();
+        RenderSystem.applyModelViewMatrix();
+        Matrix4f view = new Matrix4f().perspective((float) Math.toRadians(70),
+                (float) client.getWindow().getWidth() / client.getWindow().getHeight(), 0.05f, 1000.0f)
+                .rotateX((float) Math.toRadians(pitch)).rotateY((float) Math.toRadians(yaw + 180))
+                .translate((float) -cameraX, (float) -cameraY, (float) -cameraZ);
+        RenderSystem.setProjectionMatrix(view, VertexSorting.DISTANCE_TO_ORIGIN);
+        RenderSystem.clearColor(0.55f, 0.7f, 0.95f, 1.0f);
+        RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+        RenderSystem.disableCull();
+        RenderSystem.disableBlend();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        var tess = Tesselator.getInstance();
+        var buffer = tess.getBuilder();
+        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        int[][] faces = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1},
+                {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
+        Matrix4d pose = displayedPose();
+        for (Cell cell : cells) {
+            for (int face = 0; face < faces.length; face++) {
+                float shade = face == 3 ? 1.0f : 0.75f;
+                int red = (int) ((cell.hull ? 160 : 95) * shade);
+                int green = (int) ((cell.hull ? 40 : 180) * shade);
+                int blue = (int) ((cell.hull ? 160 : 20) * shade);
+                for (int corner : faces[face]) {
+                    var p = new Vector3d(cell.x + (corner & 1), cell.y + ((corner >> 1) & 1),
+                            cell.z + ((corner >> 2) & 1));
+                    if (cell.hull) {
+                        pose.transformPosition(p);
+                    }
+                    buffer.vertex(p.x, p.y, p.z).color(red, green, blue, 255).endVertex();
+                }
+            }
+        }
+        tess.end();
+        RenderSystem.setProjectionMatrix(oldProjection, VertexSorting.ORTHOGRAPHIC_Z);
+        model.popPose();
+        RenderSystem.applyModelViewMatrix();
+        RenderSystem.enableCull();
+    }
+}

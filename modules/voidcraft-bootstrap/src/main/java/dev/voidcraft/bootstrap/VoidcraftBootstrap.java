@@ -465,6 +465,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private RuntimeState runtime;
     private volatile DevCommandContext devContext;
     private dev.voidcraft.bootstrap.collision.CollisionRange collisionRange;
+    /** Issue #660: the one collision configuration every collision issue reads. Server-only, never replicated. */
+    private volatile dev.voidcraft.bootstrap.collision.CollisionConfigHolder collisionConfig;
     private volatile ScenarioManager scenarioManager;
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
     private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
@@ -490,14 +492,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
      */
     private volatile SimulationClock simulationClock;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
+    /** Issue #513's diagnostics: the server and adapter the gravity and residency lines read, while running. */
+    private volatile net.minecraft.server.MinecraftServer gravityServer;
+    private volatile VsShipAdapter residencyAdapter;
     /** ADR-0136: the ship computer's server half for this run. */
     private volatile dev.voidcraft.bootstrap.computer.LumenRuntime lumen;
     /** Issue #139: committed reactor heat and conduit load, written onto the blocks that show them. */
     private volatile dev.voidcraft.bootstrap.presentation.EmissiveStateProjection emissive;
+    /** Issue #716: the flak turrets' shots and lay, for the client's turret renderer; presentation only. */
+    private volatile dev.voidcraft.bootstrap.weapon.FlakTurretPresentation flakTurrets;
+    private volatile dev.voidcraft.bootstrap.weapon.FlakImpactPresentation flakImpacts;
     /** ADR-0107: every player's air and suit tank, and the server's half of zero-g. */
     private volatile dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook crewLifeSupport;
     /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
     private volatile dev.voidcraft.bootstrap.space.SpaceRuntime space;
+    /** Issue #39: the planet transition prototype; recovery always runs, admission is developer-only. */
+    private volatile dev.voidcraft.bootstrap.planet.PlanetRuntime planet;
+    /** The ship an unresolved planet transfer named at boot, read from the journal alone (fail-closed gate). */
+    private volatile dev.voidcraft.model.ship.ShipKey planetHeld;
     /** Issue #414: the ships content declares, built once each; null when space did not start. */
     private volatile dev.voidcraft.bootstrap.vessel.VesselRuntime vessels;
     /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
@@ -569,10 +581,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** ADR-0154 D3: hostile contacts' appearance shells, built on an operator's demand. */
     private volatile dev.voidcraft.domain.sensor.silhouette.AppearanceShellService appearanceShells;
     private volatile dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
+    /** Issue #661, ADR-0164: every demanded hull's occupied and exterior cells near a box, for contact code. */
+    private volatile dev.voidcraft.domain.surface.HullSurfaceIndex hullSurfaces;
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
     private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
+
+    /**
+     * @return the collision configuration (Issue #660), read at boot; collisions are off whenever it could not be
+     *     trusted
+     */
+    public dev.voidcraft.model.collision.CollisionConfig collisionConfig() {
+        dev.voidcraft.bootstrap.collision.CollisionConfigHolder holder = collisionConfig;
+        return holder == null ? dev.voidcraft.model.collision.CollisionConfig.OFF : holder.config();
+    }
 
     @Override
     public void onInitialize() {
@@ -588,6 +611,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             org.apache.logging.log4j.core.config.Configurator.setLevel(MOD_ID, selected);
             org.apache.logging.log4j.core.config.Configurator.setLevel("voidcraft-match", selected);
         });
+        collisionConfig = new dev.voidcraft.bootstrap.collision.CollisionConfigHolder(configDirectory,
+                () -> System.getProperty(dev.voidcraft.model.collision.CollisionConfigFiles.PROPERTY));
+        collisionConfig.logBootLine();
         BridgeRegistrations.registerAll();
         RepairRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.hull.HullShapeRegistrations.registerAll();
@@ -634,6 +660,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #168's sound events. Registered on the server too so both sides hold the same
         // sound-event registry; only a client ever plays one.
         CombatSounds.registerAll();
+        // Issue #513: a held player's client reports their feet in her frame; registered once, read on the server
+        // thread by whichever runtime is live.
+        dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket.registerServer((player, pose) -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            if (gravity != null) {
+                gravity.pose(player, pose);
+            }
+        });
+        dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.heldBy(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            return gravity != null && gravity.held(player);
+        });
+        dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.listen(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            if (gravity != null) {
+                gravity.serverMoved(player);
+            }
+        });
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
@@ -715,6 +759,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (lifeSupportHook != null) {
                 lifeSupportHook.disconnect(handler.getPlayer());
             }
+            dev.voidcraft.bootstrap.planet.PlanetRuntime leavingPlanets = planet;
+            if (leavingPlanets != null) {
+                leavingPlanets.onDisconnect(handler.getPlayer());
+            }
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
             if (spaceRuntime != null) {
                 spaceRuntime.disconnect(handler.getPlayer());
@@ -725,6 +773,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            dev.voidcraft.bootstrap.planet.PlanetRuntime planets = planet;
+            if (planets != null) {
+                planets.onJoin(handler.getPlayer());
+            }
             RuntimeState active = runtime;
             if (active != null && active.server() == server) {
                 active.repairInventory().deliverPending(handler.getPlayer());
@@ -783,6 +835,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     dev.voidcraft.adapter.fabric.match.MatchGuardProbe.register(dispatcher, () -> {
                         dev.voidcraft.bootstrap.match.MatchGuardProbeTargets targets = guardProbeTargets;
                         return targets == null ? List.of() : targets.get();
+                    }));
+            // Issue #513: crew gravity's holds and releases, and each ship's physics residency budget.
+            CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                    dev.voidcraft.adapter.fabric.gravity.CrewGravityDevCommands.register(dispatcher, () -> {
+                        dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                        net.minecraft.server.MinecraftServer running = gravityServer;
+                        return gravity == null || running == null ? List.of() : gravity.describe(running);
+                    }, () -> {
+                        VsShipAdapter adapter = residencyAdapter;
+                        return adapter == null ? List.of() : adapter.physicsResidencyReport();
                     }));
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.space.SpaceDevCommands.register(dispatcher,
@@ -1033,13 +1095,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0058: what committed damage and shield impacts did to the ships a developer scenario
         // watches. It records nothing about a ship no run is watching.
         ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
+        // Issue #716 Stage 6: a committed flak hit's shield pepper and hull sparks, from the shield system's own
+        // impact anchors and the damage engine's own outcomes; it decides nothing.
+        dev.voidcraft.bootstrap.weapon.FlakImpactPresentation impactLooks =
+                dev.voidcraft.bootstrap.weapon.FlakImpactPresentation.live(server, ships);
+        flakImpacts = impactLooks;
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, shieldTuning(serverConfig.shieldTuning()),
                 ShieldFrequencyTuning.defaults(), shieldFeedback,
                 Optional.of(discovery.journal()),
                 Optional.of(HookFanout.shields(
                         new ShieldImpactBroadcastHook(server, ships, shields, shieldFeedback), shipAlertFeed,
-                        scenarioDamage)));
+                        scenarioDamage, impactLooks)));
         ships.lifecycle().addLifecycleListener(shieldPower);
         shieldPower.useDistribution(helm);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
@@ -1128,6 +1195,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // The owner's ruling: a Fleet Battle allows neither camouflage nor the cloak; survival allows both.
         hullFieldSystem.forbidStealthWhere(ship -> matchSides.sideOf(ship).isPresent());
         hullShells = exteriorShells;
+        // Issue #661, ADR-0164: the hull surface index. Nothing is read until somebody demands a hull (A2's broad
+        // phase, `voidcraftdev surface ... demand`); ordinary commits and damage plans, which commit without a
+        // structure event, both mark what they touched for a re-read in the next P3.
+        dev.voidcraft.domain.surface.HullSurfaceIndex surfaceIndex =
+                new dev.voidcraft.domain.surface.HullSurfaceIndex(ships.directory(), ships.blocks());
+        ships.blocks().addStructureListener(surfaceIndex);
+        damage.addCommitObserver(surfaceIndex);
+        hullSurfaces = surfaceIndex;
         // ADR-0148 D9: aboard is a seat or a body cell in one of her rooms, decided here and told only to that player.
         hullFieldReplication = new dev.voidcraft.bootstrap.defense.HullFieldReplicationHook(server, ships,
                 hullFieldSystem, new dev.voidcraft.application.hullfield.ShipOccupancy(ships.state(),
@@ -1165,12 +1240,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #29: gas rides on top of that published topology and never touches the mirror. It
         // is a lifecycle listener only — it learns about rooms from the published view and about
         // watts from the allocation solve, so there is nothing else for it to subscribe to.
+        // Landed in open air the outside of a door is not vacuum. The gas flow, the door interlock,
+        // the airlock cycle and decompression all read it from this one port.
+        dev.voidcraft.domain.atmosphere.ExteriorAirPort exteriorAir =
+                dev.voidcraft.domain.atmosphere.ExteriorAirPort.byDimension(ships.state());
         CompartmentAtmosphereSystem atmosphereGas = new CompartmentAtmosphereSystem(
                 atmosphere,
                 registry,
                 allocation,
                 AtmosphereTuning.defaults(),
-                Optional.of(discovery.journal()));
+                Optional.of(discovery.journal()),
+                exteriorAir);
         ships.lifecycle().addLifecycleListener(atmosphereGas);
         AtmosphereTickDriver atmosphereDriver =
                 new AtmosphereTickDriver(atmosphere, atmosphereGas, ATMOSPHERE_CELL_BUDGET);
@@ -1182,7 +1262,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 allocation,
                 ships.state(),
                 ships.entityEffects(),
-                DecompressionTuning.defaults());
+                DecompressionTuning.defaults(),
+                exteriorAir);
         ships.lifecycle().addLifecycleListener(decompression);
         // Issue #129: the airlock cycle rides on the same published topology and the same gas
         // system, and drives doors through the door intake the station path already owns rather
@@ -1196,7 +1277,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 decompression,
                 decompression,
                 AirlockTuning.defaults(),
-                DecompressionTuning.defaults().pressureInterlockThresholdPascals());
+                DecompressionTuning.defaults().pressureInterlockThresholdPascals(),
+                exteriorAir);
         ships.lifecycle().addLifecycleListener(airlocks);
         // Issue #279, ADR-0049 D8: doors for people. A walk-up and a hand on a door both reach the door
         // intake above, with the interlock in front of it; this only says who is standing where.
@@ -1313,7 +1395,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(), ships.locator(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors, shields.fieldLookup());
-        FabricWorldBlockImpact worldBlockImpact = new FabricWorldBlockImpact(server);
+        // ADR-0151 / design §10.2 step 6: the Nullstar terrain wave must see the ships it reaches. Their blocks live
+        // in their shipyards, so the world cells they cover read as air; the occupancy lookup samples each ship's own
+        // blocks through the Ship API instead. Without it the wave crossed every hull as vacuum.
+        dev.voidcraft.application.weapon.NullstarShipOccupancy nullstarOccupancy =
+                new dev.voidcraft.application.weapon.NullstarShipOccupancy(
+                        ships.directory(), ships.state(), ships.blocks(), server::getTickCount);
+        FabricWorldBlockImpact worldBlockImpact = new FabricWorldBlockImpact(
+                server, (level, pos, player) -> true, nullstarOccupancy::occupying);
         weapons.useWorldBlocks(worldBlockImpact);
         weapons.useDistribution(helm);
         // ADR-0148: a cloaked or settling ship cannot fire, and a camouflaged one gives herself away by firing.
@@ -2081,13 +2170,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         weapons.addShotObserver(fireResultLedger);
         damage.addSubmitObserver(fireResultLedger);
         damage.addOutcomeObserver(fireResultLedger);
+        damage.addOutcomeObserver(impactLooks);
         projectiles.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger));
         // ADR-0151: a Nullstar mount launches through the shared projectile registry, guided by the
         // firing ship's own guiding lock (any of her seats; lowest observer id wins, never herself),
         // and its contact hands the locked budget to the detonation system, which spends it only
         // through DamageEngine requests and books every EU into a per-shot ledger.
-        weapons.useNullstarLaunch(new dev.voidcraft.domain.weapon.NullstarLaunch(
-                projectileRegistry,
+        dev.voidcraft.domain.weapon.NullstarLaunch.LockLookup firingLocks =
                 firer -> lockRegistry.all().stream()
                         .filter(dev.voidcraft.domain.lock.LockRecord::guiding)
                         .filter(lock -> !lock.target().equals(firer))
@@ -2096,13 +2185,45 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 .orElse(false))
                         .min(java.util.Comparator.comparingLong(
                                 (dev.voidcraft.domain.lock.LockRecord lock) -> lock.observer().value()))
-                        .map(lock -> new dev.voidcraft.model.lock.TargetRef(lock.target())),
+                        .map(lock -> new dev.voidcraft.model.lock.TargetRef(lock.target()));
+        weapons.useNullstarLaunch(new dev.voidcraft.domain.weapon.NullstarLaunch(
+                projectileRegistry, firingLocks,
                 Optional.of(HookFanout.projectiles(projectileBroadcast, fireResultLedger))));
+        // Issue #716: a flak cannon's shell rides the same registry, unguided. Its fuse is set by the
+        // server from the same lock: the distance along the line of fire to the locked ship's closest
+        // approach. With no lock it is fused at the class's maximum range. The shell's burst reaches
+        // the damage engine only through ProjectileSystem's flak resolver.
+        dev.voidcraft.bootstrap.weapon.FlakTurretPresentation turretLooks =
+                new dev.voidcraft.bootstrap.weapon.FlakTurretPresentation(server, ships, registry, firingLocks);
+        flakTurrets = turretLooks;
+        weapons.useFlakLaunch(new dev.voidcraft.domain.weapon.FlakLaunch(
+                projectileRegistry,
+                (firer, dimension, muzzle, heading) -> firingLocks.lockFor(firer)
+                        .flatMap(target -> {
+                            var handle = ships.directory().resolve(target.ship());
+                            if (!handle.isAvailable()) {
+                                return Optional.empty();
+                            }
+                            var frame = ships.state().frameOf(handle.orElseThrow());
+                            if (!frame.isAvailable() || !frame.orElseThrow().dimension().equals(dimension)) {
+                                return Optional.empty();
+                            }
+                            double along = frame.orElseThrow().worldAnchor().minus(muzzle).dot(heading);
+                            return along > 0.0 ? Optional.of(along) : Optional.empty();
+                        })
+                        .map(java.util.OptionalDouble::of)
+                        .orElseGet(java.util.OptionalDouble::empty),
+                Optional.of(HookFanout.projectiles(projectileBroadcast, fireResultLedger, turretLooks, impactLooks))));
+        // Issue #716: a shell's burst is announced from the projectile system's own hook, so the turret presentation
+        // rides it too. addEffectHook keeps one hook; this replaces the fan-out installed above with one that adds it.
+        projectiles.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger, turretLooks));
         dev.voidcraft.domain.weapon.NullstarDetonationSystem nullstarDetonations =
                 new dev.voidcraft.domain.weapon.NullstarDetonationSystem(
-                        dev.voidcraft.domain.weapon.NullstarDamagePort.of(damage),
-                        DamageConfig.defaults(DamageTier.S).maxBlastRadiusCells());
+                        dev.voidcraft.domain.weapon.NullstarDamagePort.of(damage), damage.config());
         damage.addOutcomeObserver(nullstarDetonations);
+        // Every corridor line and splash pulse comes from outside the struck ship's shield bubble and starts inside it,
+        // so the engine's boundary meets each one where it crossed the field.
+        nullstarDetonations.useShieldFields(shields.fieldLookup());
         projectiles.useNullstarHook(nullstarDetonations);
         // ADR-0151 / design A10.2: the terrain wave spends what the ship hit left (or the whole budget on
         // ground contact) on blocks, ships the wave reaches and crew in its radius, under global and
@@ -2226,6 +2347,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 // ADR-0106: a tube is offered each tracked contact its seat's own lock guides.
                 java.util.Optional.of(lockRegistry));
         stationBus.register(new WeaponFireHandler(registry, weapons, fireResultLedger, seatAim));
+        stationBus.register(new dev.voidcraft.domain.station.FlakBarrageHandler(registry, weapons, fireResultLedger,
+                seatAim));
         // ADR-0071: every ship's weapon banks, kept by the registry's own commit events, so a bank fire
         // and the readiness report never walk a hull's components to find the port phasers.
         dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks =
@@ -2444,6 +2567,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         ships.blocks(), ships.proximity(), registry,
                         (ship, dimension, cell) -> dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations
                                 .labelAt(server, dimension, cell)));
+        // Issue #39, ADR-0163: before any ship can activate, a transfer the last run left unresolved is fenced and its
+        // owner proved from the live world. The ship it names is read from the journal on its own, so the promotion
+        // gate fails closed: if the runtime cannot start, that ship stays fenced rather than resuming unproved.
+        java.nio.file.Path planetWorld = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
+        planetHeld = dev.voidcraft.bootstrap.planet.PlanetRecoveryGuard.inspectSelectedWorld(planetWorld).state()
+                .flatMap(dev.voidcraft.model.planet.PlanetTransfer.JournalState::active)
+                .map(record -> record.manifest().fenced().ship()).orElse(null);
+        try {
+            planet = dev.voidcraft.bootstrap.planet.PlanetRuntime.start(server, ships, registry, power,
+                    (body, tick) -> {
+                        dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                        return running == null ? java.util.Optional.empty() : running.planetGeometry(body, tick);
+                    }, planetWorld);
+        } catch (RuntimeException failure) {
+            planet = null;
+            LOGGER.error("Issue #39 planet transfers could not start; none will be admitted"
+                    + (planetHeld == null ? "" : " and " + planetHeld + " stays fenced"), failure);
+        }
         // Issue #37, ADR-0025: voidcraft:space's registry, residency and sky. A space.dat that will
         // not load leaves space off for this run and the file untouched, as every store below does.
         try {
@@ -2519,6 +2660,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 glowProjection.forget(transition.after().ship());
             }
         });
+        gravityServer = server;
+        residencyAdapter = ships;
         crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships,
                 new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
@@ -2682,7 +2825,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         scienceReplication.useLumen(lumenRuntime.seats());
         fireResults.useLumen(lumenRuntime.seats());
 
-        ships.setIndexPublicationGate(discovery::readyForActivation);
+        // Issue #39: a ship named by an unresolved planet transfer is never promoted by the ordinary path; only the
+        // transfer's own resume (after its owner is proved) activates it, and then with rebuilt indexes.
+        ships.setIndexPublicationGate(handle -> {
+            dev.voidcraft.bootstrap.planet.PlanetRuntime planets = planet;
+            dev.voidcraft.model.ship.ShipKey held = planetHeld;
+            boolean fenced = planets == null || !planets.usable() ? handle.ship().equals(held)
+                    : planets.holds(handle.ship());
+            return discovery.readyForActivation(handle) && !fenced;
+        });
+        ships.setTransferIndexPublicationGate(discovery::readyForActivation);
         ComponentTickDriver tickDriver = new ComponentTickDriver(
                 discovery, DISCOVERY_CELL_BUDGET, OWNERSHIP_COMPONENT_BUDGET);
 
@@ -3250,6 +3402,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (hullFields != null && hullFieldReplication != null) {
                 devContext.attachDefense(hullFields, hullFieldReplication);
             }
+            // Issue #661: the hull surface index, for `surface` and `inspect surface`.
+            if (hullSurfaces != null) {
+                devContext.attachSurfaceIndex(hullSurfaces);
+            }
             // ADR-0076: hangar bays, shuttles and escape pods. Bays are registered by the scenario
             // that built their carrier; a console reaches the service through the application-level
             // HangarControl, and every request re-checks this flag and the player's permission.
@@ -3286,6 +3442,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             DevCommandGatewayImpl devGateway =
                     new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock);
             devGateway.attachCollision(collisionRange);
+            if (collisionConfig != null) {
+                devGateway.attachCollisionConfig(collisionConfig);
+            }
+            devGateway.attachPlanet(() -> planet);
             DevCommandBridge.install(devGateway);
         }
     }
@@ -3330,6 +3490,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ? server.getTickCount()
                 : clock.simulationTick(server.getTickCount()));
         active.ships().reconcileLifecycle();
+        dev.voidcraft.bootstrap.planet.PlanetRuntime planets = planet;
+        if (planets != null) {
+            planets.p0(active.ships().tick());
+        }
         active.flight().ingestPhysics(active.ships().directory(), active.ships().physics());
         active.tickDriver().applyStructureEvents(active.ships().tick());
         // P2: the compartment mirror catches up with the blocks discovery just observed, and
@@ -3449,6 +3613,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0148 D2: the bounded exterior scans of hulls carrying an emitter, within their section budget.
             exteriorScans.tick(active.ships().tick());
         }
+        dev.voidcraft.domain.surface.HullSurfaceIndex surfaces = hullSurfaces;
+        if (surfaces != null) {
+            // Issue #661: P3, before P7's contact work, re-read what last tick's commits changed, then first reads.
+            surfaces.tick(active.ships().tick());
+        }
         dev.voidcraft.domain.hullfield.HullFieldSystem demandingFields = hullFields;
         for (var ship : active.ships().directory().activeShips()) {
             active.shieldDriver().declareDemand(ship, active.ships().tick());
@@ -3525,6 +3694,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             long wholeTick = tickStartedNanos == 0L ? -1L : System.nanoTime() - tickStartedNanos;
             if (spaceRuntime != null && wholeTick >= 0L) {
                 spaceRuntime.recordWholeTick(wholeTick);
+            }
+            dev.voidcraft.bootstrap.planet.PlanetRuntime planetTicks = planet;
+            if (planetTicks != null && wholeTick >= 0L) {
+                planetTicks.recordWholeTick(wholeTick);
             }
             dev.voidcraft.bootstrap.match.MatchRuntime matchTicks = matchRuntime;
             if (matchTicks != null && wholeTick >= 0L) {
@@ -3682,6 +3855,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.fireResults().ledger().launched(
                     active.launchers().resolveLaunches(ship, active.ships().tick()), active.ships().tick());
         }
+        dev.voidcraft.bootstrap.weapon.FlakTurretPresentation turretLooks = flakTurrets;
+        if (turretLooks != null) {
+            // Issue #716, after this tick's locks and shots: where each flak turret is laying, only when it changed.
+            turretLooks.tick(server.getTickCount());
+        }
+        dev.voidcraft.bootstrap.weapon.FlakImpactPresentation impactLooks = flakImpacts;
+        if (impactLooks != null) {
+            // Issue #716 Stage 6: this tick's committed flak hits, once their shield anchors are in.
+            impactLooks.tick();
+        }
         dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem resolvingPersonal = personalWeapons;
         if (resolvingPersonal != null) {
             // P7, beside the ship weapons and before the damage queue resolves: handheld shots paid for since the last
@@ -3744,6 +3927,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             committingFields.commit(active.ships().tick());
         }
         active.tickDriver().commitOwnership(active.ships().tick());
+        dev.voidcraft.bootstrap.planet.PlanetRuntime committingPlanets = planet;
+        if (committingPlanets != null) {
+            // P8: Issue #39's approach regions, hull census and the one native planet transfer.
+            committingPlanets.p8(active.ships().tick());
+        }
         dev.voidcraft.domain.transporter.TransportOperations committingTransports = transportOperations;
         if (committingTransports != null) {
             // P8: each resolved transport moves its passengers, each at most once (ADR-0152, plan section 19.2).
@@ -3890,6 +4078,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // cadence rather than every tick.
         active.thrusterPlumes().publish(
                 active.ships().directory().activeShips(), active.ships().tick());
+        dev.voidcraft.bootstrap.planet.PlanetRuntime persistingPlanets = planet;
+        if (persistingPlanets != null) {
+            // P10: Issue #39's acknowledged journal writes, completion and quarantine.
+            persistingPlanets.p10(active.ships().tick());
+        }
         // P10, after the P8 commit told it every latch and end: each towing ship's beams, on the
         // tractor cadence (immediate on a transition, a band change at most every 4 ticks, a keep-alive).
         active.tractorBeams().publish(active.ships().tick());
@@ -3929,7 +4122,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             matchRuntime = null;
             crewGravity = null;
+            gravityServer = null;
+            residencyAdapter = null;
             emissive = null;
+            flakTurrets = null;
+            flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {
@@ -4007,8 +4204,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.resetReach();
             dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();
             hullShells = null;
+            hullSurfaces = null;
             hullFieldPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
+            dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;
+            planet = null;
+            if (stoppingPlanet != null) {
+                stoppingPlanet.stop();
+            }
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;
@@ -4186,7 +4389,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.seat.SeatRegistrations.uninstall();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            gravityServer = null;
+            residencyAdapter = null;
             emissive = null;
+            flakTurrets = null;
+            flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {
@@ -4264,8 +4471,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.resetReach();
             dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();
             hullShells = null;
+            hullSurfaces = null;
             hullFieldPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
+            dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;
+            planet = null;
+            if (stoppingPlanet != null) {
+                stoppingPlanet.stop();
+            }
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;

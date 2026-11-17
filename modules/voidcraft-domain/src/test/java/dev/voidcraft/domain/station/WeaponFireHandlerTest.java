@@ -224,6 +224,8 @@ class WeaponFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SELECT_STATION));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SELECT_BEACON));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_EXTRACT_BEACON));
+        bus.register(new FlakBarrageHandler(components, weapons, FireCommandObserver.NONE,
+                dev.voidcraft.domain.firecontrol.SeatAim.NONE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         // This suite never submits a launcher or point-defense command; both real handlers exist
         // only to satisfy start()'s "every declared kind has a handler" invariant now that
@@ -270,6 +272,34 @@ class WeaponFireHandlerTest {
         assertEquals(CommandStatus.ACCEPTED,
                 bus.submit(fireEnvelope(GUNNER_SESSION, 1L, tactical, weapon.key(), FORWARD), now).status());
         assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+    }
+
+    @Test
+    @DisplayName("Issue #716: a Barrage goes through the same station path, and a non-flak mount is refused it")
+    void barrageIsTheSamePathAndRefusedOffAFlakCannon() {
+        ComponentRecord weapon = registerReadyBeam();
+        seat(SCIENCE_SESSION, SCIENTIST, science);
+        protocol.acquire(SCIENCE_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(barrageEnvelope(SCIENCE_SESSION, 1L, science, weapon.key()), now);
+        assertEquals(StationFaultCode.NO_PERMISSION, bus.drain(now).get(0).reason().orElseThrow(),
+                "the WEAPONS domain is Tactical's, for a Barrage as for a shot");
+
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        now = stamp();
+        assertEquals(CommandStatus.ACCEPTED,
+                bus.submit(barrageEnvelope(GUNNER_SESSION, 2L, tactical, weapon.key()), now).status());
+        assertEquals(StationFaultCode.TARGET_UNAVAILABLE, bus.drain(now).get(0).reason().orElseThrow(),
+                "only a Capital flak cannon fires a Barrage");
+    }
+
+    private CommandEnvelope barrageEnvelope(
+            SessionKey session, long sequence, StationDescriptor station, ComponentKey weapon) {
+        return new CommandEnvelope(
+                session, sequence, StationCommandKinds.WEAPON_REQUEST_BARRAGE, handle(),
+                station.id(), new CommandTarget.OnComponent(weapon),
+                new CommandPayload.WeaponFireRequestPayload(FORWARD));
     }
 
     @Test

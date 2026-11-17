@@ -92,6 +92,8 @@ public final class DevCommands {
                 .then(settingsCommands("settings"))
                 .then(shipCommands())
                 .then(collisionCommands())
+                .then(collisionConfigCommands())
+                .then(planetCommands())
                 .then(fixtureCommands())
                 .then(inspectCommands())
                 .then(lintCommands())
@@ -102,10 +104,13 @@ public final class DevCommands {
                 .then(propulsionCommands())
                 .then(helmCommands())
                 .then(fireCommands())
+                .then(barrageCommands())
+                .then(aimCommands())
                 .then(tractorCommands())
                 .then(engageCommands())
                 .then(automationCommands())
                 .then(defenseCommands())
+                .then(surfaceCommands())
                 .then(transporterCommands())
                 .then(crewCommands())
                 .then(statusCommands())
@@ -115,6 +120,22 @@ public final class DevCommands {
                 .then(scenarioCommands())
                 .then(hangarCommands())
                 .then(timescaleCommands());
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> planetCommands() {
+        return Commands.literal("planet")
+                .then(Commands.argument("request", StringArgumentType.greedyString()).executes(ctx ->
+                        runReporting(ctx, () -> String.join("\n", requireGateway().planet(
+                                StringArgumentType.getString(ctx, "request"))))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> collisionConfigCommands() {
+        return Commands.literal("collision")
+                .then(Commands.literal("config")
+                        .executes(ctx -> runReporting(ctx, () ->
+                                String.join("\n", requireGateway().collisionConfig(false))))
+                        .then(Commands.literal("reload").executes(ctx -> runReporting(ctx, () ->
+                                String.join("\n", requireGateway().collisionConfig(true))))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> collisionCommands() {
@@ -346,6 +367,7 @@ public final class DevCommands {
                 .then(inspectNode("crew"))
                 .then(inspectNode("automation"))
                 .then(inspectNode("defense"))
+                .then(inspectNode("surface"))
                 .then(inspectNode("transporter"));
     }
 
@@ -547,6 +569,72 @@ public final class DevCommands {
                         }))
                         .then(targetArg);
         return Commands.literal("fire").then(shipArgument("ship", mountArg));
+    }
+
+    /**
+     * {@code barrage <ship> <mount> [target]}: a Capital flak cannon's Barrage (Issue #716) through the
+     * same seat and pipeline {@code fire} uses, aimed at {@code target}'s centre when one is named.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> barrageCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> targetArg =
+                Commands.argument("target", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            ShipHandle target = resolveShipArgument(ctx, gateway, "target");
+                            return gateway.barrage(
+                                    handle, actorFor(ctx), componentArg(ctx, "mount"), Optional.of(target));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> mountArg =
+                Commands.argument("mount", LongArgumentType.longArg(1))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.barrage(
+                                    handle, actorFor(ctx), componentArg(ctx, "mount"), Optional.empty());
+                        }))
+                        .then(targetArg);
+        return Commands.literal("barrage").then(shipArgument("ship", mountArg));
+    }
+
+    /** {@code aim <ship> <mount> <target>}: where a flak cannon would aim at a ship, read only (Issue #716). */
+    private static LiteralArgumentBuilder<CommandSourceStack> aimCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> targetArg =
+                Commands.argument("target", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            ShipHandle target = resolveShipArgument(ctx, gateway, "target");
+                            return gateway.aim(handle, componentArg(ctx, "mount"), target);
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> mountArg =
+                Commands.argument("mount", LongArgumentType.longArg(1)).then(targetArg);
+        return Commands.literal("aim").then(shipArgument("ship", mountArg));
+    }
+
+    /**
+     * {@code surface <ship> demand [x y z]} and {@code surface <ship> query x y z} (Issue #661, ADR-0164): hold a hull
+     * in the hull surface index, or ask it about a 16-cube box; {@code inspect surface <ship>} shows what it holds.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> surfaceCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> argumentsArg =
+                Commands.argument("arguments", StringArgumentType.greedyString())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.surface(handle, StringArgumentType.getString(ctx, "verb"),
+                                    StringArgumentType.getString(ctx, "arguments"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, String> verbArg =
+                Commands.argument("verb", StringArgumentType.word())
+                        .suggests((ctx, builder) -> builder.suggest("demand").suggest("query").buildFuture())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.surface(handle, StringArgumentType.getString(ctx, "verb"), "");
+                        }))
+                        .then(argumentsArg);
+        return Commands.literal("surface").then(shipArgument("ship", verbArg));
     }
 
     /**

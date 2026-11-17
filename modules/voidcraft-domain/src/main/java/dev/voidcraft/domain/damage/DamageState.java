@@ -65,6 +65,22 @@ public final class DamageState {
             ModelPoint localOrigin,
             Optional<ModelVector> localIncoming,
             TickStamp now) {
+        return enqueue(request, localImpact, localOrigin, localIncoming, Optional.empty(), now);
+    }
+
+    /**
+     * Enqueues a primary request with the ship-local centre of a banded blast.
+     *
+     * @param localBlastCentre the blast centre in the target's own space; present only for a banded blast
+     */
+    public DamageResult<QueuedDamage> enqueue(
+            DamageRequest request,
+            ModelPoint localImpact,
+            ModelPoint localOrigin,
+            Optional<ModelVector> localIncoming,
+            Optional<ModelPoint> localBlastCentre,
+            TickStamp now) {
+        Objects.requireNonNull(localBlastCentre, "localBlastCentre");
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(localImpact, "localImpact");
         Objects.requireNonNull(localOrigin, "localOrigin");
@@ -93,7 +109,8 @@ public final class DamageState {
                 localIncoming,
                 Optional.empty(),
                 now.tick(),
-                0);
+                0,
+                localBlastCentre);
         state.lastAcceptedSequence = request.sequence();
         state.queue.put(queued.id(), queued);
         queuedTotal++;

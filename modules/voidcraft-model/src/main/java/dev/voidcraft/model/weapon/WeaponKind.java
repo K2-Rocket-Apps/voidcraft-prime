@@ -24,5 +24,12 @@ public enum WeaponKind {
      * contact, spends that budget through shield, hull polarization, crew, armour and a tick-budgeted
      * radial shockwave (ADR-0151). Appended after {@link #PHASER_ARRAY}; never inserted earlier.
      */
-    NULLSTAR
+    NULLSTAR,
+    /**
+     * A graded flak cannon (Issue #716): a turreted cannon that fires an unguided explosive shell
+     * which bursts on contact, on proximity to any foreign hull, or at its server-set fuse distance,
+     * and spends its energy as one bounded multi-target BLAST ({@link FlakTuning}). Appended after
+     * {@link #NULLSTAR}; never inserted earlier.
+     */
+    FLAK
 }

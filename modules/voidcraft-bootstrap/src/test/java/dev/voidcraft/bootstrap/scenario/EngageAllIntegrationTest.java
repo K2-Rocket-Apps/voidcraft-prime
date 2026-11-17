@@ -927,6 +927,47 @@ class EngageAllIntegrationTest {
         }
     }
 
+
+    /**
+     * Issue #716: a flak cannon is in no bank, so no family press named it and ENGAGE ALL never fired it. The
+     * automation now presses each cannon by its own slot. The cannon here is a light one facing up on her spine;
+     * the hostile is overhead, inside its arc, where her bow phaser and tube cannot bear.
+     */
+    @Test
+    void firesAFlakCannonWhoseArcHoldsItsTarget() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = hunter(harness);
+        place(harness, hunter, centres.get(hunter), new BlockCell(0, 2, 0),
+                dev.voidcraft.domain.component.GradedBlocks.variant(
+                        WeaponTypes.FLAK_CANNON_BLOCK, dev.voidcraft.model.component.ComponentGrade.LIGHT),
+                BlockFacing.UP);
+        ShipKey overhead = block(harness, new WorldPoint(0.5, DECK + 45, 0.5), 2);
+        List<ShipKey> hostiles = List.of(overhead);
+        SessionKey seat = seatAt(harness, hunter, StationRoles.TACTICAL, 7_331L);
+        run(harness, hostiles, 200, () -> false);
+        assertFalse(flakFired(harness, hunter), "nothing has pressed it yet: " + inspect(harness, hunter));
+
+        assertEquals(CommandStatus.ACCEPTED, engage(harness, hunter, seat, true).status());
+        run(harness, hostiles, 1_200, () -> flakFired(harness, hunter));
+
+        assertTrue(flakFired(harness, hunter), "ENGAGE ALL fired her flak cannon: " + inspect(harness, hunter));
+        assertTrue(inspect(harness, hunter).contains("FLAK "),
+                "and says what it answered: " + inspect(harness, hunter));
+    }
+
+    /** Whether the hunter's flak cannon has spent a shot: a charge below its capacity, heat, or a cooldown running. */
+    private static boolean flakFired(ScenarioHarness harness, ShipKey ship) {
+        for (var record : harness.registry.byCapability(ship, WeaponTypes.WEAPON_MOUNT)) {
+            if (record.typeId().equals(WeaponTypes.FLAK_MOUNT)
+                    && record.extension().orElse(null) instanceof dev.voidcraft.model.weapon.WeaponExtension weapon) {
+                var tuning = dev.voidcraft.model.weapon.WeaponTuning.forKind(weapon.kind(), record.grade());
+                return weapon.state().capacitorCharge() < tuning.capacitorCapacity()
+                        || weapon.state().heat() > 0 || weapon.state().cooldownRemainingTicks() > 0;
+            }
+        }
+        return false;
+    }
+
     // ------------------------------------------------------------------------------ Issue #312
 
     /**
