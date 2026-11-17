@@ -1,11 +1,14 @@
 package dev.voidcraft.adapter.fabric.client.gravity;
 
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
+import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.gravity.ShipSpaceMotion;
 import dev.voidcraft.model.space.ModelPoint;
 import java.util.List;
 import java.util.Optional;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
@@ -21,6 +24,8 @@ import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The local player's side of ADR-0079: while the server says a ship's artificial gravity holds
@@ -38,9 +43,27 @@ import org.joml.Vector3d;
  * lost power, was destroyed, or the player walked out of range) the player is handed back to
  * vanilla physics carrying their real world velocity.
  *
+ * <p>Issue #513: every tick it holds them it also tells the server where their feet are in her frame
+ * ({@link #reportPose}), because the world point it places them at is computed through this client's view of her
+ * transform, which lags the server's, and the server cannot tell from that point alone which deck cell they stand
+ * on once she is under way. A transform that goes missing for a few ticks is waited out
+ * ({@value #TRANSFORM_GRACE_TICKS} ticks, the player held where they stand) rather than dropping them, and every
+ * release is logged on {@code voidcraft/gravity} with its cause.
+ *
  * <p>Client-thread confined.
  */
 public final class CrewGravityClient {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/gravity");
+
+    /** How many ticks in a row her transform may be missing before a held player is let go. */
+    static final int TRANSFORM_GRACE_TICKS = 10;
+    /**
+     * How many ticks in a row the shipyard chunk under a held player's feet may be absent from this client before
+     * they are let go. Absent is not empty: until it arrives there is no deck to stand on, and simulating against
+     * nothing let a walker fall 64 blocks through her (Issue #513's live run, with the server overloaded).
+     */
+    static final int CHUNK_GRACE_TICKS = 40;
 
     /** How far a boarding player may be lifted to clear a deck they were standing half inside. */
     static final double BOARDING_LIFT_LIMIT = 1.5;
@@ -76,6 +99,16 @@ public final class CrewGravityClient {
     /** Where the server last put the player's feet in a ship's own frame, until they board there. */
     private static Optional<ModelPoint> placedAt = Optional.empty();
     private static long placedOn;
+    /** Ticks in a row her transform has been missing while a hold was wanted. */
+    private static int transformMissing;
+    /** Ticks in a row the shipyard chunk under the held feet has been absent from this client. */
+    private static int chunkMissing;
+    /** Diagnostics for evidence harnesses: reports of the feet sent, releases, and the last release's cause. */
+    private static long posesSent;
+    /** Server position packets handled on this connection, named in each report (Issue #513). */
+    private static long positionPackets;
+    private static long releases;
+    private static String lastRelease = "none";
 
     private CrewGravityClient() {
     }
@@ -103,6 +136,15 @@ public final class CrewGravityClient {
      * feet this client was carrying no longer describe where they are, so the hold is dropped
      * without handing any velocity back, and the next tick re-boards from where the server put
      * them, facing where it faced them, if a field still holds them there.
+     */
+    public static void onServerPositionPacket() {
+        positionPackets++;
+        onServerTeleport();
+    }
+
+    /**
+     * The server moved the local player without a position packet of its own to count (a respawn), or with one
+     * {@link #onServerPositionPacket} has counted.
      */
     public static void onServerTeleport() {
         serverMoves++;
@@ -156,6 +198,7 @@ public final class CrewGravityClient {
         active = false;
         cameraPlaced = false;
         placedAt = Optional.empty();
+        positionPackets = 0L;
     }
 
     /**
@@ -197,6 +240,38 @@ public final class CrewGravityClient {
                 : Optional.empty();
     }
 
+    /** @return how many reports of the feet in her frame this client has sent (Issue #513) */
+    public static long posesSent() {
+        return posesSent;
+    }
+
+    /** @return how many times this client has let the local player go out of a ship's frame */
+    public static long releases() {
+        return releases;
+    }
+
+    /** @return why this client last let the local player go */
+    public static String lastRelease() {
+        return lastRelease;
+    }
+
+    /**
+     * Issue #513: after the local player's movement packet, a held player reports their feet in her frame.
+     *
+     * @param player the local player
+     */
+    public static void reportPose(LocalPlayer player) {
+        if (!active || !serverHeld || ship != serverShip || player == null
+                || !ClientPlayNetworking.canSend(CrewGravityPosePacket.CHANNEL)) {
+            return;
+        }
+        net.minecraft.network.FriendlyByteBuf buf = PacketByteBufs.create();
+        CrewGravityPosePacket.write(buf, new CrewGravityPosePacket.Pose(ship, new ModelPoint(feet.x(), feet.y(),
+                feet.z()), positionPackets));
+        ClientPlayNetworking.send(CrewGravityPosePacket.CHANNEL, buf);
+        posesSent++;
+    }
+
     /** @return whether the server last said a field holds the local player */
     public static boolean serverHolds() {
         return serverHeld;
@@ -218,21 +293,39 @@ public final class CrewGravityClient {
                 ? VsClientShipTransforms.tickShipToWorld(level, serverShip)
                 : Optional.empty();
         if (transform.isEmpty()) {
-            if (active) {
-                release(player);
+            if (active && wanted && ship == serverShip && transformMissing < TRANSFORM_GRACE_TICKS) {
+                // Her transform is missing this tick: held where they stand until it is back, for a few ticks.
+                transformMissing++;
+                return true;
             }
+            if (active) {
+                release(player, !serverHeld ? "SERVER_RELEASED" : !wanted ? "PLAYER_STATE" : "TRANSFORM_MISSING");
+            }
+            transformMissing = 0;
             return false;
         }
+        transformMissing = 0;
         Matrix4dc shipToWorld = transform.get();
         if ((!active || ship != serverShip) && !board(player, shipToWorld)) {
             return false;
         }
+        if (!level.getChunkSource().hasChunk(Mth.floor(feet.x()) >> 4, Mth.floor(feet.z()) >> 4)) {
+            if (chunkMissing++ < CHUNK_GRACE_TICKS) {
+                // Held where they stand, carried with her, until her deck's chunk is here again.
+                place(player, shipToWorld);
+                return true;
+            }
+            chunkMissing = 0;
+            release(player, "CHUNK_MISSING");
+            return false;
+        }
+        chunkMissing = 0;
         simulate(player, level, input);
         if (onGround) {
             groundedY = feet.y();
         }
         if (feet.y() < groundedY - FALL_LIMIT) {
-            release(player);
+            release(player, "FELL_OFF");
             return false;
         }
         place(player, shipToWorld);
@@ -376,9 +469,13 @@ public final class CrewGravityClient {
         return false;
     }
 
-    private static void release(LocalPlayer player) {
+    private static void release(LocalPlayer player, String cause) {
         active = false;
         cameraPlaced = false;
+        releases++;
+        lastRelease = String.format(java.util.Locale.ROOT, "%s from ship %d at feet (%.2f, %.2f, %.2f)", cause, ship,
+                feet.x(), feet.y(), feet.z());
+        LOGGER.info("Issue #513: the local player was let go: {}", lastRelease);
         Optional<Matrix4dc> transform = VsClientShipTransforms.tickShipToWorld(player.level(), ship);
         if (transform.isEmpty()) {
             return;
