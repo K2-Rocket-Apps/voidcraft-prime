@@ -1,6 +1,6 @@
 # Collision feasibility evidence (Issue #644, A1)
 
-The raw evidence behind [ADR-0165](../../docs/decisions/0165-engine-contact-feasibility.md): what the pinned Valkyrien
+The raw evidence behind [ADR-0166](../../docs/decisions/0166-engine-contact-feasibility.md): what the pinned Valkyrien
 Skies stack reports about contacts, and what it does to bodies that collide, measured on the A6 collision range
 ([`docs/collision-range.md`](../../docs/collision-range.md)) on a real dedicated server.
 
@@ -55,7 +55,7 @@ Fifteen dedicated-server boots on 2026-11-17, on commit `92c32e92` (runs 1 to 12
 | `01-classic-trial-walls` | Classic | `a1-overworld-wall` | 4 | First trial of the recorder; compared with run 04 |
 | `02-classic-trial-ships` | Classic | `a1-ships` | 5 | Its rest-touch case ran at 1 m/s and never touched (fixed to 2 m/s from run 04) |
 | `03-jolt-trial` | Jolt | `a1-ships`, `a1-overworld-wall` | 9 | The first engine contact events seen |
-| `04-classic-first-boot` | Classic | ground, slide, walls, thin walls, overworld wall, ships, ship speeds, blocks, unloaded, Endeavour (rest only) | 32 | The support loss of ADR-0165 F10 is its first and third recordings. Its manifest was rebuilt from the driver's own lines after the Endeavour case stopped at an aim point outside the range's bound; its "unloaded" pair ran with residency on, and the second force-loaded an area off the flight path |
+| `04-classic-first-boot` | Classic | ground, slide, walls, thin walls, overworld wall, ships, ship speeds, blocks, unloaded, Endeavour (rest only) | 32 | The support loss of ADR-0166 F10 is its first and third recordings. Its manifest was rebuilt from the driver's own lines after the Endeavour case stopped at an aim point outside the range's bound; its "unloaded" pair ran with residency on, and the second force-loaded an area off the flight path |
 | `05-classic-hulls-and-ground` | Classic | Endeavour, Strake (unpowered), ground twice | 16 | |
 | `06-classic-residency-off` | Classic | `a1-unloaded` with `COLLISION_WORLD_RESIDENCY=false` | 2 | The mid-air freeze of F12 |
 | `07-classic-ground-first-and-powered` | Classic | ground first after boot, Endeavour and Strake including powered | 15 | |
@@ -79,7 +79,7 @@ point with `/vs teleport` (orientation normalised to world axes) and then only o
 | `a1-thin` | Space: into the 1-block wall at 30, 100, 300 and 1,000 m/s |
 | `a1-overworld-wall` | The same short run-up into the 3-block wall at 10 and 30 m/s, in the overworld and in space |
 | `a1-ships` | Space, two plates: head-on (both at 10 m/s), a 10 m/s ram with 2 rad/s spin, a 45° graze, a near miss 1 m apart, a 2 m/s touch left in contact |
-| `a1-ship-speed` | Space: a plate into a stationary plate at 30, 100, 300 and 1,000 m/s, launched as soon as both are active. Above 30 m/s the struck plate was still inside the engine's load freeze and was held (ADR-0165 F9); quote `a1-ship-speed-waited` instead |
+| `a1-ship-speed` | Space: a plate into a stationary plate at 30, 100, 300 and 1,000 m/s, launched as soon as both are active. Above 30 m/s the struck plate was still inside the engine's load freeze and was held (ADR-0166 F9); quote `a1-ship-speed-waited` instead |
 | `a1-ship-speed-waited` | The same, 6 s after both hulls are active, so the struck plate is free |
 | `a1-blocks` | Space: a plate flying at 10 m/s loses 14 of its 49 blocks to a vanilla `fill` in its shipyard |
 | `a1-unloaded` | Overworld, 3,000 m from any player: a plate flown at 30 m/s down onto terrain, with and without a vanilla `forceload` of the landing area (with `COLLISION_WORLD_RESIDENCY=false`, nothing else holds it) |
@@ -93,6 +93,6 @@ point with `/vs teleport` (orientation normalised to world axes) and then only o
 - One run per backend for most cells. Repeated across boots, 12 of 35 cases were identical. The rest differed, mostly
   in the third decimal, but a 30 m drop's restitution went from 0.111 to 0.089, the Endeavour's 30 m/s run along the
   ground peaked at 0.682 and 0.949 m/s upward, and the first Classic boot's 10 m drop fell through the pad where every
-  later one rested (`compare.txt`, ADR-0165 F10 and F12).
+  later one rested (`compare.txt`, ADR-0166 F10 and F12).
 - Timings are this container's (4 cores, Xeon @ 2.10 GHz), not the R710's.
 - The engine's own contact events were recorded raw; nothing here turns them into a witness or damage.

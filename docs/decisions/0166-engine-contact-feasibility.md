@@ -1,4 +1,4 @@
-# ADR-0165: What the pinned engine reports about contacts, and the collision witness A2 builds
+# ADR-0166: What the pinned engine reports about contacts, and the collision witness A2 builds
 
 - Status: Accepted as the research verdict of A1. The owner answered D-02 on 2026-11-17 with this record's
   recommendation (option 2; the register's D-02 row and ADR-0161 Amendment 1).

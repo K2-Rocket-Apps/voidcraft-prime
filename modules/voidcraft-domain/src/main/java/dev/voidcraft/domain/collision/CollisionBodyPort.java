@@ -15,14 +15,14 @@ public interface CollisionBodyPort {
     record Observation(ShipKinematics kinematics, long globalStep, double deltaSeconds, long capturedNanos) { }
     record Blocks(long count, String digest, int regionCells, String regionDigest) { }
     /**
-     * One point of an engine-reported contact (#644, ADR-0165), copied as the engine gave it: world position, the
+     * One point of an engine-reported contact (#644, ADR-0166), copied as the engine gave it: world position, the
      * engine's normal, its separation in metres (negative is penetration) and relative velocity (A minus B).
      */
     record ContactSample(WorldPoint position, WorldVector normal, double separation, WorldVector relativeVelocity) { }
     /**
      * One engine collision event for a recorded body. {@code bodyA}/{@code bodyB} are {@code ship#N} for a Voidcraft
      * ship, otherwise {@code engine#<id>} for a body Voidcraft does not track (the ground is one). This is developer
-     * evidence only (ADR-0165 D7): no gameplay reads it, and A2's witness never carries an engine id. {@code
+     * evidence only (ADR-0166 D7): no gameplay reads it, and A2's witness never carries an engine id. {@code
      * pointCount} is the engine's own count; at most a bounded number of {@code points} are kept.
      */
     record Contact(String phase, DimensionKey dimension, String bodyA, String bodyB, long globalStep,

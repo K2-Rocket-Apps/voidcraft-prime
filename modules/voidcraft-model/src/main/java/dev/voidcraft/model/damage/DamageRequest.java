@@ -17,6 +17,13 @@ import java.util.Optional;
  * sampling remains within the explosion's actual radius. The one internal-secondary
  * value is minted only from a committed source cell by the damage engine; public submitters cannot
  * use it to choose a shield-bypass verdict.
+ *
+ * <p>A blast may also name one {@link BlastShell} of its ball: the plan then samples only that band, so a producer
+ * spending a large budget as consecutive pulses can reach the whole ball instead of re-sampling its nearest
+ * {@code maxScanCellsPerHit} cells every time. Empty is the whole ball, as every blast was before. A banded blast is
+ * part of an explosion attached to its target: its centre, origin and heading are kept in her own space when it is
+ * queued and re-projected through her frame however late it resolves. A whole-ball blast's centre and origin stay the
+ * world facts they were (a TNT charge or a flak burst does not move with the ship it damages).
  */
 public record DamageRequest(
         ShipHandle ship,
@@ -33,7 +40,8 @@ public record DamageRequest(
         String causeRef,
         long sequence,
         Optional<DamageProvenance> provenance,
-        Optional<WorldPoint> blastCentre) {
+        Optional<WorldPoint> blastCentre,
+        Optional<BlastShell> blastShell) {
 
     public DamageRequest {
         Objects.requireNonNull(ship, "ship");
@@ -47,6 +55,11 @@ public record DamageRequest(
         Objects.requireNonNull(blastCentre, "blastCentre");
         if (!kind.enumeratesVolume() && blastCentre.isPresent()) {
             throw new IllegalArgumentException("only a blast may declare a separate blast centre");
+        }
+        Objects.requireNonNull(blastShell, "blastShell");
+        if (blastShell.isPresent() && (!kind.enumeratesVolume()
+                || !blastShell.orElseThrow().fitsRadius(blastRadiusCells))) {
+            throw new IllegalArgumentException("a blast shell must belong to a blast and lie inside its radius");
         }
         if (frameVersion <= 0L) {
             throw new IllegalArgumentException("frame version must be positive");
@@ -91,6 +104,18 @@ public record DamageRequest(
         if (sequence <= 0L) {
             throw new IllegalArgumentException("request sequence must be positive");
         }
+    }
+
+    /** A request over the whole of its blast's ball: every request before blast shells. */
+    public DamageRequest(
+            ShipHandle ship, long frameVersion, WorldPoint impact, WorldPoint origin,
+            Optional<WorldVector> incoming,
+            int energy, int attackerFrequencyDeciGhz, DamageKind kind, DamageIngress ingress,
+            int blastRadiusCells, int maxTravelCells, String causeRef, long sequence,
+            Optional<DamageProvenance> provenance, Optional<WorldPoint> blastCentre) {
+        this(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence,
+                provenance, blastCentre, Optional.empty());
     }
 
     /** Preserves the original impact-centred blast contract for existing producers. */

@@ -135,7 +135,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   chunk tickets. [Commands, limits and evidence](docs/collision-range.md); no damage, no A2 witness and no capital
   claim while #599 is open. `CollisionBodyPort` is the developer seam; engine types remain in `VsCollisionBodies`.
 
-- **Engine contact feasibility** (#644/A1, [ADR-0165](docs/decisions/0165-engine-contact-feasibility.md)): range
+- **Engine contact feasibility** (#644/A1, [ADR-0166](docs/decisions/0166-engine-contact-feasibility.md)): range
   recordings are schema 3 and carry the engine's own `@VsBeta` collision events raw (`VsNativeContacts`, listeners
   only while a case records). Krunch Classic, the default, reports none; no backend reports an impulse.
   `scripts/collision-range-smoke.sh a1-...` runs the feasibility cases (`COLLISION_BACKEND=KRUNCH_JOLT|KRUNCH_PHYSX`,

@@ -1,7 +1,7 @@
 # Collision test range (issue #659, A6)
 
 This developer range measures real Valkyrien Skies motion on a dedicated server. It adds no damage, contact detector,
-physics correction, or player feature. A1 (#644, ADR-0165) measured what the pinned engine reports about contacts
+physics correction, or player feature. A1 (#644, ADR-0166) measured what the pinned engine reports about contacts
 with it; A2 owns production witnesses. #599 remains open, so this tool makes no capital-readiness claim.
 
 ## Commands
@@ -65,7 +65,7 @@ files keep `.partial`. Recorder tick time is reported as mean/max nanoseconds; i
 Keep raw JSONL/logs with the judge output and environment JSON (commit, seed 659, Java, host and backend config).
 These timings are from the machine named in that JSON, not reference-server budgets.
 
-Schema 3 (#644, A1, [ADR-0165](decisions/0165-engine-contact-feasibility.md)) adds `contact` rows: what Valkyrien
+Schema 3 (#644, A1, [ADR-0166](decisions/0166-engine-contact-feasibility.md)) adds `contact` rows: what Valkyrien
 Skies' own `@VsBeta` collision events reported for the recorded bodies, copied on the physics thread
 (`VsNativeContacts`) and written raw: phase (`start`/`persist`/`end`), the common physics step, capture time, the
 engine's dimension id, both bodies (`ship#N`, or `engine#<id>` for a body Voidcraft does not track, such as the
@@ -130,7 +130,7 @@ world-chunk tickets (ADR-0030) off, so a hull can reach terrain nobody holds loa
 each range hull's shipyard box, which `a1-blocks` uses to remove blocks from a hull in flight with a vanilla `fill`;
 `collide where <ship>` prints any ship's world anchor (read only), which the hull dives aim from.
 `a1-ship-speed-waited` waits 6 s after both hulls are active before the ram: inside the engine's 5 s load freeze a
-struck hull is held (ADR-0165 F9).
+struck hull is held (ADR-0166 F9).
 The committed evidence and what it shows are in
 [`verification/collision-feasibility/`](../verification/collision-feasibility/README.md).
 

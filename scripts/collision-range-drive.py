@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "build/reports/runtime/collision-range"
 RUN = ROOT / "run"
 CASES = ["drop", "rest", "miss", "speed5", "speed10", "speed30", "speed100", "speed300", "commands"]
-# Issue #644 (A1, ADR-0165): feasibility cases. Raw evidence only; collision-feasibility-analyze.py reads them.
+# Issue #644 (A1, ADR-0166): feasibility cases. Raw evidence only; collision-feasibility-analyze.py reads them.
 A1_CASES = ["a1-ground", "a1-slide", "a1-wall", "a1-thin", "a1-overworld-wall", "a1-ships", "a1-ship-speed",
             "a1-blocks", "a1-unloaded", "a1-endeavour", "a1-strake", "a1-speed-limit", "a1-ship-speed-waited"]
 
@@ -338,7 +338,7 @@ def feasibility(server, case, evidence):
         a1_record(server, evidence, "ships-rest-touch", f"ram {ship} {target} 2", 900)
     elif case in ("a1-ship-speed", "a1-ship-speed-waited"):
         # Waited: both hulls past the engine's 5 s load freeze before the ram, so the struck one is free to move
-        # (in a1-ship-speed it can still be held, ADR-0165 F9).
+        # (in a1-ship-speed it can still be held, ADR-0166 F9).
         wait = 6 if case.endswith("waited") else 0
         for speed in (30, 100, 300, 1000):
             server.collide("reset", expect=r"collision reset .*remaining=0")

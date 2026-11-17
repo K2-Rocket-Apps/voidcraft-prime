@@ -24,9 +24,9 @@ import org.valkyrienskies.core.api.events.CollisionEvent;
 import org.valkyrienskies.core.api.physics.ContactPoint;
 
 /**
- * Issue #644 (ADR-0165): pins the pinned engine's contact API to the shape ADR-0165's capability matrix describes.
+ * Issue #644 (ADR-0166): pins the pinned engine's contact API to the shape ADR-0166's capability matrix describes.
  * If Valkyrien Skies adds an impulse, a penetration depth or a step stamp, or removes an event, this test fails
- * and ADR-0165's verdict is re-opened rather than silently outdated.
+ * and ADR-0166's verdict is re-opened rather than silently outdated.
  */
 class VsNativeContactsContractTest {
 

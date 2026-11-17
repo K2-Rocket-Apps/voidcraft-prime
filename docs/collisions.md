@@ -131,7 +131,7 @@ override) and its ceiling; `/voidcraftdev collision config reload` reads the fil
 
 ## Engine contacts (Issue #644, A1)
 
-[ADR-0165](decisions/0165-engine-contact-feasibility.md) records what the pinned engine reports about contacts,
+[ADR-0166](decisions/0166-engine-contact-feasibility.md) records what the pinned engine reports about contacts,
 measured on the A6 range ([`verification/collision-feasibility/`](../verification/collision-feasibility/README.md)):
 
 * Valkyrien Skies has public but `@VsBeta` collision start/persist/end events with a point, a normal, a separation and
@@ -144,6 +144,6 @@ measured on the A6 range ([`verification/collision-feasibility/`](../verificatio
   witness refuses. This matches
   `caps.max_impact_speed`'s 300 m/s ceiling above.
 * A2's witness (#645) is built from Voidcraft's own body states and swept geometry, with engine contacts as optional
-  corroboration: ADR-0165 D2 is its schema and D3 its refusals. The owner answered D-02 with
+  corroboration: ADR-0166 D2 is its schema and D3 its refusals. The owner answered D-02 with
   this (2026-11-17), so A2 can start.
-* Damage-on-contact stays blocked while #599 is open (ADR-0165 D5).
+* Damage-on-contact stays blocked while #599 is open (ADR-0166 D5).

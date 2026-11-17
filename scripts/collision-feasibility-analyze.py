@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Issue #644 (A1, ADR-0165): print every number ADR-0165 quotes, from raw collision range recordings.
+"""Issue #644 (A1, ADR-0166): print every number ADR-0166 quotes, from raw collision range recordings.
 
 Usage: python3 scripts/collision-feasibility-analyze.py <feasibility-manifest.json> [...]
        python3 scripts/collision-feasibility-analyze.py --compare <manifest-a.json> <manifest-b.json>

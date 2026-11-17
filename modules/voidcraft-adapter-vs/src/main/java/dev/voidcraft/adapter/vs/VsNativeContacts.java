@@ -17,7 +17,7 @@ import org.valkyrienskies.core.api.physics.ContactPoint;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /**
- * Issue #644 (A1, ADR-0165): records what Valkyrien Skies' own {@code @VsBeta} collision events report, and nothing
+ * Issue #644 (A1, ADR-0166): records what Valkyrien Skies' own {@code @VsBeta} collision events report, and nothing
  * else. Developer range only: the three listeners exist only while a range case records, and are removed when it
  * ends, so an ordinary server registers nothing.
  *

@@ -68,17 +68,17 @@ the named issue reports. The blocked work does not start before then.
 - **Blocks:** A2 #645 and everything after it.
 - **Owner's answer (2026-11-14):** "Defer to A1". The owner asked for an explanation first. A1 reports what VS
   offers, and the owner decides then.
-- **A1's verdict (2026-11-17, [ADR-0165](../decisions/0165-engine-contact-feasibility.md)):** VS 2.4.11's contact events
+- **A1's verdict (2026-11-17, [ADR-0166](../decisions/0166-engine-contact-feasibility.md)):** VS 2.4.11's contact events
   are public but beta, carry no impulse on any backend, and never fire on the default Krunch Classic; Jolt and PhysX
   report them with different meanings and never report an end. *Recommendation* (the agent's, not an answer): our own
   sweep verified by the measured body response, with engine contacts as optional corroboration.
 - **Owner's answer (2026-11-17):** "Jist use your recomendati9n i aggre with 2". Asked after A1 reported, with three
   options in plain words (1: the engine's own crash reports; 2: our own check, with the engine's reports as a second
   opinion where it sends them; 3: our own check only) and the agent's recommendation of 2. The reading: option 2, the
-  recommendation above, as ADR-0165 D1 to D4 describe it.
+  recommendation above, as ADR-0166 D1 to D4 describe it.
 - **Status:** ANSWERED. A2 #645 builds its witness from Voidcraft's own pre- and post-step body states and a swept
-  check of hull geometry (ADR-0165 D2, D3). An engine contact may raise a witness's confidence; it never creates one
-  and is never required. Damage-on-contact stays blocked while #599 is open (ADR-0165 D5).
+  check of hull geometry (ADR-0166 D2, D3). An engine contact may raise a witness's confidence; it never creates one
+  and is never required. Damage-on-contact stays blocked while #599 is open (ADR-0166 D5).
 
 ### D-03
 
@@ -89,7 +89,7 @@ the named issue reports. The blocked work does not start before then.
 - **Owner's answer (2026-11-14):** "Only what is measured".
 - **Status:** ANSWERED. No number is promised until A1 and F3 measure one. Above the measured envelope, the system
   fails safe.
-- **A1's measurement (ADR-0165 D4):** detection is supported to a 300 m/s closing speed against a 3-block wall or a
+- **A1's measurement (ADR-0166 D4):** detection is supported to a 300 m/s closing speed against a 3-block wall or a
   hull, 30 m/s against a 1-block wall; at 1,000 m/s every backend embeds, fuses, tunnels or loses momentum. F3 #688
   extends it.
 

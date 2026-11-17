@@ -158,7 +158,7 @@ public final class CollisionRange {
         start.put("axis", axis);
         start.put("direction", direction);
         start.put("ticks", duration); start.put("bodies", selected.stream().map(b -> b.ship().ship().value()).toList());
-        // Schema 3 (#644, ADR-0165) adds "contact" rows: what the engine's @VsBeta collision events reported for the
+        // Schema 3 (#644, ADR-0166) adds "contact" rows: what the engine's @VsBeta collision events reported for the
         // recorded bodies. They are evidence to be judged, not a production witness; the judge's proxy is unchanged.
         start.put("witness", "engine contact events recorded raw (VsBeta); judge contact remains the geometric proxy");
         start.put("dimension", selected.get(0).frame().dimension().toString());

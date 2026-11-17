@@ -74,10 +74,10 @@ as an amendment to this record.
 
 ### Amendment 1 (2026-11-17): D-02 answered
 
-A1 #644 reported ([ADR-0165](0165-engine-contact-feasibility.md)) and the owner answered D-02 in the register:
+A1 #644 reported ([ADR-0166](0166-engine-contact-feasibility.md)) and the owner answered D-02 in the register:
 option 2. Contacts come from Voidcraft's own swept check of hull geometry, verified by the measured change in each
 body's motion over the physics step. Valkyrien Skies' collision events are optional corroboration only, where a backend
-sends them. This fixes A2 #645's contract: its witness takes ADR-0165 D2's fields and D3's refusals, and A4 #647 must
+sends them. This fixes A2 #645's contract: its witness takes ADR-0166 D2's fields and D3's refusals, and A4 #647 must
 not assume an engine contact stream.
 
 ## Consequences
