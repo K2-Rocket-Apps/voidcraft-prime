@@ -35,13 +35,18 @@ public final class CrewGravityPosePacket {
      *
      * @param shipId the Valkyrien Skies id of the ship whose field the client holds them in
      * @param feet their feet, in her frame
+     * @param moves how many server position packets the client has handled on this connection: a report made
+     *     before the client heard of a server move describes where it was, not where the server put it
      */
-    public record Pose(long shipId, ModelPoint feet) {
+    public record Pose(long shipId, ModelPoint feet, long moves) {
 
         public Pose {
             Objects.requireNonNull(feet, "feet");
             if (shipId == 0L) {
                 throw new IllegalArgumentException("a pose names a ship");
+            }
+            if (moves < 0L) {
+                throw new IllegalArgumentException("a move count is not negative");
             }
         }
     }
@@ -56,6 +61,7 @@ public final class CrewGravityPosePacket {
         buf.writeDouble(pose.feet().x());
         buf.writeDouble(pose.feet().y());
         buf.writeDouble(pose.feet().z());
+        buf.writeVarLong(pose.moves());
     }
 
     /**
@@ -67,10 +73,11 @@ public final class CrewGravityPosePacket {
         double x = buf.readDouble();
         double y = buf.readDouble();
         double z = buf.readDouble();
+        long moves = buf.readVarLong();
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
             throw new IllegalArgumentException("a pose's feet must be a finite point");
         }
-        return new Pose(shipId, new ModelPoint(x, y, z));
+        return new Pose(shipId, new ModelPoint(x, y, z), moves);
     }
 
     /**

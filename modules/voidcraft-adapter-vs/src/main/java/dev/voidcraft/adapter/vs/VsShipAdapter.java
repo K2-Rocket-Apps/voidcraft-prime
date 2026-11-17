@@ -1177,6 +1177,15 @@ public final class VsShipAdapter {
                     String.format(java.util.Locale.ROOT, "%.2f", fitted.lookaheadSeconds()), footprint.count());
         }
         record.worldFootprintBudget(fitted);
+        if (fitted.refused()) {
+            if (record.worldFootprint() != null) {
+                LOGGER.warn("Issue #513: {}'s own world bound spans {} chunks, more than the {} any hull's may; her"
+                        + " world residency is refused", record.key(), footprint.count(),
+                        ShipPhysicsResidency.MAX_REQUIRED_WORLD_CHUNKS);
+            }
+            releaseWorldResidency(record);
+            return;
+        }
         ShipPhysicsResidency.ChunkRect last = record.worldFootprint();
         for (int chunkX = footprint.minX(); chunkX <= footprint.maxX(); chunkX++) {
             for (int chunkZ = footprint.minZ(); chunkZ <= footprint.maxZ(); chunkZ++) {

@@ -8,10 +8,10 @@ import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
-import dev.voidcraft.model.space.WorldVector;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -56,6 +56,9 @@ public final class CrewGravityService {
 
     /** How much of her motion a client's view of a ship may lag the server's: a generous round trip. */
     public static final double POSE_LAG_SECONDS = 2.0;
+
+    /** How far outside her block extent, in cells, reported feet may be: a deck's edge and the deck search below. */
+    public static final int POSE_EXTENT_MARGIN_CELLS = DECK_SEARCH_CELLS + 2;
 
     /** Why a crew member is, or is not, held. */
     public enum Verdict {
@@ -215,12 +218,15 @@ public final class CrewGravityService {
 
     /**
      * Whether a client's word on where a crew member's feet are in her frame agrees with the world position
-     * the server has for them. The client placed that world position against its own view of her, which lags
-     * the server's by the round trip, so the two may differ by her motion at those feet (her linear speed, and
-     * her turn times the feet's distance from her centre of mass) over {@link #POSE_LAG_SECONDS}, plus
-     * {@link #POSE_SLACK_METRES}. A pose farther than that is not believed. It is no new trust: the server
-     * already takes the client's world position as it comes (Valkyrien Skies turns movement checks off), and
-     * the hold is still decided by {@link #judgeAt} at those feet.
+     * the server has for them. The feet must lie within her block extent, padded by
+     * {@value #POSE_EXTENT_MARGIN_CELLS} cells. The client placed that world position against its own view of her,
+     * which lags the server's by the round trip, so the two may differ by her fastest motion anywhere on her (her
+     * linear speed, and her turn times the distance from her centre of mass to her padded extent's farthest
+     * corner, a lever no report can lengthen) over {@link #POSE_LAG_SECONDS}, plus {@link #POSE_SLACK_METRES}. A
+     * pose farther than that is not believed, and one whose extent or motion cannot be read is
+     * {@link PoseVerdict#UNKNOWN}, which a caller must not believe either. It is no new trust: the server already
+     * takes the client's world position as it comes (Valkyrien Skies turns movement checks off), and the hold is
+     * still decided by {@link #judgeAt} at those feet.
      *
      * @param ship the ship
      * @param feet the feet the client reports, in her frame
@@ -232,15 +238,30 @@ public final class CrewGravityService {
         Objects.requireNonNull(reported, "reported");
         Optional<WorldPoint> predicted = positionAt(ship, feet, eyeHeight);
         ShipResult<ShipKinematics> motion = state.kinematicsOf(ship);
-        if (predicted.isEmpty() || !motion.isAvailable()) {
+        ShipResult<BlockRegion> extent = blocks.extentOf(ship);
+        if (predicted.isEmpty() || !motion.isAvailable() || !extent.isAvailable()) {
             return new PoseCheck(PoseVerdict.UNKNOWN, Double.NaN, Double.NaN);
         }
+        BlockRegion cells = extent.orElseThrow();
+        double lowX = cells.min().x() - POSE_EXTENT_MARGIN_CELLS;
+        double lowY = cells.min().y() - POSE_EXTENT_MARGIN_CELLS;
+        double lowZ = cells.min().z() - POSE_EXTENT_MARGIN_CELLS;
+        double highX = cells.max().x() + 1 + POSE_EXTENT_MARGIN_CELLS;
+        double highY = cells.max().y() + 1 + POSE_EXTENT_MARGIN_CELLS;
+        double highZ = cells.max().z() + 1 + POSE_EXTENT_MARGIN_CELLS;
+        if (feet.x() < lowX || feet.x() > highX || feet.y() < lowY || feet.y() > highY || feet.z() < lowZ
+                || feet.z() > highZ) {
+            return new PoseCheck(PoseVerdict.DISAGREES, Double.NaN, Double.NaN);
+        }
         ShipKinematics kinematics = motion.orElseThrow();
-        WorldPoint centre = kinematics.frame().toWorld(kinematics.mass().centreOfMassInModel());
-        WorldVector lever = predicted.get().minus(centre);
-        WorldVector turning = kinematics.angularVelocityRadiansPerSecond().cross(lever);
-        double speedAtFeet = kinematics.linearVelocityMetresPerSecond().plus(turning).length();
-        double allowed = POSE_SLACK_METRES + speedAtFeet * POSE_LAG_SECONDS;
+        ModelPoint centre = kinematics.mass().centreOfMassInModel();
+        double reachX = Math.max(Math.abs(centre.x() - lowX), Math.abs(centre.x() - highX));
+        double reachY = Math.max(Math.abs(centre.y() - lowY), Math.abs(centre.y() - highY));
+        double reachZ = Math.max(Math.abs(centre.z() - lowZ), Math.abs(centre.z() - highZ));
+        double lever = Math.sqrt(reachX * reachX + reachY * reachY + reachZ * reachZ);
+        double fastest = kinematics.linearVelocityMetresPerSecond().length()
+                + kinematics.angularVelocityRadiansPerSecond().length() * lever;
+        double allowed = POSE_SLACK_METRES + fastest * POSE_LAG_SECONDS;
         double distance = predicted.get().distanceTo(reported);
         return new PoseCheck(distance <= allowed ? PoseVerdict.AGREES : PoseVerdict.DISAGREES, distance, allowed);
     }

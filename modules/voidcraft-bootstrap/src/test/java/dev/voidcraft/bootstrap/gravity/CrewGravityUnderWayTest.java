@@ -164,6 +164,27 @@ class CrewGravityUnderWayTest {
     }
 
     @Test
+    void feetReportedOutsideHerExtentAreNotBelievedHoweverFastSheTurns() {
+        flyTo(0, 0);
+        world.setVelocities(ship, WorldVector.ZERO, new WorldVector(0, 3.0, 0));
+        ModelPoint farOut = new ModelPoint(10.5 + 400, DECK_TOP, 8.5);
+        WorldPoint farPlaced = service.positionAt(handle(), farOut, EYE).orElseThrow();
+
+        assertEquals(PoseVerdict.DISAGREES, service.poseAgrees(handle(), farOut, EYE, farPlaced).verdict(),
+                "the lever is her own size, so a far report cannot buy itself a larger allowance");
+    }
+
+    @Test
+    void aReportWhoseMotionCannotBeReadIsUnknownNotBelieved() {
+        flyTo(0, 0);
+        world.withholdPhysicsView(ship, true);
+        ModelPoint feet = new ModelPoint(10.5, DECK_TOP, 8.5);
+        WorldPoint placed = service.positionAt(handle(), feet, EYE).orElseThrow();
+
+        assertEquals(PoseVerdict.UNKNOWN, service.poseAgrees(handle(), feet, EYE, placed).verdict());
+    }
+
+    @Test
     void walkingOffHerDeckOrOutOfTheFieldIsStillARelease() {
         flyTo(200, 100);
         assertEquals(Verdict.NO_DECK, service.judgeAt(handle(), new ModelPoint(10.5, DECK_TOP, 17.5)),

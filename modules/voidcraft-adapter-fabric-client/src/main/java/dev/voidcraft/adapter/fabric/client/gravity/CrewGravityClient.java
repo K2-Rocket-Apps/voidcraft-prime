@@ -105,6 +105,8 @@ public final class CrewGravityClient {
     private static int chunkMissing;
     /** Diagnostics for evidence harnesses: reports of the feet sent, releases, and the last release's cause. */
     private static long posesSent;
+    /** Server position packets handled on this connection, named in each report (Issue #513). */
+    private static long positionPackets;
     private static long releases;
     private static String lastRelease = "none";
 
@@ -134,6 +136,15 @@ public final class CrewGravityClient {
      * feet this client was carrying no longer describe where they are, so the hold is dropped
      * without handing any velocity back, and the next tick re-boards from where the server put
      * them, facing where it faced them, if a field still holds them there.
+     */
+    public static void onServerPositionPacket() {
+        positionPackets++;
+        onServerTeleport();
+    }
+
+    /**
+     * The server moved the local player without a position packet of its own to count (a respawn), or with one
+     * {@link #onServerPositionPacket} has counted.
      */
     public static void onServerTeleport() {
         serverMoves++;
@@ -187,6 +198,7 @@ public final class CrewGravityClient {
         active = false;
         cameraPlaced = false;
         placedAt = Optional.empty();
+        positionPackets = 0L;
     }
 
     /**
@@ -255,7 +267,7 @@ public final class CrewGravityClient {
         }
         net.minecraft.network.FriendlyByteBuf buf = PacketByteBufs.create();
         CrewGravityPosePacket.write(buf, new CrewGravityPosePacket.Pose(ship, new ModelPoint(feet.x(), feet.y(),
-                feet.z())));
+                feet.z()), positionPackets));
         ClientPlayNetworking.send(CrewGravityPosePacket.CHANNEL, buf);
         posesSent++;
     }

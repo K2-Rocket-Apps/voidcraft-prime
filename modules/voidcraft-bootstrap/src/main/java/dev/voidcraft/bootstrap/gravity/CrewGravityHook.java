@@ -60,8 +60,11 @@ public final class CrewGravityHook {
     /** How often, in server ticks, each player's membership is re-evaluated. */
     public static final int EVALUATE_EVERY_TICKS = 2;
 
-    /** How old, in server ticks, a client's report of their feet may be and still decide their hold. */
-    public static final int POSE_FRESH_TICKS = 10;
+    /**
+     * How old, in server ticks, a client's report of their feet may be and still decide their hold and place them. A
+     * held client reports every tick; one that has let them go stops, and its last report must not hold them on.
+     */
+    public static final int POSE_FRESH_TICKS = 4;
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/gravity");
 
@@ -80,6 +83,8 @@ public final class CrewGravityHook {
     private final Set<UUID> owedRelease = new HashSet<>();
     private final Map<UUID, Report> reports = new HashMap<>();
     private final Map<UUID, Long> lastLogged = new HashMap<>();
+    /** How many position packets this server has sent each player on this connection. */
+    private final Map<UUID, Long> moves = new HashMap<>();
     private final Map<UUID, String> lastRelease = new HashMap<>();
     private final EnumMap<CrewHoldDecision.Release, Long> releases = new EnumMap<>(CrewHoldDecision.Release.class);
     private long accepted;
@@ -153,6 +158,7 @@ public final class CrewGravityHook {
         reports.keySet().retainAll(online);
         lastLogged.keySet().retainAll(online);
         lastRelease.keySet().retainAll(online);
+        moves.keySet().retainAll(online);
     }
 
     /**
@@ -170,8 +176,10 @@ public final class CrewGravityHook {
         }
         UUID id = player.getUUID();
         Optional<Long> told = ledger.told(id);
-        if (told.isEmpty() || told.get() != pose.shipId() || !mayBeHeld(player)) {
-            // A report for a hold this server has withdrawn, or never gave: the client has not heard yet.
+        if (told.isEmpty() || told.get() != pose.shipId() || !mayBeHeld(player)
+                || pose.moves() != moves.getOrDefault(id, 0L)) {
+            // A report for a hold this server has withdrawn, or never gave, or made before the client heard of the
+            // server's last move of them: it describes where they were, not where they are.
             ignored++;
             reports.remove(id);
             return;
@@ -185,13 +193,14 @@ public final class CrewGravityHook {
         WorldPoint reported = new WorldPoint(player.getX(), player.getY(), player.getZ());
         CrewGravityService.PoseCheck check =
                 service.poseAgrees(handle.get(), pose.feet(), player.getEyeHeight(), reported);
-        if (check.verdict() == CrewGravityService.PoseVerdict.DISAGREES) {
+        if (check.verdict() != CrewGravityService.PoseVerdict.AGREES) {
             refused++;
             reports.remove(id);
             if (mayLog(id)) {
-                LOGGER.info("Issue #513: {}'s report of their feet on ship {} was not believed: {} m from the"
+                LOGGER.info("Issue #513: {}'s report of their feet on ship {} was not believed ({}): {} m from the"
                         + " world position they sent, {} m allowed", player.getGameProfile().getName(),
-                        pose.shipId(), format(check.distanceMetres()), format(check.allowedMetres()));
+                        pose.shipId(), check.verdict(), format(check.distanceMetres()),
+                        format(check.allowedMetres()));
             }
             return;
         }
@@ -211,6 +220,7 @@ public final class CrewGravityHook {
     public void serverMoved(ServerPlayer player) {
         Objects.requireNonNull(player, "player");
         reports.remove(player.getUUID());
+        moves.merge(player.getUUID(), 1L, Long::sum);
         Optional<Long> told = ledger.told(player.getUUID());
         if (!poses || told.isEmpty()) {
             return;
@@ -262,6 +272,7 @@ public final class CrewGravityHook {
         owedRelease.remove(player.getUUID());
         decision.forget(player.getUUID());
         reports.remove(player.getUUID());
+        moves.remove(player.getUUID());
     }
 
     /**
@@ -283,7 +294,7 @@ public final class CrewGravityHook {
      * @return whether their client holds them in a ship's frame
      */
     public boolean held(ServerPlayer player) {
-        return ledger.held(player.getUUID());
+        return poses && ledger.held(player.getUUID());
     }
 
     /**
@@ -338,7 +349,8 @@ public final class CrewGravityHook {
 
     /** Whether anything about the player themself keeps a field from holding them. */
     private static boolean mayBeHeld(ServerPlayer player) {
-        return !player.isSpectator() && !player.isPassenger() && !player.isSleeping() && !player.isFallFlying();
+        return !player.isSpectator() && !player.isPassenger() && !player.isSleeping() && !player.isFallFlying()
+                && !player.isDeadOrDying() && !player.isRemoved();
     }
 
     /** What one evaluation looked at, kept for the release line. */

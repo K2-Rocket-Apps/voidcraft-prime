@@ -54,6 +54,14 @@ final class ShipPhysicsResidency {
      */
     static final int MAX_WORLD_CHUNKS = 4_096;
 
+    /**
+     * The most world chunks the chunks under one hull's own bound may be and still be ticketed: four times the cap. A
+     * bound larger than that is not a hull Voidcraft builds (the Cosco's is under a thousand chunks at any heading) but
+     * a broken one, and ticketing it would be millions of tickets a tick; it is refused, as every footprint over the
+     * cap once was.
+     */
+    static final int MAX_REQUIRED_WORLD_CHUNKS = 4 * MAX_WORLD_CHUNKS;
+
     private ShipPhysicsResidency() {
     }
 
@@ -130,8 +138,9 @@ final class ShipPhysicsResidency {
      * @param lookaheadSeconds how far ahead it reaches, in seconds of her velocity
      * @param overBudget whether the full look-ahead did not fit, so it was shortened (or, for a hull whose own bound
      *     is over the cap, dropped)
+     * @param refused whether even her own bound is over {@link #MAX_REQUIRED_WORLD_CHUNKS}, so nothing is ticketed
      */
-    record Fitted(ChunkRect rect, double lookaheadSeconds, boolean overBudget) {
+    record Fitted(ChunkRect rect, double lookaheadSeconds, boolean overBudget, boolean refused) {
     }
 
     /**
@@ -152,11 +161,11 @@ final class ShipPhysicsResidency {
             double minX, double minZ, double maxX, double maxZ, double velocityX, double velocityZ) {
         ChunkRect full = worldFootprint(minX, minZ, maxX, maxZ, velocityX, velocityZ, LOOKAHEAD_SECONDS);
         if (full.count() <= MAX_WORLD_CHUNKS) {
-            return new Fitted(full, LOOKAHEAD_SECONDS, false);
+            return new Fitted(full, LOOKAHEAD_SECONDS, false, false);
         }
         ChunkRect under = worldFootprint(minX, minZ, maxX, maxZ, velocityX, velocityZ, 0.0);
         if (under.count() > MAX_WORLD_CHUNKS) {
-            return new Fitted(under, 0.0, true);
+            return new Fitted(under, 0.0, true, under.count() > MAX_REQUIRED_WORLD_CHUNKS);
         }
         double low = 0.0;
         double high = LOOKAHEAD_SECONDS;
@@ -171,7 +180,7 @@ final class ShipPhysicsResidency {
                 high = middle;
             }
         }
-        return new Fitted(best, low, true);
+        return new Fitted(best, low, true, false);
     }
 
     /**

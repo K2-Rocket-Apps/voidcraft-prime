@@ -67,4 +67,12 @@ class ShipPhysicsResidencyBudgetTest {
         assertEquals(ShipPhysicsResidency.worldFootprint(-550.0, -550.0, 550.0, 550.0, 100.0, 0.0, 0.0),
                 fitted.rect(), "what she stands on is required, so it is never refused");
     }
+
+    @Test
+    void aBrokenBoundFarPastAnyHullIsRefused() {
+        ShipPhysicsResidency.Fitted fitted =
+                ShipPhysicsResidency.fittedFootprint(-5_000.0, -5_000.0, 5_000.0, 5_000.0, 0.0, 0.0);
+        assertTrue(fitted.refused(), "a 10 km bound is no hull: " + fitted.rect().count());
+        assertFalse(ShipPhysicsResidency.fittedFootprint(-550.0, -550.0, 550.0, 550.0, 100.0, 0.0).refused());
+    }
 }

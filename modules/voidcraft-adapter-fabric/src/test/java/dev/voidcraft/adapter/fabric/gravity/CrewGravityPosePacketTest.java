@@ -14,7 +14,7 @@ class CrewGravityPosePacketTest {
     @Test
     void aReportRoundTripsExactly() {
         CrewGravityPosePacket.Pose pose =
-                new CrewGravityPosePacket.Pose(-28_669_955L, new ModelPoint(-28_669_952.5, 129.0625, 12_290_060.5));
+                new CrewGravityPosePacket.Pose(-28_669_955L, new ModelPoint(-28_669_952.5, 129.0625, 12_290_060.5), 3L);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         CrewGravityPosePacket.write(buf, pose);
         assertEquals(pose, CrewGravityPosePacket.read(buf));
@@ -23,13 +23,17 @@ class CrewGravityPosePacketTest {
 
     @Test
     void aReportNamesAShipAndAFinitePoint() {
-        assertThrows(IllegalArgumentException.class, () -> new CrewGravityPosePacket.Pose(0L, new ModelPoint(0, 0, 0)));
+        assertThrows(IllegalArgumentException.class,
+                () -> new CrewGravityPosePacket.Pose(0L, new ModelPoint(0, 0, 0), 0L));
+        assertThrows(IllegalArgumentException.class,
+                () -> new CrewGravityPosePacket.Pose(5L, new ModelPoint(0, 0, 0), -1L));
         for (double bad : new double[] {Double.NaN, Double.POSITIVE_INFINITY}) {
             FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
             buf.writeLong(5L);
             buf.writeDouble(1.0);
             buf.writeDouble(bad);
             buf.writeDouble(1.0);
+            buf.writeVarLong(0L);
             assertThrows(IllegalArgumentException.class, () -> CrewGravityPosePacket.read(buf));
         }
     }

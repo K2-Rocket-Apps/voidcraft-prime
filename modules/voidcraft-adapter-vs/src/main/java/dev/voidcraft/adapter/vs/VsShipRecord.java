@@ -105,7 +105,6 @@ final class VsShipRecord {
         worldFootprint = footprint;
     }
 
-    /** @return whether a footprint too large to ticket has already been reported for her */
     /** @return whether her last footprint was over the cap, so its look-ahead was shortened (Issue #513) */
     boolean worldFootprintOverBudget() {
         return worldFootprintOverBudget;
