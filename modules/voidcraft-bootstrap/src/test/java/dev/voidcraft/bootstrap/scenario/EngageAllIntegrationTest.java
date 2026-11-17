@@ -951,7 +951,8 @@ class EngageAllIntegrationTest {
         run(harness, hostiles, 1_200, () -> flakFired(harness, hunter));
 
         assertTrue(flakFired(harness, hunter), "ENGAGE ALL fired her flak cannon: " + inspect(harness, hunter));
-        assertTrue(inspect(harness, hunter).contains("FLAK "), "and says what it answered: " + inspect(harness, hunter));
+        assertTrue(inspect(harness, hunter).contains("FLAK "),
+                "and says what it answered: " + inspect(harness, hunter));
     }
 
     /** Whether the hunter's flak cannon has spent a shot: a charge below its capacity, heat, or a cooldown running. */

@@ -382,7 +382,7 @@ class WeaponBankFireHandlerAuthorityTest {
     }
 
     @Test
-    @DisplayName("Issue #716: a flak cannon with the designation outside its arc is refused NOT_BEARING and keeps its charge")
+    @DisplayName("Issue #716: a flak cannon whose arc misses the designation is refused NOT_BEARING, charge kept")
     void aFlakCannonThatDoesNotBearIsRefusedByName() {
         ComponentRecord flak = readyFlak(new BlockCell(0, 9, 0), UP);
         seatAndLease(GUNNER_SESSION, GUNNER, tactical);
