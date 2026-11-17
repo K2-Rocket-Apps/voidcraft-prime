@@ -1,10 +1,10 @@
 package dev.voidcraft.bootstrap.devcommand;
 
-import dev.voidcraft.domain.ship.surface.HullSurfaceIndex;
-import dev.voidcraft.domain.ship.surface.SurfaceBounds;
-import dev.voidcraft.domain.ship.surface.SurfaceCellState;
-import dev.voidcraft.domain.ship.surface.SurfaceQuery;
-import dev.voidcraft.domain.ship.surface.SurfaceStatus;
+import dev.voidcraft.domain.surface.HullSurfaceIndex;
+import dev.voidcraft.domain.surface.SurfaceBounds;
+import dev.voidcraft.domain.surface.SurfaceCellState;
+import dev.voidcraft.domain.surface.SurfaceQuery;
+import dev.voidcraft.domain.surface.SurfaceStatus;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;

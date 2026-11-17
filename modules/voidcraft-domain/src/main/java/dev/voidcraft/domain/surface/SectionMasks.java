@@ -1,4 +1,4 @@
-package dev.voidcraft.domain.ship;
+package dev.voidcraft.domain.surface;
 
 import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.BlockTypeId;

@@ -1,7 +1,6 @@
-package dev.voidcraft.domain.ship.surface;
+package dev.voidcraft.domain.surface;
 
 import dev.voidcraft.domain.damage.DamageCommitObserver;
-import dev.voidcraft.domain.ship.IntQueue;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStructureListener;
@@ -34,7 +33,7 @@ import java.util.Optional;
  * {@link SurfaceFreshness#UNKNOWN} or {@code STALE} whenever it does not know, never guessed.
  *
  * <p><b>Shape.</b> A hull is held section by section. Each section read through {@link ShipBlockPort#readSection} is
- * folded by the same {@link dev.voidcraft.domain.ship.SectionMasks} fold the hull field's exterior scan uses, and its
+ * folded by the same {@link SectionMasks} fold the hull field's exterior scan uses, and its
  * air labelled into pockets by one bounded flood of at most 4,096 cells ({@link SurfaceSection}). The pockets of
  * neighbouring sections are joined by a union-find over the label pairs meeting on their shared faces: an exact
  * connected-components computation of the hull's air, at pocket granularity, with no flood over the hull's bounding

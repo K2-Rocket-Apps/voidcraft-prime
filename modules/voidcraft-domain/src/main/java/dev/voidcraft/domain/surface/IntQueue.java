@@ -1,4 +1,4 @@
-package dev.voidcraft.domain.ship;
+package dev.voidcraft.domain.surface;
 
 /**
  * A first-in, first-out queue of ints that reuses its array's front as it drains: the flood fills' work list, shared

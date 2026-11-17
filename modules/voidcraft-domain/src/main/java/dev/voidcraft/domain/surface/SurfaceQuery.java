@@ -1,4 +1,4 @@
-package dev.voidcraft.domain.ship.surface;
+package dev.voidcraft.domain.surface;
 
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;

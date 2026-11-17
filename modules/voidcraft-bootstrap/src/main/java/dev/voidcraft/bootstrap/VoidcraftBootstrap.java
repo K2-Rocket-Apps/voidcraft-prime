@@ -577,7 +577,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.sensor.silhouette.AppearanceShellService appearanceShells;
     private volatile dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
     /** Issue #661, ADR-0164: every demanded hull's occupied and exterior cells near a box, for contact code. */
-    private volatile dev.voidcraft.domain.ship.surface.HullSurfaceIndex hullSurfaces;
+    private volatile dev.voidcraft.domain.surface.HullSurfaceIndex hullSurfaces;
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
     private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
@@ -1153,8 +1153,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #661, ADR-0164: the hull surface index. Nothing is read until somebody demands a hull (A2's broad
         // phase, `voidcraftdev surface ... demand`); ordinary commits and damage plans, which commit without a
         // structure event, both mark what they touched for a re-read in the next P3.
-        dev.voidcraft.domain.ship.surface.HullSurfaceIndex surfaceIndex =
-                new dev.voidcraft.domain.ship.surface.HullSurfaceIndex(ships.directory(), ships.blocks());
+        dev.voidcraft.domain.surface.HullSurfaceIndex surfaceIndex =
+                new dev.voidcraft.domain.surface.HullSurfaceIndex(ships.directory(), ships.blocks());
         ships.blocks().addStructureListener(surfaceIndex);
         damage.addCommitObserver(surfaceIndex);
         hullSurfaces = surfaceIndex;
@@ -3554,7 +3554,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0148 D2: the bounded exterior scans of hulls carrying an emitter, within their section budget.
             exteriorScans.tick(active.ships().tick());
         }
-        dev.voidcraft.domain.ship.surface.HullSurfaceIndex surfaces = hullSurfaces;
+        dev.voidcraft.domain.surface.HullSurfaceIndex surfaces = hullSurfaces;
         if (surfaces != null) {
             // Issue #661: P3, before P7's contact work, re-read what last tick's commits changed, then first reads.
             surfaces.tick(active.ships().tick());

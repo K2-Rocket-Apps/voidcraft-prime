@@ -1,6 +1,5 @@
-package dev.voidcraft.domain.ship.surface;
+package dev.voidcraft.domain.surface;
 
-import dev.voidcraft.domain.ship.SectionMasks;
 import dev.voidcraft.model.block.BlockSection;
 
 /**

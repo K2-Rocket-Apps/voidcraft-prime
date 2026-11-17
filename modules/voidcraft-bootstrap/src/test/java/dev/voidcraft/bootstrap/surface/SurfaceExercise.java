@@ -3,11 +3,11 @@ package dev.voidcraft.bootstrap.surface;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.domain.ship.surface.HullSurfaceIndex;
-import dev.voidcraft.domain.ship.surface.SurfaceCellState;
-import dev.voidcraft.domain.ship.surface.SurfaceFreshness;
-import dev.voidcraft.domain.ship.surface.SurfaceQuery;
-import dev.voidcraft.domain.ship.surface.SurfaceStatus;
+import dev.voidcraft.domain.surface.HullSurfaceIndex;
+import dev.voidcraft.domain.surface.SurfaceCellState;
+import dev.voidcraft.domain.surface.SurfaceFreshness;
+import dev.voidcraft.domain.surface.SurfaceQuery;
+import dev.voidcraft.domain.surface.SurfaceStatus;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.LinkedHashMap;

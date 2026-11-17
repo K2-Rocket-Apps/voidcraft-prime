@@ -1,4 +1,4 @@
-package dev.voidcraft.domain.ship.surface;
+package dev.voidcraft.domain.surface;
 
 /**
  * How far a hull surface index answer (Issue #661) can be trusted. Only {@link #CURRENT} is an answer a consumer may

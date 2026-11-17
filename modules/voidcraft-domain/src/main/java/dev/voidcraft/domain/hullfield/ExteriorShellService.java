@@ -1,7 +1,7 @@
 package dev.voidcraft.domain.hullfield;
 
-import dev.voidcraft.domain.ship.IntQueue;
-import dev.voidcraft.domain.ship.SectionMasks;
+import dev.voidcraft.domain.surface.IntQueue;
+import dev.voidcraft.domain.surface.SectionMasks;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStructureListener;

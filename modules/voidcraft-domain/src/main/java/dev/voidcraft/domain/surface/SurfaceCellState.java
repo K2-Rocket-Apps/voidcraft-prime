@@ -1,8 +1,8 @@
-package dev.voidcraft.domain.ship.surface;
+package dev.voidcraft.domain.surface;
 
 /**
  * What the hull surface index (Issue #661) knows of one ship-local cell. Occupancy is the whole cell
- * ({@link dev.voidcraft.domain.ship.SectionMasks}): an occupied cell holds a non-air block whose real collision shape
+ * ({@link SectionMasks}): an occupied cell holds a non-air block whose real collision shape
  * lies somewhere inside it and may be smaller (a slab, a slope) or empty (a torch). An unread cell is
  * {@link #UNKNOWN}, never empty.
  */

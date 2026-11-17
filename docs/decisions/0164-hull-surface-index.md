@@ -33,7 +33,7 @@ out unless proven identical, and its whole-hull flood cannot answer before every
 
 ### D1. A sibling service sharing the fold and the work queue, not a fork
 
-`HullSurfaceIndex` (`voidcraft-domain`, `dev.voidcraft.domain.ship.surface`) is a sibling. The per-section fold
+`HullSurfaceIndex` (`voidcraft-domain`, `dev.voidcraft.domain.surface`) is a sibling. The per-section fold
 (`SectionMasks`: palette to a 4,096-bit mask, "non-air and solid" is hull) and the flood work queue (`IntQueue`) are
 shared: `ExteriorShellService` now folds and floods through them, unchanged in output (its tests are untouched and
 green). The flood algorithms differ by design (D2), so neither is a copy of the other.

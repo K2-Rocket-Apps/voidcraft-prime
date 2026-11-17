@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.domain.ship.surface.HullSurfaceIndex;
+import dev.voidcraft.domain.surface.HullSurfaceIndex;
 import dev.voidcraft.model.ship.ShipHandle;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;

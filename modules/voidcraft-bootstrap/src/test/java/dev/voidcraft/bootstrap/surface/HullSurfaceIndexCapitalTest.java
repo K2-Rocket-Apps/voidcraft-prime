@@ -37,7 +37,7 @@ class HullSurfaceIndexCapitalTest {
                 int z = i % fixture.sz + fixture.minZ;
                 int y = (i / fixture.sz) % fixture.sy + fixture.minY;
                 int x = i / (fixture.sy * fixture.sz) + fixture.minX;
-                if (fixture.reference(x, y, z) == dev.voidcraft.domain.ship.surface.SurfaceCellState.EXTERIOR) {
+                if (fixture.reference(x, y, z) == dev.voidcraft.domain.surface.SurfaceCellState.EXTERIOR) {
                     referenceExterior++;
                 }
             }
@@ -74,7 +74,7 @@ class HullSurfaceIndexCapitalTest {
                 int x = i / (fixture.sy * fixture.sz) + fixture.minX;
                 if (fixture.index.query(fixture.key, BlockRegion.of(new BlockCell(x, y, z)),
                         new TickStamp(fixture.tick)).orElseThrow().state(new BlockCell(x, y, z))
-                        == dev.voidcraft.domain.ship.surface.SurfaceCellState.EXTERIOR) {
+                        == dev.voidcraft.domain.surface.SurfaceCellState.EXTERIOR) {
                     indexExterior++;
                 }
             }
