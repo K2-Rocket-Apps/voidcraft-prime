@@ -86,6 +86,14 @@ class CollisionConfigHolderTest {
     }
 
     @Test
+    void aDanglingSymlinkIsRefusedNotTakenForNoFile() throws IOException {
+        Files.createSymbolicLink(file(), dir.resolve("nowhere.properties"));
+        CollisionConfigHolder holder = holder(dir, null, EnumSet.allOf(CollisionGate.class));
+        assertEquals(CollisionConfigLoad.Outcome.REFUSED, holder.current().outcome());
+        assertFalse(holder.config().anyGateOn());
+    }
+
+    @Test
     void aGateTurnedOnBeforeItsBehaviourExistsLeavesCollisionsOff() throws IOException {
         Files.writeString(file(), "gate.shipShipDamage=true\n");
         CollisionConfigHolder holder = new CollisionConfigHolder(dir, () -> null);

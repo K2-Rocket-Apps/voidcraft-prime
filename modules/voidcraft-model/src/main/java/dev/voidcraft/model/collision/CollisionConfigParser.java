@@ -48,7 +48,12 @@ public final class CollisionConfigParser {
      */
     public static CollisionConfig parse(Map<String, String> properties, Set<CollisionGate> implemented) {
         Map<String, String> values = new LinkedHashMap<>();
-        properties.forEach((key, value) -> values.put(key.trim(), value.trim()));
+        for (Map.Entry<String, String> entry : properties.entrySet()) {
+            String key = entry.getKey().trim();
+            if (values.put(key, entry.getValue().trim()) != null) {
+                throw new IllegalArgumentException("collision setting '" + key + "' is given twice");
+            }
+        }
         for (String key : new TreeSet<>(values.keySet())) {
             if (!known(key)) {
                 throw new IllegalArgumentException("unknown collision setting '" + key + "'");

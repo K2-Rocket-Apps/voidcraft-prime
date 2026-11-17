@@ -132,6 +132,9 @@ public interface MechanicalToGameEnergy {
      * @return whole EU
      */
     static long euFor(CollisionCalibration calibration, long joules) {
+        if (joules < 0) {
+            throw new IllegalArgumentException("joules must not be negative, got " + joules);
+        }
         long whole = joules / calibration.joulesPerRate();
         long rest = joules % calibration.joulesPerRate();
         long max = calibration.maxEuPerConversion();
@@ -152,6 +155,9 @@ public interface MechanicalToGameEnergy {
      * @return joules
      */
     static long joulesFor(CollisionCalibration calibration, long eu) {
+        if (eu < 0) {
+            throw new IllegalArgumentException("EU must not be negative, got " + eu);
+        }
         long perRate = calibration.euPerRate();
         long whole = eu / perRate;
         long rest = eu % perRate;

@@ -90,7 +90,7 @@ public final class CollisionConfigHolder {
 
     private CollisionConfigLoad read() {
         String override = property.get();
-        if (!Files.exists(file)) {
+        if (Files.notExists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             return CollisionConfigFiles.load(override, null, file.toString(), implemented);
         }
         try {

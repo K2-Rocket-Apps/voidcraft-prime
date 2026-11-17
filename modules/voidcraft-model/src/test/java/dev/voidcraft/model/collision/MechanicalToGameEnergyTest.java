@@ -156,6 +156,12 @@ class MechanicalToGameEnergyTest {
     }
 
     @Test
+    void theKernelRefusesNegativeInput() {
+        assertThrows(IllegalArgumentException.class, () -> MechanicalToGameEnergy.euFor(RATE, -1));
+        assertThrows(IllegalArgumentException.class, () -> MechanicalToGameEnergy.joulesFor(RATE, -1));
+    }
+
+    @Test
     void theKernelIsPrimitiveArithmeticOnly() throws NoSuchMethodException {
         // Allocation-free by construction: the rate maths takes the calibration and longs and returns a long.
         for (String name : new String[] {"euFor", "joulesFor"}) {

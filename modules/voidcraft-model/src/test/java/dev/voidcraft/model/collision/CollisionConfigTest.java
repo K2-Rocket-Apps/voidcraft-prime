@@ -99,6 +99,15 @@ class CollisionConfigTest {
     }
 
     @Test
+    void twoKeysThatDifferOnlyInWhitespaceAreRefused() {
+        Map<String, String> twice = new LinkedHashMap<>();
+        twice.put("caps.max_cells_per_patch", "10");
+        twice.put("caps.max_cells_per_patch ", "99");
+        String reason = refusal(twice, Set.of());
+        assertTrue(reason.contains("caps.max_cells_per_patch") && reason.contains("twice"), reason);
+    }
+
+    @Test
     void ceilingsHoldAgainstAHostileFile() {
         String[][] hostile = {
             {"caps.max_joules_per_episode", String.valueOf(CollisionCaps.JOULES_CEILING + 1)},
