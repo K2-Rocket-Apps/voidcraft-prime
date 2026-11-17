@@ -41,7 +41,9 @@ final class VsShipRecord {
     private final VsCapitalDragState capitalDrag;
     private int activeChunkCount = -1;
     private ShipPhysicsResidency.ChunkRect worldFootprint;
-    private boolean worldFootprintRefused;
+    private boolean worldFootprintOverBudget;
+    private long worldFootprintBudgetEvents;
+    private double worldFootprintLookahead = ShipPhysicsResidency.LOOKAHEAD_SECONDS;
     private boolean deletedThroughEngine;
     private Id transferOwner;
     private long transferStructureVersion;
@@ -104,12 +106,28 @@ final class VsShipRecord {
     }
 
     /** @return whether a footprint too large to ticket has already been reported for her */
-    boolean worldFootprintRefused() {
-        return worldFootprintRefused;
+    /** @return whether her last footprint was over the cap, so its look-ahead was shortened (Issue #513) */
+    boolean worldFootprintOverBudget() {
+        return worldFootprintOverBudget;
     }
 
-    void markWorldFootprintRefused() {
-        worldFootprintRefused = true;
+    /** @return how many times her footprint has gone over the cap */
+    long worldFootprintBudgetEvents() {
+        return worldFootprintBudgetEvents;
+    }
+
+    /** @return the look-ahead her last footprint was given, in seconds */
+    double worldFootprintLookahead() {
+        return worldFootprintLookahead;
+    }
+
+    /** Records the footprint's fit to the cap, counting each time she goes over it. */
+    void worldFootprintBudget(ShipPhysicsResidency.Fitted fitted) {
+        if (fitted.overBudget() && !worldFootprintOverBudget) {
+            worldFootprintBudgetEvents++;
+        }
+        worldFootprintOverBudget = fitted.overBudget();
+        worldFootprintLookahead = fitted.lookaheadSeconds();
     }
 
     /** @return ADR-0082's state for this ship: her aerodynamics, and the drain of the queue they leave behind */

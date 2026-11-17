@@ -1162,18 +1162,21 @@ public final class VsShipAdapter {
         }
         Vector3dc velocity = ship.getVelocity();
         AABBdc bound = ship.getWorldAABB();
-        ShipPhysicsResidency.ChunkRect footprint = ShipPhysicsResidency.worldFootprint(
+        ShipPhysicsResidency.Fitted fitted = ShipPhysicsResidency.fittedFootprint(
                 bound.minX(), bound.minZ(), bound.maxX(), bound.maxZ(), velocity.x(), velocity.z());
-        if (footprint.count() > ShipPhysicsResidency.MAX_WORLD_CHUNKS) {
-            if (record.worldFootprint() != null || !record.worldFootprintRefused()) {
-                LOGGER.warn("Issue #279: {} spans {} world chunks, more than the {} its physics residency"
-                        + " tickets; the terrain around it is left to the engine", record.key(), footprint.count(),
-                        ShipPhysicsResidency.MAX_WORLD_CHUNKS);
-                record.markWorldFootprintRefused();
-            }
-            releaseWorldResidency(record);
-            return;
+        ShipPhysicsResidency.ChunkRect footprint = fitted.rect();
+        // Issue #513: over the cap the look-ahead is shortened; the chunks under her are never given back. Logged once
+        // each time she goes over it, and counted.
+        if (fitted.overBudget() && !record.worldFootprintOverBudget()) {
+            LOGGER.warn("Issue #513: {} would span {} world chunks with {} s of look-ahead at {} m/s, more than the {}"
+                    + " her physics residency tickets; look-ahead shortened to {} s ({} chunks), the chunks under her"
+                    + " kept", record.key(), ShipPhysicsResidency.worldFootprint(bound.minX(), bound.minZ(),
+                            bound.maxX(), bound.maxZ(), velocity.x(), velocity.z()).count(),
+                    ShipPhysicsResidency.LOOKAHEAD_SECONDS, String.format(java.util.Locale.ROOT, "%.1f",
+                            Math.hypot(velocity.x(), velocity.z())), ShipPhysicsResidency.MAX_WORLD_CHUNKS,
+                    String.format(java.util.Locale.ROOT, "%.2f", fitted.lookaheadSeconds()), footprint.count());
         }
+        record.worldFootprintBudget(fitted);
         ShipPhysicsResidency.ChunkRect last = record.worldFootprint();
         for (int chunkX = footprint.minX(); chunkX <= footprint.maxX(); chunkX++) {
             for (int chunkZ = footprint.minZ(); chunkZ <= footprint.maxZ(); chunkZ++) {
@@ -1184,6 +1187,27 @@ public final class VsShipAdapter {
             }
         }
         record.worldFootprint(footprint);
+    }
+
+    /**
+     * Issue #513's operator lines: for each tracked ship, the world chunks her physics residency last ticketed, the
+     * look-ahead they were given, and how many times her footprint has gone over the cap. A read; server thread.
+     *
+     * @return one line per ship with a world footprint, and a header
+     */
+    public List<String> physicsResidencyReport() {
+        List<String> lines = new ArrayList<>();
+        lines.add("physics residency: world footprint cap " + ShipPhysicsResidency.MAX_WORLD_CHUNKS
+                + " chunks, look-ahead up to " + ShipPhysicsResidency.LOOKAHEAD_SECONDS + " s"
+                + (worldResidency ? "" : " (world residency off)"));
+        for (VsShipRecord record : byEngineId.values()) {
+            ShipPhysicsResidency.ChunkRect rect = record.worldFootprint();
+            lines.add(String.format(java.util.Locale.ROOT, "  %s: %s, look-ahead %.2f s, over budget %s (%d times)",
+                    record.key(), rect == null ? "no world chunks" : rect.count() + " world chunks",
+                    record.worldFootprintLookahead(), record.worldFootprintOverBudget(),
+                    record.worldFootprintBudgetEvents()));
+        }
+        return lines;
     }
 
     /**

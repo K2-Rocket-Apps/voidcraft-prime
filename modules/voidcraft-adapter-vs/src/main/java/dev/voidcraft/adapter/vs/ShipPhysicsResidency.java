@@ -22,10 +22,12 @@ package dev.voidcraft.adapter.vs;
  * world chunks, and a hull that leaves the ground a player has loaded is flying through terrain the physics
  * world has not been given. So the world chunks under her world bound, stretched {@value #LOOKAHEAD_SECONDS} s
  * along her velocity and padded by {@value #WORLD_MARGIN_CHUNKS} chunk, are ticketed too, up to
- * {@value #MAX_WORLD_CHUNKS} of them, whether she is moving or at rest. At first they were ticketed only while
- * she moved, and live run 6 found the hole in that: the Cosco braked to rest out past the arena's
- * force-loaded chunks, the world half dropped, the engine stopped integrating her, and a hull that cannot
- * move never counts as moving again, so no maneuver after it moved her at all.
+ * {@value #MAX_WORLD_CHUNKS} of them, whether she is moving or at rest. Over that cap the look-ahead is shortened until
+ * it fits, never the chunks under her own bound (Issue #513: the footprint used to be refused whole and every ticket
+ * she held given back, so a capital hull on a diagonal at 250 m/s lost the chunks she was flying over). At first they
+ * were ticketed only while she moved, and live run 6 found the hole in that: the Cosco braked to rest out past the
+ * arena's force-loaded chunks, the world half dropped, the engine stopped integrating her, and a hull that cannot move
+ * never counts as moving again, so no maneuver after it moved her at all.
  *
  * <p>Each chunk's ticket lapses {@value #TICKET_LIFESPAN_TICKS} ticks after its last renewal, and is renewed
  * once every {@value #RENEW_PERIOD_TICKS} ticks, spread over the period by the chunk's position, so a
@@ -46,7 +48,10 @@ final class ShipPhysicsResidency {
     /** How long a ticket survives its last renewal: three periods. */
     static final int TICKET_LIFESPAN_TICKS = 3 * RENEW_PERIOD_TICKS;
 
-    /** The most world chunks one ship's footprint may ticket; a larger one is refused, not truncated. */
+    /**
+     * The most world chunks one ship's footprint may ticket with its look-ahead. Over it the look-ahead is shortened
+     * ({@link #fittedFootprint}); the chunks under her own bound are ticketed whatever their count.
+     */
     static final int MAX_WORLD_CHUNKS = 4_096;
 
     private ShipPhysicsResidency() {
@@ -88,8 +93,25 @@ final class ShipPhysicsResidency {
      */
     static ChunkRect worldFootprint(
             double minX, double minZ, double maxX, double maxZ, double velocityX, double velocityZ) {
-        double aheadX = velocityX * LOOKAHEAD_SECONDS;
-        double aheadZ = velocityZ * LOOKAHEAD_SECONDS;
+        return worldFootprint(minX, minZ, maxX, maxZ, velocityX, velocityZ, LOOKAHEAD_SECONDS);
+    }
+
+    /**
+     * The same rectangle with a given look-ahead.
+     *
+     * @param minX world bound, lowest x
+     * @param minZ world bound, lowest z
+     * @param maxX world bound, highest x
+     * @param maxZ world bound, highest z
+     * @param velocityX her velocity along x, m/s
+     * @param velocityZ her velocity along z, m/s
+     * @param seconds how far ahead, in seconds of her velocity
+     * @return the rectangle
+     */
+    static ChunkRect worldFootprint(double minX, double minZ, double maxX, double maxZ, double velocityX,
+            double velocityZ, double seconds) {
+        double aheadX = velocityX * seconds;
+        double aheadZ = velocityZ * seconds;
         double lowX = Math.min(minX, minX + aheadX);
         double highX = Math.max(maxX, maxX + aheadX);
         double lowZ = Math.min(minZ, minZ + aheadZ);
@@ -99,6 +121,57 @@ final class ShipPhysicsResidency {
                 (int) Math.floor(lowZ / 16.0) - WORLD_MARGIN_CHUNKS,
                 (int) Math.floor(highX / 16.0) + WORLD_MARGIN_CHUNKS,
                 (int) Math.floor(highZ / 16.0) + WORLD_MARGIN_CHUNKS);
+    }
+
+    /**
+     * A footprint that fits the cap.
+     *
+     * @param rect the chunks to ticket
+     * @param lookaheadSeconds how far ahead it reaches, in seconds of her velocity
+     * @param overBudget whether the full look-ahead did not fit, so it was shortened (or, for a hull whose own bound
+     *     is over the cap, dropped)
+     */
+    record Fitted(ChunkRect rect, double lookaheadSeconds, boolean overBudget) {
+    }
+
+    /**
+     * Issue #513: the footprint to ticket. The chunks under her bound are always in it; the look-ahead is the longest,
+     * up to {@link #LOOKAHEAD_SECONDS}, that keeps the whole within {@link #MAX_WORLD_CHUNKS}, found to a sixty-fourth
+     * of the full look-ahead. A hull whose own bound is over the cap is given that bound and no look-ahead: what she
+     * stands in is required, and the count is still bounded by her own size.
+     *
+     * @param minX world bound, lowest x
+     * @param minZ world bound, lowest z
+     * @param maxX world bound, highest x
+     * @param maxZ world bound, highest z
+     * @param velocityX her velocity along x, m/s
+     * @param velocityZ her velocity along z, m/s
+     * @return the footprint
+     */
+    static Fitted fittedFootprint(
+            double minX, double minZ, double maxX, double maxZ, double velocityX, double velocityZ) {
+        ChunkRect full = worldFootprint(minX, minZ, maxX, maxZ, velocityX, velocityZ, LOOKAHEAD_SECONDS);
+        if (full.count() <= MAX_WORLD_CHUNKS) {
+            return new Fitted(full, LOOKAHEAD_SECONDS, false);
+        }
+        ChunkRect under = worldFootprint(minX, minZ, maxX, maxZ, velocityX, velocityZ, 0.0);
+        if (under.count() > MAX_WORLD_CHUNKS) {
+            return new Fitted(under, 0.0, true);
+        }
+        double low = 0.0;
+        double high = LOOKAHEAD_SECONDS;
+        ChunkRect best = under;
+        for (int step = 0; step < 6; step++) {
+            double middle = (low + high) / 2.0;
+            ChunkRect candidate = worldFootprint(minX, minZ, maxX, maxZ, velocityX, velocityZ, middle);
+            if (candidate.count() <= MAX_WORLD_CHUNKS) {
+                low = middle;
+                best = candidate;
+            } else {
+                high = middle;
+            }
+        }
+        return new Fitted(best, low, true);
     }
 
     /**
