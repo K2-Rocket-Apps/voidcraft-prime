@@ -11,6 +11,7 @@ engine contact events are counted exactly as the engine reported them (schema 3 
 """
 import gzip
 import json
+import statistics
 import math
 import pathlib
 import re
@@ -407,7 +408,7 @@ def census(names):
         print(f"{backend}: boots={b['boots']} recordings={b['recordings']} events={dict(sorted(b['phases'].items()))}"
               f" maxPointsPerEvent={b['maxPoints']} separation={sep} telemetryDropped={b['dropped']}"
               f" contactsUnselected={b['unselected']}")
-        print(f"  recorder game-thread cost: median per-recording mean {means[len(means) // 2] / 1e6:.3f} ms, "
+        print(f"  recorder game-thread cost: median per-recording mean {statistics.median(means) / 1e6:.3f} ms, "
               f"worst tick {b['maxTick'][0] / 1e6:.1f} ms ({b['maxTick'][1]}); most contact rows per tick "
               f"{b['rowsPerTick'][0]:.3f} ({b['rowsPerTick'][1]})")
     return 0

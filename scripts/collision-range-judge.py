@@ -37,7 +37,7 @@ def judge(rows):
                 and isinstance(r.get("pointCount"), int) and isinstance(r.get("points"), list)
                 and len(r["points"]) <= min(16, r["pointCount"])
                 and all(math.isfinite(x) for p in r["points"] for key in ("position", "normal", "velocity")
-                        for x in p[key])
+                        for x in p[key]) and all(math.isfinite(p["separation"]) for p in r["points"])
                 for r in contact_rows))
         check("one or two distinct bodies", 1 <= len(expected) <= 2 and len(set(expected)) == len(expected))
         physics = {ship: [r for r in rows if r["type"] == "physics" and r["ship"] == ship] for ship in expected}

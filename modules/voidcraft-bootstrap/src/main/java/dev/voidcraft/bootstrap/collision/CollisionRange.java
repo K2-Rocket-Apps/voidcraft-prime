@@ -221,7 +221,8 @@ public final class CollisionRange {
             row.put("type", "contact"); row.put("phase", contact.phase()); row.put("tick", ticks);
             row.put("globalStep", contact.globalStep());
             row.put("elapsedNanos", contact.capturedNanos() - startedNanos);
-            row.put("dimension", contact.dimension().toString()); row.put("a", contact.bodyA()); row.put("b", contact.bodyB());
+            row.put("dimension", contact.dimension().toString());
+            row.put("a", contact.bodyA()); row.put("b", contact.bodyB());
             row.put("pointCount", contact.pointCount());
             List<Map<String, Object>> points = new ArrayList<>();
             for (var point : contact.points()) {

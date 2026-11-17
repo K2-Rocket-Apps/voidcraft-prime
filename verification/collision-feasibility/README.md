@@ -90,7 +90,9 @@ point with `/vs teleport` (orientation normalised to world axes) and then only o
 
 - No player was aboard any hull; #513 (crew left behind) is not exercised.
 - The Tempest and the Cosco were not run: their extents exceed the range's 1,000,000-cell census.
-- One run per backend for most cells. Repeated across boots, 12 of 35 cases were identical and the rest differed,
-  mostly in the third decimal but by up to 0.02 in one restitution (`compare.txt`).
+- One run per backend for most cells. Repeated across boots, 12 of 35 cases were identical. The rest differed, mostly
+  in the third decimal, but a 30 m drop's restitution went from 0.111 to 0.089, the Endeavour's 30 m/s run along the
+  ground peaked at 0.682 and 0.949 m/s upward, and the first Classic boot's 10 m drop fell through the pad where every
+  later one rested (`compare.txt`, ADR-0165 F10 and F12).
 - Timings are this container's (4 cores, Xeon @ 2.10 GHz), not the R710's.
 - The engine's own contact events were recorded raw; nothing here turns them into a witness or damage.

@@ -104,7 +104,7 @@ free bodies in space the derived impulses balance: momentum was unchanged across
 PhysX ship-ship case below 1,000 m/s (14,700,000 kg·m/s before and after at 300 m/s on Classic, 1,470,000 at 30 m/s on
 PhysX), and the impulse on A is m·Δv (505,020 N·s head-on at 20 m/s closing; 8,606,170 N·s at 300 m/s, Classic). On
 Jolt momentum drifts with its damping (1,389,021 → 1,353,599 kg·m/s over 30 steps at 30 m/s) and, above its speed
-cap, is lost outright (F7). A derived impulse is the step's change of momentum **minus every other impulse in it**:
+cap, is removed at launch, before any contact (F7). A derived impulse is the step's change of momentum **minus every other impulse in it**:
 gravity, Voidcraft's own wrench (known: it is ours), and the engine's drag, buoyancy and damping (not reported). Rotation needs Δ(Iω) about the centre of mass; the spinning
 ram shows 1.0 rad/s gained by the struck body.
 
@@ -131,8 +131,8 @@ turning, so part of that difference is geometry, not gravity alone.
 ### F7. The measured speed envelope (question 4)
 
 A 49,000 kg plate, face-on; one run per cell per backend. The hull rows are the `-waited` runs (recordings 13 to 15),
-with both hulls past the load freeze: in the first runs the struck plate above 30 m/s was still held by it (F9) and
-never moved, so those cells are not quoted.
+with both hulls past the load freeze: in the first runs the struck plate was still held by it (F9) at 1,000 m/s on
+every backend and at 300 m/s on Jolt, so the first runs' hull cells are not quoted.
 
 | Target | Backend | ≤ 30 m/s | 100 m/s | 300 m/s | 1,000 m/s |
 |---|---|---|---|---|---|
@@ -143,7 +143,7 @@ never moved, so those cells are not quoted.
 | | Jolt | stops, 0.28 m in | stops 0.49 m in | stops 0.83 m in | launch erased |
 | | PhysX | launch erased | **embedded** 1.67 m, stuck | **embedded** 1.65 m, stuck | launch erased |
 | free plate | Classic | stops | 0.33 m overlap, rebounds | 1.29 m overlap, rebounds, spins 2 rad/s | **fuses**: 5.3 m overlap, both move on together (momentum kept) |
-| | Jolt | stops | rebounds | rebounds | capped at 499.6 m/s on launch (F9), rebounds; momentum 49.0 → 23.9 million kg·m/s |
+| | Jolt | stops | rebounds | rebounds | capped at 499.6 m/s on launch (F9: momentum 49.0 → 24.5 million kg·m/s before any contact), then rebounds (24.5 → 23.9 million across the contact) |
 | | PhysX | stops | 0.33 m overlap, rebounds | 5.0 m overlap, spins 8 rad/s | **both stop dead**: momentum 49.0 million → 0 kg·m/s |
 
 The tested maximum is 1,000 m/s, the range's own bound; nothing faster was tried. A 1,000 m/s hull moves 16.7 m per
@@ -164,9 +164,9 @@ was exercised. (On Jolt the same launch was erased, F9, and the case measured no
   inside that window is **kept but not applied on Classic** (the pose stayed put for at least ten steps while 10 and
   1,000 m/s were reported; the 10 m/s plate began to move within the second), and **erased on Jolt and PhysX** (zero
   on the next step, never moved).
-  Launched after a 6 s wait, all three kept 10 m/s. A struck body inside the freeze is held too: in the first
-  high-speed hull runs the target barely moved (0.84 m on Classic at 1,000 m/s, not at all on Jolt and PhysX), which
-  is why F6 and F7 quote the `-waited` runs. This, not speed, explains every "erased" cell above: the range
+  Launched after a 6 s wait, all three kept 10 m/s. A struck body inside the freeze can be held too: in the first
+  hull runs the target did not move at 1,000 m/s on any backend (0.84 m on Classic) or at 300 m/s on Jolt, while at
+  100 m/s, and at 300 m/s on Classic and PhysX, it did; so F6 and F7 quote the `-waited` runs. This, not speed, explains every "erased" cell above: the range
   launches as soon as a hull is active, and the two newer backends lost 13 launches in their full runs (6 on Jolt, 7
   on PhysX), besides
   the deliberate probes and two target ships whose own launch was lost.
@@ -243,8 +243,8 @@ ground is the same `engine#3` body in both. No capital hull was run: the Tempest
 
 The engine-contact recorder copies each event on the physics thread into plain values and offers it to a bounded
 queue; it exists only while a range case records. No event was refused in any recording (`contactsDropped = 0`).
-The range's game-thread work per tick (draining, writing, the block census) had a median per-recording mean of 0.358
-to 0.364 ms on the three backends; its worst single tick was 86.9 ms (a Classic head-on case). Only the maximum is
+The range's game-thread work per tick (draining, writing, the block census) had a median per-recording mean of 0.353
+to 0.363 ms on the three backends; its worst single tick was 86.9 ms (a Classic head-on case). Only the maximum is
 recorded, so what that tick spent it on is not known. The most contact rows written per game tick, averaged over a
 recording, was 4.0 (Jolt, the Endeavour's 30 m/s run along the ground). All from `census.txt`.
 
