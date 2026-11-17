@@ -88,6 +88,11 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (capitalDragQueue != null && capitalDragQueue.matches("[A-Za-z0-9 ]{1,8}")) {
             it.jvmArgs("-Dvoidcraft.capitalDragQueue=" + capitalDragQueue.trim())
         }
+        // Issue #513: `-Dvoidcraft.gravity.pose=off` makes the server ignore a held player's report of their feet in
+        // the ship's frame, as before the fix, for scripts/crew-speed-smoke.sh's before half.
+        if ("off".equalsIgnoreCase(System.getProperty("voidcraft.gravity.pose", ""))) {
+            it.jvmArgs("-Dvoidcraft.gravity.pose=off")
+        }
         // ADR-0063: the shield balance profile (`standard`, or `issue21` for Issue #21's original 96
         // watt-ticks), forwarded by name for the same reason as the flags above. The canonical cascade
         // smokes pass `-Dvoidcraft.shieldTuning=issue21`, which until it was forwarded landed on the Gradle

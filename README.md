@@ -33,12 +33,12 @@ Snapshot counts as of 2026-11-17 (including Issue #644's engine contact feasibil
 |---|---|
 | Commits on `develop` | 1,169, through `3a50d976` |
 | ADR files | 169, numbered through 0165 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 3,100 production and 1,485 test-source |
-| Test classes (files containing `@Test`) | 1,358 |
+| Java files under `modules/` | 3,106 production and 1,489 test-source |
+| Test classes (files containing `@Test`) | 1,362 |
 | Block definitions with blockstates | 135. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
-| Named `voidcraft:` payload channels | 52 |
-| Directories under `verification/` | 142 |
-| Scripts under `scripts/` | 151 files |
+| Named `voidcraft:` payload channels | 53 |
+| Directories under `verification/` | 143 |
+| Scripts under `scripts/` | 153 files |
 
 | System | State | Evidence |
 |---|---|---|
@@ -70,7 +70,7 @@ Snapshot counts as of 2026-11-17 (including Issue #644's engine contact feasibil
 | Client surfaces: combat HUD, Tactical console, tactical plot, ship alerts, viewscreens, hull camera, MSD, IFF overlay | Shipped | ADR-0045/0050/0052/0056/0061/0078/0094 |
 | Component classes (light/standard/capital), capital armour | Implemented | ADR-0070 |
 | Hangars, shuttles, escape pods | Implemented but **developer-gated** (`-Dvoidcraft.devCommands=true`, permission level 4) | ADR-0076; `docs/hangars-and-shuttles.md` |
-| Turbolifts, artificial gravity, inertial dampers, lift engines | Implemented | ADR-0064/0075/0079 |
+| Turbolifts, artificial gravity, inertial dampers, lift engines | Implemented. Since Issue #513 the field is judged from the walker's feet in her frame, so crew stay aboard under way (live: walking held to 152 m/s and beyond; the old rule released at 39 to 59 m/s) | ADR-0064/0075/0079; `scripts/crew-speed-smoke.sh` |
 | Ship automation: ENGAGE ALL, PURSUE & DESTROY, return fire, autopilot, kept Helm courses | Implemented through the production station pipeline; not AI | ADR-0077/0087/0091/0093/0096/0098/0100/0106 |
 | Automation Console: every automation's state, per-ship Return Fire and course-keeper switches, crew-made WHEN/IF/THEN rules | Implemented. Rules use a closed vocabulary of existing station commands, pressed from the ship's own consoles and never over a crew member; saved per ship. Return Fire and custom rules are off in a Fleet Battle. Fitted on the Endeavour and the Strake. Not yet run in a real client | ADR-0147; [`docs/automation-console.md`](docs/automation-console.md); `scripts/automation-console-smoke.sh` |
 | Survival ship ownership and crew | A player who assembles a ship owns it. A level-4 operator can commission an unclaimed ship that is not a scenario or match ship. `/shipcrew` invites, roles, and transfers. An owned ship enforces those permissions. Fleet Battle does not read the record. The Captain console's Crew tab and the Voidcraft menu's Crew invitations page call that same service. The security smoke's saved logs were rejudged 15/15; the script process itself exited 1 before that judge was on disk. `scripts/survival-crew-gui-smoke.sh` checks the crew page and the inbox | ADR-0160; [`docs/survival-ownership.md`](docs/survival-ownership.md) |
