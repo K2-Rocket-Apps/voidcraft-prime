@@ -81,8 +81,10 @@ Up to 64 re-reads happen per tick. Past that, the answer stays `STALE` and is la
 A re-read whose new occupancy is a subset of the old one (a block removed) can only join air. When every neighbour
 is read, it grows the graph in place (`reopens`): new pockets are added, joined to their neighbours, and joined to
 the old pockets they swallowed. The old nodes stay as aliases until the next rebuild compacts them. Any other re-read
-(a placement can split air, or a section stops being resident) rebuilds the hull's air graph once that tick. The
-rebuild costs pockets, not cells. Measured warm (index alone, the port's time subtracted), one crushed cell on the
+(a placement can split air, or a section stops being resident) rebuilds the hull's air graph once that tick. A
+rebuild walks the section box's slots and every pocket and face pair, never a cell: O(box sections + pockets +
+pairs). At most four hulls rebuild in one tick (`REBUILDS_PER_TICK`). A hull past them answers `STALE`, with
+occupied cells `OCCUPIED_EXPOSURE_UNKNOWN`, until its rebuild runs the next tick (`deferredRebuilds`). Measured warm (index alone, the port's time subtracted), one crushed cell on the
 Cosco costs 0.16 ms (p50), and a placement's rebuild costs 1.0 ms (p50, 1.35 ms max). Each reads one section. A
 whole-hull rescan never happens.
 
@@ -106,7 +108,9 @@ tick, the newcomer is refused (`refusals`) rather than evicting an open episode.
 `bounds(ship)` gives the tight ship-local box round every occupied cell read and one tight box per occupied section.
 Under the ship's transform, the box is her oriented bounding box. The section boxes keep a nacelle tip down to the few
 boxes round the nacelle, not the whole hull's box (`HullSurfaceIndexTest.coarseBounds`: a thin boom's four section
-boxes hold 64 cells, not its 52,480-cell AABB). Bounds are rebuilt once per change and kept otherwise.
+boxes hold 64 cells, not its 52,480-cell AABB). Bounds walk the section box once per change and are kept in every state until the next read, drop or committed
+change, so a broad phase asking each tick does not pay the walk again. A hull whose ship is now another incarnation
+has no bounds until it is read afresh.
 
 ### D7. Partial blocks: full-cell occupancy
 
@@ -120,7 +124,9 @@ field's air flood.
 ### D8. Authority and observability
 
 The index runs on the server thread only. It reads through `ShipBlockPort` only, never from the physics thread, and
-never loads a chunk: a non-resident section is `UNKNOWN` and is retried after 20 ticks. It is interior layout and is
+never loads a chunk: a non-resident section is `UNKNOWN` and is retried after 20 ticks. A held hull whose ship comes
+back as another incarnation (an unload and reload bumps the epoch) is due on the next tick and read afresh. Until
+then every answer about her is `UNKNOWN`. It is interior layout and is
 never replicated. `/voidcraftdev inspect surface <ship>` (behind the developer flag and permission level 4) prints
 coverage, staleness, memory, air pockets, last and worst tick, rebuilds and in-place updates, and bounds, as counts,
 never cells. `/voidcraftdev surface <ship> demand [x y z]` and `... query x y z` hold a hull and ask about a 16-cube
@@ -130,9 +136,16 @@ box.
 
 - A2 and B2 have a labelled, bounded answer for every hull from the first tick they demand it. Until A2 exists,
   nothing demands a hull outside the developer command, so an ordinary server pays nothing.
-- One finding is outside this ADR. `ExteriorShellService`'s coarse path, taken above 8,000,000 padded cells, copies
-  every occupied bit in one tick and cost 88 ms on the Cosco. ADR-0148 D2's bound applies only to its exact flood.
-  The hull field is unchanged here (D-14: no emitters on the Tempest or Cosco outside a sandbox refit).
+- `ExteriorShellService` also had an unbounded tick, measured on the Cosco at 88 to 92 ms. Its coarse path (above
+  8,000,000 padded cells) copied every occupied bit in one call, and its shell's constructor then classified every
+  exterior cell into a shield section in one go. Both now advance within `FLOOD_CELLS_PER_TICK`: a `COARSE` stage and
+  a `COUNT` stage, and the shell takes the counts and the bitsets without a copy. The Cosco's worst tick fell from 92 ms to 25 ms
+  (195 ticks instead of 190), which is the exact path's own cost at that budget on the Tempest (20 ms). Its output is unchanged
+  (`ExteriorShellServiceTest`, with a new coarse-hull case). Its breach-field cells are hull whether or not a port
+  reports them solid, as before the shared fold.
+- The index trusts `ShipBlockPort#extentOf` once a change outside its box has been re-checked, as `ExteriorShellService`
+  does. If Valkyrien Skies reported a grown hull's box late, cells beyond the old box would read `EMPTY` for that
+  tick.
 - Query cost (16-cube, 4,096 cells, warm) is p50 33 to 92 µs and p95 81 to 185 µs across the four hulls and runs.
 
 ## Evidence

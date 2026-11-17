@@ -85,6 +85,9 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
     /** The heap held across every hull, about: 256 MiB. */
     public static final long MAX_BYTES = 256L << 20;
 
+    /** Air-graph rebuilds a tick, across every hull; a hull past them answers {@code STALE} until the next tick. */
+    public static final int REBUILDS_PER_TICK = 4;
+
     /** The largest box one query answers: 32 x 32 x 32 cells. */
     public static final int MAX_QUERY_CELLS = 32_768;
 
@@ -110,6 +113,8 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
     private final Map<ShipKey, Hull> hulls = new LinkedHashMap<>();
     private final int[] scratch = new int[BlockSection.CELLS];
     private int roundRobin;
+    private int rebuildsLeft;
+    private long deferredRebuilds;
     private long sectionsRead;
     private long refusals;
     private long evictions;
@@ -258,7 +263,8 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
         }
         List<Hull> due = new ArrayList<>();
         for (Hull hull : hulls.values()) {
-            if (hull.due(now.tick())) {
+            if (hull.due(now.tick()) || !current(hull) && hull.epoch != null) {
+                // A settled hull whose ship came back as another incarnation is due too: it is read afresh.
                 due.add(hull);
             }
         }
@@ -267,6 +273,7 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
         }
         int refresh = REFRESH_SECTIONS_PER_TICK;
         int reads = SECTIONS_PER_TICK;
+        rebuildsLeft = REBUILDS_PER_TICK;
         boolean roomForMore = totalBytes() <= MAX_BYTES;
         int start = Math.floorMod(roundRobin++, due.size());
         for (int i = 0; i < due.size(); i++) {
@@ -333,12 +340,16 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
         if (!hull.graphStale && hull.graph.nodes() > 2 * hull.liveNodes + 4_096) {
             hull.graphStale = true;
         }
-        if (hull.graphStale) {
+        if (hull.graphStale && rebuildsLeft > 0) {
+            rebuildsLeft--;
             long began = System.nanoTime();
             hull.graph.rebuild(hull);
             hull.lastRebuildNanos = System.nanoTime() - began;
             hull.rebuilds++;
             hull.graphStale = false;
+        } else if (hull.graphStale) {
+            // Past this tick's rebuilds: she answers STALE until her turn next tick.
+            deferredRebuilds++;
         }
         hull.settle(now);
         return used;
@@ -433,7 +444,7 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
         SurfaceFreshness freshness;
         if (unknown == states.length) {
             freshness = SurfaceFreshness.UNKNOWN;
-        } else if (hull.revision < hull.observedRevision) {
+        } else if (hull.revision < hull.observedRevision || hull.graphStale) {
             freshness = SurfaceFreshness.STALE;
         } else if (unknown > 0 || unproven > 0) {
             freshness = SurfaceFreshness.PARTIAL;
@@ -459,7 +470,7 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
      */
     public Optional<SurfaceBounds> bounds(ShipKey ship) {
         Hull hull = hulls.get(Objects.requireNonNull(ship, "ship"));
-        if (hull == null || hull.box == null || hull.unsupported) {
+        if (hull == null || hull.box == null || hull.unsupported || !current(hull)) {
             return Optional.empty();
         }
         return Optional.of(hull.bounds());
@@ -501,6 +512,11 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
     /** @return hulls evicted for a newcomer or for memory */
     public long evictions() {
         return evictions;
+    }
+
+    /** @return air-graph rebuilds put off to a later tick by {@link #REBUILDS_PER_TICK} */
+    public long deferredRebuilds() {
+        return deferredRebuilds;
     }
 
     /** @return queries answered */
@@ -681,6 +697,10 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
                             (minSz + nz) * SurfaceSection.EDGE - 1));
             graphStale = true;
             bounds = null;
+            if (lastFocus != null && pendingFocus.isEmpty()) {
+                // The frontier was cleared with the old box: the standing focus is read first again.
+                pendingFocus.add(lastFocus);
+            }
             for (BlockRegion focus : pendingFocus) {
                 focus(focus);
             }
@@ -835,7 +855,9 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
             for (int f = 1; f < SurfaceSection.FACES; f += 2) {
                 int next = neighbour(index, f);
                 if (next >= 0 && sections[next] != null) {
+                    sectionBytes -= sections[next].bytes();
                     sections[next].edges[f / 2] = null;
+                    sectionBytes += sections[next].bytes();
                 }
             }
             bounds = null;
@@ -862,6 +884,7 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
                 return;
             }
             observedRevision++;
+            bounds = null;
             if (box != null) {
                 if (markRegion) {
                     int loX = Math.max(0, Math.floorDiv(region.min().x(), SurfaceSection.EDGE) - minSx);
@@ -896,10 +919,8 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
         }
 
         void settle(long now) {
-            if (dirtyCount == 0 && !extentRecheck && !graphStale) {
-                if (revision != observedRevision) {
-                    bounds = null;
-                }
+            if (dirtyCount == 0 && !extentRecheck && !graphStale && revision != observedRevision) {
+                bounds = null;
                 revision = observedRevision;
             }
             if (completedTick < 0 && readCount == state.length) {
@@ -919,6 +940,10 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
             int cell = BlockSection.index(Math.floorMod(x, 16), Math.floorMod(y, 16), Math.floorMod(z, 16));
             if (!section.isOccupied(cell)) {
                 return SurfaceCellState.EMPTY;
+            }
+            if (graphStale) {
+                // A rebuild put off to the next tick: occupancy is known, exposure is not until the graph is.
+                return SurfaceCellState.OCCUPIED_EXPOSURE_UNKNOWN;
             }
             boolean unproven = false;
             for (int f = 0; f < SurfaceSection.FACES; f++) {
@@ -986,13 +1011,12 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
             Optional<BlockRegion> occupied = boxes.isEmpty() ? Optional.empty()
                     : Optional.of(BlockRegion.between(new BlockCell(loX, loY, loZ), new BlockCell(hiX, hiY, hiZ)));
             int unread = state.length - readCount;
-            SurfaceFreshness freshness = revision < observedRevision ? SurfaceFreshness.STALE
+            SurfaceFreshness freshness = revision < observedRevision || graphStale ? SurfaceFreshness.STALE
                     : unread > 0 ? SurfaceFreshness.PARTIAL : SurfaceFreshness.CURRENT;
-            SurfaceBounds built = new SurfaceBounds(key, freshness, revision, occupied, boxes, unread);
-            if (freshness != SurfaceFreshness.STALE) {
-                bounds = built;
-            }
-            return built;
+            // Kept in every state: a read, a drop, a change or a settled revision clears it, so a broad phase that
+            // asks each tick pays the box walk once per change, not once per call.
+            bounds = new SurfaceBounds(key, freshness, revision, occupied, boxes, unread);
+            return bounds;
         }
 
         long bytes() {
@@ -1012,6 +1036,9 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
         }
 
         private int openNodes() {
+            if (graphStale) {
+                return -1;
+            }
             int open = 0;
             for (SurfaceSection section : sections == null ? new SurfaceSection[0] : sections) {
                 if (section == null) {
@@ -1169,6 +1196,13 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
         /** Rebuilds the graph from every read section: pocket-sized, done once in a tick that re-read a section. */
         void rebuild(Hull hull) {
             count = 0;
+            if (parent.length > 2 * hull.liveNodes + 64) {
+                // Compact: aliases left by in-place updates are dropped, and so is the room they took.
+                parent = new int[0];
+                size = new int[0];
+                open = new int[0];
+                outside = new boolean[0];
+            }
             for (int index = 0; index < hull.sections.length; index++) {
                 if (hull.sections[index] != null) {
                     allocate(hull.sections[index]);

@@ -320,6 +320,69 @@ class HullSurfaceIndexTest {
         assertEquals(SurfaceFreshness.UNKNOWN, gone.freshness());
     }
 
+    @Test
+    @DisplayName("past the tick's rebuilds a hull answers STALE, exposure unknown, and is exact the tick after")
+    void rebuildsAreBudgeted() {
+        int count = HullSurfaceIndex.REBUILDS_PER_TICK + 2;
+        List<ShipKey> ships = new java.util.ArrayList<>();
+        List<Map<BlockCell, BlockTypeId>> hulls = new java.util.ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            Map<BlockCell, BlockTypeId> blocks = hollowBox(0, 0, 0, 20, 20, 20);
+            hulls.add(blocks);
+            ships.add(add(blocks));
+        }
+        for (int t = 0; t < 200; t++) {
+            for (ShipKey ship : ships) {
+                index.demand(ship, now());
+            }
+            index.tick(now());
+        }
+        BlockRegion box = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(15, 15, 15));
+        for (ShipKey ship : ships) {
+            assertEquals(SurfaceFreshness.CURRENT, query(ship, box).freshness());
+            // A placement can split air: each needs a rebuild.
+            world.authorBlockChange(ship, new BlockMutation.SetBlock(new BlockCell(5, 5, 5), PLATE));
+        }
+        long deferred = index.deferredRebuilds();
+        index.tick(now());
+        assertEquals(deferred + 2, index.deferredRebuilds(), "two hulls wait for the next tick");
+        int stale = 0;
+        for (ShipKey ship : ships) {
+            SurfaceQuery answer = query(ship, box);
+            if (answer.freshness() == SurfaceFreshness.STALE) {
+                stale++;
+                assertEquals(SurfaceCellState.OCCUPIED_EXPOSURE_UNKNOWN, answer.state(new BlockCell(5, 5, 5)),
+                        "occupancy known, exposure not");
+            }
+        }
+        assertEquals(2, stale);
+        index.tick(now());
+        for (int i = 0; i < count; i++) {
+            assertEquals(SurfaceFreshness.CURRENT, query(ships.get(i), box).freshness());
+            assertMatchesOracle(world.placedBlocks(ships.get(i)), ships.get(i), box);
+        }
+    }
+
+    @Test
+    @DisplayName("a hull whose ship comes back as another incarnation is read afresh; its old bounds are hidden")
+    void sameKeyReincarnationIsReadAfresh() {
+        Map<BlockCell, BlockTypeId> blocks = hollowBox(0, 0, 0, 40, 20, 20);
+        ShipKey ship = add(blocks);
+        build(ship);
+        BlockRegion box = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(15, 15, 15));
+        assertEquals(SurfaceFreshness.CURRENT, query(ship, box).freshness());
+        long reads = port.reads;
+        world.suspend(ship);
+        world.reload(ship);
+        assertEquals(SurfaceFreshness.UNKNOWN, query(ship, box).freshness(), "the old incarnation is not answered");
+        assertTrue(index.bounds(ship).isEmpty(), "nor are its bounds");
+        build(ship);
+        assertTrue(port.reads > reads, "read afresh");
+        assertEquals(SurfaceFreshness.CURRENT, query(ship, box).freshness());
+        assertEquals(SurfaceFreshness.CURRENT, index.bounds(ship).orElseThrow().freshness());
+        assertMatchesOracle(blocks, ship, box);
+    }
+
     // -----------------------------------------------------------------
 
     private void assertMatchesOracle(Map<BlockCell, BlockTypeId> blocks, ShipKey ship, BlockRegion region) {

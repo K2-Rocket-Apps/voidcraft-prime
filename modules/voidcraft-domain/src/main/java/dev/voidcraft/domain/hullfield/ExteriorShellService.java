@@ -44,7 +44,9 @@ import java.util.Optional;
  *
  * <p><b>Large hulls.</b> Up to {@link #MAX_FLOOD_CELLS} padded cells (the same bound the client builds its drawn skin
  * to) the exterior is exact. Above it the flood is skipped and every block counts as exterior
- * ({@link ExteriorShell#coarse()}): an overestimate of what is covered, never an unbounded walk. It used to be
+ * ({@link ExteriorShell#coarse()}): an overestimate of what is covered, never an unbounded walk. That copy is itself
+ * spread over ticks within {@link #FLOOD_CELLS_PER_TICK}, as the flood is (Issue #661: it used to take one tick, 88 ms
+ * on the Cosco). It used to be
  * 2,000,000 cells, under a Tempest-class hull (3.1 million), so hers counted her corridors, floors and machinery as
  * polarized hull while her crew saw (and were meant to see) only her outside lit.
  */
@@ -164,13 +166,20 @@ public final class ExteriorShellService implements ShipStructureListener {
         /** Folds one section in through the shared {@link SectionMasks} fold (Issue #661): solid and field cells. */
         void accept(BlockSection section) {
             long[] solid = SectionMasks.occupied(section);
-            if (solid == null) {
+            long[] field = SectionMasks.ofType(section, HullFieldTypes.BREACH_FIELD_BLOCK);
+            if (solid == null && field == null) {
                 return;
             }
-            long[] field = SectionMasks.ofType(section, HullFieldTypes.BREACH_FIELD_BLOCK);
+            // A cell is hull when it is solid or a breach field, whatever the port says of the field's solidity.
+            long[] hull = solid == null ? field.clone() : solid.clone();
+            if (field != null && solid != null) {
+                for (int word = 0; word < SectionMasks.WORDS; word++) {
+                    hull[word] |= field[word];
+                }
+            }
             BlockCell min = section.min();
             for (int word = 0; word < SectionMasks.WORDS; word++) {
-                for (long bits = solid[word]; bits != 0; bits &= bits - 1) {
+                for (long bits = hull[word]; bits != 0; bits &= bits - 1) {
                     int cell = word * Long.SIZE + Long.numberOfTrailingZeros(bits);
                     int x = min.x() + (cell >>> 8);
                     int y = min.y() + ((cell >>> 4) & 15);
@@ -212,6 +221,8 @@ public final class ExteriorShellService implements ShipStructureListener {
         private static final int EXTERIOR = 2;
         private static final int INTERIOR = 3;
         private static final int DONE = 4;
+        private static final int COARSE = 5;
+        private static final int COUNT = 6;
 
         /**
          * Advances the classification of a fully read hull: seeding the padding, flooding outside air, picking out the
@@ -228,17 +239,29 @@ public final class ExteriorShellService implements ShipStructureListener {
                 exterior = new BitSet(ex * ey * ez);
                 interior.clear();
                 if (!flood) {
-                    for (int i = occupied.nextSetBit(0); i >= 0; i = occupied.nextSetBit(i + 1)) {
-                        if (!fields.get(i)) {
-                            exterior.set(i);
-                        }
+                    stage = COARSE;
+                    cursor = occupied.nextSetBit(0);
+                } else {
+                    outside = new BitSet(px * py * pz);
+                    queue = new IntQueue();
+                    stage = SEED;
+                }
+            }
+            if (stage == COARSE) {
+                // Every block counts as exterior, copied a budget at a time like the exact flood: a capital hull's
+                // million occupied cells used to be copied in one tick (88 ms on the Cosco, Issue #661).
+                while (budget > 0 && cursor >= 0) {
+                    int index = cursor;
+                    cursor = occupied.nextSetBit(index + 1);
+                    budget--;
+                    if (!fields.get(index)) {
+                        exterior.set(index);
                     }
-                    stage = DONE;
+                }
+                if (cursor >= 0) {
                     return budget;
                 }
-                outside = new BitSet(px * py * pz);
-                queue = new IntQueue();
-                stage = SEED;
+                startCounting();
             }
             if (stage == SEED) {
                 // Every padding cell is outside by construction: a whole end slice, or the rim of a middle one.
@@ -340,10 +363,42 @@ public final class ExteriorShellService implements ShipStructureListener {
                     return budget;
                 }
                 outside = null;
+                startCounting();
+            }
+            if (stage == COUNT) {
+                // Each exterior cell's section, a budget at a time: the counts the shell would otherwise make in one
+                // go when it is built.
+                while (budget > 0 && cursor >= 0) {
+                    int index = cursor;
+                    cursor = exterior.nextSetBit(index + 1);
+                    budget--;
+                    int z = index % ez;
+                    int rest = index / ez;
+                    BlockCell cell = new BlockCell(extent.min().x() + rest / ey, extent.min().y() + rest % ey,
+                            extent.min().z() + z);
+                    counts.merge(ExteriorShell.sectionOf(geometry, cell), 1, Integer::sum);
+                }
+                if (cursor >= 0) {
+                    return budget;
+                }
                 stage = DONE;
             }
             return budget;
         }
+
+        private void startCounting() {
+            geometry = ExteriorShell.geometryOf(extent);
+            counts = new java.util.EnumMap<>(dev.voidcraft.model.shield.ShieldRegion.class);
+            for (dev.voidcraft.model.shield.ShieldRegion region : dev.voidcraft.model.shield.ShieldRegion.values()) {
+                counts.put(region, 0);
+            }
+            cursor = exterior.nextSetBit(0);
+            stage = COUNT;
+        }
+
+        /** The field geometry and per-section counts, filled by the {@code COUNT} stage. */
+        dev.voidcraft.model.shield.ShieldFieldGeometry geometry;
+        Map<dev.voidcraft.model.shield.ShieldRegion, Integer> counts;
 
         /** @return whether {@link #compute} has finished */
         boolean computed() {
@@ -491,7 +546,7 @@ public final class ExteriorShellService implements ShipStructureListener {
             hull.generation++;
             BitSet exterior = scan.exterior;
             hull.shell = new ExteriorShell(hull.generation, scan.started, now.tick(), scan.extent, exterior,
-                    scan.interior, !scan.flood);
+                    scan.interior, !scan.flood, scan.counts);
             hull.lastScanned = now.tick();
             hull.stale = hull.stale || scan.changedWhileScanning;
             hull.scan = null;

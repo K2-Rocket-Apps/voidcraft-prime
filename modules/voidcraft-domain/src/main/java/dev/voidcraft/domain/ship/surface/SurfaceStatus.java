@@ -14,7 +14,8 @@ import java.util.Objects;
  * @param absentSections sections whose last read was refused as not resident, waiting for a retry
  * @param dirtySections sections a committed change has made stale, waiting to be read again
  * @param airNodes air pockets in her air graph
- * @param openNodes air pockets not yet proven inside or outside (they touch an unread section)
+ * @param openNodes air pockets not yet proven inside or outside (they touch an unread section); -1 while a rebuild
+ *     is put off
  * @param bytes an estimate of the heap her index holds
  * @param revision committed changes read into the index
  * @param observedRevision committed changes the index has been told of
