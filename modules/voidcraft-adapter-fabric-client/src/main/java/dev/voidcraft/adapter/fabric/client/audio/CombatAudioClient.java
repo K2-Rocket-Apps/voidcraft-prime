@@ -4,10 +4,15 @@ import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.CueRateLimiter;
 import dev.voidcraft.client.audio.CuePlay;
+import dev.voidcraft.model.audio.CombatCue;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
@@ -39,6 +44,9 @@ public final class CombatAudioClient {
 
     private static final CueRateLimiter LIMITER = new CueRateLimiter();
 
+    /** Client-thread only, as every play is. */
+    private static final Map<CombatCue, SoundEvent> CLASSIC = new EnumMap<>(CombatCue.class);
+
     private static long tick;
 
     private CombatAudioClient() {
@@ -69,6 +77,31 @@ public final class CombatAudioClient {
      * @param plan the cue {@link CombatAudio} chose, or empty when there is nothing to play
      * @param at the authoritative world position the outcome happened at
      */
+    /**
+     * The sound event a cue plays through in the viewer's sound set.
+     *
+     * <p>A classic sample's event is not in the registry: it is only ever played locally, by its {@code
+     * sounds.json} key, so a client-side event for that key is all the sound engine needs and the server's
+     * registry is left as it was.
+     */
+    private static SoundEvent event(CombatCue cue) {
+        return SoundSetHolder.get().eventPath(cue)
+                .map(path -> CLASSIC.computeIfAbsent(cue, unused -> SoundEvent.createVariableRangeEvent(
+                        new ResourceLocation(CombatSounds.NAMESPACE, path))))
+                .orElseGet(() -> CombatSounds.event(cue));
+    }
+
+    /**
+     * Plays a cue at the listener, for a sound that belongs to the viewer rather than to a place (a ship alert).
+     *
+     * @param level the client level
+     * @param plan the planned play, if any
+     */
+    public static void playAtListener(ClientLevel level, Optional<CuePlay> plan) {
+        Vec3 listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        plan.ifPresent(play -> play(level, play, listener.x, listener.y, listener.z));
+    }
+
     public static void play(ClientLevel level, Optional<CuePlay> plan, Vector3d at) {
         plan.ifPresent(play -> play(level, play, at.x, at.y, at.z));
     }
@@ -97,7 +130,7 @@ public final class CombatAudioClient {
         }
         level.playLocalSound(
                 x, y, z,
-                CombatSounds.event(play.cue()),
+                event(play.cue()),
                 SoundSource.BLOCKS,
                 play.volume(),
                 play.pitch(),

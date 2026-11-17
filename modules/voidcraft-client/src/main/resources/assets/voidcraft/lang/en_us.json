@@ -2223,6 +2223,8 @@
   "screen.voidcraft.menu.access.labels.help": "Every alert names its state in words, never by colour alone.",
   "screen.voidcraft.menu.access.volume": "Alert and combat volume",
   "screen.voidcraft.menu.access.volume.help": "Scales Voidcraft's own sounds: combat cues, engines, tractor beams and shield impacts.",
+  "screen.voidcraft.menu.access.classic_sounds": "Use old sounds",
+  "screen.voidcraft.menu.access.classic_sounds.help": "Plays the earlier weapon sounds for flak, phasers, beams, spinal mounts and the Nullstar, and turns the new hull-impact and alert sounds off. Shield sounds are the same either way.",
   "screen.voidcraft.menu.controls.title": "Controls",
   "screen.voidcraft.menu.controls.subtitle": "Voidcraft's keys, as they are bound now.",
   "screen.voidcraft.menu.controls.open": "Change keys in Minecraft's Key Binds",
@@ -3153,5 +3155,14 @@
   "subtitles.voidcraft.combat.flak_flight": "Flak shell whistles past",
   "subtitles.voidcraft.combat.flak_burst_light": "Flak bursts",
   "subtitles.voidcraft.combat.flak_burst_standard": "Flak shell bursts",
-  "subtitles.voidcraft.combat.flak_burst_capital": "Heavy flak bursts"
+  "subtitles.voidcraft.combat.flak_burst_capital": "Heavy flak bursts",
+  "subtitles.voidcraft.combat.spinal_discharge": "Spinal mount fires",
+  "subtitles.voidcraft.combat.nullstar_launch": "Nullstar launches",
+  "subtitles.voidcraft.combat.nullstar_detonation": "Nullstar detonates",
+  "subtitles.voidcraft.combat.nullstar_wave": "Nullstar wave rolls on",
+  "subtitles.voidcraft.combat.hull_impact_light": "Hull struck",
+  "subtitles.voidcraft.combat.hull_impact_heavy": "Hull struck hard",
+  "subtitles.voidcraft.combat.alert_caution": "Caution alert sounds",
+  "subtitles.voidcraft.combat.alert_warning": "Warning alert sounds",
+  "subtitles.voidcraft.combat.alert_critical": "Critical alert sounds"
 }

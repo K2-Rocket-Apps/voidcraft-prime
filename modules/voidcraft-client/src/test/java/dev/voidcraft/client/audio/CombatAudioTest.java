@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.client.alert.AlertCue;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.shield.ShieldImpactEffects.ImpactCue;
 import dev.voidcraft.client.shield.ShieldPresentationKind;
 import dev.voidcraft.model.audio.CombatCue;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -71,17 +73,87 @@ class CombatAudioTest {
     }
 
     @Test
-    @DisplayName("beam and spinal discharges use the same cue but audibly different pitch and weight")
-    void beamAndSpinalDifferAudibly() {
+    @DisplayName("a spinal mount has its own discharge, apart from a beam turret's")
+    void theSpinalMountHasItsOwnCue() {
         CuePlay beam = CombatAudio.discharge(WeaponKind.BEAM, FULL).orElseThrow();
         CuePlay spinal = CombatAudio.discharge(WeaponKind.SPINAL, FULL).orElseThrow();
         assertEquals(CombatCue.BEAM_DISCHARGE, beam.cue());
-        assertEquals(CombatCue.BEAM_DISCHARGE, spinal.cue());
-        // A pitch ratio of 1.5 is a musical fifth and more than a semitone-scale tweak: the
-        // difference has to survive being heard mid-engagement, not just exist in a table.
-        assertTrue(beam.pitch() / spinal.pitch() >= 1.5f,
-                "beam " + beam.pitch() + " vs spinal " + spinal.pitch());
+        assertEquals(CombatCue.SPINAL_DISCHARGE, spinal.cue());
         assertTrue(spinal.volume() > beam.volume(), "the spinal mount is the heavier weapon");
+        assertTrue(CombatCueProfile.audibleBlocks(spinal.cue()) > CombatCueProfile.audibleBlocks(beam.cue()),
+                "and it carries further");
+    }
+
+    @Test
+    @DisplayName("the classic set plays a spinal mount as it was: the beam sample, a fifth lower and heavier")
+    void theClassicSetKeepsTheOldSpinalMount() {
+        CuePlay beam = CombatAudio.discharge(WeaponKind.BEAM, FULL, SoundSet.CLASSIC).orElseThrow();
+        CuePlay spinal = CombatAudio.discharge(WeaponKind.SPINAL, FULL, SoundSet.CLASSIC).orElseThrow();
+        assertEquals(CombatCue.BEAM_DISCHARGE, beam.cue());
+        assertEquals(CombatCue.BEAM_DISCHARGE, spinal.cue());
+        assertTrue(beam.pitch() / spinal.pitch() >= 1.5f, "beam " + beam.pitch() + " vs spinal " + spinal.pitch());
+        assertTrue(spinal.volume() > beam.volume(), "the spinal mount is the heavier weapon");
+        assertTrue(spinal.pitch() >= CombatCueProfile.oneShot(CombatCue.BEAM_DISCHARGE).minPitch(),
+                "the beam's duration budget is sized for the lowest pitch the classic set plays it at");
+    }
+
+    @Test
+    @DisplayName("a Nullstar launches and detonates through its own cues, and the classic set borrows the torpedo's")
+    void theNullstarHasItsOwnCues() {
+        assertEquals(CombatCue.NULLSTAR_LAUNCH, CombatAudio.discharge(WeaponKind.NULLSTAR, FULL).orElseThrow().cue());
+        assertEquals(CombatCue.NULLSTAR_LAUNCH, CombatAudio.launch(MunitionKind.NULLSTAR, FULL).orElseThrow().cue());
+        assertEquals(CombatCue.TORPEDO_LAUNCH,
+                CombatAudio.discharge(WeaponKind.NULLSTAR, FULL, SoundSet.CLASSIC).orElseThrow().cue());
+        assertEquals(CombatCue.TORPEDO_LAUNCH,
+                CombatAudio.launch(MunitionKind.NULLSTAR, FULL, SoundSet.CLASSIC).orElseThrow().cue());
+        assertEquals(CombatCue.TORPEDO_LAUNCH,
+                CombatAudio.launch(MunitionKind.TORPEDO, FULL, SoundSet.RECORDED).orElseThrow().cue(),
+                "a torpedo is unchanged in either set");
+        CuePlay light = CombatAudio.nullstarDetonation(ComponentGrade.LIGHT, FULL).orElseThrow();
+        CuePlay capital = CombatAudio.nullstarDetonation(ComponentGrade.CAPITAL, FULL).orElseThrow();
+        assertEquals(CombatCue.NULLSTAR_DETONATION, light.cue());
+        assertTrue(capital.volume() > light.volume(), "a capital warhead is the louder blast");
+        assertEquals(CombatCue.NULLSTAR_WAVE, CombatAudio.nullstarWave(FULL).orElseThrow().cue());
+        assertTrue(CombatAudio.nullstarDetonation(ComponentGrade.CAPITAL, volume(0.0)).isEmpty());
+        assertTrue(CombatAudio.nullstarWave(volume(0.0)).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a hull impact is a knock or a slam by the intensity its packet carries, louder as it rises")
+    void aHullImpactFollowsItsIntensity() {
+        assertTrue(CombatAudio.hullImpact(0, FULL, SoundSet.RECORDED).isEmpty(), "no intensity, no sound");
+        CuePlay faint = CombatAudio.hullImpact(1, FULL, SoundSet.RECORDED).orElseThrow();
+        CuePlay firm = CombatAudio.hullImpact(
+                CombatAudio.HEAVY_HULL_INTENSITY - 1, FULL, SoundSet.RECORDED).orElseThrow();
+        CuePlay slam = CombatAudio.hullImpact(CombatAudio.HEAVY_HULL_INTENSITY, FULL, SoundSet.RECORDED).orElseThrow();
+        CuePlay worst = CombatAudio.hullImpact(255, FULL, SoundSet.RECORDED).orElseThrow();
+        assertEquals(CombatCue.HULL_IMPACT_LIGHT, faint.cue());
+        assertEquals(CombatCue.HULL_IMPACT_LIGHT, firm.cue());
+        assertEquals(CombatCue.HULL_IMPACT_HEAVY, slam.cue());
+        assertEquals(CombatCue.HULL_IMPACT_HEAVY, worst.cue());
+        assertTrue(firm.volume() > faint.volume());
+        assertTrue(worst.volume() > slam.volume());
+        assertEquals(worst.volume(), CombatAudio.hullImpact(9000, FULL, SoundSet.RECORDED).orElseThrow().volume(),
+                "an out-of-range intensity is the worst hit, not louder than it");
+        assertTrue(CombatAudio.hullImpact(255, FULL, SoundSet.CLASSIC).isEmpty(), "the classic set had no hull sound");
+        assertTrue(CombatAudio.hullImpact(255, volume(0.0), SoundSet.RECORDED).isEmpty());
+    }
+
+    @Test
+    @DisplayName("each alert severity has its own sound at the volume Issue #161 gave it, and the classic set none")
+    void anAlertSoundsItsSeverity() {
+        CuePlay caution = CombatAudio.alert(AlertCue.CAUTION_CHIME, FULL, SoundSet.RECORDED).orElseThrow();
+        CuePlay warning = CombatAudio.alert(AlertCue.WARNING_TONE, FULL, SoundSet.RECORDED).orElseThrow();
+        CuePlay critical = CombatAudio.alert(AlertCue.CRITICAL_KLAXON, FULL, SoundSet.RECORDED).orElseThrow();
+        assertEquals(CombatCue.ALERT_CAUTION, caution.cue());
+        assertEquals(CombatCue.ALERT_WARNING, warning.cue());
+        assertEquals(CombatCue.ALERT_CRITICAL, critical.cue());
+        assertEquals(AlertCue.CAUTION_CHIME.baseVolume(), caution.volume(), 1.0e-6);
+        assertTrue(critical.volume() > warning.volume() && warning.volume() > caution.volume());
+        assertEquals(AlertCue.CRITICAL_KLAXON.baseVolume() * 0.5, CombatAudio.alert(
+                AlertCue.CRITICAL_KLAXON, volume(0.5), SoundSet.RECORDED).orElseThrow().volume(), 1.0e-6);
+        assertTrue(CombatAudio.alert(AlertCue.CRITICAL_KLAXON, FULL, SoundSet.CLASSIC).isEmpty());
+        assertTrue(CombatAudio.alert(AlertCue.CRITICAL_KLAXON, volume(0.0), SoundSet.RECORDED).isEmpty());
     }
 
     @Test

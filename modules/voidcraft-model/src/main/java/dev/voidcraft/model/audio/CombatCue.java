@@ -192,7 +192,34 @@ public enum CombatCue {
     FLAK_BURST_STANDARD("combat.flak_burst_standard", false),
 
     /** Issue #716: a capital flak shell bursting: a big airburst. */
-    FLAK_BURST_CAPITAL("combat.flak_burst_capital", false);
+    FLAK_BURST_CAPITAL("combat.flak_burst_capital", false),
+
+    /** A spinal mount's discharge: one enormous shot from a fixed weapon, heavier than any beam. */
+    SPINAL_DISCHARGE("combat.spinal_discharge", false),
+
+    /** A Nullstar leaving its launcher: a clamp letting go and a slow, heavy launch. */
+    NULLSTAR_LAUNCH("combat.nullstar_launch", false),
+
+    /** A Nullstar detonating: a layered blast and a long shockwave. */
+    NULLSTAR_DETONATION("combat.nullstar_detonation", false),
+
+    /** A Nullstar's wave still breaking blocks as it travels: a rolling blast. */
+    NULLSTAR_WAVE("combat.nullstar_wave", false),
+
+    /** A committed hull impact of low intensity: metal knocked. */
+    HULL_IMPACT_LIGHT("combat.hull_impact_light", false),
+
+    /** A committed hull impact of high intensity: a slam with plating rattling. */
+    HULL_IMPACT_HEAVY("combat.hull_impact_heavy", false),
+
+    /** The ship alert board rising to CAUTION ({@code AlertCue.CAUTION_CHIME}). */
+    ALERT_CAUTION("combat.alert_caution", false),
+
+    /** The ship alert board rising to WARNING ({@code AlertCue.WARNING_TONE}). */
+    ALERT_WARNING("combat.alert_warning", false),
+
+    /** The ship alert board rising to CRITICAL ({@code AlertCue.CRITICAL_KLAXON}). */
+    ALERT_CRITICAL("combat.alert_critical", false);
 
     private final String eventPath;
     private final boolean looping;

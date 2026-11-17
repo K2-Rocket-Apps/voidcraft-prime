@@ -92,6 +92,15 @@ public record CombatCueProfile(
             case FLAK_FIRE_CAPITAL -> 96;
             case FLAK_BURST_CAPITAL -> 112;
             case FLAK_FLIGHT -> 24;
+            // The spinal mount and the Nullstar's launch carry as far as a capital gun; its detonation is the
+            // loudest event in the game and its wave rolls on behind it.
+            case SPINAL_DISCHARGE, NULLSTAR_LAUNCH -> 96;
+            case NULLSTAR_DETONATION -> 256;
+            case NULLSTAR_WAVE -> 128;
+            case HULL_IMPACT_LIGHT -> 32;
+            case HULL_IMPACT_HEAVY -> 64;
+            // Alerts sound at the listener, so their reach only has to cover the camera's own offset.
+            case ALERT_CAUTION, ALERT_WARNING, ALERT_CRITICAL -> 16;
         };
     }
 
@@ -108,7 +117,9 @@ public record CombatCueProfile(
         Objects.requireNonNull(cue, "cue");
         return switch (cue) {
             // Sample 0.50 s at pitch 0.6 (the spinal mount) -> 0.83 s -> 17 ticks.
-            case BEAM_DISCHARGE -> new CombatCueProfile(1.0, 0.6, 17, 2, 4);
+            // The recorded beam is 0.78 s; the classic sound set still plays this cue at pitch 0.6 for a spinal mount,
+            // so the duration is sized for that: 0.78 s at 0.6 -> 26 ticks.
+            case BEAM_DISCHARGE -> new CombatCueProfile(1.0, 0.6, 27, 2, 4);
             // Sample 0.40 s at pitch 1.0 -> 8 ticks.
             case BEAM_IMPACT -> new CombatCueProfile(0.8, 1.0, 8, 2, 4);
             // Sample 0.70 s at pitch 1.0 -> 14 ticks. Severity scales it further, in the cue.
@@ -187,20 +198,35 @@ public record CombatCueProfile(
             // Issue #716's flak cues: each file's length at pitch 0.9 (the low end of the shot-to-shot variation),
             // rounded up a tick. A light battery fires many shells a second, so the light cues admit the most voices
             // and the capital cues the fewest; every extra voice past the limit is simply not played.
-            // Light fire 0.35 s -> 8 ticks.
-            case FLAK_FIRE_LIGHT -> new CombatCueProfile(0.8, 0.9, 9, 3, 6);
-            // Standard fire 0.50 s -> 12 ticks.
-            case FLAK_FIRE_STANDARD -> new CombatCueProfile(0.9, 0.9, 13, 2, 5);
-            // Capital fire 0.90 s -> 20 ticks.
-            case FLAK_FIRE_CAPITAL -> new CombatCueProfile(1.0, 0.9, 21, 2, 3);
+            // The recorded flak set (scripts/render-recorded-sounds.py) is longer than the synthesised one it
+            // replaced, and the classic set's shorter files fit inside the same budgets.
+            // Light fire 0.60 s -> 14 ticks.
+            case FLAK_FIRE_LIGHT -> new CombatCueProfile(0.8, 0.9, 14, 3, 6);
+            // Standard fire 1.00 s -> 23 ticks.
+            case FLAK_FIRE_STANDARD -> new CombatCueProfile(0.9, 0.9, 23, 2, 5);
+            // Capital fire 2.00 s -> 45 ticks.
+            case FLAK_FIRE_CAPITAL -> new CombatCueProfile(1.0, 0.9, 45, 2, 3);
             // A shell's pass 0.60 s -> 14 ticks; quiet, and only a few at once.
             case FLAK_FLIGHT -> new CombatCueProfile(0.5, 0.9, 15, 2, 3);
-            // Light burst 0.60 s -> 14 ticks.
-            case FLAK_BURST_LIGHT -> new CombatCueProfile(0.8, 0.9, 15, 3, 6);
-            // Standard burst 0.90 s -> 20 ticks.
-            case FLAK_BURST_STANDARD -> new CombatCueProfile(0.9, 0.9, 21, 2, 5);
-            // Capital burst 1.50 s -> 34 ticks.
-            case FLAK_BURST_CAPITAL -> new CombatCueProfile(1.0, 0.9, 35, 2, 4);
+            // Light burst 0.70 s -> 16 ticks.
+            case FLAK_BURST_LIGHT -> new CombatCueProfile(0.8, 0.9, 16, 3, 6);
+            // Standard burst 1.10 s -> 25 ticks.
+            case FLAK_BURST_STANDARD -> new CombatCueProfile(0.9, 0.9, 25, 2, 5);
+            // Capital burst 1.90 s -> 43 ticks.
+            case FLAK_BURST_CAPITAL -> new CombatCueProfile(1.0, 0.9, 43, 2, 4);
+            // Spinal discharge 2.40 s -> 48 ticks. A spinal mount is one fixed weapon on a hull.
+            case SPINAL_DISCHARGE -> new CombatCueProfile(1.0, 1.0, 50, 1, 2);
+            // Nullstar launch 2.90 s -> 58 ticks; detonation 5.80 s -> 116; a wave blast 1.20 s -> 24.
+            case NULLSTAR_LAUNCH -> new CombatCueProfile(1.0, 1.0, 60, 1, 2);
+            case NULLSTAR_DETONATION -> new CombatCueProfile(1.0, 1.0, 120, 1, 2);
+            case NULLSTAR_WAVE -> new CombatCueProfile(0.8, 1.0, 25, 1, 2);
+            // Hull knock 0.45 s -> 9 ticks; hull slam 0.95 s -> 19.
+            case HULL_IMPACT_LIGHT -> new CombatCueProfile(0.8, 1.0, 10, 2, 4);
+            case HULL_IMPACT_HEAVY -> new CombatCueProfile(1.0, 1.0, 20, 2, 3);
+            // Alerts: 1.15 s, 1.38 s and 1.98 s. One board, so one voice each; the weight is AlertCue's volume.
+            case ALERT_CAUTION -> new CombatCueProfile(1.0, 1.0, 24, 1, 1);
+            case ALERT_WARNING -> new CombatCueProfile(1.0, 1.0, 28, 1, 1);
+            case ALERT_CRITICAL -> new CombatCueProfile(1.0, 1.0, 40, 1, 1);
             case TRANSPORTER_CHARGE, TRANSPORTER_CORE_HUM, TRANSPORTER_SENSOR_SCAN ->
                 throw new IllegalArgumentException(
                     "a transporter loop is budgeted per installation by TransporterLoopController, not a one-shot");

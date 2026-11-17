@@ -9,6 +9,7 @@ import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionHud;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionVentingRenderer;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeReadoutClientNetworking;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
 import dev.voidcraft.adapter.fabric.client.audio.TractorLoopClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
@@ -50,6 +51,8 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import dev.voidcraft.client.audio.CombatAudio;
+import net.minecraft.client.Minecraft;
 
 /**
  * Client entry point.
@@ -78,6 +81,16 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         DecompressionVentingRenderer.registerAll();
         DecompressionHud.registerAll();
         AccessibilityHolder.load();
+        SoundSetHolder.load();
+        // Issue #161's per-severity cue, with the sample Issue #168 owed it: heard at the listener, because an
+        // alert belongs to the crew member and not to a place on the hull.
+        ShipAlertClientState.setSoundSink((cue, kind) -> {
+            Minecraft client = Minecraft.getInstance();
+            if (client.level != null) {
+                CombatAudioClient.playAtListener(client.level,
+                        CombatAudio.alert(cue, AccessibilityHolder.get(), SoundSetHolder.get()));
+            }
+        });
         dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.load();
         dev.voidcraft.adapter.fabric.client.transporter.TransporterSettingsHolder.load();
         BridgeClientRegistrations.registerAll();

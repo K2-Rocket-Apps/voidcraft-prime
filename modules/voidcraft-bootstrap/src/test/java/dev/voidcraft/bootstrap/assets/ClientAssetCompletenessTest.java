@@ -48,6 +48,7 @@ import dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations;
 import dev.voidcraft.adapter.fabric.weapon.WeaponIds;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.client.audio.CombatCueProfile;
+import dev.voidcraft.client.audio.SoundSet;
 import dev.voidcraft.model.audio.CombatCue;
 import java.io.IOException;
 import java.io.InputStream;
@@ -123,7 +124,10 @@ final class ClientAssetCompletenessTest {
     // inhibitor_blocked, and the loops to come), every one of them synthesized Ogg Vorbis at the set's quality.
     // Issue #716 raised it to 448 KiB for the flak cannon's seven cues (about 58 KiB, render-flak-sounds.py, encoded at
     // libvorbis quality 0), which the 384 KiB set had no room left for.
-    private static final long MAX_TOTAL_SOUND_BYTES = 448 * 1024;
+    // The recorded sound set (scripts/render-recorded-sounds.py) raised it to 768 KiB: seventeen cues layered from
+    // CC0 recordings (about 235 KiB, libvorbis quality 2), and the eight samples they replaced are kept under
+    // sounds/classic/ for the viewer's "use old sounds" setting rather than deleted.
+    private static final long MAX_TOTAL_SOUND_BYTES = 768 * 1024;
 
     private static final int TICKS_PER_SECOND = 20;
 
@@ -236,6 +240,13 @@ final class ClientAssetCompletenessTest {
                 }
                 eventPaths.add(id.getPath());
                 totalBytes += requireCueAssets(failures, sounds, lang, cue, id, referenced);
+            }
+            // A cue whose sample was replaced keeps its old one under a second key, which the viewer's "use old
+            // sounds" setting plays. It is held to everything the cue's own entry is: caption, reach, mono, length.
+            for (CombatCue cue : SoundSet.classicSamples()) {
+                ResourceLocation classic = new ResourceLocation(NAMESPACE, SoundSet.classicPath(cue));
+                eventPaths.add(classic.getPath());
+                totalBytes += requireCueAssets(failures, sounds, lang, cue, classic, referenced);
             }
             for (String key : sounds.keySet()) {
                 if (!eventPaths.contains(key)) {

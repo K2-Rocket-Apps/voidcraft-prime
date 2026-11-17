@@ -1,6 +1,11 @@
 package dev.voidcraft.adapter.fabric.client.damage;
 
+import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.damage.HullImpactPacket;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.damage.HullImpactEffects;
 import dev.voidcraft.client.shield.ShieldImpactAnchors;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -9,6 +14,7 @@ import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import org.joml.Vector3d;
 
 /**
  * Receives committed hull impacts and turns each into what the client actually draws: a bounded
@@ -67,6 +73,14 @@ public final class HullImpactClientNetworking {
             return;
         }
         HullImpactRenderer.spawnBurst(client, payload.shipId(), cell, region.get(), payload.intensity());
+        // The hull's own sound, at the struck cell, through the ship's transform as the burst is. A ship this
+        // client is not drawing has no place to sound from, so it is silent, as its burst is invisible.
+        VsClientShipTransforms.renderShipToWorld(client.level, payload.shipId()).ifPresent(transform -> {
+            Vector3d at = transform.transformPosition(
+                    new Vector3d(payload.localX(), payload.localY(), payload.localZ()));
+            CombatAudioClient.play(client.level,
+                    CombatAudio.hullImpact(payload.intensity(), AccessibilityHolder.get(), SoundSetHolder.get()), at);
+        });
         if (payload.hasSystem()) {
             HullImpactClientState.acceptStationReadout(new HullImpactClientState.StationReadout(
                     payload.shipId(), payload.regionOrdinal(),

@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.weapon;
 
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.weapon.WeaponFirePacket;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -115,7 +116,7 @@ public final class WeaponFireClientNetworking {
         // impact — for a hit and only a hit — at the cell it struck. Both follow the one committed
         // flag the packet carries, and neither is re-derived here.
         AccessibilityConfig accessibility = AccessibilityHolder.get();
-        CombatAudioClient.play(client.level, CombatAudio.discharge(kind, accessibility), muzzle);
+        CombatAudioClient.play(client.level, CombatAudio.discharge(kind, accessibility, SoundSetHolder.get()), muzzle);
         CombatAudioClient.play(client.level, CombatAudio.beamImpact(payload.hit(), accessibility), endpoint);
         emitImpactSparks(client, endpoint, WeaponTracerStyle.forKind(kind), payload.hit());
     }

@@ -6,6 +6,12 @@ and how to add a cue. The code names the same rules where they are enforced.
 
 ## The cues
 
+**This page's first sections describe Issue #168's pass and the cue families added after it. The recorded sound set
+of November 2026, the cues it added and the "use old sounds" setting are in
+[The recorded sound set](#the-recorded-sound-set), which also corrects what the older sections say is not shipped.**
+`CombatCue` is the full list of cues; the counts in the older sections below are of their own passes, not of the
+whole enum.
+
 Eleven cues are registered, each one `voidcraft:` sound event, listed in
 `dev.voidcraft.model.audio.CombatCue`: the eight below, and the tractor beam's three
 ([below](#the-tractor-beams-cues)). Each plays from a packet describing a **committed** outcome,
@@ -75,7 +81,80 @@ ADR-0152 Amendment 5 adds nine, synthesised by `scripts/render-transporter-sound
 | `TRANSPORTER_COMPLETE` | sequence tick 50, after COMMIT | the destination pad | 4 | 4 |
 | `TRANSPORTER_ABORT` | ABORT before COMMIT, or a cancel before ENERGIZE (the seat) | the source pad | 4 | 4 |
 
+## The recorded sound set
+
+The owner listened to the synthesised cues and judged several of them wrong for what they represent: a sound has
+to be good and also sound like the thing it is. At the owner's direction the flak, phaser, beam, spinal, Nullstar,
+hull-impact and alert sounds are now layered from CC0 recordings by `scripts/render-recorded-sounds.py`
+([`docs/audio-sources.md`](audio-sources.md) records every source). **Shield cues are deliberately unchanged**: the
+owner is still choosing their sound.
+
+| Cue (`CombatCue`) | Played when | Where | What changed |
+|---|---|---|---|
+| `FLAK_FIRE_*`, `FLAK_BURST_*` (six) | as before (Issue #716) | as before | new samples from gun and cannon recordings |
+| `PHASER_FIRE`, `BEAM_DISCHARGE` | as before | the muzzle | new samples; the beam is now one file |
+| `SPINAL_DISCHARGE` | a resolved spinal-mount fire attempt | the muzzle | new cue; it was the beam sample at pitch 0.6 |
+| `NULLSTAR_LAUNCH` | a resolved Nullstar fire attempt, and a committed Nullstar `LAUNCH` | the muzzle, the launch point | new cue; it borrowed `TORPEDO_LAUNCH` |
+| `NULLSTAR_DETONATION` | a `voidcraft:nullstar_detonate` packet; weight 0.6, 0.8 or 1.0 by warhead class | the detonation | new cue; it played two vanilla sounds |
+| `NULLSTAR_WAVE` | a wave-progress packet that reports blocks broken, at most one every ten ticks | the first sampled cell | new cue; it played a vanilla explosion |
+| `HULL_IMPACT_LIGHT`, `HULL_IMPACT_HEAVY` | a `voidcraft:hull_impact` packet the effect store kept; heavy from intensity 96 of 255 | the struck cell, through the ship's transform | new cues; hull impacts were silent |
+| `ALERT_CAUTION`, `ALERT_WARNING`, `ALERT_CRITICAL` | `AlertCueTracker` raises Issue #161's cue for the ship the viewer is aboard | the listener | new cues: the samples Issue #168 owed. Volume is `AlertCue.baseVolume()` |
+
+`ShipAlertClientState` now has two sinks raised on the same edge: Lumen's words (`setCueSink`) and the sound
+(`setSoundSink`).
+
+### Use old sounds
+
+The Voidcraft menu's Accessibility page has a **Use old sounds** switch (`SoundSet`, kept by `SoundSetHolder` in
+`config/voidcraft-sound-set.txt`). In the classic set:
+
+- the eight replaced samples play their old files, kept under `sounds/classic/` and declared in `sounds.json` as
+  `classic.<the cue's own key>`. Those events are not in the sound-event registry: they are only ever played
+  locally, so a client-side event for the key is enough and the server's registry is unchanged;
+- a spinal mount is the beam sample at pitch 0.6 and a Nullstar launch is the torpedo launch, as before;
+- a Nullstar detonation and wave play the vanilla sounds they played before;
+- hull impacts and alerts are silent, as they were.
+
+`ClientAssetCompletenessTest` holds a classic entry to everything it holds a cue's own entry to.
+
+The classic files are still the output of `scripts/render-combat-sounds.py` (beam, phaser) and
+`scripts/render-flak-sounds.py` (flak). Both scripts write into `sounds/combat/` under the old names, so a re-run
+of either must be followed by moving those files into `sounds/classic/`; left where they land they would overwrite
+recorded samples or fail the gate as unreferenced.
+
+### Budgets of the recorded set
+
+| Cue | per tick | concurrent | duration budget (ticks) | audible (blocks) |
+|---|---|---|---|---|
+| `FLAK_FIRE_LIGHT` / `STANDARD` / `CAPITAL` | 3 / 2 / 2 | 6 / 5 / 3 | 14 / 23 / 45 | 48 / 64 / 96 |
+| `FLAK_BURST_LIGHT` / `STANDARD` / `CAPITAL` | 3 / 2 / 2 | 6 / 5 / 4 | 16 / 25 / 43 | 64 / 80 / 112 |
+| `BEAM_DISCHARGE` | 2 | 4 | 27 | 48 |
+| `SPINAL_DISCHARGE` | 1 | 2 | 50 | 96 |
+| `NULLSTAR_LAUNCH` | 1 | 2 | 60 | 96 |
+| `NULLSTAR_DETONATION` | 1 | 2 | 120 | 256 |
+| `NULLSTAR_WAVE` | 1 | 2 | 25 | 128 |
+| `HULL_IMPACT_LIGHT` / `HEAVY` | 2 / 2 | 4 / 3 | 10 / 20 | 32 / 64 |
+| `ALERT_CAUTION` / `WARNING` / `CRITICAL` | 1 | 1 | 24 / 28 / 40 | 16 |
+
+The longer flak samples mean a voice is counted as sounding for longer, so the same concurrent caps now refuse
+sooner under sustained fire. The gate's cap on all sound files is 768 KiB (it was 448 KiB).
+
+### What has and has not been judged
+
+The owner listened to previews of this set in a browser and asked for it to be implemented. Those previews were
+stereo with more room on them; the game files are mono and shorter. **Nobody has heard the game files in a running
+game**, and the build environment has no sound device. The sources were chosen and mixed by file name and by
+measurement. The owner's in-game listening is the acceptance, and the "use old sounds" switch is the way back.
+
+Previewed but not implemented, because nothing on the client yet says when they happen: turret traverse, capacitor
+charge, recoil and cooldown venting; hull penetration, structural groan, internal explosion and decompression;
+reactor, engineering and ventilation ambience; doors, the airlock cycle, bridge consoles, and system startup and
+shutdown. Each needs a committed signal to follow before it can have a cue.
+
 ### Not shipped
+
+*(As Issue #168 left it. Since then the point-defense presentation channel exists, and the per-severity alert cues
+are shipped by the recorded set above. The lock cues are still owed.)*
 
 Issue #168 lists eleven cues in priority order, says to "stop where quality runs out", and says of its
 dependencies that it "can start on the six that already have call sites and pick up the rest as they
@@ -218,7 +297,9 @@ instance, which need a live sound engine) and the weapon, shield and projectile 
 calls have not been exercised in a live engagement; their logic is covered by the pure tests above and
 the loop's sound-engine behaviour was checked against the 1.20.1 bytecode, not by running it.
 
-**Nobody has listened to them.** Their durations, spectra, levels, mono-ness, and the loop's seam were
+**The owner has since listened to these in the game** and judged some of them, the shield cues in particular,
+to sound like electronic noise rather than what they represent; that judgement is what started the recorded set.
+The rest of this paragraph is the state of Issue #168's own pass. Their durations, spectra, levels, mono-ness, and the loop's seam were
 measured, and the cues are spectrally distinct from each other by measurement. Whether they *sound*
 good is a human judgement this environment cannot make — it has no sound card, so
 `scripts/client-smoke.sh` runs with the sound engine disabled. The issue asks for a clip with audio of

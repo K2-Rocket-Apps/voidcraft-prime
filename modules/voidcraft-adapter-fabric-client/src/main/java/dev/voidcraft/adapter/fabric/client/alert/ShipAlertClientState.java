@@ -19,6 +19,7 @@ public final class ShipAlertClientState {
     private static final ShipAlertBoard BOARD = new ShipAlertBoard();
     private static final AlertCueTracker CUES = new AlertCueTracker();
     private static volatile AlertCueSink cueSink = AlertCueSink.NONE;
+    private static volatile AlertCueSink soundSink = AlertCueSink.NONE;
     private static long clientTick;
 
     private ShipAlertClientState() {
@@ -65,7 +66,12 @@ public final class ShipAlertClientState {
         ShipAlertBoard.Display shown = aboard
                 .flatMap(ship -> BOARD.display(ship, clientTick, ShipAlertBoard.HUD_DISPLAY_CAP))
                 .orElse(null);
-        CUES.update(shown, clientTick, cueSink);
+        AlertCueSink spoken = cueSink;
+        AlertCueSink sounded = soundSink;
+        CUES.update(shown, clientTick, (cue, kind) -> {
+            sounded.raise(cue, kind);
+            spoken.raise(cue, kind);
+        });
     }
 
     /**
@@ -75,5 +81,15 @@ public final class ShipAlertClientState {
      */
     public static void setCueSink(AlertCueSink sink) {
         cueSink = Objects.requireNonNull(sink, "sink");
+    }
+
+    /**
+     * Installs where an alert cue's sound goes. It is raised with the cue sink, on the same edge, so the tone and
+     * Lumen's words cannot disagree about when the board rose.
+     *
+     * @param sink the receiver of each raised cue
+     */
+    public static void setSoundSink(AlertCueSink sink) {
+        soundSink = Objects.requireNonNull(sink, "sink");
     }
 }
