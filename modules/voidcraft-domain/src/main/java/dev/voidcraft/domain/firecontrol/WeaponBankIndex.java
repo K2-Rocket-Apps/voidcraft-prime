@@ -106,8 +106,9 @@ public final class WeaponBankIndex implements ComponentListener, ShipLifecycleLi
         // ADR-0151 Task 7: Nullstar mounts are fireable from the mount list, but must not join the
         // spinal bank (that would dual-fire). BankFamily.NULLSTAR is deferred ? appending a family
         // grows WeaponBank.COUNT past the Tactical button-id budget (-109..-128 are tractor keys).
-        // Issue #716: a flak cannon is fired from the mount list and its own Tactical controls, never as
-        // part of a beam bank, so the existing bank fires keep exactly the mounts they had.
+        // Issue #716: a flak cannon is never part of a beam bank, so the existing bank fires keep exactly the
+        // mounts they had. Its mount-list row, FIRE ALL and ENGAGE ALL fire it through WeaponBankFireHandler's
+        // bank-less path instead, since the planner only ever offers banked mounts a shot.
         if (record.typeId().equals(WeaponTypes.NULLSTAR_MOUNT) || record.typeId().equals(WeaponTypes.FLAK_MOUNT)) {
             return Optional.empty();
         }

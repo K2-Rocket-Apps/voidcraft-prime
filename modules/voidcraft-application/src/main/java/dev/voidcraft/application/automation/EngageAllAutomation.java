@@ -5,6 +5,7 @@ import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.domain.automation.EngagementOrders;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.firecontrol.FireResultLedger;
+import dev.voidcraft.domain.firecontrol.ArmamentSlots;
 import dev.voidcraft.domain.firecontrol.WeaponBankIndex;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.lock.LockRecord;
@@ -33,6 +34,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.firecontrol.AimMode;
 import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSelector;
+import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.firecontrol.WeaponBank;
@@ -600,7 +602,7 @@ public final class EngageAllAutomation implements LeaseYield {
             refuse(ship, order, EngagementEnd.SEAT_REFUSED, now, MAX_ENGAGEMENTS + " ships are already engaged");
             return;
         }
-        if (ports.banks().counts(ship).isEmpty()) {
+        if (ports.banks().counts(ship).isEmpty() && flakSlots(ship).isEmpty()) {
             refuse(ship, order, EngagementEnd.NO_WEAPONS, now, "she carries no weapon mount or launcher");
             return;
         }
@@ -1087,7 +1089,7 @@ public final class EngageAllAutomation implements LeaseYield {
             return;
         }
         EngagementDoctrine doctrine = engagement.doctrine;
-        if (doctrine != null && !engagement.energyFamilies.isEmpty()
+        if (doctrine != null && (!engagement.energyFamilies.isEmpty() || !engagement.flakSlots.isEmpty())
                 && now.tick() - engagement.lastFired >= FIRE_EVERY_TICKS) {
             engagement.lastFired = now.tick();
             engagement.firePresses++;
@@ -1102,6 +1104,15 @@ public final class EngageAllAutomation implements LeaseYield {
                         StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
                         new CommandPayload.BankFirePayload(new BankSelector.Family(family), spread),
                         Purpose.FIRE, now));
+            }
+            // Issue #716: a flak cannon belongs to no bank, so no family press names it. Each one is pressed from
+            // its own row on the mount list, at the designation, turned in to its arc by the bank-fire handler.
+            for (int slot : engagement.flakSlots) {
+                submit(engagement, engagement.tactical, engagement.tacticalStation,
+                        StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
+                        new CommandPayload.BankFirePayload(new BankSelector.Mount(FireMount.WEAPON, slot),
+                                AimMode.DESIGNATION),
+                        Purpose.FIRE, now);
             }
         }
         // A pursuit waits for its one target to lie past a torpedo's arming run; a TRACKED salvo does not, because
@@ -1195,6 +1206,7 @@ public final class EngageAllAutomation implements LeaseYield {
         }
         engagement.doctrineAt = now.tick();
         ShipKey ship = engagement.ship.ship();
+        engagement.flakSlots = flakSlots(ship);
         Map<WeaponBank, Integer> counts = ports.banks().counts(ship);
         if (engagement.doctrine != null && counts.equals(engagement.bankCounts)) {
             return;
@@ -1226,6 +1238,18 @@ public final class EngageAllAutomation implements LeaseYield {
             engagement.doctrine = doctrine;
             engagement.decide(now, "doctrine: " + doctrine.describe());
         }
+    }
+
+    /** Issue #716: her flak cannons' rows on the mount list, which no bank holds; read with her doctrine. */
+    private List<Integer> flakSlots(ShipKey ship) {
+        List<ComponentRecord> weapons = ArmamentSlots.weapons(ports.registry(), ship);
+        List<Integer> slots = new ArrayList<>();
+        for (int index = 0; index < weapons.size(); index++) {
+            if (weapons.get(index).typeId().equals(WeaponTypes.FLAK_MOUNT) && index < BankSelector.Mount.MAXIMUM_SLOT) {
+                slots.add(index + 1);
+            }
+        }
+        return List.copyOf(slots);
     }
 
     // -----------------------------------------------------------------
@@ -1361,6 +1385,8 @@ public final class EngageAllAutomation implements LeaseYield {
         Map<WeaponBank, Integer> bankCounts = Map.of();
         /** The energy families she carries, fired one press each; never the launchers. */
         Set<BankFamily> energyFamilies = EnumSet.noneOf(BankFamily.class);
+        /** Issue #716: her flak cannons' mount-list slots, each pressed on its own with every volley. */
+        List<Integer> flakSlots = List.of();
         long doctrineAt;
         Target target;
         OptionalDouble targetRange = OptionalDouble.empty();

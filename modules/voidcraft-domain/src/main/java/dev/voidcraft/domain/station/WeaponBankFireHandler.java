@@ -14,11 +14,13 @@ import dev.voidcraft.domain.weapon.OwnHullInterlock;
 import dev.voidcraft.domain.weapon.OwnHullLine;
 import dev.voidcraft.domain.weapon.WeaponCommandOrigin;
 import dev.voidcraft.domain.weapon.WeaponSystem;
+import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.firecontrol.AimMode;
 import dev.voidcraft.model.firecontrol.BankFamily;
+import dev.voidcraft.model.firecontrol.BankSector;
 import dev.voidcraft.model.firecontrol.BankSelector;
 import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.FireRefusal;
@@ -30,6 +32,7 @@ import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandTarget;
@@ -40,6 +43,7 @@ import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.weapon.WeaponExtension;
+import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponResult;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -200,6 +204,23 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
                 command.tick());
         StationAttackPrincipal principal = StationAttackPrincipal.from(command);
         int fired = 0;
+        // Issue #716 (live report: a flak cannon never fired from the mount list, FIRE ALL or ENGAGE ALL): a
+        // flak cannon belongs to no bank, so the planner never offered it a shot and every press naming it was
+        // refused with nothing fired. Each one named is fired here exactly as its own fire key fires it.
+        for (ComponentKey key : named) {
+            Optional<ComponentRecord> record = components.get(key, ship.ship()).value();
+            if (record.isEmpty() || !bankless(record.orElseThrow(), payload.selector())) {
+                continue;
+            }
+            ComponentRecord mount = record.orElseThrow();
+            WeaponResult<Void> result = weapons.requestFire(WeaponCommandOrigin.SERVER, ship, key,
+                    banklessAim(mount, target), principal, sequence, command.tick(), OwnHullInterlock.OFF);
+            observer.onBankWeaponShot(command.session().key(), sequence, ship.ship(), key,
+                    new WeaponBank(BankFamily.of(((WeaponExtension) mount.extension().orElseThrow()).kind()),
+                            BankSector.of(mount.placement().forward())),
+                    result.fault(), command.tick());
+            fired += result.isAvailable() ? 1 : 0;
+        }
         for (WeaponBankPlanner.Shot shot : plan.shots()) {
             WeaponBankPlanner.Candidate candidate = shot.candidate();
             if (candidate.mount() == FireMount.WEAPON) {
@@ -226,6 +247,34 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
                         command.session().ship(), command.session().station()));
     }
 
+    /**
+     * Whether a press fires this mount itself rather than through the planner (Issue #716): a flak cannon, which
+     * belongs to no bank, named by any selector that names it; and a Nullstar launcher named by its own row on the
+     * mount list, as its NULLSTAR key fires it (ADR-0151 keeps it out of FIRE ALL and every bank).
+     */
+    private static boolean bankless(ComponentRecord record, BankSelector selector) {
+        if (!(record.extension().orElse(null) instanceof WeaponExtension weapon)) {
+            return false;
+        }
+        return weapon.kind() == WeaponKind.FLAK
+                || selector instanceof BankSelector.Mount && record.typeId().equals(WeaponTypes.NULLSTAR_MOUNT);
+    }
+
+    /**
+     * A bank-less mount's line of fire: a flak cannon's toward the seat's designation, turned in to its arc as its
+     * own fire key turns it; with no designation, or for a Nullstar, along the mount's own forward.
+     */
+    private ModelVector banklessAim(ComponentRecord mount, Optional<SeatAim.Target> target) {
+        ModelVector forward = mount.placement().forward();
+        if (((WeaponExtension) mount.extension().orElseThrow()).kind() != WeaponKind.FLAK) {
+            return forward;
+        }
+        return target.map(designated -> designated.believedModel().minus(mount.placement().cell().centreInModel()))
+                .filter(line -> line.length() > 0.5)
+                .map(line -> weapons.flakAimToward(mount, line, false))
+                .orElse(forward);
+    }
+
     /** Whether a target lies past a torpedo's arming run from this ship, by the seat's belief (ADR-0106). */
     private static boolean pastArmingRun(SeatAim.Target target, ShipResult<ShipFrame> frame) {
         return frame.isAvailable() && target.believedModel().minus(frame.orElseThrow().modelAnchor()).length()
@@ -243,8 +292,14 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
         if (selector instanceof BankSelector.Mount mount) {
             return ArmamentSlots.keyOf(components, ship, mount.mount(), mount.slot()).map(List::of).orElse(List.of());
         }
-        // FIRE ALL: every energy mount, then every tube, so a press fires everything that bears (ADR-0090).
+        // FIRE ALL: every energy mount, then every flak cannon (Issue #716), then every tube, so a press fires
+        // everything that bears (ADR-0090).
         List<ComponentKey> all = new ArrayList<>(banks.energyMountsOf(ship));
+        for (ComponentRecord record : ArmamentSlots.weapons(components, ship)) {
+            if (record.typeId().equals(WeaponTypes.FLAK_MOUNT)) {
+                all.add(record.key());
+            }
+        }
         all.addAll(banks.mountsOf(ship, BankFamily.LAUNCHER));
         return all;
     }

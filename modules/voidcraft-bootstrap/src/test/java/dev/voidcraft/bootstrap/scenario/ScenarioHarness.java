@@ -305,6 +305,8 @@ final class ScenarioHarness {
     final ReactorThermalSystem reactors;
     final PowerTickDriver powerDriver;
     final ProjectileRegistry projectileRegistry = new ProjectileRegistry();
+    /** Issue #716: every flak shot the weapon system launched, as the flak_shot packet's hook hears it. */
+    final java.util.List<dev.voidcraft.domain.projectile.FlakShotEvent> flakShots = new java.util.ArrayList<>();
     final KnowledgeLedger knowledge = new KnowledgeLedger(KnowledgeBudget.PATROL, DecayPolicy.DEFAULT);
     final ShipAlertSystem shipAlerts = new ShipAlertSystem();
     final ShipAlertFeed alertFeed;
@@ -742,6 +744,17 @@ final class ScenarioHarness {
         registry.addListener(magazineAssociation);
         projectiles = new ProjectileSystem(projectileRegistry, lockQuality, world.state(), world.locator(),
                 world.blocks(), damage, world.directory());
+        // Issue #716, as VoidcraftBootstrap wires it: a flak cannon's shell rides the same registry, fused at its
+        // class's maximum range here (no lock lookup), so a fire request launches a real shell. Each shot is heard
+        // by the same hook that sends voidcraft:flak_shot in production.
+        weapons.useFlakLaunch(new dev.voidcraft.domain.weapon.FlakLaunch(
+                projectileRegistry, dev.voidcraft.domain.weapon.FlakLaunch.FuseRange.NONE,
+                Optional.of(new dev.voidcraft.domain.projectile.ProjectileEffectHook() {
+                    @Override
+                    public void onFlakShot(dev.voidcraft.domain.projectile.FlakShotEvent event) {
+                        flakShots.add(event);
+                    }
+                })));
         world.lifecycle().addLifecycleListener(projectiles);
         pointDefense = new PointDefenseSystem(registry, allocation, projectileRegistry, world.state());
         pointDefense.useFireGate(hullFields);
