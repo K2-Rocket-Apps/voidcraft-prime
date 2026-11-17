@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.projectile;
 
 import dev.voidcraft.client.weapon.FlakBurstPlan;
+import dev.voidcraft.client.weapon.FlakImpactPlan;
 import dev.voidcraft.model.component.ComponentGrade;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -61,6 +62,28 @@ public final class FlakFxState {
     /** The most muzzle flashes remembered at once. */
     public static final int MAX_MUZZLES = 64;
 
+    /**
+     * One committed flak hit still playing (Issue #716, Stage 6): a shield pepper's arcs or a hull hit's sparks,
+     * ricochets, debris and smoke. Held in the struck ship's own frame so the effect rides the ship; {@code
+     * world} is where it was when it landed, drawn when the ship's transform is not known on this client.
+     *
+     * @param plan its choreography
+     * @param shipId the struck ship's renderer identity
+     * @param local the hit point, ship-local
+     * @param normal the face's outward normal (or back along the fragments, for a hull), ship-local, unit
+     * @param tangentU the face's first tangent, ship-local, unit
+     * @param tangentV the second
+     * @param world the hit point in world space when it landed
+     * @param spawnTick the client tick it landed
+     */
+    public record Hit(FlakImpactPlan.Plan plan, long shipId, double[] local, double[] normal, double[] tangentU,
+            double[] tangentV, double[] world, long spawnTick) {
+    }
+
+    /** The most hits playing at once; the oldest goes first. */
+    public static final int MAX_HITS = 48;
+
+    private static final ArrayDeque<Hit> HITS = new ArrayDeque<>();
     private static final ArrayDeque<Muzzle> MUZZLES = new ArrayDeque<>();
     private static final ArrayDeque<Burst> BURSTS = new ArrayDeque<>();
     private static final Map<Long, Shell> SHELLS = new LinkedHashMap<>();
@@ -80,6 +103,21 @@ public final class FlakFxState {
             BURSTS.removeFirst();
         }
         SHELLS.remove(shellId);
+    }
+
+    /** A committed hit the server reported. */
+    public static void hit(FlakImpactPlan.Plan plan, long shipId, double[] local, double[] normal, double[] tangentU,
+            double[] tangentV, double[] world) {
+        HITS.addLast(new Hit(plan, shipId, local.clone(), normal.clone(), tangentU.clone(), tangentV.clone(),
+                world.clone(), tick));
+        while (HITS.size() > MAX_HITS) {
+            HITS.removeFirst();
+        }
+    }
+
+    /** @return the playing hits, oldest first */
+    public static List<Hit> hits() {
+        return new ArrayList<>(HITS);
     }
 
     /** A flak shell's launch point, from the projectile launch moment. */
@@ -113,6 +151,7 @@ public final class FlakFxState {
     public static void advance() {
         tick++;
         BURSTS.removeIf(burst -> burst.plan().finished(tick - burst.spawnTick()));
+        HITS.removeIf(hit -> hit.plan().finished(tick - hit.spawnTick()));
         SHELLS.values().removeIf(shell -> tick - shell.shotTick() > SHELL_TICKS);
         MUZZLES.removeIf(muzzle -> tick - muzzle.tick() > 8);
     }
@@ -135,6 +174,7 @@ public final class FlakFxState {
     /** Forgets everything: a new connection. */
     public static void reset() {
         BURSTS.clear();
+        HITS.clear();
         SHELLS.clear();
         MUZZLES.clear();
         tick = 0L;

@@ -7,22 +7,27 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.projectile.ProjectilePose;
-import dev.voidcraft.client.weapon.FlakBurstPlan;
 import dev.voidcraft.client.weapon.FlakBurstPlan.Lod;
+import dev.voidcraft.client.weapon.FlakBurstPlan;
+import dev.voidcraft.client.weapon.FlakImpactPlan;
 import dev.voidcraft.client.weapon.FlakShellLook;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.weapon.FlakTuning;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -69,11 +74,12 @@ public final class FlakFxRenderer {
         float frame = Float.isFinite(context.tickDelta()) ? Math.max(0f, Math.min(1f, context.tickDelta())) : 0f;
         List<ShellDraw> shells = shells(eye, frame);
         List<FlakFxState.Muzzle> muzzles = FlakFxState.muzzles();
-        if (bursts.isEmpty() && shells.isEmpty() && muzzles.isEmpty()) {
+        long tick = FlakFxState.tick();
+        List<HitDraw> hits = hits(context, eye, tick + (double) frame);
+        if (bursts.isEmpty() && shells.isEmpty() && muzzles.isEmpty() && hits.isEmpty()) {
             return;
         }
         double partial = frame;
-        long tick = FlakFxState.tick();
         boolean flashReduced = AccessibilityHolder.get().flashReduced();
         boolean motionReduced = AccessibilityHolder.get().motionReduced();
         Matrix4f pose = context.matrixStack().last().pose();
@@ -94,6 +100,9 @@ public final class FlakFxRenderer {
             for (FlakFxState.Burst burst : bursts) {
                 haze(q, burst, eye, tick - burst.spawnTick() + partial, 1.0 - night);
             }
+            for (HitDraw hit : hits) {
+                hitSmoke(q, hit);
+            }
             q.end(tesselator);
 
             // Debris and shell bodies, alpha blended, untextured.
@@ -104,6 +113,9 @@ public final class FlakFxRenderer {
             }
             for (ShellDraw shell : shells) {
                 body(q, shell);
+            }
+            for (HitDraw hit : hits) {
+                hitChips(q, hit);
             }
             q.end(tesselator);
 
@@ -123,6 +135,9 @@ public final class FlakFxRenderer {
             }
             for (FlakFxState.Muzzle muzzle : muzzles) {
                 muzzleGlow(q, muzzle, eye, tick - muzzle.tick() + partial, flashReduced);
+            }
+            for (HitDraw hit : hits) {
+                hitGlow(q, hit, flashReduced);
             }
             q.end(tesselator);
         } finally {
@@ -398,6 +413,190 @@ public final class FlakFxRenderer {
                         GLOW, c.ember(), alpha);
             }
         }
+    }
+
+    // --- committed hits (Stage 6) ---------------------------------------------------------------------------
+
+    /**
+     * One hit placed for this frame: its point camera-relative and its frame in world axes, re-read from the
+     * struck ship's transform so the effect rides the ship.
+     */
+    private record HitDraw(FlakImpactPlan.Plan plan, double[] at, double[] n, double[] u, double[] v, double age,
+            double distance) {
+    }
+
+    /** Pulls hull sparks down, metres per tick squared. */
+    private static final double SPARK_GRAVITY = 0.012;
+    /** Pulls debris down, metres per tick squared. */
+    private static final double CHIP_GRAVITY = 0.02;
+    /** Smoke rises, metres per tick. */
+    private static final double SMOKE_RISE = 0.006;
+    /** Past this, a hull hit draws only its flash. */
+    private static final double HIT_DETAIL_METRES = 160.0;
+
+    private static List<HitDraw> hits(WorldRenderContext context, Vec3 eye, double now) {
+        List<FlakFxState.Hit> hits = FlakFxState.hits();
+        List<HitDraw> out = new ArrayList<>(hits.size());
+        for (FlakFxState.Hit hit : hits) {
+            double age = now - hit.spawnTick();
+            if (age < 0.0 || hit.plan().finished(age)) {
+                continue;
+            }
+            Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(context.world(), hit.shipId());
+            double[] world;
+            double[] n;
+            double[] u;
+            double[] v;
+            if (toWorld.isPresent()) {
+                Matrix4dc m = toWorld.get();
+                Vector3d p = m.transformPosition(new Vector3d(hit.local()[0], hit.local()[1], hit.local()[2]));
+                world = new double[] {p.x, p.y, p.z};
+                n = direction(m, hit.normal());
+                u = direction(m, hit.tangentU());
+                v = direction(m, hit.tangentV());
+            } else {
+                world = hit.world();
+                n = hit.normal();
+                u = hit.tangentU();
+                v = hit.tangentV();
+            }
+            double[] at = {world[0] - eye.x, world[1] - eye.y, world[2] - eye.z};
+            out.add(new HitDraw(hit.plan(), at, n, u, v, age, Math.sqrt(at[0] * at[0] + at[1] * at[1]
+                    + at[2] * at[2])));
+        }
+        return out;
+    }
+
+    private static double[] direction(Matrix4dc m, double[] local) {
+        Vector3d d = m.transformDirection(new Vector3d(local[0], local[1], local[2]));
+        return normalise(d.x, d.y, d.z);
+    }
+
+    /** Where a thrown particle is at an age, camera-relative, with gravity (or lift) in world down. */
+    private static double[] thrown(HitDraw hit, FlakImpactPlan.Particle p, double age, double fall) {
+        double[] d = {hit.n()[0] * p.out() + hit.u()[0] * p.side() + hit.v()[0] * p.lift(),
+            hit.n()[1] * p.out() + hit.u()[1] * p.side() + hit.v()[1] * p.lift(),
+            hit.n()[2] * p.out() + hit.u()[2] * p.side() + hit.v()[2] * p.lift()};
+        double t = Math.max(0.0, age);
+        // Drag: fast at the plate, slowing as it flies.
+        double travel = p.speed() * (1.0 - Math.exp(-t / 6.0)) * 6.0;
+        return new double[] {hit.at()[0] + d[0] * travel, hit.at()[1] + d[1] * travel - fall * t * t,
+            hit.at()[2] + d[2] * travel};
+    }
+
+    private static double[] onFace(HitDraw hit, double u, double v, double out) {
+        return new double[] {hit.at()[0] + hit.u()[0] * u + hit.v()[0] * v + hit.n()[0] * out,
+            hit.at()[1] + hit.u()[1] * u + hit.v()[1] * v + hit.n()[1] * out,
+            hit.at()[2] + hit.u()[2] * u + hit.v()[2] * v + hit.n()[2] * out};
+    }
+
+    private static void hitSmoke(Quads q, HitDraw hit) {
+        if (hit.distance() > HIT_DETAIL_METRES) {
+            return;
+        }
+        int i = 0;
+        for (FlakImpactPlan.Particle puff : hit.plan().smoke()) {
+            double t = hit.age() - 1.0 - i * 0.6;
+            i++;
+            if (t < 0.0 || t >= puff.life()) {
+                continue;
+            }
+            double p = t / puff.life();
+            double[] at = thrown(hit, puff, t, -SMOKE_RISE / Math.max(1.0, t));
+            double alpha = Math.min(1.0, t / 3.0) * Math.pow(1.0 - p, 1.4) * 0.55;
+            q.billboard(at[0], at[1], at[2], puff.size() * (0.6 + 1.4 * p), i * 1.9 + p * 0.8, SMOKE + (i & 1),
+                    FlakBurstPlan.mix(hit.plan().warmRgb(), puff.rgb(), Math.min(1.0, 0.6 + p)), alpha);
+        }
+    }
+
+    private static void hitChips(Quads q, HitDraw hit) {
+        if (hit.distance() > HIT_DETAIL_METRES) {
+            return;
+        }
+        int i = 0;
+        for (FlakImpactPlan.Particle chip : hit.plan().chips()) {
+            i++;
+            if (hit.age() >= chip.life()) {
+                continue;
+            }
+            double[] centre = thrown(hit, chip, hit.age(), CHIP_GRAVITY);
+            double angle = Math.toRadians(chip.spin() * hit.age() + i * 47.0);
+            double[] u = mixAxes(hit.u(), hit.n(), angle, chip.size());
+            double[] v = mixAxes(hit.v(), hit.u(), angle * 0.7 + 1.0, chip.size() * 0.6);
+            double fade = Math.min(1.0, (chip.life() - hit.age()) / (0.3 * chip.life()));
+            int rgb = FlakBurstPlan.mix(hit.plan().warmRgb(), chip.rgb(), Math.min(1.0, hit.age() / 5.0));
+            q.colourQuad(centre, u, v, rgb, (float) fade);
+        }
+    }
+
+    private static void hitGlow(Quads q, HitDraw hit, boolean flashReduced) {
+        FlakImpactPlan.Plan plan = hit.plan();
+        double flash = flashReduced ? 0.45 : 1.0;
+        double age = hit.age();
+        double[] at = hit.at();
+        if (plan.surface() == FlakImpactPlan.Surface.SHIELD) {
+            for (int i = 0; i < plan.flashes().size(); i++) {
+                FlakImpactPlan.Flash f = plan.flashes().get(i);
+                double alpha = FlakImpactPlan.flashAlpha(f, age) * flash;
+                if (alpha <= 0.01) {
+                    continue;
+                }
+                double[] p = onFace(hit, f.u(), f.v(), 0.06);
+                q.billboard(p[0], p[1], p[2], f.size() * 2.2, i * 0.9, GLOW, plan.warmRgb(), alpha * 0.6);
+                q.billboard(p[0], p[1], p[2], f.size(), i * 1.3 + age * 0.2, STAR, plan.hotRgb(), alpha);
+            }
+            for (FlakImpactPlan.Arc arc : plan.arcs()) {
+                double alpha = FlakImpactPlan.arcAlpha(arc, age) * flash;
+                if (alpha <= 0.01) {
+                    continue;
+                }
+                double[][] path = FlakImpactPlan.arcPath(arc, plan.flashes().get(arc.from()),
+                        plan.flashes().get(arc.to()), age);
+                for (int k = 0; k + 1 < path.length; k++) {
+                    double[] a = onFace(hit, path[k][0], path[k][1], path[k][2]);
+                    double[] b = onFace(hit, path[k + 1][0], path[k + 1][1], path[k + 1][2]);
+                    // Width grows a little with distance so an arc stays a line, not a hair, across a fight.
+                    double w = Math.max(1.0, hit.distance() / 30.0);
+                    q.ribbon(a[0], a[1], a[2], b[0], b[1], b[2], 0.4 * w, 0.4 * w, plan.warmRgb(), alpha * 0.55,
+                            plan.warmRgb(), alpha * 0.55);
+                    q.ribbon(a[0], a[1], a[2], b[0], b[1], b[2], 0.12 * w, 0.12 * w, plan.hotRgb(), alpha,
+                            plan.hotRgb(), alpha);
+                }
+            }
+            return;
+        }
+        // The hit's own flash: a hard white point off armour, a broader orange bloom out of torn plating.
+        double core = age < 1.0 ? 1.0 : Math.max(0.0, 1.0 - (age - 1.0) / 4.0);
+        if (core > 0.0) {
+            double[] p = onFace(hit, 0, 0, 0.1);
+            double size = plan.flashSize() * (1.0 + 0.6 * Math.min(1.0, age / 3.0));
+            size = Math.max(size, hit.distance() * 0.004);
+            q.billboard(p[0], p[1], p[2], size * 2.0, 0.0, GLOW, plan.warmRgb(), core * 0.7 * flash);
+            q.billboard(p[0], p[1], p[2], size, age * 0.3, STAR, plan.hotRgb(), core * flash);
+        }
+        if (hit.distance() > HIT_DETAIL_METRES) {
+            return;
+        }
+        for (FlakImpactPlan.Particle spark : plan.sparks()) {
+            streak(q, hit, spark, age, SPARK_GRAVITY, 1.4, flash);
+        }
+        for (FlakImpactPlan.Particle ricochet : plan.ricochets()) {
+            streak(q, hit, ricochet, age, SPARK_GRAVITY * 0.3, 3.0, flash);
+        }
+    }
+
+    private static void streak(Quads q, HitDraw hit, FlakImpactPlan.Particle p, double age, double fall,
+            double trail, double flash) {
+        if (age >= p.life()) {
+            return;
+        }
+        double life = age / p.life();
+        double[] head = thrown(hit, p, age, fall);
+        double[] tail = thrown(hit, p, Math.max(0.0, age - trail), fall);
+        double alpha = (1.0 - life) * flash;
+        int rgb = FlakBurstPlan.mix(p.rgb(), hit.plan().warmRgb(), Math.min(1.0, life * 1.4));
+        q.ribbon(head[0], head[1], head[2], tail[0], tail[1], tail[2], p.size(), p.size() * 0.3, hit.plan().hotRgb(),
+                alpha, rgb, 0.0);
     }
 
     // --- geometry --------------------------------------------------------------------------------------

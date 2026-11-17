@@ -145,7 +145,8 @@ public final class FlakLaunch {
                     hook.onLaunch(new ProjectileLaunchEvent(
                             state.key(), dimension, MunitionKind.FLAK, muzzle, velocity, tick));
                     hook.onFlakShot(new FlakShotEvent(state.key(), owner, mount, grade, dimension, muzzle, velocity,
-                            tuning.propulsion().maxRangeMetres(), barrageIndex, barrage, tick));
+                            tuning.propulsion().maxRangeMetres(), barrageIndex, barrage, tick, sequence,
+                            provenance));
                 } catch (RuntimeException failed) {
                     if (effectHookFailures < Long.MAX_VALUE) {
                         effectHookFailures++;

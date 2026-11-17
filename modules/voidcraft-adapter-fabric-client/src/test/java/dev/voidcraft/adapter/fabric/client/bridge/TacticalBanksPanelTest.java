@@ -110,7 +110,8 @@ class TacticalBanksPanelTest {
                 TacticalBanksPanel.fireAllBearingSlot(), TacticalBanksPanel.phasersSlot(),
                 TacticalBanksPanel.torpedoSalvoSlot(),
                 TacticalBanksPanel.pointDefenseAutoSlot(), TacticalBanksPanel.pointDefenseOffSlot(),
-                TacticalBanksPanel.pursueSlot(), TacticalBanksPanel.nullstarSlot(), TacticalBanksPanel.windowsSlot()));
+                TacticalBanksPanel.pursueSlot(), TacticalBanksPanel.nullstarSlot(), TacticalBanksPanel.windowsSlot(),
+                TacticalBanksPanel.barrageSlot()));
         for (int row = 0; row < TacticalBanksPanel.BANK_ROWS; row++) {
             slots.add(TacticalBanksPanel.bankFireSlot(row));
         }
@@ -190,6 +191,7 @@ class TacticalBanksPanelTest {
         fit(TacticalBanksPanel.pursueSlot(), "voidcraft.tactical.pursue", misfits);
         fit(TacticalBanksPanel.pursueSlot(), "voidcraft.tactical.disengage", misfits);
         fit(TacticalBanksPanel.nullstarSlot(), "voidcraft.tactical.banks.nullstar", misfits);
+        fit(TacticalBanksPanel.barrageSlot(), "voidcraft.tactical.banks.barrage", misfits);
         fit(TacticalBanksPanel.bankFireSlot(0), "voidcraft.tactical.banks.fire", misfits);
         fit(TacticalBanksPanel.mountFireSlot(0), "voidcraft.tactical.banks.fire", misfits);
         int bankPages = TacticalBanksPanel.pages(WeaponBank.COUNT, TacticalBanksPanel.BANK_ROWS);

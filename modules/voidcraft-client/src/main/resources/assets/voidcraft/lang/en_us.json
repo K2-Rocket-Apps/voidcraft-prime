@@ -3141,5 +3141,17 @@
   "block.voidcraft.transporter_inhibitor_capital": "Capital Transporter Inhibitor",
   "block.voidcraft.holo_projector": "Holographic Projector Table",
   "block.voidcraft.holo_projector_capital": "Capital Holographic Projector Table",
-  "tooltip.voidcraft.stat.projector_volume": "Hologram %s x %s x %s cells"
+  "tooltip.voidcraft.stat.projector_volume": "Hologram %s x %s x %s cells",
+  "voidcraft.tactical.banks.barrage": "BARRAGE",
+  "voidcraft.tactical.banks.barrage.tooltip": "Capital Barrage: three flak shells from every Capital flak cannon, at the designated target. Costs three shots of charge and a long cooldown. FIRE ALL and ENGAGE ALL never fire a Barrage",
+  "voidcraft.tactical.banks.barrage.holding": "No Capital flak cannon is ready for a Barrage: cooling, charging or overheated",
+  "voidcraft.tactical.banks.barrage.none": "No Capital flak cannon aboard: only a Capital cannon fires a Barrage",
+  "voidcraft.tactical.weapon_kind.flak_class": "flak %s",
+  "subtitles.voidcraft.combat.flak_fire_light": "Light flak cannon fires",
+  "subtitles.voidcraft.combat.flak_fire_standard": "Flak cannon fires",
+  "subtitles.voidcraft.combat.flak_fire_capital": "Capital flak cannon fires",
+  "subtitles.voidcraft.combat.flak_flight": "Flak shell whistles past",
+  "subtitles.voidcraft.combat.flak_burst_light": "Flak bursts",
+  "subtitles.voidcraft.combat.flak_burst_standard": "Flak shell bursts",
+  "subtitles.voidcraft.combat.flak_burst_capital": "Heavy flak bursts"
 }

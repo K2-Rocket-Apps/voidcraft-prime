@@ -36,6 +36,8 @@ public final class TacticalFirePresets {
     public static final String NO_WEAPON_MOUNT = "NO_WEAPON_MOUNT";
     /** The NULLSTAR key's refusal: the ship carries no Nullstar launcher. */
     public static final String NO_NULLSTAR_MOUNT = "NO_NULLSTAR_MOUNT";
+    /** The BARRAGE key's refusal: the ship carries no Capital flak cannon (Issue #716). */
+    public static final String NO_BARRAGE_MOUNT = "NO_BARRAGE_MOUNT";
     /** The ship has no launcher mount for the launch key to launch from. */
     public static final String NO_LAUNCHER_MOUNT = "NO_LAUNCHER_MOUNT";
     /** The seat has designated nothing it can still see, so a guided round has nothing to follow. */
@@ -130,6 +132,30 @@ public final class TacticalFirePresets {
                     new CommandPayload.WeaponFireRequestPayload(forward))));
         }
         return presses.isEmpty() ? java.util.List.of(new Refused(NO_NULLSTAR_MOUNT)) : java.util.List.copyOf(presses);
+    }
+
+    /**
+     * The BARRAGE key (Issue #716): one Barrage request for each Capital flak cannon on the ship, each with its own
+     * forward as the boresight (the server aims it at the seat's designation when it holds one). It is the only
+     * console key that asks for a Barrage: FIRE ALL, the bank keys and ENGAGE ALL fire a flak cannon's single shot
+     * and never this. The weapon system still decides every Barrage: its triple charge, heat and cooldown, the arc
+     * and the own-hull interlock.
+     *
+     * @param source the server's bridge status
+     * @param ship the ship the console is on
+     * @return one envelope body per cannon, or a single named refusal when the ship carries none
+     */
+    public static java.util.List<Press> flakBarrage(BridgeStatusSource source, ShipKey ship) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(ship, "ship");
+        java.util.List<Press> presses = new java.util.ArrayList<>();
+        for (long mount : source.capitalFlakMountComponentKeys(ship)) {
+            source.mountForward(ship, mount).ifPresent(forward -> presses.add(new Submit(
+                    StationCommandKinds.WEAPON_REQUEST_BARRAGE,
+                    new CommandTarget.OnComponent(new ComponentKey(mount)),
+                    new CommandPayload.WeaponFireRequestPayload(forward))));
+        }
+        return presses.isEmpty() ? java.util.List.of(new Refused(NO_BARRAGE_MOUNT)) : java.util.List.copyOf(presses);
     }
 
     /**

@@ -37,6 +37,34 @@ class FlakTurretPacketsTest {
     }
 
     @Test
+    void anImpactRoundTripsAndItsIntensityIsAUnit() {
+        FlakTurretPackets.Impact impact = new FlakTurretPackets.Impact(9L, FlakTurretPackets.IMPACT_SHIELD, 2,
+                1.5f, -2.25f, 30f, 0f, 1f, 0f, 3, 4, 6f, 8f, 5f, 0.75f, 77L);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        FlakTurretPackets.write(buf, impact);
+        assertEquals(impact, FlakTurretPackets.readImpact(buf));
+        assertEquals(1f, new FlakTurretPackets.Impact(9L, FlakTurretPackets.IMPACT_HULL_HEAVY, 0, 0f, 0f, 0f,
+                0f, 1f, 0f, -1, 0, 0f, 0f, 0f, 4f, 1L).intensity());
+        FlakTurretPackets.Impact hull = new FlakTurretPackets.Impact(9L, FlakTurretPackets.IMPACT_HULL_LIGHT, 0,
+                0f, 0f, 0f, 0f, 1f, 0f, -1, 0, 0f, 0f, 0f, 0.5f, 1L);
+        FriendlyByteBuf again = new FriendlyByteBuf(Unpooled.buffer());
+        FlakTurretPackets.write(again, hull);
+        assertEquals(-1, FlakTurretPackets.readImpact(again).region(), "a hull hit names no face");
+    }
+
+    @Test
+    void anImpactKeepsAShipyardPointToTheCentimetre() {
+        // A ship-local point lives in the shipyard, millions of blocks out, where a float steps by metres.
+        FlakTurretPackets.Impact impact = new FlakTurretPackets.Impact(4L, FlakTurretPackets.IMPACT_HULL_HEAVY, 1,
+                -28669944.5, 133.5, 12290047.5, 1f, 0f, 0f, -1, 0, 0f, 0f, 0f, 1f, 5L);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        FlakTurretPackets.write(buf, impact);
+        FlakTurretPackets.Impact read = FlakTurretPackets.readImpact(buf);
+        assertEquals(-28669944.5, read.x(), 0.01);
+        assertEquals(12290047.5, read.z(), 0.01);
+    }
+
+    @Test
     void aStatusRoundTripsAndIsBounded() {
         List<FlakTurretPackets.Turret> turrets = new ArrayList<>();
         for (int i = 0; i < FlakTurretPackets.MAX_TURRETS + 5; i++) {

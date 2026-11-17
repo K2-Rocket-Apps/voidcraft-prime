@@ -817,6 +817,8 @@ final class ScenarioHarness {
                 ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, world.state(),
                 hullBoxes, java.util.Optional.of(lockRegistry));
         stationBus.register(new WeaponFireHandler(registry, weapons, fireResults, seatAim));
+        stationBus.register(
+                new dev.voidcraft.domain.station.FlakBarrageHandler(registry, weapons, fireResults, seatAim));
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResults));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
         weaponBanks = new dev.voidcraft.domain.firecontrol.WeaponBankIndex(registry);

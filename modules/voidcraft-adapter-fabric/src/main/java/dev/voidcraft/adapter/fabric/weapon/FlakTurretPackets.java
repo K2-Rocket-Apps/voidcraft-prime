@@ -26,6 +26,16 @@ public final class FlakTurretPackets {
     /** One shell's burst. */
     public static final ResourceLocation BURST_CHANNEL = new ResourceLocation("voidcraft", "flak_burst");
 
+    /** One committed flak hit on a shield face or a hull (Stage 6): the pepper, the sparks. */
+    public static final ResourceLocation IMPACT_CHANNEL = new ResourceLocation("voidcraft", "flak_impact");
+
+    /** {@link Impact#kind()}: a shield face absorbed the hit. */
+    public static final int IMPACT_SHIELD = 0;
+    /** {@link Impact#kind()}: light plating took it: soft sparks, debris and smoke. */
+    public static final int IMPACT_HULL_LIGHT = 1;
+    /** {@link Impact#kind()}: heavy armour took most of it: hard white sparks and ricochets. */
+    public static final int IMPACT_HULL_HEAVY = 2;
+
     /** One ship's turret lay and charge. */
     public static final ResourceLocation STATUS_CHANNEL = new ResourceLocation("voidcraft", "flak_turret");
 
@@ -65,6 +75,36 @@ public final class FlakTurretPackets {
      * @param shipHits how many hulls it reached
      */
     public record Burst(long shellId, double x, double y, double z, int grade, int trigger, int shipHits) {
+    }
+
+    /**
+     * One committed flak hit, ship-local (Stage 6). Sent only from a damage outcome the engine committed for a flak
+     * shell's request, never from a guess, so every flash on a shield and every spark on a hull is a hit that landed.
+     *
+     * @param shipId the struck ship's VS id
+     * @param kind {@link #IMPACT_SHIELD}, {@link #IMPACT_HULL_LIGHT} or {@link #IMPACT_HULL_HEAVY}
+     * @param grade the firing cannon's class ordinal
+     * @param x ship-local x of the hit: the shield anchor, or the hull impact point
+     * @param y ship-local y
+     * @param z ship-local z
+     * @param normalX ship-local x of the outward direction at the hit: the face's outward axis, or back along
+     *     the fragments' path for a hull
+     * @param normalY ship-local y
+     * @param normalZ ship-local z
+     * @param region the shield region ordinal; -1 for a hull hit
+     * @param colour the shield's colour wire id; 0 for a hull hit
+     * @param cap the shield face's ripple radius cap, metres; 0 for a hull hit
+     * @param halfU the shield face's half extent along its first tangent; 0 for a hull hit
+     * @param halfV the shield face's half extent along its second tangent; 0 for a hull hit
+     * @param intensity the hit's share of a full shell's energy, 0 to 1
+     * @param seed the shell's visual id, from which every client derives the same flashes and sparks
+     */
+    public record Impact(long shipId, int kind, int grade, double x, double y, double z,
+            float normalX, float normalY, float normalZ, int region, int colour, float cap, float halfU,
+            float halfV, float intensity, long seed) {
+        public Impact {
+            intensity = Math.max(0f, Math.min(1f, Float.isFinite(intensity) ? intensity : 0f));
+        }
     }
 
     /**
@@ -129,6 +169,32 @@ public final class FlakTurretPackets {
     public static Burst readBurst(FriendlyByteBuf buf) {
         return new Burst(buf.readLong(), buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readByte(),
                 buf.readByte(), buf.readByte());
+    }
+
+    public static void write(FriendlyByteBuf buf, Impact impact) {
+        buf.writeLong(impact.shipId());
+        buf.writeByte(impact.kind());
+        buf.writeByte(impact.grade());
+        // Doubles: a ship-local point is in the shipyard, millions of blocks out, where a float's step is metres.
+        buf.writeDouble(impact.x());
+        buf.writeDouble(impact.y());
+        buf.writeDouble(impact.z());
+        buf.writeFloat(impact.normalX());
+        buf.writeFloat(impact.normalY());
+        buf.writeFloat(impact.normalZ());
+        buf.writeByte(impact.region());
+        buf.writeByte(impact.colour());
+        buf.writeFloat(impact.cap());
+        buf.writeFloat(impact.halfU());
+        buf.writeFloat(impact.halfV());
+        buf.writeFloat(impact.intensity());
+        buf.writeLong(impact.seed());
+    }
+
+    public static Impact readImpact(FriendlyByteBuf buf) {
+        return new Impact(buf.readLong(), buf.readByte(), buf.readByte(), buf.readDouble(), buf.readDouble(),
+                buf.readDouble(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readByte(), buf.readByte(),
+                buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readLong());
     }
 
     public static void write(FriendlyByteBuf buf, Status status) {

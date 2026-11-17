@@ -400,6 +400,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public static final int BUTTON_TACTICAL_NULLSTAR_LAUNCH = 40;
 
+    /**
+     * BARRAGE, button id 50 (Issue #716): a Capital Barrage from every Capital flak cannon on the ship, and nothing
+     * else ({@link TacticalFirePresets#flakBarrage}). FIRE ALL (104), the Banks page and ENGAGE ALL (108) never send
+     * a Barrage. 50 is Engineering's shield-allocation base on the Engineering page; ids are dispatched by page.
+     */
+    public static final int BUTTON_TACTICAL_FLAK_BARRAGE = 50;
+
     /** One preset overcharge target, no overcharge: {@link CommandPayload.ShieldOverchargePayload}. */
     private static final int OVERCHARGE_NOMINAL_PERMILLE = 1000;
     /** The other preset: a fixed, moderate boost above nominal. */
@@ -1902,6 +1909,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                                 ? TacticalFirePresets.weaponFire(source, ship, 1)
                                 : TacticalFirePresets.launch(source, session, ship, role, 1));
             }
+            case BUTTON_TACTICAL_FLAK_BARRAGE -> {
+                Optional<CommandAcknowledgement> last = Optional.empty();
+                for (TacticalFirePresets.Press press : TacticalFirePresets.flakBarrage(source, ship)) {
+                    Optional<CommandAcknowledgement> ack =
+                            firePress(gateway, session, handle, ship, now, player, serverLevel, press);
+                    last = ack.isPresent() ? ack : last;
+                }
+                return last;
+            }
             case BUTTON_TACTICAL_NULLSTAR_LAUNCH -> {
                 Optional<CommandAcknowledgement> last = Optional.empty();
                 for (TacticalFirePresets.Press press : TacticalFirePresets.nullstarLaunch(source, ship)) {
@@ -2081,6 +2097,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
             FireMount mount = refused.reason().equals(TacticalFirePresets.NO_WEAPON_MOUNT)
                     || refused.reason().equals(TacticalFirePresets.NO_NULLSTAR_MOUNT)
+                    || refused.reason().equals(TacticalFirePresets.NO_BARRAGE_MOUNT)
                     ? FireMount.WEAPON
                     : FireMount.LAUNCHER;
             FireRefusal reason = refused.reason().equals(TacticalFirePresets.NO_DESIGNATION)
@@ -2111,7 +2128,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return;
         }
         FireMount mount;
-        if (ack.kind().equals(StationCommandKinds.WEAPON_REQUEST_FIRE)) {
+        if (ack.kind().equals(StationCommandKinds.WEAPON_REQUEST_FIRE)
+                || ack.kind().equals(StationCommandKinds.WEAPON_REQUEST_BARRAGE)) {
             mount = FireMount.WEAPON;
         } else if (ack.kind().equals(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH)) {
             mount = FireMount.LAUNCHER;

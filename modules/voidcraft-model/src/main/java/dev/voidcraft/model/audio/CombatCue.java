@@ -171,7 +171,28 @@ public enum CombatCue {
     TRANSPORTER_CORE_HUM("combat.transporter_core_hum", true),
 
     /** A transporter scanning for and locking its target (plan section 15.1): a loop at the core. */
-    TRANSPORTER_SENSOR_SCAN("combat.transporter_sensor_scan", true);
+    TRANSPORTER_SENSOR_SCAN("combat.transporter_sensor_scan", true),
+
+    /** Issue #716: a light flak cannon firing: a dry autocannon crack. */
+    FLAK_FIRE_LIGHT("combat.flak_fire_light", false),
+
+    /** Issue #716: a standard flak cannon firing. */
+    FLAK_FIRE_STANDARD("combat.flak_fire_standard", false),
+
+    /** Issue #716: a capital flak cannon firing: a deep cannon with a breech slam. */
+    FLAK_FIRE_CAPITAL("combat.flak_fire_capital", false),
+
+    /** Issue #716: a flak shell passing close by. */
+    FLAK_FLIGHT("combat.flak_flight", false),
+
+    /** Issue #716: a light flak shell bursting. */
+    FLAK_BURST_LIGHT("combat.flak_burst_light", false),
+
+    /** Issue #716: a standard flak shell bursting. */
+    FLAK_BURST_STANDARD("combat.flak_burst_standard", false),
+
+    /** Issue #716: a capital flak shell bursting: a big airburst. */
+    FLAK_BURST_CAPITAL("combat.flak_burst_capital", false);
 
     private final String eventPath;
     private final boolean looping;

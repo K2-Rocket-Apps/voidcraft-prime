@@ -42,6 +42,16 @@ public final class FlakTurretBroadcast {
                 FlakTurretPackets.BURST_CHANNEL, buf -> FlakTurretPackets.write(buf, burst));
     }
 
+    /** How far a committed flak hit is announced: as far as its burst. */
+    public static final double IMPACT_RADIUS_METRES = BURST_RADIUS_METRES;
+
+    /** @return how many players were told */
+    public static int impact(MinecraftServer server, String dimensionNamespace, String dimensionPath,
+            double worldX, double worldY, double worldZ, FlakTurretPackets.Impact impact) {
+        return send(server, dimensionNamespace, dimensionPath, worldX, worldY, worldZ, IMPACT_RADIUS_METRES,
+                FlakTurretPackets.IMPACT_CHANNEL, buf -> FlakTurretPackets.write(buf, impact));
+    }
+
     /** @return how many players were told */
     public static int status(MinecraftServer server, String dimensionNamespace, String dimensionPath,
             double worldX, double worldY, double worldZ, FlakTurretPackets.Status status) {
