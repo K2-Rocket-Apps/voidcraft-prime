@@ -103,7 +103,7 @@ Measured in process (`NullstarShipImpactIntegrationTest`, `NullstarStrakeIntegra
 |---|---|---|
 | Capital round, unshielded 48 x 21 x 80 hull | 460 cells; 11,140 EU on the hull; 238,859 EU vacuum | 3,986 cells; ~76,850 EU on the hull; the whole radius-16 ball (18 bands) gutted; the rest vacuum, with nothing left in reach |
 | Capital round, faces holding 300,000 | 256 cells destroyed past a holding face | 0 cells; 250,000 EU to `SHIELD` |
-| Capital round, real USS Strake (10,791 blocks), shields down | see the PR | 1,898 cells; all 250,000 EU spent on her (armour, integrity, breach fields) |
+| Capital round, real USS Strake (10,791 blocks), shields down | 822 cells; 100,944 EU on her; 149,056 EU dissipated | 1,898 cells; all 250,000 EU spent on her (armour, integrity, breach fields) |
 | Ground fire beside a hull | hull untouched | hull splashed through the engine |
 
 - The reach of a ship splash is the engine's `maxBlastRadiusCells` (16, the configuration ceiling). Energy left when
