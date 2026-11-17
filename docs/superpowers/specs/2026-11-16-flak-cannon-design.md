@@ -245,8 +245,10 @@ and shake at 3°. Reduced motion gives none of it; reduced shake gives a quarter
   committed outcome: shield hit, hull hit, world block, or expired.
 - **BARRAGE** (button 50, beside the windows key) is its own command, `voidcraft:weapon.request_barrage`. It
   goes through the same station bus and permission check as Fire, to `WeaponSystem.requestFlakBarrage`, for
-  every capital flak cannon only. It is disabled with a reason when none is ready, and Engage All and Fire All
-  are untouched.
+  every capital flak cannon only. It is disabled with a reason when none is ready. Fire All and Engage All fire a
+  flak cannon's single shot, never a Barrage, at the designation or a tracked contact its arc holds: a cannon is in
+  no bank (a beam-bank or face-bank fire never launches a shell), so `WeaponBankIndex.flakMountsOf` names it for
+  Fire All and Engage All presses it by its own mount slot. Its mount-list key fires it the same way.
 
 **Evidence.** `verification/issue-716-flak-cannon/capture-impacts.sh` runs the real client under xvfb on the
 sandbox Endeavour. It hands the exact `flak_impact` payload the server builds to the client's real receiver:

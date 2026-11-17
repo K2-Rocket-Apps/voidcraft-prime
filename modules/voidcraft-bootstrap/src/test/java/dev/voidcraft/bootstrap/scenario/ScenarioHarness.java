@@ -681,6 +681,10 @@ final class ScenarioHarness {
                 Optional.empty(), automationActors, shields.fieldLookup());
         weapons.useDistribution(helm);
         weapons.useFireGate(hullFields);
+        // Issue #716: a flak cannon's shell rides the shared projectile registry, as VoidcraftBootstrap wires it; with
+        // no fuse designation a shell is fused at its class's maximum.
+        weapons.useFlakLaunch(new dev.voidcraft.domain.weapon.FlakLaunch(
+                projectileRegistry, dev.voidcraft.domain.weapon.FlakLaunch.FuseRange.NONE, Optional.empty()));
         shieldPower.useDistribution(helm);
         // ADR-0072, composed exactly as VoidcraftBootstrap composes it.
         tractors = new dev.voidcraft.domain.tractor.TractorSystem(

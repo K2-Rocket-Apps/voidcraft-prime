@@ -108,6 +108,33 @@ class WeaponBankIndexTest {
                 weapon(registry, SHIP, PowerTypes.GENERATOR, null, 4, BOW)));
     }
 
+
+    @Test
+    @DisplayName("Issue #716: a flak cannon is in no bank, but FIRE ALL's list names it, and it is planned as a beam")
+    void aFlakCannonIsInNoBankButIsListed() {
+        ComponentRegistry registry = registry();
+        WeaponBankIndex index = new WeaponBankIndex(registry);
+        registry.addCommitListener(index);
+        ComponentRecord beam = weapon(registry, SHIP, WeaponTypes.BEAM_MOUNT, WeaponKind.BEAM, 0, BOW);
+        ComponentRecord flak = weapon(registry, SHIP, WeaponTypes.FLAK_MOUNT, WeaponKind.FLAK, 2, BOW);
+        ComponentRecord second = weapon(registry, SHIP, WeaponTypes.FLAK_MOUNT, WeaponKind.FLAK, 4, PORT);
+
+        assertEquals(List.of(flak.key(), second.key()), index.flakMountsOf(SHIP));
+        assertEquals(List.of(beam.key()), index.energyMountsOf(SHIP), "no bank fire ever names a cannon");
+        assertEquals(Map.of(new WeaponBank(BankFamily.BEAM, BankSector.BOW), 1), index.counts(SHIP));
+        assertEquals(Optional.empty(), WeaponBankIndex.bankOf(flak));
+        assertEquals(Optional.of(new WeaponBank(BankFamily.BEAM, BankSector.BOW)), WeaponBankIndex.firingBankOf(flak));
+        assertEquals(Optional.of(new WeaponBank(BankFamily.BEAM, BankSector.PORT)),
+                WeaponBankIndex.firingBankOf(second));
+
+        registry.remove(flak.key(), SHIP, flak.revision(), ComponentCause.FIXTURE, stamp()).orElseThrow();
+        assertEquals(List.of(second.key()), index.flakMountsOf(SHIP));
+        registry.transferOwnership(second.key(), SHIP, second.revision(), OTHER, ComponentCause.FIXTURE, stamp())
+                .orElseThrow();
+        assertTrue(index.flakMountsOf(SHIP).isEmpty());
+        assertEquals(List.of(second.key()), index.flakMountsOf(OTHER));
+    }
+
     private static ComponentRegistry registry() {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         WeaponTypes.registerInto(catalog);
