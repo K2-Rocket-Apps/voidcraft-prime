@@ -335,6 +335,99 @@ class FlakFireTest {
         assertEquals(MunitionKind.NULLSTAR.ordinal() + 1, MunitionKind.FLAK.ordinal(), "appended, never inserted");
     }
 
+    @Test
+    void aDesignatedTargetInsideTheArcIsFiredAtRatherThanAlongTheFacing() {
+        ComponentRecord mount = registerFlak(ComponentGrade.CAPITAL, ready(ComponentGrade.CAPITAL));
+        ModelVector line = new ModelVector(10, 5, 0);
+        assertTrue(singleShotThrough(mount, Optional.of(line)).isEmpty());
+        resolve(1L);
+        assertEquals(0.0, degrees(shellHeading(), line), 1e-6, "the shell flies at the designation");
+    }
+
+    @Test
+    void aDesignatedTargetOutsideTheArcIsFiredAtAlongTheArcsNearestEdge() {
+        ComponentRecord mount = registerFlak(ComponentGrade.CAPITAL, ready(ComponentGrade.CAPITAL));
+        // 90 degrees off a capital cannon's +X facing, so outside its 55 degree arc.
+        assertTrue(singleShotThrough(mount, Optional.of(new ModelVector(0, 10, 0))).isEmpty(),
+                "a designated target off the arc is fired at, not refused");
+        resolve(1L);
+        ModelVector heading = shellHeading();
+        double arc = WeaponTuning.forKind(WeaponKind.FLAK, ComponentGrade.CAPITAL).arcToleranceMilliDegrees() / 1000.0;
+        assertEquals(arc - 0.1, degrees(heading, FORWARD), 1e-6);
+        assertTrue(heading.y() > 0.0, "turned toward the target");
+    }
+
+    @Test
+    void withNothingDesignatedTheShotFollowsThePayloadsLine() {
+        ComponentRecord mount = registerFlak(ComponentGrade.LIGHT, ready(ComponentGrade.LIGHT));
+        assertTrue(singleShotThrough(mount, Optional.empty()).isEmpty());
+        resolve(1L);
+        assertEquals(0.0, degrees(shellHeading(), FORWARD), 1e-6);
+    }
+
+    @Test
+    void aBarrageAtADesignationOffTheArcIsTurnedInsideItsNarrowerArc() {
+        ComponentRecord mount = registerFlak(ComponentGrade.CAPITAL, ready(ComponentGrade.CAPITAL));
+        ModelVector line = new ModelVector(0, 10, 0);
+        ModelVector single = weapons.flakAimToward(mount, line, false);
+        ModelVector barrage = weapons.flakAimToward(mount, line, true);
+        assertTrue(degrees(barrage, FORWARD) < degrees(single, FORWARD), "a Barrage keeps room for its spread");
+        var handler = new dev.voidcraft.domain.station.FlakBarrageHandler(registry, weapons,
+                dev.voidcraft.domain.station.FireCommandObserver.NONE, designating(Optional.of(line), mount));
+        assertTrue(handler.apply(command(mount, dev.voidcraft.model.station.StationCommandKinds
+                .WEAPON_REQUEST_BARRAGE)).isEmpty(), "a Barrage at a designation off the arc fires");
+        resolve(1L);
+        assertEquals(0.0, degrees(shellHeading(), barrage), 1e-6);
+    }
+
+    @Test
+    void aimTowardLeavesANonFlakMountsLineAlone() {
+        ComponentRecord mount = registerFlak(ComponentGrade.LIGHT, ready(ComponentGrade.LIGHT));
+        ModelVector inArc = new ModelVector(1, 0.5, 0);
+        assertEquals(0.0, degrees(weapons.flakAimToward(mount, inArc, false), inArc), 1e-9);
+    }
+
+    private Optional<dev.voidcraft.model.station.StationFault> singleShotThrough(ComponentRecord mount,
+            Optional<ModelVector> designatedLine) {
+        var handler = new dev.voidcraft.domain.station.WeaponFireHandler(registry, weapons,
+                dev.voidcraft.domain.station.FireCommandObserver.NONE, designating(designatedLine, mount));
+        return handler.apply(command(mount, dev.voidcraft.model.station.StationCommandKinds.WEAPON_REQUEST_FIRE));
+    }
+
+    /** A seat whose designation lies along {@code line} from the cannon, or nowhere. */
+    private dev.voidcraft.domain.firecontrol.SeatAim designating(Optional<ModelVector> line, ComponentRecord mount) {
+        ModelPoint cell = mount.placement().cell().centreInModel();
+        return (session, ship, tick) -> line.map(each -> new dev.voidcraft.domain.firecontrol.SeatAim.Target(
+                cell.plus(each), new ShipKey(blocks.ship().ship().value() + 1),
+                new dev.voidcraft.model.sensor.ContactToken(7L)));
+    }
+
+    private dev.voidcraft.domain.station.AdmittedCommand command(ComponentRecord mount,
+            dev.voidcraft.model.station.StationCommandKind kind) {
+        var actor = new dev.voidcraft.model.actor.ActorKey(5L);
+        var key = new dev.voidcraft.model.station.SessionKey(5L, 1L);
+        var station = new dev.voidcraft.model.station.StationId(3L);
+        var role = dev.voidcraft.model.station.StationRoles.TACTICAL;
+        var session = new dev.voidcraft.model.station.StationSession(key, actor, handle.ship(), station, role,
+                dev.voidcraft.model.station.StationAccessMode.PHYSICAL,
+                dev.voidcraft.model.station.SessionState.OPEN, 1L, 1L);
+        var lease = new dev.voidcraft.model.station.ControlLease(1L, handle.ship(), station, role, key, actor,
+                dev.voidcraft.model.station.ControlSharing.EXCLUSIVE, 1L, 1000L);
+        var envelope = new dev.voidcraft.model.station.CommandEnvelope(key, 1L, kind, handle, station,
+                new dev.voidcraft.model.station.CommandTarget.OnComponent(mount.key()),
+                new dev.voidcraft.model.station.CommandPayload.WeaponFireRequestPayload(FORWARD));
+        return new dev.voidcraft.domain.station.AdmittedCommand(envelope, session, lease, stamp(1L));
+    }
+
+    private ModelVector shellHeading() {
+        WorldVector v = projectiles.allInDimension(WeaponRaycastFixture.OVERWORLD).get(0).velocity();
+        return new ModelVector(v.x(), v.y(), v.z());
+    }
+
+    private static double degrees(ModelVector a, ModelVector b) {
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, a.dot(b) / (a.length() * b.length())))));
+    }
+
     private int liveShells() {
         return projectiles.allInDimension(WeaponRaycastFixture.OVERWORLD).size();
     }

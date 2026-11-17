@@ -301,6 +301,79 @@ class DevStationCommandsTest {
         assertTrue(refused.getMessage().contains("NOT_A_TRACTOR_EMITTER"), refused.getMessage());
     }
 
+    @Test
+    @DisplayName("Issue #716: a flak cannon fired at a named ship is aimed at its centre, through the same pipeline")
+    void aFlakCannonFiredAtAShipIsAimedAtIt() {
+        bindTactical();
+        ComponentKey cannon = flakCannon();
+        String submitted = fire(cannon, Optional.of(harness.handle()));
+        assertTrue(submitted.startsWith("ACCEPTED voidcraft:weapon.request_fire"), submitted);
+        assertTrue(submitted.contains(", aimed "), "the reply names the line it aimed along: " + submitted);
+        harness.advanceTick();
+        drain();
+        var applied = harness.weaponCommands();
+        assertEquals(1, applied.size());
+        assertEquals(dev.voidcraft.model.station.StationCommandKinds.WEAPON_REQUEST_FIRE, applied.get(0).kind());
+        var aim = ((dev.voidcraft.model.station.CommandPayload.WeaponFireRequestPayload) applied.get(0).payload())
+                .aimDirectionModel();
+        assertEquals(1.0, aim.length(), 1e-9, "a unit line, as a console sends");
+        assertTrue(aim.y() < 0.0, "toward the ship's centre, below a cannon ten cells up: " + aim);
+    }
+
+    @Test
+    @DisplayName("Issue #716: a Barrage is its own command through the same seat, and only a flak cannon takes one")
+    void aBarrageIsItsOwnCommandAndOnlyForAFlakCannon() {
+        bindTactical();
+        ComponentKey cannon = flakCannon();
+        harness.drainStations();
+        String submitted = harness.context().stationCommands().barrage(
+                harness.context(), harness.handle(), harness.actor(), cannon, Optional.empty());
+        assertTrue(submitted.startsWith("ACCEPTED voidcraft:weapon.request_barrage"), submitted);
+        assertTrue(submitted.contains("(Barrage)"), submitted);
+        harness.advanceTick();
+        drain();
+        assertEquals(dev.voidcraft.model.station.StationCommandKinds.WEAPON_REQUEST_BARRAGE,
+                harness.weaponCommands().get(0).kind(), "a Barrage is its own declared command");
+        DevCommandException refused = assertThrows(DevCommandException.class,
+                () -> harness.context().stationCommands().barrage(
+                        harness.context(), harness.handle(), harness.actor(), launcher, Optional.empty()));
+        assertTrue(refused.getMessage().startsWith("refused, NOT_A_FLAK_CANNON"), refused.getMessage());
+    }
+
+    @Test
+    @DisplayName("Issue #716: aim reads the range and the angle off the cannon's facing, and changes nothing")
+    void aimReportsWithoutFiring() {
+        ComponentKey cannon = flakCannon();
+        String answer = harness.context().stationCommands().aim(
+                harness.context(), harness.handle(), cannon, harness.handle());
+        assertTrue(answer.startsWith("flak aim: component#" + cannon.value() + " (CAPITAL)"), answer);
+        assertTrue(answer.contains(" m, ") && answer.contains("deg off its facing"), answer);
+        assertTrue(answer.contains("ARC"), answer);
+        assertEquals(0, harness.context().stationCommands().pendingCount(), "aim submits nothing");
+        DevCommandException refused = assertThrows(DevCommandException.class,
+                () -> harness.context().stationCommands().aim(
+                        harness.context(), harness.handle(), launcher, harness.handle()));
+        assertTrue(refused.getMessage().startsWith("refused, NOT_A_FLAK_CANNON"), refused.getMessage());
+    }
+
+    /** A capital flak cannon, facing up, ten cells from the ship's centre so its line to it is never degenerate. */
+    private ComponentKey flakCannon() {
+        var tuning = dev.voidcraft.model.weapon.WeaponTuning.forKind(
+                dev.voidcraft.model.weapon.WeaponKind.FLAK, dev.voidcraft.model.component.ComponentGrade.CAPITAL);
+        var extension = new dev.voidcraft.model.weapon.WeaponExtension(
+                dev.voidcraft.domain.weapon.WeaponTypes.FLAK_MOUNT, dev.voidcraft.model.weapon.WeaponKind.FLAK, 500,
+                new dev.voidcraft.model.weapon.WeaponState(tuning.capacitorCapacity(), 0, 0,
+                        dev.voidcraft.model.power.ThermalAlarmLevel.NOMINAL));
+        return harness.context().registry().registerGraded(harness.ship(),
+                dev.voidcraft.domain.weapon.WeaponTypes.FLAK_MOUNT,
+                dev.voidcraft.model.component.ComponentGrade.CAPITAL,
+                new dev.voidcraft.model.component.ComponentPlacement(new BlockCell(13, 12, 13),
+                        new dev.voidcraft.model.space.ModelVector(0, 1, 0)),
+                dev.voidcraft.model.component.ComponentGrade.CAPITAL.freshHealth(),
+                dev.voidcraft.model.component.ComponentOperatingState.OPERATIONAL, Optional.of(extension),
+                dev.voidcraft.model.component.ComponentCause.FIXTURE, harness.currentTick()).orElseThrow().key();
+    }
+
     private ComponentKey fixtureEmitter() {
         return harness.context().registry()
                 .byCapability(harness.ship(), dev.voidcraft.domain.tractor.TractorTypes.TRACTOR_EMITTER).get(0).key();

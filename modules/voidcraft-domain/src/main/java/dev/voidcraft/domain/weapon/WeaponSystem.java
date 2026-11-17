@@ -268,6 +268,36 @@ public final class WeaponSystem {
                 OwnHullInterlock.ENFORCED, true);
     }
 
+    /**
+     * Issue #716: a flak cannon's line toward its seat's designation, turned in to its arc, so a designated
+     * target outside the arc is fired at along the arc's nearest edge rather than refused. A Barrage is turned
+     * in to its narrower arc, inside which every one of its three shells stays in the cannon's arc. The arc
+     * check in {@code requestFire} then passes by construction, with a tenth of a degree to spare for rounding.
+     *
+     * @param cannon the flak cannon's record
+     * @param line the ship-local line from the cannon toward the designation
+     * @param barrage whether it is for a Barrage
+     * @return the line to fire along; the line itself when the cannon is not a flak cannon
+     */
+    public ModelVector flakAimToward(ComponentRecord cannon, ModelVector line, boolean barrage) {
+        Objects.requireNonNull(cannon, "cannon");
+        Objects.requireNonNull(line, "line");
+        if (!(cannon.extension().orElse(null) instanceof WeaponExtension extension)
+                || extension.kind() != WeaponKind.FLAK) {
+            return line;
+        }
+        WeaponTuning tuning = tuningFor(cannon, extension);
+        long arc = barrage ? barrageArcMilliDegrees(tuning) : tuning.arcToleranceMilliDegrees();
+        return FlakAim.clamp(line, cannon.placement().forward(), arc / 1000.0 - 0.1);
+    }
+
+    /** The arc a Barrage's centre line must keep inside for its outer shells to stay in the cannon's arc. */
+    private static long barrageArcMilliDegrees(WeaponTuning tuning) {
+        return tuning.arcToleranceMilliDegrees()
+                - Math.round(Math.toDegrees(Math.atan(Math.hypot(1.0, 0.5)
+                        * Math.tan(Math.toRadians(FlakTuning.BARRAGE_SPREAD_DEGREES)))) * 1000.0);
+    }
+
     /** @return Barrage shells dropped because their cannon or ship was gone when they came due */
     public long scheduledShellsLost() {
         return scheduledShellsLost;
@@ -513,9 +543,7 @@ public final class WeaponSystem {
         }
         // The outer Barrage shells fly up to BARRAGE_SPREAD_DEGREES off the commanded aim, so the
         // commanded aim must sit that far inside the arc for every shell to stay within it.
-        long barrageArc = tuning.arcToleranceMilliDegrees()
-                - Math.round(Math.toDegrees(Math.atan(Math.hypot(1.0, 0.5)
-                        * Math.tan(Math.toRadians(FlakTuning.BARRAGE_SPREAD_DEGREES)))) * 1000.0);
+        long barrageArc = barrageArcMilliDegrees(tuning);
         if (barrage && angleMilliDegrees > barrageArc) {
             return WeaponResult.unavailable(new WeaponFault(
                     WeaponFaultCode.OUT_OF_ARC, angleMilliDegrees + "/" + barrageArc + " (barrage)"));
