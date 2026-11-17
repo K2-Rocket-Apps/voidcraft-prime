@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
 
@@ -92,6 +93,8 @@ public final class NullstarFrontier {
 
     private final BlockCell origin;
     private final MaterialCatalog catalog;
+    /** A ship whose cells carry the wave (free, like a broken cell) instead of stopping it, never splashed. */
+    private final Optional<ShipKey> conduit;
     private final long radiusSq;
     private final PriorityQueue<Node> queue = new PriorityQueue<>(RANK);
     private final Set<Long> enqueued = new HashSet<>();
@@ -109,9 +112,11 @@ public final class NullstarFrontier {
 
     private record PendingBreak(long price, Node node) {}
 
-    private NullstarFrontier(BlockCell origin, NullstarTuning tuning, MaterialCatalog catalog) {
+    private NullstarFrontier(BlockCell origin, NullstarTuning tuning, MaterialCatalog catalog,
+            Optional<ShipKey> conduit) {
         this.origin = origin;
         this.catalog = catalog;
+        this.conduit = conduit;
         this.radiusSq = (long) tuning.safetyRadius() * tuning.safetyRadius();
         enqueue(0, 0, 0, 0);
     }
@@ -125,10 +130,22 @@ public final class NullstarFrontier {
      * @return a fresh frontier
      */
     public static NullstarFrontier start(BlockCell origin, NullstarTuning tuning, MaterialCatalog catalog) {
+        return start(origin, tuning, catalog, Optional.empty());
+    }
+
+    /**
+     * Seeds a wave that starts inside a ship whose own splash is spent: her cells carry it on through her structure
+     * at no cost and without being splashed again, so what is left reaches the world beyond her.
+     *
+     * @param conduit the ship the wave passes through
+     */
+    public static NullstarFrontier start(BlockCell origin, NullstarTuning tuning, MaterialCatalog catalog,
+            Optional<ShipKey> conduit) {
         return new NullstarFrontier(
                 Objects.requireNonNull(origin, "origin"),
                 Objects.requireNonNull(tuning, "tuning"),
-                Objects.requireNonNull(catalog, "catalog"));
+                Objects.requireNonNull(catalog, "catalog"),
+                Objects.requireNonNull(conduit, "conduit"));
     }
 
     /**
@@ -194,7 +211,9 @@ public final class NullstarFrontier {
                 case SHIP -> {
                     ShipKey ship = c.ship().orElseThrow(
                             () -> new IllegalArgumentException("SHIP cell without a ship at " + cell));
-                    if (!ships.containsKey(ship) && ships.size() < NullstarTuning.MAX_SHIPS_SPLASHED_BY_WAVE) {
+                    if (conduit.isPresent() && conduit.orElseThrow().equals(ship)) {
+                        expand(n, 0); // her structure carries the wave on, free, like a broken cell
+                    } else if (!ships.containsKey(ship) && ships.size() < NullstarTuning.MAX_SHIPS_SPLASHED_BY_WAVE) {
                         ships.put(ship, cell);
                         touches.add(new ShipTouch(ship, cell));
                     }

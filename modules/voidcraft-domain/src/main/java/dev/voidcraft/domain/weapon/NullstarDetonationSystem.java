@@ -195,9 +195,11 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
         WorldVector forward = velocity.length() >= 0.1 ? velocity.scaled(1.0 / velocity.length()) : DOWN;
         // The corridor and the splash live in the struck ship's own space from here on (named conversion through
         // her bound frame): a world-fixed contact would drift off a hull that moves during the punch.
-        ShipFrame anchor = struck.flatMap(this::frameOf).orElseGet(() -> worldFrame(dimension));
+        Optional<ShipFrame> bound = struck.flatMap(this::frameOf);
         NullstarDetonation d = new NullstarDetonation(
-                key, grade, locked, dimension, impact, forward, struck, provenance, anchor);
+                key, grade, locked, dimension, impact, forward, struck, provenance,
+                bound.orElseGet(() -> worldFrame(dimension)));
+        d.worldAnchored = struck.isPresent() && bound.isEmpty();
         active.put(cause, d);
         notifyDetonate(new NullstarDetonateEvent(key, grade, dimension, impact, forward, tick));
         if (struck.isEmpty()) {
@@ -462,7 +464,7 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
             emitWave(d, d.contact, now);
             return;
         }
-        ShipFrame frame = frameOf(ship).orElse(d.anchor);
+        ShipFrame frame = placement(d, ship);
         int i = d.nextPulse++;
         int energy = NullstarCorridor.pulseEnergy(d.tuning, d.punch, i);
         int[] o = d.offsets.get(i);
@@ -489,7 +491,7 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
             emitWave(d, s == null ? d.contact : s.anchor.toWorld(s.centre), now);
             return;
         }
-        ShipFrame frame = frameOf(ship).orElse(d.anchor);
+        ShipFrame frame = placement(d, ship);
         if (s == null) {
             if (d.punchPending > 0 && now.tick() - d.punchEndedAt < NullstarTuning.PUNCH_SETTLE_TICKS) {
                 return; // the centre is chosen from the corridor's committed cells: wait for its last outcomes
@@ -605,6 +607,22 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
         return cells;
     }
 
+    /**
+     * The struck ship's frame this tick. A detonation that met her before she was bound holds its geometry in world
+     * space; the first frame she is given re-expresses it in her own space, before any pulse has been placed.
+     */
+    private ShipFrame placement(NullstarDetonation d, ShipHandle ship) {
+        Optional<ShipFrame> frame = frameOf(ship);
+        if (d.worldAnchored) {
+            if (frame.isPresent() && d.nextPulse == 0 && d.splashes.isEmpty()) {
+                d.anchorTo(frame.orElseThrow());
+                d.worldAnchored = false;
+            }
+            return d.anchor;
+        }
+        return frame.orElse(d.anchor);
+    }
+
     private Optional<ShipFrame> frameOf(ShipHandle ship) {
         return damage.boundFrame(ship);
     }
@@ -670,8 +688,12 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
             d.waveDeadline = now.tick() + d.tuning.maxWaveTicks() + 2L * NullstarTuning.LEDGER_CLOSE_GRACE_TICKS;
         }
         try {
+            // A wave that starts inside the struck ship after her splash travels on through her structure: her own
+            // cells would otherwise wall it in at its first cell and book the whole remainder to vacuum.
+            Optional<ShipKey> conduit = d.struck.map(ShipHandle::ship)
+                    .filter(ship -> damage.boundFrameVersion(d.struck.orElseThrow()).isPresent());
             sink.accept(new NullstarWaveRequest(
-                    d.key, d.grade, d.dimension, origin, d.ledger.pool(), d.ledger, d.provenance));
+                    d.key, d.grade, d.dimension, origin, d.ledger.pool(), d.ledger, d.provenance, conduit));
         } catch (RuntimeException failed) {
             countListenerFailure();
             // The wave never started: nothing will spend the pool.

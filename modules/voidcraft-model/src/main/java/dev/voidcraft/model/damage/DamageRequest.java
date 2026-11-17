@@ -20,7 +20,10 @@ import java.util.Optional;
  *
  * <p>A blast may also name one {@link BlastShell} of its ball: the plan then samples only that band, so a producer
  * spending a large budget as consecutive pulses can reach the whole ball instead of re-sampling its nearest
- * {@code maxScanCellsPerHit} cells every time. Empty is the whole ball, as every blast was before.
+ * {@code maxScanCellsPerHit} cells every time. Empty is the whole ball, as every blast was before. A banded blast is
+ * part of an explosion attached to its target: its centre, origin and heading are kept in her own space when it is
+ * queued and re-projected through her frame however late it resolves. A whole-ball blast's centre and origin stay the
+ * world facts they were (a TNT charge or a flak burst does not move with the ship it damages).
  */
 public record DamageRequest(
         ShipHandle ship,

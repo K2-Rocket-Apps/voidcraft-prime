@@ -93,6 +93,8 @@ final class NullstarDetonation {
     final Map<ShipKey, ShipSplash> splashes = new LinkedHashMap<>();
     /** The struck ship's frame at contact; an identity frame when there is none. */
     ShipFrame anchor;
+    /** True while {@link #anchor} is the world's own frame because the struck ship had no bound frame yet. */
+    boolean worldAnchored;
     /** The contact, the corridor axis and its lateral basis in the struck ship's own space. */
     ModelPoint contactLocal;
     ModelVector forwardLocal;
@@ -130,16 +132,24 @@ final class NullstarDetonation {
         this.ledger = NullstarLedger.open(budget);
         this.punch = NullstarCorridor.punchShare(budget);
         this.offsets = NullstarCorridor.lateralOffsets(tuning);
-        this.anchor = anchor;
-        this.contactLocal = anchor.toModel(contact);
-        ModelVector axis = anchor.toModel(forward);
+        anchorTo(anchor);
+        this.waveOrigin = contact;
+    }
+
+    /**
+     * Expresses the contact and the corridor axis in {@code frame}'s ship-local space. Called at contact, and once
+     * more if the struck ship had no bound frame then (her geometry was held in world space until she had one).
+     */
+    void anchorTo(ShipFrame frame) {
+        this.anchor = frame;
+        this.contactLocal = frame.toModel(contact);
+        ModelVector axis = frame.toModel(forward);
         double length = Math.sqrt(axis.x() * axis.x() + axis.y() * axis.y() + axis.z() * axis.z());
         this.forwardLocal = axis.scaled(1.0 / length);
         WorldVector[] basis = NullstarCorridor.basis(
                 new WorldVector(forwardLocal.x(), forwardLocal.y(), forwardLocal.z()));
         this.uLocal = new ModelVector(basis[0].x(), basis[0].y(), basis[0].z());
         this.vLocal = new ModelVector(basis[1].x(), basis[1].y(), basis[1].z());
-        this.waveOrigin = contact;
     }
 
     String causeRef() {

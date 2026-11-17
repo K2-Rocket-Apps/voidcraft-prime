@@ -169,6 +169,10 @@ public final class DamageCodec {
         }
         out.writeLong(queued.eligibleTick());
         out.writeInt(queued.attempts());
+        out.writeBoolean(queued.localBlastCentre().isPresent());
+        if (queued.localBlastCentre().isPresent()) {
+            writeModelPoint(out, queued.localBlastCentre().orElseThrow());
+        }
     }
 
     private static QueuedDamage readQueued(DataInputStream in, int version) throws IOException {
@@ -179,6 +183,10 @@ public final class DamageCodec {
         Optional<ModelVector> localIncoming = readOptionalModelVector(in);
         Optional<BlockCell> internalCell = in.readBoolean()
                 ? Optional.of(readCell(in)) : Optional.empty();
+        long eligible = in.readLong();
+        int attempts = in.readInt();
+        Optional<ModelPoint> localBlastCentre = version >= 6 && in.readBoolean()
+                ? Optional.of(readModelPoint(in)) : Optional.empty();
         return new QueuedDamage(
                 id,
                 request,
@@ -186,8 +194,9 @@ public final class DamageCodec {
                 localOrigin,
                 localIncoming,
                 internalCell,
-                in.readLong(),
-                in.readInt());
+                eligible,
+                attempts,
+                localBlastCentre);
     }
 
     private static void writeRequest(DataOutputStream out, DamageRequest request)

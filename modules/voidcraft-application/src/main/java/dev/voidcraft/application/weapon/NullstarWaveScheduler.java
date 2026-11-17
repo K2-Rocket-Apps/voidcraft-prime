@@ -133,7 +133,8 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
             seen.addAll(waves.keySet());
         }
         NullstarTuning tuning = NullstarTuning.of(request.grade());
-        waves.put(request.key(), new Wave(request, tuning, NullstarFrontier.start(request.origin(), tuning, catalog)));
+        NullstarFrontier frontier = NullstarFrontier.start(request.origin(), tuning, catalog, request.conduit());
+        waves.put(request.key(), new Wave(request, tuning, frontier));
     }
 
     @Override

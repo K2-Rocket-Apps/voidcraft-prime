@@ -113,7 +113,8 @@ class DamagePersistenceTest {
                 DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L, 2L, 1L, 0L,
                 List.of(), List.of(new QueuedDamage(
                         1L, pulse, new ModelPoint(12, 20, 30),
-                        new ModelPoint(0, 20, 30), Optional.empty(), Optional.empty(), 1L, 0)));
+                        new ModelPoint(0, 20, 30), Optional.empty(), Optional.empty(), 1L, 0,
+                        Optional.of(new ModelPoint(20, 20, 30)))));
 
         byte[] bytes = codec.encode(queued);
         DamageStateSnapshot restored = codec.decode(bytes);
@@ -121,6 +122,7 @@ class DamagePersistenceTest {
         assertEquals(queued, restored);
         assertEquals(Optional.of(new dev.voidcraft.model.damage.BlastShell(37, 49)),
                 restored.queued().get(0).request().blastShell());
+        assertEquals(Optional.of(new ModelPoint(20, 20, 30)), restored.queued().get(0).localBlastCentre());
         assertArrayEquals(bytes, codec.encode(restored));
 
         // The same request written by version 5 carries no band and reads as a blast over its whole ball.
@@ -142,18 +144,21 @@ class DamagePersistenceTest {
     }
 
     /**
-     * Re-encodes a one-entry version-6 file as version 5 by dropping the "no band" flag its single queued request
-     * wrote last. After that flag come the entry's local impact and origin (24 bytes each), two absent-optional flags,
-     * its eligible tick and its attempt count: 62 bytes to the end of the body.
+     * Re-encodes a one-entry version-6 file as version 5 by dropping the two "absent" flags version 6 added: the
+     * queued entry's ship-local blast centre (the body's last byte) and its request's band. After the band flag come
+     * the entry's local impact and origin (24 bytes each), two absent-optional flags, its eligible tick and its attempt
+     * count: 62 bytes.
      */
     private static byte[] versionFiveBody(byte[] framedV6) {
         int header = Long.BYTES + Integer.BYTES; // checksum, version
         byte[] body = java.util.Arrays.copyOfRange(framedV6, header, framedV6.length);
-        int flag = body.length - 62 - 1;
-        assertEquals(0, body[flag], "the band flag of a whole-ball request");
-        byte[] out = new byte[body.length - 1];
-        System.arraycopy(body, 0, out, 0, flag);
-        System.arraycopy(body, flag + 1, out, flag, body.length - flag - 1);
+        assertEquals(0, body[body.length - 1], "the absent ship-local blast centre");
+        byte[] trimmed = java.util.Arrays.copyOf(body, body.length - 1);
+        int flag = trimmed.length - 62 - 1;
+        assertEquals(0, trimmed[flag], "the band flag of a whole-ball request");
+        byte[] out = new byte[trimmed.length - 1];
+        System.arraycopy(trimmed, 0, out, 0, flag);
+        System.arraycopy(trimmed, flag + 1, out, flag, trimmed.length - flag - 1);
         return out;
     }
 

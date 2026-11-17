@@ -228,6 +228,46 @@ class NullstarShipImpactIntegrationTest {
         assertEquals(2L * h.brokenTerrain.size(), s.get(Bucket.TERRAIN), "two EU a dirt cell");
     }
 
+    @Test
+    @DisplayName("a banded pulse the engine resolves a tick late still strikes the cells of hers it was aimed at")
+    void aDeferredBandedPulseFollowsTheShip() {
+        NullstarShipHarness h = new NullstarShipHarness();
+        java.util.Map<BlockCell, BlockTypeId> solid = new java.util.LinkedHashMap<>();
+        for (int x = 0; x < 9; x++) {
+            for (int y = 0; y < 9; y++) {
+                for (int z = 0; z < 9; z++) {
+                    solid.put(new BlockCell(x, y, z), NullstarShipHarness.HULL_PLATE);
+                }
+            }
+        }
+        ShipKey ship = h.addShip(solid, new ModelPoint(4.5, 4.5, 4.5), HERE, Rotation.IDENTITY);
+        h.beginTick();
+        BlockCell aimed = new BlockCell(4, 4, 4);
+        var handle = h.handle(ship);
+        var frame = h.world.frameOf(ship);
+        // The centre cell's band alone, aimed through her current frame and queued...
+        var request = new dev.voidcraft.model.damage.DamageRequest(handle,
+                h.engine.boundFrameVersion(handle).orElseThrow(), frame.toWorld(new ModelPoint(0.0, 4.5, 4.5)),
+                frame.toWorld(new ModelPoint(-3.0, 4.5, 4.5)), Optional.of(frame.toWorld(new ModelVector(1, 0, 0))),
+                500, 500, dev.voidcraft.model.damage.DamageKind.BLAST,
+                dev.voidcraft.model.damage.DamageIngress.PRIMARY, 4, 0, "nullstar:test", 1L, Optional.empty(),
+                Optional.of(frame.toWorld(new ModelPoint(4.5, 4.5, 4.5))),
+                Optional.of(new dev.voidcraft.model.damage.BlastShell(0, 0)));
+        assertTrue(h.engine.submit(dev.voidcraft.model.damage.DamageOrigin.SERVER, request).isAvailable());
+        // ...and resolved only on the next tick, after she has moved 3 m and turned a quarter.
+        h.world.reposition(ship, new WorldPoint(HERE.x() + 3, HERE.y(), HERE.z()),
+                Rotation.ofAxisAngle(0, 1, 0, Math.PI / 2));
+        h.world.advanceTick();
+        h.beginTick();
+        h.engine.resolveQueued();
+        h.engine.commitResolved();
+
+        java.util.Map<BlockCell, BlockTypeId> now = h.world.placedBlocks(ship);
+        assertTrue(now.get(aimed) == null || now.get(aimed).equals(BlockTypeId.AIR), "the aimed cell is gone");
+        assertEquals(solid.size() - 1, now.values().stream().filter(t -> !t.equals(BlockTypeId.AIR)).count(),
+                "and nothing else: the band was one cell");
+    }
+
     // ---------------------------------------------------------------------------------------------------------
 
     private record Result(int destroyed, BlockCell centre) {

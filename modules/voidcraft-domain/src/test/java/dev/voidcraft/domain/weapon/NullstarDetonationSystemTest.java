@@ -50,6 +50,11 @@ class NullstarDetonationSystemTest {
         boolean gone;
         boolean refuseSubmit;
         boolean throwOnMint;
+        Optional<dev.voidcraft.model.space.ShipFrame> frame = Optional.empty();
+
+        @Override public Optional<dev.voidcraft.model.space.ShipFrame> boundFrame(ShipHandle ship) {
+            return gone ? Optional.empty() : frame;
+        }
 
         @Override public Optional<Long> boundFrameVersion(ShipHandle ship) {
             return gone ? Optional.empty() : Optional.of(1L);
@@ -426,5 +431,21 @@ class NullstarDetonationSystemTest {
         assertEquals(250_000, l.get(Bucket.DISSIPATED_REFUSED));
         for (int i = 0; i < 45; i++) step(i, r -> Optional.empty());
         assertEquals(0, sys.activeDetonations());
+    }
+
+    @Test void aShipUnboundAtContactIsReanchoredInHerOwnSpaceBeforeTheFirstPulse() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP)); // no frame bound yet: geometry held in world space
+        engine.frame = Optional.of(new dev.voidcraft.model.space.ShipFrame(DIM,
+                new dev.voidcraft.model.space.ModelPoint(0, 0, 0), new WorldPoint(10, 0, 0),
+                dev.voidcraft.model.space.Rotation.IDENTITY, 1.0));
+        step(0, r -> Optional.of(spentArmor(r.energy())));
+        // the centre pulse starts half a cell before the contact, in the world, not ten metres off it
+        assertEquals(new WorldPoint(10.0, 64.5, 10.5), engine.requests.get(0).impact());
+        engine.frame = Optional.of(new dev.voidcraft.model.space.ShipFrame(DIM,
+                new dev.voidcraft.model.space.ModelPoint(0, 0, 0), new WorldPoint(13, 0, 0),
+                dev.voidcraft.model.space.Rotation.IDENTITY, 1.0));
+        step(1, r -> Optional.of(spentArmor(r.energy())));
+        // and from then on follows her: she moved 3 m, so does the next corridor line (offset sideways, not along x)
+        assertEquals(13.0, engine.requests.get(1).impact().x(), 1e-9);
     }
 }

@@ -290,7 +290,11 @@ public final class DamageEngine implements ShipLifecycleListener {
             localImpact.containingCell();
             ModelPoint localOrigin = bound.frame().toModel(request.origin());
             Optional<ModelVector> localIncoming = request.incoming().map(bound.frame()::toModel);
-            queued = state.enqueue(request, localImpact, localOrigin, localIncoming, tick);
+            // A banded blast is part of a ship-attached explosion (a Nullstar splash): its centre is kept in the
+            // target's own space with its impact, so a resolve deferred to a later tick finds the same cells of hers.
+            Optional<ModelPoint> localCentre = request.blastShell().isPresent()
+                    ? request.blastCentre().map(bound.frame()::toModel) : Optional.empty();
+            queued = state.enqueue(request, localImpact, localOrigin, localIncoming, localCentre, tick);
         } catch (IllegalArgumentException invalidGeometry) {
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.INVALID_HIT, request.ship()));
@@ -759,9 +763,14 @@ public final class DamageEngine implements ShipLifecycleListener {
         // The target-local impact follows the target across a deferred/retried resolve. The source
         // and its heading are world facts, however: reprojecting their cached local forms through
         // a later target frame would make an old TNT blast rotate or translate with that ship.
-        WorldPoint origin = queued.request().ingress() == DamageIngress.PRIMED_TNT_SHIELD_CONTACT
+        // A banded blast follows the target too: its source and heading were the ship's, not the world's.
+        boolean attached = queued.request().blastShell().isPresent();
+        WorldPoint origin = queued.request().ingress() == DamageIngress.PRIMED_TNT_SHIELD_CONTACT || attached
                 ? bound.frame().toWorld(queued.localOrigin()) : queued.request().origin();
-        Optional<WorldVector> incoming = queued.request().incoming();
+        Optional<WorldVector> incoming = attached
+                ? queued.localIncoming().map(bound.frame()::toWorld) : queued.request().incoming();
+        Optional<WorldPoint> blastCentre = attached && queued.localBlastCentre().isPresent()
+                ? queued.localBlastCentre().map(bound.frame()::toWorld) : queued.request().blastCentre();
         Optional<ShieldHitPlan> shieldHit = Optional.empty();
         Optional<PlannedShieldImpact> shieldImpact = Optional.empty();
         int absorbCap = 0;
@@ -833,7 +842,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         DamageHit hit = new DamageHit(
                 bound.ship(),
                 bound.version(),
-                queued.request().blastCentre().orElse(impact),
+                blastCentre.orElse(impact),
                 incoming,
                 queued.request().energy(),
                 absorbCap,

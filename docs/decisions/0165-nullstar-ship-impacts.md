@@ -87,13 +87,21 @@ At contact the detonation converts the contact and axis through the engine's bou
 (`DamageEngine.boundFrame`, `NullstarDamagePort.boundFrame`). Every later pulse is projected back through that tick's
 frame. A port that cannot supply a frame keeps the old world-fixed behaviour.
 
+A banded blast belongs to its target. `DamageEngine` keeps its centre in her own space (`QueuedDamage
+.localBlastCentre`, persisted in codec version 6), and re-projects its origin and heading too, so a pulse the engine
+defers to a later tick strikes the same cells of hers. A whole-ball blast (TNT, flak) keeps its world-fixed centre
+and origin, as before. A struck ship with no bound frame at contact has her geometry held in world space until she
+has one, and it is then re-expressed in her space before the first pulse.
+
 ### D6. The terrain wave sees ships through the Ship API
 
 `NullstarShipOccupancy` (application) answers `FabricWorldBlockImpact.ShipOccupancy`. Once a tick per dimension it
 takes the active ships' frames and block extents as world boxes. For a probed cell inside a box it converts the cell
 into that ship's space and samples her block (`ShipBlockPort.sample`). A claim is never taken for occupancy, and no
 Valkyrien Skies type is named. The wave scheduler keeps a wave open while a ship it reached is still being
-splashed from its pool.
+splashed from its pool. The hand-off wave that starts inside the struck ship after her splash names her as its
+conduit (`NullstarWaveRequest.conduit`). Her cells carry it on through her structure at no cost and are not splashed
+again. Otherwise her own cells, now visible, would wall it in at its first cell and book the remainder to vacuum.
 
 ## Consequences
 
@@ -113,3 +121,13 @@ Measured in process (`NullstarShipImpactIntegrationTest`, `NullstarStrakeIntegra
   blast already did.
 - The light round's corridor offsets are one cell; the capital's diagonal offsets are 2.83 m. A bubble far smaller
   than that is still met at its entry by D4, because every line is placed on the bubble it actually crosses.
+- A face that was collapsed when the round got through and recharges during the 60–160 tick splash absorbs later
+  splash pulses, because each pulse is tested from outside the field. This is conservative: shields are never
+  bypassed, though a recharging face can soak energy that physically detonated inside her bubble.
+- A band advances when a pulse walks it with energy to spare. At a scan cap of a few hundred cells or fewer, one
+  squared distance can hold more cells than the cap. That band then reads as truncated on every pulse and advances
+  only when a pulse finds nothing to spend. It is bounded by the pool and the pulse cap, and cannot happen at the
+  default 1,024.
+- Reviewed by a separate same-family agent context. It found the deferred-pulse drift, the walled-in hand-off wave and
+  the unbound-at-contact frame mix above; all three are fixed, and the first is covered by
+  `NullstarShipImpactIntegrationTest.aDeferredBandedPulseFollowsTheShip`, which fails without the fix.
