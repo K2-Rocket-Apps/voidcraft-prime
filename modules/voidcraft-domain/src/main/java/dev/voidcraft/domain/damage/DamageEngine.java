@@ -241,6 +241,24 @@ public final class DamageEngine implements ShipLifecycleListener {
     }
 
     /**
+     * The frame this tick's resolution binds a ship to, the same one {@link #boundFrameVersion} names. A producer
+     * that keeps a hit's geometry in ship-local space across ticks (a Nullstar detonation) re-projects it through
+     * this, so a moving hull is still struck where it was struck.
+     *
+     * @param ship the incarnation
+     * @return the bound frame, or empty when the ship is not bound this tick
+     */
+    public Optional<dev.voidcraft.model.space.ShipFrame> boundFrame(ShipHandle ship) {
+        BoundFrame bound = frames.get(Objects.requireNonNull(ship, "ship").ship());
+        return bound != null && bound.ship().equals(ship) ? Optional.of(bound.frame()) : Optional.empty();
+    }
+
+    /** @return the limits this engine resolves under */
+    public dev.voidcraft.model.damage.DamageConfig config() {
+        return damageConfig;
+    }
+
+    /**
      * Queues one production request. The CLIENT gate runs before frame, queue, ship, or hull reads.
      */
     public DamageResult<QueuedDamage> submit(DamageOrigin origin, DamageRequest request) {
@@ -827,7 +845,8 @@ public final class DamageEngine implements ShipLifecycleListener {
                 attemptSequence,
                 queued.request().provenance(),
                 fieldCap,
-                bodies);
+                bodies,
+                queued.request().blastShell());
         DamageResult<DamagePlan> planned = pipeline.resolve(DamageOrigin.SERVER, hit);
         if (!planned.isAvailable()) {
             return DamageResult.unavailable(planned.fault().orElseThrow());

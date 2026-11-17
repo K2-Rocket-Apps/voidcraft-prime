@@ -32,7 +32,7 @@ import java.util.zip.CRC32;
 /** Checksummed, bounded schema for partial integrity and queued authoritative interactions. */
 public final class DamageCodec {
 
-    static final int CURRENT_VERSION = 5;
+    static final int CURRENT_VERSION = 6;
     static final int MAX_INTEGRITY_ENTRIES = DamageStateSnapshot.MAX_INTEGRITY_ENTRIES;
     static final int MAX_QUEUE_ENTRIES = 4_096;
     static final int MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -62,6 +62,7 @@ public final class DamageCodec {
                 && decoded.version() != 2
                 && decoded.version() != 3
                 && decoded.version() != 4
+                && decoded.version() != 5
                 && decoded.version() != CURRENT_VERSION) {
             throw new UnsupportedDamageSchemaException(
                     "unsupported damage schema " + decoded.version());
@@ -230,6 +231,11 @@ public final class DamageCodec {
         if (request.blastCentre().isPresent()) {
             writeWorldPoint(out, request.blastCentre().orElseThrow());
         }
+        out.writeBoolean(request.blastShell().isPresent());
+        if (request.blastShell().isPresent()) {
+            out.writeInt(request.blastShell().orElseThrow().innerDistSq());
+            out.writeInt(request.blastShell().orElseThrow().outerDistSq());
+        }
     }
 
     private static DamageRequest readRequest(DataInputStream in, int version) throws IOException {
@@ -265,6 +271,9 @@ public final class DamageCodec {
         }
         Optional<WorldPoint> blastCentre = version >= 5 && in.readBoolean()
                 ? Optional.of(readWorldPoint(in)) : Optional.empty();
+        Optional<dev.voidcraft.model.damage.BlastShell> blastShell = version >= 6 && in.readBoolean()
+                ? Optional.of(new dev.voidcraft.model.damage.BlastShell(in.readInt(), in.readInt()))
+                : Optional.empty();
         return new DamageRequest(
                 ship,
                 frameVersion,
@@ -280,7 +289,8 @@ public final class DamageCodec {
                 cause,
                 sequence,
                 provenance,
-                blastCentre);
+                blastCentre,
+                blastShell);
     }
 
     private static void writeBlockType(DataOutputStream out, BlockTypeId type) throws IOException {
