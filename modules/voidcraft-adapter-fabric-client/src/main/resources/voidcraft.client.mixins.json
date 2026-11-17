@@ -19,6 +19,7 @@
     "GameRendererGravityMixin",
     "GuiFlightViewMixin",
     "PlayerTravelGravityMixin",
+    "LocalPlayerGravityPoseMixin",
     "MinecraftSeatMixin",
     "MouseHandlerSeatMixin",
     "KeyMappingFighterMixin",
