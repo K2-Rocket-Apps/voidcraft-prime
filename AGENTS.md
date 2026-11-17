@@ -132,8 +132,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 - **Collision range** (#659/A6): `/voidcraftdev collide` builds its own terrain/material fixtures, launches or observes
   one/two ships and records raw physics steps and bounded block digests. Reset owns only its fixtures, ships and new
-  chunk tickets. [Commands, limits and evidence](docs/collision-range.md); no damage, no A1/A2 witness and no capital
+  chunk tickets. [Commands, limits and evidence](docs/collision-range.md); no damage, no A2 witness and no capital
   claim while #599 is open. `CollisionBodyPort` is the developer seam; engine types remain in `VsCollisionBodies`.
+
+- **Engine contact feasibility** (#644/A1, [ADR-0166](docs/decisions/0166-engine-contact-feasibility.md)): range
+  recordings are schema 3 and carry the engine's own `@VsBeta` collision events raw (`VsNativeContacts`, listeners
+  only while a case records). Krunch Classic, the default, reports none; no backend reports an impulse.
+  `scripts/collision-range-smoke.sh a1-...` runs the feasibility cases (`COLLISION_BACKEND=KRUNCH_JOLT|KRUNCH_PHYSX`,
+  `COLLISION_WORLD_RESIDENCY=false`); `scripts/collision-feasibility-analyze.py` prints every ADR number, and
+  `--compare` two runs. Evidence: `verification/collision-feasibility/`. Same Gradle rule as the range.
 
 - `python scripts/helm-camera-smoke.py --prepare` runs Issue #518's real-client moving-hull camera checks;
   `--negative` reproduces the unchecked eye in generated classes only. Run without concurrent Gradle work.

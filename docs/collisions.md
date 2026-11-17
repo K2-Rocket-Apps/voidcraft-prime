@@ -128,3 +128,22 @@ override) and its ceiling; `/voidcraftdev collision config reload` reads the fil
 * `scripts/collision-config-smoke.sh` boots a real dedicated server five times (missing, corrupt, newer-version,
   premature-gate files, and the kill switch) and checks the boot line each time. `scripts/dedicated-server-smoke.sh`
   also requires the line in every boot.
+
+## Engine contacts (Issue #644, A1)
+
+[ADR-0166](decisions/0166-engine-contact-feasibility.md) records what the pinned engine reports about contacts,
+measured on the A6 range ([`verification/collision-feasibility/`](../verification/collision-feasibility/README.md)):
+
+* Valkyrien Skies has public but `@VsBeta` collision start/persist/end events with a point, a normal, a separation and
+  a relative velocity. **None carries an impulse.** On the default backend, `KRUNCH_CLASSIC`, they never fire; on
+  Jolt and PhysX they do, with the limits the ADR lists.
+* The body states either side of each physics step are observable and bracket the response, so an impulse can be
+  derived from the change of momentum (minus the step's known impulses).
+* The measured envelope (D-03): detection is supported to 300 m/s closing speed against a 3-block wall or a hull,
+  30 m/s against a 1-block wall; at 1,000 m/s every backend embeds, fuses, tunnels, caps or loses momentum, and a
+  witness refuses. This matches
+  `caps.max_impact_speed`'s 300 m/s ceiling above.
+* A2's witness (#645) is built from Voidcraft's own body states and swept geometry, with engine contacts as optional
+  corroboration: ADR-0166 D2 is its schema and D3 its refusals. The owner answered D-02 with
+  this (2026-11-17), so A2 can start.
+* Damage-on-contact stays blocked while #599 is open (ADR-0166 D5).

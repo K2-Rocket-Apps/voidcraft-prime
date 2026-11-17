@@ -1,0 +1,1207 @@
+== feasibility-1794927442723304181.json backend=KRUNCH_CLASSIC commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_CLASSIC] overworld-wall-10 (minecraft:overworld, range-1794927493715-1.jsonl): commanded=10.0 m/s mass=49000 kg steps=477
+  pre=9.313 post=-1.224 post+5=-1.224 restitution=0.131 responseStep=1434 hullGapBeforeResponse=0.043 m deepestPastNearFace=0.012 m passedFarFace=no
+  first second after response: peak |v|=14.890 peak |w|=1.714 rad/s
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=399343830 maxCostNanos=19021644 contactsUnselected=0
+[KRUNCH_CLASSIC] space-wall-10-short (voidcraft:space, range-1794927504401-2.jsonl): commanded=10.0 m/s mass=49000 kg steps=621
+  pre=9.981 post=-0.192 post+5=-0.192 restitution=0.019 responseStep=3839 hullGapBeforeResponse=0.015 m deepestPastNearFace=0.016 m passedFarFace=no
+  first second after response: peak |v|=0.398 peak |w|=0.099 rad/s
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=337308429 maxCostNanos=13756953 contactsUnselected=0
+[KRUNCH_CLASSIC] overworld-wall-30 (minecraft:overworld, range-1794927517649-3.jsonl): commanded=30.0 m/s mass=49000 kg steps=623
+  pre=27.626 post=-2.962 post+5=-3.127 restitution=0.107 responseStep=6554 hullGapBeforeResponse=0.124 m deepestPastNearFace=0.027 m passedFarFace=no
+  first second after response: peak |v|=15.440 peak |w|=1.862 rad/s
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=141773915 maxCostNanos=6732061 contactsUnselected=0
+[KRUNCH_CLASSIC] space-wall-30-short (voidcraft:space, range-1794927529515-4.jsonl): commanded=30.0 m/s mass=49000 kg steps=681
+  pre=29.986 post=-0.626 post+5=-0.626 restitution=0.021 responseStep=9295 hullGapBeforeResponse=0.009 m deepestPastNearFace=-0.003 m passedFarFace=no
+  first second after response: peak |v|=0.812 peak |w|=0.149 rad/s
+  engine contact events: none
+  timing: ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=122528277 maxCostNanos=8638584 contactsUnselected=0
+== feasibility-1794928127774366411.json backend=KRUNCH_CLASSIC commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_CLASSIC] ships-headon-10+10 (voidcraft:space, range-1794928168573-1.jsonl): commanded=10.0 m/s bodies=1,2 massA=49000 massB=49000 steps=690/690
+  relative pre=20.000 post(+1)=-0.613 post(+30)=-0.613 restitution=0.031 (+30: 0.031) responseStep=1251 closestBoxApproach=0.000 m
+  momentum before=[0, 0, 0] after=[0, 0, 0] kg*m/s derived impulse on A=[0, 0, -505020] N*s |J|=505020
+  first second after response: peak |wA|=0.000 |wB|=0.000 rad/s
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=374139276 maxCostNanos=86889111 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-spin-10 (voidcraft:space, range-1794928182312-2.jsonl): commanded=10.0 m/s bodies=3,4 massA=49000 massB=49000 steps=826/826
+  relative pre=10.000 post(+1)=3.260 post(+30)=-1.236 restitution=-0.326 (+30: 0.124) responseStep=4843 closestBoxApproach=-1.009 m
+  momentum before=[0, 0, 490000] after=[0, 0, 490000] kg*m/s derived impulse on A=[-57616, 58, -275279] N*s |J|=281244
+  first second after response: peak |wA|=0.616 |wB|=1.023 rad/s
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=164025471 maxCostNanos=9794402 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-graze-10-45 (voidcraft:space, range-1794928198519-3.jsonl): commanded=10.0 m/s bodies=5,6 massA=49000 massB=49000 steps=1142/1142
+  relative pre=7.071 post(+1)=-2.060 post(+30)=-2.060 restitution=0.291 (+30: 0.291) responseStep=8495 closestBoxApproach=-0.048 m
+  momentum before=[346482, 0, 346482] after=[346482, 0, 346482] kg*m/s derived impulse on A=[-223712, 0, -223712] N*s |J|=316377
+  first second after response: peak |wA|=0.000 |wB|=0.000 rad/s
+  engine contact events: none
+  timing: ship 5: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 6: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=159830254 maxCostNanos=3335784 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-nearmiss-1m (voidcraft:space, range-1794928219938-4.jsonl): commanded=10.0 m/s bodies=7,8 massA=49000 massB=49000 steps=569/569
+  no response measured; closest hull-box approach=1.000 m (negative = boxes overlap)
+  engine contact events: none
+  timing: ship 7: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 8: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=62388590 maxCostNanos=1458541 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-rest-touch (voidcraft:space, range-1794928231912-5.jsonl): commanded=1.0 m/s bodies=9,10 massA=49000 massB=49000 steps=1767/1767
+  no response measured; closest hull-box approach=3.567 m (negative = boxes overlap)
+  engine contact events: none
+  timing: ship 9: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 10: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=209626641 maxCostNanos=6131115 contactsUnselected=0
+== feasibility-1794928273519437422.json backend=KRUNCH_JOLT commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_JOLT] ships-headon-10+10 (voidcraft:space, range-1794928325214-1.jsonl): commanded=10.0 m/s bodies=1,2 massA=49000 massB=49000 steps=703/703
+  relative pre=18.347 post(+1)=-5.603 post(+30)=-5.465 restitution=0.305 (+30: 0.298) responseStep=1479 closestBoxApproach=-0.053 m
+  momentum before=[0, 0, 1124] after=[0, 0, 1095] kg*m/s derived impulse on A=[0, 0, -583411] N*s |J|=583411
+  first second after response: peak |wA|=0.334 |wB|=0.334 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#1', 'ship#2')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=1476 phase=start firstPoint pos=[2.75, 80.75, 20.244] normal=[-0.0, -0.0, -1.0] sep=0.0532 relVel=[0.0, 0.0, 18.347] separation min/max=0.0532/0.0532 | ship 1: event between steps 1475 and 1479 (captured True in order) v [0.0, 0.0, 9.185] -> [0.0, 0.0, -2.79] | ship 2: event between steps 1475 and 1479 (captured True in order) v [0.0, 0.0, -9.162] -> [-0.0, -0.0, 2.813]
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=213502629 maxCostNanos=6814218 contactsUnselected=0
+[KRUNCH_JOLT] ships-spin-10 (voidcraft:space, range-1794928339373-2.jsonl): commanded=10.0 m/s bodies=3,4 massA=49000 massB=49000 steps=774/774
+  relative pre=8.374 post(+1)=-0.068 post(+30)=-2.627 restitution=0.008 (+30: 0.314) responseStep=5163 closestBoxApproach=-0.548 m
+  momentum before=[0, 0, 410311] after=[0, 0, 399847] kg*m/s derived impulse on A=[-50034, -203, -274746] N*s |J|=279265
+  first second after response: peak |wA|=0.616 |wB|=1.177 rad/s
+  engine contact events: {'persist': 1, 'start': 2} pairs=[('ship#4', 'ship#3')] stepsWithEvents=3 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=5160 phase=start firstPoint pos=[-1.466, 80.75, 37.054] normal=[-0.0, -0.0, 1.0] sep=0.0535 relVel=[-6.743, 0.0, -11.666] separation min/max=0.0038/0.0654 | ship 3: event between steps 5159 and 5163 (captured True in order) v [0.0, 0.0, 8.374] -> [-0.836, -0.005, 4.15] | ship 4: event between steps 5159 and 5163 (captured True in order) v [0.0, 0.0, 0.0] -> [0.836, 0.005, 4.217]
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=192119461 maxCostNanos=14923518 contactsUnselected=0
+[KRUNCH_JOLT] ships-graze-10-45 (voidcraft:space, range-1794928354466-3.jsonl): commanded=10.0 m/s bodies=5,6 massA=49000 massB=49000 steps=1153/1153
+  relative pre=6.001 post(+1)=-1.855 post(+30)=-1.809 restitution=0.309 (+30: 0.301) responseStep=8611 closestBoxApproach=-0.126 m
+  momentum before=[294028, 0, 294028] after=[286529, 0, 286529] kg*m/s derived impulse on A=[-195080, 77, -195080] N*s |J|=275885
+  first second after response: peak |wA|=0.157 |wB|=0.160 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#5', 'ship#6')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=8608 phase=start firstPoint pos=[-2.927, 80.75, 37.073] normal=[-0.707, -0.0, -0.707] sep=0.0753 relVel=[6.0, 0.0, 6.0] separation min/max=0.0753/0.0753 | ship 5: event between steps 8607 and 8611 (captured True in order) v [6.001, 0.0, 6.001] -> [2.07, 0.002, 2.07] | ship 6: event between steps 8607 and 8611 (captured True in order) v [0.0, 0.0, 0.0] -> [3.925, -0.002, 3.925]
+  timing: ship 5: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 6: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=169703222 maxCostNanos=4144415 contactsUnselected=0
+[KRUNCH_JOLT] ships-nearmiss-1m (voidcraft:space, range-1794928375961-4.jsonl): commanded=10.0 m/s bodies=7,8 massA=49000 massB=49000 steps=564/564
+  no response measured; closest hull-box approach=1.000 m (negative = boxes overlap)
+  engine contact events: none
+  timing: ship 7: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 8: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=71001005 maxCostNanos=1616392 contactsUnselected=0
+[KRUNCH_JOLT] ships-rest-touch (voidcraft:space, range-1794928387676-5.jsonl): commanded=1.0 m/s bodies=9,10 massA=49000 massB=49000 steps=1786/1786
+  no response measured; closest hull-box approach=17.522 m (negative = boxes overlap)
+  engine contact events: none
+  timing: ship 9: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 10: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=208696182 maxCostNanos=2893809 contactsUnselected=0
+[KRUNCH_JOLT] overworld-wall-10 (minecraft:overworld, range-1794928418693-6.jsonl): commanded=10.0 m/s mass=49000 kg steps=695
+  pre=8.904 post=-2.569 post+5=-2.559 restitution=0.289 responseStep=23182 hullGapBeforeResponse=-0.100 m deepestPastNearFace=0.100 m passedFarFace=no
+  first second after response: peak |v|=14.724 peak |w|=1.623 rad/s
+  engine contact events: {'persist': 205, 'start': 44} pairs=[('engine#3', 'ship#11')] stepsWithEvents=220 stepsWithTwoPhases=29 maxPointsPerEvent=1 firstStart(globalStep)=23180 phase=start firstPoint pos=[-2.598, 76.455, 12.089] normal=[-0.0, -0.0, 1.0] sep=0.0891 relVel=[0.379, 8.072, -8.931] separation min/max=-0.1492/0.0891 | ship 11: event between steps 23178 and 23182 (captured True in order) v [-0.395, -8.556, 8.904] -> [0.203, -5.908, -2.569]
+  timing: ship 11: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=77962019 maxCostNanos=5909871 contactsUnselected=0
+[KRUNCH_JOLT] space-wall-10-short (voidcraft:space, range-1794928432065-7.jsonl): commanded=10.0 m/s mass=49000 kg steps=706
+  pre=9.574 post=-2.870 post+5=-2.858 restitution=0.300 responseStep=26331 hullGapBeforeResponse=-0.147 m deepestPastNearFace=0.147 m passedFarFace=no
+  first second after response: peak |v|=2.883 peak |w|=0.082 rad/s
+  engine contact events: {'start': 1} pairs=[('engine#3', 'ship#12')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=26328 phase=start firstPoint pos=[2.146, 80.146, 12.147] normal=[-0.0, -0.0, 1.0] sep=0.1466 relVel=[0.416, 0.416, -9.573] separation min/max=0.1466/0.1466 | ship 12: event between steps 26327 and 26331 (captured True in order) v [-0.416, -0.416, 9.574] -> [-0.0, -0.281, -2.87]
+  timing: ship 12: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=70074265 maxCostNanos=2606590 contactsUnselected=0
+[KRUNCH_JOLT] overworld-wall-30 (minecraft:overworld, range-1794928444902-8.jsonl): commanded=30.0 m/s mass=49000 kg steps=696
+  pre=26.510 post=-7.827 post+5=-7.735 restitution=0.295 responseStep=29326 hullGapBeforeResponse=-0.442 m deepestPastNearFace=0.442 m passedFarFace=no
+  first second after response: peak |v|=16.341 peak |w|=1.856 rad/s
+  engine contact events: {'persist': 64, 'start': 33} pairs=[('engine#3', 'ship#13')] stepsWithEvents=79 stepsWithTwoPhases=18 maxPointsPerEvent=1 firstStart(globalStep)=29324 phase=start firstPoint pos=[-2.671, 77.32, 24.421] normal=[-0.0, -0.0, 1.0] sep=0.4215 relVel=[0.52, 7.307, -26.577] separation min/max=-0.3020/0.4215 | ship 13: event between steps 29322 and 29326 (captured True in order) v [-0.599, -8.302, 26.51] -> [-0.095, -6.284, -7.827]
+  timing: ship 13: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=64614453 maxCostNanos=1013645 contactsUnselected=0
+[KRUNCH_JOLT] space-wall-30-short (voidcraft:space, range-1794928457767-9.jsonl): commanded=30.0 m/s mass=49000 kg steps=706
+  pre=28.979 post=-8.689 post+5=-8.653 restitution=0.300 responseStep=32363 hullGapBeforeResponse=-0.144 m deepestPastNearFace=0.144 m passedFarFace=no
+  first second after response: peak |v|=8.699 peak |w|=0.121 rad/s
+  engine contact events: {'start': 1} pairs=[('engine#3', 'ship#14')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=32360 phase=start firstPoint pos=[2.071, 80.071, 24.144] normal=[-0.0, -0.0, 1.0] sep=0.1442 relVel=[0.617, 0.617, -28.978] separation min/max=0.1442/0.1442 | ship 14: event between steps 32359 and 32363 (captured True in order) v [-0.617, -0.617, 28.979] -> [-0.005, -0.416, -8.689]
+  timing: ship 14: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=59858358 maxCostNanos=1498580 contactsUnselected=0
+== feasibility-1794928492248239536.json backend=KRUNCH_CLASSIC commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_CLASSIC] ground-drop-10m (minecraft:overworld, range-1794928523791-1.jsonl): mass=49000 kg steps=843 impact vy=-32.959 rebound vy (next 5 steps)=-32.910 restitution=-0.999
+  settled: |v|max(last60)=0.0000 hull bottom - support=-141.0000 m peak |w|=6.3873
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=196871439 maxCostNanos=6366873 contactsUnselected=0
+[KRUNCH_CLASSIC] ground-rest-1200 (minecraft:overworld, range-1794928538248-2.jsonl): ship=1 steps=3594 |v|max=0.00002 |w|max=0.00001 y drift=0.00001 m mass=49000
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=390721769 maxCostNanos=2683153 contactsUnselected=0
+[KRUNCH_CLASSIC] ground-drop-30m (minecraft:overworld, range-1794928598346-3.jsonl): mass=49000 kg steps=896 impact vy=-27.238 rebound vy (next 5 steps)=5.105 restitution=0.187
+  settled: |v|max(last60)=0.0000 hull bottom - support=-141.0000 m peak |w|=1.1487
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=85219450 maxCostNanos=665693 contactsUnselected=0
+[KRUNCH_CLASSIC] slide-settle (minecraft:overworld, range-1794928614748-4.jsonl): mass=49000 kg steps=532 impact vy=-4.302 rebound vy (next 5 steps)=0.522 restitution=0.121
+  settled: |v|max(last60)=0.0000 hull bottom - support=-0.0000 m peak |w|=0.1382
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=54322489 maxCostNanos=894092 contactsUnselected=0
+[KRUNCH_CLASSIC] slide-8 (minecraft:overworld, range-1794928623945-5.jsonl): first motion -0.0 degrees below horizontal
+[KRUNCH_CLASSIC] slide-8 (minecraft:overworld, range-1794928623945-5.jsonl): ship=2 mass=49000 kg steps=596 peak |v|=8.000 peak vy=0.000 peak |w|=0.002 final pos=[0.49, 81.5, -5.24] final v=[0.0, 0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=59436228 maxCostNanos=705931 contactsUnselected=0
+[KRUNCH_CLASSIC] wall-5 (voidcraft:space, range-1794928635453-6.jsonl): commanded=5.0 m/s mass=49000 kg steps=3339
+  pre=4.999 post=-0.126 post+5=-0.126 restitution=0.025 responseStep=29259 hullGapBeforeResponse=0.005 m deepestPastNearFace=-0.001 m passedFarFace=no
+  first second after response: peak |v|=0.133 peak |w|=0.012 rad/s
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=329213546 maxCostNanos=4215899 contactsUnselected=0
+[KRUNCH_CLASSIC] wall-10 (voidcraft:space, range-1794928692361-7.jsonl): commanded=10.0 m/s mass=49000 kg steps=2026
+  pre=9.999 post=-0.172 post+5=-0.172 restitution=0.017 responseStep=41783 hullGapBeforeResponse=0.005 m deepestPastNearFace=-0.001 m passedFarFace=no
+  first second after response: peak |v|=0.191 peak |w|=0.026 rad/s
+  engine contact events: none
+  timing: ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=177940285 maxCostNanos=2080562 contactsUnselected=0
+[KRUNCH_CLASSIC] wall-30 (voidcraft:space, range-1794928727336-8.jsonl): commanded=30.0 m/s mass=49000 kg steps=1135
+  pre=29.997 post=-0.739 post+5=-0.739 restitution=0.025 responseStep=49391 hullGapBeforeResponse=0.005 m deepestPastNearFace=-0.005 m passedFarFace=no
+  first second after response: peak |v|=0.782 peak |w|=0.074 rad/s
+  engine contact events: none
+  timing: ship 5: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=95878998 maxCostNanos=452457 contactsUnselected=0
+[KRUNCH_CLASSIC] wall-100 (voidcraft:space, range-1794928747262-9.jsonl): commanded=100.0 m/s mass=49000 kg steps=829
+  pre=99.989 post=-7.548 post+5=-1.264 restitution=0.075 responseStep=53895 hullGapBeforeResponse=-0.995 m deepestPastNearFace=0.995 m passedFarFace=no
+  first second after response: peak |v|=7.593 peak |w|=0.305 rad/s
+  engine contact events: none
+  timing: ship 6: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=73218819 maxCostNanos=3447045 contactsUnselected=0
+[KRUNCH_CLASSIC] wall-300 (voidcraft:space, range-1794928762358-10.jsonl): commanded=300.0 m/s mass=49000 kg steps=732
+  pre=299.967 post=-18.886 post+5=-18.886 restitution=0.063 responseStep=57351 hullGapBeforeResponse=-0.995 m deepestPastNearFace=0.995 m passedFarFace=no
+  first second after response: peak |v|=19.046 peak |w|=0.688 rad/s
+  engine contact events: none
+  timing: ship 7: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=58605994 maxCostNanos=895573 contactsUnselected=0
+[KRUNCH_CLASSIC] wall-1000 (voidcraft:space, range-1794928775867-11.jsonl): commanded=1000.0 m/s mass=49000 kg steps=736
+  pre=999.889 post=-0.000 post+5=0.000 restitution=0.000 responseStep=60463 hullGapBeforeResponse=-5.994 m deepestPastNearFace=6.003 m passedFarFace=no
+  first second after response: peak |v|=0.020 peak |w|=0.013 rad/s
+  engine contact events: none
+  timing: ship 8: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=77244008 maxCostNanos=8383780 contactsUnselected=0
+[KRUNCH_CLASSIC] thin-30 (voidcraft:space, range-1794928790956-12.jsonl): commanded=30.0 m/s mass=49000 kg steps=1150
+  pre=29.997 post=-0.795 post+5=-0.795 restitution=0.026 responseStep=63975 hullGapBeforeResponse=0.005 m deepestPastNearFace=-0.005 m passedFarFace=no
+  first second after response: peak |v|=0.834 peak |w|=0.073 rad/s
+  engine contact events: none
+  timing: ship 9: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=86832521 maxCostNanos=370731 contactsUnselected=0
+[KRUNCH_CLASSIC] thin-100 (voidcraft:space, range-1794928811159-13.jsonl): commanded=100.0 m/s mass=49000 kg steps=836
+  pre=99.989 post=0.031 post+5=-0.004 restitution=-0.000 responseStep=68547 hullGapBeforeResponse=-0.995 m deepestPastNearFace=1.012 m passedFarFace=no
+  first second after response: peak |v|=5.166 peak |w|=1.719 rad/s
+  engine contact events: none
+  timing: ship 10: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=65613426 maxCostNanos=2760446 contactsUnselected=0
+[KRUNCH_CLASSIC] thin-300 (voidcraft:space, range-1794928826164-14.jsonl): commanded=300.0 m/s mass=49000 kg steps=745
+  pre=299.967 post=0.005 post+5=-0.005 restitution=-0.000 responseStep=72027 hullGapBeforeResponse=-0.995 m deepestPastNearFace=1.012 m passedFarFace=no
+  first second after response: peak |v|=5.177 peak |w|=1.722 rad/s
+  engine contact events: none
+  timing: ship 11: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=58971200 maxCostNanos=494423 contactsUnselected=0
+[KRUNCH_CLASSIC] thin-1000 (voidcraft:space, range-1794928839661-15.jsonl): commanded=1000.0 m/s mass=49000 kg steps=717
+  measured pre=813.795 TUNNELLED (no response; hull passed the far face); deepest hull past near face=4265.759 m
+  engine contact events: none
+  timing: ship 12: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=54921834 maxCostNanos=2566155 contactsUnselected=0
+[KRUNCH_CLASSIC] overworld-wall-10 (minecraft:overworld, range-1794928855601-16.jsonl): commanded=10.0 m/s mass=49000 kg steps=740
+  pre=9.313 post=-1.224 post+5=-1.224 restitution=0.131 responseStep=78682 hullGapBeforeResponse=0.043 m deepestPastNearFace=0.012 m passedFarFace=no
+  first second after response: peak |v|=14.890 peak |w|=1.714 rad/s
+  engine contact events: none
+  timing: ship 13: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=48024262 maxCostNanos=1303651 contactsUnselected=0
+[KRUNCH_CLASSIC] space-wall-10-short (voidcraft:space, range-1794928869377-17.jsonl): commanded=10.0 m/s mass=49000 kg steps=709
+  pre=9.981 post=-0.192 post+5=-0.192 restitution=0.019 responseStep=81843 hullGapBeforeResponse=0.015 m deepestPastNearFace=0.016 m passedFarFace=no
+  first second after response: peak |v|=0.398 peak |w|=0.099 rad/s
+  engine contact events: none
+  timing: ship 14: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=47029932 maxCostNanos=420494 contactsUnselected=0
+[KRUNCH_CLASSIC] overworld-wall-30 (minecraft:overworld, range-1794928882439-18.jsonl): commanded=30.0 m/s mass=49000 kg steps=711
+  pre=27.626 post=-2.962 post+5=-3.127 restitution=0.107 responseStep=84850 hullGapBeforeResponse=0.124 m deepestPastNearFace=0.027 m passedFarFace=no
+  first second after response: peak |v|=15.440 peak |w|=1.862 rad/s
+  engine contact events: none
+  timing: ship 15: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=45463502 maxCostNanos=468931 contactsUnselected=0
+[KRUNCH_CLASSIC] space-wall-30-short (voidcraft:space, range-1794928895266-19.jsonl): commanded=30.0 m/s mass=49000 kg steps=701
+  pre=29.986 post=-0.626 post+5=-0.626 restitution=0.021 responseStep=87907 hullGapBeforeResponse=0.009 m deepestPastNearFace=-0.003 m passedFarFace=no
+  first second after response: peak |v|=0.812 peak |w|=0.149 rad/s
+  engine contact events: none
+  timing: ship 16: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=46332149 maxCostNanos=1747147 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-headon-10+10 (voidcraft:space, range-1794928909158-20.jsonl): commanded=10.0 m/s bodies=17,18 massA=49000 massB=49000 steps=884/884
+  relative pre=20.000 post(+1)=-0.613 post(+30)=-0.613 restitution=0.031 (+30: 0.031) responseStep=91407 closestBoxApproach=0.004 m
+  momentum before=[0, 0, 0] after=[0, 0, 0] kg*m/s derived impulse on A=[0, 0, -505020] N*s |J|=505020
+  first second after response: peak |wA|=0.000 |wB|=0.000 rad/s
+  engine contact events: none
+  timing: ship 17: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 18: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=83847572 maxCostNanos=490354 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-spin-10 (voidcraft:space, range-1794928926040-21.jsonl): commanded=10.0 m/s bodies=19,20 massA=49000 massB=49000 steps=853/853
+  relative pre=10.000 post(+1)=3.260 post(+30)=-1.236 restitution=-0.326 (+30: 0.124) responseStep=95779 closestBoxApproach=-1.009 m
+  momentum before=[0, 0, 490000] after=[0, 0, 490000] kg*m/s derived impulse on A=[-57616, 58, -275279] N*s |J|=281244
+  first second after response: peak |wA|=0.616 |wB|=1.023 rad/s
+  engine contact events: none
+  timing: ship 19: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 20: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=82946973 maxCostNanos=2686601 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-graze-10-45 (voidcraft:space, range-1794928942433-22.jsonl): commanded=10.0 m/s bodies=21,22 massA=49000 massB=49000 steps=1180/1180
+  relative pre=7.071 post(+1)=-2.060 post(+30)=-2.060 restitution=0.291 (+30: 0.291) responseStep=99559 closestBoxApproach=-0.048 m
+  momentum before=[346482, 0, 346482] after=[346482, 0, 346482] kg*m/s derived impulse on A=[-223712, 0, -223712] N*s |J|=316377
+  first second after response: peak |wA|=0.000 |wB|=0.000 rad/s
+  engine contact events: none
+  timing: ship 21: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 22: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=116808915 maxCostNanos=2935649 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-nearmiss-1m (voidcraft:space, range-1794928964238-23.jsonl): commanded=10.0 m/s bodies=23,24 massA=49000 massB=49000 steps=583/583
+  no response measured; closest hull-box approach=1.000 m (negative = boxes overlap)
+  engine contact events: none
+  timing: ship 23: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 24: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=47754675 maxCostNanos=1978299 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-rest-touch (voidcraft:space, range-1794928976066-24.jsonl): commanded=2.0 m/s bodies=25,26 massA=49000 massB=49000 steps=2681/2681
+  relative pre=2.000 post(+1)=0.292 post(+30)=-0.009 restitution=-0.146 (+30: 0.004) responseStep=110667 closestBoxApproach=-0.000 m
+  momentum before=[0, 0, 98000] after=[0, 0, 98000] kg*m/s derived impulse on A=[0, 0, -49220] N*s |J|=49220
+  first second after response: peak |wA|=0.000 |wB|=0.000 rad/s
+  engine contact events: none
+  timing: ship 25: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 26: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=241370959 maxCostNanos=2068139 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-30 (voidcraft:space, range-1794929022862-25.jsonl): commanded=30.0 m/s bodies=27,28 massA=49000 massB=49000 steps=1140/1140
+  relative pre=30.000 post(+1)=-0.920 post(+30)=-0.920 restitution=0.031 (+30: 0.031) responseStep=118147 closestBoxApproach=-0.000 m
+  momentum before=[0, 0, 1470000] after=[0, 0, 1470000] kg*m/s derived impulse on A=[0, 0, -757530] N*s |J|=757530
+  first second after response: peak |wA|=0.000 |wB|=0.000 rad/s
+  engine contact events: none
+  timing: ship 27: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 28: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=103366535 maxCostNanos=2735120 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-100 (voidcraft:space, range-1794929043939-26.jsonl): commanded=100.0 m/s bodies=29,30 massA=49000 massB=49000 steps=832/832
+  relative pre=100.000 post(+1)=-12.165 post(+30)=-12.165 restitution=0.122 (+30: 0.122) responseStep=122935 closestBoxApproach=-0.333 m
+  momentum before=[0, 0, 4900000] after=[0, 0, 4900000] kg*m/s derived impulse on A=[0, 0, -2748039] N*s |J|=2748039
+  first second after response: peak |wA|=0.000 |wB|=0.000 rad/s
+  engine contact events: none
+  timing: ship 29: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 30: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=72921919 maxCostNanos=2387402 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-300 (voidcraft:space, range-1794929060133-27.jsonl): commanded=300.0 m/s bodies=31,32 massA=49000 massB=49000 steps=732/732
+  relative pre=300.000 post(+1)=-59.937 post(+30)=-51.271 restitution=0.200 (+30: 0.171) responseStep=126651 closestBoxApproach=-1.294 m
+  momentum before=[0, 0, 14700000] after=[0, 0, 14700000] kg*m/s derived impulse on A=[24124, 5031, -8606135] N*s |J|=8606170
+  first second after response: peak |wA|=1.695 |wB|=2.082 rad/s
+  engine contact events: none
+  timing: ship 31: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 32: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=62437684 maxCostNanos=1038580 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-1000 (voidcraft:space, range-1794929074741-28.jsonl): commanded=1000.0 m/s bodies=33,34 massA=49000 massB=49000 steps=743/743
+  relative pre=1000.000 post(+1)=0.808 post(+30)=0.002 restitution=-0.001 (+30: -0.000) responseStep=130047 closestBoxApproach=-5.228 m
+  TARGET HELD: the struck body never moved (peak |vB| 0.000 m/s); not a free collision
+  momentum before=[0, 0, 49000000] after=[27, -309, 78] kg*m/s derived impulse on A=[27, -309, -48999922] N*s |J|=48999922
+  first second after response: peak |wA|=1.368 |wB|=0.000 rad/s
+  engine contact events: none
+  timing: ship 33: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 34: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=60820792 maxCostNanos=2058542 contactsUnselected=0
+[KRUNCH_CLASSIC] blocks-removed-in-flight-10 (voidcraft:space, range-1794929089061-29.jsonl): first motion 0.0 degrees below horizontal
+[KRUNCH_CLASSIC] blocks-removed-in-flight-10 (voidcraft:space, range-1794929089061-29.jsonl): ship=35 mass=49000 kg steps=587 peak |v|=10.000 peak vy=-0.001 peak |w|=0.000 final pos=[1.49, 80.49, 98.17] final v=[-0.001, -0.001, 10.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  mass changed 49000.0 -> 35000.0 kg at step 134331: v [-0.0013, -0.0013, 10.0] -> [-0.0013, -0.0013, 10.0] w [0.0, 0.0, 0.0] -> [0.0, 0.0, 0.0] momentum 490000 -> 350000 kg*m/s
+  engine contact events: none
+  timing: ship 35: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=39337839 maxCostNanos=2409008 contactsUnselected=0
+[KRUNCH_CLASSIC] far-ground-30-residency-true (minecraft:overworld, range-1794929100749-30.jsonl): first motion 8.8 degrees below horizontal
+[KRUNCH_CLASSIC] far-ground-30-residency-true (minecraft:overworld, range-1794929100749-30.jsonl): ship=36 mass=49000 kg steps=1462 peak |v|=31.838 peak vy=2.530 peak |w|=3.971 final pos=[2998.43, -59.5, 81.14] final v=[0.0, -0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 13; first five: [(136802, 23.573, [-1.28, -4.93, 9.96]), (136870, 5.484, [-1.17, -2.03, 9.52]), (136878, 1.478, [-1.0, -0.79, 9.1]), (136882, 2.106, [-0.56, 1.04, 8.16]), (136914, 2.963, [-0.91, 2.53, 6.88])]
+  engine contact events: none
+  timing: ship 36: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=101195515 maxCostNanos=2858469 contactsUnselected=0
+[KRUNCH_CLASSIC] far-ground-30-residency-true-offpath-forceload (minecraft:overworld, range-1794929126450-31.jsonl): first motion 8.8 degrees below horizontal
+[KRUNCH_CLASSIC] far-ground-30-residency-true-offpath-forceload (minecraft:overworld, range-1794929126450-31.jsonl): ship=37 mass=49000 kg steps=1493 peak |v|=31.838 peak vy=1.698 peak |w|=4.031 final pos=[2999.13, -59.5, 77.99] final v=[0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 9; first five: [(142942, 23.827, [-1.3, -4.68, 9.91]), (143010, 5.631, [-0.87, -2.08, 7.54]), (143026, 4.039, [-1.0, 1.05, 5.77]), (143062, 2.113, [-0.84, 1.68, 4.98]), (143110, 1.78, [-0.72, 1.64, 4.01])]
+  engine contact events: none
+  timing: ship 37: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=93486823 maxCostNanos=412649 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-rest (minecraft:overworld, range-1794929153839-32.jsonl): ship=38 steps=536 |v|max=0.00000 |w|max=0.00000 y drift=0.00000 m mass=2502800
+  engine contact events: none
+  timing: ship 38: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=98562712 maxCostNanos=3185460 contactsUnselected=0
+== feasibility-1794929342304104518.json backend=KRUNCH_CLASSIC commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_CLASSIC] endeavour-rest (minecraft:overworld, range-1794929373839-1.jsonl): ship=1 steps=588 |v|max=0.00000 |w|max=0.00000 y drift=0.00000 m mass=2502800
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=259958474 maxCostNanos=7940307 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-dive-10 (minecraft:overworld, range-1794929383927-2.jsonl): first motion 47.7 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-dive-10 (minecraft:overworld, range-1794929383927-2.jsonl): ship=1 mass=2502800 kg steps=1196 peak |v|=10.000 peak vy=1.597 peak |w|=0.115 final pos=[0.22, -54.63, 357.04] final v=[-0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 7; first five: [(3366, 9.191, [-0.19, 1.6, 4.83]), (3470, 0.646, [-0.15, -0.39, 4.25]), (3490, 0.96, [-0.16, 0.23, 3.87]), (3542, 1.103, [-0.14, 0.43, 3.29]), (3570, 0.644, [-0.12, 0.14, 3.05])]
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=204675823 maxCostNanos=1770302 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-dive-30 (minecraft:overworld, range-1794929404022-3.jsonl): first motion 72.4 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-dive-30 (minecraft:overworld, range-1794929404022-3.jsonl): ship=1 mass=2502800 kg steps=1197 peak |v|=30.000 peak vy=6.474 peak |w|=0.483 final pos=[0.96, -54.63, 359.02] final v=[-0.0, -0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 18; first five: [(8182, 35.806, [0.55, 6.47, 1.93]), (8282, 0.739, [0.54, 3.63, 1.65]), (8522, 0.645, [0.44, -3.29, 0.88]), (8586, 3.404, [0.18, -1.57, -0.11]), (8610, 2.686, [-0.13, 0.22, -0.61])]
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=173501876 maxCostNanos=11317795 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-skim-10 (minecraft:overworld, range-1794929424121-4.jsonl): first motion 0.3 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-skim-10 (minecraft:overworld, range-1794929424121-4.jsonl): ship=1 mass=2502800 kg steps=1196 peak |v|=10.000 peak vy=0.000 peak |w|=0.001 final pos=[0.95, -54.63, 376.48] final v=[0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=160784550 maxCostNanos=1222678 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-skim-30 (minecraft:overworld, range-1794929444222-5.jsonl): first motion 0.3 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-skim-30 (minecraft:overworld, range-1794929444222-5.jsonl): ship=1 mass=2502800 kg steps=1196 peak |v|=30.000 peak vy=0.682 peak |w|=0.187 final pos=[0.92, -55.63, 471.31] final v=[0.0, 0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 5; first five: [(17990, 2.314, [-0.02, -0.53, 27.52]), (18062, 3.381, [-0.02, 0.68, 25.83]), (18146, 1.133, [-0.02, 0.5, 24.2]), (18230, 0.773, [-0.02, 0.32, 22.44]), (18282, 0.507, [-0.01, 0.15, 21.43])]
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=154903720 maxCostNanos=825561 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-rest (minecraft:overworld, range-1794929472097-6.jsonl): ship=2 steps=525 |v|max=0.00003 |w|max=0.00001 y drift=0.00001 m mass=10977500
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=112378928 maxCostNanos=11739283 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-dive-10 (minecraft:overworld, range-1794929480827-7.jsonl): first motion 26.7 degrees below horizontal
+[KRUNCH_CLASSIC] strake-dive-10 (minecraft:overworld, range-1794929480827-7.jsonl): ship=2 mass=10977500 kg steps=1197 peak |v|=10.000 peak vy=0.451 peak |w|=0.027 final pos=[0.34, -54.36, 378.67] final v=[-0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 2; first five: [(26302, 5.385, [-0.14, 0.45, 6.8]), (26358, 0.556, [-0.13, 0.18, 6.1])]
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=161551127 maxCostNanos=932221 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-dive-30 (minecraft:overworld, range-1794929501026-8.jsonl): first motion 35.9 degrees below horizontal
+[KRUNCH_CLASSIC] strake-dive-30 (minecraft:overworld, range-1794929501026-8.jsonl): ship=2 mass=10977500 kg steps=1195 peak |v|=30.000 peak vy=2.141 peak |w|=0.105 final pos=[-0.36, -54.36, 414.47] final v=[0.0, 0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 6; first five: [(31150, 21.388, [-0.25, 2.14, 16.03]), (31218, 0.646, [-0.23, 0.55, 15.66]), (31366, 2.585, [-0.23, 1.09, 13.18]), (31466, 0.499, [-0.22, -0.18, 12.32]), (31470, 0.666, [-0.21, 0.36, 11.93])]
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=158350067 maxCostNanos=604559 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-skim-10 (minecraft:overworld, range-1794929521231-9.jsonl): first motion 0.4 degrees below horizontal
+[KRUNCH_CLASSIC] strake-skim-10 (minecraft:overworld, range-1794929521231-9.jsonl): ship=2 mass=10977500 kg steps=1196 peak |v|=10.000 peak vy=0.001 peak |w|=0.003 final pos=[-0.36, -54.36, 424.92] final v=[-0.0, 0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=164726084 maxCostNanos=4120179 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-skim-30 (minecraft:overworld, range-1794929541325-10.jsonl): first motion 0.4 degrees below horizontal
+[KRUNCH_CLASSIC] strake-skim-30 (minecraft:overworld, range-1794929541325-10.jsonl): ship=2 mass=10977500 kg steps=1196 peak |v|=30.000 peak vy=1.056 peak |w|=0.102 final pos=[-0.33, -55.36, 525.84] final v=[0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 12; first five: [(41022, 0.649, [0.01, -0.67, 26.39]), (41026, 0.74, [0.01, -0.05, 25.99]), (41038, 0.572, [0.01, 0.16, 25.81]), (41058, 0.532, [0.01, 0.0, 25.63]), (41090, 0.712, [0.01, -0.13, 25.24])]
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=162429555 maxCostNanos=4044953 contactsUnselected=0
+[KRUNCH_CLASSIC] ground-drop-10m (minecraft:overworld, range-1794929567596-11.jsonl): mass=49000 kg steps=846 impact vy=-13.256 rebound vy (next 5 steps)=1.695 restitution=0.128
+  settled: |v|max(last60)=0.0000 hull bottom - support=-0.0000 m peak |w|=0.3816
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=82213018 maxCostNanos=610627 contactsUnselected=0
+[KRUNCH_CLASSIC] ground-rest-1200 (minecraft:overworld, range-1794929582019-12.jsonl): ship=3 steps=3593 |v|max=0.00003 |w|max=0.00002 y drift=0.00001 m mass=49000
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=312927069 maxCostNanos=2327788 contactsUnselected=0
+[KRUNCH_CLASSIC] ground-drop-30m (minecraft:overworld, range-1794929642219-13.jsonl): mass=49000 kg steps=896 impact vy=-20.653 rebound vy (next 5 steps)=2.290 restitution=0.111
+  settled: |v|max(last60)=0.0000 hull bottom - support=-0.0000 m peak |w|=0.5253
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=75547251 maxCostNanos=523616 contactsUnselected=0
+[KRUNCH_CLASSIC] ground-drop-10m (minecraft:overworld, range-1794929658422-14.jsonl): mass=49000 kg steps=883 impact vy=-13.256 rebound vy (next 5 steps)=1.695 restitution=0.128
+  settled: |v|max(last60)=0.0000 hull bottom - support=-0.0000 m peak |w|=0.3816
+  engine contact events: none
+  timing: ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=73975538 maxCostNanos=1200246 contactsUnselected=0
+[KRUNCH_CLASSIC] ground-rest-1200 (minecraft:overworld, range-1794929673519-15.jsonl): ship=4 steps=3593 |v|max=0.00003 |w|max=0.00002 y drift=0.00001 m mass=49000
+  engine contact events: none
+  timing: ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=274795098 maxCostNanos=2613262 contactsUnselected=0
+[KRUNCH_CLASSIC] ground-drop-30m (minecraft:overworld, range-1794929733618-16.jsonl): mass=49000 kg steps=896 impact vy=-20.653 rebound vy (next 5 steps)=2.290 restitution=0.111
+  settled: |v|max(last60)=0.0000 hull bottom - support=-0.0000 m peak |w|=0.5253
+  engine contact events: none
+  timing: ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=63401625 maxCostNanos=501215 contactsUnselected=0
+== feasibility-1794929750865295338.json backend=KRUNCH_CLASSIC commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_CLASSIC] far-ground-30-residency-false (minecraft:overworld, range-1794929779283-1.jsonl): first motion 8.8 degrees below horizontal
+[KRUNCH_CLASSIC] far-ground-30-residency-false (minecraft:overworld, range-1794929779283-1.jsonl): ship=1 mass=49000 kg steps=1453 peak |v|=30.000 peak vy=0.000 peak |w|=1.243 final pos=[3000.46, -10.14, 28.49] final v=[-0.031, -13.9, 23.155]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=226810243 maxCostNanos=4190365 contactsUnselected=0
+[KRUNCH_CLASSIC] forceloaded-ground-30-residency-false (minecraft:overworld, range-1794929804937-2.jsonl): first motion 8.8 degrees below horizontal
+[KRUNCH_CLASSIC] forceloaded-ground-30-residency-false (minecraft:overworld, range-1794929804937-2.jsonl): ship=2 mass=49000 kg steps=1485 peak |v|=31.838 peak vy=2.530 peak |w|=3.971 final pos=[2998.44, -59.5, 81.12] final v=[0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 13; first five: [(7446, 23.573, [-1.28, -4.93, 9.96]), (7514, 5.484, [-1.17, -2.03, 9.52]), (7522, 1.478, [-1.0, -0.79, 9.1]), (7526, 2.106, [-0.56, 1.04, 8.16]), (7558, 2.963, [-0.91, 2.53, 6.88])]
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=148656265 maxCostNanos=2174738 contactsUnselected=0
+== feasibility-1794929858866515986.json backend=KRUNCH_CLASSIC commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_CLASSIC] ground-drop-10m (minecraft:overworld, range-1794929887292-1.jsonl): mass=49000 kg steps=837 impact vy=-13.256 rebound vy (next 5 steps)=1.637 restitution=0.123
+  settled: |v|max(last60)=0.0001 hull bottom - support=-0.0000 m peak |w|=0.4066
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=194316947 maxCostNanos=9185575 contactsUnselected=0
+[KRUNCH_CLASSIC] ground-rest-1200 (minecraft:overworld, range-1794929901552-2.jsonl): ship=1 steps=3593 |v|max=0.00006 |w|max=0.00005 y drift=0.00000 m mass=49000
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=360744462 maxCostNanos=1135053 contactsUnselected=0
+[KRUNCH_CLASSIC] ground-drop-30m (minecraft:overworld, range-1794929961652-3.jsonl): mass=49000 kg steps=896 impact vy=-20.653 rebound vy (next 5 steps)=1.840 restitution=0.089
+  settled: |v|max(last60)=0.0001 hull bottom - support=-0.0000 m peak |w|=0.4357
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=81142107 maxCostNanos=761378 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-rest (minecraft:overworld, range-1794929980297-4.jsonl): ship=2 steps=567 |v|max=0.00000 |w|max=0.00000 y drift=0.00000 m mass=2502800
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=131948523 maxCostNanos=3741051 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-dive-10 (minecraft:overworld, range-1794929989955-5.jsonl): first motion 47.7 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-dive-10 (minecraft:overworld, range-1794929989955-5.jsonl): ship=2 mass=2502800 kg steps=1196 peak |v|=10.000 peak vy=1.597 peak |w|=0.115 final pos=[0.22, -54.63, 357.04] final v=[-0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 7; first five: [(24958, 9.191, [-0.19, 1.6, 4.83]), (25062, 0.646, [-0.15, -0.39, 4.25]), (25082, 0.96, [-0.16, 0.23, 3.87]), (25134, 1.103, [-0.14, 0.43, 3.29]), (25162, 0.644, [-0.12, 0.14, 3.05])]
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=149049290 maxCostNanos=673259 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-dive-30 (minecraft:overworld, range-1794930010053-6.jsonl): first motion 72.4 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-dive-30 (minecraft:overworld, range-1794930010053-6.jsonl): ship=2 mass=2502800 kg steps=1196 peak |v|=30.000 peak vy=6.474 peak |w|=0.483 final pos=[1.02, -54.63, 358.9] final v=[0.0, -0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 15; first five: [(29782, 35.806, [0.55, 6.47, 1.93]), (29882, 0.74, [0.54, 3.63, 1.65]), (30122, 0.645, [0.44, -3.29, 0.88]), (30186, 3.404, [0.18, -1.57, -0.11]), (30210, 2.675, [-0.13, 0.21, -0.61])]
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=156169648 maxCostNanos=1389166 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-skim-10 (minecraft:overworld, range-1794930030154-7.jsonl): first motion 0.3 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-skim-10 (minecraft:overworld, range-1794930030154-7.jsonl): ship=2 mass=2502800 kg steps=1197 peak |v|=10.000 peak vy=0.000 peak |w|=0.001 final pos=[1.01, -54.63, 376.36] final v=[0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=158352063 maxCostNanos=2445419 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-skim-30 (minecraft:overworld, range-1794930050257-8.jsonl): first motion 0.3 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-skim-30 (minecraft:overworld, range-1794930050257-8.jsonl): ship=2 mass=2502800 kg steps=1196 peak |v|=30.000 peak vy=0.949 peak |w|=0.240 final pos=[0.9, -55.63, 473.08] final v=[-0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 10; first five: [(39594, 2.219, [-0.02, -0.2, 28.01]), (39654, 0.783, [-0.02, -1.85, 27.43]), (39670, 2.131, [-0.0, -0.45, 26.41]), (39674, 1.489, [-0.01, 0.87, 25.73]), (39698, 0.914, [0.0, 0.95, 25.12])]
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=158608418 maxCostNanos=2520850 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-powered (minecraft:overworld, range-1794930070356-9.jsonl): first motion -90.0 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-powered (minecraft:overworld, range-1794930070356-9.jsonl): ship=2 mass=2502800 kg steps=2995 peak |v|=29.853 peak vy=9.501 peak |w|=0.642 final pos=[14.96, -55.57, 1031.01] final v=[0.548, 0.003, 20.463]
+  steps with |dv| > 3 g*dt after launch: 7; first five: [(47482, 6.782, [-0.09, -3.23, -2.81]), (47486, 7.947, [0.03, 4.48, -0.85]), (47674, 1.316, [0.02, -0.18, -0.52]), (47850, 2.957, [-0.45, 0.22, 0.96]), (47854, 1.701, [-0.47, 1.78, 0.3])]
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=487627120 maxCostNanos=2227058 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-rest (minecraft:overworld, range-1794930127556-10.jsonl): ship=3 steps=602 |v|max=0.00003 |w|max=0.00001 y drift=0.00001 m mass=10977500
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=90152819 maxCostNanos=4926395 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-dive-10 (minecraft:overworld, range-1794930137559-11.jsonl): first motion 26.7 degrees below horizontal
+[KRUNCH_CLASSIC] strake-dive-10 (minecraft:overworld, range-1794930137559-11.jsonl): ship=3 mass=10977500 kg steps=1195 peak |v|=10.000 peak vy=0.451 peak |w|=0.027 final pos=[0.35, -54.36, 378.66] final v=[-0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 2; first five: [(60194, 5.385, [-0.14, 0.45, 6.8]), (60250, 0.557, [-0.12, 0.18, 6.1])]
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=144257388 maxCostNanos=1896157 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-dive-30 (minecraft:overworld, range-1794930157660-12.jsonl): first motion 35.8 degrees below horizontal
+[KRUNCH_CLASSIC] strake-dive-30 (minecraft:overworld, range-1794930157660-12.jsonl): ship=3 mass=10977500 kg steps=1196 peak |v|=30.000 peak vy=2.139 peak |w|=0.104 final pos=[-0.33, -54.36, 415.36] final v=[0.0, 0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 4; first five: [(65006, 21.374, [-0.24, 2.14, 16.05]), (65074, 0.69, [-0.23, 0.59, 15.66]), (65222, 2.543, [-0.23, 1.07, 13.32]), (65326, 1.166, [-0.21, 0.42, 12.17])]
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=137352767 maxCostNanos=1137563 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-skim-10 (minecraft:overworld, range-1794930177761-13.jsonl): first motion 0.4 degrees below horizontal
+[KRUNCH_CLASSIC] strake-skim-10 (minecraft:overworld, range-1794930177761-13.jsonl): ship=3 mass=10977500 kg steps=1196 peak |v|=10.000 peak vy=0.000 peak |w|=0.003 final pos=[-0.33, -54.36, 425.8] final v=[-0.0, 0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=132147958 maxCostNanos=2473354 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-skim-30 (minecraft:overworld, range-1794930197857-14.jsonl): first motion 0.4 degrees below horizontal
+[KRUNCH_CLASSIC] strake-skim-30 (minecraft:overworld, range-1794930197857-14.jsonl): ship=3 mass=10977500 kg steps=1197 peak |v|=30.000 peak vy=0.898 peak |w|=0.103 final pos=[-0.32, -55.36, 526.38] final v=[-0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 10; first five: [(74858, 0.868, [0.0, -0.67, 26.31]), (74862, 1.023, [0.0, 0.32, 26.04]), (74902, 0.852, [0.01, 0.25, 25.52]), (74938, 0.779, [0.0, 0.13, 24.91]), (74994, 0.988, [0.0, 0.19, 24.08])]
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=132015689 maxCostNanos=3300027 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-powered (minecraft:overworld, range-1794930217958-15.jsonl): first motion -90.0 degrees below horizontal
+[KRUNCH_CLASSIC] strake-powered (minecraft:overworld, range-1794930217958-15.jsonl): ship=3 mass=10977500 kg steps=2996 peak |v|=14.386 peak vy=4.020 peak |w|=0.188 final pos=[-2.14, -55.35, 830.8] final v=[-0.08, -0.0, 13.293]
+  steps with |dv| > 3 g*dt after launch: 8; first five: [(81566, 2.166, [-0.07, -6.48, -0.81]), (81570, 8.974, [-0.76, 2.43, -0.0]), (81574, 0.523, [-0.67, 2.94, 0.05]), (81998, 3.784, [0.21, 1.61, 0.08]), (82062, 0.724, [0.04, 0.57, 0.02])]
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=394032457 maxCostNanos=4450914 contactsUnselected=0
+== feasibility-1794930274921555623.json backend=KRUNCH_JOLT commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_JOLT] ground-drop-10m (minecraft:overworld, range-1794930305669-1.jsonl): mass=49000 kg steps=730 impact vy=-13.069 rebound vy (next 5 steps)=3.795 restitution=0.290
+  settled: |v|max(last60)=0.0000 hull bottom - support=-0.0000 m peak |w|=0.0049
+  engine contact events: {'persist': 545, 'start': 5} pairs=[('engine#3', 'ship#1')] stepsWithEvents=548 stepsWithTwoPhases=2 maxPointsPerEvent=1 firstStart(globalStep)=1232 phase=start firstPoint pos=[1.75, 80.977, 2.75] normal=[-0.0, -1.0, -0.0] sep=0.0231 relVel=[0.0, -3.909, -0.0] separation min/max=-0.0010/0.0339 | ship 1: event between steps 1230 and 1234 (captured True in order) v [0.0, -13.069, 0.0] -> [-0.0, 3.795, 0.0]
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=409621112 maxCostNanos=16895503 contactsUnselected=0
+[KRUNCH_JOLT] ground-rest-1200 (minecraft:overworld, range-1794930318444-2.jsonl): ship=1 steps=3577 |v|max=0.00000 |w|max=0.00000 y drift=0.00000 m mass=49000
+  engine contact events: {'persist': 3578} pairs=[('engine#3', 'ship#1')] stepsWithEvents=3578 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=3708 phase=persist firstPoint pos=[3.25, 81.0, 3.75] normal=[-0.0, -1.0, -0.0] sep=-0.0000 relVel=[-0.0, 0.008, -0.0] separation min/max=-0.0000/0.0000
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=834564249 maxCostNanos=9716881 contactsUnselected=0
+[KRUNCH_JOLT] ground-drop-30m (minecraft:overworld, range-1794930378637-3.jsonl): mass=49000 kg steps=896 impact vy=-19.906 rebound vy (next 5 steps)=5.888 restitution=0.296
+  settled: |v|max(last60)=0.0000 hull bottom - support=-0.0061 m peak |w|=0.0001
+  engine contact events: {'persist': 644, 'start': 4} pairs=[('engine#3', 'ship#1')] stepsWithEvents=647 stepsWithTwoPhases=1 maxPointsPerEvent=1 firstStart(globalStep)=18716 phase=start firstPoint pos=[1.75, 80.937, 2.75] normal=[-0.0, -1.0, -0.0] sep=0.0630 relVel=[-0.0, 19.909, -0.0] separation min/max=-0.0078/0.0630 | ship 1: event between steps 18714 and 18718 (captured True in order) v [0.0, -19.906, 0.0] -> [-0.0, 5.888, 0.0]
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=111571831 maxCostNanos=14919702 contactsUnselected=0
+[KRUNCH_JOLT] slide-settle (minecraft:overworld, range-1794930395582-4.jsonl): mass=49000 kg steps=491 impact vy=-4.415 rebound vy (next 5 steps)=1.171 restitution=0.265
+  settled: |v|max(last60)=0.0000 hull bottom - support=-0.0044 m peak |w|=0.0000
+  engine contact events: {'persist': 412, 'start': 3} pairs=[('engine#3', 'ship#2')] stepsWithEvents=415 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=22284 phase=start firstPoint pos=[1.75, 80.997, 2.75] normal=[-0.0, -1.0, -0.0] sep=0.0029 relVel=[-0.0, 4.423, -0.0] separation min/max=-0.0044/0.0044 | ship 2: event between steps 22282 and 22286 (captured True in order) v [0.0, -4.415, 0.0] -> [0.0, 1.171, 0.0]
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=95218031 maxCostNanos=6022082 contactsUnselected=0
+[KRUNCH_JOLT] slide-8 (minecraft:overworld, range-1794930404137-5.jsonl): first motion -0.0 degrees below horizontal
+[KRUNCH_JOLT] slide-8 (minecraft:overworld, range-1794930404137-5.jsonl): ship=2 mass=49000 kg steps=596 peak |v|=8.000 peak vy=0.000 peak |w|=0.000 final pos=[0.48, 81.5, -12.33] final v=[-0.0, 0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: {'persist': 597, 'start': 5} pairs=[('engine#3', 'ship#2')] stepsWithEvents=597 stepsWithTwoPhases=5 maxPointsPerEvent=1 firstStart(globalStep)=24072 phase=persist firstPoint pos=[2.75, 80.996, 3.75] normal=[-0.0, -1.0, -0.0] sep=-0.0044 relVel=[-0.0, 0.008, 0.0] separation min/max=-0.0044/0.0044
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=66937228 maxCostNanos=1831220 contactsUnselected=0
+[KRUNCH_JOLT] wall-5 (voidcraft:space, range-1794930415801-6.jsonl): commanded=5.0 m/s mass=49000 kg steps=3349
+  pre=2.799 post=-0.839 post+5=-0.836 restitution=0.300 responseStep=29631 hullGapBeforeResponse=-0.005 m deepestPastNearFace=0.005 m passedFarFace=no
+  first second after response: peak |v|=0.839 peak |w|=0.006 rad/s
+  engine contact events: {'start': 1} pairs=[('engine#3', 'ship#3')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=29628 phase=start firstPoint pos=[2.037, 80.037, 48.005] normal=[-0.0, -0.0, 1.0] sep=0.0050 relVel=[0.029, 0.029, -2.799] separation min/max=0.0050/0.0050 | ship 3: event between steps 29627 and 29631 (captured True in order) v [-0.029, -0.029, 2.799] -> [0.0, -0.02, -0.839]
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=280546708 maxCostNanos=1765992 contactsUnselected=0
+[KRUNCH_JOLT] wall-10 (voidcraft:space, range-1794930472597-7.jsonl): commanded=10.0 m/s mass=49000 kg steps=2029
+  pre=7.794 post=-2.336 post+5=-2.326 restitution=0.300 responseStep=41635 hullGapBeforeResponse=-0.104 m deepestPastNearFace=0.104 m passedFarFace=no
+  first second after response: peak |v|=2.337 peak |w|=0.016 rad/s
+  engine contact events: {'start': 1} pairs=[('engine#3', 'ship#4')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=41632 phase=start firstPoint pos=[2.036, 80.036, 48.104] normal=[-0.0, -0.0, 1.0] sep=0.1045 relVel=[0.082, 0.082, -7.793] separation min/max=0.1045/0.1045 | ship 4: event between steps 41631 and 41635 (captured True in order) v [-0.082, -0.082, 7.794] -> [-0.0, -0.056, -2.336]
+  timing: ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=163003288 maxCostNanos=1339608 contactsUnselected=0
+[KRUNCH_JOLT] wall-30 (voidcraft:space, range-1794930507496-8.jsonl): commanded=30.0 m/s mass=49000 kg steps=1148
+  pre=27.783 post=-8.328 post+5=-8.293 restitution=0.300 responseStep=49135 hullGapBeforeResponse=-0.275 m deepestPastNearFace=0.275 m passedFarFace=no
+  first second after response: peak |v|=8.330 peak |w|=0.058 rad/s
+  engine contact events: {'start': 1} pairs=[('engine#3', 'ship#5')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=49132 phase=start firstPoint pos=[2.034, 80.034, 48.275] normal=[-0.0, -0.0, 1.0] sep=0.2751 relVel=[0.292, 0.292, -27.782] separation min/max=0.2751/0.2751 | ship 5: event between steps 49131 and 49135 (captured True in order) v [-0.292, -0.292, 27.783] -> [-0.0, -0.195, -8.328]
+  timing: ship 5: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=89853247 maxCostNanos=381831 contactsUnselected=0
+[KRUNCH_JOLT] wall-100 (voidcraft:space, range-1794930527802-9.jsonl): commanded=100.0 m/s mass=49000 kg steps=843
+  pre=97.764 post=-29.305 post+5=-29.183 restitution=0.300 responseStep=53651 hullGapBeforeResponse=-0.492 m deepestPastNearFace=0.492 m passedFarFace=no
+  first second after response: peak |v|=29.313 peak |w|=0.206 rad/s
+  engine contact events: {'start': 1} pairs=[('engine#3', 'ship#6')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=53648 phase=start firstPoint pos=[2.032, 80.032, 48.492] normal=[-0.0, -0.0, 1.0] sep=0.4917 relVel=[1.029, 1.029, -97.76] separation min/max=0.4917/0.4917 | ship 6: event between steps 53647 and 53651 (captured True in order) v [-1.029, -1.029, 97.764] -> [-0.002, -0.67, -29.305]
+  timing: ship 6: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=68487033 maxCostNanos=1128188 contactsUnselected=0
+[KRUNCH_JOLT] wall-300 (voidcraft:space, range-1794930543149-10.jsonl): commanded=300.0 m/s mass=49000 kg steps=742
+  pre=297.726 post=-89.243 post+5=-88.872 restitution=0.300 responseStep=57163 hullGapBeforeResponse=-0.826 m deepestPastNearFace=0.826 m passedFarFace=no
+  first second after response: peak |v|=89.265 peak |w|=0.637 rad/s
+  engine contact events: {'start': 1} pairs=[('engine#3', 'ship#7')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=57160 phase=start firstPoint pos=[2.028, 80.028, 48.826] normal=[-0.0, -0.0, 1.0] sep=0.8258 relVel=[3.134, 3.134, -297.713] separation min/max=0.8258/0.8258 | ship 7: event between steps 57159 and 57163 (captured True in order) v [-3.134, -3.134, 297.726] -> [-0.001, -1.965, -89.243]
+  timing: ship 7: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=59529429 maxCostNanos=895419 contactsUnselected=0
+[KRUNCH_JOLT] wall-1000 (voidcraft:space, range-1794930556702-11.jsonl): commanded=1000.0 m/s mass=49000 kg steps=617
+  LAUNCH ERASED: vz 999.889 -> 0.000 m/s at step 60303, 0.00 m from the launch point, 44.000 m short of the wall; nothing was touched
+  engine contact events: none
+  timing: ship 8: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=101754920 maxCostNanos=8407649 contactsUnselected=0
+[KRUNCH_JOLT] thin-30 (voidcraft:space, range-1794930569949-12.jsonl): commanded=30.0 m/s mass=49000 kg steps=1148
+  pre=27.783 post=-8.325 post+5=-8.290 restitution=0.300 responseStep=63379 hullGapBeforeResponse=-0.275 m deepestPastNearFace=0.275 m passedFarFace=no
+  first second after response: peak |v|=8.508 peak |w|=0.522 rad/s
+  engine contact events: {'start': 1} pairs=[('engine#3', 'ship#9')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=63376 phase=start firstPoint pos=[2.284, 80.284, 48.275] normal=[-0.0, -0.0, 1.0] sep=0.2751 relVel=[0.292, 0.292, -27.782] separation min/max=0.2751/0.2751 | ship 9: event between steps 63375 and 63379 (captured True in order) v [-0.292, -0.292, 27.783] -> [0.002, -1.756, -8.325]
+  timing: ship 9: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=85014068 maxCostNanos=1820226 contactsUnselected=0
+[KRUNCH_JOLT] thin-100 (voidcraft:space, range-1794930590207-13.jsonl): commanded=100.0 m/s mass=49000 kg steps=845
+  pre=97.764 post=-29.482 post+5=-29.360 restitution=0.302 responseStep=67955 hullGapBeforeResponse=-0.492 m deepestPastNearFace=0.492 m passedFarFace=no
+  first second after response: peak |v|=30.017 peak |w|=1.717 rad/s
+  engine contact events: {'start': 1} pairs=[('engine#3', 'ship#10')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=67952 phase=start firstPoint pos=[2.282, 80.282, 48.492] normal=[-0.0, -0.0, 1.0] sep=0.4917 relVel=[1.029, 1.029, -97.76] separation min/max=0.4917/0.4917 | ship 10: event between steps 67951 and 67955 (captured True in order) v [-1.029, -1.029, 97.764] -> [-0.124, -5.637, -29.482]
+  timing: ship 10: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=55465079 maxCostNanos=1092208 contactsUnselected=0
+[KRUNCH_JOLT] thin-300 (voidcraft:space, range-1794930605202-14.jsonl): commanded=300.0 m/s mass=49000 kg steps=727
+  pre=297.726 post=-89.189 post+5=-88.818 restitution=0.300 responseStep=71471 hullGapBeforeResponse=-0.826 m deepestPastNearFace=0.826 m passedFarFace=no
+  first second after response: peak |v|=89.462 peak |w|=2.451 rad/s
+  engine contact events: {'start': 1} pairs=[('engine#3', 'ship#11')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=71468 phase=start firstPoint pos=[2.298, 80.287, 48.552] normal=[-0.0, -0.0, 1.0] sep=0.5519 relVel=[-0.805, -1.533, 90.367] separation min/max=0.5519/0.5519 | ship 11: event between steps 71467 and 71471 (captured True in order) v [-3.134, -3.134, 297.726] -> [0.092, -6.986, -89.189]
+  timing: ship 11: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=55509809 maxCostNanos=2401920 contactsUnselected=0
+[KRUNCH_JOLT] thin-1000 (voidcraft:space, range-1794930618837-15.jsonl): commanded=1000.0 m/s mass=49000 kg steps=721
+  LAUNCH ERASED: vz 999.889 -> 0.000 m/s at step 74567, 0.00 m from the launch point, 44.000 m short of the wall; nothing was touched
+  engine contact events: none
+  timing: ship 12: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=60831530 maxCostNanos=8370782 contactsUnselected=0
+[KRUNCH_JOLT] overworld-wall-10 (minecraft:overworld, range-1794930634155-16.jsonl): commanded=10.0 m/s mass=49000 kg steps=677
+  LAUNCH ERASED: vz 9.981 -> 0.000 m/s at step 77654, 0.00 m from the launch point, 8.000 m short of the wall; nothing was touched
+  engine contact events: {'persist': 95, 'start': 5} pairs=[('engine#3', 'ship#13')] stepsWithEvents=99 stepsWithTwoPhases=1 maxPointsPerEvent=1 firstStart(globalStep)=79496 phase=start firstPoint pos=[1.75, -60.029, 2.751] normal=[-0.0, -1.0, -0.0] sep=0.0286 relVel=[-0.0, -7.599, 0.0] separation min/max=-0.0024/0.0347 | ship 13: event between steps 79494 and 79498 (captured True in order) v [0.0, -25.338, 0.0] -> [0.0, 7.573, 0.0]
+  timing: ship 13: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=70532442 maxCostNanos=4280051 contactsUnselected=0
+[KRUNCH_JOLT] space-wall-10-short (voidcraft:space, range-1794930646797-17.jsonl): commanded=10.0 m/s mass=49000 kg steps=715
+  LAUNCH ERASED: vz 9.981 -> 0.000 m/s at step 80599, 0.00 m from the launch point, 8.000 m short of the wall; nothing was touched
+  engine contact events: none
+  timing: ship 14: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=45442659 maxCostNanos=812951 contactsUnselected=0
+[KRUNCH_JOLT] overworld-wall-30 (minecraft:overworld, range-1794930659596-18.jsonl): commanded=30.0 m/s mass=49000 kg steps=706
+  LAUNCH ERASED: vz 29.986 -> 0.000 m/s at step 83662, 0.00 m from the launch point, 20.000 m short of the wall; nothing was touched
+  engine contact events: {'persist': 139, 'start': 5} pairs=[('engine#3', 'ship#15')] stepsWithEvents=143 stepsWithTwoPhases=1 maxPointsPerEvent=1 firstStart(globalStep)=85444 phase=start firstPoint pos=[1.75, -60.028, 2.751] normal=[-0.0, -1.0, -0.0] sep=0.0282 relVel=[0.0, -7.599, 0.0] separation min/max=-0.0074/0.0350 | ship 15: event between steps 85442 and 85446 (captured True in order) v [0.0, -25.338, 0.0] -> [-0.0, 7.573, -0.0]
+  timing: ship 15: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=46927989 maxCostNanos=576068 contactsUnselected=0
+[KRUNCH_JOLT] space-wall-30-short (voidcraft:space, range-1794930672455-19.jsonl): commanded=30.0 m/s mass=49000 kg steps=710
+  pre=28.979 post=-8.688 post+5=-8.652 restitution=0.300 responseStep=86891 hullGapBeforeResponse=-0.144 m deepestPastNearFace=0.144 m passedFarFace=no
+  first second after response: peak |v|=8.698 peak |w|=0.121 rad/s
+  engine contact events: {'start': 1} pairs=[('engine#3', 'ship#16')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=86888 phase=start firstPoint pos=[2.071, 80.071, 24.144] normal=[-0.0, -0.0, 1.0] sep=0.1442 relVel=[0.617, 0.617, -28.978] separation min/max=0.1442/0.1442 | ship 16: event between steps 86887 and 86891 (captured True in order) v [-0.617, -0.617, 28.979] -> [-0.009, -0.416, -8.688]
+  timing: ship 16: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=56198570 maxCostNanos=9007842 contactsUnselected=0
+[KRUNCH_JOLT] ships-headon-10+10 (voidcraft:space, range-1794930686702-20.jsonl): commanded=10.0 m/s bodies=17,18 massA=49000 massB=49000 steps=847/847
+  relative pre=8.346 post(+1)=-2.507 post(+30)=-2.445 restitution=0.300 (+30: 0.293) responseStep=90919 closestBoxApproach=-0.085 m
+  momentum before=[0, 0, 408945] after=[0, 0, 398517] kg*m/s derived impulse on A=[0, 0, -269585] N*s |J|=269585
+  first second after response: peak |wA|=0.033 |wB|=0.033 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#18', 'ship#17')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=90916 phase=start firstPoint pos=[2.75, 80.75, 37.085] normal=[-0.0, -0.0, 1.0] sep=0.0846 relVel=[0.0, 0.0, -8.345] separation min/max=0.0846/0.0846 | ship 17: event between steps 90915 and 90919 (captured True in order) v [0.0, 0.0, 8.346] -> [0.0, 0.0, 2.916] | ship 18: event between steps 90915 and 90919 (captured True in order) v [0.0, 0.0, 0.0] -> [-0.0, -0.0, 5.423]
+  timing: ship 17: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 18: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=142028626 maxCostNanos=11408840 contactsUnselected=0
+[KRUNCH_JOLT] ships-spin-10 (voidcraft:space, range-1794930703001-21.jsonl): commanded=10.0 m/s bodies=19,20 massA=49000 massB=49000 steps=883/883
+  relative pre=8.374 post(+1)=-0.528 post(+30)=-2.744 restitution=0.063 (+30: 0.328) responseStep=94763 closestBoxApproach=-0.345 m
+  momentum before=[0, 0, 410311] after=[0, 0, 399847] kg*m/s derived impulse on A=[-48609, 233, -277617] N*s |J|=281841
+  first second after response: peak |wA|=0.680 |wB|=1.058 rad/s
+  engine contact events: {'persist': 1, 'start': 2} pairs=[('ship#19', 'ship#20')] stepsWithEvents=3 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=94760 phase=start firstPoint pos=[-2.148, 80.751, 37.16] normal=[0.689, -0.0, -0.725] sep=0.0180 relVel=[-1.213, 0.01, -5.142] separation min/max=0.0057/0.0402 | ship 19: event between steps 94759 and 94763 (captured True in order) v [0.0, 0.0, 8.374] -> [-0.98, -0.002, 3.92] | ship 20: event between steps 94759 and 94763 (captured True in order) v [0.0, 0.0, 0.0] -> [0.98, 0.002, 4.447]
+  timing: ship 19: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 20: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=76352203 maxCostNanos=2246357 contactsUnselected=0
+[KRUNCH_JOLT] ships-graze-10-45 (voidcraft:space, range-1794930719701-22.jsonl): commanded=10.0 m/s bodies=21,22 massA=49000 massB=49000 steps=1191/1191
+  relative pre=6.001 post(+1)=-1.855 post(+30)=-1.809 restitution=0.309 (+30: 0.301) responseStep=98655 closestBoxApproach=-0.126 m
+  momentum before=[294028, 0, 294028] after=[286529, 0, 286529] kg*m/s derived impulse on A=[-195080, 77, -195080] N*s |J|=275885
+  first second after response: peak |wA|=0.160 |wB|=0.157 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#22', 'ship#21')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=98652 phase=start firstPoint pos=[-2.947, 80.75, 37.053] normal=[0.707, -0.0, 0.707] sep=0.0753 relVel=[-6.0, 0.0, -6.0] separation min/max=0.0753/0.0753 | ship 21: event between steps 98651 and 98655 (captured True in order) v [6.001, 0.0, 6.001] -> [2.07, 0.002, 2.07] | ship 22: event between steps 98651 and 98655 (captured True in order) v [0.0, 0.0, 0.0] -> [3.925, -0.002, 3.925]
+  timing: ship 21: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 22: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=100376659 maxCostNanos=1345217 contactsUnselected=0
+[KRUNCH_JOLT] ships-nearmiss-1m (voidcraft:space, range-1794930741398-23.jsonl): commanded=10.0 m/s bodies=23,24 massA=49000 massB=49000 steps=583/583
+  no response measured; closest hull-box approach=1.000 m (negative = boxes overlap)
+  engine contact events: none
+  timing: ship 23: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 24: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=52658278 maxCostNanos=2879407 contactsUnselected=0
+[KRUNCH_JOLT] ships-rest-touch (voidcraft:space, range-1794930753309-24.jsonl): commanded=2.0 m/s bodies=25,26 massA=49000 massB=49000 steps=2603/2603
+  no response measured; closest hull-box approach=-0.014 m (negative = boxes overlap)
+  engine contact events: {'persist': 508, 'start': 248} pairs=[('ship#26', 'ship#25')] stepsWithEvents=509 stepsWithTwoPhases=247 maxPointsPerEvent=1 firstStart(globalStep)=114100 phase=start firstPoint pos=[2.75, 80.75, 37.003] normal=[-0.0, -0.0, 1.0] sep=0.0029 relVel=[0.0, 0.0, -0.35] separation min/max=-0.0029/0.0029 | ship 25: event between steps 114099 and 114103 (captured True in order) v [0.0, 0.0, 0.35] -> [0.0, 0.0, 0.174] | ship 26: event between steps 114099 and 114103 (captured True in order) v [0.0, 0.0, 0.0] -> [-0.0, -0.0, 0.176]
+  timing: ship 25: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 26: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=476795206 maxCostNanos=49048964 contactsUnselected=0
+[KRUNCH_JOLT] ships-30 (voidcraft:space, range-1794930799210-25.jsonl): commanded=30.0 m/s bodies=27,28 massA=49000 massB=49000 steps=1111/1111
+  relative pre=28.347 post(+1)=-8.744 post(+30)=-8.528 restitution=0.308 (+30: 0.301) responseStep=116843 closestBoxApproach=-0.054 m
+  momentum before=[0, 0, 1389021] after=[0, 0, 1353599] kg*m/s derived impulse on A=[0, 0, -921164] N*s |J|=921164
+  first second after response: peak |wA|=0.460 |wB|=0.460 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#27', 'ship#28')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=116840 phase=start firstPoint pos=[2.75, 80.75, 37.0] normal=[-0.0, -0.0, -1.0] sep=0.0540 relVel=[0.0, 0.0, 28.346] separation min/max=0.0540/0.0540 | ship 27: event between steps 116839 and 116843 (captured True in order) v [0.0, 0.0, 28.347] -> [-0.0, 0.0, 9.79] | ship 28: event between steps 116839 and 116843 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, -0.0, 18.534]
+  timing: ship 27: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 28: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=153376427 maxCostNanos=3416855 contactsUnselected=0
+[KRUNCH_JOLT] ships-100 (voidcraft:space, range-1794930820098-26.jsonl): commanded=100.0 m/s bodies=29,30 massA=49000 massB=49000 steps=807/807
+  relative pre=98.347 post(+1)=-29.575 post(+30)=-28.845 restitution=0.301 (+30: 0.293) responseStep=121503 closestBoxApproach=-0.056 m
+  momentum before=[0, 0, 4819014] after=[0, 0, 4696123] kg*m/s derived impulse on A=[0, 0, -3177650] N*s |J|=3177650
+  first second after response: peak |wA|=0.642 |wB|=0.642 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#30', 'ship#29')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=121500 phase=start firstPoint pos=[2.75, 80.75, 37.056] normal=[-0.0, -0.0, 1.0] sep=0.0564 relVel=[0.0, 0.0, -98.343] separation min/max=0.0564/0.0564 | ship 29: event between steps 121499 and 121503 (captured True in order) v [0.0, 0.0, 98.347] -> [0.0, -0.0, 34.345] | ship 30: event between steps 121499 and 121503 (captured True in order) v [0.0, 0.0, 0.0] -> [-0.0, 0.0, 63.92]
+  timing: ship 29: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 30: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=84959773 maxCostNanos=2932938 contactsUnselected=0
+[KRUNCH_JOLT] ships-300 (voidcraft:space, range-1794930836195-27.jsonl): commanded=300.0 m/s bodies=31,32 massA=49000 massB=49000 steps=725/725
+  relative pre=298.504 post(+1)=-89.468 post(+30)=-87.259 restitution=0.300 (+30: 0.292) responseStep=125167 closestBoxApproach=0.409 m
+  TARGET HELD: the struck body never moved (peak |vB| 0.000 m/s); not a free collision
+  momentum before=[0, 0, 14626685] after=[78, -75181, -4275706] kg*m/s derived impulse on A=[78, -75181, -18902392] N*s |J|=18902541
+  first second after response: peak |wA|=0.459 |wB|=0.000 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#31', 'ship#32')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=125164 phase=start firstPoint pos=[2.75, 80.75, 37.0] normal=[0.0, 0.0, -1.0] sep=0.1574 relVel=[0.0, 0.0, 298.33] separation min/max=0.1574/0.1574 | ship 31: event between steps 125163 and 125167 (captured True in order) v [0.0, 0.0, 298.504] -> [0.002, -1.573, -89.468] | ship 32: event between steps 125163 and 125167 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 0.0]
+  timing: ship 31: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 32: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=63069309 maxCostNanos=1673484 contactsUnselected=0
+[KRUNCH_JOLT] ships-1000 (voidcraft:space, range-1794930850637-28.jsonl): commanded=1000.0 m/s bodies=33,34 massA=49000 massB=49000 steps=808/808
+  relative pre=1000.000 post(+1)=499.584 post(+30)=-146.352 restitution=-0.500 (+30: 0.146) responseStep=128435 closestBoxApproach=-0.277 m
+  TARGET HELD: the struck body never moved (peak |vB| 0.000 m/s); not a free collision
+  momentum before=[0, 0, 49000000] after=[-7811, 273589, -7171224] kg*m/s derived impulse on A=[-7811, 273589, -56171224] N*s |J|=56171890
+  first second after response: peak |wA|=1.698 |wB|=0.000 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#34', 'ship#33')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=128448 phase=start firstPoint pos=[2.75, 80.75, 37.277] normal=[-0.0, -0.0, 1.0] sep=0.2772 relVel=[0.0, 0.0, -498.315] separation min/max=0.2772/0.2772 | ship 33: event between steps 128447 and 128451 (captured True in order) v [0.0, 0.0, 498.336] -> [-0.163, 5.706, -149.557] | ship 34: event between steps 128447 and 128451 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 0.0]
+  timing: ship 33: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 34: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=65376630 maxCostNanos=7507042 contactsUnselected=0
+[KRUNCH_JOLT] blocks-removed-in-flight-10 (voidcraft:space, range-1794930867618-29.jsonl): first motion 0.0 degrees below horizontal
+[KRUNCH_JOLT] blocks-removed-in-flight-10 (voidcraft:space, range-1794930867618-29.jsonl): ship=35 mass=49000 kg steps=525 peak |v|=10.000 peak vy=0.000 peak |w|=0.000 final pos=[1.5, 80.5, 0.5] final v=[0.0, 0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 1; first five: [(131899, 10.0, [0.0, 0.0, 0.0])]
+  mass changed 49000.0 -> 35000.0 kg at step 132783: v [0.0, 0.0, 0.0] -> [0.0, 0.0, 0.0] w [0.0, 0.0, 0.0] -> [0.0, 0.0, 0.0] momentum 0 -> 0 kg*m/s
+  engine contact events: none
+  timing: ship 35: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=66888574 maxCostNanos=8472590 contactsUnselected=0
+[KRUNCH_JOLT] far-ground-30-residency-true (minecraft:overworld, range-1794930878316-30.jsonl): first motion 8.8 degrees below horizontal
+[KRUNCH_JOLT] far-ground-30-residency-true (minecraft:overworld, range-1794930878316-30.jsonl): ship=36 mass=49000 kg steps=1451 peak |v|=30.000 peak vy=8.455 peak |w|=1.947 final pos=[3000.39, -59.5, 75.03] final v=[0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 7; first five: [(135114, 34.71, [-0.01, 8.46, 4.65]), (135566, 8.586, [0.01, -2.06, -0.02]), (135626, 4.883, [-0.0, 0.52, 0.65]), (135682, 2.05, [0.01, 0.23, -0.2]), (135742, 1.53, [-0.1, -0.57, -0.32])]
+  engine contact events: {'persist': 1084, 'start': 17} pairs=[('engine#3', 'ship#36')] stepsWithEvents=1089 stepsWithTwoPhases=12 maxPointsPerEvent=1 firstStart(globalStep)=135112 phase=start firstPoint pos=[3002.64, -60.094, 67.739] normal=[-0.0, -1.0, -0.0] sep=0.0944 relVel=[0.028, 25.24, -12.881] separation min/max=-0.0136/0.0944 | ship 36: event between steps 135110 and 135114 (captured True in order) v [-0.013, -25.063, 13.665] -> [-0.014, 8.455, 4.646]
+  timing: ship 36: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=160555485 maxCostNanos=5946719 contactsUnselected=0
+[KRUNCH_JOLT] forceloaded-ground-30-residency-true (minecraft:overworld, range-1794930903859-31.jsonl): first motion 8.7 degrees below horizontal
+[KRUNCH_JOLT] forceloaded-ground-30-residency-true (minecraft:overworld, range-1794930903859-31.jsonl): ship=37 mass=49000 kg steps=1493 peak |v|=30.000 peak vy=7.561 peak |w|=2.228 final pos=[3000.23, -59.5, 65.33] final v=[0.0, -0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 6; first five: [(141174, 35.467, [-0.07, 7.56, 0.25]), (141522, 8.547, [-0.01, 1.56, -1.32]), (141626, 2.276, [-0.03, -0.41, -1.93]), (141854, 0.981, [-0.1, -4.57, -1.67]), (141858, 6.265, [-0.13, 1.38, 0.29])]
+  engine contact events: {'persist': 1116, 'start': 71} pairs=[('engine#3', 'ship#37')] stepsWithEvents=1143 stepsWithTwoPhases=44 maxPointsPerEvent=1 firstStart(globalStep)=141172 phase=start firstPoint pos=[3003.138, -61.235, 68.865] normal=[-0.0, -1.0, -0.0] sep=1.2348 relVel=[0.028, 25.592, -12.804] separation min/max=-0.0145/1.2348 | ship 37: event between steps 141170 and 141174 (captured True in order) v [-0.013, -25.282, 13.639] -> [-0.073, 7.561, 0.251]
+  timing: ship 37: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=115982301 maxCostNanos=615514 contactsUnselected=0
+[KRUNCH_JOLT] endeavour-rest (minecraft:overworld, range-1794930931110-32.jsonl): ship=38 steps=529 |v|max=0.00000 |w|max=0.00000 y drift=0.00000 m mass=2502800
+  engine contact events: {'persist': 529} pairs=[('engine#3', 'ship#38')] stepsWithEvents=529 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=146828 phase=persist firstPoint pos=[5.5, -59.002, 354.5] normal=[-0.0, -1.0, -0.0] sep=-0.0021 relVel=[0.0, 0.008, 0.0] separation min/max=-0.0021/0.0021 | ship 38: event between steps 146826 and 146830 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 0.0]
+  timing: ship 38: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=111158074 maxCostNanos=4121239 contactsUnselected=0
+[KRUNCH_JOLT] endeavour-dive-10 (minecraft:overworld, range-1794930940240-33.jsonl): first motion 47.7 degrees below horizontal
+[KRUNCH_JOLT] endeavour-dive-10 (minecraft:overworld, range-1794930940240-33.jsonl): ship=38 mass=2502800 kg steps=1196 peak |v|=10.000 peak vy=2.066 peak |w|=0.004 final pos=[0.18, -54.63, 355.93] final v=[0.0, -0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 3; first five: [(148994, 9.815, [-0.21, 2.07, 4.11]), (149102, 2.893, [-0.16, 0.52, 3.24]), (149130, 0.503, [-0.15, -0.0, 3.06])]
+  engine contact events: {'persist': 1163, 'start': 223} pairs=[('engine#3', 'ship#38')] stepsWithEvents=1165 stepsWithTwoPhases=221 maxPointsPerEvent=1 firstStart(globalStep)=148992 phase=persist firstPoint pos=[5.5, -59.002, 354.5] normal=[-0.0, -1.0, -0.0] sep=0.0021 relVel=[0.345, 7.403, -6.722] separation min/max=-0.0032/0.0148 | ship 38: event between steps 148990 and 148994 (captured True in order) v [-0.345, -7.395, 6.723] -> [-0.21, 2.066, 4.113]
+  timing: ship 38: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=149970396 maxCostNanos=697127 contactsUnselected=0
+[KRUNCH_JOLT] endeavour-dive-30 (minecraft:overworld, range-1794930960340-34.jsonl): first motion 66.5 degrees below horizontal
+[KRUNCH_JOLT] endeavour-dive-30 (minecraft:overworld, range-1794930960340-34.jsonl): ship=38 mass=2502800 kg steps=1195 peak |v|=30.000 peak vy=8.215 peak |w|=0.338 final pos=[-0.48, -54.63, 358.85] final v=[-0.0, 0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 9; first five: [(153814, 37.132, [-0.07, 8.21, 1.84]), (154206, 8.936, [-1.5, 0.77, 0.38]), (154230, 2.343, [-0.92, 2.19, 0.1]), (154274, 0.513, [-0.75, 1.0, 0.06]), (154434, 0.678, [0.16, -0.86, -0.23])]
+  engine contact events: {'persist': 1063, 'start': 39} pairs=[('engine#3', 'ship#38')] stepsWithEvents=1069 stepsWithTwoPhases=33 maxPointsPerEvent=1 firstStart(globalStep)=153812 phase=start firstPoint pos=[1.246, -59.003, 354.948] normal=[-0.0, -1.0, -0.0] sep=0.0025 relVel=[0.538, 27.516, -11.948] separation min/max=-0.0120/0.0349 | ship 38: event between steps 153810 and 153814 (captured True in order) v [-0.538, -27.513, 11.949] -> [-0.07, 8.215, 1.843]
+  timing: ship 38: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=154865088 maxCostNanos=964413 contactsUnselected=0
+[KRUNCH_JOLT] endeavour-skim-10 (minecraft:overworld, range-1794930980540-35.jsonl): first motion 0.3 degrees below horizontal
+[KRUNCH_JOLT] endeavour-skim-10 (minecraft:overworld, range-1794930980540-35.jsonl): ship=38 mass=2502800 kg steps=1196 peak |v|=10.000 peak vy=0.000 peak |w|=0.001 final pos=[-0.48, -54.63, 379.62] final v=[0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: {'persist': 1196, 'start': 9} pairs=[('engine#3', 'ship#38')] stepsWithEvents=1196 stepsWithTwoPhases=9 maxPointsPerEvent=1 firstStart(globalStep)=158652 phase=start firstPoint pos=[0.579, -59.0, 357.871] normal=[-0.0, -1.0, -0.0] sep=0.0001 relVel=[-0.003, 0.067, -9.999] separation min/max=-0.0003/0.0001 | ship 38: event between steps 158650 and 158654 (captured True in order) v [0.003, -0.059, 10.0] -> [0.003, -0.0, 9.939]
+  timing: ship 38: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=157144596 maxCostNanos=813394 contactsUnselected=0
+[KRUNCH_JOLT] endeavour-skim-30 (minecraft:overworld, range-1794931000739-36.jsonl): first motion 0.3 degrees below horizontal
+[KRUNCH_JOLT] endeavour-skim-30 (minecraft:overworld, range-1794931000739-36.jsonl): ship=38 mass=2502800 kg steps=1196 peak |v|=30.000 peak vy=0.527 peak |w|=0.180 final pos=[-0.39, -55.63, 493.56] final v=[-0.0, 0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 4; first five: [(163650, 2.948, [0.01, -0.2, 26.33]), (163714, 0.661, [0.01, -2.13, 25.45]), (163726, 3.416, [0.01, 0.53, 23.72]), (163826, 0.783, [0.01, 0.14, 21.76])]
+  engine contact events: {'persist': 1152, 'start': 458} pairs=[('engine#3', 'ship#38')] stepsWithEvents=1163 stepsWithTwoPhases=447 maxPointsPerEvent=1 firstStart(globalStep)=163496 phase=start firstPoint pos=[4.585, -58.999, 383.0] normal=[-0.0, -0.998, -0.066] sep=-0.0010 relVel=[-0.009, 0.009, -29.891] separation min/max=-0.1610/0.0535 | ship 38: event between steps 163494 and 163498 (captured True in order) v [0.009, -0.179, 29.999] -> [0.009, -0.001, 29.879]
+  timing: ship 38: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=158102530 maxCostNanos=814941 contactsUnselected=0
+[KRUNCH_JOLT] endeavour-powered (minecraft:overworld, range-1794931020941-37.jsonl): first motion -90.0 degrees below horizontal
+[KRUNCH_JOLT] endeavour-powered (minecraft:overworld, range-1794931020941-37.jsonl): ship=38 mass=2502800 kg steps=2994 peak |v|=24.924 peak vy=8.998 peak |w|=0.176 final pos=[-16.14, -55.6, 863.13] final v=[-0.345, 0.001, 8.169]
+  steps with |dv| > 3 g*dt after launch: 5; first five: [(171562, 11.642, [-0.62, 2.62, -0.26]), (171682, 1.508, [-0.06, 0.49, -0.21]), (171798, 0.966, [0.48, -0.34, 0.28]), (171878, 2.072, [0.29, 0.98, 0.13]), (172034, 0.802, [0.0, 0.21, 0.13])]
+  engine contact events: {'persist': 448, 'start': 42} pairs=[('engine#3', 'ship#38')] stepsWithEvents=454 stepsWithTwoPhases=36 maxPointsPerEvent=1 firstStart(globalStep)=168340 phase=persist firstPoint pos=[-5.487, -60.001, 497.372] normal=[-0.0, -1.0, -0.0] sep=0.0006 relVel=[-0.0, 0.008, -0.0] separation min/max=-0.0070/0.0541 | ship 38: event between steps 168338 and 168342 (captured True in order) v [0.0, -0.0, 0.0] -> [0.0, -0.0, 0.0]
+  timing: ship 38: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=444095446 maxCostNanos=1443641 contactsUnselected=0
+[KRUNCH_JOLT] strake-rest (minecraft:overworld, range-1794931078020-38.jsonl): ship=39 steps=597 |v|max=0.16659 |w|max=0.00000 y drift=0.00208 m mass=10977500
+  engine contact events: {'persist': 595, 'start': 1} pairs=[('engine#3', 'ship#39')] stepsWithEvents=596 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=181768 phase=start firstPoint pos=[3.0, -59.002, 422.0] normal=[-0.0, -1.0, -0.0] sep=0.0021 relVel=[-0.0, 0.208, 0.0] separation min/max=-0.0021/0.0021 | ship 39: event between steps 181766 and 181770 (captured True in order) v [0.0, -0.167, 0.0] -> [-0.0, 0.0, 0.0]
+  timing: ship 39: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=98554663 maxCostNanos=6554449 contactsUnselected=0
+[KRUNCH_JOLT] strake-dive-10 (minecraft:overworld, range-1794931088046-39.jsonl): first motion 26.7 degrees below horizontal
+[KRUNCH_JOLT] strake-dive-10 (minecraft:overworld, range-1794931088046-39.jsonl): ship=39 mass=10977500 kg steps=1195 peak |v|=10.000 peak vy=1.186 peak |w|=0.014 final pos=[-0.03, -54.36, 392.73] final v=[-0.0, -0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 2; first five: [(184202, 5.683, [-0.22, 1.19, 8.8]), (184266, 1.474, [-0.21, 0.16, 8.64])]
+  engine contact events: {'persist': 1175, 'start': 15} pairs=[('engine#3', 'ship#39')] stepsWithEvents=1178 stepsWithTwoPhases=12 maxPointsPerEvent=1 firstStart(globalStep)=184200 phase=persist firstPoint pos=[3.0, -59.002, 422.0] normal=[-0.0, -1.0, -0.0] sep=0.0021 relVel=[0.218, 4.503, -8.929] separation min/max=-0.0014/0.0048 | ship 39: event between steps 184198 and 184202 (captured True in order) v [-0.218, -4.495, 8.93] -> [-0.217, 1.186, 8.803]
+  timing: ship 39: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=146136433 maxCostNanos=1050086 contactsUnselected=0
+[KRUNCH_JOLT] strake-dive-30 (minecraft:overworld, range-1794931108244-40.jsonl): first motion 85.7 degrees below horizontal
+[KRUNCH_JOLT] strake-dive-30 (minecraft:overworld, range-1794931108244-40.jsonl): ship=39 mass=10977500 kg steps=1196 peak |v|=30.000 peak vy=8.801 peak |w|=0.241 final pos=[0.24, -54.36, 388.95] final v=[-0.0, -0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 7; first five: [(189042, 38.723, [0.08, 8.8, -1.48]), (189458, 6.643, [-0.03, -1.73, -1.26]), (189462, 0.785, [-0.03, -0.95, -1.24]), (189482, 4.116, [-0.06, 2.95, -1.15]), (189566, 1.137, [-0.06, 0.73, -1.1])]
+  engine contact events: {'persist': 1054, 'start': 28} pairs=[('engine#3', 'ship#39')] stepsWithEvents=1063 stepsWithTwoPhases=19 maxPointsPerEvent=1 firstStart(globalStep)=189040 phase=start firstPoint pos=[-17.495, -59.001, 383.883] normal=[-0.0, -1.0, -0.0] sep=0.0012 relVel=[-0.084, 29.92, 2.259] separation min/max=-0.0085/0.0508 | ship 39: event between steps 189038 and 189042 (captured True in order) v [0.084, -29.915, -2.259] -> [0.078, 8.801, -1.481]
+  timing: ship 39: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=145766810 maxCostNanos=2014792 contactsUnselected=0
+[KRUNCH_JOLT] strake-skim-10 (minecraft:overworld, range-1794931128343-41.jsonl): first motion 0.3 degrees below horizontal
+[KRUNCH_JOLT] strake-skim-10 (minecraft:overworld, range-1794931128343-41.jsonl): ship=39 mass=10977500 kg steps=1194 peak |v|=10.000 peak vy=0.000 peak |w|=0.000 final pos=[0.24, -54.36, 411.14] final v=[-0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: {'persist': 1193, 'start': 22} pairs=[('engine#3', 'ship#39')] stepsWithEvents=1193 stepsWithTwoPhases=22 maxPointsPerEvent=1 firstStart(globalStep)=193860 phase=start firstPoint pos=[4.776, -59.003, 436.106] normal=[-0.0, -1.0, -0.0] sep=0.0029 relVel=[0.002, 0.069, -9.999] separation min/max=-0.0043/0.0029 | ship 39: event between steps 193858 and 193862 (captured True in order) v [-0.002, -0.061, 10.0] -> [-0.002, -0.0, 9.958]
+  timing: ship 39: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=141170701 maxCostNanos=1389643 contactsUnselected=0
+[KRUNCH_JOLT] strake-skim-30 (minecraft:overworld, range-1794931148546-42.jsonl): first motion 0.4 degrees below horizontal
+[KRUNCH_JOLT] strake-skim-30 (minecraft:overworld, range-1794931148546-42.jsonl): ship=39 mass=10977500 kg steps=1196 peak |v|=30.000 peak vy=0.802 peak |w|=0.069 final pos=[0.23, -55.36, 545.6] final v=[0.0, 0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 12; first five: [(199038, 0.918, [-0.0, -0.2, 24.91]), (199050, 0.583, [-0.0, 0.05, 24.8]), (199110, 0.578, [-0.0, 0.0, 23.95]), (199130, 0.565, [-0.0, 0.0, 23.72]), (199150, 0.562, [-0.0, 0.0, 23.48])]
+  engine contact events: {'persist': 1162, 'start': 81} pairs=[('engine#3', 'ship#39')] stepsWithEvents=1177 stepsWithTwoPhases=66 maxPointsPerEvent=1 firstStart(globalStep)=198696 phase=persist firstPoint pos=[6.772, -59.003, 436.299] normal=[-0.0, -1.0, -0.0] sep=0.0029 relVel=[0.005, 0.193, -29.998] separation min/max=-0.1103/0.0433 | ship 39: event between steps 198694 and 198698 (captured True in order) v [-0.005, -0.184, 29.999] -> [-0.005, 0.0, 29.934]
+  timing: ship 39: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=140874890 maxCostNanos=1066220 contactsUnselected=0
+[KRUNCH_JOLT] strake-powered (minecraft:overworld, range-1794931168743-43.jsonl): first motion -90.0 degrees below horizontal
+[KRUNCH_JOLT] strake-powered (minecraft:overworld, range-1794931168743-43.jsonl): ship=39 mass=10977500 kg steps=2993 peak |v|=11.858 peak vy=3.318 peak |w|=0.076 final pos=[1.06, -55.35, 732.91] final v=[0.021, -0.0, 4.641]
+  steps with |dv| > 3 g*dt after launch: 6; first five: [(205574, 10.216, [-0.26, 2.21, -0.11]), (205666, 1.134, [-0.03, 0.46, 0.02]), (205778, 0.524, [0.3, -0.69, -0.1]), (205810, 1.186, [0.24, 0.01, 0.2]), (205818, 0.765, [0.16, 0.62, -0.02])]
+  engine contact events: {'persist': 1291, 'start': 73} pairs=[('engine#3', 'ship#39')] stepsWithEvents=1297 stepsWithTwoPhases=67 maxPointsPerEvent=1 firstStart(globalStep)=203540 phase=persist firstPoint pos=[16.734, -60.005, 538.688] normal=[-0.0, -1.0, -0.0] sep=0.0050 relVel=[0.0, 0.008, 0.0] separation min/max=-0.0094/0.0257 | ship 39: event between steps 203538 and 203542 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 0.0]
+  timing: ship 39: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=418776786 maxCostNanos=12113021 contactsUnselected=0
+== feasibility-1794931226181279844.json backend=KRUNCH_PHYSX commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_PHYSX] ground-drop-10m (minecraft:overworld, range-1794931255635-1.jsonl): mass=49000 kg steps=825 impact vy=-28.423 rebound vy (next 5 steps)=-28.410 restitution=-1.000
+  settled: |v|max(last60)=7.0366 hull bottom - support=-140.3795 m peak |w|=6.8196
+  engine contact events: {'persist': 170, 'start': 11} pairs=[('ship#1', 'engine#3')] stepsWithEvents=181 stepsWithTwoPhases=0 maxPointsPerEvent=18 firstStart(globalStep)=956 phase=start firstPoint pos=[-2.75, 81.01, 0.25] normal=[0.0, 1.0, 0.0] sep=0.0105 relVel=[0.035, 4.302, 0.249] separation min/max=-0.2715/0.0199 | ship 1: event between steps 954 and 958 (captured True in order) v [0.0, -13.256, 0.0] -> [0.061, 4.153, 0.198]
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=220382235 maxCostNanos=8053737 contactsUnselected=0
+[KRUNCH_PHYSX] ground-rest-1200 (minecraft:overworld, range-1794931269758-2.jsonl): ship=1 steps=3594 |v|max=7.76219 |w|max=1.93279 y drift=4.43996 m mass=49000
+  engine contact events: {'persist': 3503, 'start': 15} pairs=[('ship#1', 'engine#3')] stepsWithEvents=3518 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=3932 phase=start firstPoint pos=[2.503, -60.096, -12.597] normal=[-0.0, 1.0, -0.0] sep=-0.0961 relVel=[-0.586, 3.104, 0.379] separation min/max=-0.0985/0.0200 | ship 1: event between steps 3930 and 3934 (captured True in order) v [0.07, -7.515, -1.941] -> [-3.411, 1.354, 0.938]
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=527662239 maxCostNanos=1174033 contactsUnselected=0
+[KRUNCH_PHYSX] ground-drop-30m (minecraft:overworld, range-1794931329855-3.jsonl): mass=49000 kg steps=896 impact vy=-27.238 rebound vy (next 5 steps)=8.145 restitution=0.299
+  settled: |v|max(last60)=0.0001 hull bottom - support=-141.0000 m peak |w|=0.5496
+  engine contact events: {'persist': 290, 'start': 3} pairs=[('ship#1', 'engine#3')] stepsWithEvents=293 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=20240 phase=start firstPoint pos=[-3.783, -60.276, -11.317] normal=[0.0, 1.0, 0.0] sep=-0.2756 relVel=[-0.111, 8.152, -0.136] separation min/max=-0.2756/0.0199 | ship 1: event between steps 20238 and 20242 (captured True in order) v [0.0, -27.238, 0.0] -> [-0.117, 8.145, -0.128]
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=94832419 maxCostNanos=770738 contactsUnselected=0
+[KRUNCH_PHYSX] wall-5 (voidcraft:space, range-1794931346682-4.jsonl): commanded=5.0 m/s mass=49000 kg steps=3344
+  LAUNCH ERASED: vz 4.999 -> 0.000 m/s at step 22319, 0.00 m from the launch point, 44.000 m short of the wall; nothing was touched
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=338013795 maxCostNanos=9360269 contactsUnselected=0
+[KRUNCH_PHYSX] wall-10 (voidcraft:space, range-1794931403576-5.jsonl): commanded=10.0 m/s mass=49000 kg steps=2030
+  pre=9.999 post=-2.959 post+5=-2.959 restitution=0.296 responseStep=36955 hullGapBeforeResponse=0.005 m deepestPastNearFace=-0.001 m passedFarFace=no
+  first second after response: peak |v|=2.965 peak |w|=0.054 rad/s
+  engine contact events: {'persist': 1, 'start': 1} pairs=[('ship#3', 'engine#3')] stepsWithEvents=2 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=36952 phase=start firstPoint pos=[-3.213, 79.787, 47.995] normal=[0.0, 0.0, -1.0] sep=0.0049 relVel=[0.006, -0.005, -2.946] separation min/max=0.0009/0.0049 | ship 3: event between steps 36951 and 36955 (captured True in order) v [-0.105, -0.105, 9.999] -> [0.006, -0.19, -2.959]
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=166674412 maxCostNanos=1261497 contactsUnselected=0
+[KRUNCH_PHYSX] wall-30 (voidcraft:space, range-1794931438266-6.jsonl): commanded=30.0 m/s mass=49000 kg steps=1147
+  pre=29.997 post=-8.876 post+5=-8.876 restitution=0.296 responseStep=44547 hullGapBeforeResponse=0.005 m deepestPastNearFace=0.001 m passedFarFace=no
+  first second after response: peak |v|=8.894 peak |w|=0.162 rad/s
+  engine contact events: {'persist': 1, 'start': 1} pairs=[('ship#4', 'engine#3')] stepsWithEvents=2 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=44544 phase=start firstPoint pos=[-3.213, 79.787, 47.995] normal=[0.0, 0.0, -1.0] sep=0.0049 relVel=[0.017, -0.015, -8.837] separation min/max=-0.0001/0.0049 | ship 4: event between steps 44543 and 44547 (captured True in order) v [-0.316, -0.316, 29.997] -> [0.016, -0.568, -8.876]
+  timing: ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=87633462 maxCostNanos=861256 contactsUnselected=0
+[KRUNCH_PHYSX] wall-100 (voidcraft:space, range-1794931458570-7.jsonl): commanded=100.0 m/s mass=49000 kg steps=841
+  pre=99.989 post=-29.996 post+5=-29.996 restitution=0.300 responseStep=49107 hullGapBeforeResponse=-0.995 m deepestPastNearFace=0.995 m passedFarFace=no
+  first second after response: peak |v|=30.054 peak |w|=0.605 rad/s
+  engine contact events: {'persist': 1, 'start': 1} pairs=[('ship#5', 'engine#3')] stepsWithEvents=2 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=49104 phase=start firstPoint pos=[-3.224, 79.776, 48.995] normal=[0.0, 0.0, -1.0] sep=-0.9950 relVel=[0.024, 0.359, -30.364] separation min/max=-0.9950/0.0050 | ship 5: event between steps 49103 and 49107 (captured True in order) v [-1.053, -1.053, 99.989] -> [0.637, -1.744, -29.996]
+  timing: ship 5: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=63370536 maxCostNanos=672272 contactsUnselected=0
+[KRUNCH_PHYSX] wall-300 (voidcraft:space, range-1794931473479-8.jsonl): commanded=300.0 m/s mass=49000 kg steps=733
+  LAUNCH ERASED: vz 299.967 -> 0.000 m/s at step 52547, 0.00 m from the launch point, 44.000 m short of the wall; nothing was touched
+  engine contact events: none
+  timing: ship 6: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=61292869 maxCostNanos=4789618 contactsUnselected=0
+[KRUNCH_PHYSX] wall-1000 (voidcraft:space, range-1794931486965-9.jsonl): commanded=1000.0 m/s mass=49000 kg steps=771
+  pre=999.889 post=-23.916 post+5=0.017 restitution=0.024 responseStep=55691 hullGapBeforeResponse=-5.994 m deepestPastNearFace=8.315 m passedFarFace=no
+  first second after response: peak |v|=26.723 peak |w|=25.144 rad/s
+  engine contact events: {'persist': 767, 'start': 1} pairs=[('ship#7', 'engine#3')] stepsWithEvents=768 stepsWithTwoPhases=0 maxPointsPerEvent=10 firstStart(globalStep)=55688 phase=start firstPoint pos=[-3.276, 79.724, 48.994] normal=[0.0, 0.0, -1.0] sep=-0.9945 relVel=[21.688, -19.621, -58.145] separation min/max=-1.2500/0.0197 | ship 7: event between steps 55687 and 55691 (captured True in order) v [-10.525, -10.525, 999.889] -> [-5.637, 10.504, -23.916]
+  timing: ship 7: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=128743427 maxCostNanos=6793759 contactsUnselected=0
+[KRUNCH_PHYSX] thin-30 (voidcraft:space, range-1794931502364-10.jsonl): commanded=30.0 m/s mass=49000 kg steps=1139
+  LAUNCH ERASED: vz 29.997 -> 0.000 m/s at step 58967, 0.00 m from the launch point, 44.000 m short of the wall; nothing was touched
+  engine contact events: none
+  timing: ship 8: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=82082107 maxCostNanos=1407732 contactsUnselected=0
+[KRUNCH_PHYSX] thin-100 (voidcraft:space, range-1794931522373-11.jsonl): commanded=100.0 m/s mass=49000 kg steps=842
+  pre=99.989 post=-0.272 post+5=0.472 restitution=0.003 responseStep=63835 hullGapBeforeResponse=-0.995 m deepestPastNearFace=1.670 m passedFarFace=no
+  first second after response: peak |v|=7.634 peak |w|=2.794 rad/s
+  engine contact events: {'persist': 814, 'start': 1} pairs=[('ship#9', 'engine#3')] stepsWithEvents=815 stepsWithTwoPhases=0 maxPointsPerEvent=10 firstStart(globalStep)=63832 phase=start firstPoint pos=[-3.224, 79.776, 48.495] normal=[0.0, 0.0, -1.0] sep=-0.4950 relVel=[0.252, -0.19, -0.699] separation min/max=-0.7500/0.0199 | ship 9: event between steps 63831 and 63835 (captured True in order) v [-1.053, -1.053, 99.989] -> [0.745, -1.947, -0.272]
+  timing: ship 9: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=112489650 maxCostNanos=887258 contactsUnselected=0
+[KRUNCH_PHYSX] thin-300 (voidcraft:space, range-1794931537365-12.jsonl): commanded=300.0 m/s mass=49000 kg steps=742
+  pre=299.967 post=-0.709 post+5=-0.038 restitution=0.002 responseStep=67335 hullGapBeforeResponse=-0.995 m deepestPastNearFace=1.653 m passedFarFace=no
+  first second after response: peak |v|=7.136 peak |w|=2.947 rad/s
+  engine contact events: {'persist': 732, 'start': 1} pairs=[('ship#10', 'engine#3')] stepsWithEvents=733 stepsWithTwoPhases=0 maxPointsPerEvent=10 firstStart(globalStep)=67332 phase=start firstPoint pos=[-3.224, 79.776, 48.495] normal=[0.0, 0.0, -1.0] sep=-0.4950 relVel=[0.298, -0.865, -1.674] separation min/max=-0.7500/0.0199 | ship 10: event between steps 67331 and 67335 (captured True in order) v [-3.158, -3.158, 299.967] -> [1.237, -4.479, -0.709]
+  timing: ship 10: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=102801293 maxCostNanos=990292 contactsUnselected=0
+[KRUNCH_PHYSX] thin-1000 (voidcraft:space, range-1794931551045-13.jsonl): commanded=1000.0 m/s mass=49000 kg steps=675
+  LAUNCH ERASED: vz 999.889 -> 0.000 m/s at step 70431, 0.00 m from the launch point, 44.000 m short of the wall; nothing was touched
+  engine contact events: none
+  timing: ship 11: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=45987381 maxCostNanos=3442334 contactsUnselected=0
+[KRUNCH_PHYSX] overworld-wall-10 (minecraft:overworld, range-1794931566648-14.jsonl): commanded=10.0 m/s mass=49000 kg steps=701
+  LAUNCH ERASED: vz 9.981 -> -0.004 m/s at step 73358, 0.00 m from the launch point, 8.000 m short of the wall; nothing was touched
+  engine contact events: {'persist': 160, 'start': 3} pairs=[('ship#12', 'engine#3')] stepsWithEvents=163 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=75032 phase=start firstPoint pos=[-2.752, -60.152, -2.764] normal=[-0.0, 1.0, -0.0] sep=-0.1517 relVel=[0.009, 8.113, 0.002] separation min/max=-0.1517/0.0171 | ship 12: event between steps 75030 and 75034 (captured True in order) v [0.0, -27.045, -0.001] -> [0.006, 8.114, 0.004]
+  timing: ship 12: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=57089136 maxCostNanos=609006 contactsUnselected=0
+[KRUNCH_PHYSX] space-wall-10-short (voidcraft:space, range-1794931579368-15.jsonl): commanded=10.0 m/s mass=49000 kg steps=711
+  LAUNCH ERASED: vz 9.981 -> 0.000 m/s at step 76355, 0.00 m from the launch point, 8.000 m short of the wall; nothing was touched
+  engine contact events: none
+  timing: ship 13: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=43810596 maxCostNanos=409780 contactsUnselected=0
+[KRUNCH_PHYSX] overworld-wall-30 (minecraft:overworld, range-1794931592165-16.jsonl): commanded=30.0 m/s mass=49000 kg steps=705
+  LAUNCH ERASED: vz 29.986 -> 0.000 m/s at step 79382, 0.00 m from the launch point, 20.000 m short of the wall; nothing was touched
+  engine contact events: {'persist': 153, 'start': 3} pairs=[('ship#14', 'engine#3')] stepsWithEvents=156 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=81100 phase=start firstPoint pos=[-2.75, -60.153, -2.75] normal=[0.0, 1.0, 0.0] sep=-0.1527 relVel=[-0.052, 8.117, -0.06] separation min/max=-0.1527/0.0168 | ship 14: event between steps 81098 and 81102 (captured True in order) v [0.0, -27.046, 0.0] -> [-0.054, 8.109, -0.057]
+  timing: ship 14: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=52670487 maxCostNanos=523065 contactsUnselected=0
+[KRUNCH_PHYSX] space-wall-30-short (voidcraft:space, range-1794931605069-17.jsonl): commanded=30.0 m/s mass=49000 kg steps=711
+  pre=29.986 post=-8.805 post+5=-8.805 restitution=0.294 responseStep=82607 hullGapBeforeResponse=0.009 m deepestPastNearFace=0.000 m passedFarFace=no
+  first second after response: peak |v|=8.833 peak |w|=0.199 rad/s
+  engine contact events: {'persist': 1, 'start': 1} pairs=[('ship#15', 'engine#3')] stepsWithEvents=2 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=82604 phase=start firstPoint pos=[-3.175, 79.825, 23.991] normal=[0.0, 0.0, -1.0] sep=0.0090 relVel=[0.015, -0.017, -8.759] separation min/max=0.0005/0.0090 | ship 15: event between steps 82603 and 82607 (captured True in order) v [-0.638, -0.638, 29.986] -> [0.016, -0.698, -8.805]
+  timing: ship 15: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=55547137 maxCostNanos=10310470 contactsUnselected=0
+[KRUNCH_PHYSX] ships-headon-10+10 (voidcraft:space, range-1794931619179-18.jsonl): commanded=10.0 m/s bodies=16,17 massA=49000 massB=49000 steps=871/871
+  relative pre=10.000 post(+1)=-2.969 post(+30)=-2.969 restitution=0.297 (+30: 0.297) responseStep=86543 closestBoxApproach=-0.001 m
+  momentum before=[0, 0, 490000] after=[0, 0, 490000] kg*m/s derived impulse on A=[0, 0, -317749] N*s |J|=317749
+  first second after response: peak |wA|=0.025 |wB|=0.025 rad/s
+  engine contact events: {'persist': 1, 'start': 1} pairs=[('ship#17', 'ship#16')] stepsWithEvents=2 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=86540 phase=start firstPoint pos=[-2.75, 80.25, 37.0] normal=[0.0, 0.0, 1.0] sep=-0.0000 relVel=[0.001, 0.004, 2.916] separation min/max=-0.0007/0.0006 | ship 16: event between steps 86539 and 86543 (captured True in order) v [0.0, 0.0, 10.0] -> [-0.0, -0.0, 3.515] | ship 17: event between steps 86539 and 86543 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 6.485]
+  timing: ship 16: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 17: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=74975015 maxCostNanos=559997 contactsUnselected=0
+[KRUNCH_PHYSX] ships-spin-10 (voidcraft:space, range-1794931635869-19.jsonl): commanded=10.0 m/s bodies=18,19 massA=49000 massB=49000 steps=886/886
+  relative pre=10.000 post(+1)=4.365 post(+30)=-3.692 restitution=-0.437 (+30: 0.369) responseStep=90451 closestBoxApproach=-0.885 m
+  momentum before=[0, 0, 490000] after=[0, 0, 490000] kg*m/s derived impulse on A=[-45553, 201, -335465] N*s |J|=338544
+  first second after response: peak |wA|=1.604 |wB|=1.722 rad/s
+  engine contact events: {'persist': 2, 'start': 2} pairs=[('ship#19', 'ship#18')] stepsWithEvents=4 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=90448 phase=start firstPoint pos=[2.327, 80.25, 37.012] normal=[-0.31, 0.0, 0.951] sep=-0.0924 relVel=[2.287, -0.053, 1.68] separation min/max=-0.2423/0.0196 | ship 18: event between steps 90447 and 90451 (captured True in order) v [0.0, 0.0, 10.0] -> [-1.341, 0.025, 7.183] | ship 19: event between steps 90447 and 90451 (captured True in order) v [0.0, 0.0, 0.0] -> [1.341, -0.025, 2.817]
+  timing: ship 18: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 19: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=71944247 maxCostNanos=2549239 contactsUnselected=0
+[KRUNCH_PHYSX] ships-graze-10-45 (voidcraft:space, range-1794931652763-20.jsonl): commanded=10.0 m/s bodies=20,21 massA=49000 massB=49000 steps=1178/1178
+  relative pre=7.071 post(+1)=-2.080 post(+30)=-2.080 restitution=0.294 (+30: 0.294) responseStep=94363 closestBoxApproach=-0.165 m
+  momentum before=[346482, 0, 346482] after=[346482, 0, 346482] kg*m/s derived impulse on A=[-224210, 14, -224210] N*s |J|=317081
+  first second after response: peak |wA|=0.116 |wB|=0.115 rad/s
+  engine contact events: {'persist': 1, 'start': 1} pairs=[('ship#21', 'ship#20')] stepsWithEvents=2 stepsWithTwoPhases=0 maxPointsPerEvent=2 firstStart(globalStep)=94360 phase=start firstPoint pos=[-2.927, 80.25, 37.073] normal=[0.707, 0.0, 0.707] sep=-0.1293 relVel=[2.039, 0.019, 2.039] separation min/max=-0.1293/-0.0358 | ship 20: event between steps 94359 and 94363 (captured True in order) v [7.071, 0.0, 7.071] -> [2.495, 0.0, 2.495] | ship 21: event between steps 94359 and 94363 (captured True in order) v [0.0, 0.0, 0.0] -> [4.576, -0.0, 4.576]
+  timing: ship 20: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 21: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=104108282 maxCostNanos=3944481 contactsUnselected=0
+[KRUNCH_PHYSX] ships-nearmiss-1m (voidcraft:space, range-1794931674267-21.jsonl): commanded=10.0 m/s bodies=22,23 massA=49000 massB=49000 steps=586/586
+  no response measured; closest hull-box approach=1.000 m (negative = boxes overlap)
+  engine contact events: none
+  timing: ship 22: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 23: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=46502393 maxCostNanos=2674751 contactsUnselected=0
+[KRUNCH_PHYSX] ships-rest-touch (voidcraft:space, range-1794931685886-22.jsonl): commanded=2.0 m/s bodies=24,25 massA=49000 massB=49000 steps=2684/2684
+  relative pre=2.000 post(+1)=0.005 post(+30)=-0.001 restitution=-0.003 (+30: 0.000) responseStep=105467 closestBoxApproach=-0.004 m
+  momentum before=[0, 0, 98000] after=[0, 0, 98000] kg*m/s derived impulse on A=[0, 0, -49020] N*s |J|=49020
+  first second after response: peak |wA|=0.002 |wB|=0.002 rad/s
+  engine contact events: {'persist': 1693, 'start': 1} pairs=[('ship#25', 'ship#24')] stepsWithEvents=1694 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=105464 phase=start firstPoint pos=[-2.75, 80.25, 37.0] normal=[0.0, 0.0, 1.0] sep=-0.0000 relVel=[0.0, 0.0, -0.012] separation min/max=-0.0001/0.0200 | ship 24: event between steps 105463 and 105467 (captured True in order) v [0.0, 0.0, 2.0] -> [-0.0, -0.0, 1.003] | ship 25: event between steps 105463 and 105467 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 0.997]
+  timing: ship 24: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 25: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=314318996 maxCostNanos=1262345 contactsUnselected=0
+[KRUNCH_PHYSX] ships-30 (voidcraft:space, range-1794931732648-23.jsonl): commanded=30.0 m/s bodies=26,27 massA=49000 massB=49000 steps=1142/1142
+  relative pre=30.000 post(+1)=-8.908 post(+30)=-8.908 restitution=0.297 (+30: 0.297) responseStep=112907 closestBoxApproach=-0.003 m
+  momentum before=[0, 0, 1470000] after=[0, 0, 1470000] kg*m/s derived impulse on A=[0, 0, -953248] N*s |J|=953248
+  first second after response: peak |wA|=0.074 |wB|=0.074 rad/s
+  engine contact events: {'persist': 1, 'start': 1} pairs=[('ship#27', 'ship#26')] stepsWithEvents=2 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=112904 phase=start firstPoint pos=[-2.75, 80.25, 37.0] normal=[0.0, 0.0, 1.0] sep=-0.0000 relVel=[0.009, 0.036, 8.749] separation min/max=-0.0021/0.0018 | ship 26: event between steps 112903 and 112907 (captured True in order) v [0.0, 0.0, 30.0] -> [-0.0, -0.0, 10.546] | ship 27: event between steps 112903 and 112907 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 19.454]
+  timing: ship 26: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 27: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=96783008 maxCostNanos=4345477 contactsUnselected=0
+[KRUNCH_PHYSX] ships-100 (voidcraft:space, range-1794931753676-24.jsonl): commanded=100.0 m/s bodies=28,29 massA=49000 massB=49000 steps=834/834
+  relative pre=100.000 post(+1)=-29.682 post(+30)=-29.682 restitution=0.297 (+30: 0.297) responseStep=117679 closestBoxApproach=-0.333 m
+  momentum before=[0, 0, 4900000] after=[0, 0, 4900000] kg*m/s derived impulse on A=[169, 488, -3177202] N*s |J|=3177202
+  first second after response: peak |wA|=0.198 |wB|=0.185 rad/s
+  engine contact events: {'persist': 1, 'start': 1} pairs=[('ship#29', 'ship#28')] stepsWithEvents=2 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=117676 phase=start firstPoint pos=[-2.75, 80.25, 37.0] normal=[0.0, 0.0, 1.0] sep=-0.3333 relVel=[0.103, 0.301, 29.188] separation min/max=-0.3333/-0.0936 | ship 28: event between steps 117675 and 117679 (captured True in order) v [0.0, 0.0, 100.0] -> [0.003, 0.01, 35.159] | ship 29: event between steps 117675 and 117679 (captured True in order) v [0.0, 0.0, 0.0] -> [-0.003, -0.01, 64.841]
+  timing: ship 28: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 29: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=70355130 maxCostNanos=2053868 contactsUnselected=0
+[KRUNCH_PHYSX] ships-300 (voidcraft:space, range-1794931769546-25.jsonl): commanded=300.0 m/s bodies=30,31 massA=49000 massB=49000 steps=721/721
+  relative pre=300.000 post(+1)=-61.824 post(+30)=-9.010 restitution=0.206 (+30: 0.030) responseStep=121331 closestBoxApproach=-2.343 m
+  momentum before=[0, 0, 14700000] after=[0, 0, 14700000] kg*m/s derived impulse on A=[87541, -47678, -7570738] N*s |J|=7571395
+  first second after response: peak |wA|=5.785 |wB|=6.452 rad/s
+  engine contact events: {'persist': 33, 'start': 1} pairs=[('ship#31', 'ship#30')] stepsWithEvents=34 stepsWithTwoPhases=0 maxPointsPerEvent=24 firstStart(globalStep)=121328 phase=start firstPoint pos=[-2.5, 80.25, 37.25] normal=[-1.0, 0.0, 0.0] sep=-0.5000 relVel=[2.65, -8.366, 62.779] separation min/max=-0.7495/0.0195 | ship 30: event between steps 121327 and 121331 (captured True in order) v [0.0, 0.0, 300.0] -> [-0.814, 1.242, 119.088] | ship 31: event between steps 121327 and 121331 (captured True in order) v [0.0, 0.0, 0.0] -> [0.814, -1.242, 180.912]
+  timing: ship 30: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 31: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=61914000 maxCostNanos=2095392 contactsUnselected=0
+[KRUNCH_PHYSX] ships-1000 (voidcraft:space, range-1794931784054-26.jsonl): commanded=1000.0 m/s bodies=32,33 massA=49000 massB=49000 steps=885/885
+  relative pre=1000.000 post(+1)=-298.192 post(+30)=0.000 restitution=0.298 (+30: -0.000) responseStep=124627 closestBoxApproach=-0.333 m
+  TARGET HELD: the struck body never moved (peak |vB| 0.000 m/s); not a free collision
+  momentum before=[0, 0, 49000000] after=[0, 0, 0] kg*m/s derived impulse on A=[0, 0, -49000000] N*s |J|=49000000
+  first second after response: peak |wA|=4.456 |wB|=0.000 rad/s
+  engine contact events: {'persist': 1, 'start': 1} pairs=[('ship#32', 'ship#33')] stepsWithEvents=2 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=124624 phase=start firstPoint pos=[-2.75, 80.25, 37.333] normal=[0.0, 0.0, -1.0] sep=-0.3333 relVel=[0.188, 1.135, -298.531] separation min/max=-0.3333/-0.0893 | ship 32: event between steps 124623 and 124627 (captured True in order) v [0.0, 0.0, 1000.0] -> [0.704, -15.116, -298.192] | ship 33: event between steps 124623 and 124627 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 0.0]
+  timing: ship 32: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 33: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=62362682 maxCostNanos=7319548 contactsUnselected=0
+[KRUNCH_PHYSX] strake-rest (minecraft:overworld, range-1794931803969-27.jsonl): ship=34 steps=460 |v|max=0.04553 |w|max=0.00335 y drift=0.00074 m mass=10977500
+  engine contact events: {'persist': 376, 'start': 1} pairs=[('ship#34', 'engine#3')] stepsWithEvents=377 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=128952 phase=start firstPoint pos=[-9.0, -59.0, 382.0] normal=[0.0, 1.0, 0.0] sep=-0.0000 relVel=[-0.005, -0.002, -0.0] separation min/max=-0.0019/0.0011 | ship 34: event between steps 128950 and 128954 (captured True in order) v [0.0, 0.0, 0.0] -> [-0.006, 0.003, 0.001]
+  timing: ship 34: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=111977003 maxCostNanos=11260926 contactsUnselected=0
+[KRUNCH_PHYSX] strake-dive-10 (minecraft:overworld, range-1794931813173-28.jsonl): first motion 26.7 degrees below horizontal
+[KRUNCH_PHYSX] strake-dive-10 (minecraft:overworld, range-1794931813173-28.jsonl): ship=34 mass=10977500 kg steps=1196 peak |v|=10.000 peak vy=1.288 peak |w|=0.044 final pos=[0.34, -54.36, 378.19] final v=[0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 2; first five: [(130522, 6.506, [-0.14, 1.29, 5.95]), (130634, 0.639, [-0.11, 0.26, 4.85])]
+  engine contact events: {'persist': 1195, 'start': 1} pairs=[('ship#34', 'engine#3')] stepsWithEvents=1196 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=130516 phase=persist firstPoint pos=[17.0, -59.0, 368.0] normal=[0.0, 1.0, -0.0] sep=-0.0000 relVel=[-0.0, 0.002, 0.0] separation min/max=-0.0109/0.0200
+  timing: ship 34: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=190631104 maxCostNanos=1301817 contactsUnselected=0
+[KRUNCH_PHYSX] strake-dive-30 (minecraft:overworld, range-1794931833262-29.jsonl): first motion 34.9 degrees below horizontal
+[KRUNCH_PHYSX] strake-dive-30 (minecraft:overworld, range-1794931833262-29.jsonl): ship=34 mass=10977500 kg steps=1195 peak |v|=30.000 peak vy=4.794 peak |w|=0.204 final pos=[-0.33, -54.36, 411.95] final v=[-0.002, -0.002, 0.0]
+  steps with |dv| > 3 g*dt after launch: 8; first five: [(135342, 24.601, [-0.32, 4.79, 13.52]), (135470, 1.953, [-0.32, 1.53, 12.9]), (135550, 0.576, [-0.31, 0.3, 12.33]), (135758, 1.291, [-0.18, -1.57, 10.49]), (135762, 4.225, [-0.12, 2.17, 8.54])]
+  engine contact events: {'persist': 1161, 'start': 2} pairs=[('ship#34', 'engine#3')] stepsWithEvents=1163 stepsWithTwoPhases=0 maxPointsPerEvent=9 firstStart(globalStep)=135336 phase=persist firstPoint pos=[16.878, -59.0, 373.353] normal=[-0.0, 1.0, 0.0] sep=-0.0000 relVel=[-0.0, 0.002, 0.0] separation min/max=-0.0224/0.0200
+  timing: ship 34: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=190803548 maxCostNanos=3585618 contactsUnselected=0
+[KRUNCH_PHYSX] strake-skim-10 (minecraft:overworld, range-1794931853363-30.jsonl): first motion 0.4 degrees below horizontal
+[KRUNCH_PHYSX] strake-skim-10 (minecraft:overworld, range-1794931853363-30.jsonl): ship=34 mass=10977500 kg steps=1194 peak |v|=10.000 peak vy=0.001 peak |w|=0.010 final pos=[-0.34, -54.36, 422.25] final v=[-0.0, -0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: {'persist': 1194} pairs=[('ship#34', 'engine#3')] stepsWithEvents=1194 stepsWithTwoPhases=0 maxPointsPerEvent=10 firstStart(globalStep)=140156 phase=persist firstPoint pos=[16.35, -59.0, 407.647] normal=[-0.0, 1.0, 0.008] sep=-0.0000 relVel=[-0.001, -0.0, -0.0] separation min/max=-0.0014/0.0198 | ship 34: event between steps 140154 and 140158 (captured True in order) v [-0.002, -0.002, 0.0] -> [0.002, -0.062, 10.0]
+  timing: ship 34: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=195188975 maxCostNanos=5587866 contactsUnselected=0
+[KRUNCH_PHYSX] strake-skim-30 (minecraft:overworld, range-1794931873462-31.jsonl): first motion 0.4 degrees below horizontal
+[KRUNCH_PHYSX] strake-skim-30 (minecraft:overworld, range-1794931873462-31.jsonl): ship=34 mass=10977500 kg steps=1195 peak |v|=30.000 peak vy=1.088 peak |w|=0.110 final pos=[-0.32, -55.36, 514.76] final v=[-0.013, -0.042, -0.005]
+  steps with |dv| > 3 g*dt after launch: 9; first five: [(145214, 1.779, [0.01, 0.24, 25.14]), (145266, 0.602, [0.01, -0.04, 24.38]), (145306, 0.544, [0.01, -0.02, 23.51]), (145326, 0.491, [0.01, -0.04, 23.09]), (145346, 0.509, [0.01, -0.01, 22.64])]
+  engine contact events: {'persist': 1183, 'start': 3} pairs=[('ship#34', 'engine#3')] stepsWithEvents=1186 stepsWithTwoPhases=0 maxPointsPerEvent=10 firstStart(globalStep)=144968 phase=persist firstPoint pos=[-3.48, -59.0, 385.38] normal=[0.0, 1.0, -0.0] sep=-0.0000 relVel=[-0.0, 0.0, 0.0] separation min/max=-0.0314/0.0200 | ship 34: event between steps 144966 and 144970 (captured True in order) v [0.001, -0.0, 0.0] -> [0.006, -0.186, 29.999]
+  timing: ship 34: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=184334210 maxCostNanos=5357204 contactsUnselected=0
+[KRUNCH_PHYSX] strake-powered (minecraft:overworld, range-1794931893562-32.jsonl): first motion -90.0 degrees below horizontal
+[KRUNCH_PHYSX] strake-powered (minecraft:overworld, range-1794931893562-32.jsonl): ship=34 mass=10977500 kg steps=2994 peak |v|=14.381 peak vy=3.937 peak |w|=0.061 final pos=[13.38, -55.35, 818.36] final v=[0.592, -0.0, 13.277]
+  steps with |dv| > 3 g*dt after launch: 4; first five: [(151882, 11.051, [0.35, 2.6, 0.04]), (152038, 1.766, [-0.24, -0.09, -0.12]), (152070, 0.659, [-0.11, 0.21, 0.14]), (152154, 0.622, [0.01, 0.1, -0.0])]
+  engine contact events: {'persist': 2457, 'start': 2} pairs=[('ship#34', 'engine#3')] stepsWithEvents=2459 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=149784 phase=persist firstPoint pos=[-17.98, -60.0, 510.662] normal=[0.0, 1.0, 0.0] sep=-0.0000 relVel=[0.0, 0.0, -0.0] separation min/max=-0.0788/0.0200 | ship 34: event between steps 149782 and 149786 (captured True in order) v [0.0, -0.0, 0.0] -> [0.0, -0.0, -0.0]
+  timing: ship 34: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=490256898 maxCostNanos=1687042 contactsUnselected=0
+== feasibility-1794931968475097056.json backend=KRUNCH_CLASSIC commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_CLASSIC] free-10-fresh (voidcraft:space, range-1794931997350-1.jsonl): commanded=10.0 m/s mass=49000 kg steps=117
+  +0: |v|=10.000 moved=0.00 m; +1: |v|=10.000 moved=0.00 m; +10: |v|=10.000 moved=0.00 m; +60: |v|=10.000 moved=5.83 m
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=82796556 maxCostNanos=5814401 contactsUnselected=0
+[KRUNCH_CLASSIC] free-10-waited (voidcraft:space, range-1794932006476-2.jsonl): commanded=10.0 m/s mass=49000 kg steps=177
+  +0: |v|=10.000 moved=0.00 m; +1: |v|=10.000 moved=0.17 m; +10: |v|=10.000 moved=1.67 m; +60: |v|=10.000 moved=10.00 m
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=33191464 maxCostNanos=1444736 contactsUnselected=0
+[KRUNCH_CLASSIC] free-400-waited (voidcraft:space, range-1794932016078-3.jsonl): commanded=400.0 m/s mass=49000 kg steps=161
+  +0: |v|=400.000 moved=0.00 m; +1: |v|=400.000 moved=6.67 m; +10: |v|=400.000 moved=66.67 m; +60: |v|=400.000 moved=173.33 m
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=53698709 maxCostNanos=6236374 contactsUnselected=0
+[KRUNCH_CLASSIC] free-500-waited (voidcraft:space, range-1794932026475-4.jsonl): commanded=500.0 m/s mass=49000 kg steps=137
+  +0: |v|=500.000 moved=0.00 m; +1: |v|=500.000 moved=8.33 m; +10: |v|=500.000 moved=83.33 m; +60: |v|=500.000 moved=175.00 m
+  engine contact events: none
+  timing: ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=38057863 maxCostNanos=7433040 contactsUnselected=0
+[KRUNCH_CLASSIC] free-600-waited (voidcraft:space, range-1794932036776-5.jsonl): commanded=600.0 m/s mass=49000 kg steps=168
+  +0: |v|=600.000 moved=0.00 m; +1: |v|=600.000 moved=10.00 m; +10: |v|=600.000 moved=100.00 m; +60: |v|=600.000 moved=190.00 m
+  engine contact events: none
+  timing: ship 5: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=43168208 maxCostNanos=8335960 contactsUnselected=0
+[KRUNCH_CLASSIC] free-800-waited (voidcraft:space, range-1794932048077-6.jsonl): commanded=800.0 m/s mass=49000 kg steps=139
+  +0: |v|=800.000 moved=0.00 m; +1: |v|=800.000 moved=13.33 m; +10: |v|=800.000 moved=133.33 m; +60: |v|=800.000 moved=173.33 m
+  engine contact events: none
+  timing: ship 6: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=26865007 maxCostNanos=2346126 contactsUnselected=0
+[KRUNCH_CLASSIC] free-1000-waited (voidcraft:space, range-1794932060076-7.jsonl): commanded=1000.0 m/s mass=49000 kg steps=333
+  +0: |v|=1000.000 moved=0.00 m; +1: |v|=1000.000 moved=16.67 m; +10: |v|=1000.000 moved=166.67 m; +60: |v|=1000.000 moved=233.33 m
+  engine contact events: none
+  timing: ship 7: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=27366086 maxCostNanos=4656606 contactsUnselected=0
+[KRUNCH_CLASSIC] free-1000-fresh (voidcraft:space, range-1794932070713-8.jsonl): commanded=1000.0 m/s mass=49000 kg steps=129
+  +0: |v|=1000.000 moved=0.00 m; +1: |v|=1000.000 moved=0.00 m; +10: |v|=1000.000 moved=0.00 m; +60: |v|=1000.000 moved=0.00 m
+  engine contact events: none
+  timing: ship 8: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=68295563 maxCostNanos=7410719 contactsUnselected=0
+== feasibility-1794932081626899374.json backend=KRUNCH_JOLT commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_JOLT] free-10-fresh (voidcraft:space, range-1794932110746-1.jsonl): commanded=10.0 m/s mass=49000 kg steps=121
+  +0: |v|=10.000 moved=0.00 m; +1: |v|=0.000 moved=0.00 m; +10: |v|=0.000 moved=0.00 m; +60: |v|=0.000 moved=0.00 m
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=79688233 maxCostNanos=6811926 contactsUnselected=0
+[KRUNCH_JOLT] free-10-waited (voidcraft:space, range-1794932119761-2.jsonl): commanded=10.0 m/s mass=49000 kg steps=176
+  +0: |v|=10.000 moved=0.00 m; +1: |v|=9.992 moved=0.17 m; +10: |v|=9.917 moved=1.66 m; +60: |v|=9.512 moved=9.75 m
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=36919291 maxCostNanos=1036205 contactsUnselected=0
+[KRUNCH_JOLT] free-400-waited (voidcraft:space, range-1794932129760-3.jsonl): commanded=400.0 m/s mass=49000 kg steps=156
+  +0: |v|=400.000 moved=0.00 m; +1: |v|=399.667 moved=6.66 m; +10: |v|=396.681 moved=66.39 m; +60: |v|=391.101 moved=393.09 m
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=34909825 maxCostNanos=3594985 contactsUnselected=0
+[KRUNCH_JOLT] free-500-waited (voidcraft:space, range-1794932139959-4.jsonl): commanded=500.0 m/s mass=49000 kg steps=304
+  +0: |v|=500.000 moved=0.00 m; +1: |v|=499.584 moved=8.33 m; +10: |v|=495.851 moved=82.99 m; +60: |v|=492.146 moved=493.38 m
+  engine contact events: none
+  timing: ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=31205426 maxCostNanos=4884850 contactsUnselected=0
+[KRUNCH_JOLT] free-600-waited (voidcraft:space, range-1794932154261-5.jsonl): commanded=600.0 m/s mass=49000 kg steps=198
+  +0: |v|=600.000 moved=0.00 m; +1: |v|=499.584 moved=8.33 m; +10: |v|=495.851 moved=82.99 m; +60: |v|=491.327 moved=492.84 m
+  engine contact events: none
+  timing: ship 5: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=27445707 maxCostNanos=8186287 contactsUnselected=0
+[KRUNCH_JOLT] free-800-waited (voidcraft:space, range-1794932165561-6.jsonl): commanded=800.0 m/s mass=49000 kg steps=324
+  +0: |v|=800.000 moved=0.00 m; +1: |v|=499.584 moved=8.33 m; +10: |v|=495.851 moved=82.99 m; +60: |v|=492.146 moved=493.38 m
+  engine contact events: none
+  timing: ship 6: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=27812172 maxCostNanos=7728192 contactsUnselected=0
+[KRUNCH_JOLT] free-1000-waited (voidcraft:space, range-1794932180560-7.jsonl): commanded=1000.0 m/s mass=49000 kg steps=327
+  +0: |v|=1000.000 moved=0.00 m; +1: |v|=499.584 moved=8.33 m; +10: |v|=495.851 moved=82.99 m; +60: |v|=492.146 moved=493.38 m
+  engine contact events: none
+  timing: ship 7: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=19813335 maxCostNanos=2917256 contactsUnselected=0
+[KRUNCH_JOLT] free-1000-fresh (voidcraft:space, range-1794932190860-8.jsonl): commanded=1000.0 m/s mass=49000 kg steps=165
+  +0: |v|=1000.000 moved=0.00 m; +1: |v|=0.000 moved=0.00 m; +10: |v|=0.000 moved=0.00 m; +60: |v|=0.000 moved=0.00 m
+  engine contact events: none
+  timing: ship 8: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=22402727 maxCostNanos=2797311 contactsUnselected=0
+== feasibility-1794932201929680021.json backend=KRUNCH_PHYSX commit=92c32e928f2721f41a65164d26e86a8ac7ea5a5a
+[KRUNCH_PHYSX] free-10-fresh (voidcraft:space, range-1794932231918-1.jsonl): commanded=10.0 m/s mass=49000 kg steps=135
+  +0: |v|=10.000 moved=0.00 m; +1: |v|=0.000 moved=0.00 m; +10: |v|=0.000 moved=0.00 m; +60: |v|=0.000 moved=0.00 m
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=63562757 maxCostNanos=5286398 contactsUnselected=0
+[KRUNCH_PHYSX] free-10-waited (voidcraft:space, range-1794932241229-2.jsonl): commanded=10.0 m/s mass=49000 kg steps=177
+  +0: |v|=10.000 moved=0.00 m; +1: |v|=10.000 moved=0.17 m; +10: |v|=10.000 moved=1.67 m; +60: |v|=10.000 moved=10.00 m
+  engine contact events: none
+  timing: ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=37993700 maxCostNanos=4215044 contactsUnselected=0
+[KRUNCH_PHYSX] free-400-waited (voidcraft:space, range-1794932250930-3.jsonl): commanded=400.0 m/s mass=49000 kg steps=154
+  +0: |v|=400.000 moved=0.00 m; +1: |v|=400.000 moved=6.67 m; +10: |v|=400.000 moved=66.67 m; +60: |v|=0.000 moved=173.33 m
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=25820267 maxCostNanos=1899110 contactsUnselected=0
+[KRUNCH_PHYSX] free-500-waited (voidcraft:space, range-1794932260829-4.jsonl): commanded=500.0 m/s mass=49000 kg steps=140
+  +0: |v|=500.000 moved=0.00 m; +1: |v|=500.000 moved=8.33 m; +10: |v|=500.000 moved=83.33 m; +60: |v|=0.000 moved=175.00 m
+  engine contact events: none
+  timing: ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=25361447 maxCostNanos=1309774 contactsUnselected=0
+[KRUNCH_PHYSX] free-600-waited (voidcraft:space, range-1794932271129-5.jsonl): commanded=600.0 m/s mass=49000 kg steps=135
+  +0: |v|=600.000 moved=0.00 m; +1: |v|=600.000 moved=10.00 m; +10: |v|=600.000 moved=100.00 m; +60: |v|=0.000 moved=160.00 m
+  engine contact events: none
+  timing: ship 5: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=23125461 maxCostNanos=3463731 contactsUnselected=0
+[KRUNCH_PHYSX] free-800-waited (voidcraft:space, range-1794932281329-6.jsonl): commanded=800.0 m/s mass=49000 kg steps=126
+  +0: |v|=800.000 moved=0.00 m; +1: |v|=800.000 moved=13.33 m; +10: |v|=800.000 moved=133.33 m; +60: |v|=0.000 moved=160.00 m
+  engine contact events: none
+  timing: ship 6: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=65394463 maxCostNanos=8576033 contactsUnselected=0
+[KRUNCH_PHYSX] free-1000-waited (voidcraft:space, range-1794932291924-7.jsonl): commanded=1000.0 m/s mass=49000 kg steps=113
+  +0: |v|=1000.000 moved=0.00 m; +1: |v|=1000.000 moved=16.67 m; +10: |v|=1000.000 moved=166.67 m; +60: |v|=0.000 moved=166.67 m
+  engine contact events: none
+  timing: ship 7: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=16682453 maxCostNanos=886179 contactsUnselected=0
+[KRUNCH_PHYSX] free-1000-fresh (voidcraft:space, range-1794932299994-8.jsonl): commanded=1000.0 m/s mass=49000 kg steps=86
+  +0: |v|=1000.000 moved=0.00 m; +1: |v|=0.000 moved=0.00 m; +10: |v|=0.000 moved=0.00 m; +60: |v|=0.000 moved=0.00 m
+  engine contact events: none
+  timing: ship 8: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=34592470 maxCostNanos=4985549 contactsUnselected=0
+== feasibility-1794933740341491734.json backend=KRUNCH_CLASSIC commit=5f937276c118ffcfc8f3ee65ec69c03b18f20240
+[KRUNCH_CLASSIC] ships-30-waited (voidcraft:space, range-1794933791352-1.jsonl): commanded=30.0 m/s bodies=1,2 massA=49000 massB=49000 steps=1154/1154
+  relative pre=30.000 post(+1)=-0.920 post(+30)=-0.920 restitution=0.031 (+30: 0.031) responseStep=2483 closestBoxApproach=-0.000 m
+  momentum before=[0, 0, 1470000] after=[0, 0, 1470000] kg*m/s derived impulse on A=[0, 0, -757530] N*s |J|=757530
+  first second after response: peak |wA|=0.000 |wB|=0.000 rad/s
+  engine contact events: none
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=250400703 maxCostNanos=4891618 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-100-waited (voidcraft:space, range-1794933818642-2.jsonl): commanded=100.0 m/s bodies=3,4 massA=49000 massB=49000 steps=847/847
+  relative pre=100.000 post(+1)=-12.165 post(+30)=-12.165 restitution=0.122 (+30: 0.122) responseStep=8707 closestBoxApproach=-0.333 m
+  momentum before=[0, 0, 4900000] after=[0, 0, 4900000] kg*m/s derived impulse on A=[0, 0, -2748039] N*s |J|=2748039
+  first second after response: peak |wA|=0.000 |wB|=0.000 rad/s
+  engine contact events: none
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=119138833 maxCostNanos=1238071 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-300-waited (voidcraft:space, range-1794933840742-3.jsonl): commanded=300.0 m/s bodies=5,6 massA=49000 massB=49000 steps=738/738
+  relative pre=300.000 post(+1)=-59.937 post(+30)=-51.271 restitution=0.200 (+30: 0.171) responseStep=13811 closestBoxApproach=-1.294 m
+  momentum before=[0, 0, 14700000] after=[0, 0, 14700000] kg*m/s derived impulse on A=[24124, 5031, -8606135] N*s |J|=8606170
+  first second after response: peak |wA|=1.695 |wB|=2.082 rad/s
+  engine contact events: none
+  timing: ship 5: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 6: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=88705369 maxCostNanos=2518600 contactsUnselected=0
+[KRUNCH_CLASSIC] ships-1000-waited (voidcraft:space, range-1794933861343-4.jsonl): commanded=1000.0 m/s bodies=7,8 massA=49000 massB=49000 steps=794/794
+  relative pre=1000.000 post(+1)=-0.043 post(+30)=0.083 restitution=0.000 (+30: -0.000) responseStep=18491 closestBoxApproach=-5.319 m
+  momentum before=[0, 0, 49000000] after=[0, 0, 49000000] kg*m/s derived impulse on A=[342, -6940, -24497963] N*s |J|=24497964
+  first second after response: peak |wA|=0.273 |wB|=0.465 rad/s
+  engine contact events: none
+  timing: ship 7: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 8: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=93050791 maxCostNanos=9020463 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-rest (minecraft:overworld, range-1794933880349-5.jsonl): ship=9 steps=568 |v|max=0.00000 |w|max=0.00000 y drift=0.00000 m mass=2502800
+  engine contact events: none
+  timing: ship 9: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=119539678 maxCostNanos=8456057 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-dive-10 (minecraft:overworld, range-1794933890343-6.jsonl): first motion 30.3 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-dive-10 (minecraft:overworld, range-1794933890343-6.jsonl): ship=9 mass=2502800 kg steps=1196 peak |v|=10.000 peak vy=1.036 peak |w|=0.072 final pos=[0.46, -54.63, 362.57] final v=[-0.0, -0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 3; first five: [(25082, 6.213, [0.02, 1.04, 7.33]), (25150, 0.619, [0.02, -0.05, 6.87]), (25166, 0.509, [0.02, 0.11, 6.65])]
+  engine contact events: none
+  timing: ship 9: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=166622201 maxCostNanos=1522830 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-dive-30 (minecraft:overworld, range-1794933910543-7.jsonl): first motion 30.3 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-dive-30 (minecraft:overworld, range-1794933910543-7.jsonl): ship=9 mass=2502800 kg steps=1196 peak |v|=30.000 peak vy=3.325 peak |w|=0.273 final pos=[0.56, -55.63, 426.29] final v=[0.0, -0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 14; first five: [(29922, 18.852, [0.05, 3.32, 22.0]), (30078, 2.333, [0.06, 0.27, 20.97]), (30174, 1.64, [0.04, -1.49, 20.07]), (30206, 1.605, [0.03, -0.99, 19.55]), (30210, 1.979, [0.02, 0.84, 18.79])]
+  engine contact events: none
+  timing: ship 9: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=166652715 maxCostNanos=971556 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-skim-10 (minecraft:overworld, range-1794933930742-8.jsonl): first motion 0.3 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-skim-10 (minecraft:overworld, range-1794933930742-8.jsonl): ship=9 mass=2502800 kg steps=1195 peak |v|=10.000 peak vy=0.000 peak |w|=0.000 final pos=[0.56, -55.63, 435.86] final v=[0.0, 0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: none
+  timing: ship 9: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=182803967 maxCostNanos=2438682 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-skim-30 (minecraft:overworld, range-1794933950942-9.jsonl): first motion 0.3 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-skim-30 (minecraft:overworld, range-1794933950942-9.jsonl): ship=9 mass=2502800 kg steps=1195 peak |v|=30.000 peak vy=0.001 peak |w|=0.002 final pos=[0.56, -55.63, 517.13] final v=[-0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: none
+  timing: ship 9: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=150157227 maxCostNanos=1234209 contactsUnselected=0
+[KRUNCH_CLASSIC] endeavour-powered (minecraft:overworld, range-1794933971042-10.jsonl): first motion -90.0 degrees below horizontal
+[KRUNCH_CLASSIC] endeavour-powered (minecraft:overworld, range-1794933971042-10.jsonl): ship=9 mass=2502800 kg steps=2994 peak |v|=29.799 peak vy=9.498 peak |w|=0.502 final pos=[1.09, -55.57, 1073.55] final v=[0.049, 0.003, 20.451]
+  steps with |dv| > 3 g*dt after launch: 9; first five: [(47658, 5.288, [-0.01, -4.6, -2.23]), (47662, 8.825, [0.11, 4.17, -1.26]), (47782, 0.701, [0.1, 1.43, -1.16]), (48062, 2.873, [-0.48, -0.05, 1.13]), (48066, 0.495, [-0.52, 0.44, 1.04])]
+  engine contact events: none
+  timing: ship 9: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=520256849 maxCostNanos=2861180 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-rest (minecraft:overworld, range-1794934028260-11.jsonl): ship=10 steps=573 |v|max=0.00003 |w|max=0.00001 y drift=0.00001 m mass=10977500
+  engine contact events: none
+  timing: ship 10: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=102708399 maxCostNanos=6201524 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-dive-10 (minecraft:overworld, range-1794934038151-12.jsonl): first motion 30.3 degrees below horizontal
+[KRUNCH_CLASSIC] strake-dive-10 (minecraft:overworld, range-1794934038151-12.jsonl): ship=10 mass=10977500 kg steps=1196 peak |v|=10.000 peak vy=0.524 peak |w|=0.027 final pos=[0.5, -54.36, 377.81] final v=[0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 1; first five: [(60298, 6.052, [0.04, 0.52, 6.25])]
+  engine contact events: none
+  timing: ship 10: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=145770339 maxCostNanos=870729 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-dive-30 (minecraft:overworld, range-1794934058347-13.jsonl): first motion 30.3 degrees below horizontal
+[KRUNCH_CLASSIC] strake-dive-30 (minecraft:overworld, range-1794934058347-13.jsonl): ship=10 mass=10977500 kg steps=1195 peak |v|=30.000 peak vy=1.974 peak |w|=0.096 final pos=[0.74, -54.36, 424.31] final v=[0.0, 0.0, -0.0]
+  steps with |dv| > 3 g*dt after launch: 4; first five: [(65142, 18.51, [0.13, 1.97, 18.81]), (65206, 0.515, [0.14, 0.41, 18.41]), (65342, 2.387, [0.1, 1.01, 16.15]), (65434, 1.123, [0.09, 0.47, 15.03])]
+  engine contact events: none
+  timing: ship 10: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=138602320 maxCostNanos=1565655 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-skim-10 (minecraft:overworld, range-1794934078550-14.jsonl): first motion 0.3 degrees below horizontal
+[KRUNCH_CLASSIC] strake-skim-10 (minecraft:overworld, range-1794934078550-14.jsonl): ship=10 mass=10977500 kg steps=1194 peak |v|=10.000 peak vy=0.171 peak |w|=0.020 final pos=[0.74, -54.36, 434.62] final v=[0.0, 0.0, 0.001]
+  steps with |dv| > 3 g*dt after launch: 0; first five: []
+  engine contact events: none
+  timing: ship 10: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=138743748 maxCostNanos=1447603 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-skim-30 (minecraft:overworld, range-1794934098751-15.jsonl): first motion 0.3 degrees below horizontal
+[KRUNCH_CLASSIC] strake-skim-30 (minecraft:overworld, range-1794934098751-15.jsonl): ship=10 mass=10977500 kg steps=1195 peak |v|=30.000 peak vy=0.889 peak |w|=0.104 final pos=[0.74, -55.36, 535.18] final v=[0.0, -0.0, 0.0]
+  steps with |dv| > 3 g*dt after launch: 11; first five: [(74946, 0.737, [-0.0, -0.63, 28.03]), (74954, 0.979, [-0.0, 0.23, 27.7]), (74986, 0.962, [-0.0, 0.16, 27.33]), (75022, 1.075, [-0.0, 0.18, 26.76]), (75078, 0.764, [-0.0, 0.35, 25.72])]
+  engine contact events: none
+  timing: ship 10: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=132652778 maxCostNanos=2154141 contactsUnselected=0
+[KRUNCH_CLASSIC] strake-powered (minecraft:overworld, range-1794934118847-16.jsonl): first motion -90.0 degrees below horizontal
+[KRUNCH_CLASSIC] strake-powered (minecraft:overworld, range-1794934118847-16.jsonl): ship=10 mass=10977500 kg steps=2995 peak |v|=14.386 peak vy=4.058 peak |w|=0.188 final pos=[-2.55, -55.35, 839.36] final v=[-0.144, -0.0, 13.294]
+  steps with |dv| > 3 g*dt after launch: 7; first five: [(81750, 2.161, [-0.06, -6.5, -0.83]), (81754, 9.18, [-0.73, 2.61, 0.06]), (81798, 0.576, [-0.59, 2.26, 0.1]), (82186, 3.723, [0.22, 1.54, 0.08]), (82246, 0.637, [0.07, 0.55, -0.01])]
+  engine contact events: none
+  timing: ship 10: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=421190883 maxCostNanos=9090644 contactsUnselected=0
+== feasibility-1794934175777943224.json backend=KRUNCH_JOLT commit=5f937276c118ffcfc8f3ee65ec69c03b18f20240
+[KRUNCH_JOLT] ships-30-waited (voidcraft:space, range-1794934227618-1.jsonl): commanded=30.0 m/s bodies=1,2 massA=49000 massB=49000 steps=1154/1154
+  relative pre=28.347 post(+1)=-8.657 post(+30)=-8.443 restitution=0.305 (+30: 0.298) responseStep=2519 closestBoxApproach=-0.054 m
+  momentum before=[0, 0, 1389021] after=[0, 0, 1353599] kg*m/s derived impulse on A=[0, 0, -919079] N*s |J|=919079
+  first second after response: peak |wA|=0.517 |wB|=0.517 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#1', 'ship#2')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=2516 phase=start firstPoint pos=[2.75, 80.75, 37.0] normal=[-0.0, -0.0, -1.0] sep=0.0540 relVel=[0.0, 0.0, 28.346] separation min/max=0.0540/0.0540 | ship 1: event between steps 2515 and 2519 (captured True in order) v [0.0, 0.0, 28.347] -> [-0.0, -0.0, 9.833] | ship 2: event between steps 2515 and 2519 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 18.49]
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=240541144 maxCostNanos=4052906 contactsUnselected=0
+[KRUNCH_JOLT] ships-100-waited (voidcraft:space, range-1794934255118-2.jsonl): commanded=100.0 m/s bodies=3,4 massA=49000 massB=49000 steps=846/846
+  relative pre=98.347 post(+1)=-30.327 post(+30)=-29.578 restitution=0.308 (+30: 0.301) responseStep=8763 closestBoxApproach=-0.056 m
+  momentum before=[0, 0, 4819014] after=[0, 0, 4696123] kg*m/s derived impulse on A=[0, 0, -3195625] N*s |J|=3195625
+  first second after response: peak |wA|=2.145 |wB|=2.145 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#4', 'ship#3')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=8760 phase=start firstPoint pos=[2.75, 80.75, 37.056] normal=[-0.0, -0.0, 1.0] sep=0.0564 relVel=[0.0, 0.0, -98.343] separation min/max=0.0564/0.0564 | ship 3: event between steps 8759 and 8763 (captured True in order) v [0.0, 0.0, 98.347] -> [0.0, -0.0, 33.969] | ship 4: event between steps 8759 and 8763 (captured True in order) v [0.0, 0.0, 0.0] -> [-0.0, 0.0, 64.296]
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=127948637 maxCostNanos=2964164 contactsUnselected=0
+[KRUNCH_JOLT] ships-300-waited (voidcraft:space, range-1794934277212-3.jsonl): commanded=300.0 m/s bodies=5,6 massA=49000 massB=49000 steps=750/750
+  relative pre=298.504 post(+1)=-89.595 post(+30)=-87.384 restitution=0.300 (+30: 0.293) responseStep=13939 closestBoxApproach=0.400 m
+  momentum before=[0, 0, 14626685] after=[0, 0, 14253696] kg*m/s derived impulse on A=[0, 0, -9640734] N*s |J|=9640734
+  first second after response: peak |wA|=1.273 |wB|=1.273 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#5', 'ship#6')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=13936 phase=start firstPoint pos=[2.75, 80.75, 37.0] normal=[-0.0, -0.0, -1.0] sep=0.1574 relVel=[0.0, 0.0, 298.33] separation min/max=0.1574/0.1574 | ship 5: event between steps 13935 and 13939 (captured True in order) v [0.0, 0.0, 298.504] -> [-0.0, -0.0, 104.33] | ship 6: event between steps 13935 and 13939 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 193.925]
+  timing: ship 5: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 6: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=92063506 maxCostNanos=1646622 contactsUnselected=0
+[KRUNCH_JOLT] ships-1000-waited (voidcraft:space, range-1794934298014-4.jsonl): commanded=1000.0 m/s bodies=7,8 massA=49000 massB=49000 steps=966/966
+  relative pre=1000.000 post(+1)=499.584 post(+30)=-147.792 restitution=-0.500 (+30: 0.148) responseStep=18663 closestBoxApproach=-0.277 m
+  momentum before=[0, 0, 49000000] after=[0, 0, 23940040] kg*m/s derived impulse on A=[0, 0, -40650887] N*s |J|=40650887
+  first second after response: peak |wA|=1.984 |wB|=1.984 rad/s
+  engine contact events: {'start': 1} pairs=[('ship#8', 'ship#7')] stepsWithEvents=1 stepsWithTwoPhases=0 maxPointsPerEvent=1 firstStart(globalStep)=18676 phase=start firstPoint pos=[2.75, 80.75, 37.277] normal=[-0.0, -0.0, 1.0] sep=0.2772 relVel=[0.0, 0.0, -498.315] separation min/max=0.2772/0.2772 | ship 7: event between steps 18675 and 18679 (captured True in order) v [0.0, 0.0, 498.336] -> [-0.0, -0.0, 174.122] | ship 8: event between steps 18675 and 18679 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 323.799]
+  timing: ship 7: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 8: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=95596132 maxCostNanos=6094975 contactsUnselected=0
+== feasibility-1794934323032353448.json backend=KRUNCH_PHYSX commit=5f937276c118ffcfc8f3ee65ec69c03b18f20240
+[KRUNCH_PHYSX] ships-30-waited (voidcraft:space, range-1794934361696-1.jsonl): commanded=30.0 m/s bodies=1,2 massA=49000 massB=49000 steps=1154/1154
+  relative pre=30.000 post(+1)=-8.908 post(+30)=-8.908 restitution=0.297 (+30: 0.297) responseStep=2395 closestBoxApproach=-0.003 m
+  momentum before=[0, 0, 1470000] after=[0, 0, 1470000] kg*m/s derived impulse on A=[0, 0, -953248] N*s |J|=953248
+  first second after response: peak |wA|=0.074 |wB|=0.074 rad/s
+  engine contact events: {'persist': 1, 'start': 1} pairs=[('ship#2', 'ship#1')] stepsWithEvents=2 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=2392 phase=start firstPoint pos=[-2.75, 80.25, 37.0] normal=[0.0, 0.0, 1.0] sep=-0.0000 relVel=[0.009, 0.036, 8.749] separation min/max=-0.0021/0.0018 | ship 1: event between steps 2391 and 2395 (captured True in order) v [0.0, 0.0, 30.0] -> [-0.0, -0.0, 10.546] | ship 2: event between steps 2391 and 2395 (captured True in order) v [0.0, 0.0, 0.0] -> [0.0, 0.0, 19.454]
+  timing: ship 1: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 2: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=260166309 maxCostNanos=19063783 contactsUnselected=0
+[KRUNCH_PHYSX] ships-100-waited (voidcraft:space, range-1794934389084-2.jsonl): commanded=100.0 m/s bodies=3,4 massA=49000 massB=49000 steps=848/848
+  relative pre=100.000 post(+1)=-29.682 post(+30)=-29.682 restitution=0.297 (+30: 0.297) responseStep=8651 closestBoxApproach=-0.333 m
+  momentum before=[0, 0, 4900000] after=[0, 0, 4900000] kg*m/s derived impulse on A=[169, 488, -3177202] N*s |J|=3177202
+  first second after response: peak |wA|=0.198 |wB|=0.185 rad/s
+  engine contact events: {'persist': 1, 'start': 1} pairs=[('ship#4', 'ship#3')] stepsWithEvents=2 stepsWithTwoPhases=0 maxPointsPerEvent=5 firstStart(globalStep)=8648 phase=start firstPoint pos=[-2.75, 80.25, 37.0] normal=[0.0, 0.0, 1.0] sep=-0.3333 relVel=[0.103, 0.301, 29.188] separation min/max=-0.3333/-0.0936 | ship 3: event between steps 8647 and 8651 (captured True in order) v [0.0, 0.0, 100.0] -> [0.003, 0.01, 35.159] | ship 4: event between steps 8647 and 8651 (captured True in order) v [0.0, 0.0, 0.0] -> [-0.003, -0.01, 64.841]
+  timing: ship 3: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 4: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=113636877 maxCostNanos=2258064 contactsUnselected=0
+[KRUNCH_PHYSX] ships-300-waited (voidcraft:space, range-1794934411483-3.jsonl): commanded=300.0 m/s bodies=5,6 massA=49000 massB=49000 steps=738/738
+  relative pre=300.000 post(+1)=-61.824 post(+30)=-8.508 restitution=0.206 (+30: 0.028) responseStep=13871 closestBoxApproach=-5.047 m
+  momentum before=[0, 0, 14700000] after=[0, 0, 14700000] kg*m/s derived impulse on A=[60047, -37123, -7558446] N*s |J|=7558776
+  first second after response: peak |wA|=8.141 |wB|=4.011 rad/s
+  engine contact events: {'persist': 27, 'start': 4} pairs=[('ship#5', 'ship#6'), ('ship#6', 'ship#5')] stepsWithEvents=31 stepsWithTwoPhases=0 maxPointsPerEvent=25 firstStart(globalStep)=13868 phase=start firstPoint pos=[-2.5, 80.25, 37.25] normal=[-1.0, 0.0, 0.0] sep=-0.5000 relVel=[2.65, -8.366, 62.779] separation min/max=-0.7491/0.0194 | ship 5: event between steps 13867 and 13871 (captured True in order) v [0.0, 0.0, 300.0] -> [-0.814, 1.242, 119.088] | ship 6: event between steps 13867 and 13871 (captured True in order) v [0.0, 0.0, 0.0] -> [0.814, -1.242, 180.912]
+  timing: ship 5: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 6: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=90848235 maxCostNanos=2282018 contactsUnselected=0
+[KRUNCH_PHYSX] ships-1000-waited (voidcraft:space, range-1794934431983-4.jsonl): commanded=1000.0 m/s bodies=7,8 massA=49000 massB=49000 steps=916/916
+  relative pre=1000.000 post(+1)=-296.876 post(+30)=0.000 restitution=0.297 (+30: -0.000) responseStep=18623 closestBoxApproach=-5.460 m
+  momentum before=[0, 0, 49000000] after=[0, 0, 0] kg*m/s derived impulse on A=[0, 0, -49000000] N*s |J|=49000000
+  first second after response: peak |wA|=2.682 |wB|=2.510 rad/s
+  engine contact events: {'persist': 46, 'start': 4} pairs=[('ship#8', 'ship#7')] stepsWithEvents=50 stepsWithTwoPhases=0 maxPointsPerEvent=17 firstStart(globalStep)=18620 phase=start firstPoint pos=[-2.75, 80.25, 37.0] normal=[0.0, 0.0, 1.0] sep=-0.3333 relVel=[10.881, 41.847, 291.374] separation min/max=-0.7497/0.0196 | ship 7: event between steps 18619 and 18623 (captured True in order) v [0.0, 0.0, 1000.0] -> [0.037, 0.141, 351.562] | ship 8: event between steps 18619 and 18623 (captured True in order) v [0.0, 0.0, 0.0] -> [-0.037, -0.141, 648.438]
+  timing: ship 7: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]; ship 8: per-body steps consecutive=True globalStep stride=[4] deltaSeconds=[0.016667]
+  recorder: costNanos=120998719 maxCostNanos=14198944 contactsUnselected=0

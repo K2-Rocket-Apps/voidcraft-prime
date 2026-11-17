@@ -26,23 +26,23 @@ physical repair task. The bridge reports those real failures to the crew.
 
 ## What exists today
 
-Snapshot counts as of 2026-11-16 (including Issue #39's planet transition prototype); commit count is the base on `develop`. They drift, so refresh them when work moves them
+Snapshot counts as of 2026-11-17 (including Issue #644's engine contact feasibility); commit count is the base on `develop`. They drift, so refresh them when work moves them
 (the rule is in [`AGENTS.md`](AGENTS.md)):
 
 | Measure | Count |
 |---|---|
 | Commits on `develop` | 1,169, through `3a50d976` |
-| ADR files | 169, numbered through 0165 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 3,107 production and 1,492 test-source |
-| Test classes (files containing `@Test`) | 1,364 |
+| ADR files | 170, numbered through 0166 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
+| Java files under `modules/` | 3,108 production and 1,493 test-source |
+| Test classes (files containing `@Test`) | 1,365 |
 | Block definitions with blockstates | 135. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 53 |
-| Directories under `verification/` | 142 |
-| Scripts under `scripts/` | 150 files |
+| Directories under `verification/` | 143 |
+| Scripts under `scripts/` | 153 files |
 
 | System | State | Evidence |
 |---|---|---|
-| Developer collision range | Commands, terrain/material fixtures and bounded raw physics/block recorder; no damage or production contact witness; capital qualification remains #599 | [Range reference](docs/collision-range.md); `scripts/collision-range-smoke.sh`, seeded live speed gate. A7 #660 adds the collision configuration: nine gates (all off), caps, an operator kill switch and the one joule-to-EU boundary that refuses until calibrated; no damage yet ([`docs/collisions.md`](docs/collisions.md), `scripts/collision-config-smoke.sh`) |
+| Developer collision range | Commands, terrain/material fixtures and bounded raw physics/block recorder; no damage or production contact witness; capital qualification remains #599 | [Range reference](docs/collision-range.md); `scripts/collision-range-smoke.sh`, seeded live speed gate. A1 #644 measured what the engine reports about contacts on all three backends: no impulse anywhere, nothing at all on the default Krunch Classic, a supported detection envelope of 300 m/s closing speed against a 3-block wall or another hull, 30 m/s against a 1-block wall ([ADR-0166](docs/decisions/0166-engine-contact-feasibility.md), `verification/collision-feasibility/`). A7 #660 adds the collision configuration: nine gates (all off), caps, an operator kill switch and the one joule-to-EU boundary that refuses until calibrated; no damage yet ([`docs/collisions.md`](docs/collisions.md), `scripts/collision-config-smoke.sh`) |
 | Hull surface index for contact sampling | Implemented, not yet consumed: a demanded hull's occupied and exterior cells near a box, exact on every hull (the Cosco included) from per-section air pockets, labelled `UNKNOWN`/`STALE` when not known; updated from commits and damage plans with one section re-read; `inspect surface`. The collision broad phase (#645) that will demand ships is not built | ADR-0164; `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`) |
 | Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player | ADR-0006/0007/0008, ADR-0145, ADR-0146; `scripts/dev-ship-spawn-smoke.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |

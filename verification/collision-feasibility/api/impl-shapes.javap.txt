@@ -1,0 +1,83 @@
+public final class org.valkyrienskies.core.impl.api_impl.physics.CollisionEventImpl implements org.valkyrienskies.core.api.events.CollisionEvent {
+  private final java.lang.String dimensionId;
+  private final org.valkyrienskies.core.api.world.PhysLevel physLevel;
+  private final long shipIdA;
+  private final long shipIdB;
+  private final java.util.Collection<org.valkyrienskies.core.api.physics.ContactPoint> contactPoints;
+  public org.valkyrienskies.core.impl.api_impl.physics.CollisionEventImpl(java.lang.String, org.valkyrienskies.core.api.world.PhysLevel, long, long, java.util.Collection<? extends org.valkyrienskies.core.api.physics.ContactPoint>);
+  public final java.lang.String getDimensionId();
+  public final org.valkyrienskies.core.api.world.PhysLevel getPhysLevel();
+  public final long getShipIdA();
+  public final long getShipIdB();
+  public final java.util.Collection<org.valkyrienskies.core.api.physics.ContactPoint> getContactPoints();
+  public final java.lang.String toString();
+  public final java.lang.String component1();
+  public final org.valkyrienskies.core.api.world.PhysLevel component2();
+  public final long component3();
+  public final long component4();
+  public final java.util.Collection<org.valkyrienskies.core.api.physics.ContactPoint> component5();
+  public final org.valkyrienskies.core.impl.api_impl.physics.CollisionEventImpl copy(java.lang.String, org.valkyrienskies.core.api.world.PhysLevel, long, long, java.util.Collection<? extends org.valkyrienskies.core.api.physics.ContactPoint>);
+  public static org.valkyrienskies.core.impl.api_impl.physics.CollisionEventImpl copy$default(org.valkyrienskies.core.impl.api_impl.physics.CollisionEventImpl, java.lang.String, org.valkyrienskies.core.api.world.PhysLevel, long, long, java.util.Collection, int, java.lang.Object);
+  public final int hashCode();
+  public final boolean equals(java.lang.Object);
+}
+public final class org.valkyrienskies.core.impl.api_impl.physics.ContactPointImpl implements org.valkyrienskies.core.api.physics.ContactPoint {
+  private final org.joml.Vector3dc position;
+  private final org.joml.Vector3dc normal;
+  private final float separation;
+  private final org.joml.Vector3dc velocity;
+  public org.valkyrienskies.core.impl.api_impl.physics.ContactPointImpl(org.joml.Vector3dc, org.joml.Vector3dc, float, org.joml.Vector3dc);
+  public final org.joml.Vector3dc getPosition();
+  public final org.joml.Vector3dc getNormal();
+  public final float getSeparation();
+  public final org.joml.Vector3dc getVelocity();
+  public final java.lang.String toString();
+  public final org.joml.Vector3dc component1();
+  public final org.joml.Vector3dc component2();
+  public final float component3();
+  public final org.joml.Vector3dc component4();
+  public final org.valkyrienskies.core.impl.api_impl.physics.ContactPointImpl copy(org.joml.Vector3dc, org.joml.Vector3dc, float, org.joml.Vector3dc);
+  public static org.valkyrienskies.core.impl.api_impl.physics.ContactPointImpl copy$default(org.valkyrienskies.core.impl.api_impl.physics.ContactPointImpl, org.joml.Vector3dc, org.joml.Vector3dc, float, org.joml.Vector3dc, int, java.lang.Object);
+  public final int hashCode();
+  public final boolean equals(java.lang.Object);
+}
+public final class org.valkyrienskies.core.impl.shadow.HU {
+  public final org.valkyrienskies.core.impl.shadow.HV a;
+  public final org.joml.Vector3dc b;
+  public final org.joml.Vector3dc c;
+  public final float d;
+  public final org.joml.Vector3dc e;
+  public org.valkyrienskies.core.impl.shadow.HU(org.valkyrienskies.core.impl.shadow.HV, org.joml.Vector3dc, org.joml.Vector3dc, float, org.joml.Vector3dc);
+  public final org.valkyrienskies.core.impl.shadow.HV a();
+  public final org.joml.Vector3dc b();
+  public final org.joml.Vector3dc c();
+  public final float d();
+  public final org.joml.Vector3dc e();
+  private org.valkyrienskies.core.impl.shadow.HV f();
+  private org.joml.Vector3dc g();
+  private org.joml.Vector3dc h();
+  private float i();
+  private org.joml.Vector3dc j();
+  private static org.valkyrienskies.core.impl.shadow.HU a(org.valkyrienskies.core.impl.shadow.HV, org.joml.Vector3dc, org.joml.Vector3dc, float, org.joml.Vector3dc);
+  private static org.valkyrienskies.core.impl.shadow.HU a(org.valkyrienskies.core.impl.shadow.HU, org.valkyrienskies.core.impl.shadow.HV, org.joml.Vector3dc, org.joml.Vector3dc, float, org.joml.Vector3dc, int);
+  public final java.lang.String toString();
+  public final int hashCode();
+  public final boolean equals(java.lang.Object);
+}
+public final class org.valkyrienskies.core.impl.shadow.HV extends java.lang.Enum<org.valkyrienskies.core.impl.shadow.HV> {
+  public static final org.valkyrienskies.core.impl.shadow.HV UNKNOWN;
+  public static final org.valkyrienskies.core.impl.shadow.HV START;
+  public static final org.valkyrienskies.core.impl.shadow.HV PERSIST;
+  public static final org.valkyrienskies.core.impl.shadow.HV END;
+  private static final org.valkyrienskies.core.impl.shadow.HV[] $VALUES;
+  private org.valkyrienskies.core.impl.shadow.HV();
+  public static org.valkyrienskies.core.impl.shadow.HV[] values();
+  public static org.valkyrienskies.core.impl.shadow.HV valueOf(java.lang.String);
+  private static final org.valkyrienskies.core.impl.shadow.HV[] a();
+  static {};
+}
+public interface org.valkyrienskies.core.impl.shadow.HW {
+  public abstract int a();
+  public abstract int b();
+  public abstract java.util.List<org.valkyrienskies.core.impl.shadow.HU> c();
+}

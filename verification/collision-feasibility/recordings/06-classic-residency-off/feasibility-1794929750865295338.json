@@ -1,0 +1,18 @@
+{
+  "environment": "environment-1794929750865295338.json",
+  "serverLog": "server-1794929750865295338.log",
+  "cases": [
+    {
+      "label": "far-ground-30-residency-false",
+      "request": "ram 1 3000 -61 400 30",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794929779283-1.jsonl"
+    },
+    {
+      "label": "forceloaded-ground-30-residency-false",
+      "request": "ram 2 3000 -61 400 30",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794929804937-2.jsonl"
+    }
+  ]
+}
