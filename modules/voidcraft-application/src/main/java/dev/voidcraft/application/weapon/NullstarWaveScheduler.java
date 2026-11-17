@@ -294,6 +294,12 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
     }
 
     private Optional<Bucket> endReason(Wave w, NullstarFrontier.Step s) {
+        if (splashing(w) && (w.ledger.pool() > 0 || w.ledger.inFlight() > 0)
+                && w.age < w.tuning.maxWaveTicks()) {
+            // A ship the wave reached is still being splashed from this pool: the terrain frontier running out
+            // does not end the shockwave inside her, and its leftover must not be dissipated under her.
+            return Optional.empty();
+        }
         if (s != null && s.exhausted()) {
             switch (s.reason()) {
                 case RADIUS -> {
@@ -318,6 +324,15 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
             return Optional.of(Bucket.DISSIPATED_TICK_CAP);
         }
         return Optional.empty();
+    }
+
+    private static boolean splashing(Wave w) {
+        for (int[] pulses : w.ships.values()) {
+            if (pulses[0] >= 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void splashShips(Wave w) {

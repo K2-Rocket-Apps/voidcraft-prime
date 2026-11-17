@@ -1364,7 +1364,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         WeaponSystem weapons = new WeaponSystem(
                 registry, allocation, damage, ships.state(), ships.blocks(), ships.locator(),
                 Optional.of(new WeaponFireBroadcastHook(server, ships)), automationActors, shields.fieldLookup());
-        FabricWorldBlockImpact worldBlockImpact = new FabricWorldBlockImpact(server);
+        // ADR-0151 / design §10.2 step 6: the Nullstar terrain wave must see the ships it reaches. Their blocks live
+        // in their shipyards, so the world cells they cover read as air; the occupancy lookup samples each ship's own
+        // blocks through the Ship API instead. Without it the wave crossed every hull as vacuum.
+        dev.voidcraft.application.weapon.NullstarShipOccupancy nullstarOccupancy =
+                new dev.voidcraft.application.weapon.NullstarShipOccupancy(
+                        ships.directory(), ships.state(), ships.blocks(), server::getTickCount);
+        FabricWorldBlockImpact worldBlockImpact = new FabricWorldBlockImpact(
+                server, (level, pos, player) -> true, nullstarOccupancy::occupying);
         weapons.useWorldBlocks(worldBlockImpact);
         weapons.useDistribution(helm);
         // ADR-0148: a cloaked or settling ship cannot fire, and a camouflaged one gives herself away by firing.
@@ -2181,9 +2188,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         projectiles.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger, turretLooks));
         dev.voidcraft.domain.weapon.NullstarDetonationSystem nullstarDetonations =
                 new dev.voidcraft.domain.weapon.NullstarDetonationSystem(
-                        dev.voidcraft.domain.weapon.NullstarDamagePort.of(damage),
-                        DamageConfig.defaults(DamageTier.S).maxBlastRadiusCells());
+                        dev.voidcraft.domain.weapon.NullstarDamagePort.of(damage), damage.config());
         damage.addOutcomeObserver(nullstarDetonations);
+        // Every corridor line and splash pulse comes from outside the struck ship's shield bubble and starts inside it,
+        // so the engine's boundary meets each one where it crossed the field.
+        nullstarDetonations.useShieldFields(shields.fieldLookup());
         projectiles.useNullstarHook(nullstarDetonations);
         // ADR-0151 / design A10.2: the terrain wave spends what the ship hit left (or the whole budget on
         // ground contact) on blocks, ships the wave reaches and crew in its radius, under global and
