@@ -822,6 +822,15 @@ public interface DevCommandGateway {
     default List<String> planet(String request) {
         throw new DevCommandGatewayException("planet transfers are not composed");
     }
+    /**
+     * Permission-4, developer-only: the effective collision configuration and where each value came from (Issue #660).
+     *
+     * @param reload whether to read {@code config/voidcraft-collision.properties} again first
+     * @return the lines to print
+     */
+    default List<String> collisionConfig(boolean reload) {
+        throw new DevCommandGatewayException("collision configuration is not composed");
+    }
     /** Permission-4, developer-only collision measurements. */
     default List<String> collide(String request, DimensionKey dimension) {
         throw new DevCommandGatewayException("collision range is not composed");

@@ -92,6 +92,7 @@ public final class DevCommands {
                 .then(settingsCommands("settings"))
                 .then(shipCommands())
                 .then(collisionCommands())
+                .then(collisionConfigCommands())
                 .then(planetCommands())
                 .then(fixtureCommands())
                 .then(inspectCommands())
@@ -125,6 +126,15 @@ public final class DevCommands {
                 .then(Commands.argument("request", StringArgumentType.greedyString()).executes(ctx ->
                         runReporting(ctx, () -> String.join("\n", requireGateway().planet(
                                 StringArgumentType.getString(ctx, "request"))))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> collisionConfigCommands() {
+        return Commands.literal("collision")
+                .then(Commands.literal("config")
+                        .executes(ctx -> runReporting(ctx, () ->
+                                String.join("\n", requireGateway().collisionConfig(false))))
+                        .then(Commands.literal("reload").executes(ctx -> runReporting(ctx, () ->
+                                String.join("\n", requireGateway().collisionConfig(true))))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> collisionCommands() {

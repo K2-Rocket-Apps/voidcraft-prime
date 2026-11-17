@@ -92,6 +92,24 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         return runtime.execute(request);
     }
 
+    private dev.voidcraft.bootstrap.collision.CollisionConfigHolder collisionConfig;
+
+    public void attachCollisionConfig(dev.voidcraft.bootstrap.collision.CollisionConfigHolder holder) {
+        collisionConfig = Objects.requireNonNull(holder, "holder");
+    }
+
+    @Override
+    public List<String> collisionConfig(boolean reload) {
+        if (collisionConfig == null) {
+            throw new DevCommandGatewayException("collision configuration is not composed");
+        }
+        if (reload) {
+            collisionConfig.reload();
+            collisionConfig.logBootLine();
+        }
+        return collisionConfig.current().describe();
+    }
+
     public void attachCollision(dev.voidcraft.bootstrap.collision.CollisionRange range) {
         collisionRange = range;
     }
