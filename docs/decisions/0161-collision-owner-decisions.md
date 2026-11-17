@@ -72,6 +72,14 @@ The owner deferred **D-02** (contact source) to A1 #644, **D-07** (crush-work ra
 the **D-06** joule-to-EU rate to A7 #660 and B1 #648. When one of them is answered and changes a contract, it is added
 as an amendment to this record.
 
+### Amendment 1 (2026-11-17): D-02 answered
+
+A1 #644 reported ([ADR-0165](0165-engine-contact-feasibility.md)) and the owner answered D-02 in the register:
+option 2. Contacts come from Voidcraft's own swept check of hull geometry, verified by the measured change in each
+body's motion over the physics step. Valkyrien Skies' collision events are optional corroboration only, where a backend
+sends them. This fixes A2 #645's contract: its witness takes ADR-0165 D2's fields and D3's refusals, and A4 #647 must
+not assume an engine contact stream.
+
 ## Consequences
 
 - The epic's invariants and non-goals for gates and terrain change. Its body is updated to match.

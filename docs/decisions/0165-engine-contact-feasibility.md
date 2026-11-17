@@ -1,7 +1,7 @@
 # ADR-0165: What the pinned engine reports about contacts, and the collision witness A2 builds
 
-- Status: Accepted as the research verdict of A1. The contact-source choice (D-02) stays the owner's: this record
-  recommends, and the register records the answer.
+- Status: Accepted as the research verdict of A1. The owner answered D-02 on 2026-11-17 with this record's
+  recommendation (option 2; the register's D-02 row and ADR-0161 Amendment 1).
 - Date: 2026-11-17.
 - Owning issue: [#644](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/644) (collision epic #643, code A1).
 - Implementing PR: targeting `develop`.
@@ -335,7 +335,7 @@ evidence only, and nothing in gameplay or A2's witness reads it.
 `VsNativeContactsContractTest` pins F1's API shape, including that a contact point carries no impulse and that the
 events are `@VsBeta`, so an upgrade that changes either fails a test and reopens this record.
 
-## Recommendation for D-02 (the owner decides)
+## Recommendation for D-02 (adopted by the owner, 2026-11-17)
 
 **Our own sweep, verified by the measured body response, with engine contacts as optional corroboration**: the plan's
 "controlled custom sweep" on the default backend, and its "hybrid" only where a backend reports contacts. "Trustworthy
@@ -353,7 +353,7 @@ engine contacts" is not available on Classic and carries no impulse anywhere.
 
 ## Consequences
 
-- A2 #645 starts once the owner answers D-02 in the register; its witness takes D2's fields and D3's refusals.
+- A2 #645 can start: the owner answered D-02 with this recommendation. Its witness takes D2's fields and D3's refusals.
 - A4 #647 must not assume an engine contact stream, an impulse, an END event, a stable body order, or one event per
   pair per step.
 - C5 #672 must measure a contact-like force (F9) before D-04 is built on.
