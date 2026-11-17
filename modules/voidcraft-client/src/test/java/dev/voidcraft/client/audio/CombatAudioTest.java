@@ -93,8 +93,10 @@ class CombatAudioTest {
         assertEquals(CombatCue.BEAM_DISCHARGE, spinal.cue());
         assertTrue(beam.pitch() / spinal.pitch() >= 1.5f, "beam " + beam.pitch() + " vs spinal " + spinal.pitch());
         assertTrue(spinal.volume() > beam.volume(), "the spinal mount is the heavier weapon");
-        assertTrue(spinal.pitch() >= CombatCueProfile.oneShot(CombatCue.BEAM_DISCHARGE).minPitch(),
-                "the beam's duration budget is sized for the lowest pitch the classic set plays it at");
+        assertTrue(spinal.pitch() >= CombatCueProfile.oneShot(CombatCue.BEAM_DISCHARGE, SoundSet.CLASSIC).minPitch(),
+                "the classic beam's duration budget is sized for the lowest pitch the classic set plays it at");
+        assertTrue(beam.pitch() >= CombatCueProfile.oneShot(CombatCue.BEAM_DISCHARGE, SoundSet.RECORDED).minPitch(),
+                "and the recorded beam's for the only pitch the recorded set plays it at");
     }
 
     @Test

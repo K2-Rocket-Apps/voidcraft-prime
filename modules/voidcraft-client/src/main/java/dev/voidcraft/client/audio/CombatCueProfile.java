@@ -105,6 +105,39 @@ public record CombatCueProfile(
     }
 
     /**
+     * The budget of a one-shot cue as a sound set plays it.
+     *
+     * <p>A voice is counted as sounding for the profile's duration, so the classic set's shorter samples keep the
+     * shorter durations they were sized with: sharing the recorded set's would refuse classic plays the old
+     * budgets admitted.
+     *
+     * @param cue the cue
+     * @param set the viewer's sound set
+     * @return the profile the limiter and the asset gate hold that set's sample to
+     */
+    public static CombatCueProfile oneShot(CombatCue cue, SoundSet set) {
+        Objects.requireNonNull(cue, "cue");
+        Objects.requireNonNull(set, "set");
+        return set.eventPath(cue).isPresent() ? classicOneShot(cue) : oneShot(cue);
+    }
+
+    /** The budgets the replaced samples shipped with (Issue #168, ADR-0071, Issue #716). */
+    private static CombatCueProfile classicOneShot(CombatCue cue) {
+        return switch (cue) {
+            // 0.50 s at the spinal mount's pitch of 0.6 -> 17 ticks.
+            case BEAM_DISCHARGE -> new CombatCueProfile(1.0, 0.6, 17, 2, 4);
+            case PHASER_FIRE -> oneShot(cue);
+            case FLAK_FIRE_LIGHT -> new CombatCueProfile(0.8, 0.9, 9, 3, 6);
+            case FLAK_FIRE_STANDARD -> new CombatCueProfile(0.9, 0.9, 13, 2, 5);
+            case FLAK_FIRE_CAPITAL -> new CombatCueProfile(1.0, 0.9, 21, 2, 3);
+            case FLAK_BURST_LIGHT -> new CombatCueProfile(0.8, 0.9, 15, 3, 6);
+            case FLAK_BURST_STANDARD -> new CombatCueProfile(0.9, 0.9, 21, 2, 5);
+            case FLAK_BURST_CAPITAL -> new CombatCueProfile(1.0, 0.9, 35, 2, 4);
+            default -> throw new IllegalArgumentException(cue + " keeps no classic sample");
+        };
+    }
+
+    /**
      * The profile of a one-shot cue.
      *
      * @param cue a cue that plays itself out
@@ -117,9 +150,9 @@ public record CombatCueProfile(
         Objects.requireNonNull(cue, "cue");
         return switch (cue) {
             // Sample 0.50 s at pitch 0.6 (the spinal mount) -> 0.83 s -> 17 ticks.
-            // The recorded beam is 0.78 s; the classic sound set still plays this cue at pitch 0.6 for a spinal mount,
-            // so the duration is sized for that: 0.78 s at 0.6 -> 26 ticks.
-            case BEAM_DISCHARGE -> new CombatCueProfile(1.0, 0.6, 27, 2, 4);
+            // The recorded beam is 0.78 s and only ever a beam turret's, at pitch 1.1 -> 15 ticks. The classic set
+            // plays this cue at pitch 0.6 for a spinal mount, with its own profile (classicOneShot).
+            case BEAM_DISCHARGE -> new CombatCueProfile(1.0, 1.1, 15, 2, 4);
             // Sample 0.40 s at pitch 1.0 -> 8 ticks.
             case BEAM_IMPACT -> new CombatCueProfile(0.8, 1.0, 8, 2, 4);
             // Sample 0.70 s at pitch 1.0 -> 14 ticks. Severity scales it further, in the cue.

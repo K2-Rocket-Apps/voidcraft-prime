@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.CueRateLimiter;
 import dev.voidcraft.client.audio.CuePlay;
+import dev.voidcraft.client.audio.SoundSet;
 import dev.voidcraft.model.audio.CombatCue;
 import java.util.EnumMap;
 import java.util.Map;
@@ -11,9 +12,12 @@ import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
@@ -71,13 +75,6 @@ public final class CombatAudioClient {
     }
 
     /**
-     * Plays a planned cue at a world position, if there is one and its budget allows.
-     *
-     * @param level the client's level
-     * @param plan the cue {@link CombatAudio} chose, or empty when there is nothing to play
-     * @param at the authoritative world position the outcome happened at
-     */
-    /**
      * The sound event a cue plays through in the viewer's sound set.
      *
      * <p>A classic sample's event is not in the registry: it is only ever played locally, by its {@code
@@ -92,16 +89,34 @@ public final class CombatAudioClient {
     }
 
     /**
-     * Plays a cue at the listener, for a sound that belongs to the viewer rather than to a place (a ship alert).
+     * Plays a cue to the viewer wherever they are, for a sound that belongs to them and not to a place (a ship
+     * alert).
      *
-     * @param level the client level
+     * <p>It is listener-relative with no attenuation. A sound fixed at the world point the camera was at would be
+     * left behind by the ship the viewer is aboard, and fade out within a second at combat speeds. It is on the
+     * master category, so turning the Blocks slider down cannot silence an alarm.
+     *
      * @param plan the planned play, if any
      */
-    public static void playAtListener(ClientLevel level, Optional<CuePlay> plan) {
-        Vec3 listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        plan.ifPresent(play -> play(level, play, listener.x, listener.y, listener.z));
+    public static void playToViewer(Optional<CuePlay> plan) {
+        plan.ifPresent(play -> {
+            SoundSet set = SoundSetHolder.get();
+            if (!LIMITER.tryAcquire(play.cue(), tick, set)) {
+                return;
+            }
+            Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(
+                    event(play.cue()).getLocation(), SoundSource.MASTER, play.volume(), play.pitch(),
+                    RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true));
+        });
     }
 
+    /**
+     * Plays a planned cue at a world position, if there is one and its budget allows.
+     *
+     * @param level the client's level
+     * @param plan the cue {@link CombatAudio} chose, or empty when there is nothing to play
+     * @param at the authoritative world position the outcome happened at
+     */
     public static void play(ClientLevel level, Optional<CuePlay> plan, Vector3d at) {
         plan.ifPresent(play -> play(level, play, at.x, at.y, at.z));
     }
@@ -125,7 +140,7 @@ public final class CombatAudioClient {
         if (!CombatAudio.audible(play.cue(), dx * dx + dy * dy + dz * dz)) {
             return;
         }
-        if (!LIMITER.tryAcquire(play.cue(), tick)) {
+        if (!LIMITER.tryAcquire(play.cue(), tick, SoundSetHolder.get())) {
             return;
         }
         level.playLocalSound(

@@ -239,14 +239,14 @@ final class ClientAssetCompletenessTest {
                     failures.add("Sound event " + id + " for " + cue + " is not in the voidcraft namespace");
                 }
                 eventPaths.add(id.getPath());
-                totalBytes += requireCueAssets(failures, sounds, lang, cue, id, referenced);
+                totalBytes += requireCueAssets(failures, sounds, lang, cue, id, referenced, SoundSet.RECORDED);
             }
             // A cue whose sample was replaced keeps its old one under a second key, which the viewer's "use old
             // sounds" setting plays. It is held to everything the cue's own entry is: caption, reach, mono, length.
             for (CombatCue cue : SoundSet.classicSamples()) {
                 ResourceLocation classic = new ResourceLocation(NAMESPACE, SoundSet.classicPath(cue));
                 eventPaths.add(classic.getPath());
-                totalBytes += requireCueAssets(failures, sounds, lang, cue, classic, referenced);
+                totalBytes += requireCueAssets(failures, sounds, lang, cue, classic, referenced, SoundSet.CLASSIC);
             }
             for (String key : sounds.keySet()) {
                 if (!eventPaths.contains(key)) {
@@ -271,7 +271,8 @@ final class ClientAssetCompletenessTest {
             JsonObject lang,
             CombatCue cue,
             ResourceLocation id,
-            Set<String> referenced) {
+            Set<String> referenced,
+            SoundSet set) {
         JsonElement entry = sounds.get(id.getPath());
         if (entry == null || !entry.isJsonObject()) {
             failures.add("Missing sounds.json entry for " + id);
@@ -308,6 +309,10 @@ final class ClientAssetCompletenessTest {
                 continue;
             }
             String resource = "sounds/" + path + ".ogg";
+            if (path.startsWith("classic/") != (set == SoundSet.CLASSIC)) {
+                failures.add("The sounds.json entry for " + id + " names " + name + "; a classic entry plays only "
+                        + "files under sounds/classic/, and no other entry may");
+            }
             referenced.add(resource);
             URL url = ClientAssetCompletenessTest.class.getClassLoader()
                     .getResource("assets/" + NAMESPACE + "/" + resource);
@@ -315,7 +320,7 @@ final class ClientAssetCompletenessTest {
                 failures.add("Missing sound file assets/" + NAMESPACE + "/" + resource + " named by " + id);
                 continue;
             }
-            bytes += requireValidOgg(failures, url, resource, cue);
+            bytes += requireValidOgg(failures, url, resource, cue, set);
         }
         return bytes;
     }
@@ -366,7 +371,8 @@ final class ClientAssetCompletenessTest {
      *
      * @return the file size in bytes
      */
-    private static long requireValidOgg(List<String> failures, URL url, String resource, CombatCue cue) {
+    private static long requireValidOgg(
+            List<String> failures, URL url, String resource, CombatCue cue, SoundSet set) {
         byte[] bytes;
         try (InputStream in = url.openStream()) {
             bytes = in.readAllBytes();
@@ -389,7 +395,7 @@ final class ClientAssetCompletenessTest {
         }
         double seconds = (double) info.totalSamples() / info.sampleRate();
         if (!cue.looping()) {
-            CombatCueProfile profile = CombatCueProfile.oneShot(cue);
+            CombatCueProfile profile = CombatCueProfile.oneShot(cue, set);
             long ticks = (long) Math.ceil(seconds / profile.minPitch() * TICKS_PER_SECOND);
             if (ticks > profile.maxDurationTicks()) {
                 failures.add("Sound file " + resource + " lasts " + ticks + " ticks at its lowest pitch, over the "

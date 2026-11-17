@@ -82,13 +82,11 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         DecompressionHud.registerAll();
         AccessibilityHolder.load();
         SoundSetHolder.load();
-        // Issue #161's per-severity cue, with the sample Issue #168 owed it: heard at the listener, because an
+        // Issue #161's per-severity cue, with the sample Issue #168 owed it: it follows the viewer, because an
         // alert belongs to the crew member and not to a place on the hull.
         ShipAlertClientState.setSoundSink((cue, kind) -> {
-            Minecraft client = Minecraft.getInstance();
-            if (client.level != null) {
-                CombatAudioClient.playAtListener(client.level,
-                        CombatAudio.alert(cue, AccessibilityHolder.get(), SoundSetHolder.get()));
+            if (Minecraft.getInstance().level != null) {
+                CombatAudioClient.playToViewer(CombatAudio.alert(cue, AccessibilityHolder.get(), SoundSetHolder.get()));
             }
         });
         dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.load();

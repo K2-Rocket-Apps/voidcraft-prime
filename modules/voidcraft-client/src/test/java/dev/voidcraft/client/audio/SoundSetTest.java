@@ -44,4 +44,38 @@ class SoundSetTest {
         assertThrows(IllegalArgumentException.class, () -> SoundSet.classicPath(CombatCue.SHIELD_IMPACT));
         assertTrue(SoundSet.classicSamples().contains(CombatCue.PHASER_FIRE));
     }
+
+    @Test
+    @DisplayName("the classic set keeps the shorter voice budgets its shorter samples shipped with")
+    void theClassicSetKeepsItsOwnBudgets() {
+        for (CombatCue cue : SoundSet.classicSamples()) {
+            CombatCueProfile classic = CombatCueProfile.oneShot(cue, SoundSet.CLASSIC);
+            CombatCueProfile recorded = CombatCueProfile.oneShot(cue, SoundSet.RECORDED);
+            assertEquals(CombatCueProfile.oneShot(cue), recorded, cue.toString());
+            assertEquals(recorded.maxConcurrent(), classic.maxConcurrent(), cue + " admits as many voices in both");
+            assertEquals(recorded.maxPerTick(), classic.maxPerTick(), cue.toString());
+        }
+        assertEquals(9, CombatCueProfile.oneShot(CombatCue.FLAK_FIRE_LIGHT, SoundSet.CLASSIC).maxDurationTicks());
+        assertEquals(14, CombatCueProfile.oneShot(CombatCue.FLAK_FIRE_LIGHT, SoundSet.RECORDED).maxDurationTicks());
+        assertEquals(CombatCueProfile.oneShot(CombatCue.SHIELD_IMPACT),
+                CombatCueProfile.oneShot(CombatCue.SHIELD_IMPACT, SoundSet.CLASSIC),
+                "a shield cue is the same in both");
+    }
+
+    @Test
+    @DisplayName("a classic voice frees its slot when the classic sample ends, not when the longer recorded one would")
+    void theLimiterHoldsAClassicVoiceForTheClassicLength() {
+        CombatCue cue = CombatCue.FLAK_FIRE_CAPITAL;
+        int voices = CombatCueProfile.oneShot(cue).maxConcurrent();
+        int classicTicks = CombatCueProfile.oneShot(cue, SoundSet.CLASSIC).maxDurationTicks();
+        CueRateLimiter classic = new CueRateLimiter();
+        CueRateLimiter recorded = new CueRateLimiter();
+        for (int i = 0; i < voices; i++) {
+            assertTrue(classic.tryAcquire(cue, i, SoundSet.CLASSIC));
+            assertTrue(recorded.tryAcquire(cue, i, SoundSet.RECORDED));
+        }
+        assertFalse(classic.tryAcquire(cue, voices, SoundSet.CLASSIC), "full while they sound");
+        assertTrue(classic.tryAcquire(cue, classicTicks, SoundSet.CLASSIC), "the first classic voice has ended");
+        assertFalse(recorded.tryAcquire(cue, classicTicks, SoundSet.RECORDED), "the recorded sample is still sounding");
+    }
 }

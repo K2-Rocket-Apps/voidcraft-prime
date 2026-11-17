@@ -53,7 +53,8 @@ is new.
 `LockCue.LOCK_LOST` for a crew's own undesignation: an alarm that also sounds for what the crew just
 chose to do is one they learn to ignore.
 
-Beam and spinal discharges share `BEAM_DISCHARGE` and are told apart the way `WeaponKind` tells them
+*(Classic sound set only since the recorded set gave the spinal mount its own cue.)* Beam and spinal discharges
+share `BEAM_DISCHARGE` and are told apart the way `WeaponKind` tells them
 apart in the visual: the spinal mount plays the same sample at pitch 0.6 and full weight (a deep, long
 cannon), the beam at pitch 1.1 and 0.7 weight (bright and quick). A guided round's launch is pitched
 by its munition family (torpedo 0.9, missile 1.2); an unreadable family falls back to
@@ -94,11 +95,11 @@ owner is still choosing their sound.
 | `FLAK_FIRE_*`, `FLAK_BURST_*` (six) | as before (Issue #716) | as before | new samples from gun and cannon recordings |
 | `PHASER_FIRE`, `BEAM_DISCHARGE` | as before | the muzzle | new samples; the beam is now one file |
 | `SPINAL_DISCHARGE` | a resolved spinal-mount fire attempt | the muzzle | new cue; it was the beam sample at pitch 0.6 |
-| `NULLSTAR_LAUNCH` | a resolved Nullstar fire attempt, and a committed Nullstar `LAUNCH` | the muzzle, the launch point | new cue; it borrowed `TORPEDO_LAUNCH` |
-| `NULLSTAR_DETONATION` | a `voidcraft:nullstar_detonate` packet; weight 0.6, 0.8 or 1.0 by warhead class | the detonation | new cue; it played two vanilla sounds |
+| `NULLSTAR_LAUNCH` | a committed Nullstar `LAUNCH` projectile event. `CombatAudio.discharge` also maps a Nullstar fire packet to it, but the server sends none today (`WeaponSystem` hands a Nullstar to its launcher before any fire notification); if one is ever added, the two would need deduplicating | the launch point | new cue; it borrowed `TORPEDO_LAUNCH` |
+| `NULLSTAR_DETONATION` | a `voidcraft:nullstar_detonate` packet; weight 0.6, 0.8 or 1.0 by warhead class | the detonation | new cue; it played two vanilla sounds. **Its reach changed:** the vanilla sounds carried 96, 192 or 384 blocks by class; the cue carries 256 for every class and is not played past that, so a capital detonation is heard less far and a light one further |
 | `NULLSTAR_WAVE` | a wave-progress packet that reports blocks broken, at most one every ten ticks | the first sampled cell | new cue; it played a vanilla explosion |
-| `HULL_IMPACT_LIGHT`, `HULL_IMPACT_HEAVY` | a `voidcraft:hull_impact` packet the effect store kept; heavy from intensity 96 of 255 | the struck cell, through the ship's transform | new cues; hull impacts were silent |
-| `ALERT_CAUTION`, `ALERT_WARNING`, `ALERT_CRITICAL` | `AlertCueTracker` raises Issue #161's cue for the ship the viewer is aboard | the listener | new cues: the samples Issue #168 owed. Volume is `AlertCue.baseVolume()` |
+| `HULL_IMPACT_LIGHT`, `HULL_IMPACT_HEAVY` | a `voidcraft:hull_impact` packet the effect store kept; heavy from intensity 96 of 255 | the centre of the struck cell, where the burst is drawn, through the ship's transform | new cues; hull impacts were silent |
+| `ALERT_CAUTION`, `ALERT_WARNING`, `ALERT_CRITICAL` | `AlertCueTracker` raises Issue #161's cue for the ship the viewer is aboard | with the viewer: listener-relative, no attenuation, on the master category (`CombatAudioClient.playToViewer`), so a moving ship does not leave it behind | new cues: the samples Issue #168 owed. Volume is `AlertCue.baseVolume()` |
 
 `ShipAlertClientState` now has two sinks raised on the same edge: Lumen's words (`setCueSink`) and the sound
 (`setSoundSink`).
@@ -115,12 +116,17 @@ The Voidcraft menu's Accessibility page has a **Use old sounds** switch (`SoundS
 - a Nullstar detonation and wave play the vanilla sounds they played before;
 - hull impacts and alerts are silent, as they were.
 
-`ClientAssetCompletenessTest` holds a classic entry to everything it holds a cue's own entry to.
+A classic sample is shorter than the recorded one that replaced it, and the limiter counts a voice as sounding
+for its profile's duration, so the classic set keeps the durations its samples shipped with
+(`CombatCueProfile.oneShot(cue, set)`): turning the switch on restores the old voice budgets as well as the old
+files. `ClientAssetCompletenessTest` holds a classic entry to everything it holds a cue's own entry to, against
+the classic profile, and requires its files to be under `sounds/classic/`.
 
 The classic files are still the output of `scripts/render-combat-sounds.py` (beam, phaser) and
 `scripts/render-flak-sounds.py` (flak). Both scripts write into `sounds/combat/` under the old names, so a re-run
 of either must be followed by moving those files into `sounds/classic/`; left where they land they would overwrite
-recorded samples or fail the gate as unreferenced.
+recorded samples or fail the gate as unreferenced. For the same reason `render-combat-sounds.py --verify` no longer
+describes the committed `beam_discharge` and `phaser_fire`: it looks for the old names in `sounds/combat/`.
 
 ### Budgets of the recorded set
 
@@ -128,7 +134,7 @@ recorded samples or fail the gate as unreferenced.
 |---|---|---|---|---|
 | `FLAK_FIRE_LIGHT` / `STANDARD` / `CAPITAL` | 3 / 2 / 2 | 6 / 5 / 3 | 14 / 23 / 45 | 48 / 64 / 96 |
 | `FLAK_BURST_LIGHT` / `STANDARD` / `CAPITAL` | 3 / 2 / 2 | 6 / 5 / 4 | 16 / 25 / 43 | 64 / 80 / 112 |
-| `BEAM_DISCHARGE` | 2 | 4 | 27 | 48 |
+| `BEAM_DISCHARGE` | 2 | 4 | 15 (classic 17) | 48 |
 | `SPINAL_DISCHARGE` | 1 | 2 | 50 | 96 |
 | `NULLSTAR_LAUNCH` | 1 | 2 | 60 | 96 |
 | `NULLSTAR_DETONATION` | 1 | 2 | 120 | 256 |
@@ -136,8 +142,9 @@ recorded samples or fail the gate as unreferenced.
 | `HULL_IMPACT_LIGHT` / `HEAVY` | 2 / 2 | 4 / 3 | 10 / 20 | 32 / 64 |
 | `ALERT_CAUTION` / `WARNING` / `CRITICAL` | 1 | 1 | 24 / 28 / 40 | 16 |
 
-The longer flak samples mean a voice is counted as sounding for longer, so the same concurrent caps now refuse
-sooner under sustained fire. The gate's cap on all sound files is 768 KiB (it was 448 KiB).
+These are the recorded set's durations; the classic set's are the ones in the older tables on this page. The
+longer recorded flak samples mean a voice is counted as sounding for longer, so in the recorded set the same
+concurrent caps refuse sooner under sustained fire. The gate's cap on all sound files is 768 KiB (it was 448 KiB).
 
 ### What has and has not been judged
 

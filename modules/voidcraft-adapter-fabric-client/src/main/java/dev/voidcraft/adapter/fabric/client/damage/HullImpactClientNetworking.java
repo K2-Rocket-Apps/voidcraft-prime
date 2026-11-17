@@ -73,11 +73,11 @@ public final class HullImpactClientNetworking {
             return;
         }
         HullImpactRenderer.spawnBurst(client, payload.shipId(), cell, region.get(), payload.intensity());
-        // The hull's own sound, at the struck cell, through the ship's transform as the burst is. A ship this
-        // client is not drawing has no place to sound from, so it is silent, as its burst is invisible.
+        // The hull's own sound, at the centre of the struck cell where the burst is drawn, through the ship's
+        // transform. A ship this client is not drawing has no place to sound from, so it is silent.
         VsClientShipTransforms.renderShipToWorld(client.level, payload.shipId()).ifPresent(transform -> {
             Vector3d at = transform.transformPosition(
-                    new Vector3d(payload.localX(), payload.localY(), payload.localZ()));
+                    new Vector3d(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5));
             CombatAudioClient.play(client.level,
                     CombatAudio.hullImpact(payload.intensity(), AccessibilityHolder.get(), SoundSetHolder.get()), at);
         });
