@@ -1,9 +1,12 @@
 package dev.voidcraft.adapter.fabric.gravity.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves;
 import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,6 +22,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * <p>The send is the one point every server move passes: vanilla's {@code teleport}, and Valkyrien Skies'
  * own replacement of it for a target in a shipyard, which cancels vanilla's method at its head and would
  * skip an injection at its tail. Both have set the player's new position before they send.
+ *
+ * <p>It also keeps the movement handler's fall check off a player the field holds: the server has placed them on her
+ * deck through her current transform, ahead of the position their client sends, so the height the handler sees them
+ * drop between the two is her motion, not a fall (Issue #513). ADR-0079 already clears a held player's fall distance
+ * every tick.
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerGravityMixin {
@@ -33,5 +41,16 @@ public abstract class ServerGamePacketListenerGravityMixin {
         if (packet instanceof ClientboundPlayerPositionPacket) {
             CrewGravityServerMoves.moved(player);
         }
+    }
+
+    @WrapOperation(method = "handleMovePlayer", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerPlayer;doCheckFallDamage(DDDZ)V"))
+    private void voidcraft$heldCrewDoNotFall(ServerPlayer moved, double dx, double dy, double dz, boolean onGround,
+            Operation<Void> check, ServerboundMovePlayerPacket packet) {
+        if (CrewGravityServerMoves.holds(moved)) {
+            moved.resetFallDistance();
+            return;
+        }
+        check.call(moved, dx, dy, dz, onGround);
     }
 }

@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.gravity;
 
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -13,11 +14,17 @@ import net.minecraft.server.level.ServerPlayer;
  * the server put them, or nowhere over her deck. So after each such move the composition root tells the
  * client the point in her own frame as well, exactly as a turbolift's arrival does.
  *
+ * <p>It also answers whether the field holds a player, for the movement handler: the server places a held player
+ * where her current transform puts the feet their client reported, ahead of the world position that client sends by
+ * her motion over the round trip, so the height difference vanilla reads from each movement packet is her climb, not a
+ * fall. A held player never takes fall damage (ADR-0079); the handler skips its fall check for them.
+ *
  * <p>Server-thread confined: set once at server start, cleared at stop.
  */
 public final class CrewGravityServerMoves {
 
     private static volatile Consumer<ServerPlayer> listener = player -> { };
+    private static volatile Predicate<ServerPlayer> held = player -> false;
 
     private CrewGravityServerMoves() {
     }
@@ -27,9 +34,23 @@ public final class CrewGravityServerMoves {
         listener = Objects.requireNonNull(moves, "moves");
     }
 
+    /** @param holds whether a field holds a player to a deck */
+    public static void heldBy(Predicate<ServerPlayer> holds) {
+        held = Objects.requireNonNull(holds, "holds");
+    }
+
     /** Forgets the listener, at server stop. */
     public static void clear() {
         listener = player -> { };
+        held = player -> false;
+    }
+
+    /**
+     * @param player a player
+     * @return whether a field holds them to a deck
+     */
+    public static boolean holds(ServerPlayer player) {
+        return player != null && held.test(player);
     }
 
     /**

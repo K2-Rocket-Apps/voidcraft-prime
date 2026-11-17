@@ -28,6 +28,11 @@
 #   CREW_SPEED_DISPLAY  X display (default :84)
 #   CREW_SPEED_HEAP     the server's heap (default 4G)
 #   CREW_SPEED_TAG      report subdirectory (default: pose-<on|off>)
+#   CREW_SPEED_CLIENT   0 flies the hulls with no client at all (no boarding, no walking: the server's own cost)
+#   CREW_SPEED_JFR      1 records the server with Java Flight Recorder into the report directory
+#
+# Every run writes the server's G1 log (gc.log) and, after each speed, `/voidcraftdev space stats` (the server's
+# whole-tick percentiles) and `/voidcraftdev residency` into the server log.
 #
 # Shares Gradle's build outputs with the client run: run nothing else under Gradle meanwhile.
 # Usage: scripts/crew-speed-smoke.sh
@@ -56,6 +61,7 @@ ships="${CREW_SPEED_SHIPS:-endeavour strake halcyon}"
 speeds="${CREW_SPEED_SPEEDS:-25 50 100 150 200 250}"
 cruise="${CREW_SPEED_CRUISE:-12}"
 heap="${CREW_SPEED_HEAP:-4G}"
+with_client="${CREW_SPEED_CLIENT:-1}"
 harness_source="verification/issue-513-crew-speed/CrewSpeedWalker.java.txt"
 harness="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/bridge/CrewSpeedWalker.java"
 bootstrap="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java"
@@ -228,20 +234,25 @@ fly_one() {
     fi
     echo "say CREWSPEED SHIP ${kind} ${spawned}"
     sleep 15
-    echo "gamemode creative ${player}"
-    echo "execute in voidcraft:space run tp ${player} $((base_x + 40)) $((base_y + 20)) $((z - 40))"
-    sleep 8
-    settle "${spawned}"
-    mark "${kind}-board"
-    order "BOARD"
-    if ! wait_for_line "CREWSPEED (BOARDED|NOBOARD)" 60 || grep -qE "CREWSPEED NOBOARD" "${log_file}"; then
-        echo "say CREWSPEED LEGFAIL ${kind} noboard"
-        echo "voidcraftdev ship despawn all"
-        sleep 10
-        return
+    if [ "${with_client}" = "1" ]; then
+        echo "gamemode creative ${player}"
+        echo "execute in voidcraft:space run tp ${player} $((base_x + 40)) $((base_y + 20)) $((z - 40))"
+        sleep 8
     fi
-    sleep 3
-    order "WALK"
+    settle "${spawned}"
+    if [ "${with_client}" = "1" ]; then
+        mark "${kind}-board"
+        order "BOARD"
+        if ! wait_for_line "CREWSPEED (BOARDED|NOBOARD)" 60 || grep -qE "CREWSPEED NOBOARD" "${log_file}"; then
+            echo "say CREWSPEED LEGFAIL ${kind} noboard"
+            echo "voidcraftdev ship despawn all"
+            sleep 10
+            return
+        fi
+        sleep 3
+        order "WALK"
+    fi
+    echo "voidcraftdev space stats reset"
     mark "${kind}-rest"
     sleep "${cruise}"
     order "SHOT ${kind}-rest"
@@ -273,6 +284,9 @@ fly_one() {
         fi
         sleep "${cruise}"
         echo "say CREWSPEED SPEED ${kind} ${target} $(speed_of "${spawned}")"
+        echo "voidcraftdev space stats"
+        echo "voidcraftdev residency"
+        echo "voidcraftdev space stats reset"
         order "SHOT ${kind}-${target}"
     done
     mark "${kind}-control"
@@ -289,12 +303,14 @@ fly_one() {
 drive() {
     exec 3>&1
     wait_for_line 'For help, type' 300 || { echo "stop"; return 0; }
-    start_client
-    if wait_for_line "${player} joined the game" 480; then
-        echo "op ${player}"
-        sleep 5
-    else
-        echo "say CREWSPEED NOCLIENT join-timeout"
+    if [ "${with_client}" = "1" ]; then
+        start_client
+        if wait_for_line "${player} joined the game" 480; then
+            echo "op ${player}"
+            sleep 5
+        else
+            echo "say CREWSPEED NOCLIENT join-timeout"
+        fi
     fi
     local offset=0
     local leg=0
@@ -306,8 +322,14 @@ drive() {
     echo "stop"
 }
 
+jfr_flag=()
+if [ "${CREW_SPEED_JFR:-0}" = "1" ]; then
+    jfr_flag=("-Dvoidcraft.runJfr=${repository_root}/${report_dir}/server.jfr")
+fi
 drive | ./gradlew runServer \
     -Dvoidcraft.devCommands=true \
+    "-Dvoidcraft.runGcLog=${repository_root}/${report_dir}/gc.log" \
+    "${jfr_flag[@]}" \
     "-Dvoidcraft.gravity.pose=${pose}" \
     "-Dvoidcraft.runHeap=${heap}" \
     --console=plain 2>&1 | tee "${log_file}"
@@ -326,8 +348,13 @@ cp "${client_dir}"/screenshots/*.png "${report_dir}/" 2>/dev/null
     echo "gradleExitStatus: ${status}"
 } >> "${summary_file}"
 
-python3 scripts/crew-speed-judge.py "${log_file}" "${client_log}" ${ships} | tee -a "${summary_file}"
-verdict="${PIPESTATUS[0]}"
+if [ "${with_client}" = "1" ]; then
+    python3 scripts/crew-speed-judge.py "${log_file}" "${client_log}" ${ships} | tee -a "${summary_file}"
+    verdict="${PIPESTATUS[0]}"
+else
+    grep -E "CREWSPEED SPEED|server whole tick|Can't keep up|took [0-9.]+ seconds" "${log_file}" | tee -a "${summary_file}"
+    verdict=0
+fi
 if [ "${status}" -ne 0 ]; then
     echo "FAIL: runServer exited with status ${status}" | tee -a "${summary_file}"
     verdict=1

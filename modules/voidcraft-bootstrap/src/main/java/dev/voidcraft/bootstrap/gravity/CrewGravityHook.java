@@ -276,6 +276,17 @@ public final class CrewGravityHook {
     }
 
     /**
+     * Whether this server has told a player's client a field holds them (Issue #513: the movement handler's fall check
+     * is skipped for them, since the server places them on her deck ahead of the position their client sends).
+     *
+     * @param player the player
+     * @return whether their client holds them in a ship's frame
+     */
+    public boolean held(ServerPlayer player) {
+        return ledger.held(player.getUUID());
+    }
+
+    /**
      * Issue #513's operator lines: the counters since start, and each online player's hold and last release.
      *
      * @param server the server

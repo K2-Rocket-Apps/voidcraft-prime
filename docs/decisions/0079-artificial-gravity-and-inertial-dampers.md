@@ -189,3 +189,72 @@ positions is VS's default (`enableMovementChecks = false`), exactly as for any p
   client: one AABB collision per tick for the local player, and none of it while not held.
 - A generator is an Engineering load like an array (`PowerAllocationSystem.isLoad`). It sheds in
   the NORMAL band by default, and Engineering can raise it.
+
+## Amendment 1 (Issue #513, 2026-11-17) — the hold is judged from the feet in her frame
+
+**What happened.** The owner was left behind by the USS Tempest at about 185 m/s, fell off the USS Cosco under
+way, and, on the Endeavour, was flung out while walking her deck at about 50 m/s. `scripts/crew-speed-smoke.sh`
+reproduced it on a dedicated server with a real client walking the Endeavour's bridge: at 38.8 m/s the server
+released the walker with the cause `NO_DECK`, from their world position, and the client re-boarded and was released
+again several times a second.
+
+**Why.** D3 and D4's held player is simulated in her frame and placed in the world through the client's own view of
+her transform. That view lags the server's by the round trip (Valkyrien Skies' client interpolation plus the network).
+The server then read the world position back into her frame through its *current* transform, so it found the feet
+her speed times that lag aft of where they stood. At 40 m/s and about four ticks that is eight metres, which is off
+the Endeavour's bridge. D5's note that "the server's acceptance of client-computed positions is VS's default" was
+true. But Valkyrien Skies' own ship-relative position packet, which would have hidden the lag, is sent only for
+25 ticks after a player last *collided* with a deck. A held player never collides, because their movement is
+Voidcraft's own.
+
+**Decision.**
+- **D6. The client reports its feet in her frame.** After each movement packet, a held client sends
+  `voidcraft:crew_gravity_pose`: the ship's engine id and its feet in her frame. The server believes a report only
+  for the ship it last told that client holds them. The report must also lie within
+  `CrewGravityService.POSE_SLACK_METRES` (16 m) plus her speed at those feet over `POSE_LAG_SECONDS` (2 s) of the
+  world position the client sent. Her speed at the feet counts both her linear velocity and her turn about her
+  centre of mass. This adds no trust: the server already takes the client's world position as sent, because
+  Valkyrien Skies turns movement checks off. A believed report, fresher than `CrewGravityHook.POSE_FRESH_TICKS`
+  (10), decides the hold: D2's own rule (a live field, a deck under the feet) applied at those feet. Without a fresh
+  report, the old rule from the world position applies unchanged.
+- **D7. The server places a held player where she has them.** Each tick, the server's copy of a held player with a
+  fresh report is put where her current transform puts their feet, below the eye as the client places them. Station
+  reach, compartments and occupancy therefore see the player on her deck, not a lag behind it. While Voidcraft places
+  that player, Valkyrien Skies' drag of them is forgotten (`VsEntityDragging.forget`), so the two never both carry
+  them. The placed position runs ahead of the one the client sends by her motion over the lag. Vanilla's movement
+  handler would read the height between the two as a fall, so its fall check is skipped for a held player
+  (`ServerGamePacketListenerGravityMixin`). A held player never took fall damage anyway: their fall distance was
+  already cleared every tick.
+- **D8. A server move names the point in her frame.** After any position packet the server sends a held player
+  (`ServerGamePacketListenerGravityMixin`), their client is also told the point in her frame where they were put.
+  A turbolift's arrival already did this. Without it, the client re-boarded from the world point through its lagging
+  transform.
+- **D9. Unknown is not empty.** `CrewGravityService` answers a `Verdict`. A frame or deck that cannot be read is
+  `FRAME_UNAVAILABLE` or `DECK_UNREADABLE`, and a hold already in place is kept through ten such evaluations in a row
+  (about a second, `CrewHoldDecision`). After that it is released as `UNREADABLE`. `NO_FIELD`, `NO_DECK`, a ship no
+  longer active (`SHIP_GONE`), and a spectating, riding, sleeping or gliding player (`PLAYER_STATE`) release at once.
+  On the client, a ship transform missing for up to ten ticks is waited out with the player held where they stand.
+- **D10. Every release names its cause.** The server logs each one on `voidcraft/gravity`, at most once a second per
+  player at INFO and otherwise at DEBUG, with the cause, the feet, whether they came from a report or the world
+  position, the world position and her speed. The client logs its own releases (`SERVER_RELEASED`, `FELL_OFF`,
+  `TRANSFORM_MISSING`, `PLAYER_STATE`). `/voidcraftdev gravity` prints the counters and each player's last release.
+  `-Dvoidcraft.gravity.pose=off` ignores the reports, the grace and D8, which is the behaviour before this amendment,
+  for a before-and-after run.
+
+**Consequences.**
+- Walking off her, a destroyed floor, a dead or destroyed generator, and a ship that leaves the loaded set still
+  release, as before: the report's feet are judged by the same rule. A client that lies about its feet can only claim
+  a deck within the lag allowance of where it already says it is.
+- Cost: one 32-byte serverbound packet a tick per held player, and one frame and kinematics read when it arrives. The
+  server adds one frame read per held player per tick to place them, and still makes at most four block samples per
+  evaluation.
+- If an operator turns Valkyrien Skies' movement checks on, D7's placement and the client's own world position differ
+  by the lag. Vanilla's "moved too quickly" check then sees that difference. This is untested, and high-speed walking
+  was already corrected under those checks.
+- Other players still see a held crewmate through the server's position, now placed on her deck by the server's
+  transform, and draw it through their own lagging view of her. Rotating and ship-relative interpolation of remote
+  models remain follow-up work.
+- Verification: `CrewGravityUnderWayTest` reproduces the mechanism at 50, 100, 200 and 250 m/s against the fake
+  world's real frame and block ports. `CrewHoldDecisionTest` covers the grace and the causes, and
+  `CrewGravityPosePacketTest` covers the wire. `scripts/crew-speed-smoke.sh` is the live run;
+  [`verification/issue-513-crew-speed/`](../../verification/issue-513-crew-speed/README.md) records its results.
