@@ -31,6 +31,7 @@ import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.domain.weapon.FlakLaunch;
 import dev.voidcraft.domain.weapon.WeaponCommandOrigin;
 import dev.voidcraft.domain.weapon.WeaponSystem;
 import dev.voidcraft.domain.weapon.WeaponTypes;
@@ -136,6 +137,7 @@ class WeaponBankFireHandlerAuthorityTest {
     private static final ModelVector BOW = new ModelVector(0, 0, 1);
     private static final ModelVector PORT = new ModelVector(1, 0, 0);
     private static final ModelVector AFT = new ModelVector(0, 0, -1);
+    private static final ModelVector UP = new ModelVector(0, 1, 0);
     /** Where the designating seat believes its target is: a hundred metres off the bow. */
     private static final ModelPoint TARGET = new ModelPoint(0.5, 5.5, 100.5);
 
@@ -153,6 +155,8 @@ class WeaponBankFireHandlerAuthorityTest {
     private final Recording observed = new Recording();
     /** What the first gunner tracks beside its designation (ADR-0106). */
     private List<SeatAim.Target> tracks = List.of();
+    /** Where the first gunner believes its designation is; a test may move it. */
+    private ModelPoint designation = TARGET;
     private long tick = 1L;
     private long sequence;
 
@@ -182,6 +186,7 @@ class WeaponBankFireHandlerAuthorityTest {
         weapons = new WeaponSystem(components, allocation, damage, ports, ports, NoForeignShips.INSTANCE,
                 Optional.empty());
         ProjectileRegistry projectiles = new ProjectileRegistry();
+        weapons.useFlakLaunch(new FlakLaunch(projectiles, FlakLaunch.FuseRange.NONE, Optional.empty()));
         LauncherSystem launchers = new LauncherSystem(components, allocation, projectiles, ports);
         PointDefenseSystem pointDefense = new PointDefenseSystem(components, allocation, projectiles, ports);
         WeaponBankIndex banks = new WeaponBankIndex(components);
@@ -192,7 +197,7 @@ class WeaponBankFireHandlerAuthorityTest {
             @Override
             public Optional<Target> designated(StationSession session, ShipHandle seatShip, TickStamp now) {
                 return session.key().equals(GUNNER_SESSION)
-                        ? Optional.of(new SeatAim.Target(TARGET, OTHER_SHIP, new ContactToken(7L)))
+                        ? Optional.of(new SeatAim.Target(designation, OTHER_SHIP, new ContactToken(7L)))
                         : Optional.empty();
             }
 
@@ -343,6 +348,69 @@ class WeaponBankFireHandlerAuthorityTest {
         assertTrue(charged(blocked.key()), "the interlock spends nothing");
     }
 
+
+    @Test
+    @DisplayName("Issue #716: FIRE ALL fires a flak cannon whose arc holds the designation, with the guns that bear")
+    void fireAllFiresAFlakCannonThatBears() {
+        ComponentRecord flak = readyFlak(new BlockCell(0, 9, 0), UP);
+        ComponentRecord bow = readyPhaser(new BlockCell(0, 5, 0), BOW);
+        designation = new ModelPoint(0.5, 60.5, 0.5);
+        seatAndLease(GUNNER_SESSION, GUNNER, tactical);
+
+        CommandAcknowledgement ack = bankFire(GUNNER_SESSION, tactical, ship, BankSelector.ALL_BEARING,
+                AimMode.DESIGNATION);
+
+        assertEquals(CommandStatus.APPLIED, ack.status(), ack.toString());
+        assertEquals(List.of(flak.key()), observed.fired(), "the cannon fired; the bow phaser does not bear overhead");
+        assertTrue(charged(bow.key()), "the phaser was not asked");
+        assertFalse(flakCharged(flak.key()), "the cannon spent its shot");
+    }
+
+    @Test
+    @DisplayName("Issue #716: ENGAGE ALL's press, one mount-list key per flak slot, fires it under TRACKED aim")
+    void aMountListPressFiresAFlakCannon() {
+        readyPhaser(new BlockCell(0, 5, 0), BOW);
+        ComponentRecord flak = readyFlak(new BlockCell(0, 9, 0), UP);
+        designation = new ModelPoint(0.5, 60.5, 0.5);
+        seatAndLease(GUNNER_SESSION, GUNNER, tactical);
+
+        CommandAcknowledgement ack = bankFire(GUNNER_SESSION, tactical, ship,
+                new BankSelector.Mount(FireMount.WEAPON, 2), AimMode.TRACKED);
+
+        assertEquals(CommandStatus.APPLIED, ack.status(), ack.toString());
+        assertEquals(List.of(flak.key()), observed.fired());
+    }
+
+    @Test
+    @DisplayName("Issue #716: a flak cannon whose arc misses the designation is refused NOT_BEARING, charge kept")
+    void aFlakCannonThatDoesNotBearIsRefusedByName() {
+        ComponentRecord flak = readyFlak(new BlockCell(0, 9, 0), UP);
+        seatAndLease(GUNNER_SESSION, GUNNER, tactical);
+
+        CommandAcknowledgement ack = bankFire(GUNNER_SESSION, tactical, ship, BankSelector.ALL_BEARING,
+                AimMode.DESIGNATION);
+
+        assertEquals(StationFaultCode.COMPONENT_UNAVAILABLE, ack.reason().orElseThrow());
+        assertTrue(observed.fired().isEmpty());
+        assertEquals(List.of(FireRefusal.NOT_BEARING), observed.refusals());
+        assertTrue(flakCharged(flak.key()), "nothing was spent");
+    }
+
+    @Test
+    @DisplayName("Issue #716: a beam, phaser or face bank fire still never fires a flak cannon")
+    void aFamilyOrBankFireLeavesFlakAlone() {
+        ComponentRecord flak = readyFlak(new BlockCell(0, 9, 0), UP);
+        readyPhaser(new BlockCell(0, 5, 0), BOW);
+        designation = new ModelPoint(0.5, 60.5, 0.5);
+        seatAndLease(GUNNER_SESSION, GUNNER, tactical);
+
+        bankFire(GUNNER_SESSION, tactical, ship, new BankSelector.Family(BankFamily.BEAM), AimMode.DESIGNATION);
+        bankFire(GUNNER_SESSION, tactical, ship, new BankSelector.Family(BankFamily.PHASER), AimMode.DESIGNATION);
+
+        assertTrue(observed.fired().isEmpty());
+        assertTrue(flakCharged(flak.key()));
+    }
+
     @Test
     @DisplayName("a mount selector names one slot; a slot the ship lacks is unavailable at stage 9")
     void aMountSelectorNamesASlot() {
@@ -425,6 +493,23 @@ class WeaponBankFireHandlerAuthorityTest {
                 Optional.of(new WeaponExtension(WeaponTypes.PHASER_ARRAY, WeaponKind.PHASER_ARRAY, 500,
                         new WeaponState(tuning.capacitorCapacity(), 0, 0, ThermalAlarmLevel.NOMINAL))),
                 ComponentCause.FIXTURE, stamp()).orElseThrow();
+    }
+
+    private ComponentRecord readyFlak(BlockCell cell, ModelVector facing) {
+        ComponentGrade grade = ComponentGrade.LIGHT;
+        WeaponTuning tuning = WeaponTuning.forKind(WeaponKind.FLAK, grade);
+        return components.registerGraded(ship, WeaponTypes.FLAK_MOUNT, grade, new ComponentPlacement(cell, facing),
+                grade.freshHealth(), ComponentOperatingState.OPERATIONAL,
+                Optional.of(new WeaponExtension(WeaponTypes.FLAK_MOUNT, WeaponKind.FLAK, 500,
+                        new WeaponState(tuning.capacitorCapacity(), 0, 0, ThermalAlarmLevel.NOMINAL))),
+                ComponentCause.FIXTURE, stamp()).orElseThrow();
+    }
+
+    private boolean flakCharged(ComponentKey key) {
+        WeaponExtension extension =
+                (WeaponExtension) components.get(key, ship).orElseThrow().extension().orElseThrow();
+        return extension.state().capacitorCharge()
+                == WeaponTuning.forKind(WeaponKind.FLAK, ComponentGrade.LIGHT).capacitorCapacity();
     }
 
     private boolean charged(ComponentKey key) {
