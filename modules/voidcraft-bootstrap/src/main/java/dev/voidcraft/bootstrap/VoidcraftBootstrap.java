@@ -465,6 +465,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private RuntimeState runtime;
     private volatile DevCommandContext devContext;
     private dev.voidcraft.bootstrap.collision.CollisionRange collisionRange;
+    /** Issue #660: the one collision configuration every collision issue reads. Server-only, never replicated. */
+    private volatile dev.voidcraft.bootstrap.collision.CollisionConfigHolder collisionConfig;
     private volatile ScenarioManager scenarioManager;
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
     private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
@@ -583,6 +585,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
+    /**
+     * @return the collision configuration (Issue #660), read at boot; collisions are off whenever it could not be
+     *     trusted
+     */
+    public dev.voidcraft.model.collision.CollisionConfig collisionConfig() {
+        dev.voidcraft.bootstrap.collision.CollisionConfigHolder holder = collisionConfig;
+        return holder == null ? dev.voidcraft.model.collision.CollisionConfig.OFF : holder.config();
+    }
+
     @Override
     public void onInitialize() {
         initialize(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
@@ -597,6 +608,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             org.apache.logging.log4j.core.config.Configurator.setLevel(MOD_ID, selected);
             org.apache.logging.log4j.core.config.Configurator.setLevel("voidcraft-match", selected);
         });
+        collisionConfig = new dev.voidcraft.bootstrap.collision.CollisionConfigHolder(configDirectory,
+                () -> System.getProperty(dev.voidcraft.model.collision.CollisionConfigFiles.PROPERTY));
+        collisionConfig.logBootLine();
         BridgeRegistrations.registerAll();
         RepairRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.hull.HullShapeRegistrations.registerAll();
@@ -3386,6 +3400,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             DevCommandGatewayImpl devGateway =
                     new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock);
             devGateway.attachCollision(collisionRange);
+            if (collisionConfig != null) {
+                devGateway.attachCollisionConfig(collisionConfig);
+            }
             devGateway.attachPlanet(() -> planet);
             DevCommandBridge.install(devGateway);
         }

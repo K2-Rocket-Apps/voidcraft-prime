@@ -941,6 +941,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   puts them on her roof as a player does, placed by hand (ADR-0048 Amendment 1); `--placed none --expect-dorsal
   report` records where unplaced ones go. It needs `build/endeavour-roof.csv` from `EndeavourShieldStackingTest`. Run nothing else
   under Gradle meanwhile.
+- **Collision configuration** (Issue #660, A7, [`docs/collisions.md`](docs/collisions.md)): `CollisionConfig` is the one
+  object every collision issue reads: nine gates (all off until their behaviour lands, `CollisionGate.IMPLEMENTED`),
+  per-dimension switches, caps with ceilings in code, and the one joule-to-EU boundary, `MechanicalToGameEnergy`
+  (refuses until `config/voidcraft-collision.properties` carries a calibration; never 1:1; rounds toward less damage).
+  `-Dvoidcraft.collision=off` is the kill switch; a bad file leaves collisions off. `/voidcraftdev collision config
+  [reload]` prints the effective values and their origins; `scripts/collision-config-smoke.sh` boots a dedicated server
+  with a missing, corrupt, newer-version and premature-gate file and the kill switch. An implementing issue adds its
+  gate to `CollisionGate.IMPLEMENTED`; nothing may convert joules to EU except `MechanicalToGameEnergy`.
 - **Planet transitions** (Issue #39, [ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)):
   `/voidcraftdev planet bind-earth|park|board|approach|where|status|cancel` drives the staged space-to-surface prototype
   (`PlanetRuntime` over `PlanetTransferCoordinator`); `-Dvoidcraft.planet.faultPause=<stage>` holds a transfer at a

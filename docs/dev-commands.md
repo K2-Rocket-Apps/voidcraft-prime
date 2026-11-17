@@ -1589,6 +1589,16 @@ destination the prototype cannot prove clear is refused by name before any engin
 point so a harness can kill the server there. `scripts/planet-transition-smoke.py` is the live acceptance, judged by
 `scripts/planet-transition-judge.py`; see `verification/issue-39-planets/runtime/README.md`.
 
+## Collision configuration (`collision config`)
+
+| Command | What it does |
+|---|---|
+| `/voidcraftdev collision config` | Prints the effective `CollisionConfig` (Issue #660): the boot line, every gate with its owner issue, each dimension, the caps with their ceilings and the calibration, each marked `(default)`, `(file)` or the `-Dvoidcraft.collision` override. |
+| `/voidcraftdev collision config reload` | Reads `config/voidcraft-collision.properties` again, logs the boot line, and prints the result. A bad file turns collisions off; it never turns them on. |
+
+See [`collisions.md`](collisions.md) for the file format, the gates, the ceilings and the joule-to-EU boundary, and
+`scripts/collision-config-smoke.sh` for the dedicated-server boot check.
+
 ## Manual test walkthrough
 
 1. Start (or restart) a dedicated or integrated server with `-Dvoidcraft.devCommands=true`, as an
