@@ -150,6 +150,10 @@ public final class SandboxScenario implements ScenarioDefinition {
         return run.context().request().ship().map(id -> id.equals(CommandShips.ENDEAVOUR_2.id())).orElse(false);
     }
 
+    static boolean endeavourThree(ScenarioRun run) {
+        return run.context().request().ship().map(id -> id.equals(CommandShips.ENDEAVOUR_3.id())).orElse(false);
+    }
+
     static boolean strake(ScenarioRun run) {
         return run.context().request().ship().map(id -> id.equals(CommandShips.STRAKE.id())).orElse(false);
     }
@@ -162,7 +166,7 @@ public final class SandboxScenario implements ScenarioDefinition {
     @Override
     public List<ShipOption> ships() {
         return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR,
-                CommandShips.ENDEAVOUR_2, CommandShips.STRAKE, CommandShips.BASTION);
+                CommandShips.ENDEAVOUR_2, CommandShips.ENDEAVOUR_3, CommandShips.STRAKE, CommandShips.BASTION);
     }
 
     @Override
@@ -176,6 +180,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         }
         if (endeavourTwo(run)) {
             return endeavourTwoScript(run);
+        }
+        if (endeavourThree(run)) {
+            return endeavourThreeScript(run);
         }
         if (bastion(run)) {
             return bastionScript(run);
@@ -317,6 +324,43 @@ public final class SandboxScenario implements ScenarioDefinition {
     /** @return Endeavour 2's keeper: her one starboard airlock, where the Endeavour's is */
     static Keeper endeavourTwoKeeper() {
         return new Keeper(EndeavourTwoHull.SHIP_NAME,
+                List.of(new AirlockSite("starboard airlock", EndeavourHull.AIRLOCK_CONTROLLER, Zone::of)));
+    }
+
+    /**
+     * Endeavour 3: the original layout refitted to STANDARD throughout.
+     * No drone: the ship is entirely the player's.
+     */
+    private static List<ScenarioStep> endeavourThreeScript(ScenarioRun run) {
+        CrewedShip ship = new CrewedShip(EndeavourThreeHull.SHIP_NAME);
+        Keeper keeper = endeavourThreeKeeper();
+        run.monitor(CombatSteps.narrator(ship));
+        run.monitor(keeper::observe);
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey());
+        steps.addAll(endeavourThree(ship));
+        steps.add(claimsShipOnly(EndeavourThreeHull.SHIP_NAME));
+        steps.add(keeper.find(ship));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is", r -> {
+            r.beat(EndeavourThreeHull.SHIP_NAME + " is yours: the Endeavour with every graded weapon, engine,"
+                    + " shield, reactor, transporter and system refitted STANDARD."
+                    + " Board through the starboard airlock; every console is free.");
+        }));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight Endeavour 3",
+                HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
+                held -> "Endeavour 3 is yours; /voidcraftdev scenario stop takes her away"));
+        return steps;
+    }
+
+    /** Endeavour's own build and fitting steps, with the complete STANDARD refit blueprint. */
+    static List<ScenarioStep> endeavourThree(CrewedShip ship) {
+        return endeavour(ship, "e3-", 0, 0, BlockFacing.SOUTH, true, EndeavourThreeHull.blueprint(), fitted());
+    }
+
+    /** Endeavour 3's starboard airlock keeper, bound to her distinct ship name. */
+    static Keeper endeavourThreeKeeper() {
+        return new Keeper(EndeavourThreeHull.SHIP_NAME,
                 List.of(new AirlockSite("starboard airlock", EndeavourHull.AIRLOCK_CONTROLLER, Zone::of)));
     }
 
