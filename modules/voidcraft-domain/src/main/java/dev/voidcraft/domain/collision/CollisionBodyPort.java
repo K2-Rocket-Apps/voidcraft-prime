@@ -14,6 +14,18 @@ public interface CollisionBodyPort {
     record Body(ShipHandle ship, ShipFrame frame, BlockRegion extent) { }
     record Observation(ShipKinematics kinematics, long globalStep, double deltaSeconds, long capturedNanos) { }
     record Blocks(long count, String digest, int regionCells, String regionDigest) { }
+    /**
+     * One point of an engine-reported contact (#644, ADR-0165), copied as the engine gave it: world position, the
+     * engine's normal, its separation in metres (negative is penetration) and relative velocity (A minus B).
+     */
+    record ContactSample(WorldPoint position, WorldVector normal, double separation, WorldVector relativeVelocity) { }
+    /**
+     * One engine collision event for a recorded body. {@code bodyA}/{@code bodyB} are {@code ship#N} for a Voidcraft
+     * ship, otherwise {@code engine#<id>} for a body Voidcraft does not track. {@code pointCount} is the engine's own
+     * count; at most a bounded number of {@code points} are kept.
+     */
+    record Contact(String phase, String dimension, String bodyA, String bodyB, long globalStep, long capturedNanos,
+            int pointCount, List<ContactSample> points) { }
     Body body(String token);
     void struckFace(Body body, String axis, double direction);
     double supportHeight(Body body);
@@ -23,6 +35,11 @@ public interface CollisionBodyPort {
     void observe(List<ShipHandle> bodies);
     List<Observation> drain();
     long dropped();
+    /** Engine contact events for the recorded bodies since the last drain; empty when none were reported. */
+    List<Contact> drainContacts();
+    /** Contact events refused by the bounded queue, and events seen for bodies not being recorded. */
+    long contactsDropped();
+    long contactsUnselected();
     List<String> ownedShips();
     String reset();
 }

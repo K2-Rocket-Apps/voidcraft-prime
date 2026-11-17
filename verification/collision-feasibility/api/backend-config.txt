@@ -1,0 +1,5 @@
+28:	krunchIterations = 1
+31:	physicsBackend = "KRUNCH_CLASSIC"
+42:	physicsSubSteps = 20
+53:	synchronizePhysics = false
+55:	physicsTicksPerGameTick = 3

@@ -322,6 +322,11 @@ public final class VsShipAdapter {
         collisionObservations = observations;
     }
 
+    /** How many times the physics callback has fired; the range's common physics step (#659, #644). */
+    public long physicsStep() {
+        return physicsFirings.get();
+    }
+
     private final Map<ShipKey, BlockRegion> authoredRegions = new LinkedHashMap<>();
     private final AtomicReference<List<PhysicsShipView>> physicsViews =
             new AtomicReference<>(List.of());

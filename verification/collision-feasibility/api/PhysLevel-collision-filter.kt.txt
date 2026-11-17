@@ -1,0 +1,23 @@
+        length: Double,
+        vararg ignoredShips: ShipId,
+    ): RayCastResult?
+
+    /**
+     * Enables collision between the two bodies correlating to the given Ids.
+     *
+     * @see [disableCollisionBetween]
+     */
+    fun enableCollisionBetween(
+        shipId0: ShipId,
+        shipId1: ShipId,
+    ): Boolean
+    /**
+     * Disables collision between the two bodies correlating to the given Ids.
+     *
+     * @see [enableCollisionBetween]
+     */
+    fun disableCollisionBetween(
+        shipId0: ShipId,
+        shipId1: ShipId,
+    ): Boolean
+}

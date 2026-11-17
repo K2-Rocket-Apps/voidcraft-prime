@@ -1,0 +1,35 @@
+package org.valkyrienskies.core.api.events
+
+import org.valkyrienskies.core.api.VsBeta
+import org.valkyrienskies.core.api.physics.ContactPoint
+import org.valkyrienskies.core.api.ships.properties.ShipId
+import org.valkyrienskies.core.api.util.PhysTickOnly
+import org.valkyrienskies.core.api.world.PhysLevel
+import org.valkyrienskies.core.api.world.properties.DimensionId
+
+@VsBeta
+@PhysTickOnly
+/**
+ * Contains info about a collision emitted by the physics engine. Contains the [shipWorld] where the collision occurred,
+ * the [dimensionId] of the world, the [shipIdA] and [shipIdB] of the ships involved in the collision, and the
+ * [contactPoints] involved in the collision.
+ *
+ * Use a [java.util.concurrent.ConcurrentLinkedQueue] to hand the events off to the Game Tick if you need them.
+ */
+interface CollisionEvent {
+    /**
+     * The dimension ID where the collision occurred.
+     */
+    val dimensionId: DimensionId
+
+    val physLevel: PhysLevel
+
+    val shipIdA: ShipId
+
+    val shipIdB: ShipId
+
+    /**
+     * The contact points involved in the collision
+     */
+    val contactPoints: Collection<ContactPoint>
+}

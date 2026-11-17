@@ -147,13 +147,15 @@ public final class CollisionRange {
         cost = 0;
         maxCost = 0;
         Map<String, Object> start = new LinkedHashMap<>();
-        start.put("type", "start"); start.put("schema", 2); start.put("case", kind); start.put("command", command);
+        start.put("type", "start"); start.put("schema", 3); start.put("case", kind); start.put("command", command);
         start.put("speed", speed);
         start.put("plane", plane);
         start.put("axis", axis);
         start.put("direction", direction);
         start.put("ticks", duration); start.put("bodies", selected.stream().map(b -> b.ship().ship().value()).toList());
-        start.put("witness", "A1 unavailable; geometric proximity plus measured velocity response only");
+        // Schema 3 (#644, ADR-0165) adds "contact" rows: what the engine's @VsBeta collision events reported for the
+        // recorded bodies. They are evidence to be judged, not a production witness; the judge's proxy is unchanged.
+        start.put("witness", "engine contact events recorded raw (VsBeta); judge contact remains the geometric proxy");
         start.put("dimension", selected.get(0).frame().dimension().toString());
         start.put("java", System.getProperty("java.version"));
         start.put("jvm", java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments());
@@ -186,6 +188,7 @@ public final class CollisionRange {
                 row.put("bounds", bounds(body, sample));
                 writer.offer(gson.toJson(row));
             }
+            writeContacts();
             for (var body : bodies) {
                 var live = port.body(Long.toString(body.ship().ship().value()));
                 if (!live.ship().equals(body.ship())) {
@@ -205,6 +208,29 @@ public final class CollisionRange {
         cost += elapsed;
         maxCost = Math.max(maxCost, elapsed);
         if (ticks >= duration) { finish("complete"); }
+    }
+
+    private void writeContacts() {
+        for (var contact : port.drainContacts()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("type", "contact"); row.put("phase", contact.phase()); row.put("tick", ticks);
+            row.put("globalStep", contact.globalStep());
+            row.put("elapsedNanos", contact.capturedNanos() - startedNanos);
+            row.put("dimension", contact.dimension()); row.put("a", contact.bodyA()); row.put("b", contact.bodyB());
+            row.put("pointCount", contact.pointCount());
+            List<Map<String, Object>> points = new ArrayList<>();
+            for (var point : contact.points()) {
+                Map<String, Object> p = new LinkedHashMap<>();
+                p.put("position", new double[] {point.position().x(), point.position().y(), point.position().z()});
+                p.put("normal", new double[] {point.normal().x(), point.normal().y(), point.normal().z()});
+                p.put("separation", point.separation());
+                var v = point.relativeVelocity();
+                p.put("velocity", new double[] {v.x(), v.y(), v.z()});
+                points.add(p);
+            }
+            row.put("points", points);
+            writer.offer(gson.toJson(row));
+        }
     }
 
     private static double[] bounds(CollisionBodyPort.Body body, ShipKinematics sample) {
@@ -228,9 +254,15 @@ public final class CollisionRange {
 
     public void finish(String reason) {
         if (writer == null) { return; }
-        writer.offer(gson.toJson(Map.of("type", "end", "reason", reason, "ticks", ticks, "dropped", port.dropped(),
-                "writerDropped", writer.dropped(), "costNanos", cost, "maxCostNanos", maxCost,
-                "elapsedNanos", System.nanoTime() - startedNanos)));
+        try { writeContacts(); }
+        catch (RuntimeException failure) { LOGGER.error("collision contact drain refused", failure); }
+        Map<String, Object> end = new LinkedHashMap<>();
+        end.put("type", "end"); end.put("reason", reason); end.put("ticks", ticks); end.put("dropped", port.dropped());
+        end.put("contactsDropped", port.contactsDropped());
+        end.put("contactsUnselected", port.contactsUnselected());
+        end.put("writerDropped", writer.dropped()); end.put("costNanos", cost); end.put("maxCostNanos", maxCost);
+        end.put("elapsedNanos", System.nanoTime() - startedNanos);
+        writer.offer(gson.toJson(end));
         var report = writer.finish();
         reports.add(report);
         report.whenComplete((path, failure) -> {

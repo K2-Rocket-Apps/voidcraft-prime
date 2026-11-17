@@ -46,12 +46,25 @@ class CollisionJudgeTest(unittest.TestCase):
         self.assertEqual([('ship 1 physics covers recording', False)],
                          [c for c in sparse_result['checks'] if not c[1]])
 
+    def test_schema_three_must_account_for_every_engine_contact_event(self):
+        rows = self.timed_records()
+        rows[0]['schema'] = 3
+        rows[-1].update(contactsDropped=0, contactsUnselected=0)
+        rows.insert(-1, {'type': 'contact', 'phase': 'start', 'tick': 5, 'globalStep': 9, 'elapsedNanos': 1,
+                         'a': 'engine#3', 'b': 'ship#1', 'pointCount': 1, 'points': []})
+        self.assertTrue(judge.judge(rows)['passed'], 'contact rows are evidence; they never decide the case')
+        for mutate in (lambda r: r[-1].update(contactsDropped=1), lambda r: r[-1].pop('contactsDropped')):
+            with self.subTest(mutation=mutate):
+                broken = copy.deepcopy(rows)
+                mutate(broken)
+                self.assertIn(('no engine contact telemetry lost', False), judge.judge(broken)['checks'])
+
     def test_schema_two_cannot_hide_missing_invalid_or_nonmonotonic_times(self):
         self.assertTrue(judge.judge(self.timed_records())['passed'])
         mutations = [lambda r: r[1].pop('elapsedNanos'), lambda r: r[-1].pop('elapsedNanos'),
                      lambda r: r[1].update(elapsedNanos=-1), lambda r: r[2].update(elapsedNanos=1),
                      lambda r: r[1].update(elapsedNanos=True),
-                     lambda r: r[0].update(schema=3),
+                     lambda r: r[0].update(schema=4),
                      lambda r: r[1].update(elapsedNanos=r[-1]['elapsedNanos'] + 1)]
         for mutate in mutations:
             with self.subTest(mutation=mutate):
