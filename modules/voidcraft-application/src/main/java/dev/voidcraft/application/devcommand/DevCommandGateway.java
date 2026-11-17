@@ -804,6 +804,21 @@ public interface DevCommandGateway {
     }
 
     /**
+     * {@code surface <ship> <demand [x y z]|query x y z>} (Issue #661, ADR-0164): holds a hull in the hull surface
+     * index, reading the sections round a 16-cube box first when a cell is given, or answers one 16-cube query's
+     * counts. {@code inspect surface <ship>} shows coverage, staleness, memory and cost.
+     *
+     * @param ship the ship
+     * @param verb {@code demand} or {@code query}
+     * @param arguments a ship-local cell, or nothing for a plain demand
+     * @return what was done or answered
+     * @throws DevCommandGatewayException when the index is not composed or the command is malformed
+     */
+    default String surface(ShipHandle ship, String verb, String arguments) {
+        throw new DevCommandGatewayException("the hull surface index is not composed on this server");
+    }
+
+    /**
      * {@code transporter <ship> <verb> [arguments]} (ADR-0152, ADR-0157): {@code refit <endeavour|strake|bastion> <ox>
      * <oy> <oz>} fits a ship built before the transporter fit-out with it, where her blueprint's origin is at the
      * ship-local cell given, refusing whole when any target cell holds something the refit may not replace.

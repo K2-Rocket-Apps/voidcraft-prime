@@ -123,6 +123,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- **Hull surface index** (#661/A8, [ADR-0164](docs/decisions/0164-hull-surface-index.md)): `HullSurfaceIndex` answers
+  which cells of a demanded hull near a ship-local box are occupied and exterior, exact on every hull (Cosco included),
+  `UNKNOWN`/`STALE` when it does not know. Consumers act only on `CURRENT`. `/voidcraftdev surface <ship> demand|query`
+  and `inspect surface <ship>`; see [`docs/dev-commands.md`](docs/dev-commands.md). Capital measurements are
+  `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`).
+
 - **Collision range** (#659/A6): `/voidcraftdev collide` builds its own terrain/material fixtures, launches or observes
   one/two ships and records raw physics steps and bounded block digests. Reset owns only its fixtures, ships and new
   chunk tickets. [Commands, limits and evidence](docs/collision-range.md); no damage, no A1/A2 witness and no capital

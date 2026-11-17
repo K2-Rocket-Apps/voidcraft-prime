@@ -1012,6 +1012,27 @@ progress, engine load, stability, concealment, the devices' rating, whether weap
 field blocks were written and how many unowned ones removed; and for every player online whether the server counts them
 aboard (by seat or by room) and whether her exterior is hidden from them.
 
+## Hull surface index (`surface`, `inspect surface`)
+
+Issue #661's hull surface index ([ADR-0164](decisions/0164-hull-surface-index.md)): for a demanded hull, which cells
+near a ship-local box are occupied and which face outside air, labelled `UNKNOWN` or `STALE` whenever it does not
+know. Nothing is read for a hull nobody demands; until the collision broad phase (#645) demands ships itself, this
+command is how a hull gets held:
+
+```
+/voidcraftdev surface <ship> demand            hold her for 600 ticks; her sections are read 32 a tick, shared
+/voidcraftdev surface <ship> demand <x y z>    the same, reading the sections round a 16-cube box at that cell first
+/voidcraftdev surface <ship> query <x y z>     one 16-cube query round that cell: its freshness and per-state counts
+/voidcraftdev inspect surface <ship>
+```
+
+`inspect surface` prints, in order: the server's totals (hulls held, memory against the 256 MiB cap, refused demands,
+evictions, queries, sections read); her coverage (sections read of her section box, unread, not resident, dirty);
+staleness (the revision read against the revision observed, and how long after her first demand she was read through);
+her air pockets and how many are not yet proven inside or outside; her memory; her cost (last and worst tick, sections
+read, air-graph rebuilds with the last one's time, and how many removals were taken in place); and her coarse bounds.
+It prints counts, never cells: the index is interior layout, which is why it stays behind the flag.
+
 ## Transporter installations (`inspect transporter`)
 
 ADR-0152's transporter machinery ([`transporters.md`](transporters.md)). A core binds the pads, emitters and pattern
