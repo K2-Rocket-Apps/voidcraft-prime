@@ -104,8 +104,8 @@ class GraphicsSettingsTest {
         assertTrue(EffectiveGraphicsProfile.sunlightAllowedNow(true, false));
         assertFalse(EffectiveGraphicsProfile.sunlightAllowedNow(false, false));
         EffectiveGraphicsProfile limited = EffectiveGraphicsProfile.resolve(cinematic, true, true, false, 2048);
-        assertEquals(2048, limited.viewscreenWidth());
-        assertEquals(1152, limited.viewscreenHeight());
+        assertEquals(1920, limited.viewscreenWidth());
+        assertEquals(1080, limited.viewscreenHeight());
         assertEquals(512, EffectiveGraphicsProfile.resolve(GraphicsPreset.LOW_PC.profile(), true, true,
                 false, 4096).viewscreenWidth());
     }

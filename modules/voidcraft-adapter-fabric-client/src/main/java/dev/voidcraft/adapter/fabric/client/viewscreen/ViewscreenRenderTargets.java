@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.client.hud.ViewZoom;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
 import dev.voidcraft.client.viewscreen.ViewscreenImage;
+import dev.voidcraft.client.viewscreen.ViewscreenAllocationPolicy;
 import dev.voidcraft.client.viewscreen.ViewscreenPassScheduler;
 import dev.voidcraft.client.viewscreen.ViewscreenPassTimings;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
@@ -66,7 +67,8 @@ public final class ViewscreenRenderTargets {
     private static final long SUMMARY_INTERVAL_NANOS = 10_000_000_000L;
 
     private static final int MAX_CANDIDATES = 256;
-    private final Slot[] slots = {new Slot(), new Slot()};
+    private final Slot[] slots;
+    private final java.util.function.BooleanSupplier supported;
     private final Candidate[] candidates = new Candidate[MAX_CANDIDATES];
     private final ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();
     private final ViewscreenPassTimings timings = new ViewscreenPassTimings();
@@ -77,6 +79,11 @@ public final class ViewscreenRenderTargets {
     // First visible distant panel renders on frame zero rather than waiting two frames for an
     // arbitrary cadence boundary.
     private long frame = -1L;
+    private long demandView;
+    private long demandShip;
+    private double demandPixels;
+    private long demandFrame = Long.MIN_VALUE;
+    private long resourceGeneration;
     private long zoomedView;
     private int zoom = ViewZoom.minimum();
     private boolean passesEnabled = !"off".equalsIgnoreCase(System.getProperty(PASS_PROPERTY, "on"));
@@ -86,6 +93,17 @@ public final class ViewscreenRenderTargets {
     private long lastSummaryNanos = Long.MIN_VALUE;
 
     public ViewscreenRenderTargets() {
+        this(RecoverableRenderTarget::create, ViewscreenWorldRenderer::supported);
+    }
+
+    ViewscreenRenderTargets(java.util.function.BiFunction<Integer, Integer, RenderTarget> allocator) {
+        this(allocator, () -> true);
+    }
+
+    ViewscreenRenderTargets(java.util.function.BiFunction<Integer, Integer, RenderTarget> allocator,
+            java.util.function.BooleanSupplier supported) {
+        this.supported = supported;
+        slots = new Slot[] {new Slot(allocator), new Slot(allocator)};
         for (int index = 0; index < candidates.length; index++) {
             candidates[index] = new Candidate();
         }
@@ -101,6 +119,41 @@ public final class ViewscreenRenderTargets {
      * @param height the picture's height in pixels
      */
     public record Picture(int texture, float uMax, float vMax, int width, int height) {
+    }
+
+    /** Measured state, including real resident capacity and allocation fallback; no GL queries per frame. */
+    public record TargetStatus(long panelId, int targetWidth, int targetHeight, int pictureWidth,
+            int pictureHeight, int allocationLimit, boolean ready) { }
+
+    public java.util.List<TargetStatus> status() {
+        return java.util.Arrays.stream(slots).map(slot -> new TargetStatus(slot.panelId,
+                slot.target == null ? 0 : slot.target.width, slot.target == null ? 0 : slot.target.height,
+                slot.ready ? slot.image.width() : 0, slot.ready ? slot.image.height() : 0,
+                slot.policy.limit(), slot.ready)).toList();
+    }
+
+    /** A GUI may increase demand only for a currently eligible, already authorized local panel. */
+    public void requestView(long viewKey, double pixels) {
+        request(viewKey, 0, pixels);
+    }
+
+    public void requestShip(long shipId, double pixels) {
+        request(0, shipId, pixels);
+    }
+
+    private void request(long viewKey, long shipId, double pixels) {
+        if ((viewKey == 0 && shipId == 0) || !Double.isFinite(pixels) || pixels <= 0) return;
+        if (demandFrame != frame || pixels > demandPixels) {
+            demandView = viewKey;
+            demandShip = shipId;
+            demandPixels = pixels;
+        }
+        demandFrame = frame;
+    }
+
+    /** Resource reload is an explicit retry boundary; level/disconnect closes all resources. */
+    public void resourcesReloaded() {
+        resourceGeneration++;
     }
 
     /** Starts a new collection window for block-entity render submissions. */
@@ -178,6 +231,15 @@ public final class ViewscreenRenderTargets {
             if (!candidate.eligible(frame)) {
                 continue;
             }
+            candidate.demanded = frame - demandFrame >= 0 && frame - demandFrame <= 1
+                    && (demandView != 0 && candidate.viewKey == demandView
+                    || demandShip != 0 && candidate.shipId == demandShip);
+            if (candidate.demanded) {
+                var cap = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
+                ViewscreenImage gui = ViewscreenImage.forCoverage(1, candidate.panelImage.layout().tallestPanel(),
+                        cap.viewscreenWidth(), cap.viewscreenHeight(), demandPixels);
+                if (gui.width() > candidate.seenImage.width()) candidate.seenImage = gui;
+            }
             lastEligibleCandidateCount++;
             if (precedes(candidate, first)) {
                 second = first;
@@ -196,13 +258,16 @@ public final class ViewscreenRenderTargets {
         lease(second);
         var cap = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
         for (Slot each : slots) {
-            if (each.panelId == 0L && each.target != null
+            each.policy.configure(cap.viewscreenWidth(), resourceGeneration);
+            if (each.target != null
                     && (each.target.width > cap.viewscreenWidth() || each.target.height > cap.viewscreenHeight())) {
                 RecoverableRenderTarget.destroy(each.target);
                 each.target = null;
+                each.ready = false;
             }
         }
-        if (!passesEnabled) {
+        if (!passesEnabled || !supported.getAsBoolean()) {
+            for (Slot each : slots) each.ready = false;
             return;
         }
         // At most one pass this frame, at the scheduler's rate (ADR-0083 D1).
@@ -238,7 +303,7 @@ public final class ViewscreenRenderTargets {
     /** @return the candidate leased to a slot this frame, or null */
     private Candidate candidateIn(int index, Candidate first, Candidate second) {
         long panelId = slots[index].panelId;
-        if (panelId == 0L) {
+        if (panelId == 0L || slots[index].policy.limit() < 512) {
             return null;
         }
         if (first != null && first.panelId == panelId) {
@@ -250,11 +315,12 @@ public final class ViewscreenRenderTargets {
     private void renderCandidate(int index, Candidate candidate, float partialTick, long now) {
         Slot slot = slots[index];
         ViewscreenImage image = candidate.seenImage;
+        if (slot.policy.limit() < 512) return;
+        image = image.within(slot.policy.limit(), slot.policy.limit() / 16 * 9);
         RenderTarget previous = slot.target;
         var graphics = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
-        RenderTarget working = slot.prepareTarget(candidate.seenImage, graphics.viewscreenWidth(),
-                graphics.viewscreenHeight());
-        if (slot.failedWidth != 0) {
+        RenderTarget working = slot.prepareTarget(image, graphics.viewscreenWidth());
+        if (slot.policy.limit() < graphics.viewscreenWidth()) {
             dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.viewReloads().failed(index);
         }
         if (working == null) {
@@ -265,7 +331,7 @@ public final class ViewscreenRenderTargets {
             allocations++;
         }
         if (image.width() > working.width || image.height() > working.height) {
-            image = ViewscreenImage.SMALLEST;
+            image = image.within(working.width, working.height);
         }
         int zoom = zoomFor(candidate.viewKey, candidate.zoom);
         double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
@@ -287,9 +353,7 @@ public final class ViewscreenRenderTargets {
                 // Nothing was drawn (Fabulous graphics, or no level): the panel shows its status field rather
                 // than an image left over from before. The attempt still counts, so it is not retried every
                 // frame.
-                if (!replacement) {
-                    slot.ready = false;
-                }
+                slot.ready = false;
                 scheduler.rendered(index, frame, now, 0L);
                 return;
             }
@@ -312,13 +376,10 @@ public final class ViewscreenRenderTargets {
             passNanos = System.nanoTime() - start;
             completed = true;
         } catch (RuntimeException | OutOfMemoryError failure) {
-            if (!replacement) {
-                throw failure;
-            }
-            slot.failedWidth = working.width;
-            slot.failedHeight = working.height;
+            slot.failedPass(replacement, image.width());
             dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.viewReloads().failed(index);
-            LOGGER.warn("could not render a replacement viewscreen target; keeping the previous picture", failure);
+            LOGGER.warn("viewscreen pass failed at {}x{}; next supported ceiling is {} pixels",
+                    image.width(), image.height(), slot.policy.limit(), failure);
             scheduler.rendered(index, frame, now, 0L);
             return;
         } finally {
@@ -335,7 +396,7 @@ public final class ViewscreenRenderTargets {
                 }
             }
         }
-        if (slot.failedWidth == 0) {
+        if (slot.policy.limit() >= graphics.viewscreenWidth()) {
             dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.viewReloads().applied(index);
         }
         timings.record(passNanos);
@@ -347,8 +408,16 @@ public final class ViewscreenRenderTargets {
         slot.shipId = candidate.shipId;
         slot.fovDegrees = fov;
         slot.zoom = zoom;
+        boolean changedSize = !slot.ready || slot.image.width() != image.width();
         slot.image = image;
         slot.ready = true;
+        if (changedSize && VERBOSE) {
+            LOGGER.info("viewscreen target slot={} actual={}x{} picture={}x{} selectedCap={}x{} allocationLimit={}"
+                            + " estimatedResidentBytes={}", index, working.width, working.height,
+                    image.width(), image.height(),
+                    graphics.viewscreenWidth(), graphics.viewscreenHeight(), slot.policy.limit(),
+                    (long) working.width * working.height * 8);
+        }
     }
 
     private void report(long now, ViewscreenImage image) {
@@ -575,6 +644,10 @@ public final class ViewscreenRenderTargets {
         }
         lastEligibleCandidateCount = 0;
         frame = -1L;
+        demandFrame = Long.MIN_VALUE;
+        demandView = 0;
+        demandShip = 0;
+        resourceGeneration++;
         scheduler.reset();
         timings.clear();
         allocations = 0L;
@@ -613,6 +686,7 @@ public final class ViewscreenRenderTargets {
     }
 
     private static boolean precedes(Candidate left, Candidate right) {
+        if (left != null && right != null && left.demanded != right.demanded) return left.demanded;
         return left != null && (right == null
                 || left.distanceMetres < right.distanceMetres
                 || (left.distanceMetres == right.distanceMetres && left.panelId < right.panelId));
@@ -643,6 +717,7 @@ public final class ViewscreenRenderTargets {
         private long viewKey;
         private long shipId;
         private boolean visual;
+        private boolean demanded;
         private double distanceMetres;
         private ViewscreenSignalState signal = ViewscreenSignalState.NO_SIGNAL;
         private ViewscreenPose pose;
@@ -666,6 +741,7 @@ public final class ViewscreenRenderTargets {
             signal = nextSignal;
             pose = nextPose;
             visual = false;
+            demanded = false;
         }
 
         private boolean eligible(long currentFrame) {
@@ -681,6 +757,7 @@ public final class ViewscreenRenderTargets {
             viewKey = 0L;
             shipId = 0L;
             visual = false;
+            demanded = false;
             distanceMetres = 0.0;
             signal = ViewscreenSignalState.NO_SIGNAL;
             pose = null;
@@ -692,23 +769,28 @@ public final class ViewscreenRenderTargets {
         }
     }
 
-    private static final class Slot {
+    static final class Slot {
+        private final java.util.function.BiFunction<Integer, Integer, RenderTarget> allocator;
+
+        Slot(java.util.function.BiFunction<Integer, Integer, RenderTarget> allocator) {
+            this.allocator = allocator;
+        }
+
         private long panelId;
         private long viewKey;
         private long shipId;
-        private RenderTarget target;
-        private int failedWidth;
-        private int failedHeight;
+        RenderTarget target;
+        final ViewscreenAllocationPolicy policy = new ViewscreenAllocationPolicy();
         private ViewscreenPose pose;
         private double fovDegrees = ViewscreenPose.VERTICAL_FOV_DEGREES;
         private int zoom = ViewZoom.minimum();
-        private boolean ready;
+        boolean ready;
         private ViewscreenImage image = ViewscreenImage.SMALLEST;
         private final TacticalOverlayView overlay = new TacticalOverlayView();
 
         /** @return true if this assignment displaced a prior panel image: a different panel starts again */
         private boolean assign(long nextPanelId, long nextViewKey) {
-            boolean changed = panelId != nextPanelId;
+            boolean changed = panelId != nextPanelId || viewKey != nextViewKey;
             if (changed) {
                 ready = false;
                 pose = null;
@@ -727,35 +809,32 @@ public final class ViewscreenRenderTargets {
             ready = false;
         }
 
+        void failedPass(boolean replacement, int width) {
+            policy.failed(width);
+            if (!replacement) ready = false;
+        }
+
         /** Builds a replacement without discarding the last completed picture. */
-        private RenderTarget prepareTarget(ViewscreenImage largest, int capWidth, int capHeight) {
-            ViewscreenTargetSize size = ViewscreenTargetSize.choose(target == null ? 0 : target.width,
-                    target == null ? 0 : target.height, largest.width(), largest.height(), capWidth, capHeight);
-            if (target != null && target.width == size.width() && target.height == size.height()) {
-                failedWidth = 0;
-                failedHeight = 0;
-                return target;
-            }
-            if (failedWidth == size.width() && failedHeight == size.height()) {
-                return target;
-            }
-            RenderTarget next = null;
-            try {
-                next = RecoverableRenderTarget.create(size.width(), size.height());
-                next.setClearColor(0.01f, 0.02f, 0.03f, 1.0f);
-                failedWidth = 0;
-                failedHeight = 0;
-                return next;
-            } catch (RuntimeException | OutOfMemoryError failed) {
-                if (next != null) {
-                    RecoverableRenderTarget.destroy(next);
+        RenderTarget prepareTarget(ViewscreenImage wanted, int selectedCap) {
+            while (policy.limit() >= 512) {
+                int cap = policy.limit();
+                ViewscreenImage image = wanted.within(cap, cap / 16 * 9);
+                ViewscreenTargetSize size = ViewscreenTargetSize.choose(target == null ? 0 : target.width,
+                        target == null ? 0 : target.height, image.width(), image.height(), cap, cap / 16 * 9);
+                if (target != null && target.width == size.width() && target.height == size.height()) return target;
+                RenderTarget next = null;
+                try {
+                    next = allocator.apply(size.width(), size.height());
+                    next.setClearColor(0.01f, 0.02f, 0.03f, 1.0f);
+                    return next;
+                } catch (RuntimeException | OutOfMemoryError failed) {
+                    if (next != null) RecoverableRenderTarget.destroy(next);
+                    policy.failed(size.width());
+                    LOGGER.warn("viewscreen allocation failed {}x{} (cap {}); falling back to {} pixels",
+                            size.width(), size.height(), selectedCap, policy.limit(), failed);
                 }
-                failedWidth = size.width();
-                failedHeight = size.height();
-                LOGGER.warn("could not allocate viewscreen target {}x{}; retaining the old target",
-                        size.width(), size.height(), failed);
-                return target;
             }
+            return null;
         }
 
         private Picture picture() {
