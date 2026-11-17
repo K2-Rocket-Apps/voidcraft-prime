@@ -109,6 +109,7 @@ public final class DevCommands {
                 .then(engageCommands())
                 .then(automationCommands())
                 .then(defenseCommands())
+                .then(surfaceCommands())
                 .then(transporterCommands())
                 .then(crewCommands())
                 .then(statusCommands())
@@ -356,6 +357,7 @@ public final class DevCommands {
                 .then(inspectNode("crew"))
                 .then(inspectNode("automation"))
                 .then(inspectNode("defense"))
+                .then(inspectNode("surface"))
                 .then(inspectNode("transporter"));
     }
 
@@ -598,6 +600,31 @@ public final class DevCommands {
         RequiredArgumentBuilder<CommandSourceStack, Long> mountArg =
                 Commands.argument("mount", LongArgumentType.longArg(1)).then(targetArg);
         return Commands.literal("aim").then(shipArgument("ship", mountArg));
+    }
+
+    /**
+     * {@code surface <ship> demand [x y z]} and {@code surface <ship> query x y z} (Issue #661, ADR-0164): hold a hull
+     * in the hull surface index, or ask it about a 16-cube box; {@code inspect surface <ship>} shows what it holds.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> surfaceCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> argumentsArg =
+                Commands.argument("arguments", StringArgumentType.greedyString())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.surface(handle, StringArgumentType.getString(ctx, "verb"),
+                                    StringArgumentType.getString(ctx, "arguments"));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, String> verbArg =
+                Commands.argument("verb", StringArgumentType.word())
+                        .suggests((ctx, builder) -> builder.suggest("demand").suggest("query").buildFuture())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.surface(handle, StringArgumentType.getString(ctx, "verb"), "");
+                        }))
+                        .then(argumentsArg);
+        return Commands.literal("surface").then(shipArgument("ship", verbArg));
     }
 
     /**

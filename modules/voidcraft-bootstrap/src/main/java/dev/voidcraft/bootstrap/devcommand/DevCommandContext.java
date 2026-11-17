@@ -110,6 +110,7 @@ public final class DevCommandContext {
             dev.voidcraft.contract.automation.AutomationConsoleView> automationViews;
     private dev.voidcraft.application.automation.CourseKeeper courseKeeper;
     private dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
+    private dev.voidcraft.domain.ship.surface.HullSurfaceIndex surfaceIndex;
     private dev.voidcraft.domain.transporter.TransportOperations transporters;
     private dev.voidcraft.bootstrap.transporter.TransporterTickTimer transporterTickTimer;
     private dev.voidcraft.diagnostics.transporter.PermissionedTransporterInspector transporterInspector;
@@ -316,6 +317,20 @@ public final class DevCommandContext {
         this.automationBook = Objects.requireNonNull(book, "book");
         this.automationRules = Objects.requireNonNull(rules, "rules");
         this.automationViews = Objects.requireNonNull(views, "views");
+    }
+
+    /**
+     * Attaches Issue #661's hull surface index for {@code surface} and {@code inspect surface}.
+     *
+     * @param index the index
+     */
+    public void attachSurfaceIndex(dev.voidcraft.domain.ship.surface.HullSurfaceIndex index) {
+        this.surfaceIndex = Objects.requireNonNull(index, "index");
+    }
+
+    /** @return Issue #661's hull surface index, when composed */
+    public java.util.Optional<dev.voidcraft.domain.ship.surface.HullSurfaceIndex> surfaceIndex() {
+        return java.util.Optional.ofNullable(surfaceIndex);
     }
 
     /**

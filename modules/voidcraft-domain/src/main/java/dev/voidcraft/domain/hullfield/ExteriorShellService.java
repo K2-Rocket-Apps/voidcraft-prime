@@ -1,5 +1,7 @@
 package dev.voidcraft.domain.hullfield;
 
+import dev.voidcraft.domain.ship.IntQueue;
+import dev.voidcraft.domain.ship.SectionMasks;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStructureListener;
@@ -159,43 +161,28 @@ public final class ExteriorShellService implements ShipStructureListener {
             return ((x - extent.min().x() + 1) * py + (y - extent.min().y() + 1)) * pz + (z - extent.min().z() + 1);
         }
 
+        /** Folds one section in through the shared {@link SectionMasks} fold (Issue #661): solid and field cells. */
         void accept(BlockSection section) {
-            if (section.isEmpty()) {
+            long[] solid = SectionMasks.occupied(section);
+            if (solid == null) {
                 return;
             }
-            List<BlockSection.Entry> palette = section.palette();
-            boolean[] solid = new boolean[palette.size()];
-            boolean[] field = new boolean[palette.size()];
-            for (int i = 0; i < palette.size(); i++) {
-                BlockSection.Entry entry = palette.get(i);
-                solid[i] = !entry.isAir() && entry.solid();
-                field[i] = HullFieldTypes.BREACH_FIELD_BLOCK.equals(entry.type());
-            }
+            long[] field = SectionMasks.ofType(section, HullFieldTypes.BREACH_FIELD_BLOCK);
             BlockCell min = section.min();
-            for (int dx = 0; dx < BlockSection.EDGE; dx++) {
-                int x = min.x() + dx;
-                if (x < extent.min().x() || x > extent.max().x()) {
-                    continue;
-                }
-                for (int dy = 0; dy < BlockSection.EDGE; dy++) {
-                    int y = min.y() + dy;
-                    if (y < extent.min().y() || y > extent.max().y()) {
+            for (int word = 0; word < SectionMasks.WORDS; word++) {
+                for (long bits = solid[word]; bits != 0; bits &= bits - 1) {
+                    int cell = word * Long.SIZE + Long.numberOfTrailingZeros(bits);
+                    int x = min.x() + (cell >>> 8);
+                    int y = min.y() + ((cell >>> 4) & 15);
+                    int z = min.z() + (cell & 15);
+                    if (x < extent.min().x() || x > extent.max().x() || y < extent.min().y()
+                            || y > extent.max().y() || z < extent.min().z() || z > extent.max().z()) {
                         continue;
                     }
-                    for (int dz = 0; dz < BlockSection.EDGE; dz++) {
-                        int z = min.z() + dz;
-                        if (z < extent.min().z() || z > extent.max().z()) {
-                            continue;
-                        }
-                        int palette0 = section.paletteIndex(dx, dy, dz);
-                        if (!solid[palette0] && !field[palette0]) {
-                            continue;
-                        }
-                        int index = flood ? padded(x, y, z) : extentIndex(x, y, z);
-                        occupied.set(index);
-                        if (field[palette0]) {
-                            fields.set(index);
-                        }
+                    int index = flood ? padded(x, y, z) : extentIndex(x, y, z);
+                    occupied.set(index);
+                    if (SectionMasks.get(field, cell)) {
+                        fields.set(index);
                     }
                 }
             }
@@ -361,37 +348,6 @@ public final class ExteriorShellService implements ShipStructureListener {
         /** @return whether {@link #compute} has finished */
         boolean computed() {
             return exterior != null && stage == DONE;
-        }
-    }
-
-    /** A first-in, first-out queue of ints that reuses its array's front as it drains. */
-    static final class IntQueue {
-        private int[] items = new int[1 << 16];
-        private int head;
-        private int tail;
-
-        void add(int value) {
-            if (tail == items.length) {
-                int live = tail - head;
-                if (live < items.length / 2) {
-                    System.arraycopy(items, head, items, 0, live);
-                } else {
-                    int[] grown = new int[items.length * 2];
-                    System.arraycopy(items, head, grown, 0, live);
-                    items = grown;
-                }
-                head = 0;
-                tail = live;
-            }
-            items[tail++] = value;
-        }
-
-        int poll() {
-            return items[head++];
-        }
-
-        boolean isEmpty() {
-            return head == tail;
         }
     }
 

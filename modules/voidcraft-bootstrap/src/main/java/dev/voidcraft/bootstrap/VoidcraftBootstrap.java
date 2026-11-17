@@ -576,6 +576,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** ADR-0154 D3: hostile contacts' appearance shells, built on an operator's demand. */
     private volatile dev.voidcraft.domain.sensor.silhouette.AppearanceShellService appearanceShells;
     private volatile dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
+    /** Issue #661, ADR-0164: every demanded hull's occupied and exterior cells near a box, for contact code. */
+    private volatile dev.voidcraft.domain.ship.surface.HullSurfaceIndex hullSurfaces;
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
     private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
@@ -1148,6 +1150,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // The owner's ruling: a Fleet Battle allows neither camouflage nor the cloak; survival allows both.
         hullFieldSystem.forbidStealthWhere(ship -> matchSides.sideOf(ship).isPresent());
         hullShells = exteriorShells;
+        // Issue #661, ADR-0164: the hull surface index. Nothing is read until somebody demands a hull (A2's broad
+        // phase, `voidcraftdev surface ... demand`); ordinary commits and damage plans, which commit without a
+        // structure event, both mark what they touched for a re-read in the next P3.
+        dev.voidcraft.domain.ship.surface.HullSurfaceIndex surfaceIndex =
+                new dev.voidcraft.domain.ship.surface.HullSurfaceIndex(ships.directory(), ships.blocks());
+        ships.blocks().addStructureListener(surfaceIndex);
+        damage.addCommitObserver(surfaceIndex);
+        hullSurfaces = surfaceIndex;
         // ADR-0148 D9: aboard is a seat or a body cell in one of her rooms, decided here and told only to that player.
         hullFieldReplication = new dev.voidcraft.bootstrap.defense.HullFieldReplicationHook(server, ships,
                 hullFieldSystem, new dev.voidcraft.application.hullfield.ShipOccupancy(ships.state(),
@@ -3336,6 +3346,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (hullFields != null && hullFieldReplication != null) {
                 devContext.attachDefense(hullFields, hullFieldReplication);
             }
+            // Issue #661: the hull surface index, for `surface` and `inspect surface`.
+            if (hullSurfaces != null) {
+                devContext.attachSurfaceIndex(hullSurfaces);
+            }
             // ADR-0076: hangar bays, shuttles and escape pods. Bays are registered by the scenario
             // that built their carrier; a console reaches the service through the application-level
             // HangarControl, and every request re-checks this flag and the player's permission.
@@ -3539,6 +3553,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (exteriorScans != null) {
             // ADR-0148 D2: the bounded exterior scans of hulls carrying an emitter, within their section budget.
             exteriorScans.tick(active.ships().tick());
+        }
+        dev.voidcraft.domain.ship.surface.HullSurfaceIndex surfaces = hullSurfaces;
+        if (surfaces != null) {
+            // Issue #661: P3, before P7's contact work, re-read what last tick's commits changed, then first reads.
+            surfaces.tick(active.ships().tick());
         }
         dev.voidcraft.domain.hullfield.HullFieldSystem demandingFields = hullFields;
         for (var ship : active.ships().directory().activeShips()) {
@@ -4124,6 +4143,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.resetReach();
             dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();
             hullShells = null;
+            hullSurfaces = null;
             hullFieldPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
             dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;
@@ -4388,6 +4408,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.resetReach();
             dev.voidcraft.adapter.fabric.defense.ExteriorVisibility.reset();
             hullShells = null;
+            hullSurfaces = null;
             hullFieldPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
             dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;
