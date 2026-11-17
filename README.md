@@ -38,11 +38,11 @@ Snapshot counts as of 2026-11-16 (including Issue #39's planet transition protot
 | Block definitions with blockstates | 135. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 52 |
 | Directories under `verification/` | 139 |
-| Scripts under `scripts/` | 145 files |
+| Scripts under `scripts/` | 146 files |
 
 | System | State | Evidence |
 |---|---|---|
-| Developer collision range | Commands, terrain/material fixtures and bounded raw physics/block recorder; no damage or production contact witness; capital qualification remains #599 | [Range reference](docs/collision-range.md); `scripts/collision-range-smoke.sh`, seeded live speed gate |
+| Developer collision range | Commands, terrain/material fixtures and bounded raw physics/block recorder; no damage or production contact witness; capital qualification remains #599 | [Range reference](docs/collision-range.md); `scripts/collision-range-smoke.sh`, seeded live speed gate. A7 #660 adds the collision configuration: nine gates (all off), caps, an operator kill switch and the one joule-to-EU boundary that refuses until calibrated; no damage yet ([`docs/collisions.md`](docs/collisions.md), `scripts/collision-config-smoke.sh`) |
 | Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player | ADR-0006/0007/0008, ADR-0145, ADR-0146; `scripts/dev-ship-spawn-smoke.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
 | Component registry, incremental discovery, spatial index | Implemented and composed | ADR-0009/0010; 25,000-placement convergence fixture |

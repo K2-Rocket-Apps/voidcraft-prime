@@ -87,6 +87,27 @@ clear headroom. The match runtime additionally checks the spawn layout,
 shipyard, reserved content, and crash-recovery sweep. Wait for
 `match arena ready` before starting a match.
 
+## Collision configuration
+
+`config/voidcraft-collision.properties` holds the collision gates, caps and the joule-to-EU calibration (Issue #660;
+reference in [`collisions.md`](collisions.md)). It is optional. Without it every gate is off and collisions do nothing.
+Read the `Collisions:` line at boot (logger `voidcraft/collision`): it says whether collisions are `ON` or `OFF`, which
+gates are on, whether a calibration is present, and why. A missing, unreadable, corrupt, oversized or newer-version
+file, an unknown key, a value above a ceiling, or a gate turned on before its behaviour exists leaves collisions
+**off** and says so; the server keeps running. `-Dvoidcraft.collision=off` switches collisions off for the run whatever
+the file says.
+
+| Key | Default and allowed values |
+|---|---|
+| `version` | `1`. A newer number refuses the file. |
+| `gate.<name>` | `false`. Names: `shipTerrainDamage`, `shipShipDamage`, `terrainDeformation`, `kineticShields`, `shieldOnShield`, `scrapeDamage`, `structuralShock`, `crewEffects`, `collisionVfx`. `true` is refused until the behaviour exists. |
+| `dimension.overworld`, `dimension.space` | `true`. No other dimension ever has collisions. |
+| `caps.max_joules_per_episode`, `caps.max_cells_per_patch`, `caps.max_pending_per_ship`, `caps.max_pending_server`, `caps.max_impact_speed` | Placeholders, bounded by fixed ceilings. |
+| `calibration.version`, `calibration.eu_per_rate`, `calibration.joules_per_rate`, `calibration.max_eu` | None: conversion refuses. One EU never equals one joule. |
+
+A Fleet Battle match turns collision gates off whatever this file says. `/voidcraftdev collision config` shows the
+effective values and where each came from, and `... config reload` re-reads the file.
+
 ## Run a match
 
 All `/vcadmin` subcommands use `voidcraft.admin.operator` with vanilla
