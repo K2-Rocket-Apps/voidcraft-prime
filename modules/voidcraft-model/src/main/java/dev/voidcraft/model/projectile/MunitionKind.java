@@ -16,5 +16,10 @@ public enum MunitionKind {
      * mount rather than chambered from a magazine, so no launcher or magazine tuning exists for it.
      * Appended after {@link #MISSILE}; never inserted earlier.
      */
-    NULLSTAR
+    NULLSTAR,
+    /**
+     * A flak shell (Issue #716): fired by a {@code voidcraft:weapon/flak_mount} weapon mount, never
+     * chambered from a magazine. Appended after {@link #NULLSTAR}; never inserted earlier.
+     */
+    FLAK
 }

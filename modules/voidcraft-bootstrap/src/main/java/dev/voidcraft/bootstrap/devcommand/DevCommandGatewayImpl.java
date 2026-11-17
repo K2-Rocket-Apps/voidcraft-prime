@@ -423,6 +423,16 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String barrage(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target) {
+        return translating(() -> ctx.stationCommands().barrage(ctx, ship, actor, mount, target));
+    }
+
+    @Override
+    public String aim(ShipHandle ship, ComponentKey mount, ShipHandle target) {
+        return translating(() -> ctx.stationCommands().aim(ctx, ship, mount, target));
+    }
+
+    @Override
     public String tractorMode(ShipHandle ship, ActorKey actor, ComponentKey emitter, String mode, String aim) {
         return translating(() -> {
             dev.voidcraft.model.tractor.TractorMode parsedMode;

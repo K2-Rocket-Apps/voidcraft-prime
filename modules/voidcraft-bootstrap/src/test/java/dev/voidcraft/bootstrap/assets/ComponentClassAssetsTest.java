@@ -94,6 +94,7 @@ class ComponentClassAssetsTest {
         families.put(WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES);
         families.put(WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES);
         families.put(WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, WeaponTypes.NULLSTAR_GRADES);
+        families.put(WeaponTypes.FLAK_CANNON_BLOCK, WeaponTypes.FLAK_GRADES);
         families.put(LauncherTypes.LAUNCHER_MOUNT_BLOCK, LauncherTypes.GRADES);
         families.put(LauncherTypes.MAGAZINE_BLOCK, LauncherTypes.GRADES);
         families.put(PointDefenseTypes.MOUNT_BLOCK, PointDefenseTypes.GRADES);
@@ -150,7 +151,7 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(48, expectedVariants.size(), "twenty-two families in two classes; spinal mounts, gravity "
+        assertEquals(50, expectedVariants.size(), "twenty-three families in two classes; spinal mounts, gravity "
                 + "generators, pattern buffers and projector tables in one");
     }
 

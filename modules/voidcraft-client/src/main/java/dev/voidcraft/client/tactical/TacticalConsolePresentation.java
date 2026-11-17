@@ -440,8 +440,7 @@ public final class TacticalConsolePresentation {
         }
         List<Line> lines = new ArrayList<>();
         for (WeaponMountReadiness mount : report.weapons()) {
-            ConsoleText label = ConsoleText.of("voidcraft.tactical.weapons.mount", mount.slot(),
-                    ConsoleText.of(keyOf("voidcraft.tactical.weapon_kind", mount.kind().name())));
+            ConsoleText label = ConsoleText.of("voidcraft.tactical.weapons.mount", mount.slot(), kindText(mount));
             // One table row per mount: status, then the capacitor with the feed that fills it (power
             // availability is one reading, not two), then heat.
             TacticalReading feed = powerReading(mount.power());
@@ -454,6 +453,23 @@ public final class TacticalConsolePresentation {
                     Cell.of("voidcraft.tactical.heat", heatReading(mount.alarm(), mount.heatPermille()))));
         }
         return new TacticalSection(TacticalSection.Id.WEAPONS, lines, report.omittedWeapons());
+    }
+
+    /**
+     * A mount's kind as its row names it. A flak cannon's row also names its class (Issue #716), since a Light, a
+     * Standard and a Capital cannon differ in reach, cadence and Barrage, and the gunner chooses between them.
+     *
+     * @param mount the mount
+     * @return its kind, with the class for a flak cannon
+     */
+    static ConsoleText kindText(WeaponMountReadiness mount) {
+        ConsoleText kind = ConsoleText.of(keyOf("voidcraft.tactical.weapon_kind", mount.kind().name()));
+        if (mount.kind() != dev.voidcraft.model.weapon.WeaponKind.FLAK) {
+            return kind;
+        }
+        // Issue #716: a flak cannon is named with its class, the same glyph the banks key shows.
+        return ConsoleText.of("voidcraft.tactical.weapon_kind.flak_class",
+                TacticalBanksPresentation.glyph(mount.grade()));
     }
 
     static TacticalReading weaponStatus(WeaponMountReadiness mount) {

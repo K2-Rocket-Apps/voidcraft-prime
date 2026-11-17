@@ -135,6 +135,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // here and drawn by the Tactical console; the receiver decides nothing.
         TacticalReadinessClientNetworking.registerAll();
         dev.voidcraft.adapter.fabric.client.tactical.FireResultClientNetworking.registerAll();
+        // Issue #716: the flak turret, laid and recoiled from the server's shots.
+        dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClient.registerAll();
         dev.voidcraft.adapter.fabric.client.match.MatchResultsClientNetworking.registerAll();
         // The whole-ship systems display (ADR-0061): a Captain seat's own hull, stored here and
         // drawn by the Captain's console; the receiver decides nothing.

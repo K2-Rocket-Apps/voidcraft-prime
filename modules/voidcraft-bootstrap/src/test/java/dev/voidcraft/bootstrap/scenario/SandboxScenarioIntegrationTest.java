@@ -84,6 +84,18 @@ class SandboxScenarioIntegrationTest {
             assertTrue(read.served(endeavour.key(), camera.key()) > 0,
                     "the hull camera at " + camera.placement().cell() + " is powered");
         }
+        // Issue #716: her dorsal LIGHT flak cannon is discovered off its block, fed off the dorsal trunk,
+        // and charges to ready alongside everything else she runs, without starving her field.
+        List<dev.voidcraft.model.component.ComponentRecord> flak = read.components(endeavour.key(),
+                WeaponTypes.FLAK_MOUNT);
+        assertEquals(1, flak.size(), "one flak cannon");
+        assertEquals(dev.voidcraft.model.component.ComponentGrade.LIGHT, flak.get(0).grade());
+        harness.runUntil(manager, 400, () -> read.weaponReady(endeavour.key(), flak.get(0).key()));
+        assertTrue(read.weaponReady(endeavour.key(), flak.get(0).key()),
+                "the flak cannon charges: " + read.weaponState(endeavour.key(), flak.get(0).key()));
+        assertTrue(allFacesUp(read, endeavour), "her field stays up with the flak cannon charged: "
+                + read.shieldSummary(endeavour.key()));
+
         // ADR-0078: so every one of the viewer's six buttons has a live picture behind it.
         dev.voidcraft.model.viewscreen.ViewerStatus viewer = harness.bridgeStatus.viewerStatus(endeavour.key());
         for (dev.voidcraft.model.viewscreen.ViewerSector sector : dev.voidcraft.model.viewscreen.ViewerSector

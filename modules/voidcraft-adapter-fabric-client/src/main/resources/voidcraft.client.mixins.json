@@ -43,7 +43,8 @@
     "EntityRenderDispatcherTransportMixin",
     "EntityRenderDispatcherDissolveMixin",
     "ItemInHandRendererDissolveMixin",
-    "ClientLevelHullSkinMixin"
+    "ClientLevelHullSkinMixin",
+    "GameRendererFlakKickMixin"
   ],
   "injectors": {
     "defaultRequire": 1

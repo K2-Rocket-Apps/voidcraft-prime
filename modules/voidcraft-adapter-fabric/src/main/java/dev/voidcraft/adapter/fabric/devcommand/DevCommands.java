@@ -103,6 +103,8 @@ public final class DevCommands {
                 .then(propulsionCommands())
                 .then(helmCommands())
                 .then(fireCommands())
+                .then(barrageCommands())
+                .then(aimCommands())
                 .then(tractorCommands())
                 .then(engageCommands())
                 .then(automationCommands())
@@ -555,6 +557,47 @@ public final class DevCommands {
                         }))
                         .then(targetArg);
         return Commands.literal("fire").then(shipArgument("ship", mountArg));
+    }
+
+    /**
+     * {@code barrage <ship> <mount> [target]}: a Capital flak cannon's Barrage (Issue #716) through the
+     * same seat and pipeline {@code fire} uses, aimed at {@code target}'s centre when one is named.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> barrageCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> targetArg =
+                Commands.argument("target", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            ShipHandle target = resolveShipArgument(ctx, gateway, "target");
+                            return gateway.barrage(
+                                    handle, actorFor(ctx), componentArg(ctx, "mount"), Optional.of(target));
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> mountArg =
+                Commands.argument("mount", LongArgumentType.longArg(1))
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            return gateway.barrage(
+                                    handle, actorFor(ctx), componentArg(ctx, "mount"), Optional.empty());
+                        }))
+                        .then(targetArg);
+        return Commands.literal("barrage").then(shipArgument("ship", mountArg));
+    }
+
+    /** {@code aim <ship> <mount> <target>}: where a flak cannon would aim at a ship, read only (Issue #716). */
+    private static LiteralArgumentBuilder<CommandSourceStack> aimCommands() {
+        RequiredArgumentBuilder<CommandSourceStack, String> targetArg =
+                Commands.argument("target", StringArgumentType.word())
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                            ShipHandle target = resolveShipArgument(ctx, gateway, "target");
+                            return gateway.aim(handle, componentArg(ctx, "mount"), target);
+                        }));
+        RequiredArgumentBuilder<CommandSourceStack, Long> mountArg =
+                Commands.argument("mount", LongArgumentType.longArg(1)).then(targetArg);
+        return Commands.literal("aim").then(shipArgument("ship", mountArg));
     }
 
     /**

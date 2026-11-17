@@ -171,6 +171,7 @@ final class DevCommandFixtureHarness {
         SensorTypes.registerInto(types);
         EwarTypes.registerInto(types);
         dev.voidcraft.domain.tractor.TractorTypes.registerInto(types);
+        dev.voidcraft.domain.weapon.WeaponTypes.registerInto(types);
         registry = new ComponentRegistry(types);
 
         propulsion = new PropulsionSystem(registry, Optional.of(journal));
@@ -290,8 +291,13 @@ final class DevCommandFixtureHarness {
         StationCommandBus stationBus = new StationCommandBus(stationProtocol, List.of(
                 StationCommandKinds.LAUNCHER_REQUEST_LAUNCH, StationCommandKinds.ATMOSPHERE_REQUEST_DOOR,
                 StationCommandKinds.TRACTOR_SET_MODE, StationCommandKinds.TRACTOR_SET_STRENGTH,
-                StationCommandKinds.TRACTOR_SET_LENGTH));
+                StationCommandKinds.TRACTOR_SET_LENGTH, StationCommandKinds.WEAPON_REQUEST_FIRE,
+                StationCommandKinds.WEAPON_REQUEST_BARRAGE));
         stationBus.register(new LauncherFireHandler(registry, launchers));
+        // Issue #716: the harness has no weapon system, so a weapon command is recorded as the bus hands it to
+        // its handler; what the weapon system does with it is FlakFireTest's.
+        stationBus.register(new RecordingWeaponHandler(StationCommandKinds.WEAPON_REQUEST_FIRE, weaponCommands));
+        stationBus.register(new RecordingWeaponHandler(StationCommandKinds.WEAPON_REQUEST_BARRAGE, weaponCommands));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.register(new dev.voidcraft.domain.station.TractorModeHandler(
                 registry, tractors, session -> Optional.empty()));
@@ -567,6 +573,39 @@ final class DevCommandFixtureHarness {
                 DecompressionEntityKey entity,
                 ModelVector velocityChangeModel) {
             return false;
+        }
+    }
+
+    private final List<dev.voidcraft.model.station.CommandEnvelope> weaponCommands = new java.util.ArrayList<>();
+
+    /** @return every weapon command the bus applied, in order (Issue #716) */
+    List<dev.voidcraft.model.station.CommandEnvelope> weaponCommands() {
+        return weaponCommands;
+    }
+
+    /** Applies a weapon command by recording it: the harness composes no weapon system. */
+    private record RecordingWeaponHandler(dev.voidcraft.model.station.StationCommandKind kind,
+            List<dev.voidcraft.model.station.CommandEnvelope> applied)
+            implements dev.voidcraft.domain.station.StationCommandHandler {
+
+        @Override
+        public boolean accepts(dev.voidcraft.model.station.CommandPayload payload,
+                dev.voidcraft.model.station.CommandTarget target) {
+            return payload instanceof dev.voidcraft.model.station.CommandPayload.WeaponFireRequestPayload
+                    && target instanceof dev.voidcraft.model.station.CommandTarget.OnComponent;
+        }
+
+        @Override
+        public Optional<dev.voidcraft.model.station.StationFault> resolveTarget(
+                dev.voidcraft.domain.station.AdmittedCommand command) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<dev.voidcraft.model.station.StationFault> apply(
+                dev.voidcraft.domain.station.AdmittedCommand command) {
+            applied.add(command.envelope());
+            return Optional.empty();
         }
     }
 }

@@ -71,6 +71,20 @@ public final class ComponentClassStats {
         return weapon(WeaponKind.NULLSTAR, grade);
     }
 
+    /**
+     * A flak cannon (Issue #716): its half-arc, shell energy and burst radius, reach, and charge
+     * draw, from the same tunings the server fires it with.
+     */
+    public static ComponentClassTooltip flakCannon(ComponentGrade grade) {
+        WeaponTuning tuning = WeaponTuning.forKind(WeaponKind.FLAK, grade);
+        dev.voidcraft.model.weapon.FlakTuning flak = dev.voidcraft.model.weapon.FlakTuning.of(grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.half_arc", tuning.arcToleranceMilliDegrees() / 1000),
+                stat("tooltip.voidcraft.stat.flak_shell", flak.shellEnergy(), flak.burstRadiusCells()),
+                stat("tooltip.voidcraft.stat.range_blocks", flak.maxRangeMetres()),
+                stat("tooltip.voidcraft.stat.charge_watts", tuning.chargeRateWattsPerTick()));
+    }
+
     private static ComponentClassTooltip weapon(WeaponKind kind, ComponentGrade grade) {
         WeaponTuning tuning = WeaponTuning.forKind(kind, grade);
         return tooltip(grade,

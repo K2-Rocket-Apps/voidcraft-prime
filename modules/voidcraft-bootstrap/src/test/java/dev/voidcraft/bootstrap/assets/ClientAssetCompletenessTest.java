@@ -121,7 +121,9 @@ final class ClientAssetCompletenessTest {
     // ADR-0152 raised it from 256 KiB for the transporter's nine cues (about 62 KiB, render-transporter-sounds.py), and
     // its Amendment 15 to 384 KiB for the rest of plan section 15.1's cues (emergency_recall, intruder_alert,
     // inhibitor_blocked, and the loops to come), every one of them synthesized Ogg Vorbis at the set's quality.
-    private static final long MAX_TOTAL_SOUND_BYTES = 384 * 1024;
+    // Issue #716 raised it to 448 KiB for the flak cannon's seven cues (about 58 KiB, render-flak-sounds.py, encoded at
+    // libvorbis quality 0), which the 384 KiB set had no room left for.
+    private static final long MAX_TOTAL_SOUND_BYTES = 448 * 1024;
 
     private static final int TICKS_PER_SECOND = 20;
 

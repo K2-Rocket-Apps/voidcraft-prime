@@ -61,4 +61,24 @@ public interface ProjectileEffectHook {
      */
     default void onSnapshot(ProjectileSnapshotEvent event) {
     }
+
+    /**
+     * A flak shell left its barrel (Issue #716). Fired in addition to {@link #onLaunch}, which every
+     * projectile listener already hears; this one carries the class and barrel tip a turret's
+     * presentation needs.
+     *
+     * @param event the committed shot
+     */
+    default void onFlakShot(FlakShotEvent event) {
+    }
+
+    /**
+     * A flak shell burst (Issue #716). Fired in addition to {@link #onImpact} or {@link #onMiss}, so
+     * fire results keep their existing meaning: a burst that submitted a ship request is an impact,
+     * an airburst that reached nothing is a miss.
+     *
+     * @param event the committed burst
+     */
+    default void onFlakBurst(FlakBurstEvent event) {
+    }
 }

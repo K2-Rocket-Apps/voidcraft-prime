@@ -311,6 +311,29 @@ public interface DevCommandGateway {
     String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target);
 
     /**
+     * {@code barrage <ship> <mount> [<target>]}: a Capital flak cannon's Barrage (Issue #716), through
+     * exactly the seat, lease and pipeline {@link #fire} uses, as the console's CAPITAL BARRAGE key sends
+     * it. With a target ship it is aimed at that ship's centre.
+     *
+     * @param ship the firing ship
+     * @param actor the invoking operator
+     * @param mount the flak cannon
+     * @param target the ship to aim at, if any
+     * @return the submission-stage outcome
+     */
+    String barrage(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target);
+
+    /**
+     * {@code aim <ship> <mount> <target>}: where a flak cannon would aim at a ship, read only (Issue #716).
+     *
+     * @param ship the ship the cannon is on
+     * @param mount the flak cannon
+     * @param target the ship to aim at
+     * @return the range, the angle off the cannon's facing, and whether the arc holds it
+     */
+    String aim(ShipHandle ship, ComponentKey mount, ShipHandle target);
+
+    /**
      * Commands one pressure or blast door through the Damage Control station pipeline.
      *
      * <p>The same server-origin seat {@link #fire} uses, at a station whose role may issue Damage

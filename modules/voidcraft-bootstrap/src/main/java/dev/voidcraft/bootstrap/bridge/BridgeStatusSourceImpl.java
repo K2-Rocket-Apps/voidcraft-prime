@@ -564,6 +564,19 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
+    public List<Long> capitalFlakMountComponentKeys(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        List<Long> keys = new ArrayList<>();
+        for (var record : ArmamentSlots.weapons(components, ship)) {
+            if (record.typeId().equals(dev.voidcraft.domain.weapon.WeaponTypes.FLAK_MOUNT)
+                    && dev.voidcraft.model.weapon.FlakTuning.barrageAllowed(record.grade())) {
+                keys.add(record.key().value());
+            }
+        }
+        return List.copyOf(keys);
+    }
+
+    @Override
     public Optional<Long> launcherMountComponentKey(ShipKey ship, int slot) {
         return ArmamentSlots.keyOf(components, Objects.requireNonNull(ship, "ship"), FireMount.LAUNCHER, slot)
                 .map(ComponentKey::value);

@@ -433,6 +433,24 @@ class TacticalConsolePresentationTest {
         assertFalse(section.unknownReasons().contains(UnknownReason.NO_REPORT));
     }
 
+    @Test
+    @DisplayName("Issue #716: a flak cannon is named with its class, beside its cycle, feed and heat")
+    void aFlakCannonShowsItsClassAndReadiness() {
+        WeaponMountReadiness flak = new WeaponMountReadiness(3, WeaponKind.FLAK,
+                Optional.of(WeaponFaultCode.ON_COOLDOWN), 600, 250, PowerFeed.SHORT, ThermalAlarmLevel.NOMINAL, 420,
+                2, dev.voidcraft.model.component.ComponentGrade.CAPITAL,
+                dev.voidcraft.model.firecontrol.BankSector.BOW, true);
+        ConsoleText label = TacticalConsolePresentation.kindText(flak);
+        assertEquals("voidcraft.tactical.weapon_kind.flak_class", label.key());
+        assertEquals(TacticalBanksPresentation.glyph(dev.voidcraft.model.component.ComponentGrade.CAPITAL),
+                label.args().get(0));
+        TacticalReading status = TacticalConsolePresentation.weaponStatus(flak);
+        assertEquals("voidcraft.tactical.status.cycling", keyOf(status));
+        ConsoleText beam = TacticalConsolePresentation.kindText(weapon(1, Optional.empty(), PowerFeed.FED,
+                ThermalAlarmLevel.NOMINAL));
+        assertEquals("voidcraft.tactical.weapon_kind.beam", beam.key());
+    }
+
     private static WeaponMountReadiness weapon(
             int slot, Optional<WeaponFaultCode> blocking, PowerFeed power, ThermalAlarmLevel alarm) {
         return new WeaponMountReadiness(slot, WeaponKind.BEAM, blocking,

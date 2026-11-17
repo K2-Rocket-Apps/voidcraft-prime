@@ -494,6 +494,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.computer.LumenRuntime lumen;
     /** Issue #139: committed reactor heat and conduit load, written onto the blocks that show them. */
     private volatile dev.voidcraft.bootstrap.presentation.EmissiveStateProjection emissive;
+    /** Issue #716: the flak turrets' shots and lay, for the client's turret renderer; presentation only. */
+    private volatile dev.voidcraft.bootstrap.weapon.FlakTurretPresentation flakTurrets;
+    private volatile dev.voidcraft.bootstrap.weapon.FlakImpactPresentation flakImpacts;
     /** ADR-0107: every player's air and suit tank, and the server's half of zero-g. */
     private volatile dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook crewLifeSupport;
     /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
@@ -1045,13 +1048,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0058: what committed damage and shield impacts did to the ships a developer scenario
         // watches. It records nothing about a ship no run is watching.
         ScenarioDamageLedger scenarioDamage = new ScenarioDamageLedger();
+        // Issue #716 Stage 6: a committed flak hit's shield pepper and hull sparks, from the shield system's own
+        // impact anchors and the damage engine's own outcomes; it decides nothing.
+        dev.voidcraft.bootstrap.weapon.FlakImpactPresentation impactLooks =
+                dev.voidcraft.bootstrap.weapon.FlakImpactPresentation.live(server, ships);
+        flakImpacts = impactLooks;
         ShieldPowerSystem shieldPower = new ShieldPowerSystem(
                 registry, shields, allocation, power, shieldTuning(serverConfig.shieldTuning()),
                 ShieldFrequencyTuning.defaults(), shieldFeedback,
                 Optional.of(discovery.journal()),
                 Optional.of(HookFanout.shields(
                         new ShieldImpactBroadcastHook(server, ships, shields, shieldFeedback), shipAlertFeed,
-                        scenarioDamage)));
+                        scenarioDamage, impactLooks)));
         ships.lifecycle().addLifecycleListener(shieldPower);
         shieldPower.useDistribution(helm);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
@@ -2100,13 +2108,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         weapons.addShotObserver(fireResultLedger);
         damage.addSubmitObserver(fireResultLedger);
         damage.addOutcomeObserver(fireResultLedger);
+        damage.addOutcomeObserver(impactLooks);
         projectiles.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger));
         // ADR-0151: a Nullstar mount launches through the shared projectile registry, guided by the
         // firing ship's own guiding lock (any of her seats; lowest observer id wins, never herself),
         // and its contact hands the locked budget to the detonation system, which spends it only
         // through DamageEngine requests and books every EU into a per-shot ledger.
-        weapons.useNullstarLaunch(new dev.voidcraft.domain.weapon.NullstarLaunch(
-                projectileRegistry,
+        dev.voidcraft.domain.weapon.NullstarLaunch.LockLookup firingLocks =
                 firer -> lockRegistry.all().stream()
                         .filter(dev.voidcraft.domain.lock.LockRecord::guiding)
                         .filter(lock -> !lock.target().equals(firer))
@@ -2115,8 +2123,38 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 .orElse(false))
                         .min(java.util.Comparator.comparingLong(
                                 (dev.voidcraft.domain.lock.LockRecord lock) -> lock.observer().value()))
-                        .map(lock -> new dev.voidcraft.model.lock.TargetRef(lock.target())),
+                        .map(lock -> new dev.voidcraft.model.lock.TargetRef(lock.target()));
+        weapons.useNullstarLaunch(new dev.voidcraft.domain.weapon.NullstarLaunch(
+                projectileRegistry, firingLocks,
                 Optional.of(HookFanout.projectiles(projectileBroadcast, fireResultLedger))));
+        // Issue #716: a flak cannon's shell rides the same registry, unguided. Its fuse is set by the
+        // server from the same lock: the distance along the line of fire to the locked ship's closest
+        // approach. With no lock it is fused at the class's maximum range. The shell's burst reaches
+        // the damage engine only through ProjectileSystem's flak resolver.
+        dev.voidcraft.bootstrap.weapon.FlakTurretPresentation turretLooks =
+                new dev.voidcraft.bootstrap.weapon.FlakTurretPresentation(server, ships, registry, firingLocks);
+        flakTurrets = turretLooks;
+        weapons.useFlakLaunch(new dev.voidcraft.domain.weapon.FlakLaunch(
+                projectileRegistry,
+                (firer, dimension, muzzle, heading) -> firingLocks.lockFor(firer)
+                        .flatMap(target -> {
+                            var handle = ships.directory().resolve(target.ship());
+                            if (!handle.isAvailable()) {
+                                return Optional.empty();
+                            }
+                            var frame = ships.state().frameOf(handle.orElseThrow());
+                            if (!frame.isAvailable() || !frame.orElseThrow().dimension().equals(dimension)) {
+                                return Optional.empty();
+                            }
+                            double along = frame.orElseThrow().worldAnchor().minus(muzzle).dot(heading);
+                            return along > 0.0 ? Optional.of(along) : Optional.empty();
+                        })
+                        .map(java.util.OptionalDouble::of)
+                        .orElseGet(java.util.OptionalDouble::empty),
+                Optional.of(HookFanout.projectiles(projectileBroadcast, fireResultLedger, turretLooks, impactLooks))));
+        // Issue #716: a shell's burst is announced from the projectile system's own hook, so the turret presentation
+        // rides it too. addEffectHook keeps one hook; this replaces the fan-out installed above with one that adds it.
+        projectiles.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger, turretLooks));
         dev.voidcraft.domain.weapon.NullstarDetonationSystem nullstarDetonations =
                 new dev.voidcraft.domain.weapon.NullstarDetonationSystem(
                         dev.voidcraft.domain.weapon.NullstarDamagePort.of(damage),
@@ -2245,6 +2283,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 // ADR-0106: a tube is offered each tracked contact its seat's own lock guides.
                 java.util.Optional.of(lockRegistry));
         stationBus.register(new WeaponFireHandler(registry, weapons, fireResultLedger, seatAim));
+        stationBus.register(new dev.voidcraft.domain.station.FlakBarrageHandler(registry, weapons, fireResultLedger,
+                seatAim));
         // ADR-0071: every ship's weapon banks, kept by the registry's own commit events, so a bank fire
         // and the readiness report never walk a hull's components to find the port phasers.
         dev.voidcraft.domain.firecontrol.WeaponBankIndex weaponBanks =
@@ -3737,6 +3777,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.fireResults().ledger().launched(
                     active.launchers().resolveLaunches(ship, active.ships().tick()), active.ships().tick());
         }
+        dev.voidcraft.bootstrap.weapon.FlakTurretPresentation turretLooks = flakTurrets;
+        if (turretLooks != null) {
+            // Issue #716, after this tick's locks and shots: where each flak turret is laying, only when it changed.
+            turretLooks.tick(server.getTickCount());
+        }
+        dev.voidcraft.bootstrap.weapon.FlakImpactPresentation impactLooks = flakImpacts;
+        if (impactLooks != null) {
+            // Issue #716 Stage 6: this tick's committed flak hits, once their shield anchors are in.
+            impactLooks.tick();
+        }
         dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem resolvingPersonal = personalWeapons;
         if (resolvingPersonal != null) {
             // P7, beside the ship weapons and before the damage queue resolves: handheld shots paid for since the last
@@ -3995,6 +4045,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             matchRuntime = null;
             crewGravity = null;
             emissive = null;
+            flakTurrets = null;
+            flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {
@@ -4257,6 +4309,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
             emissive = null;
+            flakTurrets = null;
+            flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {
