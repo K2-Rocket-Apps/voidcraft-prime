@@ -492,6 +492,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
      */
     private volatile SimulationClock simulationClock;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
+    /** Issue #513's diagnostics: the server and adapter the gravity and residency lines read, while running. */
+    private volatile net.minecraft.server.MinecraftServer gravityServer;
+    private volatile VsShipAdapter residencyAdapter;
     /** ADR-0136: the ship computer's server half for this run. */
     private volatile dev.voidcraft.bootstrap.computer.LumenRuntime lumen;
     /** Issue #139: committed reactor heat and conduit load, written onto the blocks that show them. */
@@ -657,6 +660,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #168's sound events. Registered on the server too so both sides hold the same
         // sound-event registry; only a client ever plays one.
         CombatSounds.registerAll();
+        // Issue #513: a held player's client reports their feet in her frame; registered once, read on the server
+        // thread by whichever runtime is live.
+        dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket.registerServer((player, pose) -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            if (gravity != null) {
+                gravity.pose(player, pose);
+            }
+        });
+        dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.listen(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            if (gravity != null) {
+                gravity.serverMoved(player);
+            }
+        });
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
@@ -814,6 +831,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     dev.voidcraft.adapter.fabric.match.MatchGuardProbe.register(dispatcher, () -> {
                         dev.voidcraft.bootstrap.match.MatchGuardProbeTargets targets = guardProbeTargets;
                         return targets == null ? List.of() : targets.get();
+                    }));
+            // Issue #513: crew gravity's holds and releases, and each ship's physics residency budget.
+            CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                    dev.voidcraft.adapter.fabric.gravity.CrewGravityDevCommands.register(dispatcher, () -> {
+                        dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                        net.minecraft.server.MinecraftServer running = gravityServer;
+                        return gravity == null || running == null ? List.of() : gravity.describe(running);
+                    }, () -> {
+                        VsShipAdapter adapter = residencyAdapter;
+                        return adapter == null ? List.of() : adapter.physicsResidencyReport();
                     }));
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.space.SpaceDevCommands.register(dispatcher,
@@ -2620,6 +2647,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 glowProjection.forget(transition.after().ship());
             }
         });
+        gravityServer = server;
+        residencyAdapter = ships;
         crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships,
                 new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
@@ -4080,6 +4109,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             matchRuntime = null;
             crewGravity = null;
+            gravityServer = null;
+            residencyAdapter = null;
             emissive = null;
             flakTurrets = null;
             flakImpacts = null;
@@ -4345,6 +4376,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.seat.SeatRegistrations.uninstall();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            gravityServer = null;
+            residencyAdapter = null;
             emissive = null;
             flakTurrets = null;
             flakImpacts = null;

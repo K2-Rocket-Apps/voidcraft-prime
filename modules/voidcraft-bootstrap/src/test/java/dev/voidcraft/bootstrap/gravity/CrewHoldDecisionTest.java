@@ -1,0 +1,94 @@
+package dev.voidcraft.bootstrap.gravity;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.application.gravity.CrewGravityService.Verdict;
+import dev.voidcraft.bootstrap.gravity.CrewHoldDecision.Evaluation;
+import dev.voidcraft.bootstrap.gravity.CrewHoldDecision.Outcome;
+import dev.voidcraft.bootstrap.gravity.CrewHoldDecision.Release;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** Issue #513: a release names its cause, and a read that could not be made is waited out, but not for ever. */
+class CrewHoldDecisionTest {
+
+    private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-000000000513");
+    private static final long SHIP = 7L;
+
+    private final CrewHoldDecision decision = new CrewHoldDecision();
+
+    @Test
+    void aHeldVerdictHoldsHer() {
+        Outcome outcome = decision.decide(PLAYER, Optional.empty(), Evaluation.judged(SHIP, Verdict.HELD));
+        assertEquals(Optional.of(SHIP), outcome.holding());
+        assertTrue(outcome.release().isEmpty());
+    }
+
+    @Test
+    void anUnreadableDeckIsWaitedOutForTheGraceThenReleasedAsUnreadable() {
+        for (int i = 1; i <= CrewHoldDecision.UNKNOWN_GRACE_EVALUATIONS; i++) {
+            Outcome kept = decision.decide(PLAYER, Optional.of(SHIP),
+                    Evaluation.judged(SHIP, i % 2 == 0 ? Verdict.DECK_UNREADABLE : Verdict.FRAME_UNAVAILABLE));
+            assertEquals(Optional.of(SHIP), kept.holding(), "evaluation " + i + " is inside the grace");
+            assertTrue(kept.graced());
+        }
+        Outcome released = decision.decide(PLAYER, Optional.of(SHIP),
+                Evaluation.judged(SHIP, Verdict.DECK_UNREADABLE));
+        assertTrue(released.holding().isEmpty());
+        assertEquals(Optional.of(Release.UNREADABLE), released.release());
+    }
+
+    @Test
+    void aReadableAnswerRestartsTheGrace() {
+        for (int i = 0; i < CrewHoldDecision.UNKNOWN_GRACE_EVALUATIONS; i++) {
+            decision.decide(PLAYER, Optional.of(SHIP), Evaluation.judged(SHIP, Verdict.DECK_UNREADABLE));
+        }
+        decision.decide(PLAYER, Optional.of(SHIP), Evaluation.judged(SHIP, Verdict.HELD));
+        Outcome kept = decision.decide(PLAYER, Optional.of(SHIP), Evaluation.judged(SHIP, Verdict.DECK_UNREADABLE));
+        assertEquals(Optional.of(SHIP), kept.holding());
+    }
+
+    @Test
+    void confirmedAnswersReleaseAtOnceWithTheirCause() {
+        assertEquals(Optional.of(Release.NO_DECK), decision.decide(PLAYER, Optional.of(SHIP),
+                Evaluation.judged(SHIP, Verdict.NO_DECK)).release(), "walked off her, or her floor is gone");
+        assertEquals(Optional.of(Release.NO_FIELD), decision.decide(PLAYER, Optional.of(SHIP),
+                Evaluation.judged(SHIP, Verdict.NO_FIELD)).release(), "her generator lost power or was destroyed");
+        assertEquals(Optional.of(Release.SHIP_GONE), decision.decide(PLAYER, Optional.of(SHIP),
+                Evaluation.none(Release.SHIP_GONE)).release());
+        assertEquals(Optional.of(Release.PLAYER_STATE), decision.decide(PLAYER, Optional.of(SHIP),
+                Evaluation.none(Release.PLAYER_STATE)).release());
+        assertEquals(Optional.of(Release.NOT_ABOARD), decision.decide(PLAYER, Optional.of(SHIP),
+                Evaluation.none(Release.NOT_ABOARD)).release());
+    }
+
+    @Test
+    void anUnreadableAnswerForAnotherShipIsNoHold() {
+        Outcome outcome = decision.decide(PLAYER, Optional.of(SHIP),
+                Evaluation.judged(SHIP + 1, Verdict.DECK_UNREADABLE));
+        assertTrue(outcome.holding().isEmpty());
+        assertEquals(Optional.of(Release.OTHER_SHIP), outcome.release());
+    }
+
+    @Test
+    void someoneNeverHeldIsNotReleased() {
+        Outcome outcome = decision.decide(PLAYER, Optional.empty(), Evaluation.judged(SHIP, Verdict.DECK_UNREADABLE));
+        assertTrue(outcome.holding().isEmpty());
+        assertTrue(outcome.release().isEmpty());
+        assertFalse(outcome.graced(), "the grace keeps a hold; it never makes one");
+    }
+
+    @Test
+    void aPlayerWhoLeftForgetsTheirStreak() {
+        for (int i = 0; i < CrewHoldDecision.UNKNOWN_GRACE_EVALUATIONS; i++) {
+            decision.decide(PLAYER, Optional.of(SHIP), Evaluation.judged(SHIP, Verdict.DECK_UNREADABLE));
+        }
+        decision.retain(Set.of());
+        assertTrue(decision.decide(PLAYER, Optional.of(SHIP), Evaluation.judged(SHIP, Verdict.DECK_UNREADABLE))
+                .graced());
+    }
+}

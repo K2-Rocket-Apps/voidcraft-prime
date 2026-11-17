@@ -1,0 +1,36 @@
+package dev.voidcraft.adapter.fabric.gravity;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import dev.voidcraft.model.space.ModelPoint;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
+import org.junit.jupiter.api.Test;
+
+/** Issue #513: a held player's report of their feet in her frame. */
+class CrewGravityPosePacketTest {
+
+    @Test
+    void aReportRoundTripsExactly() {
+        CrewGravityPosePacket.Pose pose =
+                new CrewGravityPosePacket.Pose(-28_669_955L, new ModelPoint(-28_669_952.5, 129.0625, 12_290_060.5));
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        CrewGravityPosePacket.write(buf, pose);
+        assertEquals(pose, CrewGravityPosePacket.read(buf));
+        assertEquals(0, buf.readableBytes());
+    }
+
+    @Test
+    void aReportNamesAShipAndAFinitePoint() {
+        assertThrows(IllegalArgumentException.class, () -> new CrewGravityPosePacket.Pose(0L, new ModelPoint(0, 0, 0)));
+        for (double bad : new double[] {Double.NaN, Double.POSITIVE_INFINITY}) {
+            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+            buf.writeLong(5L);
+            buf.writeDouble(1.0);
+            buf.writeDouble(bad);
+            buf.writeDouble(1.0);
+            assertThrows(IllegalArgumentException.class, () -> CrewGravityPosePacket.read(buf));
+        }
+    }
+}
