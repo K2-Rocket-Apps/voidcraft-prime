@@ -8,6 +8,7 @@ import dev.voidcraft.adapter.fabric.weapon.FlakCannonBlockEntity;
 import dev.voidcraft.adapter.fabric.weapon.WeaponMountBlock;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.client.weapon.FlakShellLook;
+import dev.voidcraft.client.weapon.FlakTurretLod;
 import dev.voidcraft.client.weapon.FlakTurretMotion;
 import dev.voidcraft.model.component.ComponentGrade;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
@@ -22,6 +23,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * Draws a flak cannon's turret (Issue #716): the housing that traverses about the block's facing, the
@@ -89,7 +91,14 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
         boolean reduced = AccessibilityHolder.get().motionReduced();
         FlakTurretClientState.Pose pose = FlakTurretClientState.pose(entity.getBlockPos().asLong(), mount,
                 partialTick, reduced);
-        draw(mount, pose, poses, buffers, light, overlay);
+        // The pose stack's translation is the block's offset from the camera, in the ship's frame on a hull.
+        double metres = poses.last().pose().getTranslation(new Vector3f()).length();
+        draw(mount, pose, poses, buffers, light, overlay, FlakTurretLod.of(metres, FlakTurretClient.quality()));
+    }
+
+    @Override
+    public int getViewDistance() {
+        return FlakTurretLod.VIEW_BLOCKS;
     }
 
     /**
@@ -104,6 +113,22 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
      */
     public static void draw(FlakTurretClientState.Mount mount, FlakTurretClientState.Pose pose, PoseStack poses,
             MultiBufferSource buffers, int light, int overlay) {
+        draw(mount, pose, poses, buffers, light, overlay, FlakTurretLod.NEAR);
+    }
+
+    /**
+     * Draws one turret in a pose at a level of detail.
+     *
+     * @param mount the block's facing and class
+     * @param pose what to draw
+     * @param poses the pose stack, at the block's corner
+     * @param buffers the buffers
+     * @param light packed light
+     * @param overlay packed overlay
+     * @param lod how much of it to draw
+     */
+    public static void draw(FlakTurretClientState.Mount mount, FlakTurretClientState.Pose pose, PoseStack poses,
+            MultiBufferSource buffers, int light, int overlay, FlakTurretLod lod) {
         Shape shape = switch (mount.grade()) {
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
@@ -135,15 +160,19 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
         box(solid, poses, -w, 0f, -w, w, h, w, housing, light, overlay, 1f);
         // Trunnion cheeks either side of the barrels.
         float cheek = w + 0.01f;
-        box(solid, poses, -cheek, h * 0.35f, -1.5f, -w + 1f, h * 0.85f, 1.5f, housing, light, overlay, 0.8f);
-        box(solid, poses, w - 1f, h * 0.35f, -1.5f, cheek, h * 0.85f, 1.5f, housing, light, overlay, 0.8f);
+        if (lod.drawsCheeks()) {
+            box(solid, poses, -cheek, h * 0.35f, -1.5f, -w + 1f, h * 0.85f, 1.5f, housing, light, overlay, 0.8f);
+            box(solid, poses, w - 1f, h * 0.35f, -1.5f, cheek, h * 0.85f, 1.5f, housing, light, overlay, 0.8f);
+        }
 
         VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
-        int strip = pose.tracking() ? TRACK_RGB : CHARGE_RGB;
-        float alpha = (float) (0.75 * pose.charge());
-        glowBox(glow, poses, -w - 0.05f, 0.8f, -w + 1f, -w + 0.15f, 1.6f, w - 1f, strip, alpha);
-        glowBox(glow, poses, w - 0.15f, 0.8f, -w + 1f, w + 0.05f, 1.6f, w - 1f, strip, alpha);
-        glowBox(glow, poses, -w + 1f, 0.8f, -w - 0.05f, w - 1f, 1.6f, -w + 0.15f, strip, alpha);
+        if (lod.drawsGlow()) {
+            int strip = pose.tracking() ? TRACK_RGB : CHARGE_RGB;
+            float alpha = (float) (0.75 * pose.charge());
+            glowBox(glow, poses, -w - 0.05f, 0.8f, -w + 1f, -w + 0.15f, 1.6f, w - 1f, strip, alpha);
+            glowBox(glow, poses, w - 0.15f, 0.8f, -w + 1f, w + 0.05f, 1.6f, w - 1f, strip, alpha);
+            glowBox(glow, poses, -w + 1f, 0.8f, -w - 0.05f, w - 1f, 1.6f, -w + 0.15f, strip, alpha);
+        }
 
         poses.translate(0.0, h * 0.6, 0.0);
         poses.mulPose(Axis.XP.rotationDegrees((float) -pose.elevation()));
@@ -164,12 +193,12 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
             box(solid, poses, x - half - 0.25f, -half - 0.25f, z1 - 1f, x + half + 0.25f, half + 0.25f, z1, muzzle,
                     light, overlay, 1f);
             double heat = i < pose.heat().length ? pose.heat()[i] : 0.0;
-            if (heat > 0.01) {
+            if (heat > 0.01 && lod.drawsGlow()) {
                 glowBox(glow, poses, x - half - 0.3f, -half - 0.3f, z1 - 3f, x + half + 0.3f, half + 0.3f, z1 + 0.05f,
                         HEAT_RGB, (float) (0.5 * heat));
             }
             double since = i < pose.sinceShot().length ? pose.sinceShot()[i] : -1.0;
-            muzzle(buffers, poses, look, x, z1, half, since, flashScale, overlay);
+            muzzle(buffers, poses, look, x, z1, half, since, flashScale, overlay, lod.drawsFlashDetail());
         }
         poses.popPose();
     }
@@ -186,9 +215,9 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
      * frame with the turret, so it stays on the barrel on a moving hull.
      */
     private static void muzzle(MultiBufferSource buffers, PoseStack poses, FlakShellLook look, float x, float tip,
-            float half, double since, double flashScale, int overlay) {
+            float half, double since, double flashScale, int overlay, boolean detail) {
         double flash = look.flash(since) * flashScale;
-        double smoke = look.smoke(since);
+        double smoke = detail ? look.smoke(since) : 0.0;
         if (flash <= 0.0 && smoke <= 0.0) {
             return;
         }
@@ -215,7 +244,7 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
             float disc = width * 1.8f;
             fxDisc(add, poses, disc * 1.6f, 0, 0xFF9A40, a * 0.7f, overlay, full);
             fxDisc(add, poses, disc, 1, 0xFFF4D0, a, overlay, full);
-            for (int petal = 0; petal < look.flashPetals(); petal++) {
+            for (int petal = 0; detail && petal < look.flashPetals(); petal++) {
                 poses.pushPose();
                 poses.mulPose(Axis.ZP.rotationDegrees(360f * petal / look.flashPetals() + 17f));
                 poses.mulPose(Axis.XP.rotationDegrees(-38f));
@@ -223,7 +252,7 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
                         full);
                 poses.popPose();
             }
-            if (look.sideJets()) {
+            if (detail && look.sideJets()) {
                 for (int side = -1; side <= 1; side += 2) {
                     poses.pushPose();
                     poses.mulPose(Axis.YP.rotationDegrees(side * 90f));
