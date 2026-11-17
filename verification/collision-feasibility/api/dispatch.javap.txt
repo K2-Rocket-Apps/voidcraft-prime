@@ -186,4 +186,3 @@
      102: getfield      #177                // Field org/valkyrienskies/core/impl/shadow/FN.k:Ljava/util/HashMap;
      105: invokevirtual #199                // Method java/util/HashMap.clear:()V
      108: return
-
