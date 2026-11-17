@@ -135,6 +135,20 @@ class WeaponBankIndexTest {
         assertEquals(List.of(second.key()), index.flakMountsOf(OTHER));
     }
 
+    @Test
+    void nullstarMountsFollowComponentChangesWithoutJoiningBanks() {
+        ComponentRegistry registry = registry();
+        WeaponBankIndex index = new WeaponBankIndex(registry);
+        registry.addCommitListener(index);
+        ComponentRecord mount = weapon(registry, SHIP, WeaponTypes.NULLSTAR_MOUNT, WeaponKind.NULLSTAR, 0, BOW);
+        assertEquals(List.of(mount.key()), index.nullstarMountsOf(SHIP));
+        assertTrue(index.counts(SHIP).isEmpty());
+        registry.transferOwnership(mount.key(), SHIP, mount.revision(), OTHER, ComponentCause.FIXTURE, stamp())
+                .orElseThrow();
+        assertTrue(index.nullstarMountsOf(SHIP).isEmpty());
+        assertEquals(List.of(mount.key()), index.nullstarMountsOf(OTHER));
+    }
+
     private static ComponentRegistry registry() {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         WeaponTypes.registerInto(catalog);

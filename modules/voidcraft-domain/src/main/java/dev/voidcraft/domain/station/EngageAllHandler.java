@@ -42,7 +42,9 @@ public final class EngageAllHandler implements StationCommandHandler {
 
     @Override
     public boolean accepts(CommandPayload payload, CommandTarget target) {
-        return payload instanceof CommandPayload.EngageAllPayload && target instanceof CommandTarget.OnShip;
+        return (payload instanceof CommandPayload.EngageAllPayload
+                || payload instanceof CommandPayload.EngageAllNullstarTogglePayload)
+                && target instanceof CommandTarget.OnShip;
     }
 
     @Override
@@ -68,6 +70,22 @@ public final class EngageAllHandler implements StationCommandHandler {
                 ? Optional.empty()
                 : Optional.of(StationFault.of(StationFaultCode.RATE_LIMITED,
                         command.session().ship(), command.session().station()));
+    }
+
+    /** Whether ENGAGE ALL currently holds the Tactical role for this ship. */
+    boolean acceptsWatcher(ShipKey ship) {
+        return orders.engaging(ship);
+    }
+
+    /** Apply the narrowly scoped opt-in from an authenticated, authorized watching seat. */
+    Optional<StationFault> toggleNullstar(dev.voidcraft.model.station.CommandEnvelope envelope,
+            dev.voidcraft.model.station.StationSession session) {
+        ShipKey named = ((CommandTarget.OnShip) envelope.target()).ship();
+        if (!named.equals(session.ship()) || !named.equals(envelope.ship().ship())) {
+            return Optional.of(StationFault.of(StationFaultCode.TARGET_UNAVAILABLE, session.ship(), session.station()));
+        }
+        return orders.toggleNullstar(named) ? Optional.empty()
+                : Optional.of(StationFault.of(StationFaultCode.RATE_LIMITED, session.ship(), session.station()));
     }
 
     private static StationFault unavailable(AdmittedCommand command) {

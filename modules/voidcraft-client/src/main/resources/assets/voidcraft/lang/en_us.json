@@ -1,4 +1,7 @@
 {
+  "voidcraft.tactical.banks.nullstar_auto.on": "AUTO NULL: ON",
+  "voidcraft.tactical.banks.nullstar_auto.off": "AUTO NULL: OFF",
+  "voidcraft.tactical.banks.nullstar_auto.tooltip": "Allow ENGAGE ALL to launch Nullstars automatically.",
   "block.voidcraft.helm_console": "Helm Console",
   "block.voidcraft.engineering_console": "Engineering Console",
   "block.voidcraft.tactical_console": "Tactical Console",
@@ -676,7 +679,7 @@
   "voidcraft.tactical.banks.pd_auto_all": "PD AUTO",
   "voidcraft.tactical.banks.pd_off_all": "PD OFF",
   "voidcraft.tactical.banks.nullstar": "NULLSTAR",
-  "voidcraft.tactical.banks.nullstar.tooltip": "Launch the Nullstar warhead at the locked target. The only key that launches it: FIRE ALL and ENGAGE ALL never do",
+  "voidcraft.tactical.banks.nullstar.tooltip": "Launch the Nullstar warhead at the locked target. FIRE ALL never launches it; ENGAGE ALL may launch it when AUTO NULL is enabled",
   "voidcraft.tactical.banks.point_defense.all": "Set every point-defense mount on the ship to this mode",
   "voidcraft.tactical.banks.point_defense.none": "This hull has no point defense",
   "voidcraft.tactical.banks.mount.weapon": "%s W%s %s",

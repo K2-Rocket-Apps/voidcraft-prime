@@ -26,12 +26,54 @@ import java.util.Optional;
  * automation drains it once a tick, straight after the drain that filled it.
  */
 @CalledOn(ThreadRole.GAME)
-public final class EngagementOrders {
+public final class EngagementOrders implements dev.voidcraft.domain.ship.ShipLifecycleListener {
 
     /** The most ships with an order waiting at once; a flood beyond it keeps the oldest. */
     public static final int MAXIMUM_SHIPS = 256;
 
     private final Map<ShipKey, EngagementOrder> waiting = new LinkedHashMap<>();
+    private final java.util.Set<ShipKey> nullstarEnabled = new java.util.HashSet<>();
+    private final java.util.Set<ShipKey> engaging = new java.util.HashSet<>();
+
+    /** Records whether an engagement currently holds this ship's Tactical role. */
+    public void setEngaging(ShipKey ship, boolean active) {
+        if (active) {
+            engaging.add(Objects.requireNonNull(ship, "ship"));
+        } else {
+            engaging.remove(Objects.requireNonNull(ship, "ship"));
+        }
+    }
+
+    /** Whether an active engagement allows a Tactical watcher to change its opt-in. */
+    public boolean engaging(ShipKey ship) {
+        return engaging.contains(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /** Whether this ship has opted into automatic Nullstar fire. */
+    public boolean nullstarEnabled(ShipKey ship) {
+        return nullstarEnabled.contains(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /** Toggle the opt-in, bounded by the same ship limit as engagement orders. */
+    public boolean toggleNullstar(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        if (nullstarEnabled.remove(ship)) {
+            return true;
+        }
+        if (nullstarEnabled.size() >= MAXIMUM_SHIPS) {
+            return false;
+        }
+        nullstarEnabled.add(ship);
+        return true;
+    }
+
+    @Override
+    public void onLifecycleTransition(dev.voidcraft.model.ship.ShipLifecycleTransition transition) {
+        engaging.remove(transition.before().ship());
+        engaging.remove(transition.after().ship());
+        nullstarEnabled.remove(transition.before().ship());
+        nullstarEnabled.remove(transition.after().ship());
+    }
 
     /**
      * One order: who gave it, from which seat, and what it asked.
