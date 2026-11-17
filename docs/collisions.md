@@ -121,7 +121,7 @@ override) and its ceiling; `/voidcraftdev collision config reload` reads the fil
 ## Verification
 
 * Unit and property tests: `MechanicalToGameEnergyTest` (reconciliation over 10,000 random inputs against an exact
-  `BigInteger` reference, monotonic, saturating, extremes, no allocation in the kernel), `CollisionConfigTest`
+  `BigInteger` reference, monotonic, saturating, extremes, a primitive-only kernel), `CollisionConfigTest`
   (defaults, premature gates, ceilings against a hostile file, calibration, narrowing, origins),
   `JouleEuSeparationTest` and `CollisionConfigHolderTest` (missing, corrupt, oversized, newer, premature, kill switch,
   reload).

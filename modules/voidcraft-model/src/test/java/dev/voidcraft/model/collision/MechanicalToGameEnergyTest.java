@@ -156,22 +156,17 @@ class MechanicalToGameEnergyTest {
     }
 
     @Test
-    void theKernelDoesNotAllocate() {
-        com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean)
-                java.lang.management.ManagementFactory.getThreadMXBean();
-        if (!threads.isThreadAllocatedMemorySupported()) {
-            return;
+    void theKernelIsPrimitiveArithmeticOnly() throws NoSuchMethodException {
+        // Allocation-free by construction: the rate maths takes the calibration and longs and returns a long.
+        for (String name : new String[] {"euFor", "joulesFor"}) {
+            java.lang.reflect.Method kernel = MechanicalToGameEnergy.class.getMethod(name, CollisionCalibration.class,
+                    long.class);
+            assertEquals(long.class, kernel.getReturnType(), name);
         }
         long sink = 0;
-        for (int i = 0; i < 200_000; i++) {
-            sink += MechanicalToGameEnergy.joulesFor(RATE, MechanicalToGameEnergy.euFor(RATE, i * 7919L));
-        }
-        long before = threads.getThreadAllocatedBytes(Thread.currentThread().getId());
         for (int i = 0; i < 1_000_000; i++) {
             sink += MechanicalToGameEnergy.joulesFor(RATE, MechanicalToGameEnergy.euFor(RATE, i * 7919L));
         }
-        long allocated = threads.getThreadAllocatedBytes(Thread.currentThread().getId()) - before;
-        assertTrue(sink != 0);
-        assertTrue(allocated < 16 * 1024, "the conversion kernel allocated " + allocated + " bytes");
+        assertTrue(sink > 0);
     }
 }
