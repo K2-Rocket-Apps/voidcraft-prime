@@ -34,10 +34,13 @@ class CombatCueTest {
     }
 
     @Test
-    @DisplayName("the engine burn, the tractor's hum and a transporter core's charge, hum and scan are the loops")
+    @DisplayName("only the sustained sounds loop: engines, tractor, transporter core, turret motors, machines, a Nullstar")
     void onlyTheSustainedCuesLoop() {
         java.util.Set<CombatCue> loops = java.util.EnumSet.of(CombatCue.THRUSTER_LOOP, CombatCue.TRACTOR_LOOP,
-                CombatCue.TRANSPORTER_CHARGE, CombatCue.TRANSPORTER_CORE_HUM, CombatCue.TRANSPORTER_SENSOR_SCAN);
+                CombatCue.TRANSPORTER_CHARGE, CombatCue.TRANSPORTER_CORE_HUM, CombatCue.TRANSPORTER_SENSOR_SCAN,
+                CombatCue.TURRET_TRAVERSE_LIGHT, CombatCue.TURRET_TRAVERSE_STANDARD, CombatCue.TURRET_TRAVERSE_CAPITAL,
+                CombatCue.NULLSTAR_FLIGHT, CombatCue.REACTOR_HUM, CombatCue.MACHINERY_LOOP, CombatCue.VENT_LOOP,
+                CombatCue.CONSOLE_LOOP);
         for (CombatCue cue : CombatCue.values()) {
             assertEquals(loops.contains(cue), cue.looping(), cue.toString());
         }

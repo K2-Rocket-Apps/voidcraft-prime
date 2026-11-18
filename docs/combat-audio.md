@@ -161,9 +161,9 @@ already holds from the server; where that needed a new signal it is named.
 
 | Cue (`CombatCue`) | Played when | Where |
 |---|---|---|
-| `TURRET_TRAVERSE_LIGHT` / `STANDARD` / `CAPITAL` (loops) | a flak turret's drawn mount is turning; volume and pitch follow its turn rate against its class's fastest traverse (`FlakTurretClientState.forEachTurret`, `TurretSounds`) | the mount |
+| `TURRET_TRAVERSE_LIGHT` / `STANDARD` / `CAPITAL` (loops) | a flak turret the server reports tracking a target is turning; volume and pitch follow its turn rate against its class's fastest traverse (`FlakTurretClientState.forEachTurret`, `TurretSounds`). An idle mount's scan is decoration and is silent | the mount |
 | `TURRET_LOCK` | that mount comes to rest after at least six ticks of turning; pitched by class | the mount |
-| `WEAPON_CHARGE`, `WEAPON_CHARGE_CAPITAL` | the capacitor charge the server reports for a flak turret begins to rise after falling below 30% | the mount |
+| `WEAPON_CHARGE`, `WEAPON_CHARGE_CAPITAL` | the capacitor charge the server reports for a flak turret begins to rise after falling below 30%. One shot leaves a powered turret at 50% or more and it refills in a few ticks, so this is heard after a Barrage or on a ship short of power, not after every shot | the mount |
 | `WEAPON_READY` | that charge reaches full after having been drained | the mount |
 | `WEAPON_VENT` | a standard or capital flak shot, or a spinal mount's resolved fire attempt | the mount, the muzzle |
 | `PHASER_FIRE_LIGHT`, `PHASER_FIRE_CAPITAL`, `BEAM_DISCHARGE_CAPITAL` | a resolved fire attempt by a mount of that class. The fire packet carries no class, so the client reads it from the mount block it holds at the shot's origin (`WeaponFireClientNetworking.gradeOfMount`); a mount it cannot find sounds as standard | the muzzle |
@@ -173,11 +173,11 @@ already holds from the server; where that needed a new signal it is named.
 | `INTERNAL_EXPLOSION` | a heavy hull impact on the ship the viewer is aboard, within 16 blocks | the struck cell |
 | `INTERNAL_EXPLOSION_MUFFLED` | the same, further off aboard | with the viewer |
 | `STRUCTURAL_GROAN` | a hull impact of intensity 200 or more on the ship the viewer is aboard | with the viewer |
-| `DECOMPRESSION` | a `voidcraft:decompression_state` report lists a connection to vacuum the client had not been told of (`DecompressionCues`); weight from its severity | the opening's cell |
-| `REACTOR_HUM`, `MACHINERY_LOOP`, `VENT_LOOP`, `CONSOLE_LOOP` (loops) | a reactor core, life-support unit, gravity generator, power generator, atmosphere vent or console block has had a display tick near the viewer in the last 300 ticks (`ShipAmbience`, `AmbientSources`) | the block |
-| `SYSTEM_STARTUP`, `SYSTEM_SHUTDOWN` | a reactor core's `heat` block state was seen to rise from 0, or fall to 0, between two display ticks | the core |
+| `DECOMPRESSION` | a `voidcraft:decompression_state` report lists a connection to vacuum the client had not been told of (`DecompressionCues`); weight from its severity. **That report goes only to a player seated at a console with the Damage Control domain**, as its venting visuals do, so only they hear it | the opening's cell |
+| `REACTOR_HUM`, `MACHINERY_LOOP`, `VENT_LOOP`, `CONSOLE_LOOP` (loops) | a reactor core, life-support unit, gravity generator, power generator, atmosphere vent or console block has had a display tick near the viewer in the last 1,200 ticks, is still that block, and is within its range (`ShipAmbience`, `AmbientSources`) | the block |
+| `SYSTEM_STARTUP`, `SYSTEM_SHUTDOWN` | a reactor core's `heat` block state was seen to rise from 0, or fall to 0, between two display ticks, at most once in 200 ticks a core | the core |
 | `DOOR_OPEN`, `DOOR_CLOSE` | the server's door projection changed a pressure or blast door's `OPEN` state (**new signal**, `voidcraft:ship_cue`) | the door |
-| `AIRLOCK_PUMP` | a ship's door has just moved and one of her airlock controllers is in `EQUALISING`, once a cycle (**new signal**, `voidcraft:ship_cue`) | the controller |
+| `AIRLOCK_PUMP` | an airlock controller's committed phase becomes `EQUALISING`, read when its own component event says it changed: the start of a cycle and the turn-round to the other side (**new signal**, `voidcraft:ship_cue`) | the controller |
 | `CONSOLE_OPEN` | a Voidcraft `...ConsoleScreen` opens (not on a resize) | with the viewer |
 
 **Inside and outside.** A hull impact is the first sound that depends on where the viewer is
@@ -201,10 +201,19 @@ the mount's shipyard coordinates, which are out of everyone's earshot. It now so
 kick measures its distance the same way and is not changed here.)
 
 **The machine sightings** come from the game's client display tick, which Valkyrien Skies also runs over ship
-blocks (ADR-0085). A machine block near the viewer is visited every few seconds; a sighting stands for 300 ticks.
-So a hum can take a few seconds to begin after the viewer arrives, and up to 15 seconds to end after a machine is
-left behind (it ends at once when the block is no longer that machine). Reactor start and stop are heard when the
-next display tick sees the heat band has crossed zero, so they can lag the event by a few seconds.
+blocks (ADR-0085). How often it returns to one block depends on distance and on the hull: every few seconds for a
+machine within 16 blocks on a small or level ship, and by the sampling arithmetic (not measured) up to about twenty
+seconds beyond 16 blocks or inside a capital hull flown off-axis. A sighting therefore stands for a minute. The
+consequences: a hum can take that long to begin after the viewer arrives; it stops at once when the viewer leaves
+its range or the block is no longer that machine; and reactor start and stop are heard when the next display tick
+sees the heat band has crossed zero, which can lag the event by the same interval.
+
+**When more machines are in range than the six loops**, the ones the viewer is deepest inside the range of sound,
+so a reactor ten blocks off outranks a console six blocks off, and a loop outside the first six winds down when one
+of the first six is waiting.
+
+**The classic set and the flak report.** The position fix above is not part of the sound set: with "use old
+sounds" on, a ship-mounted flak cannon's old report is now audible too, where before it was silent by accident.
 
 ### What is still not there
 

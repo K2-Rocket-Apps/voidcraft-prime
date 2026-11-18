@@ -82,9 +82,10 @@ public final class FlakTurretClientState {
      * @param degreesPerTick how far its drawn mount turned this tick
      * @param fastestDegreesPerTick the fastest its class traverses
      * @param charge its capacitor charge as the server last reported it, in {@code [0, 1]}
+     * @param tracking whether the server reports it following a target; an idle mount's scan is decoration
      */
     public record Turret(long pos, ComponentGrade grade, double degreesPerTick, double fastestDegreesPerTick,
-            double charge) {
+            double charge, boolean tracking) {
     }
 
     private static final Map<Long, Track> TRACKS = new LinkedHashMap<>();
@@ -172,7 +173,8 @@ public final class FlakTurretClientState {
             }
             visitor.accept(new Turret(entry.getKey(), track.grade,
                     track.servo.placed() ? track.servo.lastStepDegrees() : 0.0,
-                    FlakTurretMotion.spec(track.grade).traverseDegreesPerTick(), track.charge));
+                    FlakTurretMotion.spec(track.grade).traverseDegreesPerTick(), track.charge,
+                    track.tracking && clientTick - track.statusTick <= FlakTurretMotion.TRACK_STALE_TICKS));
         }
     }
 

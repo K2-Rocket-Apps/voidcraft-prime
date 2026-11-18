@@ -176,8 +176,9 @@ public final class ShipSoundscapeClient {
             if (at.isEmpty()) {
                 return;
             }
-            for (TurretSounds.Moment moment : TURRETS.observe(turret.pos(), turret.degreesPerTick(), turret.charge(),
-                    tick)) {
+            // An idle mount scans for show; only one the server says is following a target turns for a reason.
+            double turned = turret.tracking() ? turret.degreesPerTick() : 0.0;
+            for (TurretSounds.Moment moment : TURRETS.observe(turret.pos(), turned, turret.charge(), tick)) {
                 CombatAudioClient.play(level, switch (moment) {
                     case LOCKED -> CombatAudio.turretLock(turret.grade(), config, set);
                     case CHARGING -> CombatAudio.weaponCharge(turret.grade(), config, set);
@@ -185,9 +186,10 @@ public final class ShipSoundscapeClient {
                 }, at.get());
             }
             if (recorded) {
+                double motor = TURRETS.motorSpeed(turret.pos());
                 offer(candidates, turret.pos(), at.get(), listener, TurretSounds.motorOf(turret.grade()),
-                        TurretSounds.motorLevel(turret.degreesPerTick(), turret.fastestDegreesPerTick()),
-                        TurretSounds.motorPitch(turret.degreesPerTick(), turret.fastestDegreesPerTick()));
+                        TurretSounds.motorLevel(motor, turret.fastestDegreesPerTick()),
+                        TurretSounds.motorPitch(motor, turret.fastestDegreesPerTick()));
             }
         });
         TURRETS.forgetBefore(tick - FlakTurretClientState.FORGET_TICKS);
@@ -230,7 +232,10 @@ public final class ShipSoundscapeClient {
     private static void play(
             Minecraft client, LoopMixer<Long> mixer, LoopPlayer<Long> player, List<Candidate> candidates,
             AccessibilityConfig config) {
-        candidates.sort(Comparator.comparingDouble(Candidate::distanceSquared));
+        // Nearest by how deep the viewer is inside each source's own range: a reactor ten blocks off outranks a
+        // console six blocks off, because the reactor is the bigger part of what that place sounds like.
+        candidates.sort(Comparator.comparingDouble(candidate -> candidate.distanceSquared()
+                / Math.pow(CombatCueProfile.audibleBlocks(candidate.source().cue()), 2)));
         Map<Long, LoopMixer.Source> wanted = new LinkedHashMap<>();
         Map<Long, Vector3d> points = new LinkedHashMap<>();
         for (Candidate candidate : candidates) {

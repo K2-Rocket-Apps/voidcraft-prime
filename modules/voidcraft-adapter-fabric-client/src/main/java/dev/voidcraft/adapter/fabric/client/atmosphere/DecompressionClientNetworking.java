@@ -26,10 +26,9 @@ public final class DecompressionClientNetworking {
                                     announce(client, payload.shipId(), projection);
                                 }
                             },
-                            () -> {
-                                DecompressionClientState.clear(payload.shipId());
-                                CUES.clear(payload.shipId());
-                            }));
+                            // The report is withdrawn when the viewer leaves their console, not when the venting
+                            // stops, so what was already heard is kept: sitting down again must not replay it.
+                            () -> DecompressionClientState.clear(payload.shipId())));
                 });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             DecompressionClientState.reset();

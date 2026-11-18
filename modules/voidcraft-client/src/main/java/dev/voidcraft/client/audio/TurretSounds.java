@@ -25,6 +25,9 @@ public final class TurretSounds<K> {
     /** Degrees a tick from which a mount is turning. */
     static final double TURNING_SPEED = 0.15;
 
+    /** How much of the motor's followed speed survives a tick with no turn. */
+    static final double MOTOR_EASE = 0.8;
+
     /** Ticks a mount must have been turning for its stop to be a lock worth hearing. */
     static final int MIN_TURN_TICKS = 6;
 
@@ -45,6 +48,7 @@ public final class TurretSounds<K> {
     }
 
     private static final class Track {
+        double motorSpeed;
         int turningTicks;
         double charge = Double.NaN;
         boolean drained;
@@ -68,6 +72,9 @@ public final class TurretSounds<K> {
         Track track = tracks.computeIfAbsent(key, unused -> new Track());
         track.seenTick = tick;
         Set<Moment> moments = EnumSet.noneOf(Moment.class);
+        // The server's aim arrives every few ticks, so the drawn mount turns in steps. The motor follows the
+        // fastest recent step and eases off, so it runs through the gaps and does not pulse with them.
+        track.motorSpeed = Math.max(degreesPerTick, track.motorSpeed * MOTOR_EASE);
         if (degreesPerTick >= TURNING_SPEED) {
             track.turningTicks++;
         } else if (degreesPerTick <= REST_SPEED) {
@@ -93,6 +100,17 @@ public final class TurretSounds<K> {
         }
         track.charge = charge;
         return moments;
+    }
+
+    /**
+     * The turn rate the traverse motor should follow for a turret: its recent fastest step, easing off.
+     *
+     * @param key the turret
+     * @return degrees a tick; zero for a turret never observed
+     */
+    public double motorSpeed(K key) {
+        Track track = tracks.get(key);
+        return track == null || track.motorSpeed < REST_SPEED ? 0.0 : track.motorSpeed;
     }
 
     /**

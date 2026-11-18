@@ -179,7 +179,7 @@ public record CombatCueProfile(
             case TORPEDO_LAUNCH -> new CombatCueProfile(0.9, 0.9, 32, 2, 3);
             // Sample 0.60 s at pitch 1.0 -> 12 ticks.
             case PROJECTILE_IMPACT -> new CombatCueProfile(0.9, 1.0, 12, 2, 3);
-            // Sample 2.40 s at pitch 1.0 -> 48 ticks.
+            // The recorded sample is 2.20 s and the classic one 2.30 s, at pitch 1.0: both inside 48 ticks.
             case EXPLOSION -> new CombatCueProfile(1.0, 1.0, 48, 1, 3);
             // Sample 0.70 s at pitch 1.0 -> 14 ticks. A bank of arrays fires several at once, so it
             // admits more voices a tick than the single turret does.

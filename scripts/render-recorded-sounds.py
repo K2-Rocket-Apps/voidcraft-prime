@@ -98,7 +98,9 @@ def rising(x, seconds, power=2.0):
 def seamless(x, seconds, overlap=0.3):
     """Exactly `seconds` of a steady sound whose end runs into its start, so it loops without a click."""
     n, k = n_of(seconds), n_of(overlap)
-    y = np.tile(x, int(np.ceil((n + k) / len(x))) + 1)[:n + k].copy()
+    # Skip the source's first moments, where a filter is still settling.
+    lead = min(n_of(0.1), max(0, len(x) - n - k))
+    y = np.tile(x[lead:], int(np.ceil((n + k) / (len(x) - lead))) + 1)[:n + k].copy()
     fade = np.sin(np.linspace(0, np.pi / 2, k)) ** 2
     y[:k] = y[:k] * fade + y[n:n + k] * (1 - fade)
     return y[:n]
@@ -210,7 +212,7 @@ def cues(rng):
     cue["turret_traverse_standard"] = (seamless(pitch(S(LO + "machine_11.ogg"), 0.9), 2.0) * 0.6
                                        + seamless(pitch(S(SF + "loop_machine_02.ogg"), 0.8), 2.0) * 0.25, 2.0, None, 0)
     cue["turret_traverse_capital"] = (seamless(pitch(S(LO + "machine_08.ogg"), 0.65), 3.0) * 0.8
-                                      + lp(seamless(pitch(S(K + "spaceEngineLow_000.ogg"), 0.9), 3.0), 300) * 0.5
+                                      + seamless(lp(pitch(S(K + "spaceEngineLow_000.ogg"), 0.9), 300), 3.0) * 0.5
                                       + seamless(pitch(S(LO + "pump_01.ogg"), 0.5), 3.0) * 0.25, 3.0, None, 0)
     cue["turret_lock"] = (seq([(pitch(S(ME + "clank1.wav"), 0.8), 0, 0.7), (pitch(S(ME + "lightclunk2.wav"), 0.7), 0.03, 0.6),
                                (S(ME + "rattle1.wav"), 0.05, 0.2)]), 0.7, 0.6, 0.1)
@@ -278,12 +280,13 @@ def cues(rng):
                                  (air, 0.05, 1.0)]), 5.6, 1.2, 0.16)
 
     # The ship when nothing is shooting: each is a loop placed at the machine that makes it.
-    cue["reactor_hum"] = (lp(seamless(S(LO + "ambient_01.ogg"), 4.0, 0.6), 900)
-                          + lp(seamless(S(K + "spaceEngineLow_000.ogg"), 4.0, 0.6), 350) * 0.5
+    # Filter first, then close the loop: a filter run over a finished loop starts from silence and breaks the join.
+    cue["reactor_hum"] = (seamless(lp(S(LO + "ambient_01.ogg"), 900), 4.0, 0.6)
+                          + seamless(lp(S(K + "spaceEngineLow_000.ogg"), 350), 4.0, 0.6) * 0.5
                           + seamless(pitch(S(SF + "loop_machine_02.ogg"), 0.5), 4.0, 0.6) * 0.2, 4.0, None, 0)
     cue["machinery_loop"] = (seamless(pitch(S(LO + "pump_01.ogg"), 0.6), 3.0) + seamless(S(LO + "machine_06.ogg"), 3.0) * 0.6,
                              3.0, None, 0)
-    cue["vent_loop"] = (lp(seamless(S(LO + "noise_03.ogg"), 2.4), 1500)
+    cue["vent_loop"] = (seamless(lp(S(LO + "noise_03.ogg"), 1500), 2.4)
                         + seamless(pitch(S(LO + "pump_02.ogg"), 0.5), 2.4) * 0.12, 2.4, None, 0)
     cue["console_loop"] = (seamless(S(K + "computerNoise_000.ogg"), 4.0, 0.5), 4.0, None, 0)
 

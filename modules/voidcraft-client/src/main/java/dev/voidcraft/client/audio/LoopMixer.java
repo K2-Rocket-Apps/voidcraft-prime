@@ -16,7 +16,8 @@ import java.util.Objects;
  * motor, a reactor's hum, a Nullstar in flight): at most {@code maxLoops} sound at once, each follows its source's
  * level by a bounded step a tick so nothing clicks in or out, and a source that stops asking winds down and is cut
  * only on the update after it reached silence. The caller offers sources nearest first and only those the viewer
- * could hear; a source past the cap is not started, and one already sounding keeps its loop until it winds down.
+ * could hear; a source past the cap is not started, and one already sounding keeps its loop unless a source ahead
+ * of it in the order is waiting for a slot, when it winds down to make room.
  *
  * @param <K> what identifies a source from one tick to the next
  */
@@ -111,13 +112,29 @@ public final class LoopMixer<K> {
         Objects.requireNonNull(config, "config");
         List<Command<K>> commands = new ArrayList<>();
         boolean muted = !(config.scaleVolume(1.0) > 0.0);
+        // The first maxLoops wanted are the ones that should be sounding. While one of them has no loop and every
+        // slot is taken, a loop outside that set is asked to wind down, so a quiet incumbent cannot hold a slot
+        // against a source the viewer has just walked up to.
+        java.util.Set<K> preferred = new java.util.HashSet<>();
+        boolean waiting = false;
+        for (Map.Entry<K, Source> entry : wanted.entrySet()) {
+            if (preferred.size() >= maxLoops) {
+                break;
+            }
+            if (entry.getValue().level() >= SILENT) {
+                preferred.add(entry.getKey());
+                waiting |= !voices.containsKey(entry.getKey());
+            }
+        }
+        boolean displace = waiting && voices.size() >= maxLoops;
         Iterator<Map.Entry<K, Voice>> held = voices.entrySet().iterator();
         while (held.hasNext()) {
             Map.Entry<K, Voice> entry = held.next();
             Voice voice = entry.getValue();
             Source source = muted ? null : wanted.get(entry.getKey());
             // A source that changed what it sounds (a turret replaced by another class) is a new loop.
-            double target = source != null && source.cue() == voice.cue ? source.level() : 0.0;
+            double target = source != null && source.cue() == voice.cue
+                    && !(displace && !preferred.contains(entry.getKey())) ? source.level() : 0.0;
             if (source != null && source.cue() == voice.cue) {
                 voice.pitch = source.pitch();
             }

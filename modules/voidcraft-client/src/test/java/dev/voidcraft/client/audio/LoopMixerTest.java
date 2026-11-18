@@ -90,6 +90,32 @@ class LoopMixerTest {
     }
 
     @Test
+    @DisplayName("a source ahead in the order displaces a loop that is no longer among the first, and only then")
+    void aPreferredSourceDisplacesAnIncumbent() {
+        LoopMixer<String> mixer = new LoopMixer<>(2, 0.5);
+        for (int i = 0; i < 4; i++) {
+            mixer.update(wanted("console-a", 0.4, "console-b", 0.4), FULL);
+        }
+        // The viewer walks up to a reactor: it is now first, and both slots are held by consoles.
+        Map<String, LoopMixer.Source> now = wanted("reactor", 1.0, "console-a", 0.4, "console-b", 0.4);
+        boolean started = false;
+        for (int i = 0; i < 6 && !started; i++) {
+            started = mixer.update(now, FULL).stream().anyMatch(
+                    command -> command.kind() == LoopMixer.Kind.START && command.key().equals("reactor"));
+            assertTrue(mixer.sounding() <= 2);
+        }
+        assertTrue(started, "the reactor got a slot");
+        List<LoopMixer.Command<String>> settled = mixer.update(now, FULL);
+        assertTrue(settled.stream().anyMatch(command -> command.key().equals("console-a")), "the nearer console stays");
+        assertTrue(settled.stream().noneMatch(command -> command.key().equals("console-b")));
+        assertEquals(2, mixer.sounding());
+        // With no one waiting, an incumbent outside the first two is left alone.
+        LoopMixer<String> calm = new LoopMixer<>(2, 0.5);
+        calm.update(wanted("x", 1.0), FULL);
+        assertEquals(1, calm.update(wanted("x", 1.0), FULL).size());
+    }
+
+    @Test
     @DisplayName("a muted viewer starts no loop, and loops already sounding wind down")
     void aMutedViewerHearsNothing() {
         AccessibilityConfig muted = new AccessibilityConfig(false, false, false, 0.0, false, true);

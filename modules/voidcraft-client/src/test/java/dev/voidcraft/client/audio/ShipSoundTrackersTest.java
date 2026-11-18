@@ -34,11 +34,15 @@ class ShipSoundTrackersTest {
         assertEquals(Optional.empty(), sources.sighted("core", AmbientKind.REACTOR, 2, 0),
                 "already warm when first seen");
         assertEquals(Optional.empty(), sources.sighted("core", AmbientKind.REACTOR, 3, 40));
-        assertEquals(Optional.of(AmbientSources.Transition.STOPPED), sources.sighted("core", AmbientKind.REACTOR, 0,
-                80));
+        assertEquals(Optional.of(AmbientSources.Transition.STOPPED),
+                sources.sighted("core", AmbientKind.REACTOR, 0, 80));
         assertEquals(Optional.empty(), sources.sighted("core", AmbientKind.REACTOR, 0, 120));
-        assertEquals(Optional.of(AmbientSources.Transition.STARTED), sources.sighted("core", AmbientKind.REACTOR, 1,
-                160));
+        long later = 80 + AmbientSources.TRANSITION_GAP_TICKS;
+        assertEquals(Optional.of(AmbientSources.Transition.STARTED),
+                sources.sighted("core", AmbientKind.REACTOR, 1, later));
+        assertEquals(Optional.empty(), sources.sighted("core", AmbientKind.REACTOR, 0, later + 20),
+                "a band flickering on its edge is not a reactor stopping and starting");
+        assertEquals(Optional.empty(), sources.sighted("core", AmbientKind.REACTOR, 2, later + 40));
         assertEquals(Optional.empty(), sources.sighted("vent", AmbientKind.VENT, 3, 0), "only a reactor has a band");
         assertEquals(Optional.empty(), sources.sighted("vent", AmbientKind.VENT, 0, 40));
     }
@@ -125,6 +129,28 @@ class ShipSoundTrackersTest {
         assertTrue(TurretSounds.motorPitch(4.0, 4.0) > TurretSounds.motorPitch(1.0, 4.0));
         assertEquals(CombatCue.TURRET_TRAVERSE_CAPITAL, TurretSounds.motorOf(ComponentGrade.CAPITAL));
         assertEquals(CombatCue.TURRET_TRAVERSE_LIGHT, TurretSounds.motorOf(ComponentGrade.LIGHT));
+    }
+
+    @Test
+    @DisplayName("the motor follows a mount that turns in steps without pulsing, and eases off when it stops")
+    void theMotorRunsThroughTheGapsBetweenSteps() {
+        TurretSounds<String> turrets = new TurretSounds<>();
+        assertEquals(0.0, turrets.motorSpeed("t"));
+        long tick = 0;
+        for (int step = 0; step < 5; step++) {
+            turrets.observe("t", 2.0, 1.0, tick++);
+            for (int gap = 0; gap < 3; gap++) {
+                turrets.observe("t", 0.0, 1.0, tick++);
+                assertTrue(turrets.motorSpeed("t") > 1.0, "still running between steps");
+            }
+        }
+        double previous = turrets.motorSpeed("t");
+        for (int i = 0; i < 40; i++) {
+            turrets.observe("t", 0.0, 1.0, tick++);
+            assertTrue(turrets.motorSpeed("t") <= previous);
+            previous = turrets.motorSpeed("t");
+        }
+        assertEquals(0.0, previous, "and silent once it has stopped");
     }
 
     @Test

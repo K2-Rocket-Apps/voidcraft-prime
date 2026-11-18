@@ -23,7 +23,9 @@ public final class ShipPoints {
      *
      * @param level the client level
      * @param pos the block as the level stores it
-     * @return the centre in world space, or empty for a block on a ship this client is not drawing
+     * @return the centre in world space; empty when the block's ship is known but has no render transform. A block
+     *     whose ship this client does not hold at all is not known to be on a ship, and comes back as its stored
+     *     position, which is far out of anyone's earshot
      */
     public static Optional<Vector3d> ofBlock(Level level, BlockPos pos) {
         Optional<Long> ship = VsClientShipTransforms.shipOwningPlacedBlock(level, pos);

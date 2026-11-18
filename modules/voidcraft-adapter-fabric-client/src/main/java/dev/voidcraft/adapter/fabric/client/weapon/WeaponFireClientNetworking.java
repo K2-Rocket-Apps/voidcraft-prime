@@ -100,14 +100,19 @@ public final class WeaponFireClientNetworking {
      * block there, or beside it, is the mount; its registered name ends {@code _light} or {@code _capital} for
      * those classes. This is presentation only: a mount the client cannot find sounds as a standard one.
      */
-    static ComponentGrade gradeOfMount(Minecraft client, WeaponFirePacket.Payload payload) {
+    static ComponentGrade gradeOfMount(Minecraft client, WeaponFirePacket.Payload payload, WeaponKind kind) {
         if (client.level == null || !Double.isFinite(payload.originX() + payload.originY() + payload.originZ())) {
             return ComponentGrade.STANDARD;
         }
+        // The origin is the firing mount's own cell, so that block decides. Its neighbours are tried only if the
+        // client does not hold a mount there, and only a mount of the kind that fired counts.
         BlockPos origin = BlockPos.containing(payload.originX(), payload.originY(), payload.originZ());
+        Optional<ComponentGrade> own = gradeOfMountPath(pathAt(client, origin), kind);
+        if (own.isPresent()) {
+            return own.get();
+        }
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(1, 1, 1))) {
-            String path = BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).getPath();
-            Optional<ComponentGrade> grade = gradeOfMountPath(path);
+            Optional<ComponentGrade> grade = gradeOfMountPath(pathAt(client, pos), kind);
             if (grade.isPresent()) {
                 return grade.get();
             }
@@ -115,10 +120,19 @@ public final class WeaponFireClientNetworking {
         return ComponentGrade.STANDARD;
     }
 
-    /** The class a weapon mount's registered name says, or empty for a block that is not a beam,
-            phaser or spinal mount. */
-    static Optional<ComponentGrade> gradeOfMountPath(String path) {
-        if (!(path.startsWith("beam_mount") || path.startsWith("phaser_array") || path.startsWith("spinal_mount"))) {
+    private static String pathAt(Minecraft client, BlockPos pos) {
+        return BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).getPath();
+    }
+
+    /** The class a mount's registered name says, or empty for a block that is not a mount of the kind that fired. */
+    static Optional<ComponentGrade> gradeOfMountPath(String path, WeaponKind kind) {
+        String prefix = switch (kind) {
+            case BEAM -> "beam_mount";
+            case PHASER_ARRAY -> "phaser_array";
+            case SPINAL -> "spinal_mount";
+            default -> null;
+        };
+        if (prefix == null || !path.startsWith(prefix)) {
             return Optional.empty();
         }
         return Optional.of(path.endsWith("_light") ? ComponentGrade.LIGHT
@@ -151,7 +165,7 @@ public final class WeaponFireClientNetworking {
         // impact — for a hit and only a hit — at the cell it struck. Both follow the one committed
         // flag the packet carries, and neither is re-derived here.
         AccessibilityConfig accessibility = AccessibilityHolder.get();
-        ComponentGrade grade = gradeOfMount(client, payload);
+        ComponentGrade grade = gradeOfMount(client, payload, kind);
         CombatAudioClient.play(client.level,
                 CombatAudio.discharge(kind, grade, accessibility, SoundSetHolder.get()), muzzle);
         if (kind == WeaponKind.SPINAL) {

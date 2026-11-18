@@ -11,15 +11,24 @@ import java.util.Optional;
  * Remembers which machines the client has lately been shown, so each can hum where it stands.
  *
  * <p>The client is told about a machine by the game's own display tick, which visits blocks near the viewer at
- * random, a given block every few seconds. A sighting therefore stands for {@link #EXPIRY_TICKS}; a machine that
- * is broken or left behind stops being sighted and is forgotten. Nothing here scans a ship.
+ * random: a given block every few seconds when it is close and the hull is small, far less often otherwise. A
+ * sighting therefore stands for {@link #EXPIRY_TICKS}; a machine that stops being sighted is forgotten. Nothing here
+ * scans a ship.
  *
  * @param <K> what identifies a placed block
  */
 public final class AmbientSources<K> {
 
-    /** How long one sighting stands, in client ticks: several times the gap between display ticks nearby. */
-    public static final int EXPIRY_TICKS = 300;
+    /**
+     * How long one sighting stands, in client ticks. Inside a large hull, or beyond 16 blocks, the display tick
+     * can take twenty seconds to come back to a block, so a sighting stands for a minute. It costs nothing to keep
+     * one: a machine is only ever offered as a sound while the viewer is in its range and the block is still that
+     * machine.
+     */
+    public static final int EXPIRY_TICKS = 1200;
+
+    /** The least time between two start or stop sounds from one reactor, so a band on its edge cannot chatter. */
+    public static final int TRANSITION_GAP_TICKS = 200;
 
     /** The most machines remembered; past it the oldest sighting is dropped. */
     public static final int MAX_SOURCES = 96;
@@ -41,6 +50,8 @@ public final class AmbientSources<K> {
      */
     public record Seen(AmbientKind kind, int band, long seenTick) {
     }
+
+    private final Map<K, Long> lastTransition = new java.util.HashMap<>();
 
     private final Map<K, Seen> seen = new LinkedHashMap<>();
 
@@ -67,13 +78,13 @@ public final class AmbientSources<K> {
         if (kind != AmbientKind.REACTOR || before == null || before.kind() != kind) {
             return Optional.empty();
         }
-        if (before.band() == 0 && clamped > 0) {
-            return Optional.of(Transition.STARTED);
+        boolean crossed = (before.band() == 0) != (clamped == 0);
+        Long last = lastTransition.get(key);
+        if (!crossed || last != null && tick - last < TRANSITION_GAP_TICKS && tick >= last) {
+            return Optional.empty();
         }
-        if (before.band() > 0 && clamped == 0) {
-            return Optional.of(Transition.STOPPED);
-        }
-        return Optional.empty();
+        lastTransition.put(key, tick);
+        return Optional.of(clamped > 0 ? Transition.STARTED : Transition.STOPPED);
     }
 
     /**
@@ -84,12 +95,14 @@ public final class AmbientSources<K> {
      */
     public Map<K, Seen> standing(long tick) {
         seen.values().removeIf(entry -> tick - entry.seenTick() > EXPIRY_TICKS || tick < entry.seenTick());
+        lastTransition.keySet().retainAll(seen.keySet());
         return Map.copyOf(seen);
     }
 
     /** Forgets everything, for a disconnect or a level change. */
     public void clear() {
         seen.clear();
+        lastTransition.clear();
     }
 
     /**
