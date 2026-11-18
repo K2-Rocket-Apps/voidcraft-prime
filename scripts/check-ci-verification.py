@@ -389,7 +389,11 @@ def verify_checkout_commit(doc: dict, run: dict, repo: str) -> tuple[bool, str]:
         # GitHub creates and signs refs/pull/N/merge.  A PR-authored arbitrary
         # merge commit must not count as independent proof of CI checkout.
         if (commit.get("verification") or {}).get("verified") is not True:
-            return False, "PR checkout commit is not verified as GitHub-signed"
+            return False, "PR checkout merge signature is not verified"
+        committer = commit.get("committer") or {}
+        if (committer.get("name") != "GitHub"
+                or committer.get("email") != "noreply@github.com"):
+            return False, "PR checkout commit was not created by GitHub"
 
         # The run's PR association can be absent in historical API responses.
         # When it is present, cross-check the base parent as added protection.
