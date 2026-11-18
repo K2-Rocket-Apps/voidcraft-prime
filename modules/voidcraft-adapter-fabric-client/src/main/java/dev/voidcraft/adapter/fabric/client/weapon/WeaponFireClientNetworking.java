@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.weapon;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.BlockPos;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
@@ -90,6 +93,38 @@ public final class WeaponFireClientNetworking {
                 new WorldPoint(payload.worldEndpointX(), payload.worldEndpointY(), payload.worldEndpointZ())));
     }
 
+    /**
+     * The class of the mount that fired, read from the block the client holds at the shot's origin.
+     *
+     * <p>The fire packet carries the mount's kind but not its class. The origin is in the ship's own cells, so the
+     * block there, or beside it, is the mount; its registered name ends {@code _light} or {@code _capital} for
+     * those classes. This is presentation only: a mount the client cannot find sounds as a standard one.
+     */
+    static ComponentGrade gradeOfMount(Minecraft client, WeaponFirePacket.Payload payload) {
+        if (client.level == null || !Double.isFinite(payload.originX() + payload.originY() + payload.originZ())) {
+            return ComponentGrade.STANDARD;
+        }
+        BlockPos origin = BlockPos.containing(payload.originX(), payload.originY(), payload.originZ());
+        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(1, 1, 1))) {
+            String path = BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).getPath();
+            Optional<ComponentGrade> grade = gradeOfMountPath(path);
+            if (grade.isPresent()) {
+                return grade.get();
+            }
+        }
+        return ComponentGrade.STANDARD;
+    }
+
+    /** The class a weapon mount's registered name says, or empty for a block that is not a beam,
+            phaser or spinal mount. */
+    static Optional<ComponentGrade> gradeOfMountPath(String path) {
+        if (!(path.startsWith("beam_mount") || path.startsWith("phaser_array") || path.startsWith("spinal_mount"))) {
+            return Optional.empty();
+        }
+        return Optional.of(path.endsWith("_light") ? ComponentGrade.LIGHT
+                : path.endsWith("_capital") ? ComponentGrade.CAPITAL : ComponentGrade.STANDARD);
+    }
+
     private static void announce(
             Minecraft client, WeaponFirePacket.Payload payload, WeaponKind kind) {
         if (client.level == null) {
@@ -116,7 +151,13 @@ public final class WeaponFireClientNetworking {
         // impact — for a hit and only a hit — at the cell it struck. Both follow the one committed
         // flag the packet carries, and neither is re-derived here.
         AccessibilityConfig accessibility = AccessibilityHolder.get();
-        CombatAudioClient.play(client.level, CombatAudio.discharge(kind, accessibility, SoundSetHolder.get()), muzzle);
+        ComponentGrade grade = gradeOfMount(client, payload);
+        CombatAudioClient.play(client.level,
+                CombatAudio.discharge(kind, grade, accessibility, SoundSetHolder.get()), muzzle);
+        if (kind == WeaponKind.SPINAL) {
+            CombatAudioClient.play(client.level,
+                    CombatAudio.weaponVent(ComponentGrade.CAPITAL, accessibility, SoundSetHolder.get()), muzzle);
+        }
         CombatAudioClient.play(client.level, CombatAudio.beamImpact(payload.hit(), accessibility), endpoint);
         emitImpactSparks(client, endpoint, WeaponTracerStyle.forKind(kind), payload.hit());
     }

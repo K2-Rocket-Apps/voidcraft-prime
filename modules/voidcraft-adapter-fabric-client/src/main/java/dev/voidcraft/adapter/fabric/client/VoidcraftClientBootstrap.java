@@ -9,6 +9,7 @@ import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionHud;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionVentingRenderer;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeReadoutClientNetworking;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.ShipSoundscapeClient;
 import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
 import dev.voidcraft.adapter.fabric.client.audio.TractorLoopClient;
@@ -213,6 +214,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #168's audio: the one-shot playback helper (rate limit and reset) and the engine
         // loop, which reads the same plume store the exhaust renderer draws from.
         CombatAudioClient.registerAll();
+        ShipSoundscapeClient.registerAll();
         ThrusterLoopClient.registerAll();
         TractorLoopClient.registerAll();
         // ADR-0152 Amendment 17: a transporter core's hum, scan and charge, and a part's failure spark.
@@ -265,6 +267,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
                         : ShieldImpactClientState.aboard(client.player));
             }
             ThrusterLoopClient.tick(client);
+            ShipSoundscapeClient.tick(client);
             TractorLoopClient.tick(client);
             // Issue #160's venting presentation: advances the particle budget's own tick clock and
             // spawns this tick's directional venting particles for every ship with known

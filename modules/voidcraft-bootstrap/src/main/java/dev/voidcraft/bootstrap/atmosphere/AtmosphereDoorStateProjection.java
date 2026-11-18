@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.atmosphere;
 
+import dev.voidcraft.adapter.fabric.audio.ShipCuePacket;
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock;
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
@@ -36,6 +37,9 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
     private final VsShipAdapter ships;
     private final ComponentRegistry registry;
     private final AtmosphereDoorProjectionQueue queue = new AtmosphereDoorProjectionQueue();
+    /** Airlock controllers already announced as equalising, so one cycle sounds its pump once. */
+    private final java.util.Set<dev.voidcraft.model.component.ComponentKey> equalising = new java.util.HashSet<>();
+    private boolean doorMoved;
 
     public AtmosphereDoorStateProjection(
             MinecraftServer server, VsShipAdapter ships, ComponentRegistry registry) {
@@ -91,12 +95,40 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
         }
         Map<BlockCell, Boolean> targets = queue.targets(
                 handle.ship(), registry.byCapability(handle.ship(), AtmosphereTypes.DOOR_CONTROLLABLE));
+        doorMoved = false;
         for (Map.Entry<BlockCell, Boolean> target : targets.entrySet()) {
             if (!project(level, target.getKey(), target.getValue())) {
                 return false;
             }
         }
+        if (doorMoved) {
+            announceAirlocks(handle, level);
+        }
         return true;
+    }
+
+    /**
+     * Tells nearby clients which of this ship's airlocks are equalising, once a cycle.
+     *
+     * <p>It is read only when one of her doors has just moved, which is when a cycle starts: the controller is
+     * already equalising when it shuts its far door. The phase is the airlock system's own committed state, and
+     * nothing here decides or changes it.
+     */
+    private void announceAirlocks(ShipHandle handle, ServerLevel level) {
+        for (var controller : registry.byCapability(handle.ship(), AtmosphereTypes.AIRLOCK_CONTROL)) {
+            boolean pumping = controller.extension()
+                    .filter(dev.voidcraft.domain.atmosphere.AirlockExtension.class::isInstance)
+                    .map(extension -> ((dev.voidcraft.domain.atmosphere.AirlockExtension) extension).phase()
+                            == dev.voidcraft.model.atmosphere.AirlockPhase.EQUALISING)
+                    .orElse(false);
+            if (!pumping) {
+                equalising.remove(controller.key());
+            } else if (equalising.add(controller.key())) {
+                BlockCell cell = controller.placement().cell();
+                ShipCuePacket.broadcast(level, new BlockPos(cell.x(), cell.y(), cell.z()),
+                        ShipCuePacket.Kind.AIRLOCK_EQUALISING);
+            }
+        }
     }
 
     private boolean project(ServerLevel level, BlockCell cell, boolean open) {
@@ -120,6 +152,12 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
                 position,
                 current.setValue(AtmosphereDoorBlock.OPEN, open),
                 Block.UPDATE_CLIENTS));
+        if (applied[0]) {
+            doorMoved = true;
+            // What the crew hear is the door the server moved, at the door: the client picks the sound.
+            ShipCuePacket.broadcast(level, position,
+                    open ? ShipCuePacket.Kind.DOOR_OPENED : ShipCuePacket.Kind.DOOR_CLOSED);
+        }
         return applied[0];
     }
 

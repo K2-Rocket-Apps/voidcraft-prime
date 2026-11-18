@@ -109,12 +109,13 @@ owner is still choosing their sound.
 The Voidcraft menu's Accessibility page has a **Use old sounds** switch (`SoundSet`, kept by `SoundSetHolder` in
 `config/voidcraft-sound-set.txt`). In the classic set:
 
-- the eight replaced samples play their old files, kept under `sounds/classic/` and declared in `sounds.json` as
+- the nine replaced samples (the eight weapon samples and the explosion) play their old files, kept under `sounds/classic/` and declared in `sounds.json` as
   `classic.<the cue's own key>`. Those events are not in the sound-event registry: they are only ever played
   locally, so a client-side event for the key is enough and the server's registry is unchanged;
 - a spinal mount is the beam sample at pitch 0.6 and a Nullstar launch is the torpedo launch, as before;
 - a Nullstar detonation and wave play the vanilla sounds they played before;
-- hull impacts and alerts are silent, as they were.
+- hull impacts, alerts and everything in "The rest of the ship" below are silent, as they were, and the three
+  loop mixers hold no loops.
 
 A classic sample is shorter than the recorded one that replaced it, and the limiter counts a voice as sounding
 for its profile's duration, so the classic set keeps the durations its samples shipped with
@@ -144,7 +145,7 @@ describes the committed `beam_discharge` and `phaser_fire`: it looks for the old
 
 These are the recorded set's durations; the classic set's are the ones in the older tables on this page. The
 longer recorded flak samples mean a voice is counted as sounding for longer, so in the recorded set the same
-concurrent caps refuse sooner under sustained fire. The gate's cap on all sound files is 768 KiB (it was 448 KiB).
+concurrent caps refuse sooner under sustained fire. The gate's cap on all sound files is 1536 KiB (it was 448 KiB): the first seventeen recorded cues took it to 768 KiB, and the twenty-eight in "The rest of the ship" to this.
 
 ### What has and has not been judged
 
@@ -153,10 +154,68 @@ stereo with more room on them; the game files are mono and shorter. **Nobody has
 game**, and the build environment has no sound device. The sources were chosen and mixed by file name and by
 measurement. The owner's in-game listening is the acceptance, and the "use old sounds" switch is the way back.
 
-Previewed but not implemented, because nothing on the client yet says when they happen: turret traverse, capacitor
-charge, recoil and cooldown venting; hull penetration, structural groan, internal explosion and decompression;
-reactor, engineering and ventilation ambience; doors, the airlock cycle, bridge consoles, and system startup and
-shutdown. Each needs a committed signal to follow before it can have a cue.
+### The rest of the ship
+
+The second half of the recorded set gives a sound to things that had none. Each follows something the client
+already holds from the server; where that needed a new signal it is named.
+
+| Cue (`CombatCue`) | Played when | Where |
+|---|---|---|
+| `TURRET_TRAVERSE_LIGHT` / `STANDARD` / `CAPITAL` (loops) | a flak turret's drawn mount is turning; volume and pitch follow its turn rate against its class's fastest traverse (`FlakTurretClientState.forEachTurret`, `TurretSounds`) | the mount |
+| `TURRET_LOCK` | that mount comes to rest after at least six ticks of turning; pitched by class | the mount |
+| `WEAPON_CHARGE`, `WEAPON_CHARGE_CAPITAL` | the capacitor charge the server reports for a flak turret begins to rise after falling below 30% | the mount |
+| `WEAPON_READY` | that charge reaches full after having been drained | the mount |
+| `WEAPON_VENT` | a standard or capital flak shot, or a spinal mount's resolved fire attempt | the mount, the muzzle |
+| `PHASER_FIRE_LIGHT`, `PHASER_FIRE_CAPITAL`, `BEAM_DISCHARGE_CAPITAL` | a resolved fire attempt by a mount of that class. The fire packet carries no class, so the client reads it from the mount block it holds at the shot's origin (`WeaponFireClientNetworking.gradeOfMount`); a mount it cannot find sounds as standard | the muzzle |
+| `NULLSTAR_FLIGHT` (loop) | a Nullstar projectile track is live | the warhead, each tick |
+| `EXPLOSION` | as before (a committed `IMPACT` or `INTERCEPT`) | the event point; new sample |
+| `HULL_PENETRATION` | a hull impact of intensity 200 of 255 or more, heard from outside the struck ship | the struck cell |
+| `INTERNAL_EXPLOSION` | a heavy hull impact on the ship the viewer is aboard, within 16 blocks | the struck cell |
+| `INTERNAL_EXPLOSION_MUFFLED` | the same, further off aboard | with the viewer |
+| `STRUCTURAL_GROAN` | a hull impact of intensity 200 or more on the ship the viewer is aboard | with the viewer |
+| `DECOMPRESSION` | a `voidcraft:decompression_state` report lists a connection to vacuum the client had not been told of (`DecompressionCues`); weight from its severity | the opening's cell |
+| `REACTOR_HUM`, `MACHINERY_LOOP`, `VENT_LOOP`, `CONSOLE_LOOP` (loops) | a reactor core, life-support unit, gravity generator, power generator, atmosphere vent or console block has had a display tick near the viewer in the last 300 ticks (`ShipAmbience`, `AmbientSources`) | the block |
+| `SYSTEM_STARTUP`, `SYSTEM_SHUTDOWN` | a reactor core's `heat` block state was seen to rise from 0, or fall to 0, between two display ticks | the core |
+| `DOOR_OPEN`, `DOOR_CLOSE` | the server's door projection changed a pressure or blast door's `OPEN` state (**new signal**, `voidcraft:ship_cue`) | the door |
+| `AIRLOCK_PUMP` | a ship's door has just moved and one of her airlock controllers is in `EQUALISING`, once a cycle (**new signal**, `voidcraft:ship_cue`) | the controller |
+| `CONSOLE_OPEN` | a Voidcraft `...ConsoleScreen` opens (not on a resize) | with the viewer |
+
+**Inside and outside.** A hull impact is the first sound that depends on where the viewer is
+(`CombatAudio.HullVantage`): outside the struck ship it is heard through the air as before; aboard her and close it
+is a blast; aboard her and further off it arrives as low end through the structure, at the viewer and not at a
+point. "Aboard" is the same test the shield shake uses (`ShieldImpactClientState.aboard`).
+
+**`voidcraft:ship_cue`** (`ShipCuePacket`, 13 bytes) says what the server committed at a block and where, never
+which sound: the client plans it through `CombatAudio`, its limits and the viewer's settings. It goes to the players
+tracking the block's chunk. `AtmosphereDoorStateProjection` is its one sender.
+
+**Loops.** `LoopMixer` is `ThrusterLoopController`'s method made reusable: a fixed cap per group (six machines,
+four turret motors, two Nullstars), nearest audible sources first, a bounded step a tick, and a stop only after a
+tick of silence. `ShipSoundscapeClient` owns the three mixers. The whole system adds at most **12 loops** to the
+41 voices counted above, and one-shot budgets for the new cues are in `CombatCueProfile`.
+
+**Where a sound on a ship is heard from.** A block on a ship is stored in shipyard cells. `ShipPoints` converts a
+block or a ship-local point through the ship's render transform, and every new positional sound uses it. Doing so
+found that **the flak cannon's firing report had never been audible from a ship-mounted cannon**: it was played at
+the mount's shipyard coordinates, which are out of everyone's earshot. It now sounds at the mount. (The flak camera
+kick measures its distance the same way and is not changed here.)
+
+**The machine sightings** come from the game's client display tick, which Valkyrien Skies also runs over ship
+blocks (ADR-0085). A machine block near the viewer is visited every few seconds; a sighting stands for 300 ticks.
+So a hum can take a few seconds to begin after the viewer arrives, and up to 15 seconds to end after a machine is
+left behind (it ends at once when the block is no longer that machine). Reactor start and stop are heard when the
+next display tick sees the heat band has crossed zero, so they can lag the event by a few seconds.
+
+### What is still not there
+
+- **A charge-up before a spinal mount fires.** The simulation has none: a mount's capacitor refills after a shot
+  and the shot is instant. The preview's charge-then-discharge is therefore a discharge and a vent.
+- **Turret motors, charge and ready for mounts other than flak.** Only the flak cannon has an animated mount and a
+  reported charge on the client. Beam turrets, phaser arrays and launchers have neither.
+- **The length of a held beam.** A beam's fire attempt is one instant, so its sound is under a second.
+- **A sound for a door or airlock in the classic set**, or any of this section: the classic set is what existed
+  before, and none of it did.
+- Lock acquired and lost cues (Issue #163's trigger) are still owed.
 
 ### Not shipped
 

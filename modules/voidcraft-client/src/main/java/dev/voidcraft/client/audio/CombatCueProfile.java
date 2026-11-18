@@ -101,6 +101,22 @@ public record CombatCueProfile(
             case HULL_IMPACT_HEAVY -> 64;
             // Alerts sound at the listener, so their reach only has to cover the camera's own offset.
             case ALERT_CAUTION, ALERT_WARNING, ALERT_CRITICAL -> 16;
+            // A turret's motor carries as far as its class is big; a lock clunk and a charge stay near the mount.
+            case TURRET_TRAVERSE_LIGHT, WEAPON_READY -> 24;
+            case TURRET_TRAVERSE_STANDARD, TURRET_LOCK, WEAPON_CHARGE -> 32;
+            case TURRET_TRAVERSE_CAPITAL, WEAPON_CHARGE_CAPITAL, WEAPON_VENT -> 48;
+            case PHASER_FIRE_LIGHT -> 40;
+            case PHASER_FIRE_CAPITAL, BEAM_DISCHARGE_CAPITAL -> 80;
+            case NULLSTAR_FLIGHT, HULL_PENETRATION -> 96;
+            // Heard only by someone aboard: beside the blast, or through the structure at the listener.
+            case INTERNAL_EXPLOSION -> 24;
+            case INTERNAL_EXPLOSION_MUFFLED, STRUCTURAL_GROAN, CONSOLE_OPEN, VENT_LOOP, CONSOLE_LOOP -> 16;
+            case DECOMPRESSION -> 48;
+            // Ambience is local: a reactor fills its room; a vent or a console is heard only close by, at the
+            // 16-block floor every cue keeps and at a low level.
+            case REACTOR_HUM, SYSTEM_STARTUP, SYSTEM_SHUTDOWN -> 32;
+            case MACHINERY_LOOP -> 20;
+            case DOOR_OPEN, DOOR_CLOSE, AIRLOCK_PUMP -> 24;
         };
     }
 
@@ -126,7 +142,7 @@ public record CombatCueProfile(
         return switch (cue) {
             // 0.50 s at the spinal mount's pitch of 0.6 -> 17 ticks.
             case BEAM_DISCHARGE -> new CombatCueProfile(1.0, 0.6, 17, 2, 4);
-            case PHASER_FIRE -> oneShot(cue);
+            case PHASER_FIRE, EXPLOSION -> oneShot(cue);
             case FLAK_FIRE_LIGHT -> new CombatCueProfile(0.8, 0.9, 9, 3, 6);
             case FLAK_FIRE_STANDARD -> new CombatCueProfile(0.9, 0.9, 13, 2, 5);
             case FLAK_FIRE_CAPITAL -> new CombatCueProfile(1.0, 0.9, 21, 2, 3);
@@ -260,6 +276,38 @@ public record CombatCueProfile(
             case ALERT_CAUTION -> new CombatCueProfile(1.0, 1.0, 24, 1, 1);
             case ALERT_WARNING -> new CombatCueProfile(1.0, 1.0, 28, 1, 1);
             case ALERT_CRITICAL -> new CombatCueProfile(1.0, 1.0, 40, 1, 1);
+            // Turret lock 0.70 s, played down to pitch 0.7 for a capital turret -> 20 ticks.
+            case TURRET_LOCK -> new CombatCueProfile(0.7, 0.7, 20, 2, 4);
+            // Capacitor charge 2.00 s -> 40 ticks; capital 3.20 s -> 64. A battery refills together, so few voices.
+            case WEAPON_CHARGE -> new CombatCueProfile(0.7, 1.0, 40, 1, 3);
+            case WEAPON_CHARGE_CAPITAL -> new CombatCueProfile(0.9, 1.0, 64, 1, 2);
+            // Ready click 0.40 s at pitch 0.7 -> 12 ticks.
+            case WEAPON_READY -> new CombatCueProfile(0.6, 0.7, 12, 2, 4);
+            // Recoil and vent 3.00 s -> 60 ticks.
+            case WEAPON_VENT -> new CombatCueProfile(0.8, 1.0, 60, 1, 2);
+            // Light phaser 0.30 s -> 6 ticks; capital phaser 1.60 s -> 32; capital beam 1.10 s -> 22.
+            case PHASER_FIRE_LIGHT -> new CombatCueProfile(0.8, 1.0, 7, 3, 6);
+            case PHASER_FIRE_CAPITAL -> new CombatCueProfile(1.0, 1.0, 32, 2, 4);
+            case BEAM_DISCHARGE_CAPITAL -> new CombatCueProfile(1.0, 1.0, 22, 2, 4);
+            // Hull penetration 3.00 s -> 60 ticks; groan 5.00 s -> 100, one at a time.
+            case HULL_PENETRATION -> new CombatCueProfile(1.0, 1.0, 60, 1, 2);
+            case STRUCTURAL_GROAN -> new CombatCueProfile(0.7, 1.0, 100, 1, 1);
+            // Internal explosion 4.40 s -> 88 ticks, close or muffled.
+            case INTERNAL_EXPLOSION -> new CombatCueProfile(1.0, 1.0, 88, 1, 2);
+            case INTERNAL_EXPLOSION_MUFFLED -> new CombatCueProfile(0.9, 1.0, 88, 1, 2);
+            // Decompression 5.60 s -> 112 ticks.
+            case DECOMPRESSION -> new CombatCueProfile(1.0, 1.0, 112, 1, 2);
+            // Door open 0.90 s -> 18 ticks; close 0.98 s -> 20; airlock pump 3.60 s -> 72.
+            case DOOR_OPEN -> new CombatCueProfile(0.7, 1.0, 18, 2, 4);
+            case DOOR_CLOSE -> new CombatCueProfile(0.7, 1.0, 20, 2, 4);
+            case AIRLOCK_PUMP -> new CombatCueProfile(0.7, 1.0, 72, 1, 2);
+            // Console beep 0.45 s -> 9 ticks, the viewer's own.
+            case CONSOLE_OPEN -> new CombatCueProfile(0.5, 1.0, 9, 1, 1);
+            // Reactor start and stop 3.90 s -> 78 ticks.
+            case SYSTEM_STARTUP, SYSTEM_SHUTDOWN -> new CombatCueProfile(0.8, 1.0, 78, 1, 2);
+            case TURRET_TRAVERSE_LIGHT, TURRET_TRAVERSE_STANDARD, TURRET_TRAVERSE_CAPITAL, NULLSTAR_FLIGHT,
+                    REACTOR_HUM, MACHINERY_LOOP, VENT_LOOP, CONSOLE_LOOP -> throw new IllegalArgumentException(
+                    "a ship-sound loop is budgeted per source by LoopMixer, not a one-shot");
             case TRANSPORTER_CHARGE, TRANSPORTER_CORE_HUM, TRANSPORTER_SENSOR_SCAN ->
                 throw new IllegalArgumentException(
                     "a transporter loop is budgeted per installation by TransporterLoopController, not a one-shot");

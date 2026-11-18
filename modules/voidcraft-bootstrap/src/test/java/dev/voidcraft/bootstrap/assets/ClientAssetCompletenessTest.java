@@ -127,7 +127,11 @@ final class ClientAssetCompletenessTest {
     // The recorded sound set (scripts/render-recorded-sounds.py) raised it to 768 KiB: seventeen cues layered from
     // CC0 recordings (about 235 KiB, libvorbis quality 2), and the eight samples they replaced are kept under
     // sounds/classic/ for the viewer's "use old sounds" setting rather than deleted.
-    private static final long MAX_TOTAL_SOUND_BYTES = 768 * 1024;
+    // The rest of the recorded set raised it again, to 1536 KiB: twenty-eight more cues (turret motors, charging,
+    // venting, hull breach, explosions aboard, decompression, ship ambience loops, doors, the airlock, reactor start
+    // and stop, the Nullstar in flight, phaser and beam classes), about 590 KiB. The ambience loops are several
+    // seconds each because a short loop is heard repeating.
+    private static final long MAX_TOTAL_SOUND_BYTES = 1536 * 1024;
 
     private static final int TICKS_PER_SECOND = 20;
 

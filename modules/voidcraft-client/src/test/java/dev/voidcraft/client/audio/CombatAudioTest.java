@@ -121,24 +121,135 @@ class CombatAudioTest {
     }
 
     @Test
-    @DisplayName("a hull impact is a knock or a slam by the intensity its packet carries, louder as it rises")
-    void aHullImpactFollowsItsIntensity() {
-        assertTrue(CombatAudio.hullImpact(0, FULL, SoundSet.RECORDED).isEmpty(), "no intensity, no sound");
-        CuePlay faint = CombatAudio.hullImpact(1, FULL, SoundSet.RECORDED).orElseThrow();
-        CuePlay firm = CombatAudio.hullImpact(
-                CombatAudio.HEAVY_HULL_INTENSITY - 1, FULL, SoundSet.RECORDED).orElseThrow();
-        CuePlay slam = CombatAudio.hullImpact(CombatAudio.HEAVY_HULL_INTENSITY, FULL, SoundSet.RECORDED).orElseThrow();
-        CuePlay worst = CombatAudio.hullImpact(255, FULL, SoundSet.RECORDED).orElseThrow();
+    @DisplayName("from outside a hull impact is a knock, a slam or the hull opening, louder as its intensity rises")
+    void aHullImpactFromOutsideFollowsItsIntensity() {
+        CombatAudio.HullVantage outside = CombatAudio.HullVantage.OUTSIDE;
+        assertTrue(CombatAudio.hull(0, outside, FULL, SoundSet.RECORDED).atImpact().isEmpty(),
+                "no intensity, no sound");
+        CuePlay faint = CombatAudio.hull(1, outside, FULL, SoundSet.RECORDED).atImpact().orElseThrow();
+        CuePlay firm = CombatAudio.hull(
+                CombatAudio.HEAVY_HULL_INTENSITY - 1, outside, FULL, SoundSet.RECORDED).atImpact().orElseThrow();
+        CuePlay slam = CombatAudio.hull(
+                CombatAudio.HEAVY_HULL_INTENSITY, outside, FULL, SoundSet.RECORDED).atImpact().orElseThrow();
+        CuePlay breach = CombatAudio.hull(
+                CombatAudio.PENETRATING_HULL_INTENSITY, outside, FULL, SoundSet.RECORDED).atImpact().orElseThrow();
+        CuePlay worst = CombatAudio.hull(255, outside, FULL, SoundSet.RECORDED).atImpact().orElseThrow();
         assertEquals(CombatCue.HULL_IMPACT_LIGHT, faint.cue());
         assertEquals(CombatCue.HULL_IMPACT_LIGHT, firm.cue());
         assertEquals(CombatCue.HULL_IMPACT_HEAVY, slam.cue());
-        assertEquals(CombatCue.HULL_IMPACT_HEAVY, worst.cue());
+        assertEquals(CombatCue.HULL_PENETRATION, breach.cue());
+        assertEquals(CombatCue.HULL_PENETRATION, worst.cue());
         assertTrue(firm.volume() > faint.volume());
         assertTrue(worst.volume() > slam.volume());
-        assertEquals(worst.volume(), CombatAudio.hullImpact(9000, FULL, SoundSet.RECORDED).orElseThrow().volume(),
+        assertEquals(worst.volume(),
+                CombatAudio.hull(9000, outside, FULL, SoundSet.RECORDED).atImpact().orElseThrow().volume(),
                 "an out-of-range intensity is the worst hit, not louder than it");
-        assertTrue(CombatAudio.hullImpact(255, FULL, SoundSet.CLASSIC).isEmpty(), "the classic set had no hull sound");
-        assertTrue(CombatAudio.hullImpact(255, volume(0.0), SoundSet.RECORDED).isEmpty());
+        assertTrue(CombatAudio.hull(255, outside, FULL, SoundSet.RECORDED).toViewer().isEmpty(),
+                "nothing is carried through a structure the viewer is not standing in");
+        assertTrue(CombatAudio.hull(255, outside, FULL, SoundSet.CLASSIC).atImpact().isEmpty(),
+                "the classic set had no hull sound");
+        assertTrue(CombatAudio.hull(255, outside, volume(0.0), SoundSet.RECORDED).atImpact().isEmpty());
+    }
+
+    @Test
+    @DisplayName(
+            "aboard the struck ship a heavy hit is a blast beside the viewer, or its low end through the structure")
+    void aHullImpactAboardDependsOnWhereTheViewerStands() {
+        int heavy = CombatAudio.HEAVY_HULL_INTENSITY;
+        int breach = CombatAudio.PENETRATING_HULL_INTENSITY;
+        CombatAudio.HullSound near = CombatAudio.hull(heavy, CombatAudio.HullVantage.ABOARD_NEAR, FULL,
+                SoundSet.RECORDED);
+        assertEquals(CombatCue.INTERNAL_EXPLOSION, near.atImpact().orElseThrow().cue());
+        assertTrue(near.toViewer().isEmpty());
+        CombatAudio.HullSound far = CombatAudio.hull(heavy, CombatAudio.HullVantage.ABOARD_FAR, FULL,
+                SoundSet.RECORDED);
+        assertTrue(far.atImpact().isEmpty(), "from elsewhere aboard there is no direct sound");
+        assertEquals(List.of(CombatCue.INTERNAL_EXPLOSION_MUFFLED), far.toViewer().stream().map(CuePlay::cue).toList());
+        CombatAudio.HullSound torn = CombatAudio.hull(breach, CombatAudio.HullVantage.ABOARD_FAR, FULL,
+                SoundSet.RECORDED);
+        assertEquals(List.of(CombatCue.INTERNAL_EXPLOSION_MUFFLED, CombatCue.STRUCTURAL_GROAN),
+                torn.toViewer().stream().map(CuePlay::cue).toList(), "the heaviest hits also make the structure groan");
+        CombatAudio.HullSound tornNear = CombatAudio.hull(breach, CombatAudio.HullVantage.ABOARD_NEAR, FULL,
+                SoundSet.RECORDED);
+        assertEquals(List.of(CombatCue.STRUCTURAL_GROAN), tornNear.toViewer().stream().map(CuePlay::cue).toList());
+        CombatAudio.HullSound knock = CombatAudio.hull(heavy - 1, CombatAudio.HullVantage.ABOARD_FAR, FULL,
+                SoundSet.RECORDED);
+        assertEquals(CombatCue.HULL_IMPACT_LIGHT, knock.atImpact().orElseThrow().cue(),
+                "a light hit is a knock anywhere");
+        assertTrue(CombatAudio.hull(breach, CombatAudio.HullVantage.ABOARD_FAR, FULL,
+                SoundSet.CLASSIC).toViewer().isEmpty());
+        assertTrue(CombatAudio.hull(breach, CombatAudio.HullVantage.ABOARD_FAR, volume(0.0), SoundSet.RECORDED)
+                .toViewer().isEmpty());
+    }
+
+    @Test
+    @DisplayName("a phaser array and a beam turret sound their class, and the classic set ignores it")
+    void phasersAndBeamsSoundTheirClass() {
+        assertEquals(CombatCue.PHASER_FIRE_LIGHT, CombatAudio.discharge(
+                WeaponKind.PHASER_ARRAY, ComponentGrade.LIGHT, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.PHASER_FIRE, CombatAudio.discharge(
+                WeaponKind.PHASER_ARRAY, ComponentGrade.STANDARD, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.PHASER_FIRE_CAPITAL, CombatAudio.discharge(
+                WeaponKind.PHASER_ARRAY, ComponentGrade.CAPITAL, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.BEAM_DISCHARGE, CombatAudio.discharge(
+                WeaponKind.BEAM, ComponentGrade.LIGHT, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.BEAM_DISCHARGE_CAPITAL, CombatAudio.discharge(
+                WeaponKind.BEAM, ComponentGrade.CAPITAL, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.SPINAL_DISCHARGE, CombatAudio.discharge(
+                WeaponKind.SPINAL, ComponentGrade.CAPITAL, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            assertEquals(CombatCue.PHASER_FIRE, CombatAudio.discharge(
+                    WeaponKind.PHASER_ARRAY, grade, FULL, SoundSet.CLASSIC).orElseThrow().cue());
+            assertEquals(CombatCue.BEAM_DISCHARGE, CombatAudio.discharge(
+                    WeaponKind.BEAM, grade, FULL, SoundSet.CLASSIC).orElseThrow().cue());
+        }
+        assertEquals(CombatAudio.discharge(WeaponKind.BEAM, FULL, SoundSet.RECORDED),
+                CombatAudio.discharge(WeaponKind.BEAM, ComponentGrade.STANDARD, FULL, SoundSet.RECORDED),
+                "a mount of unknown class sounds as a standard one");
+    }
+
+    @Test
+    @DisplayName("turret, charge, vent, door, airlock, console and reactor sounds exist only in the recorded set")
+    void theMechanicalSoundsAreRecordedOnly() {
+        assertEquals(CombatCue.TURRET_LOCK, CombatAudio.turretLock(ComponentGrade.LIGHT, FULL,
+                SoundSet.RECORDED).orElseThrow().cue());
+        assertTrue(CombatAudio.turretLock(ComponentGrade.CAPITAL, FULL, SoundSet.RECORDED).orElseThrow().pitch()
+                < CombatAudio.turretLock(ComponentGrade.LIGHT, FULL, SoundSet.RECORDED).orElseThrow().pitch(),
+                "a bigger mount locks lower");
+        assertEquals(CombatCue.WEAPON_CHARGE,
+                CombatAudio.weaponCharge(ComponentGrade.STANDARD, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.WEAPON_CHARGE_CAPITAL,
+                CombatAudio.weaponCharge(ComponentGrade.CAPITAL, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.WEAPON_READY,
+                CombatAudio.weaponReady(ComponentGrade.STANDARD, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertTrue(CombatAudio.weaponVent(ComponentGrade.LIGHT, FULL, SoundSet.RECORDED).isEmpty(),
+                "a light mount has no vent worth hearing");
+        assertTrue(CombatAudio.weaponVent(ComponentGrade.CAPITAL, FULL, SoundSet.RECORDED).orElseThrow().volume()
+                > CombatAudio.weaponVent(ComponentGrade.STANDARD, FULL, SoundSet.RECORDED).orElseThrow().volume());
+        assertEquals(CombatCue.DOOR_OPEN, CombatAudio.door(true, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.DOOR_CLOSE, CombatAudio.door(false, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.AIRLOCK_PUMP, CombatAudio.airlockPump(FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.CONSOLE_OPEN, CombatAudio.consoleOpen(FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.SYSTEM_STARTUP, CombatAudio.reactor(true, FULL, SoundSet.RECORDED).orElseThrow().cue());
+        assertEquals(CombatCue.SYSTEM_SHUTDOWN, CombatAudio.reactor(false, FULL,
+                SoundSet.RECORDED).orElseThrow().cue());
+        CuePlay trickle = CombatAudio.decompression(0.0, FULL, SoundSet.RECORDED).orElseThrow();
+        CuePlay gale = CombatAudio.decompression(1.0, FULL, SoundSet.RECORDED).orElseThrow();
+        assertEquals(CombatCue.DECOMPRESSION, trickle.cue());
+        assertTrue(gale.volume() > trickle.volume(), "a harder vent is louder");
+        assertEquals(trickle.volume(),
+                CombatAudio.decompression(Double.NaN, FULL, SoundSet.RECORDED).orElseThrow().volume(),
+                "an unreadable severity still sounds, as the gentlest");
+        assertTrue(CombatAudio.turretLock(ComponentGrade.STANDARD, FULL, SoundSet.CLASSIC).isEmpty());
+        assertTrue(CombatAudio.weaponCharge(ComponentGrade.STANDARD, FULL, SoundSet.CLASSIC).isEmpty());
+        assertTrue(CombatAudio.weaponReady(ComponentGrade.STANDARD, FULL, SoundSet.CLASSIC).isEmpty());
+        assertTrue(CombatAudio.weaponVent(ComponentGrade.CAPITAL, FULL, SoundSet.CLASSIC).isEmpty());
+        assertTrue(CombatAudio.door(true, FULL, SoundSet.CLASSIC).isEmpty());
+        assertTrue(CombatAudio.airlockPump(FULL, SoundSet.CLASSIC).isEmpty());
+        assertTrue(CombatAudio.consoleOpen(FULL, SoundSet.CLASSIC).isEmpty());
+        assertTrue(CombatAudio.reactor(true, FULL, SoundSet.CLASSIC).isEmpty());
+        assertTrue(CombatAudio.decompression(1.0, FULL, SoundSet.CLASSIC).isEmpty());
+        assertTrue(CombatAudio.door(true, volume(0.0), SoundSet.RECORDED).isEmpty());
     }
 
     @Test

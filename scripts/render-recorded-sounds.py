@@ -12,6 +12,7 @@ The recordings are not committed: download the packs listed there into one direc
     <sources>/rd-metal/*.ogg                100 CC0 metal and wood SFX (rubberduck)
     <sources>/rd-loops/*.ogg                30 CC0 SFX loops (rubberduck)
     <sources>/oga-mechanical/*.wav          Mechanical Sounds
+    <sources>/rd-100/*.ogg                  100 CC0 SFX (rubberduck)
 
 and run (numpy, scipy and an ffmpeg with libvorbis on PATH):
 
@@ -31,8 +32,8 @@ from scipy import signal
 
 SR = 44100
 OUT = Path(__file__).resolve().parent.parent / "modules/voidcraft-client/src/main/resources/assets/voidcraft/sounds/combat"
-E, K, B, SF, M, LO, ME = ("oga-electricity/", "kenney-scifi/Audio/", "rd-bang/", "rd-scifi/", "rd-metal/", "rd-loops/",
-                          "oga-mechanical/")
+E, K, B, SF, M, LO, ME, X100 = ("oga-electricity/", "kenney-scifi/Audio/", "rd-bang/", "rd-scifi/", "rd-metal/",
+                                "rd-loops/", "oga-mechanical/", "rd-100/")
 _cache = {}
 SOURCES = None
 
@@ -72,6 +73,35 @@ def hold(x, seconds, fin=0.05, fout=0.2):
     y[:n_of(fin)] *= np.linspace(0, 1, n_of(fin))
     y[-n_of(fout):] *= np.linspace(1, 0, n_of(fout))
     return y
+
+
+def spin(x, seconds, r0, r1, r2, ramp):
+    """A loop played while its speed runs r0 -> r1, holds, then r1 -> r2: a motor spinning up or down."""
+    n = n_of(seconds)
+    t = np.arange(n) / SR
+    rate = np.full(n, float(r1))
+    up, down = t < ramp, t > seconds - ramp
+    rate[up] = r0 + (r1 - r0) * (t[up] / ramp)
+    rate[down] = r2 + (r1 - r2) * ((seconds - t[down]) / ramp)
+    y = np.interp(np.cumsum(rate) % (len(x) - 1), np.arange(len(x)), x)
+    edge = n_of(min(ramp, 0.12))
+    y[:edge] *= np.linspace(0, 1, edge)
+    y[-edge:] *= np.linspace(1, 0, edge)
+    return y
+
+
+def rising(x, seconds, power=2.0):
+    y = x[:n_of(seconds)].copy()
+    return y * np.linspace(0, 1, len(y)) ** power
+
+
+def seamless(x, seconds, overlap=0.3):
+    """Exactly `seconds` of a steady sound whose end runs into its start, so it loops without a click."""
+    n, k = n_of(seconds), n_of(overlap)
+    y = np.tile(x, int(np.ceil((n + k) / len(x))) + 1)[:n + k].copy()
+    fade = np.sin(np.linspace(0, np.pi / 2, k)) ** 2
+    y[:k] = y[:k] * fade + y[n:n + k] * (1 - fade)
+    return y[:n]
 
 
 def lp(x, f, order=2):
@@ -170,13 +200,124 @@ def cues(rng):
     cue["alert_caution"] = (seq([(pitch(S(SF + "beep_02.ogg"), 0.6), at, 0.8) for at in (0, 0.45)]), 1.15, 0.5, 0.08)
     cue["alert_warning"] = (hold(pitch(S(LO + "alarm_02.ogg"), 0.5), 1.36, 0.01, 0.05), 1.38, 0.5, 0.08)
     cue["alert_critical"] = (hold(pitch(S(LO + "alarm_01.ogg"), 0.45), 1.95, 0.01, 0.05), 1.98, 0.5, 0.08)
+
+    hiss = hp(S(K + "thrusterFire_000.ogg"), 2500)
+    rush = hp(S(LO + "noise_02.ogg"), 800)
+
+    # Turrets: a motor loop per class, whose volume and pitch follow the turret's real turn rate, and the clunk of
+    # it locking when it stops. A loop has no room on it and no fade: it must wrap cleanly.
+    cue["turret_traverse_light"] = (seamless(S(LO + "machine_07.ogg"), 2.0) * 0.5, 2.0, None, 0)
+    cue["turret_traverse_standard"] = (seamless(pitch(S(LO + "machine_11.ogg"), 0.9), 2.0) * 0.6
+                                       + seamless(pitch(S(SF + "loop_machine_02.ogg"), 0.8), 2.0) * 0.25, 2.0, None, 0)
+    cue["turret_traverse_capital"] = (seamless(pitch(S(LO + "machine_08.ogg"), 0.65), 3.0) * 0.8
+                                      + lp(seamless(pitch(S(K + "spaceEngineLow_000.ogg"), 0.9), 3.0), 300) * 0.5
+                                      + seamless(pitch(S(LO + "pump_01.ogg"), 0.5), 3.0) * 0.25, 3.0, None, 0)
+    cue["turret_lock"] = (seq([(pitch(S(ME + "clank1.wav"), 0.8), 0, 0.7), (pitch(S(ME + "lightclunk2.wav"), 0.7), 0.03, 0.6),
+                               (S(ME + "rattle1.wav"), 0.05, 0.2)]), 0.7, 0.6, 0.1)
+
+    # A capacitor refilling, the click of it coming ready, and the mechanism slamming back and venting after a
+    # heavy shot.
+    chg = S(E + "charge.wav")
+    cue["weapon_charge"] = (seq([(spin(chg, 2.0, 0.8, 1.05, 1.3, 0.9) * np.linspace(0.3, 1, n_of(2.0)), 0, 1.0),
+                                 (rising(hp(S(E + "snaploop.wav"), 2000), 2.0), 0, 0.25)]), 2.0, 0.6, 0.08)
+    cue["weapon_charge_capital"] = (seq([(spin(chg, 3.2, 0.45, 0.6, 0.8, 1.4) * np.linspace(0.25, 1, n_of(3.2)), 0, 1.0),
+                                         (rising(lp(hold(S(K + "spaceEngineLow_001.ogg"), 3.2), 250), 3.2, 1.5), 0, 0.7),
+                                         (rising(hp(S(E + "recharge.wav"), 3000), 3.2), 0, 0.2)]), 3.2, 0.8, 0.1)
+    cue["weapon_ready"] = (seq([(S(ME + "lightclunk1.wav"), 0, 1.0), (pitch(S(SF + "terminal_04.ogg"), 0.8), 0.04, 0.3)]),
+                           0.4, 0.4, 0.06)
+    ticks = [(pitch(P(M + "metal_hit_03.ogg"), rng.uniform(1.1, 1.5)), 0.5 + 0.22 * i ** 1.5, 0.12 * 0.85 ** i)
+             for i in range(7)]
+    cue["weapon_vent"] = (seq([(P(M + "metal_slam_01.ogg"), 0, 0.9), (S(ME + "mechanical2.wav"), 0.05, 0.4),
+                               (dying(hiss, 0.6, 2.2), 0.15, 0.5)] + ticks), 3.0, 1.0, 0.12)
+
+    # Phaser and beam by class: Light is short and bright, Capital has lower layers, weight and a crackling tail.
+    cue["phaser_fire_light"] = (seq([(S(K + "laserSmall_000.ogg"), 0, 1.0), (S(SF + "shoot_01.ogg"), 0, 0.3)]),
+                                0.3, 0.5, 0.1)
+    cue["phaser_fire_capital"] = (seq([(pitch(S(K + "laserLarge_000.ogg"), 0.7), 0, 1.0),
+                                       (lp(pitch(S(K + "laserLarge_001.ogg"), 0.5), 2500), 0, 0.8), (low_short, 0, 0.6),
+                                       (dying(hp(S(E + "snaploop.wav"), 2000), 0.5, 1.5), 0.05, 0.2)]), 1.6, 1.4, 0.2)
+    held = n_of(0.75)
+    tremor = 1 + 0.12 * np.sin(2 * np.pi * 31 * np.arange(held) / SR)
+    cue["beam_discharge_capital"] = (seq([(pitch(S(K + "laserLarge_002.ogg"), 0.8), 0, 0.6),
+                                          (hold(pitch(S(E + "turbo.wav"), 0.33), 0.75, 0.03, 0.22) * tremor, 0.02, 0.7),
+                                          (lp(hold(S(K + "spaceEngine_000.ogg"), 0.75, 0.04, 0.25), 400), 0.02, 0.8),
+                                          (low_short, 0, 0.5),
+                                          (pitch(S(E + "powerdown.wav"), 1.0)[:n_of(0.4)], 0.62, 0.25)]), 1.1, 1.2, 0.16)
+
+    # A Nullstar passing: a dark, slowly pulsing drone that follows the warhead.
+    flight = (seamless(pitch(S(SF + "loop_ambient_01.ogg"), 0.6), 3.2) * 0.9
+              + seamless(pitch(S(SF + "loop_ambient_weird.ogg"), 0.3), 3.2) * 0.35)
+    cue["nullstar_flight"] = (flight * (1 + 0.3 * np.sin(2 * np.pi * (10 / 3.2) * np.arange(len(flight)) / SR)),
+                              3.2, None, 0)
+
+    # Something blowing up: a sharp crack and two explosion recordings over a deep boom, left bright and full.
+    big = seq([(P(B + "bang_01.ogg"), 0, 0.8), (P(SF + "explosion_01.ogg"), 0, 1.0), (P(X100 + "explosion.ogg"), 0, 1.0),
+               (P(K + "explosionCrunch_000.ogg"), 0, 0.7), (low_long, 0, 0.9)])
+    cue["explosion"] = (big, 2.2, 2.2, 0.26)
+    burn = seq([(big, 0, 1.0), (pitch(P(SF + "explosion_02.ogg"), 0.8), 0.55, 0.6), (pitch(P(X100 + "explosion.ogg"), 0.7), 0.6, 0.5),
+                (dying(lp(P(E + "deathboom.wav"), 1500), 2.0), 0.1, 0.6),
+                (dying(lp(S(K + "thrusterFire_001.ogg"), 1200), 1.5, 4.2), 0.2, 0.4)])
+    # Aboard the struck ship: beside you it is the blast and what burns after it; further off it comes through the
+    # structure as almost nothing but low end.
+    cue["internal_explosion"] = (burn, 4.4, 1.6, 0.24)
+    cue["internal_explosion_muffled"] = (lp(burn, 700, 4), 4.4, 2.6, 0.32)
+
+    # The hull opened: a blast, plating tearing, debris, air starting to go. Then the structure complaining, and the
+    # long rush of a compartment emptying.
+    cue["hull_penetration"] = (seq([(P(SF + "explosion_02.ogg"), 0, 1.0), (pitch(S(M + "metal_sheet_03.ogg"), 0.5), 0, 0.8),
+                                    (pitch(S(M + "metal_sheet_01.ogg"), 0.4), 0.08, 0.6), (P(K + "impactMetal_001.ogg"), 0, 0.8),
+                                    (S(M + "metal_falling_01.ogg"), 0.3, 0.3), (dying(rush, 0.9, 2.6), 0.1, 0.5)]),
+                               3.0, 1.8, 0.22)
+    cue["structural_groan"] = (lp(seq([(pitch(S(M + "metal_sheet_06.ogg"), 0.18), 0, 1.0),
+                                       (pitch(S(M + "metal_sheet_03.ogg"), 0.14), 0.9, 0.8),
+                                       (pitch(S(LO + "rolling.ogg"), 0.3), 0.3, 0.5),
+                                       (pitch(S(M + "metal_sheet_02.ogg"), 0.2), 2.4, 0.6)]), 2200), 5.0, 2.2, 0.3)
+    air = spin(hp(S(LO + "noise_01.ogg"), 500), 5.5, 1.3, 1.1, 0.6, 2.5)
+    air *= np.minimum(1, np.arange(len(air)) / n_of(0.12)) * np.exp(-np.arange(len(air)) / SR / 2.0)
+    cue["decompression"] = (seq([(pitch(S(M + "metal_sheet_03.ogg"), 0.5), 0, 0.7), (P(K + "impactMetal_002.ogg"), 0, 0.6),
+                                 (air, 0.05, 1.0)]), 5.6, 1.2, 0.16)
+
+    # The ship when nothing is shooting: each is a loop placed at the machine that makes it.
+    cue["reactor_hum"] = (lp(seamless(S(LO + "ambient_01.ogg"), 4.0, 0.6), 900)
+                          + lp(seamless(S(K + "spaceEngineLow_000.ogg"), 4.0, 0.6), 350) * 0.5
+                          + seamless(pitch(S(SF + "loop_machine_02.ogg"), 0.5), 4.0, 0.6) * 0.2, 4.0, None, 0)
+    cue["machinery_loop"] = (seamless(pitch(S(LO + "pump_01.ogg"), 0.6), 3.0) + seamless(S(LO + "machine_06.ogg"), 3.0) * 0.6,
+                             3.0, None, 0)
+    cue["vent_loop"] = (lp(seamless(S(LO + "noise_03.ogg"), 2.4), 1500)
+                        + seamless(pitch(S(LO + "pump_02.ogg"), 0.5), 2.4) * 0.12, 2.4, None, 0)
+    cue["console_loop"] = (seamless(S(K + "computerNoise_000.ogg"), 4.0, 0.5), 4.0, None, 0)
+
+    # Doors, the airlock's pump, a console waking, and a reactor coming up or going down.
+    slide = hold(pitch(S(LO + "rolling.ogg"), 0.8), 0.5, 0.03, 0.08)
+    cue["door_open"] = (seq([(dying(hiss, 0.08, 0.3), 0, 0.5), (S(K + "doorOpen_000.ogg"), 0.05, 0.4), (slide, 0.08, 0.6),
+                             (pitch(S(ME + "lightclunk2.wav"), 0.7), 0.58, 0.5)]), 0.9, 0.5, 0.1)
+    cue["door_close"] = (seq([(slide, 0, 0.6), (S(K + "doorClose_000.ogg"), 0.05, 0.4),
+                              (pitch(P(M + "metal_slam_01.ogg"), 0.8), 0.5, 0.5),
+                              (pitch(S(ME + "lightclunk2.wav"), 0.6), 0.52, 0.4), (dying(hiss, 0.1, 0.4), 0.55, 0.3)]),
+                         0.98, 0.5, 0.1)
+    cue["airlock_pump"] = (seq([(hold(pitch(S(LO + "pump_01.ogg"), 0.7), 3.2, 0.3, 0.5), 0, 0.4), (dying(rush, 1.0, 3.0), 0.1, 0.35),
+                                (pitch(S(ME + "clank1.wav"), 0.6), 3.1, 0.5)]), 3.6, 0.6, 0.1)
+    cue["console_open"] = (seq([(S(SF + "terminal_01.ogg"), 0, 0.8), (pitch(S(SF + "terminal_04.ogg"), 1.2), 0.12, 0.4)]),
+                           0.45, 0.3, 0.05)
+    motor = S(LO + "machine_08.ogg")
+    cue["system_startup"] = (seq([(pitch(S(ME + "clank1.wav"), 0.6), 0, 0.5), (S(E + "powerup.wav"), 0.1, 0.8),
+                                  (spin(motor, 3.5, 0.25, 0.7, 0.7, 2.2) * np.linspace(0.2, 1, n_of(3.5)), 0.2, 0.7),
+                                  (rising(lp(hold(S(K + "spaceEngineLow_000.ogg"), 3.5), 300), 3.5, 1.2), 0.2, 0.5)]),
+                             3.9, 1.0, 0.14)
+    cue["system_shutdown"] = (seq([(S(E + "powerdown.wav"), 0, 0.8),
+                                   (spin(motor, 3.5, 0.7, 0.7, 0.2, 2.4) * np.linspace(1, 0, n_of(3.5)) ** 1.5, 0, 0.7),
+                                   (pitch(P(M + "metal_slam_01.ogg"), 0.6), 3.3, 0.4)]), 3.9, 1.0, 0.14)
     return cue
 
 
 def write(name, dry, seconds, rt60, wet, rng):
-    x = hp(room(dry, rt60, wet, rng), 25)[:n_of(seconds)]
-    fade = min(len(x), n_of(0.25 if seconds > 1.0 else 0.08))
-    x[-fade:] *= np.linspace(1, 0, fade) ** 2
+    if rt60 is None:
+        # A loop: exactly its length, with nothing added that would not wrap.
+        x = dry[:n_of(seconds)].copy()
+    else:
+        x = hp(room(dry, rt60, wet, rng), 25)[:n_of(seconds)]
+        fade = min(len(x), n_of(0.25 if seconds > 1.0 else 0.08))
+        x[-fade:] *= np.linspace(1, 0, fade) ** 2
     x = (x / np.max(np.abs(x)) * 0.89).astype("<f4")
     target = OUT / f"{name}.ogg"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-map_metadata", "-1",
@@ -186,13 +327,17 @@ def write(name, dry, seconds, rt60, wet, rng):
 
 def main():
     global SOURCES
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    if len(args) != 1:
+    args = sys.argv[1:]
+    only = None
+    if "--only" in args:
+        at = args.index("--only")
+        if at + 1 >= len(args):
+            sys.exit(__doc__)
+        only = set(args[at + 1].split(","))
+        del args[at:at + 2]
+    if len(args) != 1 or args[0].startswith("--"):
         sys.exit(__doc__)
     SOURCES = Path(args[0])
-    only = None
-    if "--only" in sys.argv:
-        only = set(sys.argv[sys.argv.index("--only") + 1].split(","))
     for name, (dry, seconds, rt60, wet) in cues(np.random.default_rng(716)).items():
         if only is None or name in only:
             write(name, dry, seconds, rt60, wet, np.random.default_rng(len(name) * 31 + 7))

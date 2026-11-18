@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.damage;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.adapter.fabric.damage.HullImpactPacket;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
@@ -50,6 +51,9 @@ public final class HullImpactClientNetworking {
                 (handler, client) -> client.execute(HullImpactClientState::reset));
     }
 
+    /** How close, in blocks, a hit aboard the viewer's own ship counts as beside them. */
+    private static final double NEAR_BLOCKS = 16.0;
+
     private static void apply(Minecraft client, HullImpactPacket.Payload payload) {
         if (client.level == null) {
             return;
@@ -78,8 +82,16 @@ public final class HullImpactClientNetworking {
         VsClientShipTransforms.renderShipToWorld(client.level, payload.shipId()).ifPresent(transform -> {
             Vector3d at = transform.transformPosition(
                     new Vector3d(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5));
-            CombatAudioClient.play(client.level,
-                    CombatAudio.hullImpact(payload.intensity(), AccessibilityHolder.get(), SoundSetHolder.get()), at);
+            var eye = client.gameRenderer.getMainCamera().getPosition();
+            boolean aboard = client.player != null && ShieldImpactClientState.aboard(client.player)
+                    .filter(ship -> ship == payload.shipId()).isPresent();
+            CombatAudio.HullVantage vantage = !aboard ? CombatAudio.HullVantage.OUTSIDE
+                    : at.distanceSquared(eye.x, eye.y, eye.z) <= NEAR_BLOCKS * NEAR_BLOCKS
+                            ? CombatAudio.HullVantage.ABOARD_NEAR : CombatAudio.HullVantage.ABOARD_FAR;
+            CombatAudio.HullSound sound = CombatAudio.hull(
+                    payload.intensity(), vantage, AccessibilityHolder.get(), SoundSetHolder.get());
+            CombatAudioClient.play(client.level, sound.atImpact(), at);
+            sound.toViewer().forEach(play -> CombatAudioClient.playToViewer(java.util.Optional.of(play)));
         });
         if (payload.hasSystem()) {
             HullImpactClientState.acceptStationReadout(new HullImpactClientState.StationReadout(

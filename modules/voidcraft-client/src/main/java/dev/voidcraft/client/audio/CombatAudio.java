@@ -7,6 +7,8 @@ import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.weapon.WeaponKind;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -82,9 +84,35 @@ public final class CombatAudio {
      * @return the play, or empty when the viewer's volume silences it
      */
     public static Optional<CuePlay> discharge(WeaponKind kind, AccessibilityConfig config, SoundSet set) {
+        return discharge(kind, ComponentGrade.STANDARD, config, set);
+    }
+
+    /**
+     * Plans a resolved fire attempt's discharge for a mount of a known class.
+     *
+     * <p>A phaser array and a beam turret sound their class in the recorded set: Light is short and bright,
+     * Capital a different, heavier sample. The classic set had one sample for each and ignores the class.
+     *
+     * @param kind the mount's kind
+     * @param grade the mount's class
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty when the viewer's volume silences it
+     */
+    public static Optional<CuePlay> discharge(
+            WeaponKind kind, ComponentGrade grade, AccessibilityConfig config, SoundSet set) {
         Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(set, "set");
         boolean classic = set == SoundSet.CLASSIC;
+        if (!classic && kind == WeaponKind.BEAM && grade == ComponentGrade.CAPITAL) {
+            return play(CombatCue.BEAM_DISCHARGE_CAPITAL, 1.0, NATURAL_PITCH, config);
+        }
+        if (!classic && kind == WeaponKind.PHASER_ARRAY && grade != ComponentGrade.STANDARD) {
+            return grade == ComponentGrade.LIGHT
+                    ? play(CombatCue.PHASER_FIRE_LIGHT, PHASER_WEIGHT, NATURAL_PITCH, config)
+                    : play(CombatCue.PHASER_FIRE_CAPITAL, 1.0, NATURAL_PITCH, config);
+        }
         return switch (kind) {
             case BEAM -> play(CombatCue.BEAM_DISCHARGE, BEAM_WEIGHT, BEAM_PITCH, config);
             case SPINAL -> classic
@@ -209,28 +237,217 @@ public final class CombatAudio {
     /** The hull impact intensity, of 255, from which a hit is the heavy slam rather than the knock. */
     static final int HEAVY_HULL_INTENSITY = 96;
 
+    /** The hull impact intensity from which the hull is heard to open and the structure to complain. */
+    static final int PENETRATING_HULL_INTENSITY = 200;
+
+    /** Where the viewer is when a hull is struck. */
+    public enum HullVantage {
+        /** Not aboard the struck ship: the hit is heard through the air, as it always was. */
+        OUTSIDE,
+        /** Aboard the struck ship and close to the hit. */
+        ABOARD_NEAR,
+        /** Aboard the struck ship, elsewhere: the hit arrives through the structure. */
+        ABOARD_FAR
+    }
+
     /**
-     * Plans a committed hull impact from the intensity its packet carries.
+     * What one hull impact sounds like to a viewer.
      *
-     * <p>The classic set had no hull sound, so it plans none.
+     * @param atImpact the sound at the struck cell, if any
+     * @param toViewer sounds the viewer hears wherever they stand aboard
+     */
+    public record HullSound(Optional<CuePlay> atImpact, List<CuePlay> toViewer) {
+
+        public HullSound {
+            Objects.requireNonNull(atImpact, "atImpact");
+            toViewer = List.copyOf(toViewer);
+        }
+
+        static HullSound silent() {
+            return new HullSound(Optional.empty(), List.of());
+        }
+    }
+
+    /**
+     * Plans a committed hull impact from the intensity its packet carries and where the viewer is.
+     *
+     * <p>From outside it is a knock, a slam, or at the highest intensities the hull opening. Aboard the struck
+     * ship a heavy hit is a blast beside the viewer, or its low end arriving through the structure from further
+     * off, and the heaviest also make the structure groan. The classic set had no hull sound, so it plans none.
      *
      * @param intensity the packet's intensity, 0 to 255
+     * @param vantage where the viewer is
      * @param config the viewer's accessibility settings
      * @param set the viewer's sound set
-     * @return the play, or empty for a zero intensity, the classic set, or a silenced viewer
+     * @return what to play; silent for a zero intensity, the classic set, or a silenced viewer
      */
-    public static Optional<CuePlay> hullImpact(int intensity, AccessibilityConfig config, SoundSet set) {
+    public static HullSound hull(int intensity, HullVantage vantage, AccessibilityConfig config, SoundSet set) {
+        Objects.requireNonNull(vantage, "vantage");
         Objects.requireNonNull(config, "config");
         Objects.requireNonNull(set, "set");
         if (intensity <= 0 || set == SoundSet.CLASSIC) {
-            return Optional.empty();
+            return HullSound.silent();
         }
         int clamped = Math.min(255, intensity);
         if (clamped < HEAVY_HULL_INTENSITY) {
-            return play(CombatCue.HULL_IMPACT_LIGHT, 0.5 + 0.5 * clamped / HEAVY_HULL_INTENSITY, NATURAL_PITCH, config);
+            return new HullSound(play(CombatCue.HULL_IMPACT_LIGHT,
+                    0.5 + 0.5 * clamped / HEAVY_HULL_INTENSITY, NATURAL_PITCH, config), List.of());
         }
         double above = (clamped - HEAVY_HULL_INTENSITY) / (double) (255 - HEAVY_HULL_INTENSITY);
-        return play(CombatCue.HULL_IMPACT_HEAVY, 0.6 + 0.4 * above, NATURAL_PITCH, config);
+        double weight = 0.6 + 0.4 * above;
+        boolean penetrating = clamped >= PENETRATING_HULL_INTENSITY;
+        List<CuePlay> toViewer = new ArrayList<>(2);
+        Optional<CuePlay> atImpact = Optional.empty();
+        switch (vantage) {
+            case OUTSIDE -> atImpact = play(
+                    penetrating ? CombatCue.HULL_PENETRATION : CombatCue.HULL_IMPACT_HEAVY, weight, NATURAL_PITCH,
+                            config);
+            case ABOARD_NEAR -> atImpact = play(CombatCue.INTERNAL_EXPLOSION, weight, NATURAL_PITCH, config);
+            case ABOARD_FAR -> play(CombatCue.INTERNAL_EXPLOSION_MUFFLED, weight, NATURAL_PITCH, config)
+                    .ifPresent(toViewer::add);
+        }
+        if (penetrating && vantage != HullVantage.OUTSIDE) {
+            play(CombatCue.STRUCTURAL_GROAN, 1.0, NATURAL_PITCH, config).ifPresent(toViewer::add);
+        }
+        return new HullSound(atImpact, toViewer);
+    }
+
+    /**
+     * Plans a turret coming to rest after a real turn.
+     *
+     * @param grade the turret's class: a bigger mount locks lower
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty for the classic set or a silenced viewer
+     */
+    public static Optional<CuePlay> turretLock(ComponentGrade grade, AccessibilityConfig config, SoundSet set) {
+        return recorded(set) ? play(CombatCue.TURRET_LOCK, 1.0, classPitch(grade), config) : Optional.empty();
+    }
+
+    /**
+     * Plans a capacitor that the server reports refilling after it was drained.
+     *
+     * @param grade the mount's class
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty for the classic set or a silenced viewer
+     */
+    public static Optional<CuePlay> weaponCharge(ComponentGrade grade, AccessibilityConfig config, SoundSet set) {
+        Objects.requireNonNull(grade, "grade");
+        if (!recorded(set)) {
+            return Optional.empty();
+        }
+        return switch (grade) {
+            case LIGHT -> play(CombatCue.WEAPON_CHARGE, 0.8, 1.25f, config);
+            case STANDARD -> play(CombatCue.WEAPON_CHARGE, 1.0, NATURAL_PITCH, config);
+            case CAPITAL -> play(CombatCue.WEAPON_CHARGE_CAPITAL, 1.0, NATURAL_PITCH, config);
+        };
+    }
+
+    /**
+     * Plans a capacitor that the server reports full again.
+     *
+     * @param grade the mount's class
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty for the classic set or a silenced viewer
+     */
+    public static Optional<CuePlay> weaponReady(ComponentGrade grade, AccessibilityConfig config, SoundSet set) {
+        return recorded(set) ? play(CombatCue.WEAPON_READY, 1.0, classPitch(grade), config) : Optional.empty();
+    }
+
+    /**
+     * Plans the mechanism of a heavy mount slamming back and venting after a committed shot. A light mount has
+     * no vent worth hearing.
+     *
+     * @param grade the mount's class
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty for a light mount, the classic set, or a silenced viewer
+     */
+    public static Optional<CuePlay> weaponVent(ComponentGrade grade, AccessibilityConfig config, SoundSet set) {
+        Objects.requireNonNull(grade, "grade");
+        if (!recorded(set) || grade == ComponentGrade.LIGHT) {
+            return Optional.empty();
+        }
+        return play(CombatCue.WEAPON_VENT, grade == ComponentGrade.CAPITAL ? 1.0 : 0.5, NATURAL_PITCH, config);
+    }
+
+    /**
+     * Plans a compartment opening to vacuum.
+     *
+     * @param severity how hard the server reports it venting, in {@code [0, 1]}
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty for the classic set or a silenced viewer
+     */
+    public static Optional<CuePlay> decompression(double severity, AccessibilityConfig config, SoundSet set) {
+        double clamped = Double.isFinite(severity) ? Math.max(0.0, Math.min(1.0, severity)) : 0.0;
+        return recorded(set) ? play(CombatCue.DECOMPRESSION, 0.6 + 0.4 * clamped, NATURAL_PITCH,
+                config) : Optional.empty();
+    }
+
+    /**
+     * Plans a door the server opened or closed.
+     *
+     * @param opened whether it opened
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty for the classic set or a silenced viewer
+     */
+    public static Optional<CuePlay> door(boolean opened, AccessibilityConfig config, SoundSet set) {
+        return recorded(set)
+                ? play(opened ? CombatCue.DOOR_OPEN : CombatCue.DOOR_CLOSE, 1.0, NATURAL_PITCH, config)
+                : Optional.empty();
+    }
+
+    /**
+     * Plans an airlock whose cycle the server reports equalising.
+     *
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty for the classic set or a silenced viewer
+     */
+    public static Optional<CuePlay> airlockPump(AccessibilityConfig config, SoundSet set) {
+        return recorded(set) ? play(CombatCue.AIRLOCK_PUMP, 1.0, NATURAL_PITCH, config) : Optional.empty();
+    }
+
+    /**
+     * Plans a console screen opening for the viewer.
+     *
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty for the classic set or a silenced viewer
+     */
+    public static Optional<CuePlay> consoleOpen(AccessibilityConfig config, SoundSet set) {
+        return recorded(set) ? play(CombatCue.CONSOLE_OPEN, 1.0, NATURAL_PITCH, config) : Optional.empty();
+    }
+
+    /**
+     * Plans a reactor core the client saw warm from cold, or go cold.
+     *
+     * @param started whether it warmed
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty for the classic set or a silenced viewer
+     */
+    public static Optional<CuePlay> reactor(boolean started, AccessibilityConfig config, SoundSet set) {
+        return recorded(set)
+                ? play(started ? CombatCue.SYSTEM_STARTUP : CombatCue.SYSTEM_SHUTDOWN, 1.0, NATURAL_PITCH, config)
+                : Optional.empty();
+    }
+
+    private static boolean recorded(SoundSet set) {
+        return Objects.requireNonNull(set, "set") == SoundSet.RECORDED;
+    }
+
+    /** A bigger mount's mechanism sounds lower: the same sample, pitched by class. */
+    private static float classPitch(ComponentGrade grade) {
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT -> 1.3f;
+            case STANDARD -> 1.0f;
+            case CAPITAL -> 0.7f;
+        };
     }
 
     /**

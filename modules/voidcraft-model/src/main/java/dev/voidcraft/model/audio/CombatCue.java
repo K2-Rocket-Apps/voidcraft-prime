@@ -219,7 +219,88 @@ public enum CombatCue {
     ALERT_WARNING("combat.alert_warning", false),
 
     /** The ship alert board rising to CRITICAL ({@code AlertCue.CRITICAL_KLAXON}). */
-    ALERT_CRITICAL("combat.alert_critical", false);
+    ALERT_CRITICAL("combat.alert_critical", false),
+
+    /** A light turret's traverse motor: a loop whose volume and pitch follow the turret's real turn rate. */
+    TURRET_TRAVERSE_LIGHT("combat.turret_traverse_light", true),
+
+    /** A standard turret's traverse motor. */
+    TURRET_TRAVERSE_STANDARD("combat.turret_traverse_standard", true),
+
+    /** A capital turret's traverse motor: slow, deep, with hydraulics. */
+    TURRET_TRAVERSE_CAPITAL("combat.turret_traverse_capital", true),
+
+    /** A turret that was turning coming to rest and locking. */
+    TURRET_LOCK("combat.turret_lock", false),
+
+    /** A light or standard mount's capacitor refilling after it was drained. */
+    WEAPON_CHARGE("combat.weapon_charge", false),
+
+    /** A capital mount's capacitor refilling. */
+    WEAPON_CHARGE_CAPITAL("combat.weapon_charge_capital", false),
+
+    /** A mount's capacitor reaching full. */
+    WEAPON_READY("combat.weapon_ready", false),
+
+    /** A heavy mount's mechanism slamming back and venting after it fired. */
+    WEAPON_VENT("combat.weapon_vent", false),
+
+    /** A light phaser array's discharge. */
+    PHASER_FIRE_LIGHT("combat.phaser_fire_light", false),
+
+    /** A capital phaser array's discharge. */
+    PHASER_FIRE_CAPITAL("combat.phaser_fire_capital", false),
+
+    /** A capital beam turret's discharge. */
+    BEAM_DISCHARGE_CAPITAL("combat.beam_discharge_capital", false),
+
+    /** A Nullstar in flight: a loop that follows the warhead. */
+    NULLSTAR_FLIGHT("combat.nullstar_flight", true),
+
+    /** A committed hull impact of the highest intensity, heard from outside: the hull opened. */
+    HULL_PENETRATION("combat.hull_penetration", false),
+
+    /** The structure of the ship the viewer is aboard complaining after a very heavy hit. */
+    STRUCTURAL_GROAN("combat.structural_groan", false),
+
+    /** A heavy hit on the ship the viewer is aboard, close by: the blast and what burns after it. */
+    INTERNAL_EXPLOSION("combat.internal_explosion", false),
+
+    /** The same hit from elsewhere aboard, carried through the structure. */
+    INTERNAL_EXPLOSION_MUFFLED("combat.internal_explosion_muffled", false),
+
+    /** A compartment opening to vacuum: the rush of its air leaving. */
+    DECOMPRESSION("combat.decompression", false),
+
+    /** A reactor core's hum: a loop at the core. */
+    REACTOR_HUM("combat.reactor_hum", true),
+
+    /** Working machinery (life support, a gravity generator, a power plant): a loop at the machine. */
+    MACHINERY_LOOP("combat.machinery_loop", true),
+
+    /** Air moving through a vent: a loop at the vent. */
+    VENT_LOOP("combat.vent_loop", true),
+
+    /** A bridge console's electronics: a quiet loop at the console. */
+    CONSOLE_LOOP("combat.console_loop", true),
+
+    /** A pressure or blast door opening. */
+    DOOR_OPEN("combat.door_open", false),
+
+    /** A pressure or blast door closing. */
+    DOOR_CLOSE("combat.door_close", false),
+
+    /** An airlock's pump running as its cycle begins to equalise. */
+    AIRLOCK_PUMP("combat.airlock_pump", false),
+
+    /** A console screen opening for the viewer. */
+    CONSOLE_OPEN("combat.console_open", false),
+
+    /** A reactor core warming from cold. */
+    SYSTEM_STARTUP("combat.system_startup", false),
+
+    /** A reactor core going cold. */
+    SYSTEM_SHUTDOWN("combat.system_shutdown", false);
 
     private final String eventPath;
     private final boolean looping;

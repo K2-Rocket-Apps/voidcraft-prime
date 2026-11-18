@@ -800,6 +800,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   pack and file; a new source must be CC0 and recorded there). The samples they replaced stay under `sounds/classic/`
   for the menu's **Use old sounds** switch (`SoundSet`, `SoundSetHolder`). Shield cues are the owner's to choose and
   were not changed. The owner judges sound by ear: do not present a measurement as proof a sound is right.
+  The ship's standing and mechanical sounds are `ShipSoundscapeClient` (three `LoopMixer`s: machines, turret motors,
+  Nullstars in flight). A machine block is heard because its client display tick reports it (`ShipAmbience`,
+  `AmbientBlock`), a door or airlock because the server sends `voidcraft:ship_cue` (`ShipCuePacket`), and any sound
+  at a block on a ship must go through `ShipPoints`: shipyard coordinates are out of everyone's earshot.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

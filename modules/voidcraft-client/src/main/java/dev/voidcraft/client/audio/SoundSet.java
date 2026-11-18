@@ -31,6 +31,7 @@ public enum SoundSet {
     private static final Set<CombatCue> CLASSIC_SAMPLES = Collections.unmodifiableSet(EnumSet.of(
             CombatCue.BEAM_DISCHARGE,
             CombatCue.PHASER_FIRE,
+            CombatCue.EXPLOSION,
             CombatCue.FLAK_FIRE_LIGHT,
             CombatCue.FLAK_FIRE_STANDARD,
             CombatCue.FLAK_FIRE_CAPITAL,

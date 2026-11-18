@@ -18,6 +18,7 @@ a licence field can change, and a new pack must be CC0 to be used here.
 | `rd-metal/` | 100 CC0 metal and wood SFX | rubberduck | https://opengameart.org/content/100-cc0-metal-and-wood-sfx | CC0 |
 | `rd-loops/` | 30 CC0 SFX loops | rubberduck | https://opengameart.org/content/30-cc0-sfx-loops | CC0 |
 | `oga-mechanical/` | Mechanical Sounds | see the page | https://opengameart.org/content/mechanical-sounds | CC0 |
+| `rd-100/` | 100 CC0 SFX | rubberduck | https://opengameart.org/content/100-cc0-sfx | CC0 |
 
 ## Files used by each cue
 
@@ -39,5 +40,30 @@ a licence field can change, and a new pack must be CC0 to be used here.
 | `alert_caution` | rd-scifi `beep_02` |
 | `alert_warning` | rd-loops `alarm_02` |
 | `alert_critical` | rd-loops `alarm_01` |
+| `turret_traverse_light` | rd-loops `machine_07` |
+| `turret_traverse_standard` | rd-loops `machine_11`; rd-scifi `loop_machine_02` |
+| `turret_traverse_capital` | rd-loops `machine_08`, `pump_01`; kenney `spaceEngineLow_000` |
+| `turret_lock` | oga-mechanical `clank1`, `lightclunk2`, `rattle1` |
+| `weapon_charge` | oga-electricity `charge`, `snaploop` |
+| `weapon_charge_capital` | oga-electricity `charge`, `recharge`; kenney `spaceEngineLow_001` |
+| `weapon_ready` | oga-mechanical `lightclunk1`; rd-scifi `terminal_04` |
+| `weapon_vent` | rd-metal `metal_slam_01`, `metal_hit_03`; oga-mechanical `mechanical2`; kenney `thrusterFire_000` |
+| `phaser_fire_light` | kenney `laserSmall_000`; rd-scifi `shoot_01` |
+| `phaser_fire_capital` | kenney `laserLarge_000`, `laserLarge_001`, `lowFrequency_explosion_001`; oga-electricity `snaploop` |
+| `beam_discharge_capital` | kenney `laserLarge_002`, `spaceEngine_000`, `lowFrequency_explosion_001`; oga-electricity `turbo`, `powerdown` |
+| `nullstar_flight` | rd-scifi `loop_ambient_01`, `loop_ambient_weird` |
+| `explosion` | rd-bang `bang_01`; rd-scifi `explosion_01`; rd-100 `explosion`; kenney `explosionCrunch_000`, `lowFrequency_explosion_000` |
+| `internal_explosion`, `internal_explosion_muffled` | the explosion above, plus rd-scifi `explosion_02`; oga-electricity `deathboom`; kenney `thrusterFire_001` |
+| `hull_penetration` | rd-scifi `explosion_02`; rd-metal `metal_sheet_03`, `metal_sheet_01`, `metal_falling_01`; kenney `impactMetal_001`; rd-loops `noise_02` |
+| `structural_groan` | rd-metal `metal_sheet_06`, `metal_sheet_03`, `metal_sheet_02`; rd-loops `rolling` |
+| `decompression` | rd-metal `metal_sheet_03`; kenney `impactMetal_002`; rd-loops `noise_01` |
+| `reactor_hum` | rd-loops `ambient_01`; kenney `spaceEngineLow_000`; rd-scifi `loop_machine_02` |
+| `machinery_loop` | rd-loops `pump_01`, `machine_06` |
+| `vent_loop` | rd-loops `noise_03`, `pump_02` |
+| `console_loop` | kenney `computerNoise_000` |
+| `door_open`, `door_close` | kenney `doorOpen_000`, `doorClose_000`, `thrusterFire_000`; rd-loops `rolling`; oga-mechanical `lightclunk2`; rd-metal `metal_slam_01` |
+| `airlock_pump` | rd-loops `pump_01`, `noise_02`; oga-mechanical `clank1` |
+| `console_open` | rd-scifi `terminal_01`, `terminal_04` |
+| `system_startup`, `system_shutdown` | oga-electricity `powerup`, `powerdown`; rd-loops `machine_08`; oga-mechanical `clank1`; kenney `spaceEngineLow_000`; rd-metal `metal_slam_01` |
 
 Not reachable when this was built, so not used: freesound.org and pixabay.com (both refused the build environment).
