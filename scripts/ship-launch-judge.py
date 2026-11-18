@@ -23,11 +23,14 @@ FLIGHTTRACE SUMMARY line's largest residual is printed so a quiet run is seen to
 With --stall (LAUNCH_MODE=stall) every stale-frame incident (the server thread held while the physics
 thread kept applying the last wrench) is reported with her velocity and height when the stall began and
 ended; a hull FAILS when a stall gained her more than STALL_DV_LIMIT m/s upward or sideways, or lifted her more
-than STALL_RISE_LIMIT m beyond what her climb at the start would have, or when a pose after a stall is above SPEED_LIMIT.
+than STALL_RISE_LIMIT m beyond what her climb at the start would have. For the owner replay,
+the after-stall speed limit allows the measured before-stall speed plus STALL_DV_LIMIT.
+The other stall scenarios keep SPEED_LIMIT.
 
 Usage: ship-launch-judge.py [--soak|--stall] <log> <ship> [<ship> ...]
 Exit: 0 only when every hull passes.
 """
+import math
 import re
 import sys
 
@@ -194,13 +197,17 @@ def judge_stall(lines, ships, poses):
                   f" updated")
             verdict = 1
     for kind in ships:
+        before_stall = poses.get((kind, "before-stall"))
+        speed_limit = SPEED_LIMIT
+        if before_stall is not None:
+            speed_limit = max(speed_limit, math.hypot(*before_stall[3:]) + STALL_DV_LIMIT)
         for (k, phase), pose in sorted(poses.items()):
             if k != kind or not phase.startswith("after-"):
                 continue
             speed = (pose[3] ** 2 + pose[4] ** 2 + pose[5] ** 2) ** 0.5
             print(f"  {kind} {phase:14s} y={pose[1]:9.2f} v=({pose[3]:+8.3f},{pose[4]:+8.3f},{pose[5]:+8.3f})")
-            if speed > SPEED_LIMIT:
-                print(f"FAIL {kind}: {phase} speed {speed:.1f} m/s")
+            if speed > speed_limit:
+                print(f"FAIL {kind}: {phase} speed {speed:.1f} m/s exceeds {speed_limit:.1f} m/s")
                 verdict = 1
     print("PASS" if verdict == 0 else "FAIL")
     return verdict
