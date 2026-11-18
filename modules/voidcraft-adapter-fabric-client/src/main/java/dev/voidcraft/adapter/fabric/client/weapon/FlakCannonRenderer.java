@@ -11,6 +11,7 @@ import dev.voidcraft.client.weapon.FlakShellLook;
 import dev.voidcraft.client.weapon.FlakTurretLod;
 import dev.voidcraft.client.weapon.FlakTurretMotion;
 import dev.voidcraft.model.component.ComponentGrade;
+import java.util.function.Function;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -129,12 +130,18 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
      */
     public static void draw(FlakTurretClientState.Mount mount, FlakTurretClientState.Pose pose, PoseStack poses,
             MultiBufferSource buffers, int light, int overlay, FlakTurretLod lod) {
+        draw(mount, pose, poses, buffers, light, overlay, lod,
+                Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS));
+    }
+
+    static void draw(FlakTurretClientState.Mount mount, FlakTurretClientState.Pose pose, PoseStack poses,
+            MultiBufferSource buffers, int light, int overlay, FlakTurretLod lod,
+            Function<ResourceLocation, TextureAtlasSprite> atlas) {
         Shape shape = switch (mount.grade()) {
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
             case CAPITAL -> CAPITAL;
         };
-        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         TextureAtlasSprite housing = atlas.apply(texture("flak_cannon_housing" + shape.suffix()));
         TextureAtlasSprite barrel = atlas.apply(texture("flak_cannon_barrel" + shape.suffix()));
         TextureAtlasSprite muzzle = atlas.apply(texture("flak_cannon_muzzle"));
@@ -165,42 +172,60 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
             box(solid, poses, w - 1f, h * 0.35f, -1.5f, cheek, h * 0.85f, 1.5f, housing, light, overlay, 0.8f);
         }
 
-        VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
-        if (lod.drawsGlow()) {
-            int strip = pose.tracking() ? TRACK_RGB : CHARGE_RGB;
-            float alpha = (float) (0.75 * pose.charge());
-            glowBox(glow, poses, -w - 0.05f, 0.8f, -w + 1f, -w + 0.15f, 1.6f, w - 1f, strip, alpha);
-            glowBox(glow, poses, w - 0.15f, 0.8f, -w + 1f, w + 0.05f, 1.6f, w - 1f, strip, alpha);
-            glowBox(glow, poses, -w + 1f, 0.8f, -w - 0.05f, w - 1f, 1.6f, -w + 0.15f, strip, alpha);
-        }
-
+        Matrix4f housingPose = poses.last().pose();
+        poses.pushPose();
         poses.translate(0.0, h * 0.6, 0.0);
         poses.mulPose(Axis.XP.rotationDegrees((float) -pose.elevation()));
         float half = shape.barrelWidth() / 2f;
-        FlakShellLook look = FlakShellLook.of(mount.grade());
-        double flashScale = AccessibilityHolder.get().flashReduced() ? 0.45 : 1.0;
         float length = shape.barrelLength();
         float[] offsets = shape.barrelOffsets();
         // A mantlet the barrels pass through.
         box(solid, poses, offsets[0] - half - 1f, -half - 1f, -2f, offsets[offsets.length - 1] + half + 1f,
                 half + 1f, 1.5f, housing, light, overlay, 0.9f);
         for (int i = 0; i < offsets.length; i++) {
-            float back = (float) (i < pose.recoil().length ? pose.recoil()[i] : 0.0);
+            float back = barrelRecoil(pose, i);
             float x = offsets[i];
             float z0 = -3f - back;
             float z1 = length - back;
             box(solid, poses, x - half, -half, z0, x + half, half, z1 - 1f, barrel, light, overlay, 1f);
             box(solid, poses, x - half - 0.25f, -half - 0.25f, z1 - 1f, x + half + 0.25f, half + 0.25f, z1, muzzle,
                     light, overlay, 1f);
-            double heat = i < pose.heat().length ? pose.heat()[i] : 0.0;
-            if (heat > 0.01 && lod.drawsGlow()) {
-                glowBox(glow, poses, x - half - 0.3f, -half - 0.3f, z1 - 3f, x + half + 0.3f, half + 0.3f, z1 + 0.05f,
-                        HEAT_RGB, (float) (0.5 * heat));
+        }
+
+        // The buffer source can reuse one builder for these layers.
+        // Submit each layer's vertices before requesting another format.
+        if (lod.drawsGlow()) {
+            VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
+            int strip = pose.tracking() ? TRACK_RGB : CHARGE_RGB;
+            float alpha = (float) (0.75 * pose.charge());
+            glowBox(glow, housingPose, -w - 0.05f, 0.8f, -w + 1f, -w + 0.15f, 1.6f, w - 1f, strip, alpha);
+            glowBox(glow, housingPose, w - 0.15f, 0.8f, -w + 1f, w + 0.05f, 1.6f, w - 1f, strip, alpha);
+            glowBox(glow, housingPose, -w + 1f, 0.8f, -w - 0.05f, w - 1f, 1.6f, -w + 0.15f, strip, alpha);
+            Matrix4f barrelPose = poses.last().pose();
+            for (int i = 0; i < offsets.length; i++) {
+                double heat = i < pose.heat().length ? pose.heat()[i] : 0.0;
+                if (heat > 0.01) {
+                    float x = offsets[i];
+                    float tip = length - barrelRecoil(pose, i);
+                    glowBox(glow, barrelPose, x - half - 0.3f, -half - 0.3f, tip - 3f, x + half + 0.3f,
+                            half + 0.3f, tip + 0.05f, HEAT_RGB, (float) (0.5 * heat));
+                }
             }
+        }
+
+        FlakShellLook look = FlakShellLook.of(mount.grade());
+        double flashScale = AccessibilityHolder.get().flashReduced() ? 0.45 : 1.0;
+        for (int i = 0; i < offsets.length; i++) {
+            float tip = length - barrelRecoil(pose, i);
             double since = i < pose.sinceShot().length ? pose.sinceShot()[i] : -1.0;
-            muzzle(buffers, poses, look, x, z1, half, since, flashScale, overlay, lod.drawsFlashDetail());
+            muzzle(buffers, poses, look, offsets[i], tip, half, since, flashScale, overlay, lod.drawsFlashDetail());
         }
         poses.popPose();
+        poses.popPose();
+    }
+
+    private static float barrelRecoil(FlakTurretClientState.Pose pose, int barrel) {
+        return (float) (barrel < pose.recoil().length ? pose.recoil()[barrel] : 0.0);
     }
 
     private static final ResourceLocation FX = new ResourceLocation("voidcraft", "textures/effect/flak_fx.png");
@@ -364,12 +389,11 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
                 .normal(n, nx, ny, nz).endVertex();
     }
 
-    private static void glowBox(VertexConsumer out, PoseStack poses, float x0, float y0, float z0, float x1,
+    private static void glowBox(VertexConsumer out, Matrix4f m, float x0, float y0, float z0, float x1,
             float y1, float z1, int rgb, float alpha) {
         if (alpha <= 0.01f) {
             return;
         }
-        Matrix4f m = poses.last().pose();
         float r = ((rgb >> 16) & 0xFF) / 255f;
         float g = ((rgb >> 8) & 0xFF) / 255f;
         float b = (rgb & 0xFF) / 255f;
