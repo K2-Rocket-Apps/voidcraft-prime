@@ -62,6 +62,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `./gradlew checkForceEvidence` | the committed Issue #11 force/torque/backend evidence still satisfies its acceptance criteria |
   | `./gradlew test` (`ClientAssetCompletenessTest`) | every registered `voidcraft:` block/item has a resolvable blockstate/model and lang key, and every `CombatCue` has a registered sound event, a `sounds.json` entry, a subtitle, and valid mono Ogg files ([`docs/combat-audio.md`](docs/combat-audio.md)) |
   | `scripts/dedicated-server-smoke.sh` | headless server boots, loads the mod, and shuts down cleanly |
+  | `scripts/collision-range-smoke.sh [case ...]` | Issue #659/A6's real collision range: drop, 10,000-tick rest, miss, 5/10/30/100/300 m/s, three repetitions with variance; `collision-range-judge.py` refuses incomplete/overflowed traces. `COLLISION_CLIENT=1` adds a real Xvfb camera (free display >=101). `scripts/gate-failure-experiments.sh --collision-only` halves the real launch in a disposable source copy and requires measured-speed failure. Shares Gradle outputs: run nothing else meanwhile; see [`docs/collision-range.md`](docs/collision-range.md) |
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
   | `scripts/shield-boundary-tnt-smoke.sh` | Issue #267/#410's live two-ship block-built TNT acceptance, with one real client under Xvfb: moving external TNT stops at a charged bubble once, successive contacts collapse the face, a later blast reaches roof stone, inside-bubble TNT bypasses charge, and the client's framebuffer changes at impact (CI runs it as `shield-boundary-tnt-live`; [ADR-0108](docs/decisions/0108-shield-contact-and-world-block-impacts.md)) |
   | `scripts/world-block-weapons-smoke.sh` | Issue #410's dedicated-server and real-client check: a beam removes one ordinary glass world block, an unbreakable bedrock wall stops the next shot intact, and both authoritative tracer endpoints land at the wall. |
@@ -73,14 +74,19 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/vessel-spawn-smoke.sh` | Issue #414's live acceptance for production vessel spawning ([ADR-0111](docs/decisions/0111-production-vessel-spawning-from-content.md)), on a dedicated server with one real client under Xvfb (display `:100`), judged by `scripts/vessel-spawn-oracle.py` with PASS/FAIL per assertion across ten boots: a declared vessel appears once at its place holding the template's block count and the plate's; a graceful restart builds nothing and leaves the ledger byte for byte; a hit's holes stay open across a restart; a `kill -KILL` the moment a second vessel's intent is written ends with two ships (one each, none duplicated) and the first untouched; the keys survive a hard stop; five malformed declarations are refused by name beside two good ones; a despawn is refused with a player aboard and works once they leave. |
   | `scripts/solo-shuttle-smoke.sh` | Master plan Phase 9's live acceptance for the single-seat Halcyon ([ADR-0129](docs/decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md) to [ADR-0131](docs/decisions/0131-seat-hologram-rig-and-display-classes.md)): a dedicated server and one real client under Xvfb (`:94`) whose harness only presses the seat's keys. Judged by `scripts/solo-shuttle-judge.py` with PASS/FAIL per assertion from the server's own `inspect` output and seat and fire-result logs: sitting takes the Conn lease; all twelve stick axes; throttle, pips and shield focus; a lock, a bank salvo and a torpedo; a shield hit seen on the server and on the pilot's client; release and retake; standing up within 20 ticks with her plant dead; and a dimension change, a death and a kick each freeing the station. See [`verification/solo-shuttle/README.md`](verification/solo-shuttle/README.md) |
   | `scripts/solo-skirmish-measure.sh <2-6>` | plan Phase 11a ([ADR-0133](docs/decisions/0133-adr-0120-amendment-1-solo-skirmish-proposed.md)): what N Halcyon solo craft cost a headless dedicated server. It reports per-spawn setup and, for the build, idle, fire, fly and despawn windows, tick p50/p95/p99/max, ticks over 1 s, G1 pauses per window and the heap peak, and prints ADR-0133's gates as MET or NOT MET; they are decided only on the R710 and in a real-client run. Not part of `build`. `SKIRMISH_REPORT_ONLY=1` rewrites a summary from a finished run. Container numbers and caveats are in `verification/alpha-roster/solo/` |
-  | `scripts/match-loop-smoke.sh` | Issue #313's live acceptance for the production match runtime ([ADR-0122](docs/decisions/0122-production-match-runtime.md)): a dedicated server started **without** `-Dvoidcraft.devCommands`, two consecutive matches started with `vcmatch start 1 20` at the console, each going STAGING -> COUNTDOWN -> LIVE -> ENDED (a time-limit DRAW) -> RESETTING -> IDLE by itself, with no reset problem, no ship active and `forceload query` back to its baseline after each; PASS/FAIL per assertion in `build/reports/runtime/match-loop-smoke.txt` |
+  | `scripts/match-loop-smoke.sh` | Issue #313's live acceptance for the production match runtime ([ADR-0122](docs/decisions/0122-production-match-runtime.md)): a dedicated server started **without** `-Dvoidcraft.devCommands`, two consecutive matches started with `vcadmin match start` at the console, using the operator config file, each going STAGING -> COUNTDOWN -> LIVE -> ENDED (a time-limit DRAW) -> RESETTING -> IDLE by itself, with no reset problem, no ship active and `forceload query` back to its baseline after each; PASS/FAIL per assertion in `build/reports/runtime/match-loop-smoke.txt` |
   | `scripts/match-block-guard-smoke.sh` | Issue #314's live check of the match block guard ([ADR-0123](docs/decisions/0123-match-sides-crew-gated-consoles-and-side-claims.md) D5), on a dedicated server with `-Dvoidcraft.devCommands`: `/voidcraftdev match guardprobe` has a server-side Fabric `FakePlayer` in Survival break, place stone, pour water and light fire through `ServerPlayerGameMode.destroyBlock`, `useItemOn` and `BucketItem.emptyContents`, so the real callbacks and mixins decide. With no match an arena cell and a control cell outside it take all four; while a match is LIVE all four are refused in the arena and on both match ships, and the control still takes them; after the reset the arena takes them again. PASS/FAIL per assertion in `build/reports/runtime/match-block-guard-smoke.txt` |
   | `scripts/arena-crash-recovery-smoke.sh` | Issue #315's live acceptance for the fixed match arena ([ADR-0124](docs/decisions/0124-fixed-match-arena-reset-and-crash-sweep.md)), judged by `scripts/arena-crash-recovery-judge.py`: a match in `voidcraft:space` (no pads, side B turned bow-to-bow by `/vs teleport`) killed with `kill -KILL` mid-match after tagged crew stand-ins were summoned; on the next boot the crash sweep's line names both ships, the forced chunks and both stand-ins, and `forceload query`, the engine's `voidcraft-match-*` ships and the crew count are all empty; then ten matches each reset "verified clean" with the world folder's growth recorded; then (`fly`, developer flag) a ship flown out of a small play volume is warned, counted out after 10 s and the match ends on it, and #294 is re-run for a spawned Endeavour. `ARENA_PHASES` picks `crash`, `recover`, `fly`; `ARENA_CLIENT=1` adds one real client under Xvfb to the `fly` boot |
+  | `scripts/crew-speed-smoke.sh` | Issue #513's live check ([ADR-0079](docs/decisions/0079-artificial-gravity-and-inertial-dampers.md) Amendment 1) on a dedicated server with one real client under Xvfb (`:84`), judged by `scripts/crew-speed-judge.py` with PASS/FAIL per hull: each hull in `CREW_SPEED_SHIPS` is spawned in `voidcraft:space`, the client boards her beside a gravity generator and walks her deck with the movement keys while the Helm drives her through `CREW_SPEED_SPEEDS` (25 to 250 m/s, with a turn), and no release may happen until every generator is removed under way, which must release with `NO_FIELD`. `CREW_SPEED_POSE=off` is the before half. Shares Gradle's build outputs: run nothing else meanwhile ([`verification/issue-513-crew-speed/`](verification/issue-513-crew-speed/README.md)) |
   | `scripts/multiplayer-ship-sync-smoke.sh` | [ADR-0145](docs/decisions/0145-one-valkyrien-skies-identity-per-player-across-respawns.md)'s live acceptance with **two real clients** under Xvfb (`:93`, `:92`), on a dedicated server or (`SHIP_SYNC_HOST=integrated`) with client A hosting its own world opened to LAN, judged by `scripts/multiplayer-ship-sync-judge.py` with PASS/FAIL per assertion. It replays the 2026-10-30 playtest: ships spawned in `voidcraft:space`, a player suffocated in vacuum twice and `/kill`ed once (each time respawned in the overworld and `/tp`'d back), three never-seen ships despawned in one tick, a dimension round trip, and a reconnect followed by another death. Harness-only mixins log every ship create and remove the server sends and every one each client applies. At 13 checks each client must hold exactly what it was sent and no ship of another dimension, and no client may log a duplicate create or an unknown-ship delta. `SHIP_SYNC_WITHOUT_FIX=1` takes the fix's two mixins out for the before half ([`verification/multiplayer-ship-sync/`](verification/multiplayer-ship-sync/README.md)) |
   | `scripts/multiplayer-ship-columns-smoke.sh` | [ADR-0146](docs/decisions/0146-every-player-sent-the-same-ship-data-delta.md)'s live acceptance with **two real clients** under Xvfb (`:91`, `:90`), with client A hosting its own world opened to LAN (default) or on a dedicated server (`SHIP_COLUMNS_HOST=dedicated`), judged by `scripts/multiplayer-ship-columns-judge.py` with PASS/FAIL per assertion. B spawns an Endeavour, A a Strake and B a second Strake beside both players; at the check each client's census of every ship (active chunk columns, blocks and their digest, solid columns not drawn, shipyard box) must equal the server's, each client's first create of a ship must predate her growth (so a run cannot pass without exercising the defect), and a witness on VS's network pass (`Et.i()`) must show players diffed for the same ships sent the same bytes (length and CRC32). Each ship is checked and photographed beside both players. `SHIP_COLUMNS_WITHOUT_FIX=1` takes the fix's mixin out for the before half ([`verification/multiplayer-ship-columns/`](verification/multiplayer-ship-columns/README.md)) |
   | `scripts/automation-console-smoke.sh` | ADR-0147's live check of the Automation Console on a dedicated server over two boots: Return Fire switched off per ship, a starter rule added, switched on and RUN, its ALL STOP pressed from a server seat at the cascade hull's own Helm and applied, and the rules and switches back from `<world>/voidcraft/automation/` after a restart, the file deleted once the ship is back to every switch on and no rules. Waiting for a pilot, a hit-triggered rule and match suspension are `ShipAutomationIntegrationTest` |
   | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
   | `scripts/bug-recorder-smoke.sh` | Issue #607's live acceptance for the Bug Recorder ([ADR-0159](docs/decisions/0159-bug-recorder-and-replay.md)), on a dedicated server with one real client under Xvfb (`:89`) driven by `verification/bug-recorder/RecorderDriver.java.txt`, judged by `scripts/bug-recorder-judge.py` with PASS/FAIL per assertion: the Endeavour's Tactical and Helm presses and a fixture plate's Tactical presses recorded through the recorder screen's own buttons, each press joined to the console it reached, its submit and its drain; a marked incident; the exported ZIP's files and no chat; the recording replayed and compared; the Detailed scope's menu data; a deopped player refused the server trace; frame and tick percentiles off, Normal and Detailed. `BUG_REPLAY=<recording.json>` replays a given file instead. Shares Gradle's build outputs: run nothing else meanwhile |
+  | `python3 scripts/protected-jar-live.py` | not part of `build`: Issue #702's protected jar run the way a jar is run (a packaged dedicated server and Loom's production client, never `runServer`/`runClient`), beside the unprotected jar: ship systems and a flight on a fixture hull; `scenario dogfight` fought by a protected client against a protected and an unprotected server, with the protected jar's mixins applied to exactly the unprotected jar's targets; Sodium and Iris; pre-obfuscation V1/V2/V3 crew fixtures decoded through the mapping and a ReTrace; a Vineflower decompilation; and the Tempest's whole-tick cost. See [`verification/protected-jar/README.md`](verification/protected-jar/README.md) |
+  | `./gradlew verifyProtectedJar` | not part of `build`: Issue #702's protected jar (`protectedJar`: ProGuard, rename only, after `remapJar`, against the intermediary Minecraft widened as at run time) checked against its input by `scripts/protected-jar-check.py`: resources byte-identical, every inventory class kept as its rule says, most classes and methods renamed, no local variable tables, line numbers and reflective attributes kept ([`docs/obfuscation.md`](docs/obfuscation.md), [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md)). The mapping in `build/obfuscation/` is private |
+  | `python3 scripts/check-player-download.py <jar> --sha256 <hex>` | not part of `build`: whether one jar may be served to players (Issue #702 stage 4): its SHA-256 is the tested one, it is a `-protected.jar` with no source and no mapping, carries `META-INF/LICENSE`, and most classes are renamed. The protected jar passes; the unprotected and sources jars fail. See [`docs/obfuscation-release.md`](docs/obfuscation-release.md) |
+  | `python3 scripts/planet-transition-smoke.py --round-trip` | Issue #39's live planet transition acceptance ([ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)), on a dedicated server with **two real clients** under Xvfb (`:86`, `:85`), judged by `python3 scripts/planet-transition-judge.py round-trip` with PASS/FAIL per assertion: a two-deck powered hull with two chests is captured from Earth's upper orbit into the Overworld and released back to space twice (one native move each, engine and hull census agreeing on the owner, component/power/cargo digests matching, velocities surviving the move, one ship identity, cargo and crew inventories exactly once), lands by ordinary physics, leaves B behind in space and on the surface, and places A, offline during the ascent, aboard when A rejoins. `--fault-matrix` kills the server with SIGKILL at every durable stage and judges recovery (`... fault-matrix`); `--boot-guard` checks corrupt and newer journals keep the world closed (`... boot-guard`). The client witness is copied in for the run: run nothing else under Gradle meanwhile. See [`verification/issue-39-planets/runtime/README.md`](verification/issue-39-planets/runtime/README.md) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
   | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco and the 244,000-block USS Tempest built, fitted and boarded through `scenario sandbox ship cosco` and `... ship tempest` ([`docs/uss-cosco.md`](docs/uss-cosco.md), [`docs/uss-tempest.md`](docs/uss-tempest.md)) |
 
@@ -111,7 +117,36 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - Link material decisions to the implementing issue and pull request. Prefer a small architecture decision record when a choice is difficult to reverse.
 - Keep the GitHub issue's dependency relationships accurate; do not use a stale `blocked` label as a substitute for native dependencies.
 
+## Server operations
+
+- See [`docs/server-operations.md`](docs/server-operations.md) for the alpha server config, boot checks,
+  `/vcadmin`, and match health records.
+
 ## Developer tooling
+
+- **Adaptive viewscreen verification** (#626): `python3 verification/issue-626-adaptive-viewscreens/capture.py`
+  checks native picture sizes, GL state, pass on/off samples and 50 preset transitions using an isolated compiled
+  client copy. Generate normal client launch metadata first and run no Gradle work during capture. See
+  [`verification/issue-626-adaptive-viewscreens/README.md`](verification/issue-626-adaptive-viewscreens/README.md);
+  the owner deferred real GPU qualification to a local laptop agent, so #626 remains open for it.
+
+- **Hull surface index** (#661/A8, [ADR-0164](docs/decisions/0164-hull-surface-index.md)): `HullSurfaceIndex` answers
+  which cells of a demanded hull near a ship-local box are occupied and exterior, exact on every hull (Cosco included),
+  `UNKNOWN`/`STALE` when it does not know. Consumers act only on `CURRENT`. `/voidcraftdev surface <ship> demand|query`
+  and `inspect surface <ship>`; see [`docs/dev-commands.md`](docs/dev-commands.md). Capital measurements are
+  `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`).
+
+- **Collision range** (#659/A6): `/voidcraftdev collide` builds its own terrain/material fixtures, launches or observes
+  one/two ships and records raw physics steps and bounded block digests. Reset owns only its fixtures, ships and new
+  chunk tickets. [Commands, limits and evidence](docs/collision-range.md); no damage, no A2 witness and no capital
+  claim while #599 is open. `CollisionBodyPort` is the developer seam; engine types remain in `VsCollisionBodies`.
+
+- **Engine contact feasibility** (#644/A1, [ADR-0166](docs/decisions/0166-engine-contact-feasibility.md)): range
+  recordings are schema 3 and carry the engine's own `@VsBeta` collision events raw (`VsNativeContacts`, listeners
+  only while a case records). Krunch Classic, the default, reports none; no backend reports an impulse.
+  `scripts/collision-range-smoke.sh a1-...` runs the feasibility cases (`COLLISION_BACKEND=KRUNCH_JOLT|KRUNCH_PHYSX`,
+  `COLLISION_WORLD_RESIDENCY=false`); `scripts/collision-feasibility-analyze.py` prints every ADR number, and
+  `--compare` two runs. Evidence: `verification/collision-feasibility/`. Same Gradle rule as the range.
 
 - `python scripts/helm-camera-smoke.py --prepare` runs Issue #518's real-client moving-hull camera checks;
   `--negative` reproduces the unchecked eye in generated classes only. Run without concurrent Gradle work.
@@ -760,6 +795,21 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `<game dir>/voidcraft/bug-reports/`, and Replay Latest (or `-Dvoidcraft.bugReplay=<file>`) plays a recording back
   through the client's own paths and writes `replay-comparison.md`, never claiming determinism. When the owner
   reports a hard-to-reproduce bug, ask for that ZIP first.
+- **Obfuscation inventory** (Issue #702, [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md),
+  [`docs/obfuscation.md`](docs/obfuscation.md)): `obfuscation/voidcraft.pro` and the generated
+  `obfuscation/compatibility-inventory.pro` are the ProGuard rules for the protected jar. `ObfuscationInventoryTest`
+  (part of `build`) fails when a new mixin, crew record, Lumen-rendered record or screen is not in the inventory;
+  run `./gradlew writeObfuscationInventory` and review the diff.
+- **Recorded sound set** ([`docs/combat-audio.md`](docs/combat-audio.md), "The recorded sound set"): the flak, phaser,
+  beam, spinal, Nullstar, hull-impact and alert cues are layered from CC0 recordings by
+  `python3 scripts/render-recorded-sounds.py <sources>` ([`docs/audio-sources.md`](docs/audio-sources.md) lists every
+  pack and file; a new source must be CC0 and recorded there). The samples they replaced stay under `sounds/classic/`
+  for the menu's **Use old sounds** switch (`SoundSet`, `SoundSetHolder`). Shield cues are the owner's to choose and
+  were not changed. The owner judges sound by ear: do not present a measurement as proof a sound is right.
+  The ship's standing and mechanical sounds are `ShipSoundscapeClient` (three `LoopMixer`s: machines, turret motors,
+  Nullstars in flight). A machine block is heard because its client display tick reports it (`ShipAmbience`,
+  `AmbientBlock`), a door or airlock because the server sends `voidcraft:ship_cue` (`ShipCuePacket`), and any sound
+  at a block on a ship must go through `ShipPoints`: shipyard coordinates are out of everyone's earshot.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
@@ -771,6 +821,17 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `/voidcraftdev automation <ship> list|add|enable|disable|run|delete|switch ...` and `inspect automation <ship>` drive
   and read it; `scripts/automation-console-smoke.sh` is the live check. Return Fire and custom rules are off in a Fleet
   Battle.
+- **Survival ship ownership** ([ADR-0160](docs/decisions/0160-survival-ship-ownership-and-crew.md),
+  [`docs/survival-ownership.md`](docs/survival-ownership.md)): a player who assembles a ship with
+  `valkyrienskies:ship_assembler` owns it. A level-4 operator commissions an unclaimed ship that is not a scenario or
+  match ship with `/voidcraft ownership commission <player>` while standing on it. `/shipcrew` is the player command
+  for invite, role, leave, and transfer. An owned ship enforces those permissions on stations, repair, hull edits,
+  cargo, Voidcraft doors, and communicator pair and recall. Files are `<world>/voidcraft/ownership/ship-<id>.dat`.
+  Fleet Battle does not read the record. `scripts/survival-ownership-security-smoke.sh` is the two-client check,
+  judged by `scripts/survival-ownership-security-judge.py`. A run counts only when that judge exits 0. The Captain
+  console's Crew tab (key 0) and the Voidcraft menu's Crew invitations page call the same service. Notices arrive on
+  `voidcraft:crew_notice` and wait while a screen is open. `scripts/survival-crew-gui-smoke.sh` is that two-client
+  check, judged by `scripts/survival-crew-gui-judge.py`. A run counts only when that judge exits 0.
 - `scripts/space-hold-smoke.sh` is the live check that a ship in `voidcraft:space` stops where the pilot lets
   go: a dedicated server and one real client under Xvfb, the Endeavour and the Strake (and the Tempest with
   `SPACE_HOLD_TEMPEST=1`) built in space and flown Up, All Stop, Down, All Stop through the Helm, judged by
@@ -904,16 +965,33 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   puts them on her roof as a player does, placed by hand (ADR-0048 Amendment 1); `--placed none --expect-dorsal
   report` records where unplaced ones go. It needs `build/endeavour-roof.csv` from `EndeavourShieldStackingTest`. Run nothing else
   under Gradle meanwhile.
+- **Collision configuration** (Issue #660, A7, [`docs/collisions.md`](docs/collisions.md)): `CollisionConfig` is the one
+  object every collision issue reads: nine gates (all off until their behaviour lands, `CollisionGate.IMPLEMENTED`),
+  per-dimension switches, caps with ceilings in code, and the one joule-to-EU boundary, `MechanicalToGameEnergy`
+  (refuses until `config/voidcraft-collision.properties` carries a calibration; never 1:1; rounds toward less damage).
+  `-Dvoidcraft.collision=off` is the kill switch; a bad file leaves collisions off. `/voidcraftdev collision config
+  [reload]` prints the effective values and their origins; `scripts/collision-config-smoke.sh` boots a dedicated server
+  with a missing, corrupt, newer-version and premature-gate file and the kill switch. An implementing issue adds its
+  gate to `CollisionGate.IMPLEMENTED`; nothing may convert joules to EU except `MechanicalToGameEnergy`.
+- **Planet transitions** (Issue #39, [ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)):
+  `/voidcraftdev planet bind-earth|park|board|approach|where|status|cancel` drives the staged space-to-surface prototype
+  (`PlanetRuntime` over `PlanetTransferCoordinator`); `-Dvoidcraft.planet.faultPause=<stage>` holds a transfer at a
+  durable point for a crash test. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Planet transitions").
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
-- `scripts/ship-launch-repro.sh` (Issue #599, [ADR-0160](docs/decisions/0160-actuator-frames-expire-on-a-stalled-server.md))
+- `scripts/ship-launch-repro.sh` (Issue #599, [ADR-0167](docs/decisions/0167-actuator-frames-expire-on-a-stalled-server.md))
   flies hulls on a dedicated server with `-Dvoidcraft.flightTrace=true` (`VsFlightRecorder`: per physics step, the
-  velocity change nothing applied explains) in `LAUNCH_MODE` `programme`, `soak`, `stall`, `fire` or `ram`, optionally
+  velocity change nothing applied explains) in `LAUNCH_MODE` `programme`, `soak`, `stall`, `fire`, `ram` or `owner`, optionally
   with a riding real client (`LAUNCH_CLIENT=1`); `/voidcraftdev stall <ms>` stalls the server on purpose and
   `-Dvoidcraft.actuatorFrameSteps=0` restores the old unbounded frame hold for a before-and-after. Copy the script
   under `build/` before running it if you will edit it meanwhile. See
   [`verification/issue-599-ship-launch/README.md`](verification/issue-599-ship-launch/README.md).
+- **Crew gravity under way** (Issue #513, ADR-0079 Amendment 1): a held player's client reports their feet in the
+  ship's frame (`voidcraft:crew_gravity_pose`) and the server judges the field there, not from a world position read
+  through its newer transform. Every release is logged on `voidcraft/gravity` with its cause;
+  `/voidcraftdev gravity` and `/voidcraftdev residency` print the holds and each ship's physics residency budget;
+  `-Dvoidcraft.gravity.pose=off` is the before half of `scripts/crew-speed-smoke.sh`.
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).

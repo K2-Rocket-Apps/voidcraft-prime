@@ -26,7 +26,7 @@ public abstract class ClientPacketListenerGravityMixin {
 
     @Inject(method = "handleMovePlayer", at = @At("TAIL"))
     private void voidcraft$reboardAfterServerMove(ClientboundPlayerPositionPacket packet, CallbackInfo callback) {
-        CrewGravityClient.onServerTeleport();
+        CrewGravityClient.onServerPositionPacket();
     }
 
     @Inject(method = "handleRespawn", at = @At("TAIL"))

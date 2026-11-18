@@ -1,0 +1,496 @@
+package dev.voidcraft.probe;
+
+import com.google.gson.Gson;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.Map;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.ReceivingLevelScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.core.BlockPos;
+import org.lwjgl.glfw.GLFW;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/** Observes actual rendered frames, including vanilla loading screens. */
+public final class PlanetHandoffClient implements ClientModInitializer {
+    private static String sourceDimension = "";
+    private static String destinationDimension = "";
+    private static final Gson JSON = new Gson();
+    private static final String NAME = System.getProperty("voidcraft.probe.client");
+    private static final Path OUT = Path.of(System.getProperty("voidcraft.probe.out"));
+    private static String crossing = "";
+    private static long id;
+    private static int ack;
+    private static float serverYaw;
+    private static int sent;
+    private static int index;
+    private static int tick;
+    private static int titleTicks;
+    private static boolean connecting;
+    private static BlockPos chest;
+    private static int request;
+    private static boolean removed;
+    private static boolean nativeRemovalSeen;
+    private static boolean handoffExpected;
+    private static boolean resized;
+    private static boolean reloadStarted;
+    private static boolean disconnected;
+    private static boolean disconnectStarted;
+    private static boolean destinationDirtied;
+    private static int destinationBuildIndex;
+    private static boolean graphInvalidated;
+    private static net.minecraft.client.renderer.chunk.RenderRegionCache regionCache;
+
+    @Override
+    public void onInitializeClient() {
+        ClientPlayNetworking.registerGlobalReceiver(PlanetHandoffWitness.PREVIEW,
+                (client, handler, buffer, sender) -> {
+                    int nextRequest = buffer.readInt();
+                    long nextShip = buffer.readLong();
+                    long nextEpoch = buffer.readLong();
+                    String source = buffer.readUtf();
+                    String destination = buffer.readUtf();
+                    boolean expectedHandoff = buffer.readBoolean();
+                    double[] pose = new double[16];
+                    for (int i = 0; i < 16; i++) {
+                        pose[i] = buffer.readDouble();
+                    }
+                    int count = buffer.readInt();
+                    if (count < 0 || count > 2048) {
+                        throw new IllegalStateException("invalid preview size");
+                    }
+                    var cells = new ArrayList<PlanetPreview.Cell>(count);
+                    for (int i = 0; i < count; i++) {
+                        cells.add(new PlanetPreview.Cell(buffer.readFloat(), buffer.readFloat(),
+                                buffer.readFloat(), buffer.readBoolean()));
+                    }
+                    client.execute(() -> {
+                        if (client.getConnection() != handler) {
+                            return;
+                        }
+                        String refusal = client.level == null
+                                || !client.level.dimension().location().toString().equals(source) ? "wrong-source"
+                                : nextEpoch != 1 ? "wrong-epoch" : nextShip != id ? "wrong-ship"
+                                : nextRequest <= request ? "stale-request"
+                                : cells.isEmpty() ? "empty-scene" : "";
+                        if (!refusal.isEmpty()) {
+                            packetRefused(refusal);
+                            return;
+                        }
+                        request = nextRequest;
+                        sourceDimension = source;
+                        destinationDimension = destination;
+                        removed = false;
+                        nativeRemovalSeen = false;
+                        handoffExpected = expectedHandoff;
+                        destinationDirtied = false;
+                        destinationBuildIndex = 0;
+                        graphInvalidated = false;
+                        regionCache = new net.minecraft.client.renderer.chunk.RenderRegionCache();
+                        PlanetPreview.prepare(nextRequest, destination, cells, pose);
+                        acknowledge(1);
+                    });
+                });
+        ClientPlayNetworking.registerGlobalReceiver(PlanetHandoffWitness.CHANNEL,
+                (client, handler, buffer, sender) -> {
+                    String next = buffer.readUtf();
+                    long nextId = buffer.readLong();
+                    BlockPos nextChest = buffer.readBlockPos();
+                    int nextAck = buffer.readInt();
+                    float nextYaw = buffer.readFloat();
+                    int poseRequest = buffer.readInt();
+                    double[] pose = new double[16];
+                    for (int i = 0; i < 16; i++) {
+                        pose[i] = buffer.readDouble();
+                    }
+                    client.execute(() -> {
+                        if (!crossing.equals(next)) {
+                            index = 0;
+                        }
+                        crossing = next;
+                        id = nextId;
+                        chest = nextChest;
+                        ack = nextAck;
+                        serverYaw = nextYaw;
+                        PlanetPreview.pose(poseRequest, pose);
+                    });
+                });
+        ClientTickEvents.END_CLIENT_TICK.register(PlanetHandoffClient::tick);
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> request = 0);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            boolean before = PlanetPreview.active();
+            PlanetPreview.release();
+            lifecycle("disconnect", before);
+            disconnected = true;
+        });
+    }
+
+    private static void tick(Minecraft client) {
+        GLFW.glfwHideWindow(client.getWindow().getWindow());
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+        }
+        if (!connecting && client.screen instanceof TitleScreen && client.getOverlay() == null
+                && ++titleTicks >= 20) {
+            connecting = true;
+            String address = System.getProperty("voidcraft.probe.address");
+            ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(address),
+                    new ServerData("Disposable handoff probe", address, false), false);
+        }
+        if (client.player != null && client.level != null) {
+            tick++;
+            client.player.setYRot((float) (Math.sin(tick * 0.05) * 10));
+            client.player.setXRot(30);
+            PlanetPreview.camera(client.player.getYRot(), client.player.getXRot());
+            var packet = PacketByteBufs.create();
+            packet.writeInt(++sent);
+            ClientPlayNetworking.send(PlanetHandoffWitness.INPUT, packet);
+            if (PlanetPreview.active()) {
+                var ship = ValkyrienSkies.getShipById(client.level, id);
+                var loaded = ValkyrienSkies.getShipWorld(client).getLoadedShips().getById(id);
+                if (loaded == null && !removed && nativeRemovalSeen && handoffExpected) {
+                    removed = true;
+                    acknowledge(2);
+                }
+                if (client.screen instanceof ReceivingLevelScreen) {
+                    client.setScreen(null);
+                }
+                if (!destinationDirtied
+                        && client.level.dimension().location().toString().equals(PlanetPreview.destination())
+                        && client.level.hasChunk(-1, -1) && client.level.hasChunk(1, 1)) {
+                    destinationDirtied = true;
+                    for (int x = -1; x <= 1; x++) {
+                        for (int z = -1; z <= 1; z++) {
+                            client.level.setSectionDirtyWithNeighbors(x, 5, z);
+                        }
+                    }
+                }
+                if (destinationDirtied && destinationBuildIndex < 9) {
+                    int x = destinationBuildIndex % 3 - 1;
+                    int z = destinationBuildIndex / 3 - 1;
+                    var chunk = renderChunk(client, new BlockPos(x * 16, 85, z * 16));
+                    if (chunk != null && chunk.hasAllNeighbors()) {
+                        chunk.rebuildChunkAsync(client.levelRenderer.getChunkRenderDispatcher(), regionCache);
+                        destinationBuildIndex++;
+                    }
+                }
+                if (handoffExpected && client.level.dimension().location().toString().equals(PlanetPreview.destination())
+                        && ship != null && chest != null && client.level.getBlockEntity(chest) != null
+                        && ship.getChunkClaimDimension().equals(ValkyrienSkies.getDimensionId(client.level))
+                        && PlanetHandoffWitness.countHull(client.level, chest) == 50
+                        && compiled(client, chest) && terrainCompiled(client) == 9) {
+                    if (!graphInvalidated) {
+                        client.levelRenderer.needsUpdate();
+                        graphInvalidated = true;
+                        return;
+                    }
+                    if (visibleTerrain(client) == 9) {
+                        PlanetPreview.release();
+                        acknowledge(3);
+                    }
+                }
+            }
+            if (crossing.equals("resize") && !resized) {
+                GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 800, 450);
+                if (client.getWindow().getWidth() == 800 && client.getWindow().getHeight() == 450) {
+                    lifecycle("resize", PlanetPreview.active());
+                    resized = true;
+                }
+            }
+            if (crossing.equals("reload") && !reloadStarted) {
+                reloadStarted = true;
+                boolean before = PlanetPreview.active();
+                client.reloadResourcePacks().thenRun(() -> client.execute(() -> {
+                    lifecycle("reload", before);
+                    acknowledge(4);
+                }));
+            }
+            if (crossing.equals("disconnect") && !disconnectStarted) {
+                disconnectStarted = true;
+                client.getConnection().getConnection().disconnect(
+                        net.minecraft.network.chat.Component.literal("Issue39 disconnect check"));
+            }
+        }
+        if (crossing.equals("done") || disconnected) {
+            client.stop();
+        }
+    }
+
+    private static void acknowledge(int kind) {
+        var packet = PacketByteBufs.create();
+        packet.writeInt(request);
+        packet.writeInt(kind);
+        ClientPlayNetworking.send(PlanetHandoffWitness.READY, packet);
+    }
+
+    public static boolean nativeRemove(long shipId, boolean present, boolean current) {
+        if (shipId == id && present && current && PlanetPreview.active()) {
+            nativeRemovalSeen = true;
+        }
+        try {
+            Files.writeString(OUT.resolve("client-" + NAME + ".jsonl"), JSON.toJson(Map.of(
+                    "event", "native_remove", "id", shipId, "present", present, "current_world", current,
+                    "crossing", crossing, "tick", tick, "request", request)) + "\n",
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+        var client = Minecraft.getInstance();
+        String dimension = client.level == null ? "" : client.level.dimension().location().toString();
+        boolean scopeMatches = dimension.equals(sourceDimension) || dimension.equals(destinationDimension);
+        if (shipId == id && !present && current && nativeRemovalSeen && handoffExpected
+                && PlanetPreview.active() && scopeMatches) {
+            try {
+                Files.writeString(OUT.resolve("client-" + NAME + ".jsonl"), JSON.toJson(Map.of(
+                        "event", "duplicate_remove_absent", "request", request, "present", present,
+                        "active", PlanetPreview.active(), "current_world", current, "scope_matches", scopeMatches,
+                        "dimension", dimension)) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+            acknowledge(5);
+            return true;
+        }
+        return false;
+    }
+
+    private static void lifecycle(String phase, boolean before) {
+        var client = Minecraft.getInstance();
+        try {
+            Files.writeString(OUT.resolve("client-" + NAME + ".jsonl"), JSON.toJson(Map.of(
+                    "event", "lifecycle", "phase", phase, "active_before", before,
+                    "active_after", PlanetPreview.active(), "width", client.getWindow().getWidth(),
+                    "height", client.getWindow().getHeight())) + "\n",
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static void packetRefused(String reason) {
+        try {
+            Files.writeString(OUT.resolve("client-" + NAME + ".jsonl"), JSON.toJson(Map.of(
+                    "event", "packet_refused", "request", request, "reason", reason,
+                    "active_before", PlanetPreview.active(), "active_after", PlanetPreview.active())) + "\n",
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static boolean compiled(Minecraft client, BlockPos pos) {
+        if (client.level == null || pos == null) {
+            return false;
+        }
+        try {
+            return client.levelRenderer.isChunkCompiled(pos);
+        } catch (NullPointerException unavailableViewArea) {
+            return false;
+        }
+    }
+
+    private static String terrainRenderState(Minecraft client) {
+        var chunk = renderChunk(client, new BlockPos(0, 85, 0));
+        return chunk == null ? "no chunk" : "origin=" + chunk.getOrigin() + " dirty=" + chunk.isDirty()
+                + " neighbours=" + chunk.hasAllNeighbors();
+    }
+
+    private static String terrainCensus(Minecraft client) {
+        if (client.level == null) {
+            return "no level";
+        }
+        var result = new StringBuilder();
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                var pos = new BlockPos(x * 16, 85, z * 16);
+                var chunk = renderChunk(client, pos);
+                result.append(x).append(',').append(z).append(':')
+                        .append(client.level.getBlockState(pos)).append('/')
+                        .append(chunk == null ? "missing" : chunk.getCompiledChunk().hasNoRenderableLayers())
+                        .append(';');
+            }
+        }
+        try {
+            var field = net.minecraft.client.renderer.LevelRenderer.class.getDeclaredField("renderChunksInFrustum");
+            field.setAccessible(true);
+            var chunks = (java.util.List<?>) field.get(client.levelRenderer);
+            result.append(" visible=");
+            for (var info : chunks) {
+                var member = info.getClass().getDeclaredField("chunk");
+                member.setAccessible(true);
+                var chunk = (net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk) member.get(info);
+                var origin = chunk.getOrigin();
+                if (origin.getY() == 80 && Math.abs(origin.getX()) <= 16 && Math.abs(origin.getZ()) <= 16) {
+                    result.append(origin).append(';');
+                }
+            }
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
+        }
+        return result.toString();
+    }
+
+    private static int visibleTerrain(Minecraft client) {
+        try {
+            var field = net.minecraft.client.renderer.LevelRenderer.class.getDeclaredField("renderChunksInFrustum");
+            field.setAccessible(true);
+            var chunks = (java.util.List<?>) field.get(client.levelRenderer);
+            int count = 0;
+            for (var info : chunks) {
+                var member = info.getClass().getDeclaredField("chunk");
+                member.setAccessible(true);
+                var chunk = (net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk) member.get(info);
+                var origin = chunk.getOrigin();
+                if (origin.getY() == 80 && Math.abs(origin.getX()) <= 16 && Math.abs(origin.getZ()) <= 16) {
+                    count++;
+                }
+            }
+            return count;
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static int terrainCompiled(Minecraft client) {
+        int count = 0;
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                if (compiled(client, new BlockPos(x * 16, 85, z * 16))) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    private static net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk renderChunk(
+            Minecraft client, BlockPos position) {
+        if (client.level == null) {
+            return null;
+        }
+        try {
+            var field = net.minecraft.client.renderer.LevelRenderer.class.getDeclaredField("viewArea");
+            field.setAccessible(true);
+            var view = field.get(client.levelRenderer);
+            if (view == null) {
+                return null;
+            }
+            var method = net.minecraft.client.renderer.ViewArea.class.getDeclaredMethod("getRenderChunkAt", BlockPos.class);
+            method.setAccessible(true);
+            return (net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk)
+                    method.invoke(view, position);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    public static void frame() {
+        if (!(crossing.equals("outbound") || crossing.equals("return") || crossing.equals("resize"))) {
+            PlanetPreview.render();
+            return;
+        }
+        Minecraft client = Minecraft.getInstance();
+        if (PlanetPreview.active() && index % 20 == 0) {
+            try (var nativeImage = Screenshot.takeScreenshot(client.getMainRenderTarget())) {
+                Path nativePath = OUT.resolve("frames/" + NAME + "-" + crossing + "-" + index + "-native.png");
+                Files.createDirectories(nativePath.getParent());
+                nativeImage.writeToFile(nativePath);
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+        }
+        PlanetPreview.render();
+        try (var image = Screenshot.takeScreenshot(client.getMainRenderTarget())) {
+            long nano = System.nanoTime();
+            String capture = "frames/" + NAME + "-" + crossing + "-" + index + ".png";
+            Path path = OUT.resolve(capture);
+            Files.createDirectories(path.getParent());
+            image.writeToFile(path);
+            int hullPixels = 0;
+            int terrainPixels = 0;
+            for (int y = 0; y < image.getHeight(); y += 2) {
+                for (int x = 0; x < image.getWidth(); x += 2) {
+                    int pixel = image.getPixelRGBA(x, y);
+                    int r = pixel & 255;
+                    int g = (pixel >> 8) & 255;
+                    int b = (pixel >> 16) & 255;
+                    if (r >= 12 && b >= 12 && r > g * 1.5 && b > g * 1.5) {
+                        hullPixels++;
+                    }
+                    if (g >= 12 && g > r * 1.25 && g > b * 1.5) {
+                        terrainPixels++;
+                    }
+                }
+            }
+            var ship = client.level == null ? null : ValkyrienSkies.getShipById(client.level, id);
+            Map<String, Object> event = new HashMap<>();
+            var camera = client.gameRenderer.getMainCamera();
+            var pos = camera.getPosition();
+            event.put("camera", PlanetPreview.active() ? PlanetPreview.camera()
+                    : new double[] {pos.x, pos.y, pos.z, camera.getXRot(), camera.getYRot()});
+            var bounds = ship == null ? null : ship.getWorldAABB();
+            event.put("hull_bounds", PlanetPreview.active() ? PlanetPreview.hullBounds()
+                    : bounds == null ? new double[0] : new double[] {bounds.minX(), bounds.minY(), bounds.minZ(),
+                        bounds.maxX(), bounds.maxY(), bounds.maxZ()});
+            event.put("hull_x", PlanetPreview.active() ? PlanetPreview.hullBounds()[0]
+                    : bounds == null ? 0 : bounds.minX());
+            event.put("event", "frame");
+            event.put("crossing", crossing);
+            event.put("index", index++);
+            event.put("nano", nano);
+            event.put("dimension", client.level == null ? "none" : client.level.dimension().location().toString());
+            event.put("screen", client.screen == null ? "game" : client.screen.getClass().getSimpleName());
+            event.put("engine_id", PlanetPreview.active() ? id : ship == null ? -1 : ship.getId());
+            event.put("hulls", PlanetPreview.active() ? 1 : ship == null ? 0 : 1);
+            event.put("native_hulls", ship == null ? 0 : 1);
+            event.put("native_dimension_matches", ship != null
+                    && ship.getChunkClaimDimension().equals(ValkyrienSkies.getDimensionId(client.level)));
+            event.put("hull_blocks", PlanetHandoffWitness.countHull(client.level, chest));
+            event.put("all_native_hulls", client.level == null ? 0
+                    : ValkyrienSkies.getShipWorld(client).getLoadedShips().size());
+            event.put("preview", PlanetPreview.active());
+            event.put("hull_compiled", compiled(client, chest));
+            event.put("terrain_compiled", compiled(client, new BlockPos(0, 85, 0)));
+            event.put("terrain_sections", terrainCompiled(client));
+            event.put("destination_builds_requested", destinationBuildIndex);
+            event.put("terrain_block", client.level == null ? "none"
+                    : client.level.getBlockState(new BlockPos(0, 85, 0)).toString());
+            event.put("terrain_chunk", client.level != null && client.level.hasChunk(0, 0));
+            if (index % 20 == 0) {
+                event.put("terrain_render_state", terrainRenderState(client));
+                event.put("terrain_census", terrainCensus(client));
+            }
+            event.put("hull_pixels", hullPixels);
+            event.put("terrain_pixels", terrainPixels);
+            event.put("world_ready", PlanetPreview.active() || (client.level != null && chest != null
+                    && client.level.getBlockEntity(chest) != null));
+            event.put("camera_yaw", client.player == null ? 0 : client.player.getYRot());
+            event.put("input_sent", sent);
+            event.put("input_ack", ack);
+            event.put("server_yaw", serverYaw);
+            event.put("capture", capture);
+            event.put("image_hash", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(Files.readAllBytes(path))));
+            Files.writeString(OUT.resolve("client-" + NAME + ".jsonl"), JSON.toJson(event) + "\n",
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (Exception failure) {
+            throw new IllegalStateException("PROBE FAILED capturing frame", failure);
+        }
+    }
+}

@@ -800,6 +800,57 @@ public final class TransportOperations {
     }
 
     /**
+     * Remembers who last chose, locked, or energized this installation. A later revocation aborts that request and
+     * leaves a request another crew member made.
+     *
+     * @param ship the ship
+     * @param core the installation's core
+     * @param actor the crew member who issued the command
+     */
+    public void attribute(ShipKey ship, ComponentKey core, ActorKey actor) {
+        Objects.requireNonNull(actor, "actor");
+        Map<ComponentKey, Control> controls = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (controls == null) {
+            return;
+        }
+        Control control = controls.get(Objects.requireNonNull(core, "core"));
+        if (control != null) {
+            control.requester = actor;
+        }
+    }
+
+    /**
+     * Aborts every pre-commit operation on this ship that {@code actor} last requested. A sequence that has already
+     * committed is left to finish. Another crew member's request is left alone.
+     *
+     * @param ship the ship
+     * @param actor the crew member who lost transporter permission
+     * @param tick the server tick now
+     * @return how many operations were aborted
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public int abortAttributed(ShipKey ship, UUID actor, long tick) {
+        Objects.requireNonNull(actor, "actor");
+        Map<ComponentKey, Control> controls = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (controls == null) {
+            return 0;
+        }
+        ActorKey key = ActorKeys.fromUuid(actor);
+        int aborted = 0;
+        for (Map.Entry<ComponentKey, Control> entry : List.copyOf(controls.entrySet())) {
+            Control control = entry.getValue();
+            if (!key.equals(control.requester) || control.stage == null || !control.stage.isBeforeCommit()) {
+                continue;
+            }
+            cancel(ship, entry.getKey(), control, TransportFaultCode.NOT_AUTHORIZED, tick);
+            control.stage = control.sourcePad == null ? null : TransportStage.TARGETING;
+            control.requester = null;
+            aborted++;
+        }
+        return aborted;
+    }
+
+    /**
      * Chooses an installation's source pad and a landing site on any friendly ship: the floor cell a landing marker
      * stands on (ADR-0152 Amendment 7). One passenger goes, from the source pad; the site is checked now, again at
      * ENERGIZE and again at the commit, so a block or a person put there meanwhile refuses the transport.
@@ -3836,6 +3887,8 @@ public final class TransportOperations {
         private boolean energizeRequested;
         private long selfDeadline = -1;
         private ActorKey selfOperator;
+        /** The crew member who last chose, locked, or energized this installation, or null. */
+        private ActorKey requester;
         private long sequenceStart = -1;
         private TransportOperationId operation;
         private boolean acknowledged;

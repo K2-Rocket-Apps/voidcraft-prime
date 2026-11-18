@@ -11,7 +11,14 @@
 # and then fails to save is not a server that works.
 #
 # Usage: scripts/dedicated-server-smoke.sh
+#        VOIDCRAFT_SERVER_JAR=<jar> scripts/dedicated-server-smoke.sh
 # Exit:  0 only when every assertion below holds.
+#
+# With VOIDCRAFT_SERVER_JAR the server is not `./gradlew runServer` (the development classes) but
+# a packaged production server (scripts/package-dedicated-server.sh: Fabric's server launcher, the
+# pinned Fabric API and Valkyrien Skies, and exactly that jar in mods/) started with `java -jar`,
+# in build/packaged-server-smoke. Every assertion is the same. Issue #702 runs its protected jar
+# this way; the summary records the jar's SHA-256 and asserts it is the one in mods/.
 
 set -euo pipefail
 
@@ -27,11 +34,46 @@ test -n "${vs_version}" || {
 }
 
 report_dir="build/reports/runtime"
-log_file="${report_dir}/dedicated-server-smoke.log"
-summary_file="${report_dir}/dedicated-server-smoke.txt"
-run_dir="run"
+packaged_jar="${VOIDCRAFT_SERVER_JAR:-}"
+if [ -n "${packaged_jar}" ]; then
+    packaged_jar="$(realpath "${packaged_jar}")"
+    test -f "${packaged_jar}" || { echo "VOIDCRAFT_SERVER_JAR=${packaged_jar} does not exist" >&2; exit 1; }
+    log_file="${report_dir}/dedicated-server-smoke-packaged.log"
+    summary_file="${report_dir}/dedicated-server-smoke-packaged.txt"
+    run_dir="build/packaged-server-smoke"
+    VOIDCRAFT_JAR="${packaged_jar}" bash scripts/package-dedicated-server.sh "${run_dir}"
+else
+    log_file="${report_dir}/dedicated-server-smoke.log"
+    summary_file="${report_dir}/dedicated-server-smoke.txt"
+    run_dir="run"
+fi
 
-mkdir -p "${report_dir}" "${run_dir}"
+mkdir -p "${report_dir}" "${run_dir}/config"
+
+operator_config="${run_dir}/config/voidcraft-server.json"
+config_backup="$(mktemp "${report_dir}/server-config.XXXXXX")"
+had_config=false
+if [ -e "${operator_config}" ]; then
+    cp -p -- "${operator_config}" "${config_backup}"
+    had_config=true
+fi
+restore_operator_config() {
+    if "${had_config}"; then
+        mv -f -- "${config_backup}" "${operator_config}"
+    else
+        rm -f -- "${operator_config}" "${config_backup}"
+    fi
+}
+trap restore_operator_config EXIT
+cat > "${operator_config}" <<'JSON'
+{
+  "schema": 1,
+  "profile": "production",
+  "devCommands": false,
+  "match": {"shipsPerSide": 2, "timeLimitSeconds": 20},
+  "protection": {"unclaimed": "protected"}
+}
+JSON
 
 # Start from a clean world so the run is about loading the mod, not about
 # whatever a previous run left on disk.
@@ -75,7 +117,12 @@ PROPERTIES
 
 echo "==> booting dedicated server (stop is queued on stdin)"
 set +e
-printf 'stop\n' | ./gradlew runServer --no-daemon --console=plain 2>&1 | tee "${log_file}"
+if [ -n "${packaged_jar}" ]; then
+    (cd "${run_dir}" && printf 'stop\n' | "${JAVA_HOME:-/usr}/bin/java" -Xmx4G -Djava.awt.headless=true \
+        -jar fabric-server-launch.jar nogui) 2>&1 | tee "${log_file}"
+else
+    printf 'stop\n' | ./gradlew runServer --no-daemon --console=plain 2>&1 | tee "${log_file}"
+fi
 gradle_status="${PIPESTATUS[1]}"
 set -e
 
@@ -150,18 +197,38 @@ reject_line_excluding() {
     echo "java: $("${JAVA_HOME:-/usr}/bin/java" -version 2>&1 | head -1)"
     echo "serverPort: ${server_port}"
     echo "gradleExitStatus: ${gradle_status}"
+    if [ -n "${packaged_jar}" ]; then
+        echo "packagedJar: ${packaged_jar}"
+        echo "packagedJarSha256: $(sha256sum "${packaged_jar}" | cut -d' ' -f1)"
+    fi
     echo
 } >> "${summary_file}"
+
+if [ -n "${packaged_jar}" ]; then
+    installed="${run_dir}/mods/$(basename "${packaged_jar}")"
+    [ "$(sha256sum "${installed}" | cut -d' ' -f1)" = "$(sha256sum "${packaged_jar}" | cut -d' ' -f1)" ] \
+        || fail "the jar in ${run_dir}/mods is not ${packaged_jar}"
+    echo "ok   the packaged server ran exactly ${packaged_jar}" >> "${summary_file}"
+fi
 
 # Necessary but nowhere near sufficient: an observed run had Minecraft crash in
 # its tick loop while Gradle still exited 0, because the game reports startup
 # failure through its own log and crash report rather than through the launcher's
 # exit code. Every assertion below exists because of that.
-test "${gradle_status}" -eq 0 || fail "runServer exited with status ${gradle_status}"
+test "${gradle_status}" -eq 0 || fail "the server exited with status ${gradle_status}"
 
 require_line "server finished starting" "For help, type \"help\""
 require_line "Voidcraft common entry point ran" "Voidcraft Prime baseline initialised on the common entry point"
 require_line "the pinned Valkyrien Skies version loaded" "valkyrienskies ${vs_version}"
+require_pattern "operator config loaded with developer commands disabled" \
+    'Voidcraft server config: config=.*voidcraft-server\.json schema=1 profile=production devCommands=false'
+require_pattern "boot logged a unique build version" \
+    'Voidcraft build identity: [0-9]+\.[0-9]+\.[0-9]+\+build\.[0-9]+\.[a-f0-9]{40,64}'
+require_line "VS load distance was checked against the configured roster" "Voidcraft boot check: VS check"
+require_line "JVM maximum heap was checked" "Voidcraft boot check: heap check"
+require_line "arena bounds were checked" "Voidcraft boot check: arena bounds check ready"
+require_line "lobby bounds were checked" "Voidcraft boot check: lobby bounds check ready"
+require_line "file-selected protection was applied" "Voidcraft damage protection: unclaimed ships are protected"
 # Issue #38, ADR-0109: the space runtime boots content on a real dedicated server. The default pack
 # declares four types, nine regions, ten distributions and four curated objects, and the catalog must admit
 # every one of them; a pack edit that changes those numbers changes this line on purpose.
@@ -172,6 +239,10 @@ require_pattern "a fresh world is pinned to generation 2 and its band fits the d
 reject_line "no space content refusal was logged" "Voidcraft space content refused"
 reject_line "space content did not fail to start" "Voidcraft space content did not start"
 reject_line "space objects were not left unpinned" "space-objects.dat could not be used"
+
+# Issue #660: the collision configuration is read at boot and one line says whether collisions can act. With no
+# file, every gate is off.
+require_pattern "the collision configuration was read at boot" 'Collisions: (ON|OFF); gates on: '
 
 require_line "server stopped on the console command" "Stopping server"
 require_line "world saved during shutdown" "Saving worlds"
@@ -185,10 +256,13 @@ reject_line "client entry point did not run on the server" \
 # Moonlight, and others. On a server without those mods, Fabric's mixin service
 # logs a ClassNotFoundException at WARN for each absent target. That is upstream's
 # expected behaviour on a minimal install, not a defect in this build, so it is
-# excluded by its exact source rather than by loosening the rule.
+# excluded by its exact source rather than by loosening the rule. A packaged server logs the same
+# message without the logger name ("[main/WARN]: Error loading class: X (java.lang.ClassNotFoundException:
+# X)"): production Fabric's log layout differs from Loom's development one, and the unprotected jar and the
+# protected one log the identical set (Issue #702).
 reject_line_excluding "no class-loading failure" \
     "(NoClassDefFoundError|ClassNotFoundException|NoSuchMethodError)" \
-    "\[main/WARN\] \(FabricLoader/Mixin\)" \
+    "\[main/WARN\] \(FabricLoader/Mixin\)|\[main/WARN\]: Error loading class: [^ ]+ \(java\.lang\.ClassNotFoundException: " \
     "Valkyrien Skies optional-compat mixin warnings"
 
 # Whatever is excluded above, nothing Voidcraft owns may fail to load.

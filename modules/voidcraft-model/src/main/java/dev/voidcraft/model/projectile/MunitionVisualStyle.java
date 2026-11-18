@@ -73,6 +73,14 @@ public record MunitionVisualStyle(
     private static final MunitionVisualStyle NULLSTAR = new MunitionVisualStyle(
             MunitionKind.NULLSTAR, 1.8, 0.4, 0.9, 0xFF20142E, 0xFFB070FF, 128.0);
 
+    /**
+     * A flak shell (Issue #716): a gunmetal body inside an incandescent amber tracer glow. It is no
+     * shorter than the {@link #DEFAULT_KIND} fallback, so an unidentified round is never drawn larger
+     * than a known one; the flak tracer renderer draws the shell's own per-class size and streak.
+     */
+    private static final MunitionVisualStyle FLAK = new MunitionVisualStyle(
+            MunitionKind.FLAK, 0.7, 0.12, 0.30, 0xFF8E949C, 0xFFFFB347, 48.0);
+
     public MunitionVisualStyle {
         Objects.requireNonNull(kind, "kind");
         requirePositive(bodyHalfLengthMetres, "bodyHalfLengthMetres");
@@ -103,6 +111,7 @@ public record MunitionVisualStyle(
             case TORPEDO -> TORPEDO;
             case MISSILE -> MISSILE;
             case NULLSTAR -> NULLSTAR;
+            case FLAK -> FLAK;
         };
     }
 

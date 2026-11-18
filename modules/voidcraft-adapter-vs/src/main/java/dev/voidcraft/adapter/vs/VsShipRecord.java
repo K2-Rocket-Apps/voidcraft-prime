@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
+import dev.voidcraft.model.planet.PlanetTransfer.Id;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -10,6 +11,7 @@ import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Voidcraft's own record of one Valkyrien Skies ship.
@@ -39,8 +41,12 @@ final class VsShipRecord {
     private final VsCapitalDragState capitalDrag;
     private int activeChunkCount = -1;
     private ShipPhysicsResidency.ChunkRect worldFootprint;
-    private boolean worldFootprintRefused;
+    private boolean worldFootprintOverBudget;
+    private long worldFootprintBudgetEvents;
+    private double worldFootprintLookahead = ShipPhysicsResidency.LOOKAHEAD_SECONDS;
     private boolean deletedThroughEngine;
+    private Id transferOwner;
+    private long transferStructureVersion;
 
     VsShipRecord(ShipKey key, long engineId, DimensionKey dimension, int ringCapacity, TickStamp tick) {
         this.key = Objects.requireNonNull(key, "key");
@@ -99,13 +105,28 @@ final class VsShipRecord {
         worldFootprint = footprint;
     }
 
-    /** @return whether a footprint too large to ticket has already been reported for her */
-    boolean worldFootprintRefused() {
-        return worldFootprintRefused;
+    /** @return whether her last footprint was over the cap, so its look-ahead was shortened (Issue #513) */
+    boolean worldFootprintOverBudget() {
+        return worldFootprintOverBudget;
     }
 
-    void markWorldFootprintRefused() {
-        worldFootprintRefused = true;
+    /** @return how many times her footprint has gone over the cap */
+    long worldFootprintBudgetEvents() {
+        return worldFootprintBudgetEvents;
+    }
+
+    /** @return the look-ahead her last footprint was given, in seconds */
+    double worldFootprintLookahead() {
+        return worldFootprintLookahead;
+    }
+
+    /** Records the footprint's fit to the cap, counting each time she goes over it. */
+    void worldFootprintBudget(ShipPhysicsResidency.Fitted fitted) {
+        if (fitted.overBudget() && !worldFootprintOverBudget) {
+            worldFootprintBudgetEvents++;
+        }
+        worldFootprintOverBudget = fitted.overBudget();
+        worldFootprintLookahead = fitted.lookaheadSeconds();
     }
 
     /** @return ADR-0082's state for this ship: her aerodynamics, and the drain of the queue they leave behind */
@@ -128,8 +149,58 @@ final class VsShipRecord {
         return bridge.incarnation().physTickIndex().get();
     }
 
-    void dimension(DimensionKey next) {
-        this.dimension = Objects.requireNonNull(next, "next");
+    /** P0 observation: an external dimension change invalidates the incarnation before later phases see it. */
+    Optional<ShipLifecycleTransition> observeDimension(DimensionKey next, TickStamp tick) {
+        Objects.requireNonNull(next, "next");
+        Objects.requireNonNull(tick, "tick");
+        if (dimension.equals(next)) { return Optional.empty(); }
+        Optional<ShipLifecycleTransition> changed = Optional.empty();
+        if (!transferOwned() && state != ShipLifecycleState.MISSING && state != ShipLifecycleState.RETIRED) {
+            ShipLifecycleState target = state == ShipLifecycleState.QUIESCING
+                    || state == ShipLifecycleState.RECONCILING
+                    ? ShipLifecycleState.MISSING : ShipLifecycleState.RECONCILING;
+            changed = Optional.of(transitionTo(target, LifecycleReason.DIMENSION_CHANGED, tick));
+        }
+        dimension = next;
+        return changed;
+    }
+
+    /** Held even when the native loaded set momentarily omits a ship or a normal lifecycle deadline elapses. */
+    boolean transferOwned() { return transferOwner != null; }
+
+    boolean ownsTransfer(Id id, ShipHandle expected) {
+        return transferOwner != null && transferOwner.equals(id) && handle.equals(expected)
+                && state == ShipLifecycleState.RECONCILING;
+    }
+
+    long transferStructureVersion() { return transferStructureVersion; }
+
+    void transferCellChanged() { transferStructureVersion = Math.incrementExact(transferStructureVersion); }
+
+    ShipLifecycleTransition fenceTransfer(Id request, ShipHandle expected, ShipEpoch minimumEpoch, TickStamp tick) {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(minimumEpoch, "minimumEpoch");
+        if (!handle.equals(expected) || transferOwned()
+                || state != ShipLifecycleState.ACTIVE && state != ShipLifecycleState.DISCOVERED) {
+            throw new IllegalStateException("transfer fence requires the current available incarnation");
+        }
+        ShipLifecycleTransition transition = transitionToAtLeast(ShipLifecycleState.RECONCILING,
+                LifecycleReason.DIMENSION_CHANGED, tick, minimumEpoch);
+        transferOwner = request;
+        return transition;
+    }
+
+    Optional<ShipLifecycleTransition> resumeTransfer(Id request, ShipHandle expected, DimensionKey destination,
+            boolean indexesPublished, TickStamp tick) {
+        if (!Objects.equals(transferOwner, request) || transferOwner == null || !handle.equals(expected)
+                || !dimension.equals(destination) || state != ShipLifecycleState.RECONCILING) {
+            throw new IllegalStateException("transfer resume does not own this fenced incarnation and dimension");
+        }
+        if (!indexesPublished) { return Optional.empty(); }
+        ShipLifecycleTransition transition = transitionTo(ShipLifecycleState.ACTIVE,
+                LifecycleReason.INDEX_BUILD_PUBLISHED, tick);
+        transferOwner = null;
+        return Optional.of(transition);
     }
 
     boolean seenThisReconciliation() {
@@ -170,8 +241,14 @@ final class VsShipRecord {
      * @return the transition, so the caller can publish it to listeners in the phase it belongs to
      */
     ShipLifecycleTransition transitionTo(ShipLifecycleState target, LifecycleReason reason, TickStamp tick) {
+        return transitionToAtLeast(target, reason, tick, handle.epoch());
+    }
+
+    private ShipLifecycleTransition transitionToAtLeast(ShipLifecycleState target, LifecycleReason reason,
+            TickStamp tick, ShipEpoch minimumEpoch) {
         ShipHandle before = handle;
-        ShipHandle after = new ShipHandle(key, before.epoch().next());
+        ShipEpoch afterEpoch = new ShipEpoch(Math.max(before.epoch().next().value(), minimumEpoch.value()));
+        ShipHandle after = new ShipHandle(key, afterEpoch);
         ShipLifecycleTransition transition =
                 new ShipLifecycleTransition(before, after, state, target, reason, tick);
         handle = after;

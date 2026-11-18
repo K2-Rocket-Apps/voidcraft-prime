@@ -20,10 +20,14 @@ public enum MenuSection {
     LUMEN_VOICE(Group.LUMEN),
     /** The client's accessibility switches. */
     ACCESSIBILITY(null),
+    /** Client graphics quality. */
+    GRAPHICS(null),
     /** How much of a transport is drawn (plan section 14.6). */
     TRANSPORTER(null),
     /** Voidcraft's key bindings. */
     CONTROLS(null),
+    /** Crew invitations waiting for this player. */
+    CREW(null),
     /** The mod's version, and where Lumen keeps its files. */
     ABOUT(null);
 

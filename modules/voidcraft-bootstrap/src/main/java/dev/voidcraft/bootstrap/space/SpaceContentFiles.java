@@ -1,5 +1,7 @@
 package dev.voidcraft.bootstrap.space;
 
+import dev.voidcraft.bootstrap.config.StrictJson;
+
 import dev.voidcraft.model.celestial.BodyLook;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.CelestialKey;

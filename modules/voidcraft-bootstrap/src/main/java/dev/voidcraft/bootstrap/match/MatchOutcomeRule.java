@@ -45,7 +45,7 @@ public final class MatchOutcomeRule {
     }
 
     private final long liveSince;
-    private final int timeLimitTicks;
+    private int timeLimitTicks;
     private final int repairWindowTicks;
     private final Map<MatchSide, Long> windowSince = new EnumMap<>(MatchSide.class);
 
@@ -61,6 +61,15 @@ public final class MatchOutcomeRule {
         this.liveSince = liveSince;
         this.timeLimitTicks = timeLimitTicks;
         this.repairWindowTicks = repairWindowTicks;
+    }
+
+    int timeLimitTicks() {
+        return timeLimitTicks;
+    }
+
+    /** Moves the deadline without reopening any side's repair window. */
+    void extend(int ticks) {
+        timeLimitTicks = Math.addExact(timeLimitTicks, ticks);
     }
 
     /**

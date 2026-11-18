@@ -1,0 +1,54 @@
+{
+  "environment": "environment-1794932201929680021.json",
+  "serverLog": "server-1794932201929680021.log",
+  "cases": [
+    {
+      "label": "free-10-fresh",
+      "request": "ram 1 0 80 29000000 10",
+      "dimension": "voidcraft:space",
+      "report": "range-1794932231918-1.jsonl"
+    },
+    {
+      "label": "free-10-waited",
+      "request": "ram 2 0 80 29000000 10",
+      "dimension": "voidcraft:space",
+      "report": "range-1794932241229-2.jsonl"
+    },
+    {
+      "label": "free-400-waited",
+      "request": "ram 3 0 80 29000000 400",
+      "dimension": "voidcraft:space",
+      "report": "range-1794932250930-3.jsonl"
+    },
+    {
+      "label": "free-500-waited",
+      "request": "ram 4 0 80 29000000 500",
+      "dimension": "voidcraft:space",
+      "report": "range-1794932260829-4.jsonl"
+    },
+    {
+      "label": "free-600-waited",
+      "request": "ram 5 0 80 29000000 600",
+      "dimension": "voidcraft:space",
+      "report": "range-1794932271129-5.jsonl"
+    },
+    {
+      "label": "free-800-waited",
+      "request": "ram 6 0 80 29000000 800",
+      "dimension": "voidcraft:space",
+      "report": "range-1794932281329-6.jsonl"
+    },
+    {
+      "label": "free-1000-waited",
+      "request": "ram 7 0 80 29000000 1000",
+      "dimension": "voidcraft:space",
+      "report": "range-1794932291924-7.jsonl"
+    },
+    {
+      "label": "free-1000-fresh",
+      "request": "ram 8 0 80 29000000 1000",
+      "dimension": "voidcraft:space",
+      "report": "range-1794932299994-8.jsonl"
+    }
+  ]
+}

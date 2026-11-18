@@ -1,0 +1,401 @@
+package dev.voidcraft.adapter.fabric.client.assetpreview;
+
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.projectile.FlakFxState;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClient;
+import dev.voidcraft.adapter.fabric.weapon.FlakTurretPackets;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
+import dev.voidcraft.model.shield.ShieldColour;
+import dev.voidcraft.model.shield.ShieldFeedbackTuning;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldImpactSeverity;
+import dev.voidcraft.model.shield.ShieldImpactSurface;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * Issue #716 Stage 6 temporary real-client evidence harness, installed and removed by capture-impacts.sh. It must
+ * never be committed into the mod source tree.
+ *
+ * <p>A superflat world, {@code /voidcraftdev scenario sandbox ship endeavour}, and then flak hits on the real
+ * Endeavour, her real shield bubble and her real hull: each hit is the exact {@code voidcraft:flak_impact} payload
+ * the server's FlakImpactPresentation builds (the shield anchor by the shipped ShieldImpactSurface, the hull point
+ * on a real hull block's face) handed to the client's real receiver, FlakTurretClient.impact, beside the face's
+ * own shield-impact ripple the same committed hit sends. Drawn by the real ShieldFieldRenderer and FlakFxRenderer.
+ */
+public final class FlakImpactPreview {
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/flak-impact-preview");
+    private static final String TAG = "ASSETPREVIEW";
+    private static final ShieldFeedbackTuning TUNING = ShieldFeedbackTuning.defaults();
+
+    private enum Phase { TITLE, JOIN, START, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static final List<Step> STEPS = new ArrayList<>();
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long endeavourId;
+    private static AABBic box;
+    private static ShieldFieldGeometry field;
+    private static ShieldBubbleShape bubble;
+    private static long seed = 71600L;
+
+    private FlakImpactPreview() {
+    }
+
+    public static void register() {
+        LOGGER.info("{} installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(FlakImpactPreview::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> {
+                command(client, "voidcraftdev scenario sandbox ship endeavour");
+                phase = Phase.FIND;
+                waitTicks = 200;
+            }
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        client.createWorldOpenFlows().createFreshLevel("flak-impact-preview",
+                new LevelSettings("flak-impact-preview", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(7166L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set midnight");
+        command(client, "tp @s 0 -60 0 0 0");
+        client.options.hideGui = true;
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic aabb = ship.getShipAABB();
+            if (aabb == null) {
+                continue;
+            }
+            long volume = (long) (aabb.maxX() - aabb.minX()) * (aabb.maxY() - aabb.minY())
+                    * (aabb.maxZ() - aabb.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null) {
+            AABBic aabb = biggest.getShipAABB();
+            if (aabb.maxX() - aabb.minX() >= 21 && aabb.maxZ() - aabb.minZ() >= 43) {
+                endeavourId = biggest.getId();
+                box = aabb;
+                field = ShieldFieldGeometry.fittedTo(BlockRegion.between(
+                        new BlockCell(aabb.minX(), aabb.minY(), aabb.minZ()),
+                        new BlockCell(aabb.maxX() - 1, aabb.maxY() - 1, aabb.maxZ() - 1)),
+                        ShieldFieldGeometry.standard());
+                bubble = ShieldBubbleShape.around(field);
+                LOGGER.info("{} found Endeavour ship {} box {}..{} bubble radii {}", TAG, endeavourId,
+                        aabb.minX() + "," + aabb.minY() + "," + aabb.minZ(),
+                        aabb.maxX() + "," + aabb.maxY() + "," + aabb.maxZ(), bubble.radii());
+                command(client, "gamemode spectator");
+                script(client);
+                phase = Phase.RUN;
+                waitTicks = 400;
+                return;
+            }
+        }
+        if (++findAttempts > 90) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        step.action().run();
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the script
+
+    private static void script(Minecraft client) {
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            String g = grade.name().toLowerCase(Locale.ROOT);
+            // Shield: a burst's fragments peppering her starboard face, a few metres aft of amidships.
+            shield(client, "stage6-flak-shield-" + g, grade, ShieldRegion.STARBOARD, -4.0, 1.0, 1.0,
+                    new int[] {1, 3, 6});
+            // Hull: the same class's fragments on her plating, heavy armour then light.
+            hull(client, "stage6-flak-hull-heavy-" + g, grade, true, new int[] {1, 4, 9});
+            hull(client, "stage6-flak-hull-light-" + g, grade, false, new int[] {1, 4, 12});
+        }
+        // A capital shell on her dorsal face, seen from above: the pepper spreading across a wide face.
+        shield(client, "stage6-flak-shield-dorsal-capital", ComponentGrade.CAPITAL, ShieldRegion.DORSAL, 2.0, -3.0,
+                1.0, new int[] {4});
+        // Close in on a capital pepper: the lattice lit in patches and the arcs between them.
+        shield(client, "stage6-flak-shield-capital-close", ComponentGrade.CAPITAL, ShieldRegion.STARBOARD, -4.0, 1.0,
+                1.0, new int[] {2, 4}, 7.0);
+        // A reduced-flash viewer: dimmer flashes, half the arcs.
+        STEPS.add(new Step("reduced", 1, () -> AccessibilityHolder.set(new AccessibilityConfig(false, true, false,
+                1.0, false, true))));
+        shield(client, "stage6-flak-shield-capital-reduced-flash", ComponentGrade.CAPITAL, ShieldRegion.STARBOARD,
+                -4.0, 1.0, 1.0, new int[] {3});
+        STEPS.add(new Step("restore", 1, () -> AccessibilityHolder.set(AccessibilityConfig.defaults())));
+        // Daylight.
+        STEPS.add(new Step("noon", 20, () -> command(client, "time set noon")));
+        shield(client, "stage6-flak-shield-standard-day", ComponentGrade.STANDARD, ShieldRegion.STARBOARD, -4.0, 1.0,
+                1.0, new int[] {3});
+        hull(client, "stage6-flak-hull-heavy-standard-day", ComponentGrade.STANDARD, true, new int[] {3});
+        hull(client, "stage6-flak-hull-light-standard-day", ComponentGrade.STANDARD, false, new int[] {4});
+    }
+
+    private static void shield(Minecraft client, String name, ComponentGrade grade, ShieldRegion region,
+            double across, double up, double strength, int[] grabs) {
+        shield(client, name, grade, region, across, up, strength, grabs, 0.0);
+    }
+
+    private static void shield(Minecraft client, String name, ComponentGrade grade, ShieldRegion region,
+            double across, double up, double strength, int[] grabs, double closeReach) {
+        long shellId = ++seed;
+        STEPS.add(new Step(name, 30, () -> {
+            ShieldImpactClientState.reset();
+            FlakFxState.reset();
+            ShieldSurfaceAnchor anchor = anchor(region, across, up);
+            double reach = closeReach > 0.0 ? closeReach
+                    : region == ShieldRegion.DORSAL ? 22.0 : 16.0 + 4.0 * grade.ordinal();
+            double[] out = {anchor.outward().x(), anchor.outward().y(), anchor.outward().z()};
+            boolean dorsal = region == ShieldRegion.DORSAL;
+            double side = reach / 16.0;
+            ModelPoint camera = new ModelPoint(anchor.point().x() + out[0] * reach,
+                    anchor.point().y() + out[1] * reach + (dorsal ? 0.0 : 5.0 * side),
+                    anchor.point().z() + out[2] * reach + (dorsal ? -12.0 : 7.0 * side));
+            view(client, camera, anchor.point());
+        }));
+        STEPS.add(new Step(name, 0, () -> {
+            ShieldSurfaceAnchor anchor = anchor(region, across, up);
+            // The face's own ripple, as the same committed hit's shield packet would bring it.
+            ShieldImpactClientState.effects().accept(endeavourId, anchor, grade == ComponentGrade.LIGHT
+                    ? ShieldImpactSeverity.WEAK : ShieldImpactSeverity.HEAVY, false, ShieldColour.DEFAULT,
+                    ShieldImpactClientState.tick(), AccessibilityHolder.get());
+            FlakTurretClient.impact(Minecraft.getInstance(), new FlakTurretPackets.Impact(endeavourId,
+                    FlakTurretPackets.IMPACT_SHIELD, grade.ordinal(), anchor.point().x(),
+                    anchor.point().y(), anchor.point().z(), (float) anchor.outward().x(),
+                    (float) anchor.outward().y(), (float) anchor.outward().z(), anchor.region().ordinal(),
+                    ShieldColour.DEFAULT.wireId(), (float) anchor.rippleRadiusCapMetres(),
+                    (float) anchor.halfExtentU(), (float) anchor.halfExtentV(), (float) strength, shellId));
+            LOGGER.info("{} {} shield hit at {} peppers {}", TAG, name, anchor.point(),
+                    ShieldImpactClientState.effects().activePeppers(ShieldImpactClientState.tick()));
+        }));
+        grabs(client, name, grabs);
+    }
+
+    private static void hull(Minecraft client, String name, ComponentGrade grade, boolean heavy, int[] grabs) {
+        long shellId = ++seed;
+        STEPS.add(new Step(name, 30, () -> {
+            ShieldImpactClientState.reset();
+            FlakFxState.reset();
+            double[] hit = hullPoint(client, heavy);
+            ModelPoint at = new ModelPoint(hit[0], hit[1], hit[2]);
+            // Oblique and close: off the struck face and to one side, a little above it.
+            double reach = 4.5 + 1.5 * grade.ordinal();
+            ModelPoint camera = heavy
+                    ? new ModelPoint(at.x() + reach, at.y() + 1.5, at.z() + reach * 0.9)
+                    : new ModelPoint(at.x() + reach * 0.75, at.y() + reach * 0.6, at.z() + reach * 0.3);
+            view(client, camera, at);
+            LOGGER.info("{} {} camera {} m from the hit", TAG, name, String.format(Locale.ROOT, "%.1f",
+                    Math.sqrt(Math.pow(camera.x() - at.x(), 2) + Math.pow(camera.y() - at.y(), 2)
+                            + Math.pow(camera.z() - at.z(), 2))));
+        }));
+        STEPS.add(new Step(name, 0, () -> {
+            double[] hit = hullPoint(client, heavy);
+            FlakTurretClient.impact(Minecraft.getInstance(), new FlakTurretPackets.Impact(endeavourId,
+                    heavy ? FlakTurretPackets.IMPACT_HULL_HEAVY : FlakTurretPackets.IMPACT_HULL_LIGHT,
+                    grade.ordinal(), hit[0], hit[1], hit[2], (float) hit[3], (float) hit[4],
+                    (float) hit[5], -1, 0, 0f, 0f, 0f, 1f, shellId));
+            LOGGER.info("{} {} hull hit at {},{},{} hits {}", TAG, name, hit[0], hit[1], hit[2],
+                    FlakFxState.hits().size());
+        }));
+        grabs(client, name, grabs);
+    }
+
+    private static void grabs(Minecraft client, String name, int[] grabs) {
+        int previous = 0;
+        for (int i = 0; i < grabs.length; i++) {
+            int at = grabs[i];
+            int wait = at - previous;
+            previous = at;
+            String shot = grabs.length == 1 ? name : name + "-t" + at;
+            // The previous step's delay is how long until this grab.
+            STEPS.set(STEPS.size() - 1, new Step(STEPS.get(STEPS.size() - 1).label(), Math.max(0, wait - 1),
+                    STEPS.get(STEPS.size() - 1).action()));
+            STEPS.add(new Step(shot, 1, () -> grab(client, shot)));
+        }
+        STEPS.set(STEPS.size() - 1, new Step(STEPS.get(STEPS.size() - 1).label(), 40,
+                STEPS.get(STEPS.size() - 1).action()));
+    }
+
+    /**
+     * A hull point: the outer face of a real block of hers. Heavy armour is struck on her starboard side, light
+     * plating on her upper deck, each found by walking in from outside her box until a block is met.
+     *
+     * @return x, y, z of the struck face, then the outward normal
+     */
+    private static double[] hullPoint(Minecraft client, boolean heavy) {
+        int midY = (box.minY() + box.maxY()) / 2;
+        int midZ = (box.minZ() + box.maxZ()) / 2;
+        int midX = (box.minX() + box.maxX()) / 2;
+        if (heavy) {
+            for (int dz = 0; dz < 20; dz++) {
+                for (int dy = 0; dy < 6; dy++) {
+                    int z = midZ - 3 - dz;
+                    int y = midY - dy;
+                    for (int x = box.maxX() + 1; x > midX; x--) {
+                        if (!client.level.getBlockState(new BlockPos(x, y, z)).isAir()) {
+                            return new double[] {x + 1.0, y + 0.5, z + 0.5, 1, 0, 0};
+                        }
+                    }
+                }
+            }
+        } else {
+            for (int dz = 0; dz < 20; dz++) {
+                int z = midZ + 4 + dz;
+                for (int y = box.maxY() + 1; y > box.minY(); y--) {
+                    if (!client.level.getBlockState(new BlockPos(midX + 2, y, z)).isAir()) {
+                        return new double[] {midX + 2.5, y + 1.0, z + 0.5, 0, 1, 0};
+                    }
+                }
+            }
+        }
+        LOGGER.warn("{} no hull block found; using the box face", TAG);
+        return heavy ? new double[] {box.maxX(), midY + 0.5, midZ + 0.5, 1, 0, 0}
+                : new double[] {midX + 0.5, box.maxY(), midZ + 0.5, 0, 1, 0};
+    }
+
+    /** The anchor the server commits for a hit coming straight in at a face, half a metre inside the bubble. */
+    private static ShieldSurfaceAnchor anchor(ShieldRegion region, double across, double up) {
+        ModelPoint aim = field.origin()
+                .plus(ShieldImpactSurface.tangentU(region).scaled(across))
+                .plus(ShieldImpactSurface.tangentV(region).scaled(up));
+        ModelPoint from = new ModelPoint(aim.x() + region.outwardAxis().x() * 200.0,
+                aim.y() + region.outwardAxis().y() * 200.0, aim.z() + region.outwardAxis().z() * 200.0);
+        double[] span = bubble.segmentSpan(from, aim).orElseThrow();
+        double t = span[0] + 0.5 / 200.0;
+        ModelPoint struck = new ModelPoint(from.x() + (aim.x() - from.x()) * t, from.y() + (aim.y() - from.y()) * t,
+                from.z() + (aim.z() - from.z()) * t);
+        return ShieldImpactSurface.anchor(field, region, struck, TUNING);
+    }
+
+    private static void view(Minecraft client, ModelPoint cameraLocal, ModelPoint targetLocal) {
+        Optional<Matrix4dc> shipToWorld = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        if (shipToWorld.isEmpty()) {
+            LOGGER.warn("{} no ship transform to pose against", TAG);
+            return;
+        }
+        Vector3d camera = shipToWorld.get().transformPosition(new Vector3d(cameraLocal.x(), cameraLocal.y(),
+                cameraLocal.z()));
+        Vector3d target = shipToWorld.get().transformPosition(new Vector3d(targetLocal.x(), targetLocal.y(),
+                targetLocal.z()));
+        Vector3d look = new Vector3d(target).sub(camera);
+        double horizontal = Math.sqrt(look.x * look.x + look.z * look.z);
+        double yaw = Math.toDegrees(Math.atan2(-look.x, look.z));
+        double pitch = Math.toDegrees(-Math.atan2(look.y, horizontal));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", camera.x, camera.y - 1.62,
+                camera.z, yaw, pitch));
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {} peppers {} hits {}", TAG, name,
+                ShieldImpactClientState.effects().activePeppers(ShieldImpactClientState.tick()),
+                FlakFxState.hits().size());
+    }
+
+    private static void command(Minecraft client, String value) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(value);
+        }
+    }
+}

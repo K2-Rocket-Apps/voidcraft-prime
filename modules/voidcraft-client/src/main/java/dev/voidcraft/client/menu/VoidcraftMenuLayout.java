@@ -73,15 +73,17 @@ public record VoidcraftMenuLayout(Box panel, Box header, Box nav, Box content, B
                     + screenHeight);
         }
         int marginX = screenWidth >= 560 ? 12 : 6;
-        int marginY = screenHeight >= 320 ? 12 : 6;
+        // 320 by 240 has to hold one more navigation key than the taller layouts, so it gives the column the margin.
+        int marginY = screenHeight >= 320 ? 12 : screenHeight >= 260 ? 6 : 0;
         int width = Math.min(screenWidth - 2 * marginX, 640);
         int height = Math.min(screenHeight - 2 * marginY, 420);
         Box panel = new Box((screenWidth - width) / 2, (screenHeight - height) / 2, width, height);
         Box header = new Box(panel.x() + 10, panel.y() + 6, panel.width() - 20, 22);
         Box footer = new Box(panel.x() + 10, panel.bottom() - 26, panel.width() - 20, 20);
         Box done = new Box(footer.right() - 72, footer.y() + 1, 72, CONTROL_HEIGHT);
-        int bodyTop = header.bottom() + 6;
-        int bodyBottom = footer.y() - 6;
+        int bodyGap = screenHeight >= 260 ? 6 : 4;
+        int bodyTop = header.bottom() + bodyGap;
+        int bodyBottom = footer.y() - bodyGap;
         int navWidth = Math.max(96, Math.min(128, panel.width() / 4));
         Box nav = new Box(panel.x() + 10, bodyTop, navWidth, bodyBottom - bodyTop);
         int contentX = nav.right() + 12;
@@ -135,6 +137,12 @@ public record VoidcraftMenuLayout(Box panel, Box header, Box nav, Box content, B
         }
         int spare = nav.height() - height;
         return sections.length < 2 ? NAV_GAP : Math.max(0, Math.min(NAV_GAP, spare / (sections.length - 1)));
+    }
+
+    /** @return the overflow of the navigation column, in GUI pixels */
+    public int navMaxScroll() {
+        List<Box> keys = navKeys();
+        return Math.max(0, keys.get(keys.size() - 1).bottom() - nav.bottom());
     }
 
     /** @return where each group's heading is drawn, in {@link MenuSection.Group} order */

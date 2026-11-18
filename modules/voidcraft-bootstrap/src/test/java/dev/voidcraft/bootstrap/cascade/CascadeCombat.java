@@ -311,6 +311,9 @@ final class CascadeCombat {
         bus.register(new ShieldColourHandler(harness.shieldPower));
         bus.register(new ShieldEnabledHandler(harness.shieldPower));
         bus.register(new WeaponFireHandler(harness.registry, harness.weapons));
+        // Issue #716: the Capital Barrage is its own declared command, through the same seat and permission path.
+        bus.register(new dev.voidcraft.domain.station.FlakBarrageHandler(harness.registry, harness.weapons,
+                dev.voidcraft.domain.station.FireCommandObserver.NONE, dev.voidcraft.domain.firecontrol.SeatAim.NONE));
         bus.register(new LauncherFireHandler(harness.registry, harness.launchers));
         bus.register(new PointDefenseModeHandler(harness.registry, pointDefense));
         bus.register(new SensorModeHandler(harness.registry, new ComponentCommands(harness.registry)));

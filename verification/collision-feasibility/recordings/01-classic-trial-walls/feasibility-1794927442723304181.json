@@ -1,0 +1,30 @@
+{
+  "environment": "environment-1794927442723304181.json",
+  "serverLog": "server-1794927442723304181.log",
+  "cases": [
+    {
+      "label": "overworld-wall-10",
+      "request": "ram 1 0 80 12 10",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794927493715-1.jsonl"
+    },
+    {
+      "label": "space-wall-10-short",
+      "request": "ram 2 0 80 12 10",
+      "dimension": "voidcraft:space",
+      "report": "range-1794927504401-2.jsonl"
+    },
+    {
+      "label": "overworld-wall-30",
+      "request": "ram 3 0 80 24 30",
+      "dimension": "minecraft:overworld",
+      "report": "range-1794927517649-3.jsonl"
+    },
+    {
+      "label": "space-wall-30-short",
+      "request": "ram 4 0 80 24 30",
+      "dimension": "voidcraft:space",
+      "report": "range-1794927529515-4.jsonl"
+    }
+  ]
+}

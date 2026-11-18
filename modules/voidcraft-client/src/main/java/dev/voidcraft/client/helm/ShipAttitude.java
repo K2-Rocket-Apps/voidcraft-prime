@@ -63,6 +63,10 @@ public record ShipAttitude(double headingDegrees, double pitchDegrees, double ro
         if (heading < 0.0) {
             heading += 360.0;
         }
+        // Floating-point atan2 can land exactly on -0 and then on 360 after the wrap; the record is [0, 360).
+        if (heading >= 360.0) {
+            heading = 0.0;
+        }
         double pitch = Math.toDegrees(Math.asin(clamp(forward.y, -1.0, 1.0)));
 
         Vector3d referenceRight = new Vector3d(forward).cross(WORLD_UP);

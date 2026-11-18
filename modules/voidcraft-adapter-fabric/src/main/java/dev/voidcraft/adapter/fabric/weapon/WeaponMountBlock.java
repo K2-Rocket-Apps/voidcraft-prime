@@ -32,7 +32,7 @@ import org.jetbrains.annotations.Nullable;
  * the hull plating points the barrel out through that gap, the natural result of "point where you
  * want it to shoot."
  */
-public final class WeaponMountBlock extends Block {
+public class WeaponMountBlock extends Block {
 
     /** Which way the mount aims and fires. */
     public static final DirectionProperty FACING = BlockStateProperties.FACING;
@@ -55,7 +55,13 @@ public final class WeaponMountBlock extends Block {
         this(properties, Optional.of(componentClass));
     }
 
-    private WeaponMountBlock(Properties properties, Optional<ComponentClassTooltip> componentClass) {
+    /**
+     * For a mount that carries more than the plain block, the flak cannon's turret (Issue #716).
+     *
+     * @param properties block properties
+     * @param componentClass the class tooltip, or empty
+     */
+    protected WeaponMountBlock(Properties properties, Optional<ComponentClassTooltip> componentClass) {
         super(properties);
         this.componentClass = componentClass;
         registerDefaultState(getStateDefinition().any().setValue(FACING, Direction.NORTH));

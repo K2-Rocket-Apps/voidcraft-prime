@@ -72,13 +72,16 @@ public final class CommunicatorRegistry {
      * Pairs an existing communicator again, to its holder's ship of choice; its old copies name nothing.
      *
      * @param id the communicator
-     * @param holder the player holding it
+     * @param holder the player holding it, who must already be its holder
      * @param home the ship
-     * @return the new pairing, empty when the id is unknown
+     * @return the new pairing, empty when the id is unknown or it belongs to someone else. A refusal writes nothing,
+     *         so the epoch a seal was made from stays as it was.
      */
     public Optional<Pairing> repair(long id, UUID holder, ShipKey home) {
         Pairing old = pairings.get(id);
-        if (old == null) {
+        Objects.requireNonNull(holder, "holder");
+        Objects.requireNonNull(home, "home");
+        if (old == null || !old.holder().equals(holder)) {
             return Optional.empty();
         }
         Pairing pairing = new Pairing(id, holder, home, old.epoch() + 1, true, old.standingConsent(),

@@ -83,7 +83,12 @@ public final class HullImpactSparkBudget {
      * @return how many particles the caller may actually emit, never negative
      */
     public int grant(int requested, long nowTick) {
-        if (requested <= 0) {
+        return grant(requested, nowTick, maxPerTick);
+    }
+
+    /** Applies a runtime cap without resetting the budget already spent in this tick. */
+    public int grant(int requested, long nowTick, int runtimeLimit) {
+        if (requested <= 0 || runtimeLimit <= 0) {
             return 0;
         }
         if (!tickSeen || nowTick != currentTick) {
@@ -92,7 +97,7 @@ public final class HullImpactSparkBudget {
             spentThisTick = 0;
         }
         int granted = Math.min(requested, maxPerImpact);
-        granted = Math.min(granted, maxPerTick - spentThisTick);
+        granted = Math.min(granted, Math.max(0, Math.min(maxPerTick, runtimeLimit) - spentThisTick));
         if (granted <= 0) {
             return 0;
         }

@@ -6,6 +6,7 @@ import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandDisposition;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.station.CommandEnvelope;
+import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.ControlLease;
@@ -187,7 +188,8 @@ public final class StationCommandBus {
         if (handler == null || !handler.accepts(envelope.payload(), envelope.target())) {
             return refuse(envelope, tick, StationFaultCode.MALFORMED);
         }
-        if (envelope.kind().disposition() == CommandDisposition.ACTION) {
+        if (envelope.kind().disposition() == CommandDisposition.ACTION
+                || envelope.payload() instanceof CommandPayload.EngageAllNullstarTogglePayload) {
             if (queue.actions.size() >= protocol.policy().maxQueuedActions()) {
                 // An action queue refuses new work rather than dropping queued work, and the
                 // watermark has not advanced, so this envelope may be resubmitted unchanged.
@@ -333,8 +335,38 @@ public final class StationCommandBus {
                 && !claims.holds(envelope.session(), envelope.ship().ship(), domain)) {
             return reject(envelope, tick, StationFaultCode.NO_PERMISSION, 0L);
         }
+        if (!session.serverSeat() && !protocol.allowsOwnedCommand(
+                session.ship(), session.actor(), session.role(), domain)) {
+            return reject(envelope, tick, StationFaultCode.NO_PERMISSION, 0L);
+        }
         if (claims.claimedByOther(envelope.session(), envelope.ship().ship(), domain)) {
             return reject(envelope, tick, StationFaultCode.DOMAIN_CLAIMED, 0L);
+        }
+        // A watching Tactical seat may change this one automation setting without taking its lease.
+        // All authentication, WEAPONS permission, ownership, claim and context checks still apply.
+        if (envelope.kind().equals(dev.voidcraft.model.station.StationCommandKinds.WEAPON_SET_ENGAGE_ALL)
+                && envelope.payload() instanceof CommandPayload.EngageAllNullstarTogglePayload) {
+            var context = protocol.requireContext(envelope.session());
+            if (!context.isAvailable()) {
+                return reject(envelope, tick, context.fault().orElseThrow().code(), 0L);
+            }
+            EngageAllHandler handler = (EngageAllHandler) handlers.get(envelope.kind());
+            boolean holdsLease = protocol.leaseOf(envelope.session())
+                    .filter(held -> held.station().equals(envelope.station()))
+                    .filter(held -> held.ship().equals(envelope.ship().ship()))
+                    .filter(held -> !held.expiredAt(tick.tick())).isPresent();
+            if (!holdsLease && !handler.acceptsWatcher(session.ship())) {
+                return reject(envelope, tick, StationFaultCode.NO_CONTROL_LEASE, 0L);
+            }
+            Optional<StationFault> fault = handler.toggleNullstar(envelope, session);
+            if (fault.isPresent()) {
+                return reject(envelope, tick, fault.orElseThrow().code(), 0L);
+            }
+            protocol.touch(envelope.session(), tick);
+            long audit = journal(session.ship(), tick, envelope.kind().id(), CommandStatus.APPLIED,
+                    Optional.empty(), envelope.sequence(), 0L, CausalSeverity.INFO);
+            return new CommandAcknowledgement(envelope.session(), envelope.sequence(), envelope.kind(),
+                    CommandStatus.APPLIED, Optional.empty(), tick.tick(), audit);
         }
         Optional<ControlLease> lease = protocol.leaseOf(envelope.session())
                 .filter(held -> held.station().equals(envelope.station()))

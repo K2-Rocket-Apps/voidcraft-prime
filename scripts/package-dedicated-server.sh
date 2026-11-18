@@ -11,6 +11,8 @@
 # Usage: scripts/package-dedicated-server.sh [output-dir]
 #   default output: build/server-dist
 # Then on the host:  cd server-dist && ./start.sh
+# VOIDCRAFT_JAR=<jar> packages that Voidcraft jar instead of building the remapped one: Issue #702's
+# protected jar is packaged this way, so what is tested is that exact file.
 #   VOIDCRAFT_HEAP (default 12G, ADR-0003's reference heap), VOIDCRAFT_DEV_COMMANDS=true
 #   (registers /voidcraftdev) and VOIDCRAFT_JVM_ARGS are read by start.sh, which writes the
 #   JVM's pid to server.pid.
@@ -58,10 +60,14 @@ for value in minecraft_version loader_version fabric_api_version vs_version mod_
     fi
 done
 
-echo "==> building the remapped Voidcraft jar"
-./gradlew remapJar --no-daemon --console=plain -q
-
-voidcraft_jar="build/libs/${archives_base_name}-${mod_version}.jar"
+if [ -n "${VOIDCRAFT_JAR:-}" ]; then
+    voidcraft_jar="$(realpath "${VOIDCRAFT_JAR}")"
+    echo "==> packaging the given Voidcraft jar ${voidcraft_jar}"
+else
+    echo "==> building the remapped Voidcraft jar"
+    ./gradlew remapJar --no-daemon --console=plain -q
+    voidcraft_jar="build/libs/${archives_base_name}-${mod_version}.jar"
+fi
 [ -f "${voidcraft_jar}" ] || { echo "missing ${voidcraft_jar}" >&2; exit 1; }
 
 # The pinned jars Gradle already verified against gradle/verification-metadata.xml.

@@ -1,7 +1,7 @@
 # Issue #599: hulls launched into the sky
 
 [Issue #599](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/599),
-[ADR-0160](../../docs/decisions/0160-actuator-frames-expire-on-a-stalled-server.md). Every run below was a dedicated server
+[ADR-0167](../../docs/decisions/0167-actuator-frames-expire-on-a-stalled-server.md). Every run below was a dedicated server
 started by `scripts/ship-launch-repro.sh` on a 4-CPU, 15 GB container (OpenJDK 17.0.20, Valkyrien Skies 2.4.11,
 software rendering for the one real client), with the physics-step recorder on (`-Dvoidcraft.flightTrace=true`). The
 logs are not committed (each is 0.3 to 3 MB); rerun the commands to reproduce them under

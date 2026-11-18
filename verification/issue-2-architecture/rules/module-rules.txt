@@ -193,6 +193,24 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.util.serializati
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.chunk_tracking.ShipActiveChunksSet
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Ft
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fr
+# ADR-0163 / Issue #39: exact pinned world/joint index, read-only constraint refusal within the adapter.
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Et
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Ek
+# ADR-0163: one owned transfer's native body-creation frame preserves its already-authored velocities.
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.FC
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Hg
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.game.ships.ShipPhysicsData
+# ADR-0163: a crew member placed aboard a teleported hull forgets the ship she last stood on, or VS's entity dragger
+# applies the whole teleport to her as motion (VsEntityDragging; the two exact classes only).
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.EntityDraggingInformation
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider
+# Qualification constructs real joints and round-trips the engine's command conversion; tests only.
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSFixedJoint
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSJointMaxForceTorque
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSJointPose
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSJointAndId
+permit-test voidcraft-adapter-vs   org.valkyrienskies.mod.common.command.arguments.RelativeValue
+permit-test voidcraft-adapter-vs   org.valkyrienskies.mod.common.command.arguments.RelativeVector3
 # ADR-0146: every player tracking a ship is sent the same ship-data delta. The fix wraps two calls in the server ship
 # world's network pass (Et, the mixin's target, named in its @Mixin string): the codec diff (Fq) and the create path's
 # ServerShipInternal.asShipDataCommon() (returning ShipDataCommon), where it resets the ship's (Es) encoder (Fs) to a
@@ -218,6 +236,9 @@ permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.hooks.VSGameEve
 permit voidcraft-adapter-vs-client org.valkyrienskies.core.util.events.EventEmitterImpl
 # VsShipHide reaches the Sodium render-list map by the duck method's name; the contract test names the duck to pin it.
 permit-test voidcraft-adapter-vs-client org.valkyrienskies.mod.mixinducks.mod_compat.sodium.RenderSectionManagerDuck
+# Issue #324, ADR-0002: read-only boot preflight copies the two active server distances into plain values.
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreConfig
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreConfig$Server
 # A VS type may never appear in an adapter's public or protected signature: a
 # raw VS object returned to a caller moves VS operations outside the adapter
 # without any module naming a VS package.
@@ -255,6 +276,8 @@ forbid voidcraft-client                net.minecraft.server SERVER_TYPE_IN_CLIEN
 forbid voidcraft-adapter-fabric-client net.minecraft.server SERVER_TYPE_IN_CLIENT
 forbid voidcraft-adapter-vs-client     net.minecraft.server SERVER_TYPE_IN_CLIENT
 # Static console mesh preparation reads shared resource interfaces; it never reads a server world.
+# PackType is the shared resource enum; CLIENT_RESOURCES registers the viewscreen reload boundary (#626).
+permit voidcraft-adapter-fabric-client net.minecraft.server.packs.PackType
 permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.ResourceManager
 permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.Resource
 # ... and the mirror image: a server-side module that names client-only types

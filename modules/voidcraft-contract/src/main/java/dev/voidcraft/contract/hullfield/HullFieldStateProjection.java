@@ -36,8 +36,13 @@ import java.util.Optional;
 public record HullFieldStateProjection(long engineId, StealthMode mode, StealthPhase phase, int phaseAge,
         int phaseTicks, boolean polarized, Optional<Detail> detail) {
 
-    /** The most emitters one ship's state carries. */
-    public static final int MAX_EMITTERS = 32;
+    /**
+     * The most emitters one ship's state carries: every emitter the server can give coverage to
+     * ({@code HullFieldSystem.MAX_COVERING_EMITTERS}). It was 32, below that, so on a capital hull that already carried
+     * two dozen emitters every one fitted after the 32nd protected her plating while the clients were never told it
+     * existed and drew its stretch of hull dark (Issue #600).
+     */
+    public static final int MAX_EMITTERS = 63;
 
     /** The most breach fields one ship's state carries. */
     public static final int MAX_FIELDS = 16;

@@ -11,6 +11,8 @@ def scannedPaths = [
     "modules",
     "build-tools/src",
     "scripts",
+    "verification/protected-jar/CrewFixtureCheck.java",
+    "verification/protected-jar/README.md",
     "gradle",
     "docs",
     ".github",

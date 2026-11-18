@@ -25,6 +25,8 @@ import java.util.Objects;
  * @param phasers the PHASERS key: every phaser strip, at the target or along its facing
  * @param pointDefense the two whole-ship point-defense keys
  * @param salvo what the server made of the seat's last bank fire
+ * @param barrage the BARRAGE key (Issue #716): a Capital Barrage from every Capital flak cannon, live when one is
+ *     ready; no other key on the page asks for a Barrage
  */
 public record TacticalBanksView(
         List<ConsoleText> target,
@@ -38,7 +40,8 @@ public record TacticalBanksView(
         Command torpedoSalvo,
         Command phasers,
         Command pointDefense,
-        TacticalReading salvo) {
+        TacticalReading salvo,
+        Command barrage) {
 
     public TacticalBanksView {
         target = List.copyOf(Objects.requireNonNull(target, "target"));
@@ -51,6 +54,7 @@ public record TacticalBanksView(
         Objects.requireNonNull(phasers, "phasers");
         Objects.requireNonNull(pointDefense, "pointDefense");
         Objects.requireNonNull(salvo, "salvo");
+        Objects.requireNonNull(barrage, "barrage");
         if (target.isEmpty()) {
             throw new IllegalArgumentException("the target header always says something, if only NO TARGET");
         }

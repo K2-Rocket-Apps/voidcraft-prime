@@ -29,7 +29,7 @@ import java.util.Optional;
  *
  * <p>Fabric only supplies the tick at the composition boundary. This driver names no Minecraft
  * or Valkyrien Skies type. P1 drains physics results through {@link PhysicsResultIngestor} so
- * rule R6 finally consumes actuator generation; observed kinematics (every rule but R6, ADR-0160 D5) become
+ * rule R6 finally consumes actuator generation; observed kinematics (every rule but R6, ADR-0167 D5) become
  * high-rate samples. Bind prefers that P1-observed view over a live adapter re-query. P6 asks Helm for an
  * {@code AccelerationRequest} and lets {@link PropulsionSystem} allocate.
  */
@@ -67,7 +67,7 @@ public final class FlightTickDriver implements ShipLifecycleListener {
         for (ShipHandle ship : activeInKeyOrder(directory)) {
             Optional<ShipKinematics> before = ingest.lastObserved(ship.ship());
             PhysicsIngestSummary summary = ingest.ingest(ship, directory, physics);
-            // Issue #599 (ADR-0160 D5): what the body did, including in a result R6 set aside because her actuator set
+            // Issue #599 (ADR-0167 D5): what the body did, including in a result R6 set aside because her actuator set
             // changed after P6; otherwise a set that changes every tick blinds the Helm.
             Optional<ShipKinematics> after = ingest.lastObserved(ship.ship());
             if (after.isPresent() && (before.isEmpty() || before.get() != after.get())) {
@@ -165,7 +165,7 @@ public final class FlightTickDriver implements ShipLifecycleListener {
 
     /**
      * Prefers the P1-observed kinematics snapshot over a live adapter re-query: the newest result that passed every
-     * rule but R6 (ADR-0160 D5), so a changing actuator set never freezes what the Helm and propulsion fly on.
+     * rule but R6 (ADR-0167 D5), so a changing actuator set never freezes what the Helm and propulsion fly on.
      */
     private static final class PinnedKinematics implements ShipStatePort {
         private final ShipStatePort fallback;

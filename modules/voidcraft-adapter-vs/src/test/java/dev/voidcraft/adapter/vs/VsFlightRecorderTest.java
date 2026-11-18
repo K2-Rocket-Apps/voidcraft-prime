@@ -22,6 +22,7 @@ class VsFlightRecorderTest {
     private static final long CALLBACKS_PER_STEP = 4;
 
     private final VsFlightRecorder recorder = new VsFlightRecorder(2.0, 150.0, 10.0);
+    private long epoch;
     private long callback;
     private long nanos;
 
@@ -35,7 +36,7 @@ class VsFlightRecorderTest {
     private double stepAt(double atY, double vy, double forceY, double liftY) {
         callback += CALLBACKS_PER_STEP;
         nanos += 16_666_667L;
-        return recorder.record(7L, callback, nanos, DT, new double[] {0, atY, 0}, new double[] {0, vy, 0}, ZERO,
+        return recorder.record(7L, epoch, callback, nanos, DT, new double[] {0, atY, 0}, new double[] {0, vy, 0}, ZERO,
                 MASS, G, new double[] {0, forceY, 0}, ZERO, 1L, 1L, false, ZERO, new double[] {0, liftY, 0});
     }
 
@@ -45,6 +46,15 @@ class VsFlightRecorderTest {
         for (int i = 0; i < 20; i++) {
             assertEquals(0.0, step(0.0, MASS * 10.0, 0.0), 1.0e-9);
         }
+    }
+
+    @Test
+    void aNewIncarnationDoesNotReadTheTransferAsAnImpulse() {
+        stepAt(5.0, 3.0, MASS * 10.0, 0.0);
+        epoch++;
+        assertTrue(Double.isNaN(stepAt(200.0, 25.0, MASS * 10.0, 0.0)),
+                "the first sample after transfer has no previous sample in its incarnation");
+        assertEquals(0.0, step(25.0, MASS * 10.0, 0.0), 1.0e-9);
     }
 
     @Test

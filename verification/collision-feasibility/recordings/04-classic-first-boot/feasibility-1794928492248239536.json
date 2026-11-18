@@ -1,0 +1,169 @@
+{
+  "environment": "environment-1794928492248239536.json",
+  "serverLog": "server-1794928492248239536.log",
+  "reconstructed": "from the driver's own A1 lines; the run stopped at an out-of-range aim point before writing it",
+  "cases": [
+    {
+      "label": "ground-drop-10m",
+      "report": "range-1794928523791-1.jsonl",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "label": "ground-rest-1200",
+      "report": "range-1794928538248-2.jsonl",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "label": "ground-drop-30m",
+      "report": "range-1794928598346-3.jsonl",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "label": "slide-settle",
+      "report": "range-1794928614748-4.jsonl",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "label": "slide-8",
+      "report": "range-1794928623945-5.jsonl",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "label": "wall-5",
+      "report": "range-1794928635453-6.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "wall-10",
+      "report": "range-1794928692361-7.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "wall-30",
+      "report": "range-1794928727336-8.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "wall-100",
+      "report": "range-1794928747262-9.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "wall-300",
+      "report": "range-1794928762358-10.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "wall-1000",
+      "report": "range-1794928775867-11.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "thin-30",
+      "report": "range-1794928790956-12.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "thin-100",
+      "report": "range-1794928811159-13.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "thin-300",
+      "report": "range-1794928826164-14.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "thin-1000",
+      "report": "range-1794928839661-15.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "overworld-wall-10",
+      "report": "range-1794928855601-16.jsonl",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "label": "space-wall-10-short",
+      "report": "range-1794928869377-17.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "overworld-wall-30",
+      "report": "range-1794928882439-18.jsonl",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "label": "space-wall-30-short",
+      "report": "range-1794928895266-19.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "ships-headon-10+10",
+      "report": "range-1794928909158-20.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "ships-spin-10",
+      "report": "range-1794928926040-21.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "ships-graze-10-45",
+      "report": "range-1794928942433-22.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "ships-nearmiss-1m",
+      "report": "range-1794928964238-23.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "ships-rest-touch",
+      "report": "range-1794928976066-24.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "ships-30",
+      "report": "range-1794929022862-25.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "ships-100",
+      "report": "range-1794929043939-26.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "ships-300",
+      "report": "range-1794929060133-27.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "ships-1000",
+      "report": "range-1794929074741-28.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "blocks-removed-in-flight-10",
+      "report": "range-1794929089061-29.jsonl",
+      "dimension": "voidcraft:space"
+    },
+    {
+      "label": "far-ground-30-residency-true",
+      "report": "range-1794929100749-30.jsonl",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "label": "far-ground-30-residency-true-offpath-forceload",
+      "report": "range-1794929126450-31.jsonl",
+      "dimension": "minecraft:overworld",
+      "note": "this build force-loaded x 2944..3056, z 320..448, which is off the flight path; equivalent to the case above"
+    },
+    {
+      "label": "endeavour-rest",
+      "report": "range-1794929153839-32.jsonl",
+      "dimension": "minecraft:overworld",
+      "note": "aborted after this recording: the next aim point was outside the range bound"
+    }
+  ]
+}

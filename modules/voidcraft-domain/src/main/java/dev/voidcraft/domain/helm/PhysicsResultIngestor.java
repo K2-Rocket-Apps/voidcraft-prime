@@ -93,7 +93,7 @@ public final class PhysicsResultIngestor {
     /**
      * The latest kinematics of the body itself: the newest result that passed every rule but R6, finite.
      *
-     * <p>Issue #599 (ADR-0160 D5). R6 discards a result produced under an older actuator set, which is right for what
+     * <p>Issue #599 (ADR-0167 D5). R6 discards a result produced under an older actuator set, which is right for what
      * the result says the actuators did; but its pose and velocity are what the body is doing whatever the actuator
      * set, and a set that changes after P6 every tick (a fire taking a hit point off a thruster each tick, committed
      * in P8) made every result stale, so the Helm flew on the last velocity it had accepted, open-loop, for as long as

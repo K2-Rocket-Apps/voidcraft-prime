@@ -46,8 +46,9 @@ class NullstarTuningTest {
                 new int[] {3_000, 6_000, 10_000},
                 new int[] {l.splashPulseEnergy(), s.splashPulseEnergy(), c.splashPulseEnergy()});
         assertArrayEquals(
-                new int[] {4, 6, 15},
-                new int[] {l.maxSplashPulses(), s.maxSplashPulses(), c.maxSplashPulses()});
+                new int[] {l.maxWaveTicks(), s.maxWaveTicks(), c.maxWaveTicks()},
+                new int[] {l.maxSplashPulses(), s.maxSplashPulses(), c.maxSplashPulses()},
+                "a ship splash lasts no longer than the terrain shockwave of its grade");
         assertArrayEquals(new int[] {8, 12, 16}, c.splashRadii());
         assertArrayEquals(
                 new int[] {40, 60, 80},

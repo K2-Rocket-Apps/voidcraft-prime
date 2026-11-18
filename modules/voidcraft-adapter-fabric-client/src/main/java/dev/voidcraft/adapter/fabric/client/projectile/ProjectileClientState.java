@@ -188,8 +188,10 @@ public final class ProjectileClientState {
      */
     public static void emitTrailPoints(double viewerWorldX, double viewerWorldY, double viewerWorldZ) {
         ProjectilePose pose = new ProjectilePose();
+        int flak = MunitionKind.FLAK.ordinal();
         TRACKS.forEachTrack(track -> {
-            if (track.expired(clientTick)) {
+            // Issue #716: a flak shell's streak is its own tracer (FlakFxRenderer), not an exhaust trail.
+            if (track.expired(clientTick) || track.munitionKindOrdinal() == flak) {
                 return;
             }
             track.sample(clientTick, 0.0, pose);
@@ -278,14 +280,22 @@ public final class ProjectileClientState {
                     payload.projectileVisualId(), payload.worldX(), payload.worldY(), payload.worldZ(),
                     clientTick);
         }
-        if (stored && kinds[ordinal] == ProjectileEventKind.LAUNCH) {
+        // Issue #716: a flak shell's launch and burst are drawn by its own muzzle flash and layered burst, so
+        // the generic launch flash and impact sequence would only double them.
+        boolean flak = (kinds[ordinal] == ProjectileEventKind.LAUNCH ? munitionKindOrdinal
+                : trackedMunitionKindOrdinal(payload.projectileVisualId()))
+                == MunitionKind.FLAK.ordinal();
+        if (stored && flak && kinds[ordinal] == ProjectileEventKind.LAUNCH) {
+            FlakFxState.muzzle(payload.projectileVisualId(), payload.worldX(), payload.worldY(), payload.worldZ());
+        }
+        if (stored && !flak && kinds[ordinal] == ProjectileEventKind.LAUNCH) {
             // Issue #154's launch flash: the tube's exit point, and the family the round leaves as,
             // both arrive on this one moment.
             LAUNCH_FLASHES.accept(
                     payload.projectileVisualId(), munitionKindOrdinal, payload.worldX(),
                     payload.worldY(), payload.worldZ(), clientTick);
         }
-        if (stored && kinds[ordinal] == ProjectileEventKind.IMPACT) {
+        if (stored && !flak && kinds[ordinal] == ProjectileEventKind.IMPACT) {
             // Issue #155's layered sequence: flash, spark/debris, explosion, residue, at the
             // authoritative hull-hit position. The munition kind the track already knows for this
             // round — learned from its launch and carried through the pin above — is what a warhead
@@ -295,7 +305,7 @@ public final class ProjectileClientState {
                     trackedMunitionKindOrdinal(payload.projectileVisualId()),
                     payload.worldX(), payload.worldY(), payload.worldZ(), clientTick);
         }
-        if (stored && kinds[ordinal] == ProjectileEventKind.MISS) {
+        if (stored && !flak && kinds[ordinal] == ProjectileEventKind.MISS) {
             // Issue #155's brief, dim fizzle: no flight ending in space is drawn as though it had
             // struck a hull.
             IMPACT_EFFECTS.accept(

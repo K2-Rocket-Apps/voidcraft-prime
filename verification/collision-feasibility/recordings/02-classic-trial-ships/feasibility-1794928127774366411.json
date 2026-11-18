@@ -1,0 +1,36 @@
+{
+  "environment": "environment-1794928127774366411.json",
+  "serverLog": "server-1794928127774366411.log",
+  "cases": [
+    {
+      "label": "ships-headon-10+10",
+      "request": "ram 1 2 10",
+      "dimension": "voidcraft:space",
+      "report": "range-1794928168573-1.jsonl"
+    },
+    {
+      "label": "ships-spin-10",
+      "request": "ram 3 4 10 spin 0 2 0",
+      "dimension": "voidcraft:space",
+      "report": "range-1794928182312-2.jsonl"
+    },
+    {
+      "label": "ships-graze-10-45",
+      "request": "graze 5 6 10 45",
+      "dimension": "voidcraft:space",
+      "report": "range-1794928198519-3.jsonl"
+    },
+    {
+      "label": "ships-nearmiss-1m",
+      "request": "ram 7 8 10 offset 8 0 0",
+      "dimension": "voidcraft:space",
+      "report": "range-1794928219938-4.jsonl"
+    },
+    {
+      "label": "ships-rest-touch",
+      "request": "ram 9 10 1",
+      "dimension": "voidcraft:space",
+      "report": "range-1794928231912-5.jsonl"
+    }
+  ]
+}

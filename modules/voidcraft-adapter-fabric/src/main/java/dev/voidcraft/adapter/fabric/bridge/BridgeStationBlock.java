@@ -162,4 +162,11 @@ public final class BridgeStationBlock extends BaseEntityBlock {
         }
         return InteractionResult.PASS;
     }
+
+    @Override
+    public void animateTick(
+            BlockState state, Level level, BlockPos pos, net.minecraft.util.RandomSource random) {
+        super.animateTick(state, level, pos, random);
+        dev.voidcraft.adapter.fabric.audio.ShipAmbience.displayTick(state, level, pos);
+    }
 }

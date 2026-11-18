@@ -39,13 +39,16 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
 
     private final @Nullable Screen parent;
     private final Map<MenuSection, MenuPage> pages = new EnumMap<>(MenuSection.class);
+    private final CrewInvitationsPage invitations;
     private final List<MenuForm.Placed> content = new ArrayList<>();
+    private final List<HoloButton> navigation = new ArrayList<>();
     private final List<HoloDropdown> dropdowns = new ArrayList<>();
     private MenuSection section;
     private VoidcraftMenuLayout layout;
     private MenuForm form;
     private UiText text;
     private int scroll;
+    private int navScroll;
     private Component message = Component.empty();
     private int messageArgb = MenuForm.NOTE;
     private long messageAt;
@@ -71,9 +74,31 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
         pages.put(MenuSection.LUMEN_LOCAL, new LumenLocalPage(this));
         pages.put(MenuSection.LUMEN_VOICE, new LumenVoicePage(this));
         pages.put(MenuSection.ACCESSIBILITY, new AccessibilityPage());
+        pages.put(MenuSection.GRAPHICS, new GraphicsPage(this));
         pages.put(MenuSection.TRANSPORTER, new TransporterPage());
         pages.put(MenuSection.CONTROLS, new ControlsPage(this));
+        invitations = new CrewInvitationsPage(this);
+        pages.put(MenuSection.CREW, invitations);
         pages.put(MenuSection.ABOUT, new AboutPage(this));
+    }
+
+    /** @return whether this client is in a world */
+    boolean inWorld() {
+        return minecraft != null && minecraft.level != null;
+    }
+
+    /** Opens the crew invitations page. */
+    public void openCrewInvitations() {
+        show(MenuSection.CREW);
+    }
+
+    /**
+     * Accepts the first invitation on the crew page. The page's Accept key uses the same call.
+     */
+    public void acceptFirstInvitation() {
+        if (section == MenuSection.CREW) {
+            invitations.acceptFirst();
+        }
     }
 
     /** @return the page showing */
@@ -156,14 +181,19 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
         text = new UiText(font);
         content.clear();
         dropdowns.clear();
+        navigation.clear();
+        navScroll = Math.max(0, Math.min(navScroll, layout.navMaxScroll()));
         List<Box> keys = layout.navKeys();
         MenuSection[] sections = MenuSection.values();
         for (int index = 0; index < sections.length; index++) {
             MenuSection each = sections[index];
             Box key = keys.get(index);
-            addRenderableWidget(HoloButton.holo(Component.translatable(each.key()), button -> show(each))
-                    .bounds(key.x(), key.y(), key.width(), key.height()).build().selected(each == section));
+            HoloButton navButton = HoloButton.holo(Component.translatable(each.key()), button -> show(each))
+                    .bounds(key.x(), key.y() - navScroll, key.width(), key.height()).build().selected(each == section);
+            addWidget(navButton);
+            navigation.add(navButton);
         }
+        revealNav(section.ordinal());
         form = new MenuForm(font, layout);
         page().build(form);
         for (MenuForm.Placed placed : form.widgets()) {
@@ -178,6 +208,24 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
                 .bounds(done.x(), done.y(), done.width(), done.height()).build());
         scroll = Math.max(0, Math.min(scroll, layout.maxScroll(form.height())));
         placeContent();
+    }
+
+    private void revealNav(int index) {
+        Box key = layout.navKeys().get(index);
+        if (key.y() - navScroll < layout.nav().y()) {
+            navScroll = key.y() - layout.nav().y();
+        } else if (key.bottom() - navScroll > layout.nav().bottom()) {
+            navScroll = key.bottom() - layout.nav().bottom();
+        }
+        scrollNav(0);
+    }
+
+    private void scrollNav(int pixels) {
+        navScroll = Math.max(0, Math.min(layout.navMaxScroll(), navScroll + pixels));
+        List<Box> keys = layout.navKeys();
+        for (int index = 0; index < navigation.size(); index++) {
+            navigation.get(index).setY(keys.get(index).y() - navScroll);
+        }
     }
 
     private void placeContent() {
@@ -213,6 +261,10 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
             // Another control took the keyboard: a slider moved by its arrow keys is let go of.
             slider.commit();
         }
+        int navIndex = navigation.indexOf(listener);
+        if (navIndex >= 0 && layout != null) {
+            revealNav(navIndex);
+        }
         for (MenuForm.Placed placed : content) {
             if (placed.widget() == listener) {
                 int top = placed.y() - scroll;
@@ -234,12 +286,21 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
         HoloChrome.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height(),
                 HoloChrome.argb(0xFF, HoloChrome.CYAN), true);
         header(graphics);
+        graphics.enableScissor(layout.nav().x(), layout.nav().y(), layout.nav().right(), layout.nav().bottom());
         List<Box> headings = layout.navHeadings();
         for (int index = 0; index < headings.size(); index++) {
             Box heading = headings.get(index);
-            text.draw(graphics, Component.translatable(MenuSection.Group.values()[index].key()).getString()
-                    .toUpperCase(Locale.ROOT), heading.x() + 2, heading.y() + 1, heading.width() - 2, 0xFF7FB8CC);
+            int y = heading.y() + 1 - navScroll;
+            if (y >= layout.nav().y() && y + font.lineHeight <= layout.nav().bottom()) {
+                text.draw(graphics, Component.translatable(MenuSection.Group.values()[index].key()).getString()
+                        .toUpperCase(Locale.ROOT), heading.x() + 2, y, heading.width() - 2, 0xFF7FB8CC);
+            }
         }
+        boolean inNav = layout.nav().contains(mouseX, mouseY);
+        for (HoloButton button : navigation) {
+            button.render(graphics, inNav ? mouseX : -1, inNav ? mouseY : -1, partialTick);
+        }
+        graphics.disableScissor();
         graphics.fill(layout.nav().right() + 5, layout.nav().y(), layout.nav().right() + 6, layout.nav().bottom(),
                 HoloChrome.argb(0x50, HoloChrome.CYAN));
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -365,7 +426,13 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
         if (!message.getString().isEmpty() && Util.getMillis() - messageAt < 12_000) {
             text.draw(graphics, message.getString(), footer.x(), footer.y() + 6, width, messageArgb);
         } else {
-            text.draw(graphics, Component.translatable("screen.voidcraft.menu.saved").getString(), footer.x(),
+            String savedKey = section == MenuSection.GRAPHICS
+                    && dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.saveFailed()
+                    ? "screen.voidcraft.menu.graphics.save.failed"
+                    : section == MenuSection.GRAPHICS
+                            && dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.isSaving()
+                            ? "screen.voidcraft.menu.graphics.save.pending" : "screen.voidcraft.menu.saved";
+            text.draw(graphics, Component.translatable(savedKey).getString(), footer.x(),
                     footer.y() + 6, width, 0xFF6F8796);
         }
     }
@@ -380,11 +447,23 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
         boolean inColumn = layout.content().contains(mouseX, mouseY);
         for (GuiEventListener child : children()) {
             boolean isContent = content.stream().anyMatch(placed -> placed.widget() == child);
-            if (isContent && !inColumn) {
+            if ((isContent && !inColumn)
+                    || (navigation.contains(child) && !layout.nav().contains(mouseX, mouseY))) {
                 continue;
             }
+            int contentIndex = -1;
+            for (int index = 0; index < content.size(); index++) {
+                if (content.get(index).widget() == child) {
+                    contentIndex = index;
+                    break;
+                }
+            }
             if (child.mouseClicked(mouseX, mouseY, button)) {
-                setFocused(child);
+                if (children().contains(child)) {
+                    setFocused(child);
+                } else if (contentIndex >= 0 && contentIndex < content.size()) {
+                    setFocused(content.get(contentIndex).widget());
+                }
                 if (button == 0) {
                     setDragging(true);
                 }
@@ -409,6 +488,10 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (layout.nav().contains(mouseX, mouseY) && dropdowns.stream().noneMatch(HoloDropdown::isOpen)) {
+            scrollNav((int) Math.round(-delta * 24));
+            return true;
+        }
         if (layout.content().contains(mouseX, mouseY) && dropdowns.stream().noneMatch(HoloDropdown::isOpen)) {
             scrollBy((int) Math.round(-delta * 24));
             return true;
@@ -485,6 +568,9 @@ public final class VoidcraftMenuScreen extends Screen implements AuditedScreen {
     public Box auditBounds() {
         return layout.panel();
     }
+
+    /** @return the navigation viewport, for the evidence harness */
+    public Box navigationColumn() { return layout.nav(); }
 
     /** @return the page's scrolling column, for the evidence harness */
     public Box column() {

@@ -1,0 +1,216 @@
+package dev.voidcraft.adapter.fabric.client.assetpreview;
+
+import dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClientState;
+import dev.voidcraft.adapter.fabric.weapon.FlakCannonBlockEntity;
+import dev.voidcraft.model.component.ComponentGrade;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Issue #716 temporary real-client evidence harness, installed and removed by capture.sh: the three flak
+ * classes drawn by the real block entity renderer, laid on a target, charged, and recoiling from a shot.
+ * The turret state is injected into the same client table a server's packets fill.
+ */
+public final class FlakTurretPreview {
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/flak-preview");
+    private static final String TAG = "ASSETPREVIEW";
+    private static final String[] IDS = {"flak_cannon_light", "flak_cannon", "flak_cannon_capital", "flak_cannon"};
+    private static final ComponentGrade[] GRADES = {
+        ComponentGrade.LIGHT, ComponentGrade.STANDARD, ComponentGrade.CAPITAL, ComponentGrade.STANDARD};
+    private static final String[] FACINGS = {"up", "up", "up", "east"};
+    private static final BlockPos[] AT = {
+        new BlockPos(8, -60, 8), new BlockPos(12, -60, 8), new BlockPos(16, -60, 8), new BlockPos(21, -59, 8)};
+    private static final double[][] AIM = {{0.8, 1.0, 0.9}, {-0.7, 1.1, 0.8}, {0.5, 0.9, 1.0}, {1.0, 0.35, 0.6}};
+    private static final int[] CHARGE = {255, 170, 255, 90};
+    private static final AtomicInteger PENDING = new AtomicInteger();
+    private static int phase;
+    private static int delay;
+    private static int attempts;
+    private static int shotIndex;
+    private static boolean inject;
+
+    private FlakTurretPreview() {
+    }
+
+    public static void register() {
+        LOGGER.info("{} installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(FlakTurretPreview::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (inject) {
+            for (int i = 0; i < AT.length; i++) {
+                FlakTurretClientState.status(AT[i].asLong(), AIM[i][0], AIM[i][1], AIM[i][2], true, CHARGE[i]);
+            }
+        }
+        if (phase == 99) {
+            return;
+        }
+        if (delay > 0) {
+            delay--;
+            return;
+        }
+        switch (phase) {
+            case 0 -> createWorld(client);
+            case 1 -> place(client);
+            case 2 -> verify(client);
+            case 3 -> shoot(client, "flak-turrets-overview", 4);
+            case 4 -> {
+                if (PENDING.get() == 0) {
+                    shotIndex = 0;
+                    phase = 5;
+                }
+            }
+            case 5 -> {
+                if (shotIndex == 3) {
+                    phase = 20;
+                    return;
+                }
+                BlockPos p = AT[shotIndex];
+                // South-east of the mount, looking back at it, a little above.
+                command(client, String.format(java.util.Locale.ROOT, "tp @s %.2f -60 %.2f 150 18",
+                        p.getX() + 0.5 + 1.5, p.getZ() + 0.5 + 2.6));
+                phase = 6;
+                delay = 30;
+            }
+            case 6 -> shoot(client, "flak-" + GRADES[shotIndex].name().toLowerCase() + "-laid", 7);
+            case 7 -> {
+                if (PENDING.get() == 0) {
+                    fire(shotIndex);
+                    phase = 8;
+                    delay = GRADES[shotIndex] == ComponentGrade.LIGHT ? 0 : 1;
+                }
+            }
+            case 8 -> shoot(client, "flak-" + GRADES[shotIndex].name().toLowerCase() + "-recoil", 9);
+            case 9 -> {
+                if (PENDING.get() == 0) {
+                    shotIndex++;
+                    phase = 5;
+                    delay = 20;
+                }
+            }
+            case 20 -> {
+                LOGGER.info("{} DONE", TAG);
+                phase = 99;
+            }
+            default -> fail("invalid phase " + phase);
+        }
+    }
+
+    private static void fire(int i) {
+        ComponentGrade grade = GRADES[i];
+        int shells = grade == ComponentGrade.CAPITAL ? 3 : 1;
+        for (int s = 0; s < shells; s++) {
+            FlakTurretClientState.shot(AT[i].asLong(), shells > 1 ? s : -1, AIM[i][0], AIM[i][1], AIM[i][2], grade);
+        }
+        LOGGER.info("{} fired {} shell(s) from {}", TAG, shells, grade);
+    }
+
+    private static void shoot(Minecraft client, String name, int next) {
+        for (int i = 0; i < AT.length; i++) {
+            FlakTurretClientState.Pose pose = FlakTurretClientState.pose(AT[i].asLong(),
+                    new FlakTurretClientState.Mount(facingIndex(FACINGS[i]), GRADES[i]), 0.0, false);
+            LOGGER.info("{} {} pose {} {}: yaw {} elevation {} recoil {} heat {} kick {} charge {} tracking {}",
+                    TAG, name, GRADES[i], FACINGS[i], Math.round(pose.yaw()), Math.round(pose.elevation()),
+                    java.util.Arrays.toString(pose.recoil()), java.util.Arrays.toString(pose.heat()),
+                    pose.housingKick(), pose.charge(), pose.tracking());
+        }
+        PENDING.incrementAndGet();
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> {
+            LOGGER.info("{} shot {}: {}", TAG, name, message.getString());
+            PENDING.decrementAndGet();
+        });
+        phase = next;
+    }
+
+    private static int facingIndex(String facing) {
+        return "east".equals(facing) ? 5 : 1;
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LevelSettings settings = new LevelSettings(
+                "flak-preview", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel(
+                "flak-preview", settings, new WorldOptions(716L, false, false),
+                registries -> registries.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = 1;
+        delay = 40;
+    }
+
+    private static void place(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        client.options.hideGui = true;
+        command(client, "gamemode creative");
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "weather clear");
+        command(client, "time set noon");
+        command(client, "setblock 20 -59 8 minecraft:smooth_stone");
+        command(client, "setblock 20 -60 8 minecraft:smooth_stone");
+        for (int i = 0; i < AT.length; i++) {
+            command(client, "setblock " + AT[i].getX() + " " + AT[i].getY() + " " + AT[i].getZ() + " voidcraft:"
+                    + IDS[i] + "[facing=" + FACINGS[i] + "]");
+        }
+        command(client, "tp @s 14.5 -59 15.5 180 20");
+        phase = 2;
+        delay = 30;
+    }
+
+    private static void verify(Minecraft client) {
+        if (client.level == null || client.player == null) {
+            fail("client world disappeared");
+            return;
+        }
+        for (int i = 0; i < AT.length; i++) {
+            if (!(client.level.getBlockEntity(AT[i]) instanceof FlakCannonBlockEntity)) {
+                if (++attempts > 20) {
+                    fail("no flak block entity at " + AT[i] + ": " + client.level.getBlockState(AT[i]));
+                    return;
+                }
+                place(client);
+                return;
+            }
+            LOGGER.info("{} {} {} block entity at {}", TAG, IDS[i], FACINGS[i], AT[i]);
+        }
+        inject = true;
+        phase = 3;
+        delay = 60;
+    }
+
+    private static void command(Minecraft client, String value) {
+        client.player.connection.sendCommand(value);
+    }
+
+    private static void fail(String reason) {
+        LOGGER.error("{} FAILED {}", TAG, reason);
+        phase = 99;
+    }
+}

@@ -11,6 +11,8 @@ import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRippleLayers;
 import dev.voidcraft.model.shield.ShieldRippleSpec;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
+import dev.voidcraft.model.space.ModelPoint;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -90,6 +92,41 @@ public final class ShieldImpactEffects {
     private final Map<Long, Long> absentSince = new LinkedHashMap<>();
     /** The colour each ship's newest event carried; its whole bubble is drawn in it. */
     private final Map<Long, ShieldColour> colours = new LinkedHashMap<>();
+    /** Issue #716: live flak peppers, oldest first, at most {@link #MAX_PEPPERS}. */
+    private final ArrayDeque<Pepper> peppers = new ArrayDeque<>();
+
+    /** The most flak peppers alive at once; the oldest is dropped first. */
+    public static final int MAX_PEPPERS = 24;
+
+    /** How long one pepper flash's patch of lattice glows, client ticks. */
+    public static final int PEPPER_FLASH_TICKS = 8;
+
+    /**
+     * One flash of a flak pepper (Issue #716): a point on the struck face, when it fires and how big it is.
+     *
+     * @param point ship-local, on the face
+     * @param delay ticks after the hit
+     * @param sizeMetres its patch's radius
+     */
+    public record PepperFlash(ModelPoint point, int delay, double sizeMetres) {
+        public PepperFlash {
+            Objects.requireNonNull(point, "point");
+            if (delay < 0 || !(sizeMetres > 0.0)) {
+                throw new IllegalArgumentException("a pepper flash fires at or after the hit and has a size");
+            }
+        }
+    }
+
+    private record Pepper(long shipId, ShieldSurfaceAnchor anchor, List<PepperFlash> flashes, double strength,
+            ShieldColour colour, AccessibilityConfig config, long tick) {
+        boolean expired(long nowTick) {
+            int last = 0;
+            for (PepperFlash flash : flashes) {
+                last = Math.max(last, flash.delay());
+            }
+            return nowTick - tick > last + PEPPER_FLASH_TICKS;
+        }
+    }
 
     /**
      * @param tuning the presentation bounds this store enforces
@@ -341,6 +378,46 @@ public final class ShieldImpactEffects {
     }
 
     /**
+     * Records one committed flak hit's pepper (Issue #716, Stage 6): several small flashes over the struck face,
+     * each lighting its own patch of the lattice with the same bubble and ripple geometry an impact uses, a few
+     * ticks apart. It sits beside the face's own impact effect, which the same hit's shield packet drives, and is
+     * bounded by {@link #MAX_PEPPERS} rather than the per-region slot, so a burst's peppers never evict the face's
+     * own ripple. Accessibility damping is the impact's own: a reduced-flash viewer gets dimmer flashes.
+     *
+     * @param shipId the renderer's identity for the struck ship
+     * @param anchor the server-committed anchor the pepper scatters around
+     * @param flashes the flashes, from the hit's plan
+     * @param strength the hit's share of a full shell, 0 to 1
+     * @param colour the struck ship's bubble colour, as the hit carried it
+     * @param nowTick the current client tick
+     * @param config the viewer's accessibility settings
+     */
+    public void acceptPepper(long shipId, ShieldSurfaceAnchor anchor, List<PepperFlash> flashes, double strength,
+            ShieldColour colour, long nowTick, AccessibilityConfig config) {
+        Objects.requireNonNull(anchor, "anchor");
+        Objects.requireNonNull(flashes, "flashes");
+        Objects.requireNonNull(colour, "colour");
+        Objects.requireNonNull(config, "config");
+        if (flashes.isEmpty()) {
+            return;
+        }
+        double unit = Double.isFinite(strength) ? Math.max(0.0, Math.min(1.0, strength)) : 0.0;
+        peppers.addLast(new Pepper(shipId, anchor, List.copyOf(flashes), unit, colour, config, nowTick));
+        while (peppers.size() > MAX_PEPPERS) {
+            peppers.removeFirst();
+        }
+    }
+
+    /**
+     * @param nowTick the current client tick
+     * @return how many flak peppers are still showing
+     */
+    public int activePeppers(long nowTick) {
+        peppers.removeIf(pepper -> pepper.expired(nowTick));
+        return peppers.size();
+    }
+
+    /**
      * Every ripple a renderer should draw this frame, grouped by ship.
      *
      * <p>Expired effects are dropped first, so a caller never has to prune separately, and a
@@ -369,7 +446,103 @@ public final class ShieldImpactEffects {
                 out.add(new ShipRipples(entry.getKey(), List.copyOf(specs), List.copyOf(bubbles)));
             }
         }
-        return List.copyOf(out);
+        peppers.removeIf(pepper -> pepper.expired(nowTick));
+        if (peppers.isEmpty()) {
+            return List.copyOf(out);
+        }
+        Map<Long, List<ShieldRippleSpec>> pepperSpecs = new LinkedHashMap<>();
+        Map<Long, List<ShieldBubbleSpec>> pepperBubbles = new LinkedHashMap<>();
+        for (Pepper pepper : peppers) {
+            for (PepperFlash flash : pepper.flashes()) {
+                double age = (nowTick - pepper.tick() - flash.delay()) + partialTick;
+                if (age < 0.0 || age >= PEPPER_FLASH_TICKS) {
+                    continue;
+                }
+                pepperSpec(pepper, flash, age).ifPresent(spec ->
+                        pepperSpecs.computeIfAbsent(pepper.shipId(), id -> new ArrayList<>()).add(spec));
+                pepperBubbles.computeIfAbsent(pepper.shipId(), id -> new ArrayList<>())
+                        .add(pepperBubble(pepper, flash, age));
+            }
+        }
+        List<ShipRipples> merged = new ArrayList<>(out.size() + pepperSpecs.size());
+        for (ShipRipples ship : out) {
+            List<ShieldRippleSpec> specs = new ArrayList<>(ship.ripples());
+            List<ShieldBubbleSpec> bubbles = new ArrayList<>(ship.bubbles());
+            specs.addAll(pepperSpecs.getOrDefault(ship.shipId(), List.of()));
+            bubbles.addAll(pepperBubbles.getOrDefault(ship.shipId(), List.of()));
+            pepperSpecs.remove(ship.shipId());
+            pepperBubbles.remove(ship.shipId());
+            merged.add(new ShipRipples(ship.shipId(), List.copyOf(specs), List.copyOf(bubbles)));
+        }
+        java.util.Set<Long> remaining = new java.util.LinkedHashSet<>(pepperBubbles.keySet());
+        remaining.addAll(pepperSpecs.keySet());
+        for (Long shipId : remaining) {
+            merged.add(new ShipRipples(shipId, List.copyOf(pepperSpecs.getOrDefault(shipId, List.of())),
+                    List.copyOf(pepperBubbles.getOrDefault(shipId, List.of()))));
+        }
+        return List.copyOf(merged);
+    }
+
+    private static double clampUnit(double value) {
+        return Double.isFinite(value) ? Math.max(0.0, Math.min(1.0, value)) : 0.0;
+    }
+
+    /** A pepper flash's fade: a one-tick strike, then an ease out over its life. */
+    static double pepperFade(double age) {
+        if (age < 0.0 || age >= PEPPER_FLASH_TICKS) {
+            return 0.0;
+        }
+        return age < 1.0 ? 0.6 + 0.4 * age : Math.pow(1.0 - (age - 1.0) / (PEPPER_FLASH_TICKS - 1.0), 1.5);
+    }
+
+    private static double pepperCap(Pepper pepper, PepperFlash flash) {
+        ShieldSurfaceAnchor anchor = pepper.anchor();
+        return Math.max(0.05, Math.min(flash.sizeMetres() * 1.8, anchor.rippleRadiusCapMetres()));
+    }
+
+    private static ShieldBubbleSpec pepperBubble(Pepper pepper, PepperFlash flash, double age) {
+        double fade = pepperFade(age);
+        AccessibilityConfig config = pepper.config();
+        double damp = config.flashReduced() ? 0.55 : 1.0;
+        double reach = Math.min(0.12, 0.035 + 0.03 * flash.sizeMetres());
+        double spread = Math.min(1.0, 0.35 + age / 3.0);
+        ShieldImpactSeverity severity = pepper.strength() >= 0.5 ? ShieldImpactSeverity.HEAVY
+                : ShieldImpactSeverity.WEAK;
+        return new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, pepper.anchor().region(), flash.point(),
+                reach * spread, reach, clampUnit((0.55 + 0.45 * pepper.strength()) * fade * damp),
+                clampUnit(fade * damp), clampUnit(fade * damp),
+                ShieldImpactPalette.coreArgb(severity, config, 1.0),
+                ShieldImpactPalette.bubbleArgb(config, pepper.colour()));
+    }
+
+    private static Optional<ShieldRippleSpec> pepperSpec(Pepper pepper, PepperFlash flash, double age) {
+        ShieldSurfaceAnchor face = pepper.anchor();
+        double cap = Math.min(pepperCap(pepper, flash), face.rippleRadiusCapMetres());
+        if (!(cap > 0.0)) {
+            return Optional.empty();
+        }
+        ShieldSurfaceAnchor at = new ShieldSurfaceAnchor(face.region(), flash.point(), face.outward(),
+                face.tangentU(), face.tangentV(), face.halfExtentU(), face.halfExtentV(),
+                Math.min(cap, face.rippleRadiusCapMetres()));
+        AccessibilityConfig config = pepper.config();
+        double fade = pepperFade(age);
+        double damp = config.flashReduced() ? 0.55 : 1.0;
+        double progress = age / PEPPER_FLASH_TICKS;
+        double radius = Math.max(0.02, at.rippleRadiusCapMetres() * Math.min(1.0, 0.3 + 0.9 * progress));
+        double band = clampUnit(0.8 * fade * damp);
+        double core = clampUnit(fade * fade * damp);
+        double glow = clampUnit(0.45 * fade * damp);
+        if (band <= 0.0 && core <= 0.0 && glow <= 0.0) {
+            return Optional.empty();
+        }
+        ShieldImpactSeverity severity = pepper.strength() >= 0.5 ? ShieldImpactSeverity.HEAVY
+                : ShieldImpactSeverity.WEAK;
+        ShieldRippleLayers layers = new ShieldRippleLayers(at.rippleRadiusCapMetres() * 0.45, core,
+                ShieldImpactPalette.coreArgb(severity, config, core), at.rippleRadiusCapMetres(), glow,
+                ShieldImpactPalette.fieldArgb(severity, config, glow));
+        return Optional.of(new ShieldRippleSpec(at.region(), at, Math.min(radius, at.rippleRadiusCapMetres()), band,
+                false, ShieldImpactPalette.argb(severity, config, band), (int) Math.round(progress * 1000.0),
+                layers));
     }
 
     /**
@@ -423,6 +596,7 @@ public final class ShieldImpactEffects {
      * whose identity the server may have re-minted in the meantime.
      */
     public void clear() {
+        peppers.clear();
         byShip.clear();
         absentSince.clear();
         colours.clear();
@@ -434,6 +608,7 @@ public final class ShieldImpactEffects {
      * @param shipId the ship that went away
      */
     public void forget(long shipId) {
+        peppers.removeIf(pepper -> pepper.shipId() == shipId);
         byShip.remove(shipId);
         absentSince.remove(shipId);
         colours.remove(shipId);

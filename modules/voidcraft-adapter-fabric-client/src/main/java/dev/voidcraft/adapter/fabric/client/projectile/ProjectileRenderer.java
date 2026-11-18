@@ -138,6 +138,10 @@ public final class ProjectileRenderer {
                 // Still in the map until the next expire(); a stale round is not drawn frozen.
                 return;
             }
+            if (track.munitionKindOrdinal() == dev.voidcraft.model.projectile.MunitionKind.FLAK.ordinal()) {
+                // Issue #716: a flak shell has its own body and tracer, drawn by FlakFxRenderer.
+                return;
+            }
             track.sample(clientTick, partialTick, pose);
             Vector3d centre = new Vector3d(
                     pose.worldX() - viewpoint.x(),

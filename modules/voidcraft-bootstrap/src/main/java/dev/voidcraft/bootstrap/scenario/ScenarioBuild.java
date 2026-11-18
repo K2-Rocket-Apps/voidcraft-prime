@@ -341,7 +341,7 @@ public final class ScenarioBuild {
                     if (arena.isEmpty() || ctx.ground().isEmpty()) {
                         return;
                     }
-                    if (Boolean.getBoolean(KEEP_WHOLE_ARENA_PROPERTY)) {
+                    if (keepWholeArena(run)) {
                         run.note("arena kept whole (" + KEEP_WHOLE_ARENA_PROPERTY + ")");
                         return;
                     }
@@ -447,6 +447,8 @@ public final class ScenarioBuild {
                             plateExtent.min().y(),
                                     plateExtent.min().z() + (plateExtent.max().z() - plateExtent.min().z()) / 2);
                     ScenarioShip built = new ScenarioShip(name, ship, centre);
+                    dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.created(ship,
+                            dev.voidcraft.domain.ownership.ShipOrigin.SYSTEM);
                     built.ticket(ticket.value);
                     ctx.addShip(built);
                     ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + key);
@@ -562,7 +564,7 @@ public final class ScenarioBuild {
      */
     private static void keepOnlyHerExtent(ScenarioRun run, String name, Holder<ScenarioStage.ForcedChunks> shipyard) {
         ScenarioContext ctx = run.context();
-        if (shipyard.value == null || Boolean.getBoolean(KEEP_WHOLE_ARENA_PROPERTY)) {
+        if (shipyard.value == null || keepWholeArena(run)) {
             return;
         }
         Optional<ShipHandle> handle = handle(ctx, ctx.ship(name).key());
@@ -829,7 +831,9 @@ public final class ScenarioBuild {
                     if (handle.isEmpty()) {
                         return StepOutcome.CONTINUE;
                     }
-                    int budget = buildMutationsPerTick();
+                    int budget = run.context().stage().buildTuning()
+                            .map(ScenarioStage.BuildTuning::mutationsPerTick)
+                            .orElseGet(ScenarioBuild::buildMutationsPerTick);
                     int committedThisTick = 0;
                     while (committedThisTick < budget && cursor.hasNext()) {
                         List<BlockMutation> mutations = cursor.peekPlan(at.value);
@@ -882,6 +886,11 @@ public final class ScenarioBuild {
         return steps;
     }
 
+    private static boolean keepWholeArena(ScenarioRun run) {
+        return run.context().stage().buildTuning().map(ScenarioStage.BuildTuning::keepWholeArena)
+                .orElseGet(() -> Boolean.getBoolean(KEEP_WHOLE_ARENA_PROPERTY));
+    }
+
     /**
      * The per-tick mutation budget of a streamed build: {@value #DEFAULT_BUILD_MUTATIONS_PER_TICK}, or
      * {@code -Dvoidcraft.scenario.buildMutationsPerTick} when it is a positive number.
@@ -927,6 +936,8 @@ public final class ScenarioBuild {
                 plateExtent.min().y(),
                 plateExtent.min().z() + (plateExtent.max().z() - plateExtent.min().z()) / 2);
         ScenarioShip built = new ScenarioShip(name, ship, centre);
+        dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.created(ship,
+                dev.voidcraft.domain.ownership.ShipOrigin.SYSTEM);
         built.ticket(ticket);
         ctx.addShip(built);
         ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + ScenarioShip.keyOf(name));

@@ -170,7 +170,7 @@ class PhysicsResultIngestorTest {
         assertEquals(30.0, seen.linearVelocityMetresPerSecond().y(), 1.0e-9,
                 "the Helm sees the velocity the body reported this tick, not the one before the fire");
         // The defect, pinned: R6 accepted only the fire's first tick of the 87 results its 29 ticks produced, so
-        // before ADR-0160 D5 the Helm and propulsion, bound to lastAccepted, flew on 2 m/s while she did 30.
+        // before ADR-0167 D5 the Helm and propulsion, bound to lastAccepted, flew on 2 m/s while she did 30.
         assertEquals(2.0, ingest.lastAccepted(ship.ship()).orElseThrow().linearVelocityMetresPerSecond().y(), 1.0e-9,
                 "R6 still keeps every stale-generation result from being the accepted echo");
     }

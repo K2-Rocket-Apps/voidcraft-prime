@@ -291,6 +291,11 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
+    public boolean engageNullstarEnabled(ShipKey ship) {
+        return engagements != null && engagements.nullstarEnabled(ship);
+    }
+
+    @Override
     public dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status engageStatus(ShipKey ship) {
         if (engagements == null) {
             return dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status.NEVER;
@@ -557,6 +562,19 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         List<Long> keys = new ArrayList<>();
         for (var record : ArmamentSlots.weapons(components, ship)) {
             if (record.typeId().equals(dev.voidcraft.domain.weapon.WeaponTypes.NULLSTAR_MOUNT)) {
+                keys.add(record.key().value());
+            }
+        }
+        return List.copyOf(keys);
+    }
+
+    @Override
+    public List<Long> capitalFlakMountComponentKeys(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        List<Long> keys = new ArrayList<>();
+        for (var record : ArmamentSlots.weapons(components, ship)) {
+            if (record.typeId().equals(dev.voidcraft.domain.weapon.WeaponTypes.FLAK_MOUNT)
+                    && dev.voidcraft.model.weapon.FlakTuning.barrageAllowed(record.grade())) {
                 keys.add(record.key().value());
             }
         }

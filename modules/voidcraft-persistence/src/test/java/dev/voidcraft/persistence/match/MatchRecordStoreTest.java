@@ -56,7 +56,7 @@ class MatchRecordStoreTest {
         Path directory = temporary.resolve("matches");
         UUID id = UUID.randomUUID();
         MatchResults first = MatchRecordCodecTest.sample(id, 20L);
-        MatchResults finished = MatchRecordCodecTest.sample(id, 99L);
+        MatchResults finished = MatchRecordCodecTest.withHealth(MatchRecordCodecTest.sample(id, 99L));
 
         try (MatchRecordStore store = new MatchRecordStore(directory, 10)) {
             assertTrue(store.enqueue(first));

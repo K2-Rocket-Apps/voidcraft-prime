@@ -407,8 +407,15 @@ dependencies {
 // which also catches a pin that drifted without the version string looking dynamic.
 
 processResources {
+    // Keep the archive name stable for release and server packaging. Fabric's
+    // mod version identifies the actual build, including local and retried CI builds.
+    def gitSha = project.providers.exec {
+        workingDir project.rootDir
+        commandLine "git", "rev-parse", "--verify", "HEAD"
+    }.standardOutput.asText.get().trim()
+    def buildNumber = new BigInteger(UUID.randomUUID().toString().replace("-", ""), 16)
     def expansions = [
-        version               : project.version,
+        version               : "${project.version}+build.${buildNumber}.${gitSha}",
         minecraft_version     : project.minecraft_version,
         loader_version        : project.loader_version,
         fabric_api_version    : project.fabric_api_version,
@@ -449,6 +456,7 @@ apply from: rootProject.file("gradle/conformance-evidence.gradle")
 apply from: rootProject.file("gradle/identity-persistence-evidence.gradle")
 apply from: rootProject.file("gradle/force-evidence.gradle")
 apply from: rootProject.file("gradle/weapon-combat-evidence.gradle")
+apply from: rootProject.file("gradle/obfuscation.gradle")
 
 // Issue #424: keep editor sources and committed client assets in lockstep. The Python
 // exporter uses only the standard library and never runs inside Minecraft.
@@ -517,3 +525,11 @@ tasks.register("checkBridgeScreens", Exec) {
 tasks.named("check") {
     dependsOn tasks.named("checkBridgeScreens")
 }
+
+// Issue #659: negative collision evidence is part of build, not an optional script-only assertion.
+tasks.register("checkCollisionRangeJudge", Exec) {
+    group = "verification"
+    description = "Checks collision judge negatives (lost samples, overflow, changed digest, wrong speed)."
+    commandLine "python3", "scripts/test_collision_range_judge.py"
+}
+tasks.named("check") { dependsOn tasks.named("checkCollisionRangeJudge") }

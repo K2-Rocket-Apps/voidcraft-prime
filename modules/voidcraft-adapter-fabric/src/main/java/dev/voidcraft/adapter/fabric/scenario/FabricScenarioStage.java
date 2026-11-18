@@ -85,6 +85,16 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     private final MinecraftServer server;
     private final ScenarioShipFactory ships;
+    private BuildTuning buildTuning;
+
+    public void configureBuild(BuildTuning tuning) {
+        buildTuning = Objects.requireNonNull(tuning, "tuning");
+    }
+
+    @Override
+    public Optional<BuildTuning> buildTuning() {
+        return Optional.ofNullable(buildTuning);
+    }
 
     /** Observers being moved, by player: what to put back. */
     private final Map<UUID, ObserverSnapshot> observing = new HashMap<>();
@@ -301,6 +311,15 @@ public final class FabricScenarioStage implements ScenarioStage {
         return level == null ? Optional.empty()
                 : Optional.of(new BuildLimits(level.getMinBuildHeight(), level.getMaxBuildHeight(),
                         level.dimensionType().hasCeiling()));
+    }
+
+    @Override
+    public boolean withinWorldBorder(DimensionKey dimension, BlockRegion region) {
+        ServerLevel level = level(dimension);
+        var min = region.min();
+        var max = region.max();
+        return level != null && level.getWorldBorder().isWithinBounds(new BlockPos(min.x(), min.y(), min.z()))
+                && level.getWorldBorder().isWithinBounds(new BlockPos(max.x(), max.y(), max.z()));
     }
 
     @Override

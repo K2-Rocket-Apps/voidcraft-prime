@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.damage.BlastShell;
+import dev.voidcraft.model.damage.ExplosionVolume;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.damage.DamageFaultCode;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
@@ -47,6 +50,11 @@ class NullstarDetonationSystemTest {
         boolean gone;
         boolean refuseSubmit;
         boolean throwOnMint;
+        Optional<dev.voidcraft.model.space.ShipFrame> frame = Optional.empty();
+
+        @Override public Optional<dev.voidcraft.model.space.ShipFrame> boundFrame(ShipHandle ship) {
+            return gone ? Optional.empty() : frame;
+        }
 
         @Override public Optional<Long> boundFrameVersion(ShipHandle ship) {
             return gone ? Optional.empty() : Optional.of(1L);
@@ -158,43 +166,75 @@ class NullstarDetonationSystemTest {
         assertEquals(0, l.inFlight());
     }
 
-    @Test void leftoverExitFeedsSplashWhichFeedsTerrainWave() {
+    @Test void leftoverExitFeedsSplashWhichWalksTheBallBandByBandThenFeedsTerrainWave() {
         contact(CAPITAL, 250_000, Optional.of(SHIP));
         int i = 0;
         for (; i < 25; i++) {
             step(i, r -> Optional.of(passThrough(r.energy())));
         }
         assertEquals(250_000, sys.ledger(KEY).orElseThrow().pool());
-        for (int j = 0; j < 15; j++, i++) {
-            step(i, r -> Optional.of(spentArmor(r.energy())));
+        List<BlastShell> bands = ExplosionVolume.shells(16, 1024);
+        // Every splash pulse walks its whole band with energy to spare, so the next takes the next band.
+        for (int j = 0; j < bands.size(); j++, i++) {
+            step(i, r -> Optional.of(passThrough(r.energy())));
         }
         List<DamageRequest> splash = engine.requests.subList(25, engine.requests.size());
-        assertEquals(15, splash.size());
+        assertEquals(bands.size(), splash.size());
         assertTrue(splash.stream().allMatch(r -> r.kind() == DamageKind.BLAST && r.energy() == 10_000
+                && r.ingress() == DamageIngress.PRIMARY && r.blastRadiusCells() == 16
                 && r.blastCentre().isPresent() && r.maxTravelCells() == 0));
-        assertEquals(List.of(8, 12, 16, 16), splash.subList(0,
-                4).stream().map(DamageRequest::blastRadiusCells).toList());
+        assertEquals(bands, splash.stream().map(r -> r.blastShell().orElseThrow()).toList(),
+                "one pulse a band, nearest band first, covering the whole radius-16 ball");
         assertTrue(waves.isEmpty());
         step(i, r -> Optional.empty());
-        assertEquals(1, waves.size());
-        assertEquals(100_000, waves.get(0).pool());
+        assertEquals(1, waves.size(), "a gutted ball hands the pool to the wave");
+        assertEquals(250_000, waves.get(0).pool());
         assertEquals(CAPITAL, waves.get(0).grade());
     }
 
-    @Test void splashStallRuleStopsAfterTwoLowSpendPulses() {
+    @Test void aPulseThatRanDryOrStoppedAtThePlanCeilingRepeatsItsBand() {
         contact(CAPITAL, 250_000, Optional.of(SHIP));
         int i = 0;
         for (; i < 25; i++) {
-            step(i, r -> Optional.of(spentArmor(r.energy())));
+            step(i, r -> Optional.of(passThrough(r.energy())));
         }
-        // 4% spent: below SPLASH_STALL_PERMILLE (5%)
-        step(i++, r -> Optional.of(acct(r.energy(), 0, 0, 400, 0, r.energy() - 400, 0)));
-        step(i++, r -> Optional.of(acct(r.energy(), 0, 0, 400, 0, r.energy() - 400, 0)));
-        assertTrue(waves.isEmpty());
-        step(i, r -> Optional.empty());
-        assertEquals(27, engine.requests.size());
-        assertEquals(1, waves.size());
-        assertEquals(150_000 - 800, waves.get(0).pool());
+        // ran dry: every EU spent, leftover 0
+        step(i++, r -> Optional.of(spentArmor(r.energy())));
+        // stopped at the unit ceiling with energy left
+        engine.now = t(i).tick();
+        sys.tick(t(i));
+        DamageRequest second = engine.requests.get(engine.requests.size() - 1);
+        sys.onOutcome(second.causeRef(), second.sequence(), Optional.of(acct(10_000, 0, 0, 100, 0, 9_900, 0)),
+                true, List.of());
+        answered = engine.requests.size();
+        step(++i, r -> Optional.of(passThrough(r.energy())));
+        List<DamageRequest> splash = engine.requests.subList(25, engine.requests.size());
+        assertEquals(3, splash.size());
+        BlastShell first = ExplosionVolume.shells(16, 1024).get(0);
+        assertTrue(splash.stream().allMatch(r -> r.blastShell().orElseThrow().equals(first)),
+                "the band is left only once a pulse walked all of it with energy to spare");
+    }
+
+    @Test void splashCentresOnTheMiddleOfTheSpanTheCorridorStruck() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+        // No frame from the port: ship-local space is the world's, so cells are world cells. The corridor runs +x
+        // from x = 10.5 and strikes cells from x = 12 to x = 40.
+        for (int i = 0; i < 25; i++) {
+            engine.now = t(i).tick();
+            sys.tick(t(i));
+            DamageRequest r = engine.requests.get(i);
+            sys.onOutcome(r.causeRef(), r.sequence(), Optional.of(acct(r.energy(), 0, 0, 72, 0, r.energy() - 72, 0)),
+                    false, i == 0 ? List.of(new BlockCell(12, 64, 10), new BlockCell(40, 64, 10)) : List.of());
+        }
+        answered = engine.requests.size();
+        engine.now = t(25).tick();
+        sys.tick(t(25));
+        DamageRequest pulse = engine.requests.get(25);
+        // middle of 12.5 .. 40.5 along the axis: x = 26.5
+        assertEquals(new WorldPoint(26.5, 64.5, 10.5), pulse.blastCentre().orElseThrow());
+        assertTrue(pulse.origin().x() < IMPACT.x(), "the splash comes from outside the contact");
+        assertEquals(12.5, pulse.impact().x(), 1e-9, "its boundary path ends at the first cell the corridor struck");
+        assertEquals(26, sys.splashes(KEY).get(0).centre().x());
     }
 
     @Test void groundContactSkipsPunchAndSplash() {
@@ -240,11 +280,18 @@ class NullstarDetonationSystemTest {
             engine.now = t(i).tick();
             sys.tick(t(i)); // engine never answers
         }
-        sys.tick(t(25)); // splash: pool 150k, no outcome → keep splashing up to cap
-        for (int i = 26; i < 120; i++) sys.tick(t(i));
+        // splash: the centre waits for the corridor's outcomes, then one pulse goes out and is never answered; the
+        // splash stops waiting after SPLASH_PENDING_TICKS and hands the pool on
+        for (int i = 25; i < 120; i++) {
+            engine.now = t(i).tick();
+            sys.tick(t(i));
+        }
         NullstarLedger l = sys.ledger(KEY).orElseThrow();
+        assertEquals(26, engine.requests.size());
         assertEquals(0, l.inFlight());
-        assertEquals(100_000 + 150_000, l.get(Bucket.DISSIPATED_LATE));
+        assertEquals(100_000 + 10_000, l.get(Bucket.DISSIPATED_LATE));
+        assertEquals(1, waves.size());
+        assertEquals(140_000, waves.get(0).pool());
         assertTrue(l.balanced());
     }
 
@@ -384,5 +431,21 @@ class NullstarDetonationSystemTest {
         assertEquals(250_000, l.get(Bucket.DISSIPATED_REFUSED));
         for (int i = 0; i < 45; i++) step(i, r -> Optional.empty());
         assertEquals(0, sys.activeDetonations());
+    }
+
+    @Test void aShipUnboundAtContactIsReanchoredInHerOwnSpaceBeforeTheFirstPulse() {
+        contact(CAPITAL, 250_000, Optional.of(SHIP)); // no frame bound yet: geometry held in world space
+        engine.frame = Optional.of(new dev.voidcraft.model.space.ShipFrame(DIM,
+                new dev.voidcraft.model.space.ModelPoint(0, 0, 0), new WorldPoint(10, 0, 0),
+                dev.voidcraft.model.space.Rotation.IDENTITY, 1.0));
+        step(0, r -> Optional.of(spentArmor(r.energy())));
+        // the centre pulse starts half a cell before the contact, in the world, not ten metres off it
+        assertEquals(new WorldPoint(10.0, 64.5, 10.5), engine.requests.get(0).impact());
+        engine.frame = Optional.of(new dev.voidcraft.model.space.ShipFrame(DIM,
+                new dev.voidcraft.model.space.ModelPoint(0, 0, 0), new WorldPoint(13, 0, 0),
+                dev.voidcraft.model.space.Rotation.IDENTITY, 1.0));
+        step(1, r -> Optional.of(spentArmor(r.energy())));
+        // and from then on follows her: she moved 3 m, so does the next corridor line (offset sideways, not along x)
+        assertEquals(13.0, engine.requests.get(1).impact().x(), 1e-9);
     }
 }

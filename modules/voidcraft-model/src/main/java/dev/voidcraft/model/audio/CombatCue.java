@@ -171,7 +171,136 @@ public enum CombatCue {
     TRANSPORTER_CORE_HUM("combat.transporter_core_hum", true),
 
     /** A transporter scanning for and locking its target (plan section 15.1): a loop at the core. */
-    TRANSPORTER_SENSOR_SCAN("combat.transporter_sensor_scan", true);
+    TRANSPORTER_SENSOR_SCAN("combat.transporter_sensor_scan", true),
+
+    /** Issue #716: a light flak cannon firing: a dry autocannon crack. */
+    FLAK_FIRE_LIGHT("combat.flak_fire_light", false),
+
+    /** Issue #716: a standard flak cannon firing. */
+    FLAK_FIRE_STANDARD("combat.flak_fire_standard", false),
+
+    /** Issue #716: a capital flak cannon firing: a deep cannon with a breech slam. */
+    FLAK_FIRE_CAPITAL("combat.flak_fire_capital", false),
+
+    /** Issue #716: a flak shell passing close by. */
+    FLAK_FLIGHT("combat.flak_flight", false),
+
+    /** Issue #716: a light flak shell bursting. */
+    FLAK_BURST_LIGHT("combat.flak_burst_light", false),
+
+    /** Issue #716: a standard flak shell bursting. */
+    FLAK_BURST_STANDARD("combat.flak_burst_standard", false),
+
+    /** Issue #716: a capital flak shell bursting: a big airburst. */
+    FLAK_BURST_CAPITAL("combat.flak_burst_capital", false),
+
+    /** A spinal mount's discharge: one enormous shot from a fixed weapon, heavier than any beam. */
+    SPINAL_DISCHARGE("combat.spinal_discharge", false),
+
+    /** A Nullstar leaving its launcher: a clamp letting go and a slow, heavy launch. */
+    NULLSTAR_LAUNCH("combat.nullstar_launch", false),
+
+    /** A Nullstar detonating: a layered blast and a long shockwave. */
+    NULLSTAR_DETONATION("combat.nullstar_detonation", false),
+
+    /** A Nullstar's wave still breaking blocks as it travels: a rolling blast. */
+    NULLSTAR_WAVE("combat.nullstar_wave", false),
+
+    /** A committed hull impact of low intensity: metal knocked. */
+    HULL_IMPACT_LIGHT("combat.hull_impact_light", false),
+
+    /** A committed hull impact of high intensity: a slam with plating rattling. */
+    HULL_IMPACT_HEAVY("combat.hull_impact_heavy", false),
+
+    /** The ship alert board rising to CAUTION ({@code AlertCue.CAUTION_CHIME}). */
+    ALERT_CAUTION("combat.alert_caution", false),
+
+    /** The ship alert board rising to WARNING ({@code AlertCue.WARNING_TONE}). */
+    ALERT_WARNING("combat.alert_warning", false),
+
+    /** The ship alert board rising to CRITICAL ({@code AlertCue.CRITICAL_KLAXON}). */
+    ALERT_CRITICAL("combat.alert_critical", false),
+
+    /** A light turret's traverse motor: a loop whose volume and pitch follow the turret's real turn rate. */
+    TURRET_TRAVERSE_LIGHT("combat.turret_traverse_light", true),
+
+    /** A standard turret's traverse motor. */
+    TURRET_TRAVERSE_STANDARD("combat.turret_traverse_standard", true),
+
+    /** A capital turret's traverse motor: slow, deep, with hydraulics. */
+    TURRET_TRAVERSE_CAPITAL("combat.turret_traverse_capital", true),
+
+    /** A turret that was turning coming to rest and locking. */
+    TURRET_LOCK("combat.turret_lock", false),
+
+    /** A light or standard mount's capacitor refilling after it was drained. */
+    WEAPON_CHARGE("combat.weapon_charge", false),
+
+    /** A capital mount's capacitor refilling. */
+    WEAPON_CHARGE_CAPITAL("combat.weapon_charge_capital", false),
+
+    /** A mount's capacitor reaching full. */
+    WEAPON_READY("combat.weapon_ready", false),
+
+    /** A heavy mount's mechanism slamming back and venting after it fired. */
+    WEAPON_VENT("combat.weapon_vent", false),
+
+    /** A light phaser array's discharge. */
+    PHASER_FIRE_LIGHT("combat.phaser_fire_light", false),
+
+    /** A capital phaser array's discharge. */
+    PHASER_FIRE_CAPITAL("combat.phaser_fire_capital", false),
+
+    /** A capital beam turret's discharge. */
+    BEAM_DISCHARGE_CAPITAL("combat.beam_discharge_capital", false),
+
+    /** A Nullstar in flight: a loop that follows the warhead. */
+    NULLSTAR_FLIGHT("combat.nullstar_flight", true),
+
+    /** A committed hull impact of the highest intensity, heard from outside: the hull opened. */
+    HULL_PENETRATION("combat.hull_penetration", false),
+
+    /** The structure of the ship the viewer is aboard complaining after a very heavy hit. */
+    STRUCTURAL_GROAN("combat.structural_groan", false),
+
+    /** A heavy hit on the ship the viewer is aboard, close by: the blast and what burns after it. */
+    INTERNAL_EXPLOSION("combat.internal_explosion", false),
+
+    /** The same hit from elsewhere aboard, carried through the structure. */
+    INTERNAL_EXPLOSION_MUFFLED("combat.internal_explosion_muffled", false),
+
+    /** A compartment opening to vacuum: the rush of its air leaving. */
+    DECOMPRESSION("combat.decompression", false),
+
+    /** A reactor core's hum: a loop at the core. */
+    REACTOR_HUM("combat.reactor_hum", true),
+
+    /** Working machinery (life support, a gravity generator, a power plant): a loop at the machine. */
+    MACHINERY_LOOP("combat.machinery_loop", true),
+
+    /** Air moving through a vent: a loop at the vent. */
+    VENT_LOOP("combat.vent_loop", true),
+
+    /** A bridge console's electronics: a quiet loop at the console. */
+    CONSOLE_LOOP("combat.console_loop", true),
+
+    /** A pressure or blast door opening. */
+    DOOR_OPEN("combat.door_open", false),
+
+    /** A pressure or blast door closing. */
+    DOOR_CLOSE("combat.door_close", false),
+
+    /** An airlock's pump running as its cycle begins to equalise. */
+    AIRLOCK_PUMP("combat.airlock_pump", false),
+
+    /** A console screen opening for the viewer. */
+    CONSOLE_OPEN("combat.console_open", false),
+
+    /** A reactor core warming from cold. */
+    SYSTEM_STARTUP("combat.system_startup", false),
+
+    /** A reactor core going cold. */
+    SYSTEM_SHUTDOWN("combat.system_shutdown", false);
 
     private final String eventPath;
     private final boolean looping;

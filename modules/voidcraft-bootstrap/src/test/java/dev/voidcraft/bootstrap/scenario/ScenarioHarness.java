@@ -374,6 +374,9 @@ final class ScenarioHarness {
     final LauncherSystem launchers;
     final LauncherMagazineAssociationSystem magazineAssociation;
     final ProjectileSystem projectiles;
+    /** ADR-0151, composed as VoidcraftBootstrap composes it; the world beyond the hulls is unloaded. */
+    final dev.voidcraft.domain.weapon.NullstarDetonationSystem nullstar;
+    final dev.voidcraft.application.weapon.NullstarWaveScheduler nullstarWaves;
     final PointDefenseSystem pointDefense;
     final StationRegistry stations = new StationRegistry();
     final StationProtocol stationProtocol;
@@ -681,6 +684,10 @@ final class ScenarioHarness {
                 Optional.empty(), automationActors, shields.fieldLookup());
         weapons.useDistribution(helm);
         weapons.useFireGate(hullFields);
+        // Issue #716: a flak cannon's shell rides the shared projectile registry, as VoidcraftBootstrap wires it; with
+        // no fuse designation a shell is fused at its class's maximum.
+        weapons.useFlakLaunch(new dev.voidcraft.domain.weapon.FlakLaunch(
+                projectileRegistry, dev.voidcraft.domain.weapon.FlakLaunch.FuseRange.NONE, Optional.empty()));
         shieldPower.useDistribution(helm);
         // ADR-0072, composed exactly as VoidcraftBootstrap composes it.
         tractors = new dev.voidcraft.domain.tractor.TractorSystem(
@@ -811,12 +818,30 @@ final class ScenarioHarness {
         damage.addOutcomeObserver(fireResults);
         projectiles.addEffectHook(fireResults);
         pointDefense.addEffectHook(fireResults);
+        nullstar = new dev.voidcraft.domain.weapon.NullstarDetonationSystem(
+                dev.voidcraft.domain.weapon.NullstarDamagePort.of(damage), damage.config());
+        damage.addOutcomeObserver(nullstar);
+        projectiles.useNullstarHook(nullstar);
+        nullstar.useShieldFields(shields.fieldLookup());
+        nullstarWaves = new dev.voidcraft.application.weapon.NullstarWaveScheduler(
+                dev.voidcraft.model.weapon.WorldBlockImpactPort.none(),
+                dev.voidcraft.model.weapon.EntityImpactPort.none(),
+                dev.voidcraft.domain.damage.ProductionMaterialCatalog.create(),
+                dev.voidcraft.application.weapon.TickHealthPort.constant(10.0),
+                (key, shipKey, cell, eu) -> {
+                    var handle = world.directory().resolve(shipKey);
+                    return handle.isAvailable() && nullstar.submitSplash(key, handle.orElseThrow(), cell, eu);
+                });
+        nullstarWaves.useEndHook(nullstar::waveEnded);
+        nullstar.useWaves(nullstarWaves);
         // As VoidcraftBootstrap composes them (ADR-0071): a phaser array and a bank fire are aimed at the
         // pressing seat's own designation, and the banks are kept by the registry's commit events.
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, world.state(),
                 hullBoxes, java.util.Optional.of(lockRegistry));
         stationBus.register(new WeaponFireHandler(registry, weapons, fireResults, seatAim));
+        stationBus.register(
+                new dev.voidcraft.domain.station.FlakBarrageHandler(registry, weapons, fireResults, seatAim));
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResults));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
         weaponBanks = new dev.voidcraft.domain.firecontrol.WeaponBankIndex(registry);
@@ -1092,6 +1117,7 @@ final class ScenarioHarness {
             time("P8 transporters.resolve", () -> transporters.resolve(ship, tick.tick()));
         }
         time("P8 projectiles.tick", () -> projectiles.tick(FakeShipWorld.OVERWORLD, tick));
+        time("P8 nullstar.tick", () -> nullstar.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P8 pointDefense.engage", () -> pointDefense.engage(ship, tick));
         }

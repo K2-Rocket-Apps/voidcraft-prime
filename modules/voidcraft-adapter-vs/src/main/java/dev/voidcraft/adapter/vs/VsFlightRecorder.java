@@ -90,6 +90,7 @@ final class VsFlightRecorder {
      * for the step is known.
      *
      * @param engineId the engine ship id
+     * @param epoch the ship incarnation, which changes across a lifecycle fence or planet transfer
      * @param step the adapter's physics callback count, used only to report callbacks per step
      * @param nanos {@code System.nanoTime()} at the callback
      * @param delta the step's length, seconds
@@ -108,11 +109,17 @@ final class VsFlightRecorder {
      * @param aeroLift the same for lift
      * @return the step's residual magnitude, m/s; {@code NaN} for the first step of a track
      */
-    double record(long engineId, long step, long nanos, double delta,
+    double record(long engineId, long epoch, long step, long nanos, double delta,
                   double[] position, double[] velocity, double[] omega, double mass, double gravityY,
                   double[] appliedForce, double[] appliedTorque,
                   long frameVersion, long frameTick, boolean isStatic, double[] aeroDrag, double[] aeroLift) {
-        Track track = tracks.computeIfAbsent(engineId, ignored -> new Track());
+        Track track = tracks.get(engineId);
+        if (track == null || track.epoch != epoch) {
+            // A transfer can keep the engine id while changing the pose, velocity and dimension.
+            // Start a new baseline and keep step numbers unique for this id in the trace.
+            track = new Track(epoch, track == null ? 0L : track.sequence);
+            tracks.put(engineId, track);
+        }
         Sample previous = track.history.peekLast();
         // The step is this ship's own count. The engine fires the physics callback once per physics level
         // (dimension) each step, so the adapter's firing count advances by several per step and cannot say
@@ -306,6 +313,7 @@ final class VsFlightRecorder {
     }
 
     private static final class Track {
+        private final long epoch;
         private final ArrayDeque<Sample> history = new ArrayDeque<>(HISTORY + 1);
         private List<Sample> capturing;
         private Sample trigger;
@@ -327,6 +335,11 @@ final class VsFlightRecorder {
         private double windowMaxResidual;
         private long windowMaxResidualStep;
         private double windowMaxSpeed;
+
+        private Track(long epoch, long sequence) {
+            this.epoch = epoch;
+            this.sequence = sequence;
+        }
     }
 
     private record Sample(long step, long nanos, double delta, double[] position, double[] velocity,

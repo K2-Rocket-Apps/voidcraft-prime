@@ -1,0 +1,21 @@
+
+    @VsBeta
+    val tickEndEvent: ListenableEvent<TickEndEvent>
+
+    /**
+     * Event emitted when a collision starts at a collision pair between two bodies. Occurs on the **Physics Tick**, and is not thread safe with the Game Tick.
+     */
+    @VsBeta
+    val collisionStartEvent: ListenableEvent<CollisionEvent>
+
+    /**
+     * Event emitted when a collision ends at a collision pair between two bodies. Occurs on the **Physics Tick**, and is not thread safe with the Game Tick.
+     */
+    @VsBeta
+    val collisionEndEvent: ListenableEvent<CollisionEvent>
+
+    /**
+     * Event emitted continuously whilst a collision pair between two bodies remains in contact. Occurs on the **Physics Tick**, and is not thread safe with the Game Tick.
+     */
+    @VsBeta
+    val collisionPersistEvent: ListenableEvent<CollisionEvent>

@@ -247,3 +247,32 @@ restart) changes the selection and is resolved again.
   re-verified by execution — was not met for this change; it was built and tested by one agent.
 - The pass is timed on the CPU. `GL11.glFinish` before and after a pass (the harness's `syncTiming`) folds
   the GPU's work in, at the cost of stalling; it is off in play.
+
+
+## Issue #626 amendment: adaptive native pictures
+
+2026-11-15, issue #626 under #624; prerequisite #625 is merged. This amends D2/D3 picture sizing,
+not ADR-0092's cadence, 10% maximum share setting or 2 Hz floor. The original 720p ceiling remains the
+Medium default. Higher tiers permit actual 1920×1080, 2560×1440 and 3840×2160 when coverage needs them.
+
+Separate `ViewscreenImage`'s logical Layout from pixel dimensions. Select the smallest preset rung
+covering projected framebuffer demand, clamped to the selected cap. GUI demand uses real pixels and the
+same selected coverage factor, and promotes an existing eligible panel within two slots and one pass.
+Preserve the intentional 16:9 stretch of both world and overlays. A tile-density cap would prevent a
+full-window 9×4 wall from reaching 4K; simply increasing MAX_WIDTH or integer overlay scale is insufficient.
+
+Preserve target capacity while demand falls, release over-cap capacity on profile lowering even with
+passes disabled, and release all targets on level/disconnect. Bounded lower-rung retries remember failed
+ceilings until configuration/resource changes. Fabulous is rejected before allocation. Failed replacements
+keep an untouched completed picture; failed in-place passes invalidate it. Allocation-disabled leases are
+excluded from scheduling so a healthy second picture remains serviceable. GL state restoration covers
+allocation and nested rendering, and secondary effects use the true viewport height.
+
+The client resource listener names Minecraft's shared `PackType.CLIENT_RESOURCES` enum, despite its
+`net.minecraft.server.packs` package. The architecture allow-list gains precisely that resource enum;
+no dedicated-server state becomes available to presentation code.
+
+[The formula, cap table and memory bounds](../viewscreen.md#render-budget) are part of this amendment.
+[Evidence](../../verification/issue-626-adaptive-viewscreens/README.md) records executable checks and
+unmet real-GPU acceptance separately. This amendment is implemented guidance pending the issue's real-GPU
+qualification and owner acceptance, not an assertion that #298 or all #626 acceptance criteria are complete.

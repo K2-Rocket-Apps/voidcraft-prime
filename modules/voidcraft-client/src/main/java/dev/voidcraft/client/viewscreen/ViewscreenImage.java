@@ -3,48 +3,30 @@ package dev.voidcraft.client.viewscreen;
 import java.util.Objects;
 
 /**
- * How many pixels a viewscreen's picture is rendered at, and how large the tactical overlay drawn into it
- * is laid out (ADR-0083).
- *
- * <p>Issue #215 rendered every picture at 512×288 and drew its overlay at 2 pixels per overlay pixel into a
- * 256×144 layout. A 48×27 wall stretched that picture to six times the width of the screens it was sized
- * for. Now:
- *
- * <ul>
- *   <li><b>The picture scales with the panel</b>: about {@value #PIXELS_PER_TILE} pixels a tile, always
- *       16:9, never smaller than 512×288 — so every panel Issue #215 allowed keeps its look — and never
- *       larger than {@value #MAX_WIDTH}×{@value #MAX_HEIGHT}. The cap is below the issue's 1920×1080 on
- *       purpose: a live profile put the hull-camera pass at 14% of the render thread before any screen
- *       grew (ADR-0083 D1), and a bigger panel must not make the pass dearer, so a wall wider than about
- *       twenty tiles is upscaled rather than rendered at more pixels.</li>
- *   <li><b>The overlay scales with the panel</b>: its layout is one of three sizes chosen by the panel's
- *       height ({@link Layout}), and it is drawn at a whole number of pixels per overlay pixel
- *       ({@link #scale}), so the vanilla font stays crisp. A line of header text is a sixteenth of the
- *       picture on a panel up to nine tiles tall — 0.19 m on a three-tile screen, as before — and a
- *       twenty-fourth on the tallest, 1.1 m on a 27-tile wall, readable from across a capital bridge. A
- *       fixed 2× overlay on a 1280×720 picture would have been a fortieth: the tiny text the issue
- *       names.</li>
- *   <li><b>The picture scales with how large the panel looks</b> ({@link #atCoverage}): a panel far away
- *       or small in the window is rendered at fewer pixels — the same layout, a smaller whole-number
- *       scale — because more would not be seen.</li>
- * </ul>
- *
- * @param layout the overlay's layout, fixed for a panel
- * @param scale real pixels per overlay pixel, from {@value #MIN_SCALE} through the layout's
- *     {@link Layout#maxScale()}
+ * Independent 16:9 picture pixels and logical tactical layout. Native picture sizes need not be an
+ * integer multiple of the layout: e.g. 1920x1080 over 256x144 is 7.5x. The orthographic overlay uses
+ * the same viewport/aspect as the world pass; font geometry keeps its physical share of the panel.
  */
-public record ViewscreenImage(Layout layout, int scale) {
+public record ViewscreenImage(Layout layout, int width, int height) {
+
+    private static final int[] RUNGS = {512, 768, 1280, 1920, 2560, 3840};
 
     /** The pixel density a panel's picture is sized for, per tile across. */
     public static final int PIXELS_PER_TILE = 64;
 
-    /** The widest picture rendered. */
+    /** Default (Medium) picture width; higher selected profiles use independent caps. */
     public static final int MAX_WIDTH = 1280;
 
-    /** The tallest picture rendered. */
+    /** Default (Medium) picture height. */
     public static final int MAX_HEIGHT = 720;
 
-    /** The fewest real pixels per overlay pixel: Issue #215's. */
+    /** Largest configurable cap, before the actual GPU limit is applied. */
+    public static final int HARD_MAX_WIDTH = 3840;
+
+    /** Largest configurable height. */
+    public static final int HARD_MAX_HEIGHT = 2160;
+
+    /** Minimum whole scale for legacy intrinsic-density callers; coverage sizing is independent. */
     public static final int MIN_SCALE = 2;
 
     /** Issue #215's picture: 512×288, overlay 256×144 at 2×. */
@@ -84,9 +66,14 @@ public record ViewscreenImage(Layout layout, int scale) {
             return tallestPanel;
         }
 
-        /** @return the largest whole-number scale that keeps the picture within the cap */
+        /** @return the largest whole-number scale within the default cap */
         public int maxScale() {
-            return Math.min(MAX_WIDTH / width, MAX_HEIGHT / height);
+            return maxScaleWithin(MAX_WIDTH, MAX_HEIGHT);
+        }
+
+        /** @return the largest whole-number scale within the supplied cap */
+        public int maxScaleWithin(int capWidth, int capHeight) {
+            return Math.min(capWidth / width, capHeight / height);
         }
 
         /**
@@ -105,20 +92,65 @@ public record ViewscreenImage(Layout layout, int scale) {
 
     public ViewscreenImage {
         Objects.requireNonNull(layout, "layout");
-        if (scale < MIN_SCALE || scale > layout.maxScale()) {
-            throw new IllegalArgumentException("scale " + scale + " is outside " + MIN_SCALE + ".." + layout.maxScale()
-                    + " for " + layout);
+        if (width < 512 || width > HARD_MAX_WIDTH || height < 288 || height > HARD_MAX_HEIGHT
+                || width * 9 != height * 16) {
+            throw new IllegalArgumentException("invalid 16:9 picture dimensions");
         }
     }
 
-    /** @return the picture's width in pixels */
-    public int width() {
-        return layout.width * scale;
+    /** Legacy intrinsic-density picture, retained for callers that have no coverage measurement. */
+    public ViewscreenImage(Layout layout, int scale) {
+        this(layout, layout.width() * scale, layout.height() * scale);
+        if (scale < MIN_SCALE) {
+            throw new IllegalArgumentException("legacy picture scale is below two");
+        }
     }
 
-    /** @return the picture's height in pixels */
-    public int height() {
-        return layout.height * scale;
+    /** Real pixels per logical overlay pixel; can be fractional. */
+    public double scale() {
+        return width / (double) layout.width();
+    }
+
+    /**
+     * Chooses the smallest preset rung covering framebuffer demand, clamped to the selected cap.
+     * Tile density never limits a large/full-window picture. Layout stays tied to physical panel height.
+     * Invalid/unavailable demand uses the cheapest rung rather than allocating the cap speculatively.
+     */
+    public static ViewscreenImage forCoverage(int widthTiles, int heightTiles, int capWidth, int capHeight,
+            double pixels) {
+        if (widthTiles < 1 || heightTiles < 1 || capWidth < 512 || capWidth > HARD_MAX_WIDTH
+                || capWidth * 9 != capHeight * 16) {
+            throw new IllegalArgumentException("invalid panel or cap");
+        }
+        double demand = Double.isFinite(pixels) ? Math.max(0, pixels) : 0;
+        int chosen = capWidth;
+        for (int rung : RUNGS) {
+            if (rung >= demand) {
+                chosen = Math.min(capWidth, rung);
+                break;
+            }
+        }
+        return new ViewscreenImage(Layout.forPanelHeight(heightTiles), chosen, chosen / 16 * 9);
+    }
+
+    /** Converts a GUI rectangle to equivalent 16:9 framebuffer demand, applying selected coverage once. */
+    public static double guiCoverage(int width, int height, double guiScale, int coveragePercent) {
+        return Math.max(width, height * 16.0 / 9.0) * guiScale * coveragePercent / 100.0;
+    }
+
+    /** Largest preset width that fits a hardware limit, or zero if even the minimum is unsupported. */
+    public static int supportedWidth(int limit) {
+        int supported = 0;
+        for (int rung : RUNGS) {
+            if (rung <= limit) supported = rung;
+        }
+        return supported;
+    }
+
+    /** Keeps the overlay layout while reducing to an actually available target. */
+    public ViewscreenImage within(int capWidth, int capHeight) {
+        int chosen = Math.min(width, Math.min(capWidth, capHeight * 16 / 9)) / 16 * 16;
+        return new ViewscreenImage(layout, chosen, chosen / 16 * 9);
     }
 
     /** @return the overlay's logical width */
@@ -140,14 +172,26 @@ public record ViewscreenImage(Layout layout, int scale) {
      * @return the picture
      */
     public static ViewscreenImage forPanel(int widthTiles, int heightTiles) {
-        if (widthTiles < 1 || heightTiles < 1) {
-            throw new IllegalArgumentException("a panel is at least one tile each way");
+        return forPanel(widthTiles, heightTiles, MAX_WIDTH, MAX_HEIGHT, PIXELS_PER_TILE);
+    }
+
+    /** Sizes a panel within a selected 16:9 cap, using a smaller logical layout when necessary. */
+    public static ViewscreenImage forPanel(int widthTiles, int heightTiles, int capWidth, int capHeight,
+            int pixelsPerTile) {
+        if (widthTiles < 1 || heightTiles < 1 || capWidth < 512 || capHeight < 288
+                || capWidth > HARD_MAX_WIDTH || capHeight > HARD_MAX_HEIGHT || capWidth * 9 != capHeight * 16
+                || pixelsPerTile < 1 || pixelsPerTile > 80) {
+            throw new IllegalArgumentException("invalid panel size, resolution cap or density");
         }
         Layout layout = Layout.forPanelHeight(heightTiles);
-        double needed = Math.max((double) PIXELS_PER_TILE * widthTiles,
-                (double) PIXELS_PER_TILE * heightTiles * 16.0 / 9.0);
+        while (layout.maxScaleWithin(capWidth, capHeight) < MIN_SCALE) {
+            layout = layout == Layout.LARGE ? Layout.MEDIUM : Layout.SMALL;
+        }
+        double needed = Math.max((double) pixelsPerTile * widthTiles,
+                (double) pixelsPerTile * heightTiles * 16.0 / 9.0);
+        int ceiling = layout.maxScaleWithin(capWidth, capHeight);
         return new ViewscreenImage(layout, clampScale(layout, (int) Math.ceil(needed / layout.width - 1.0e-9),
-                layout.maxScale()));
+                ceiling));
     }
 
     /**
@@ -162,7 +206,7 @@ public record ViewscreenImage(Layout layout, int scale) {
             return this;
         }
         int wanted = (int) Math.ceil(Math.max(0.0, pixels) / layout.width - 1.0e-9);
-        return new ViewscreenImage(layout, clampScale(layout, wanted, scale));
+        return new ViewscreenImage(layout, clampScale(layout, wanted, (int) scale()));
     }
 
     /**
@@ -196,6 +240,7 @@ public record ViewscreenImage(Layout layout, int scale) {
     }
 
     private static int clampScale(Layout layout, int wanted, int ceiling) {
-        return Math.max(MIN_SCALE, Math.min(Math.min(ceiling, layout.maxScale()), wanted));
+        int supported = layout.maxScaleWithin(HARD_MAX_WIDTH, HARD_MAX_HEIGHT);
+        return Math.max(MIN_SCALE, Math.min(Math.min(ceiling, supported), wanted));
     }
 }

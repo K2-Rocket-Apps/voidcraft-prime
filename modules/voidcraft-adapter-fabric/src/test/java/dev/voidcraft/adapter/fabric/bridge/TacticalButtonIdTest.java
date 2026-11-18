@@ -58,6 +58,7 @@ class TacticalButtonIdTest {
         }
         ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_FIRE_ALL);
         ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_NULLSTAR_LAUNCH);
+        ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_FLAK_BARRAGE);
         // Plan section 12.3, D-07: the transport window keys.
         for (int region = 0; region < ShieldRegion.values().length; region++) {
             ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_BASE + region);

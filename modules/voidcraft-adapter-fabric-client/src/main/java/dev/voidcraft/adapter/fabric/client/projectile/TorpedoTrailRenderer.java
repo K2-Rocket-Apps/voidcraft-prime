@@ -75,7 +75,8 @@ public final class TorpedoTrailRenderer {
                 ProjectileClientState.tick(),
                 ProjectileClientState.partialTick(clampUnit(context.tickDelta())),
                 new Vector3d(camera.x, camera.y, camera.z),
-                prepared);
+                prepared, dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile().targets()
+                        .trailPoints());
         if (prepared.isEmpty()) {
             return;
         }
@@ -129,16 +130,41 @@ public final class TorpedoTrailRenderer {
             double partialTick,
             Vector3dc viewpoint,
             List<Prepared> out) {
+        prepare(trails, flashes, tick, partialTick, viewpoint, out, TorpedoTrailStyle.MAX_ACTIVE_POINTS);
+    }
+
+    /** Limits decorative trail geometry without suppressing projectile or launch-flash cues. */
+    static void prepare(TorpedoTrailEffects trails, LaunchFlashEffects flashes, long tick, double partialTick,
+            Vector3dc viewpoint, List<Prepared> out, int pointBudget) {
         out.clear();
-        for (Map.Entry<Long, List<TorpedoTrailEffects.Point>> round : trails.pointsByRound(tick).entrySet()) {
-            List<TorpedoTrailEffects.Point> points = round.getValue();
-            if (points.size() < 2) {
-                // A single point has no segment to widen yet; the next emission gives it one.
+        int remainingPoints = Math.max(0, pointBudget);
+        Map<Long, List<TorpedoTrailEffects.Point>> rounds = trails.pointsByRound(tick);
+        int remainingRounds = 0;
+        int requestedPoints = 0;
+        for (List<TorpedoTrailEffects.Point> points : rounds.values()) {
+            if (points.size() >= 2) {
+                remainingRounds++;
+                requestedPoints += points.size();
+            }
+        }
+        boolean constrained = requestedPoints > remainingPoints;
+        for (Map.Entry<Long, List<TorpedoTrailEffects.Point>> round : rounds.entrySet()) {
+            List<TorpedoTrailEffects.Point> all = round.getValue();
+            if (all.size() < 2) {
                 continue;
             }
-            MunitionVisualStyle style = MunitionVisualStyle.forOrdinal(points.get(0).munitionKindOrdinal());
-            List<TorpedoTrailGeometry.Vertex> vertices = new ArrayList<>(points.size());
-            for (TorpedoTrailEffects.Point point : points) {
+            int share = constrained ? Math.max(2, remainingPoints / remainingRounds) : all.size();
+            remainingRounds--;
+            int count = Math.min(Math.min(share, remainingPoints), all.size());
+            int start = all.size() - count;
+            remainingPoints -= count;
+            if (count < 2) {
+                continue;
+            }
+            MunitionVisualStyle style = MunitionVisualStyle.forOrdinal(all.get(start).munitionKindOrdinal());
+            List<TorpedoTrailGeometry.Vertex> vertices = new ArrayList<>(count);
+            for (int index = start; index < all.size(); index++) {
+                TorpedoTrailEffects.Point point = all.get(index);
                 double fraction = point.remainingFraction(tick, partialTick);
                 vertices.add(new TorpedoTrailGeometry.Vertex(
                         new Vector3d(

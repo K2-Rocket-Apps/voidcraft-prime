@@ -26,6 +26,7 @@ import dev.voidcraft.domain.match.MatchLedger;
 import dev.voidcraft.model.match.MatchResults;
 import dev.voidcraft.contract.match.MatchResultsProjection;
 import dev.voidcraft.domain.match.SideId;
+import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.combat.ShipCombatRecord;
 import dev.voidcraft.model.combat.ShipCombatStatus;
@@ -45,7 +46,10 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.persistence.match.MatchRecordCodec;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -193,10 +197,12 @@ public final class MatchRuntime implements MatchControl {
     /** Record files the composition root removed for the dead match before any store loaded (ADR-0124 D5). */
     private int recordsPrunedAtBoot;
     private Match match;
+    private int defaultShipsPerSide = 1;
     private int matches;
     private String last = "";
     private List<String> lastProblems = List.of();
     private long faults;
+    private long lastOverloadWarning;
     private MatchLedger resultsLedger = new MatchLedger();
     private java.util.function.Consumer<MatchResults> resultSink = ignored -> { };
     private IntFunction<List<String>> history = count -> List.of("No match records yet");
@@ -314,13 +320,18 @@ public final class MatchRuntime implements MatchControl {
         final int number;
         final UUID id = UUID.randomUUID();
         final long started;
-        final long[] wholeTicks = new long[16_384];
-        long tickSamples;
-        long maxTick;
+        final long startedNanos = System.nanoTime();
+        long setupNanos = -1;
+        long resetStartedNanos;
+        long[] liveTickNanos = new long[1024];
+        int tickSamples;
+        long cantKeepUpCount;
+        List<String> leftoverFindings = List.of();
         MatchResults report;
         long resetSince;
         final java.util.Set<UUID> resultsSent = new LinkedHashSet<>();
         final MatchDefinition definition;
+        final List<UUID> originalPeople;
         final List<UUID> people;
         final List<Slot> slots;
         final ScenarioRun run;
@@ -376,7 +387,8 @@ public final class MatchRuntime implements MatchControl {
             this.number = number;
             this.started = now;
             this.definition = definition;
-            this.people = List.copyOf(people);
+            this.originalPeople = List.copyOf(people);
+            this.people = new ArrayList<>(people);
             this.slots = List.copyOf(slots);
             this.run = run;
             this.stateSince = now;
@@ -396,6 +408,26 @@ public final class MatchRuntime implements MatchControl {
     }
 
     // ------------------------------------------------------------------ operator surface
+
+    /** Selects the configured fleet when the operator does not give a ship count. */
+    public void defaultShipsPerSide(int shipsPerSide) {
+        if (shipsPerSide < 1 || shipsPerSide > MatchDefinition.MAX_SHIPS_PER_SIDE) {
+            throw new IllegalArgumentException("default ships per side must be 1 or 2");
+        }
+        defaultShipsPerSide = shipsPerSide;
+    }
+
+    int seatCapacity(int shipsPerSide) {
+        return definition(shipsPerSide).seats();
+    }
+
+    private MatchDefinition definition(int shipsPerSide) {
+        try {
+            return definitions.apply(shipsPerSide);
+        } catch (IllegalArgumentException refused) {
+            throw new MatchRefusedException(refused.getMessage());
+        }
+    }
 
     @Override
     public List<String> start(List<UUID> who, Map<UUID, MatchRole> preferred, OptionalInt shipsPerSide,
@@ -422,17 +454,15 @@ public final class MatchRuntime implements MatchControl {
         if (arenaRefusal.isPresent()) {
             throw new MatchRefusedException("the arena cannot hold a match: " + arenaRefusal.orElseThrow());
         }
+        if (!stage.withinWorldBorder(arena.dimension(), arena.volume())) {
+            throw new MatchRefusedException("ARENA_OUTSIDE_WORLD_BORDER: the arena must fit the current border");
+        }
         Optional<String> other = otherRun.get();
         if (other.isPresent()) {
             throw new MatchRefusedException(other.orElseThrow() + " holds a battlefield on this server; a match"
                     + " stages only once it is gone (one battlefield per server, ADR-0120 D7)");
         }
-        MatchDefinition definition;
-        try {
-            definition = definitions.apply(shipsPerSide.orElse(1));
-        } catch (IllegalArgumentException refused) {
-            throw new MatchRefusedException(refused.getMessage());
-        }
+        MatchDefinition definition = definition(shipsPerSide.orElse(defaultShipsPerSide));
         if (timeLimitSeconds.isPresent()) {
             int seconds = timeLimitSeconds.getAsInt();
             if (seconds < MIN_TIME_LIMIT_SECONDS || seconds > MAX_TIME_LIMIT_SECONDS) {
@@ -466,14 +496,14 @@ public final class MatchRuntime implements MatchControl {
             throw new MatchRefusedException("the match could not be staged: " + broken.getMessage());
         }
         match = started;
-        resultsLedger.begin(started.id, started.people, now);
+        resultsLedger.begin(started.id, started.originalPeople, now);
         for (UUID person : started.people) {
             resultsLedger.registerActor(ActorKeys.fromUuid(person), Optional.of(person), participants.name(person),
                     false, null);
         }
-        LOGGER.info("match {}: IDLE -> STAGING ({}, {} ship(s) a side, time limit {} s, {} participant(s), arena {},"
-                + " started by {})", number, settled.id(), settled.shipsPerSide(), settled.timeLimitTicks() / 20,
-                people.size(), arena, operator);
+        logTransition(started, MatchState.IDLE, MatchState.STAGING, now, String.format(Locale.ROOT,
+                "%s, %d ship(s) a side, time limit %d s, %d participant(s), arena %s, started by %s",
+                settled.id(), settled.shipsPerSide(), settled.timeLimitTicks() / 20, people.size(), arena, operator));
         holdConnected(started);
         announce(started, "STAGING: building " + slots.size() + " ships (" + settled.seats() + " seats) for "
                 + people.size() + " participant(s). Everyone is in Adventure for the match.");
@@ -551,7 +581,7 @@ public final class MatchRuntime implements MatchControl {
                     + step.description()));
         }
         if (current.state == MatchState.LIVE && current.rule != null) {
-            long left = current.definition.timeLimitTicks() - (now - current.liveSince);
+            long left = current.rule.timeLimitTicks() - (now - current.liveSince);
             lines.add(String.format(Locale.ROOT, "Time left: %.1f s", Math.max(0, left) / 20.0));
             for (MatchSide side : MatchSide.values()) {
                 current.rule.windowSince(side).ifPresent(since -> lines.add(String.format(Locale.ROOT,
@@ -566,6 +596,93 @@ public final class MatchRuntime implements MatchControl {
             lines.add("Reset: " + current.resetCause);
         }
         return lines;
+    }
+
+    /** Extends the running match without changing repair windows or abandonment. */
+    public List<String> extend(int seconds, String operator) {
+        Match current = match;
+        if (current == null || current.state != MatchState.LIVE || current.rule == null) {
+            throw new MatchRefusedException("only a LIVE match can be extended");
+        }
+        long totalTicks = current.rule.timeLimitTicks() + seconds * 20L;
+        if (seconds < 1 || totalTicks > MAX_TIME_LIMIT_SECONDS * 20L) {
+            throw new MatchRefusedException("the extension must be at least 1 s and leave the total time limit at "
+                    + "or below " + MAX_TIME_LIMIT_SECONDS + " s");
+        }
+        current.rule.extend(seconds * 20);
+        LOGGER.info("match {}: {} extended the time limit by {} s to {} s", current.number, operator, seconds,
+                totalTicks / 20);
+        announce(current, "The operator extended the match by " + seconds + " s.");
+        return List.of("Match " + current.number + " extended by " + seconds + " s.");
+    }
+
+    /** Whether the current match still owns the player's assignment. */
+    public boolean hasParticipant(UUID player) {
+        Match current = match;
+        return current != null && current.people.contains(player);
+    }
+
+    /** Removes a player from the active roster and releases only their match-owned state. */
+    public List<String> kick(UUID player, String operator) {
+        Match current = match;
+        if (current == null || current.state == MatchState.RESETTING || !current.people.remove(player)) {
+            throw new MatchRefusedException("the player is not in a match that can remove them");
+        }
+        ActorKey actor = ActorKeys.fromUuid(player);
+        TickStamp now = systems.now();
+        current.crewOf.remove(player);
+        current.roleOf.remove(player);
+        current.aboard.remove(player);
+        current.kitRefused.remove(player);
+        current.respawned.remove(player);
+        current.issued.remove(player);
+        current.lastRoleRequest.remove(player);
+        resultsLedger.alive(actor, false, now.tick());
+        systems.sides().dismissCrew(actor);
+        int problemsBefore = current.problems.size();
+        guard(current, "close " + player + "'s station sessions", () -> systems.gateway().disconnect(actor, now));
+        ScenarioStage.ObserverSnapshot before = current.boardedFrom.get(player);
+        if (before != null) {
+            guard(current, "return " + player + " to where they stood", () -> {
+                returnPlayer(current, before);
+                current.boardedFrom.remove(player);
+            });
+        }
+        if (current.heldKits.contains(player)) {
+            guard(current, "interrupt " + player + "'s repairs", () -> interruptRepairs(player));
+            guard(current, "give " + player + " their inventory back", () -> {
+                restoreInventory(current, player);
+                current.heldKits.remove(player);
+            });
+        }
+        if (current.heldModes.contains(player)) {
+            guard(current, "give " + player + " their game mode back", () -> {
+                restoreMode(current, player);
+                current.heldModes.remove(player);
+            });
+        }
+        String name = participants.name(player);
+        LOGGER.info("match {}: {} removed {} from the active roster", current.number, operator, name);
+        tellOne(current, player, "An operator removed you from " + current.title() + ".");
+        String removed = name + " was removed from match " + current.number + ".";
+        return current.problems.size() == problemsBefore ? List.of(removed)
+                : List.of(removed, "Some player state could not be restored. Check the server log.");
+    }
+
+    /** Rechecks the configured arena while it is idle, or reports the last check during a match. */
+    public List<String> arenaCheck() {
+        if (match == null && sweep.done()) {
+            arenaRefusal = checkArena();
+        }
+        List<String> lines = new ArrayList<>();
+        arenaLines(lines);
+        return lines;
+    }
+
+    /** Live stable ship IDs for operator completion. */
+    public List<String> activeShipIds() {
+        return systems.directory().activeShips().stream()
+                .map(handle -> Long.toString(handle.ship().value())).toList();
     }
 
     // ------------------------------------------------------------------ the tick
@@ -607,14 +724,11 @@ public final class MatchRuntime implements MatchControl {
                     fail(current, cause);
                 }
             } catch (RuntimeException again) {
-                // Even the reset failed: the match is dropped here rather than left half-alive or thrown into the
-                // server tick. What it still held is reported, not retried.
-                LOGGER.error("match {}: the reset after a fault threw too; dropped to IDLE", current.number, again);
-                last = "match " + current.number + " dropped after a fault: " + cause;
-                List<String> problems = new ArrayList<>(current.problems);
-                problems.add("reset threw: " + again);
-                lastProblems = List.copyOf(problems);
-                match = null;
+                // Best effort cleanup after a second fault. Return to IDLE with any leftover findings.
+                LOGGER.error("match {}: the reset after a fault threw too", current.number, again);
+                current.problems.add("reset threw: " + again);
+                enterReset(current, systems.now().tick(), cause);
+                finishReset(current, cause);
             }
         }
     }
@@ -682,7 +796,7 @@ public final class MatchRuntime implements MatchControl {
                 if (decided.isPresent()) {
                     end(current, decided.orElseThrow(), now);
                 } else {
-                    watchdog(current, inState, current.definition.timeLimitTicks()
+                    watchdog(current, inState, current.rule.timeLimitTicks()
                             + current.definition.repairWindowTicks());
                 }
             }
@@ -745,6 +859,7 @@ public final class MatchRuntime implements MatchControl {
         current.lastConnected = now;
         current.rule = new MatchOutcomeRule(now, current.definition.timeLimitTicks(),
                 current.definition.repairWindowTicks());
+        current.setupNanos = elapsedSince(current.startedNanos);
         transition(current, MatchState.LIVE, now, "countdown complete");
         announce(current, String.format(Locale.ROOT, "LIVE: the last side with a ship in the fight wins."
                 + " Time limit %d s; a side with no ship operational has %d s to repair one.",
@@ -765,17 +880,16 @@ public final class MatchRuntime implements MatchControl {
             return;
         }
         MatchResult result = current.result;
-        long liveTicks = current.rule == null ? 0 : Math.max(0, result.tick() - current.liveSince);
+        int limit = current.rule == null ? current.definition.timeLimitTicks() : current.rule.timeLimitTicks();
         String definition = current.definition.id() + "; hulls=" + current.definition.sides()
                 + "; countdown=" + current.definition.countdownTicks() + "; limit="
-                + current.definition.timeLimitTicks() + "; repair=" + current.definition.repairWindowTicks()
+                + limit + "; repair=" + current.definition.repairWindowTicks()
                 + "; results=" + current.definition.resultsTicks() + "; abandon="
                 + current.definition.abandonTicks() + "; staging=" + current.definition.stagingWatchdogTicks()
                 + "; reset=" + current.definition.resetWatchdogTicks();
         MatchResults frozen = resultsLedger.snapshot(boundedText(definition, 256), result.kind().name(),
                 boundedText(result.cause(), 1024), result.winner().map(Enum::ordinal).orElse(-1), result.tick(),
-                new MatchResults.Timings(current.rule == null ? Math.max(0, result.tick() - current.started)
-                        : current.liveSince - current.started, liveTicks, 0), tickStats(current));
+                resultTimings(current, result.tick()), tickStats(current));
         // Arena eligibility is already authoritative match state; it is not a physical mission kill.
         List<MatchResults.ShipRow> ships = frozen.ships().stream().map(row ->
                 row.status().equals("OPERATIONAL") && current.bounds.countedOut(row.name())
@@ -815,19 +929,30 @@ public final class MatchRuntime implements MatchControl {
         }
     }
 
-    private MatchResults.TickStats tickStats(Match current) {
-        int count = (int) Math.min(current.wholeTicks.length, current.tickSamples);
+    private static MatchResults.Timings resultTimings(Match current, long endTick) {
+        long setupTicks = (current.rule == null ? endTick : current.liveSince) - current.started;
+        long liveTicks = current.rule == null ? 0 : endTick - current.liveSince;
+        return new MatchResults.Timings(Math.max(0, setupTicks), Math.max(0, liveTicks), 0);
+    }
+
+    private static MatchResults.TickStats tickStats(Match current) {
+        int count = current.tickSamples;
         if (count == 0) {
             return new MatchResults.TickStats(0, 0, 0, 0, 0);
         }
-        long[] sorted = java.util.Arrays.copyOf(current.wholeTicks, count);
-        java.util.Arrays.sort(sorted);
-        return new MatchResults.TickStats(current.tickSamples, percentile(sorted, 50), percentile(sorted, 95),
-                percentile(sorted, 99), current.maxTick);
+        long[] sorted = current.liveTickNanos;
+        Arrays.sort(sorted, 0, count);
+        return new MatchResults.TickStats(count, percentile(sorted, count, 50), percentile(sorted, count, 95),
+                percentile(sorted, count, 99), sorted[count - 1]);
     }
 
-    private static long percentile(long[] sorted, int percentile) {
-        return sorted[Math.max(0, (int) Math.ceil(sorted.length * percentile / 100.0) - 1)];
+    private static long percentile(long[] sorted, int count, int percentile) {
+        int rank = (int) ((count * (long) percentile + 99) / 100);
+        return sorted[rank - 1];
+    }
+
+    private static long elapsedSince(long startedNanos) {
+        return Math.max(0, System.nanoTime() - startedNanos);
     }
 
     private static String boundedText(String text, int bytes) {
@@ -849,9 +974,14 @@ public final class MatchRuntime implements MatchControl {
     }
 
     private void transition(Match current, MatchState to, long now, String why) {
-        LOGGER.info("match {}: {} -> {} ({})", current.number, current.state, to, why);
+        logTransition(current, current.state, to, now, why);
         current.state = to;
         current.stateSince = now;
+    }
+
+    private static void logTransition(Match current, MatchState from, MatchState to, long now, String why) {
+        LOGGER.info("match {}: {} -> {} ({}) event=match_state matchId={} from={} to={} tick={}",
+                current.number, from, to, why.replace('\r', ' ').replace('\n', ' '), current.id, from, to, now);
     }
 
     // ------------------------------------------------------------------ the reset
@@ -863,13 +993,22 @@ public final class MatchRuntime implements MatchControl {
      */
     private void beginReset(Match current, String cause) {
         long now = systems.now().tick();
-        publishResults(current);
+        guard(current, "freeze match results", () -> publishResults(current));
+        enterReset(current, now, cause);
+        release(current);
+    }
+
+    private void enterReset(Match current, long now, String cause) {
         if (current.state != MatchState.RESETTING) {
+            long began = System.nanoTime();
+            if (current.setupNanos < 0) {
+                current.setupNanos = Math.max(0, began - current.startedNanos);
+            }
             current.resetSince = now;
+            current.resetStartedNanos = began;
             transition(current, MatchState.RESETTING, now, cause);
         }
         current.resetCause = cause;
-        release(current);
     }
 
     private void release(Match current) {
@@ -889,6 +1028,7 @@ public final class MatchRuntime implements MatchControl {
         // judged by a match that no longer holds the ship.
         guard(current, "clear the match's sides and crew", () -> systems.sides().clear());
         current.sided.clear();
+        dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.matchEnded();
         guard(current, "stand the crews down", () -> ctx.crew().standDown(systems.now()));
         guard(current, "revoke scoped claims", () -> systems.protection().scoped().revokeScope(ctx.scope()));
         current.problems.addAll(ctx.resources().releaseAll());
@@ -899,39 +1039,47 @@ public final class MatchRuntime implements MatchControl {
         // Issue #316: everyone goes back where they stood before they were boarded, with their own inventory and
         // without one match item.
         for (Map.Entry<UUID, ScenarioStage.ObserverSnapshot> boarded : current.boardedFrom.entrySet()) {
-            guard(current, "return " + boarded.getKey() + " to where they stood", () -> {
-                if (!stage.returnPlayerAcross(boarded.getValue())) {
-                    LOGGER.info("match {}: {} is offline; left where they are", current.number,
-                            boarded.getKey());
-                }
-            });
+            guard(current, "return " + boarded.getKey() + " to where they stood",
+                    () -> returnPlayer(current, boarded.getValue()));
         }
         current.boardedFrom.clear();
         current.aboard.clear();
         // A repair in flight is refunded now, into the kit, so the refund is taken back with it rather than landing in
         // the inventory given back.
         for (UUID person : current.heldKits) {
-            guard(current, "interrupt " + person + "'s repairs", () -> systems.repairs().interruptActor(
-                    ActorKeys.fromUuid(person), dev.voidcraft.model.repair.RepairFaultCode.INTERRUPTED));
+            guard(current, "interrupt " + person + "'s repairs", () -> interruptRepairs(person));
         }
         for (UUID person : current.heldKits) {
-            guard(current, "give " + person + " their inventory back", () -> {
-                if (!participants.restoreInventory(person)) {
-                    LOGGER.info("match {}: {} is offline; their inventory is given back when they rejoin",
-                            current.number, person);
-                }
-            });
+            guard(current, "give " + person + " their inventory back", () -> restoreInventory(current, person));
         }
         current.heldKits.clear();
         for (UUID person : current.heldModes) {
-            guard(current, "give " + person + " their game mode back", () -> {
-                if (!participants.restoreGameMode(person)) {
-                    LOGGER.info("match {}: {} is offline; their game mode is given back when they rejoin",
-                            current.number, person);
-                }
-            });
+            guard(current, "give " + person + " their game mode back", () -> restoreMode(current, person));
         }
         current.heldModes.clear();
+    }
+
+    private void returnPlayer(Match current, ScenarioStage.ObserverSnapshot snapshot) {
+        if (!stage.returnPlayerAcross(snapshot)) {
+            LOGGER.info("match {}: {} could not be returned immediately", current.number, snapshot.player());
+        }
+    }
+
+    private void interruptRepairs(UUID person) {
+        systems.repairs().interruptActor(ActorKeys.fromUuid(person),
+                dev.voidcraft.model.repair.RepairFaultCode.INTERRUPTED);
+    }
+
+    private void restoreInventory(Match current, UUID person) {
+        if (!participants.restoreInventory(person)) {
+            LOGGER.info("match {}: {}'s inventory is given back when they rejoin or respawn", current.number, person);
+        }
+    }
+
+    private void restoreMode(Match current, UUID person) {
+        if (!participants.restoreGameMode(person)) {
+            LOGGER.info("match {}: {}'s game mode is given back when they rejoin", current.number, person);
+        }
     }
 
     private void guard(Match current, String what, Runnable work) {
@@ -944,32 +1092,46 @@ public final class MatchRuntime implements MatchControl {
     }
 
     private void finishReset(Match current, String cause) {
-        try {
-            release(current);
-            verifyClean(current);
-        } finally {
-            transition(current, MatchState.IDLE, systems.now().tick(), cause);
-            last = "match " + current.number + " " + (current.result == null ? "reset" : current.result.describe());
-            if (current.report != null) {
-                MatchResults report = current.report;
-                MatchResults finalRecord = new MatchResults(report.matchId(), report.definition(), report.outcome(),
-                        report.cause(), report.winner(), report.participants(), report.ships(), report.actors(),
-                        report.sides(), report.awards(), new MatchResults.Timings(report.timings().setupTicks(),
-                                report.timings().liveTicks(), Math.max(0, systems.now().tick() - current.resetSince)),
-                        tickStats(current));
-                guard(current, "write final reset timing", () -> resultSink.accept(finalRecord));
-            }
-            lastProblems = List.copyOf(current.problems);
-            resultsLedger.clear();
-            match = null;
-            if (lastProblems.isEmpty()) {
-                announce(current, "Reset complete; the arena is clean and the server is ready for the next match.");
-            } else {
-                LOGGER.warn("match {}: reset left {}", current.number, lastProblems);
-                announce(current, "Reset finished with " + lastProblems.size() + " problem(s): "
-                        + String.join("; ", lastProblems));
-            }
+        guard(current, "release match resources", () -> release(current));
+        verifyClean(current);
+        long now = systems.now().tick();
+        long resetNanos = elapsedSince(current.resetStartedNanos);
+        transition(current, MatchState.IDLE, now, cause);
+        last = "match " + current.number + " " + (current.result == null ? "reset" : current.result.describe());
+        writeFinalRecord(current, now, resetNanos);
+        lastProblems = List.copyOf(current.problems);
+        resultsLedger.clear();
+        match = null;
+        if (lastProblems.isEmpty()) {
+            announce(current, "Reset complete; the arena is clean and the server is ready for the next match.");
+        } else {
+            LOGGER.warn("match {}: reset left {}", current.number, lastProblems);
+            announce(current, "Reset finished with " + lastProblems.size() + " problem(s): "
+                    + String.join("; ", lastProblems));
         }
+    }
+
+    private void writeFinalRecord(Match current, long now, long resetNanos) {
+        MatchResults report = current.report;
+        if (report == null) {
+            // A broken combat ledger still leaves an operator a match ID, outcome and health measurements.
+            MatchResult result = current.result == null
+                    ? new MatchResult(MatchResult.Kind.FAILED, Optional.empty(), current.resetCause, now)
+                    : current.result;
+            report = new MatchResults(current.id, boundedText(current.definition.id(), 256), result.kind().name(),
+                    boundedText(result.cause(), 1024), result.winner().map(Enum::ordinal).orElse(-1),
+                    current.originalPeople, List.of(), List.of(), List.of(), List.of(),
+                    resultTimings(current, result.tick()), tickStats(current));
+        }
+        MatchResults.Health health = new MatchResults.Health(current.setupNanos, resetNanos,
+                current.cantKeepUpCount, report.participants().size(), current.leftoverFindings);
+        MatchResults.Timings timings = new MatchResults.Timings(report.timings().setupTicks(),
+                report.timings().liveTicks(), Math.max(0, now - current.resetSince));
+        MatchResults finalRecord = new MatchResults(report.matchId(), report.definition(), report.outcome(),
+                report.cause(), report.winner(), report.participants(), report.ships(), report.actors(),
+                report.sides(), report.awards(), timings, report.ticks(), Optional.of(health));
+        guard(current, "write final match record", () -> resultSink.accept(finalRecord));
+        LOGGER.info("match_health {}", MatchRecordCodec.healthSummary(finalRecord));
     }
 
     /** Gives back everything because the server is stopping. Best effort: the world is saving. */
@@ -982,11 +1144,8 @@ public final class MatchRuntime implements MatchControl {
             current.result = new MatchResult(MatchResult.Kind.ABORTED, Optional.empty(), "the server stopped",
                     systems.now().tick());
         }
-        current.resetCause = "the server stopped";
-        if (current.state != MatchState.RESETTING) {
-            current.resetSince = systems.now().tick();
-        }
-        publishResults(current);
+        guard(current, "freeze match results", () -> publishResults(current));
+        enterReset(current, systems.now().tick(), "the server stopped");
         finishReset(current, "the server stopped");
     }
 
@@ -1032,6 +1191,9 @@ public final class MatchRuntime implements MatchControl {
             return Optional.of("ARENA_DIMENSION_MISSING: " + arena.dimension() + " is not loaded on this server");
         }
         BlockRegion volume = arena.volume();
+        if (!stage.withinWorldBorder(arena.dimension(), volume)) {
+            return Optional.of("ARENA_OUTSIDE_WORLD_BORDER: the arena must fit the current border");
+        }
         if (volume.min().y() < limits.orElseThrow().minY() + 4 || volume.max().y() >= limits.orElseThrow().maxY() - 4) {
             return Optional.of("ARENA_OUTSIDE_BUILD_HEIGHT: y " + volume.min().y() + " to " + volume.max().y()
                     + " leaves " + arena.dimension() + "'s build range " + limits.orElseThrow().minY() + " to "
@@ -1415,7 +1577,13 @@ public final class MatchRuntime implements MatchControl {
             current.problems.add("could not check the arena is clean: " + broken);
             return;
         }
-        if (left.isEmpty() && ledger.snapshot().ships().isEmpty()) {
+        int heldShips = ledger.snapshot().ships().size();
+        if (heldShips != 0) {
+            left.add("arena ledger still tracks " + heldShips + " ship(s)");
+        }
+        current.leftoverFindings = left.stream().limit(MatchResults.Health.MAX_LEFTOVER_FINDINGS)
+                .map(finding -> boundedText(finding, MatchResults.Health.MAX_FINDING_BYTES)).toList();
+        if (left.isEmpty()) {
             try {
                 ledger.clear();
             } catch (RuntimeException unwritable) {
@@ -1547,17 +1715,31 @@ public final class MatchRuntime implements MatchControl {
     }
 
     /**
-     * The wall time of one whole server tick, from its start to the end of Voidcraft's end-of-tick work, as the
-     * composition root measures it. A tick that began in STAGING counts toward #313's budget of 1,000 ms for every
-     * staging tick, and the worst is logged on the tick staging ends.
+     * Observes vanilla's last overload-warning marker at the start of every server tick. Vanilla advances the marker
+     * when the run loop emits its "Can't keep up!" warning, so one warning counts once across all match phases.
+     */
+    public void recordOverloadWarning(long warningMarker) {
+        if (warningMarker != lastOverloadWarning && match != null) {
+            match.cantKeepUpCount++;
+        }
+        lastOverloadWarning = warningMarker;
+    }
+
+    /**
+     * The wall time of one whole server tick from its start to the end of Voidcraft's end-of-tick work. Ticks that
+     * end in LIVE go into the match health distribution. A tick that began in STAGING also counts toward #313's
+     * budget of 1,000 ms for every staging tick, and the worst is logged on the tick staging ends.
      *
      * @param nanos the tick's wall time
      */
     public void recordWholeTick(long nanos) {
         Match current = match;
-        if (current != null) {
-            current.wholeTicks[(int) (current.tickSamples++ % current.wholeTicks.length)] = Math.max(0, nanos);
-            current.maxTick = Math.max(current.maxTick, nanos);
+        if (current != null && current.state == MatchState.LIVE) {
+            // Preserve every LIVE sample, including an operator-extended match, using one primitive per tick.
+            if (current.tickSamples == current.liveTickNanos.length) {
+                current.liveTickNanos = Arrays.copyOf(current.liveTickNanos, current.liveTickNanos.length * 2);
+            }
+            current.liveTickNanos[current.tickSamples++] = Math.max(0, nanos);
         }
         if (current == null || !current.stagingTick) {
             return;
@@ -1783,6 +1965,8 @@ public final class MatchRuntime implements MatchControl {
                 continue;
             }
             systems.sides().assignShip(ship.key(), sideId(slot.side()));
+            dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.created(ship.key(),
+                    dev.voidcraft.domain.ownership.ShipOrigin.MATCH);
             resultsLedger.watchShip(ship.key(), slot.name(), slot.side().ordinal());
             current.sided.add(ship.key());
             ledger.key(ship.key());
