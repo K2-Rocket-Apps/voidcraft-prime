@@ -31,7 +31,7 @@ Snapshot counts as of 2026-11-17 include the actuator frame expiry change. The c
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | 1,311, through `9d6413ed` |
+| Commits on `develop` | 1,313, through `ae3ae908` |
 | ADR files | 171, numbered through 0167 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
 | Java files under `modules/` | 3,134 production and 1,508 test-source |
 | Test classes (files containing `@Test`) | 1,380 |

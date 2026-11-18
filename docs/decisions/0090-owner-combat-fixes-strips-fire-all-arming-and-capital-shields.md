@@ -93,6 +93,11 @@ A segment the skin or another fitting refuses shortens its strip.
 - **The planner's tube arc:** after 24 m straight out of a tube, a round is clear of the hull round the tube. The
   planner fires a tube only at a target within 45° of its facing.
 - **ENGAGE ALL's torpedo gate:** the arming run plus 10 m, now 34 m instead of about 165 m.
+- **Beam overlap (Issue #240):** the default beam turret reaches 128 cells, approximately 128 m,
+  and the torpedo arms by 24 m of travel (or sooner if its 20-tick delay elapses first). Their
+  ranges therefore overlap; line of sight, mount position, trajectory and target movement still
+  decide whether a particular shot reaches an armed impact. The 34 m automation gate adds margin
+  and is not the fuse threshold. `WeaponTuningTest` pins the default range relationship.
 
 **D5. "Aboard" means the smallest ship whose own voxel bound holds the player.**
 - **The rule.** The client's `VsClientShipTransforms.shipCarrying` and the server's `VsShipAdapter.shipCarrying`:
