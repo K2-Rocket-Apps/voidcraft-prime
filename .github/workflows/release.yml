@@ -143,11 +143,19 @@ jobs:
         run: |
           set -euo pipefail
           # Releases are primarily responsible for building, verifying, and publishing artifacts.
-          # When equivalent CI checks have already passed for the exact code being released (matched
-          # by commit SHA or git tree ID), skip re-running the full test suite and run artifact
-          # assembly along with release-specific packaging and pin verification.
-          # If CI has not verified this exact code (direct push, unverified merge, or force_full_build),
-          # fall back to './gradlew build' so untested changes are never published.
+          # When a complete CI run (ci.yml) has already passed for the exact same git tree —
+          # verified by resolving the actual tested tree (including the merge commit for PR CI)
+          # and confirming every mandatory job completed successfully — skip re-running the
+          # Gradle build's unit tests and checks (artifact assembly plus release-specific
+          # packaging and pin verification still run).
+          #
+          # This does NOT skip the full CI integration suite (dedicated-server smoke, client
+          # evidence, shield-boundary TNT, protected-jar boot) — those run only in ci.yml and
+          # are verified by the job-level check, not re-run here.
+          #
+          # If CI has not verified this exact tree (direct push, unverified merge, partial CI
+          # run, or force_full_build), fall back to './gradlew build' so untested changes are
+          # never published.
           if [ "${CI_VERIFIED}" = "true" ] && [ "${FORCE_FULL_BUILD:-false}" != "true" ]; then
             echo "CI verification confirmed from ${CI_RUN_URL}. Skipping redundant test suite."
             echo "Executing artifact assembly and packaging integrity gates..."
@@ -304,7 +312,7 @@ jobs:
 
           ## Provenance
 
-          Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above. Dependencies were resolved against strictly pinned, locked dependencies (\`gradle/verification-metadata.xml\`). Artifact and packaging integrity (including client-only entry separation and dependency pins) and obfuscation verification passed before publishing. Full test suites and integration smoke gates are enforced by CI.
+          Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above. Dependencies were resolved against strictly pinned, locked dependencies (\`gradle/verification-metadata.xml\`). Artifact and packaging integrity (including client-only entry separation and dependency pins) passed before publishing. The full CI test suite — Gradle build, dedicated-server smoke, client evidence, shield-boundary TNT, and protected-jar boot — is enforced by the ci.yml workflow on every pull request; this release verifies that the exact same git tree passed all mandatory CI jobs before using the optimised path.
           NOTES
 
           echo "file=${notes_file}" >> "${GITHUB_OUTPUT}"
