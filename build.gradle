@@ -533,3 +533,13 @@ tasks.register("checkCollisionRangeJudge", Exec) {
     commandLine "python3", "scripts/test_collision_range_judge.py"
 }
 tasks.named("check") { dependsOn tasks.named("checkCollisionRangeJudge") }
+
+// Release CI-reuse gate: exact-tree provenance matching must stay correct, or releases
+// could skip Gradle tests against untested code. Lightweight stdlib unittest only.
+tasks.register("testCheckCiVerification", Exec) {
+    group = "verification"
+    description = "Runs scripts/test_check_ci_verification.py (release CI-reuse / provenance gate)."
+    commandLine "python3", "-m", "unittest", "discover", "-s", "scripts", \
+            "-p", "test_check_ci_verification.py", "-v"
+}
+tasks.named("check") { dependsOn tasks.named("testCheckCiVerification") }

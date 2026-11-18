@@ -142,28 +142,28 @@ jobs:
           FORCE_FULL_BUILD: ${{ inputs.force_full_build }}
         run: |
           set -euo pipefail
-          # Releases are primarily responsible for building, verifying, and publishing artifacts.
-          # When a complete CI run (ci.yml) has already passed for the exact same git tree —
-          # verified by resolving the actual tested tree (including the merge commit for PR CI)
-          # and confirming every mandatory job completed successfully — skip re-running the
-          # Gradle build's unit tests and checks (artifact assembly plus release-specific
-          # packaging and pin verification still run).
+          # Three verification layers (see docs/RUNNERS.md):
+          #   1. Complete required CI (ci.yml): all six mandatory jobs on the exact
+          #      git tree, proven by the run's ci-checkout-provenance artifact.
+          #   2. Full Gradle build (./gradlew build): unit tests + format/architecture/
+          #      evidence gates. Used as the release fallback. Does NOT re-run
+          #      dedicated-server smoke, client evidence, shield-boundary TNT, or
+          #      protected-jar live phases.
+          #   3. Release-specific artifact checks: always run below (assemble /
+          #      packaging / pins on the fast path; verifyProtectedJar +
+          #      check-player-download always).
           #
-          # This does NOT skip the full CI integration suite (dedicated-server smoke, client
-          # evidence, shield-boundary TNT, protected-jar boot) — those run only in ci.yml and
-          # are verified by the job-level check, not re-run here.
-          #
-          # If CI has not verified this exact tree (direct push, unverified merge, partial CI
-          # run, or force_full_build), fall back to './gradlew build' so untested changes are
-          # never published.
+          # Fast path requires (1). Fallback to (2) preserves existing release
+          # behaviour for direct pushes / unverified merges / missing provenance,
+          # with the reduced guarantee that integration jobs were not re-proven here.
           if [ "${CI_VERIFIED}" = "true" ] && [ "${FORCE_FULL_BUILD:-false}" != "true" ]; then
-            echo "CI verification confirmed from ${CI_RUN_URL}. Skipping redundant test suite."
-            echo "Executing artifact assembly and packaging integrity gates..."
+            echo "Complete CI verification confirmed from ${CI_RUN_URL}."
+            echo "Skipping duplicate Gradle unit-test/gate execution; assembling artifacts..."
             ./gradlew assemble verifyClientOnlyPackaging verifySelectedPins \
               --build-cache --no-daemon --console=plain --stacktrace
           else
-            echo "No prior successful CI run found for this tree/commit (or force_full_build requested)."
-            echo "Executing full test suite and verification gates via gradlew build..."
+            echo "No trustworthy complete-CI match for this tree (or force_full_build requested)."
+            echo "Fallback: ./gradlew build (Gradle gates only — not a substitute for full ci.yml)."
             ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
           fi
 
@@ -312,7 +312,9 @@ jobs:
 
           ## Provenance
 
-          Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above. Dependencies were resolved against strictly pinned, locked dependencies (\`gradle/verification-metadata.xml\`). Artifact and packaging integrity (including client-only entry separation and dependency pins) passed before publishing. The full CI test suite — Gradle build, dedicated-server smoke, client evidence, shield-boundary TNT, and protected-jar boot — is enforced by the ci.yml workflow on every pull request; this release verifies that the exact same git tree passed all mandatory CI jobs before using the optimised path.
+          Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above. Dependencies were resolved against strictly pinned, locked dependencies (\`gradle/verification-metadata.xml\`). Artifact and packaging integrity (including client-only entry separation and dependency pins) passed before publishing.
+
+          When a prior \`ci.yml\` run left immutable checkout provenance for this exact git tree and every mandatory CI job succeeded, this release skips re-running Gradle's unit-test gates and assembles artifacts only. Otherwise it falls back to \`./gradlew build\` (Gradle gates only — that fallback does **not** re-run dedicated-server smoke, client evidence, shield-boundary TNT, or protected-jar live phases; those remain CI-only).
           NOTES
 
           echo "file=${notes_file}" >> "${GITHUB_OUTPUT}"

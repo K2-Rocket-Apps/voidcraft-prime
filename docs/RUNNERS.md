@@ -171,12 +171,25 @@ waits up to two hours for a manual CI run on that commit and then rejects the re
 Releases are primarily responsible for building, verifying, and publishing artifacts rather than unnecessarily
 repeating the full CI test suite. Two properties are preserved:
 
-- **Verified by construction.** The release workflow checks CI status with `scripts/check-ci-verification.py`.
-  When CI has already verified the code (by commit SHA or identical git tree ID), the release runs
-  `./gradlew assemble verifyClientOnlyPackaging verifySelectedPins` followed by `verifyProtectedJar` and
-  `scripts/check-player-download.py`, skipping duplicate execution of the 600+ unit tests and format/architecture
-  gates that CI already executed. If CI has not verified the code (such as a direct push or unverified merge),
-  it automatically falls back to `./gradlew build` as a safeguard, ensuring untested changes are never published.
+- **Verified by construction (exact tree + complete CI).** The release workflow runs
+  `scripts/check-ci-verification.py`, which authorises the fast path only when:
+  1. a successful `ci.yml` run left a run-associated `ci-checkout-provenance` Actions artifact whose
+     recorded `checkout_tree` equals the release commit's tree (recorded by CI after `actions/checkout`,
+     cross-checked against the Actions API for run id, attempt, repository, workflow path and head_sha —
+     never against mutable PR `merge_commit_sha` / `pull_requests[]`); and
+  2. every mandatory CI job on that run completed successfully (repository integrity; build/checks/unit tests;
+     dedicated-server smoke; client/hull evidence; shield-boundary live TNT; protected jar).
+  On that path the release runs `./gradlew assemble verifyClientOnlyPackaging verifySelectedPins`, then
+  `verifyProtectedJar` and `scripts/check-player-download.py`, skipping duplicate execution of the 600+ unit
+  tests and format/architecture gates CI already ran.
+- **Honest fallback (Gradle gates ≠ complete CI).** If provenance is missing/expired/untrusted, the tree
+  does not match, any mandatory job is incomplete, the API fails, or `force_full_build` is set, the release
+  falls back to `./gradlew build`. That is the **full Gradle build** (unit tests and in-process gates) plus
+  the usual release packaging checks — it is **not** a re-run of the separate CI integration jobs
+  (dedicated-server smoke, client evidence, shield-boundary TNT, protected-jar live). Releases without a
+  matching complete CI run remain supported (direct pushes, manual dispatches, emergency publishes); they
+  carry that reduced verification guarantee rather than being refused. Prefer a green `ci.yml` run on the
+  exact tree before publishing when those integration jobs matter.
 - **Warm cache, shared with CI.** Both CI and release builds pass `--build-cache`, and the runner identity's
   `~/.gradle` holds the cache, so the release build of a commit CI already built reuses task outputs (inputs are
   hashed, so a hit means the identical inputs passed the same gate) and takes seconds. The cost is that a release
