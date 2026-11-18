@@ -116,6 +116,7 @@ public final class VsCollisionBodies implements CollisionBodyPort {
                 "vs teleport @v[id=%d] %.9f %.9f %.9f (0 0 0) (%.9f %.9f %.9f) (%.9f %.9f %.9f)",
                 id, position.x(), position.y(), position.z(), velocity.x(), velocity.y(), velocity.z(),
                 spin.x(), spin.y(), spin.z());
+        ships.markCollisionTeleport(body.ship());
         int result = server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withLevel(level)
                 .withSuppressedOutput().withPermission(4), command);
         if (result <= 0) { throw new IllegalStateException("VS refused range teleport: " + command); }

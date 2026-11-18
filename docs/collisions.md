@@ -147,3 +147,49 @@ measured on the A6 range ([`verification/collision-feasibility/`](../verificatio
   corroboration: ADR-0166 D2 is its schema and D3 its refusals. The owner answered D-02 with
   this (2026-11-17), so A2 can start.
 * Damage-on-contact stays blocked while #599 is open (ADR-0166 D5).
+
+## Collision witnesses (Issue #645, A2)
+
+The server collects a complete physics callback's body states in a bounded ring. P1 drains the ring after lifecycle
+reconciliation. P3 checks the incarnation, actuator generation, motion generation, frame version, dimension and
+step continuity before reading any geometry. Geometry reads use resident world chunks and the A8 hull surface index.
+During a skipped simulation tick the ring keeps recording. A full ring discards that drain and its continuity
+history. The next complete batch establishes a new baseline.
+
+The broad phase compares swept transformed occupied bounds within one dimension and skips empty terrain sections.
+It uses the occupied hull index wherever the index has current coverage. The narrow phase queries exterior cells
+within the overlap and computes the first contact of two oriented one-metre boxes. Fixed-orientation motion uses
+the overlap interval along the separating axes. For rotation, conservative advancement bounds each voxel's
+displacement by its distance from the measured centre of mass and the angular step. The estimate supports at most
+0.12 rad per body per step and refuses steps it cannot resolve within 48 advances. Partial collision shapes such
+as slabs, fences and hull slopes are deferred. Breach fields have no collision geometry.
+
+A witness carries the contact point and unit B-to-A normal in world and model coordinates, the actual inertia
+about the ship's model-space centre of mass, the pre-contact point velocity, the bracketing frames and velocities,
+and the body response after subtracting gravity and Voidcraft's applied force. The resulting impulse describes
+the net step and is shared evidence across patches. The pinned engine reports no impulse per contact. Classic can
+deliver its response one physics step after geometric entry. In that case the witness keeps the original
+first-contact geometry and identifies the separate response window. One missing step or a change to either hull
+invalidates that association.
+
+The detector publishes validated witnesses, uncertainty with a reason, near misses, non-damaging rest and
+unavailable results. A geometric hit with no agreeing velocity response cannot become a validated witness.
+World blocks and other ships are distinct targets. Shield-shell contact belongs to the later kinetic shield work.
+The engine configuration in a witness records the configured backend at launch. ADR-0001 describes the limits of
+inferring the active native backend from the configuration.
+
+The initial speed limits in ADR-0166 apply before any contact leaves the tracker. The maximum is 300 m/s at a
+three-cell axial wall or against another ship, and 30 m/s at a one-cell wall. The server may set a lower cap.
+The tracker makes no block, shield, force or network changes. The damage gate in ADR-0166 D5 remains in force
+while #599 is open.
+
+### Work bounds
+
+The ring holds 32 complete dimension callbacks with up to 128 bodies per callback. Each game tick can inspect
+2,048 nearby bounds, process 128 candidate pairs, test 16,384 voxel sweeps and read at most 32,768 candidate cells.
+The coarse terrain query inspects up to 8,192 sections per pair.
+A pair preserves up to 128 simultaneous patches. An exhausted budget produces an explicit refusal. The tracker
+builds no whole-hull contact list, and the world queries take no chunk tickets.
+
+The [verification record](../verification/collision-witness/README.md) contains the measured speed matrix,
+raw traces and local-query costs for the named hulls.

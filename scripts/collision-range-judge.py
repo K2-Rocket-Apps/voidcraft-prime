@@ -70,6 +70,9 @@ def judge(rows):
         measured = None
         first = physics[expected[0]]
         kind = start["case"]
+        if kind in ("rest", "miss") and any(r["type"] == "witnessStats" for r in rows):
+            check("rest and miss emit no validated collision witnesses", not any(
+                r["type"] == "collisionWitness" and r.get("classification") == "VALIDATED" for r in rows))
         if kind == "rest":
             check("rest spans at least 10000 ticks", start["ticks"] >= 10000)
             for ship in expected:

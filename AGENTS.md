@@ -965,6 +965,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   puts them on her roof as a player does, placed by hand (ADR-0048 Amendment 1); `--placed none --expect-dorsal
   report` records where unplaced ones go. It needs `build/endeavour-roof.csv` from `EndeavourShieldStackingTest`. Run nothing else
   under Gradle meanwhile.
+- **Collision witnesses** (Issue #645, A2, [collision reference](docs/collisions.md)): P1 drains bounded dimension
+  callbacks and P3 checks swept occupied cells against resident geometry and the measured body response. The existing
+  range's `a2-*` cases verify the witness. [ADR-0166](docs/decisions/0166-engine-contact-feasibility.md) records
+  the backend measurements and the restrictions on damage.
 - **Collision configuration** (Issue #660, A7, [`docs/collisions.md`](docs/collisions.md)): `CollisionConfig` is the one
   object every collision issue reads: nine gates (all off until their behaviour lands, `CollisionGate.IMPLEMENTED`),
   per-dimension switches, caps with ceilings in code, and the one joule-to-EU boundary, `MechanicalToGameEnergy`

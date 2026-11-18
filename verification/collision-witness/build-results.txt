@@ -1,0 +1,8 @@
+CLEAN: no module boundary violations in compiled classes.
+CLEAN: no module boundary violations.
+CLEAN: no formatting findings.
+    COLLISION_HULL tempest blocks=243709 trials=600 readySections=160/1020 querySectionReads=0 candidatePairsMax=2 sweptTestsMax=2 cellsReadMax=10 ringHighWater=3/32 ringDropped=0 gameP95Us=57.71 gameAllocP95Bytes=30392 ringOfferBatchP95Us=0.41
+    COLLISION_HULL strake blocks=10791 trials=600 readySections=28/28 querySectionReads=0 candidatePairsMax=2 sweptTestsMax=2 cellsReadMax=10 ringHighWater=3/32 ringDropped=0 gameP95Us=38.87 gameAllocP95Bytes=25912 ringOfferBatchP95Us=0.40
+    COLLISION_HULL cosco blocks=1180244 trials=600 readySections=320/5940 querySectionReads=0 candidatePairsMax=2 sweptTestsMax=2 cellsReadMax=10 ringHighWater=3/32 ringDropped=0 gameP95Us=30.45 gameAllocP95Bytes=21136 ringOfferBatchP95Us=0.41
+    COLLISION_HULL endeavour blocks=2374 trials=600 readySections=8/8 querySectionReads=0 candidatePairsMax=2 sweptTestsMax=2 cellsReadMax=10 ringHighWater=3/32 ringDropped=0 gameP95Us=15.45 gameAllocP95Bytes=18776 ringOfferBatchP95Us=0.34
+BUILD SUCCESSFUL in 8m 34s
