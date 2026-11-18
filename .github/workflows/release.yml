@@ -21,6 +21,11 @@ on:
     branches: [main, develop, qa]
   workflow_dispatch:
     inputs:
+      force_full_build:
+        description: >-
+          Force re-running the full CI test suite (./gradlew build) during release even if CI has already passed for this tree.
+        type: boolean
+        default: false
       skip_protected_jar:
         description: >-
           Emergency escape hatch only. Every release (push or manual) builds BOTH the unprotected jar and the
@@ -75,6 +80,7 @@ jobs:
     runs-on: [self-hosted, Linux, X64, voidcraft-prime]
     permissions:
       contents: write
+      actions: read
     timeout-minutes: 90
 
     steps:
@@ -119,22 +125,39 @@ jobs:
           echo "JAVA_HOME=${JAVA_HOME}"
           ./gradlew --version
 
-      - name: Build the mod jar and run every gate
+      - name: Check CI verification status
+        id: ci_status
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # The release is green by construction: `build` runs the format gate,
-          # both architecture gates, the dependency pin check, and every module's
-          # tests. A jar is only ever published from a tree that passed them.
-          #
-          # --build-cache reuses the outputs CI's identical build of this commit
-          # already produced in the runner's own ~/.gradle (task inputs are hashed, so
-          # a hit means the very same inputs already passed the same gate), which
-          # turns this into a near-instant step after CI instead of a second full
-          # build. No --write-locks and no --refresh-dependencies, for the same
-          # reason CI passes neither: a lock or checksum that no longer matches must
-          # fail this job rather than be rewritten by it.
-          ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
+          python3 scripts/check-ci-verification.py --commit "${GITHUB_SHA}"
+
+      - name: Build and verify the mod jar
+        shell: bash
+        env:
+          CI_VERIFIED: ${{ steps.ci_status.outputs.ci_verified }}
+          CI_RUN_URL: ${{ steps.ci_status.outputs.ci_run_url }}
+          FORCE_FULL_BUILD: ${{ inputs.force_full_build }}
+        run: |
+          set -euo pipefail
+          # Releases are primarily responsible for building, verifying, and publishing artifacts.
+          # When equivalent CI checks have already passed for the exact code being released (matched
+          # by commit SHA or git tree ID), skip re-running the full test suite and run artifact
+          # assembly along with release-specific packaging and pin verification.
+          # If CI has not verified this exact code (direct push, unverified merge, or force_full_build),
+          # fall back to './gradlew build' so untested changes are never published.
+          if [ "${CI_VERIFIED}" = "true" ] && [ "${FORCE_FULL_BUILD:-false}" != "true" ]; then
+            echo "CI verification confirmed from ${CI_RUN_URL}. Skipping redundant test suite."
+            echo "Executing artifact assembly and packaging integrity gates..."
+            ./gradlew assemble verifyClientOnlyPackaging verifySelectedPins \
+              --build-cache --no-daemon --console=plain --stacktrace
+          else
+            echo "No prior successful CI run found for this tree/commit (or force_full_build requested)."
+            echo "Executing full test suite and verification gates via gradlew build..."
+            ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
+          fi
 
       - name: Build and verify the protected jar
         # ON by default for every release (push or manual), by the owner's 2026-11-15 approval of ADR-0162.
@@ -281,7 +304,7 @@ jobs:
 
           ## Provenance
 
-          Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above, with the full \`./gradlew build\` gate set — formatting, both ADR-0002 architecture gates, the dependency pin check, and every module's tests — passing, on a runner with no Gradle cache, so every dependency was re-resolved against \`gradle/verification-metadata.xml\`.
+          Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above. Dependencies were resolved against strictly pinned, locked dependencies (\`gradle/verification-metadata.xml\`). Artifact and packaging integrity (including client-only entry separation and dependency pins) and obfuscation verification passed before publishing. Full test suites and integration smoke gates are enforced by CI.
           NOTES
 
           echo "file=${notes_file}" >> "${GITHUB_OUTPUT}"

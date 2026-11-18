@@ -168,19 +168,20 @@ The Voidcraft deploy agent no longer needs a push CI run: it accepts a successfu
 `workflow_dispatch` run of `ci.yml` on that exact commit. A merge of a stale PR has neither, so the agent
 waits up to two hours for a manual CI run on that commit and then rejects the release.
 
-Two properties are worth keeping when this workflow changes:
+Releases are primarily responsible for building, verifying, and publishing artifacts rather than unnecessarily
+repeating the full CI test suite. Two properties are preserved:
 
-- **Green by construction.** The job runs the full `./gradlew build` — formatting,
-  both architecture gates, the dependency pin check, and every module's tests —
-  before it publishes anything, so a jar can only be released from a tree that
-  passed them.
-- **Warm cache, shared with CI.** Both the CI build and the release build pass
-  `--build-cache`, and the runner identity's `~/.gradle` holds the cache, so the
-  release build of a commit CI already built reuses CI's task outputs (inputs are
-  hashed, so a hit means the identical inputs passed the same gate) and takes
-  seconds instead of a second full build. The cost is that a release is no longer a
-  continuous cold-cache check; `scripts/fresh-clone-build.sh` remains that check
-  (see the cache policy below). Run it after any dependency change.
+- **Verified by construction.** The release workflow checks CI status with `scripts/check-ci-verification.py`.
+  When CI has already verified the code (by commit SHA or identical git tree ID), the release runs
+  `./gradlew assemble verifyClientOnlyPackaging verifySelectedPins` followed by `verifyProtectedJar` and
+  `scripts/check-player-download.py`, skipping duplicate execution of the 600+ unit tests and format/architecture
+  gates that CI already executed. If CI has not verified the code (such as a direct push or unverified merge),
+  it automatically falls back to `./gradlew build` as a safeguard, ensuring untested changes are never published.
+- **Warm cache, shared with CI.** Both CI and release builds pass `--build-cache`, and the runner identity's
+  `~/.gradle` holds the cache, so the release build of a commit CI already built reuses task outputs (inputs are
+  hashed, so a hit means the identical inputs passed the same gate) and takes seconds. The cost is that a release
+  is no longer a continuous cold-cache check; `scripts/fresh-clone-build.sh` remains that check (see the cache
+  policy below). Run it after any dependency change.
 
 A fork guard (`if: github.repository == 'K2-Rocket-Apps/voidcraft-prime'`) stops a
 copy of this repository attempting to publish from itself.
