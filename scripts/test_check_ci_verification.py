@@ -162,13 +162,18 @@ def _artifact_meta(run_id=42, artifact_id=7, expired=False, name=None):
 
 
 def _git_commit(*, checkout_sha=COMMIT_MERGE_A, tree=TREE_RELEASE,
-                head=COMMIT_PR_HEAD_A, base="6666" * 10, signed=True):
+                head=COMMIT_PR_HEAD_A, base="6666" * 10, signed=True,
+                github_committer=True):
     """GitHub git/commits/{sha} fixture for the CI synthetic merge commit."""
     return {
         "sha": checkout_sha,
         "tree": {"sha": tree},
         "parents": [{"sha": base}, {"sha": head}],
         "verification": {"verified": signed, "reason": "valid" if signed else "unsigned"},
+        "committer": {
+            "name": "GitHub" if github_committer else "Other",
+            "email": "noreply@github.com" if github_committer else "other@example.com",
+        },
     }
 
 
@@ -408,7 +413,15 @@ class TestVerifyCheckoutCommit(unittest.TestCase):
         with patch.object(CHECK, "_gh_api", return_value=_git_commit(signed=False)):
             ok, reason = CHECK.verify_checkout_commit(_provenance(), _make_run(), REPO)
         self.assertFalse(ok)
-        self.assertIn("GitHub-signed", reason)
+        self.assertIn("signature", reason)
+
+    def test_other_verified_signer_rejected(self):
+        # A GitHub "verified" signature by itself is not proof of GitHub's
+        # synthetic merge machinery signing the checked-out commit.
+        with patch.object(CHECK, "_gh_api", return_value=_git_commit(github_committer=False)):
+            ok, reason = CHECK.verify_checkout_commit(_provenance(), _make_run(), REPO)
+        self.assertFalse(ok)
+        self.assertIn("not created by GitHub", reason)
 
     def test_recorded_base_parent_checked_when_available(self):
         run = _make_run(pull_requests=[{"number": 733, "base": {"sha": "7777" * 10}}])
