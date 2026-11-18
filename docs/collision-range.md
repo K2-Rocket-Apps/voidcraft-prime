@@ -138,3 +138,16 @@ The seeded gate makes a disposable source copy, halves the actual launch velocit
 runs the real speed10 smoke and requires the judge to fail specifically on measured speed. The ordinary gate
 experiment suite runs the judge's negative tests; `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` also runs this live source
 mutation. It never adds a fault flag or fake success path to production code.
+
+### A2 collision witness cases (#645)
+
+Run on the pinned Classic backend with `scripts/collision-range-smoke.sh a2-wall a2-ships a2-thin a2-ground
+a2-timescale`. The speed cases let each hull leave the five-second load freeze before launch. The harness sets
+the collision cap to 300 m/s for these cases and restores the operator's file on exit. It retains the raw physics
+rows and writes `collisionWitness` and `witnessStats` rows from the server's production tracker. It checks the
+contact plane and world normal for the wall and the stationary target, the step and frame provenance, refusal
+above the supported speeds, absence of new impacts at rest, and refusal on a ring overrun at timescale 0.1.
+
+The witness rows name the sweep and response steps independently. A configuration value records the backend
+requested at launch. Use the saved server log and environment file to audit that setting. `witnessStats` records
+candidate work, processing time and ring occupancy as bounded per-tick aggregates.

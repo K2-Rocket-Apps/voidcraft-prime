@@ -1,0 +1,103 @@
+package dev.voidcraft.domain.collision;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import org.junit.jupiter.api.Test;
+
+final class CollisionSweepTest {
+    private static final DimensionKey DIMENSION = new DimensionKey("voidcraft", "space");
+    private static final BlockRegion CELL = BlockRegion.of(new BlockCell(0, 0, 0));
+    private static final double EPSILON = 2.0e-7;
+
+    @Test
+    void translationAndNormalAreAccurateAtWorldScale() {
+        for (double origin : new double[] {0, 40_000, 2_000_000, 29_999_000}) {
+            var a = motion(origin, 0, origin, new WorldVector(5, 0, 0), WorldVector.ZERO);
+            var b = motion(origin + 3, 0.25, origin, WorldVector.ZERO, WorldVector.ZERO);
+            var hit = CollisionSweep.first(a, CELL, b, CELL);
+            assertEquals(CollisionSweep.Status.HIT, hit.status());
+            assertEquals(0.4, hit.fraction(), EPSILON);
+            assertEquals(new WorldVector(-1, 0, 0), hit.normal());
+            assertEquals(origin + 3, hit.point().x(), EPSILON);
+            assertEquals(0.625, hit.point().y(), EPSILON);
+            assertEquals(origin + 0.5, hit.point().z(), EPSILON);
+            double error = hit.point().minus(new WorldPoint(origin + 3, 0.625, origin + 0.5)).length();
+            double normalError = hit.normal().minus(new WorldVector(-1, 0, 0)).length();
+            System.out.printf(java.util.Locale.ROOT, "SWEEP origin=%.0f positionError=%.9g normalError=%.9g%n",
+                    origin, error, normalError);
+        }
+    }
+
+    @Test
+    void opposingBodiesUseRelativeMotion() {
+        var hit = CollisionSweep.first(motion(0, 0, 0, new WorldVector(5, 0, 0), WorldVector.ZERO), CELL,
+                motion(5, 0, 0, new WorldVector(-3, 0, 0), WorldVector.ZERO), CELL);
+        assertEquals(CollisionSweep.Status.HIT, hit.status());
+        assertEquals(0.5, hit.fraction(), EPSILON);
+        assertEquals(3.5, hit.point().x(), EPSILON);
+    }
+
+    @Test
+    void glancingPassAndInitialOverlapHaveDifferentDispositions() {
+        var a = motion(0, 0, 0, new WorldVector(5, 0, 0), WorldVector.ZERO);
+        var miss = motion(3, 1.00001, 0, WorldVector.ZERO, WorldVector.ZERO);
+        var overlap = motion(0.75, 0, 0, WorldVector.ZERO, WorldVector.ZERO);
+        assertEquals(CollisionSweep.Status.MISS, CollisionSweep.first(a, CELL, miss, CELL).status());
+        assertEquals(CollisionSweep.Status.OVERLAP, CollisionSweep.first(a, CELL, overlap, CELL).status());
+    }
+
+    @Test
+    void adjacentTileTangenciesDoNotMultiplyTheFlatPlateManifold() {
+        var a = motion(0, 1.25, 0, new WorldVector(0, -1, 0), WorldVector.ZERO);
+        var b = motion(0, 0, 0, WorldVector.ZERO, WorldVector.ZERO);
+        int hits = 0;
+        for (int x = 0; x < 7; x++) {
+            for (int z = 0; z < 7; z++) {
+                var cell = BlockRegion.of(new BlockCell(x, 0, z));
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        var tile = BlockRegion.of(new BlockCell(x + dx, 0, z + dz));
+                        if (CollisionSweep.first(a, cell, b, tile).status() == CollisionSweep.Status.HIT) {
+                            hits++;
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(49, hits);
+    }
+
+    @Test
+    void rotationSweepsRemoteCellAndFastSpinIsRefused() {
+        var tip = BlockRegion.of(new BlockCell(9, 0, 0));
+        var rotating = motion(0, 0, 0, WorldVector.ZERO, new WorldVector(0, 0, 0.10));
+        var wall = motion(9, 1.5, 0, WorldVector.ZERO, WorldVector.ZERO);
+        var hit = CollisionSweep.first(rotating, tip, wall, CELL);
+        double expected = 0.05;
+        for (int i = 0; i < 5; i++) {
+            expected -= (10 * Math.sin(expected) + Math.cos(expected) - 1.5)
+                    / (10 * Math.cos(expected) - Math.sin(expected));
+        }
+        assertEquals(CollisionSweep.Status.HIT, hit.status());
+        assertEquals(expected / 0.10, hit.fraction(), 2.0e-6);
+        assertEquals(-1, hit.normal().y(), EPSILON);
+        assertEquals(1.5, hit.point().y(), EPSILON);
+        assertTrue(rotating.bounds(tip).contains(DIMENSION, hit.point()));
+        var fast = motion(0, 0, 0, WorldVector.ZERO, new WorldVector(0, 0, 0.13));
+        assertEquals(CollisionSweep.Status.UNSUPPORTED, CollisionSweep.first(fast, tip, wall, CELL).status());
+    }
+
+    private static CollisionSweep.Motion motion(double x, double y, double z, WorldVector travel, WorldVector spin) {
+        var frame = new ShipFrame(DIMENSION, ModelPoint.ORIGIN, new WorldPoint(x, y, z), Rotation.IDENTITY, 1);
+        return new CollisionSweep.Motion(frame, ModelPoint.ORIGIN, travel, spin);
+    }
+}

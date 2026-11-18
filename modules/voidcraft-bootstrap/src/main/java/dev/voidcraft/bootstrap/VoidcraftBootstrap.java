@@ -583,6 +583,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
     /** Issue #661, ADR-0164: every demanded hull's occupied and exterior cells near a box, for contact code. */
     private volatile dev.voidcraft.domain.surface.HullSurfaceIndex hullSurfaces;
+    private dev.voidcraft.domain.collision.CollisionWitnessTracker collisionWitnesses;
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
     private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
@@ -1203,6 +1204,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.blocks().addStructureListener(surfaceIndex);
         damage.addCommitObserver(surfaceIndex);
         hullSurfaces = surfaceIndex;
+        collisionWitnesses = new dev.voidcraft.domain.collision.CollisionWitnessTracker(
+                ships.collisionWitnessSteps(), surfaceIndex, ships.directory(), ships.state(), ships.blocks(),
+                new dev.voidcraft.adapter.vs.VsCollisionGeometry(ships), propulsion::generationOf);
         // ADR-0148 D9: aboard is a seat or a body cell in one of her rooms, decided here and told only to that player.
         hullFieldReplication = new dev.voidcraft.bootstrap.defense.HullFieldReplicationHook(server, ships,
                 hullFieldSystem, new dev.voidcraft.application.hullfield.ShipOccupancy(ships.state(),
@@ -3438,7 +3442,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
             collisionRange = new dev.voidcraft.bootstrap.collision.CollisionRange(
                     new dev.voidcraft.adapter.vs.VsCollisionBodies(server, ships),
-                    java.nio.file.Path.of("../build/reports/runtime/collision-range"));
+                    java.nio.file.Path.of("../build/reports/runtime/collision-range"), collisionWitnesses::latest);
             DevCommandGatewayImpl devGateway =
                     new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock);
             devGateway.attachCollision(collisionRange);
@@ -3495,6 +3499,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             planets.p0(active.ships().tick());
         }
         active.flight().ingestPhysics(active.ships().directory(), active.ships().physics());
+        var collisionSettings = collisionConfig();
+        active.ships().watchCollisions(collisionSettings.dimensions());
+        if (collisionWitnesses != null) {
+            collisionWitnesses.ingest();
+        }
         active.tickDriver().applyStructureEvents(active.ships().tick());
         // P2: the compartment mirror catches up with the blocks discovery just observed, and
         // persisted breaches are staged onto whichever ships have become tracked since.
@@ -3617,6 +3626,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (surfaces != null) {
             // Issue #661: P3, before P7's contact work, re-read what last tick's commits changed, then first reads.
             surfaces.tick(active.ships().tick());
+        }
+        if (collisionWitnesses != null) {
+            collisionWitnesses.discover(active.ships().tick(), collisionSettings, System.nanoTime());
         }
         dev.voidcraft.domain.hullfield.HullFieldSystem demandingFields = hullFields;
         for (var ship : active.ships().directory().activeShips()) {
@@ -4095,6 +4107,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     private void stopRuntime(MinecraftServer server) {
         if (collisionRange != null) { collisionRange.shutdown(); collisionRange = null; }
+        collisionWitnesses = null;
         adminControl = null;
         dev.voidcraft.bootstrap.bugreport.BugRecorderService stoppingRecorder = bugRecorder;
         bugRecorder = null;

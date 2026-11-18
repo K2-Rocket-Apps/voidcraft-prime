@@ -2,6 +2,7 @@
 """Drive real developer commands and retain raw server records. Judge in a separate process."""
 import contextlib
 import json
+import math
 import os
 import pathlib
 import re
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import defaultdict
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "build/reports/runtime/collision-range"
@@ -19,6 +21,9 @@ CASES = ["drop", "rest", "miss", "speed5", "speed10", "speed30", "speed100", "sp
 # Issue #644 (A1, ADR-0166): feasibility cases. Raw evidence only; collision-feasibility-analyze.py reads them.
 A1_CASES = ["a1-ground", "a1-slide", "a1-wall", "a1-thin", "a1-overworld-wall", "a1-ships", "a1-ship-speed",
             "a1-blocks", "a1-unloaded", "a1-endeavour", "a1-strake", "a1-speed-limit", "a1-ship-speed-waited"]
+
+
+A2_CASES = ["a2-wall", "a2-ships", "a2-thin", "a2-ground", "a2-timescale"]
 
 
 class Server:
@@ -97,8 +102,8 @@ class Server:
 
 def main():
     cases = sys.argv[1:] or CASES
-    if any(case not in CASES + A1_CASES for case in cases):
-        raise ValueError("cases: " + " ".join(CASES + A1_CASES))
+    if any(case not in CASES + A1_CASES + A2_CASES for case in cases):
+        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
     if not 1 <= repeats <= 3:
         raise ValueError("COLLISION_REPEATS must be 1..3")
@@ -114,7 +119,8 @@ def main():
                 if (RUN / "config/valkyrienskies/vs_core_server.json").exists() else "engine default"}
     (OUT / f"environment-{tag}.json").write_text(json.dumps(metadata, indent=2) + "\n")
     core = RUN / "config/valkyrienskies/vs-core-server.toml"
-    paths = [RUN / "server.properties", RUN / "config/voidcraft-server.json", RUN / "eula.txt", core]
+    collision_config = RUN / "config/voidcraft-collision.properties"
+    paths = [RUN / "server.properties", RUN / "config/voidcraft-server.json", RUN / "eula.txt", core, collision_config]
     backups = {p: p.read_bytes() if p.exists() else None for p in paths}
     backend = os.environ.get("COLLISION_BACKEND")
     if backend:
@@ -136,6 +142,8 @@ def main():
         world = f"voidcraft-collision-{tag}"
         (RUN / "eula.txt").write_text("eula=true\n")
         (RUN / "config").mkdir(exist_ok=True)
+        if any(case in A2_CASES for case in cases):
+            collision_config.write_text("version=1\ncaps.max_impact_speed=300\n")
         # #644: COLLISION_WORLD_RESIDENCY=false turns off Voidcraft's own world-chunk tickets (ADR-0030), so a hull can
         # reach terrain nobody holds loaded. Default: as shipped.
         residency = os.environ.get("COLLISION_WORLD_RESIDENCY", "true")
@@ -188,6 +196,8 @@ def main():
                     server.command(f"execute in {dimension} run tp CollisionCamera 20 90 -20 45 15")
                 if case.startswith("a1-"):
                     feasibility(server, case, evidence)
+                elif case in A2_CASES:
+                    a2_witness_cases(server, case, evidence)
                 elif case in ("drop", "rest"):
                     server.collide("fixture stone 0 80 0", dimension, r"collision fixture=stone")
                     ship = server.hull(dimension=dimension, y=100)
@@ -222,6 +232,8 @@ def main():
             manifest.write_text(json.dumps({"environment": f"environment-{tag}.json", "serverLog": log.name,
                                             "cases": evidence}, indent=2) + "\n")
             print("FEASIBILITY-MANIFEST " + str(manifest), flush=True)
+        a2 = [row for row in evidence if row["label"].startswith("a2-")]
+        witnesses_passed = judge_witnesses(a2) if a2 else True
         if reports:
             command = [sys.executable, "scripts/collision-range-judge.py", "--repetitions", str(repeats),
                        *map(str, reports)]
@@ -232,8 +244,8 @@ def main():
                 "environment": f"environment-{tag}.json", "serverLog": log.name,
                 "acceptanceReports": [p.name for p in reports], "repetitions": repeats,
                 "cases": cases, "judgeExit": result.returncode}, indent=2) + "\n")
-            return result.returncode
-        return 0
+            return result.returncode or int(not witnesses_passed)
+        return int(not witnesses_passed)
     finally:
         if server and server.process.poll() is None:
             with contextlib.suppress(Exception):
@@ -274,7 +286,7 @@ def a1_record(server, evidence, label, request, ticks, dimension="voidcraft:spac
     server.wait(r"COLLISION-REPORT .*" + re.escape(report) + r" reason=complete", offset,
                 timeout=max(180, ticks / 20 * 3))
     evidence.append({"label": label, "request": request, "dimension": dimension, "report": report})
-    print(f"A1 {label} -> {report}", flush=True)
+    print(f"{'A2' if label.startswith('a2-') else 'A1'} {label} -> {report}", flush=True)
     if MANIFEST:  # Rewritten after every recording, so an aborted run keeps what it measured.
         MANIFEST["path"].write_text(json.dumps(dict(MANIFEST["head"], cases=evidence), indent=2) + "\n")
 
@@ -284,6 +296,96 @@ def a1_spawned(server, kind, x, y, z):
     found = server.wait(r"spawned as ship#(\d+) at cell\((-?\d+), (-?\d+), (-?\d+)\)", offset, timeout=900)
     server.wait(r"lifecycle ship " + found[1] + r" ACTIVE", 0, timeout=60)
     return found[1], int(found[2]), int(found[3]), int(found[4])
+
+
+def a2_witness_cases(server, case, evidence):
+    ground = "minecraft:overworld"
+    if case == "a2-ground":
+        server.collide("fixture stone 0 80 0", ground, r"collision fixture=stone")
+        ship = server.hull(dimension=ground, y=100)
+        time.sleep(6)
+        a1_record(server, evidence, "a2-ground-drop", f"drop {ship} 10", 220, ground)
+        a1_record(server, evidence, "a2-ground-rest", f"rest {ship}", 300, ground)
+        return
+    if case == "a2-timescale":
+        ship = server.hull()
+        server.hull(dimension=ground, x=20, y=100)
+        time.sleep(6)
+        server.command("voidcraftdev timescale 0.1")
+        try:
+            a1_record(server, evidence, case, f"rest {ship}", 120)
+        finally:
+            server.command("voidcraftdev timescale 1")
+        return
+    speeds = (10, 30, 100) if case == "a2-thin" else (10, 30, 100, 300, 1000)
+    for speed in speeds:
+        server.collide("reset", expect=r"collision reset .*remaining=0")
+        ship = server.hull()
+        if case == "a2-ships":
+            target = server.hull(z=40)
+        else:
+            fixture = "thin" if case == "a2-thin" else "wall"
+            server.collide(f"fixture {fixture} 0 72 48", expect=r"collision fixture=")
+            target = "0 80 48"
+        time.sleep(6)
+        a1_record(server, evidence, f"{case}-{speed}", f"ram {ship} {target} {speed}", int(1300 / speed) + 40)
+
+
+def judge_witnesses(evidence):
+    """Count successes once per run and check the A2 trace against the independently authored range geometry."""
+    matrix = defaultdict(lambda: [0, 0])
+    passed = True
+    for record in evidence:
+        label = record["label"]
+        with (OUT / record["report"]).open(encoding="utf-8") as stream:
+            rows = [json.loads(line) for line in stream]
+        witnesses = [row for row in rows if row["type"] == "collisionWitness"]
+        hits = [row for row in witnesses if row["classification"] == "VALIDATED"]
+        stats = [row for row in rows if row["type"] == "witnessStats"]
+        drops = sum(row["ringDropped"] for row in stats)
+        ok = bool(stats) and rows[-1]["reason"] == "complete" and rows[-1]["writerDropped"] == 0
+        detail = ""
+        if label == "a2-timescale":
+            ok &= drops > 0 and not hits
+            detail = f"dropped={drops}"
+        elif label == "a2-ground-rest":
+            ok &= not hits and drops == 0
+            detail = "validated=" + str(len(hits))
+        elif label == "a2-ground-drop":
+            # A1 captured physical support loss on this exact fixture. Record the disposition of each run.
+            detail = "validated=" + str(len(hits))
+        else:
+            speed = int(label.rsplit("-", 1)[1])
+            supported = speed <= (30 if label.startswith("a2-thin") else 300)
+            if not supported:
+                speeds = [math.hypot(*row["velocity"]) for row in rows if row["type"] == "physics"]
+                refused = any(row["reason"] == "OUT_OF_ENVELOPE" for row in witnesses)
+                ok &= not hits and refused and max(speeds, default=0) >= speed * 0.98
+                detail = "unsupported"
+            else:
+                ship_target = label.startswith("a2-ships")
+                expected_plane = 37 if ship_target else 48
+                error = max((abs(row["worldPoint"]["z"] - expected_plane) for row in hits), default=math.inf)
+                normal_error = max((math.hypot(row["worldNormal"]["x"], row["worldNormal"]["y"],
+                                               row["worldNormal"]["z"] + 1) for row in hits), default=math.inf)
+                def body_valid(body):
+                    return (body["preResponseStep"] - body["preStep"] in (0, 1)
+                            and body["postStep"] == body["preResponseStep"] + 1
+                            and body["epoch"] > 0 and body["afterNanos"] >= body["beforeNanos"]
+                            and all(body["cell"][axis] - 1e-5 <= body["modelPoint"][axis]
+                                    <= body["cell"][axis] + 1 + 1e-5 for axis in ("x", "y", "z")))
+                ok &= (bool(hits) and drops == 0 and error <= 1e-4 and normal_error <= 1e-4
+                       and all(body_valid(row["bodyA"]) and
+                               (body_valid(row["bodyB"]) if ship_target else row["terrain"]["cell"]["z"] == 48)
+                               for row in hits))
+                detail = f"patches={len(hits)} position_error={error:.6g}m normal_error={normal_error:.6g}"
+        matrix[label][0] += int(ok)
+        matrix[label][1] += 1
+        print(f"{'PASS' if ok else 'FAIL'} {label} {detail}", flush=True)
+        passed &= ok
+    for label, (hits, total) in matrix.items():
+        print(f"WITNESS {label}: {hits}/{total} runs passed", flush=True)
+    return passed
 
 
 def feasibility(server, case, evidence):

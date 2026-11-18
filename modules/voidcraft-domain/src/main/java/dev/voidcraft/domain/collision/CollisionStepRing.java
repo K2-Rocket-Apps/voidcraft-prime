@@ -1,0 +1,110 @@
+package dev.voidcraft.domain.collision;
+
+import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReferenceArray;
+
+/** P1's bounded handoff of whole dimension steps. One physics writer and one game-thread reader. */
+public final class CollisionStepRing {
+    public static final int MAX_BODIES = 128;
+    public static final int CAPACITY = 32;
+
+    public record Body(CollisionWitness.Sample sample, double deltaSeconds, boolean fixed, boolean sleeping,
+            boolean loadFreeze, boolean unmodelledForces, long motionGeneration,
+            Optional<WorldVector> knownLinearAcceleration) {
+        public Body {
+            Objects.requireNonNull(sample);
+            Objects.requireNonNull(knownLinearAcceleration);
+            if (!(deltaSeconds > 0 && deltaSeconds <= 0.1) || motionGeneration <= 0) {
+                throw new IllegalArgumentException("invalid collision physics step");
+            }
+        }
+    }
+
+    public record Step(DimensionKey dimension, long callback, long dimensionStep, long capturedNanos,
+            List<Body> bodies, CollisionWitness.Engine engine, long captureCostNanos) {
+        public Step {
+            Objects.requireNonNull(dimension);
+            bodies = List.copyOf(bodies);
+            Objects.requireNonNull(engine);
+            if (captureCostNanos < 0 || callback <= 0 || dimensionStep <= 0 || bodies.size() > MAX_BODIES) {
+                throw new IllegalArgumentException("invalid collision batch");
+            }
+        }
+    }
+
+    public record Drain(List<Step> steps, long dropped, int highWater) { }
+
+    public static final class Producer {
+        private final AtomicReferenceArray<Step> slots;
+        private final AtomicLong dropped = new AtomicLong();
+        private volatile long produced;
+        private volatile long consumed;
+
+        private Producer(int capacity) {
+            slots = new AtomicReferenceArray<>(capacity);
+        }
+
+        /** The callback retains this producer for its whole step, even across a game-thread fence. */
+        public void offer(Step frame) {
+            Objects.requireNonNull(frame);
+            long tail = produced;
+            if (tail - consumed >= slots.length()) {
+                refuseStep();
+                return;
+            }
+            slots.set((int) (tail & (slots.length() - 1)), frame);
+            produced = tail + 1;
+        }
+
+        public void refuseStep() {
+            dropped.incrementAndGet();
+        }
+    }
+
+    private final int capacity;
+    private volatile Producer current;
+
+    public CollisionStepRing(int capacity) {
+        if (capacity < 2 || capacity > CAPACITY || Integer.bitCount(capacity) != 1) {
+            throw new IllegalArgumentException("collision ring capacity must be a power of two in 2..32");
+        }
+        this.capacity = capacity;
+        current = new Producer(capacity);
+    }
+
+    public Producer producer() {
+        return current;
+    }
+
+    public void clear() {
+        current = new Producer(capacity);
+    }
+
+    public Drain drain() {
+        Producer producer = current;
+        long head = producer.consumed;
+        long tail = producer.produced;
+        int size = (int) (tail - head);
+        if (producer.dropped.get() == 0 && size == 0) {
+            return new Drain(List.of(), 0, 0);
+        }
+        var frames = new ArrayList<Step>(size);
+        for (long index = head; index < tail; index++) {
+            frames.add(producer.slots.getAndSet((int) (index & (capacity - 1)), null));
+        }
+        producer.consumed = tail;
+        long lost = producer.dropped.get();
+        if (lost != 0) {
+            clear();
+            return new Drain(List.of(), lost, size);
+        }
+        return new Drain(List.copyOf(frames), 0, size);
+    }
+}

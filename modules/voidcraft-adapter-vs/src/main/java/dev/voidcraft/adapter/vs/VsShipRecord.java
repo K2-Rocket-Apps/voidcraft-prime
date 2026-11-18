@@ -12,6 +12,7 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Voidcraft's own record of one Valkyrien Skies ship.
@@ -30,6 +31,8 @@ final class VsShipRecord {
     private final ShipKey key;
     private final long engineId;
     private final ShipPhysicsBridge bridge;
+    private final AtomicLong collisionMotionGeneration = new AtomicLong(1);
+    private long collisionActiveAtNanos;
 
 
     private ShipHandle handle;
@@ -81,6 +84,14 @@ final class VsShipRecord {
 
     DimensionKey dimension() {
         return dimension;
+    }
+
+    AtomicLong collisionMotionGeneration() {
+        return collisionMotionGeneration;
+    }
+
+    long collisionActiveAtNanos() {
+        return collisionActiveAtNanos;
     }
 
     ShipPhysicsBridge bridge() {
@@ -255,6 +266,9 @@ final class VsShipRecord {
         state = target;
         stateEnteredAt = tick;
         lastTransitionReason = reason;
+        if (target == ShipLifecycleState.ACTIVE) {
+            collisionActiveAtNanos = System.nanoTime();
+        }
         // Every transition ends an incarnation, so the bridge is re-pointed on every one of them.
         // A physics listener still holding the previous incarnation keeps writing into a ring
         // nothing drains, which is what makes a late frame harmless without joining its thread.
