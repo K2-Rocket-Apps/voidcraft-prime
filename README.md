@@ -31,18 +31,18 @@ Snapshot counts as of 2026-11-17 (including this adaptive viewscreen change); co
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | 1,300, through `91aee241` |
+| Commits on `develop` | 1,303, through `ce1bb122` |
 | ADR files | 170, numbered through 0166 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
 | Java files under `modules/` | 3,130 production and 1,506 test-source |
 | Test classes (files containing `@Test`) | 1,378 |
 | Block definitions with blockstates | 135. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
 | Named `voidcraft:` payload channels | 53 |
-| Directories under `verification/` | 144 |
+| Directories under `verification/` | 145 |
 | Scripts under `scripts/` | 153 files |
 
 | System | State | Evidence |
 |---|---|---|
-| Collision witnesses and developer range | The server sweeps occupied voxels and verifies contact using the measured body response. The range records world and model contact points, refusals, and timing | [Collision reference](docs/collisions.md), [range cases](docs/collision-range.md), ADR-0166 |
+| Collision witnesses and developer range | The server sweeps occupied voxels and verifies contact using the measured body response. The range records world and model contact points, refusals, and timing | [Collision reference](docs/collisions.md), [live verification](verification/collision-witness/README.md), ADR-0166 |
 | Hull surface index for contact sampling | Collision discovery consumes a demanded hull's occupied and exterior cells near a box, exact on every hull (the Cosco included) from per-section air pockets, labelled `UNKNOWN`/`STALE` when not known; updated from commits and damage plans with one section re-read; `inspect surface`. The collision broad phase (#645) that will demand ships is not built | ADR-0164; `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`) |
 | Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player | ADR-0006/0007/0008, ADR-0145, ADR-0146; `scripts/dev-ship-spawn-smoke.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |

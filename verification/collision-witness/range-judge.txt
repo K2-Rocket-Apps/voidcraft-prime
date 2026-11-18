@@ -1,0 +1,249 @@
+Collision range owns the Gradle build outputs; run nothing else under Gradle until it exits.
+RUN a2-wall repeat=1/1
+A2 a2-wall-10 -> range-1794976133613-1.jsonl
+A2 a2-wall-30 -> range-1794976149304-2.jsonl
+A2 a2-wall-100 -> range-1794976160102-3.jsonl
+A2 a2-wall-300 -> range-1794976169803-4.jsonl
+A2 a2-wall-1000 -> range-1794976178902-5.jsonl
+RUN a2-ships repeat=1/1
+A2 a2-ships-10 -> range-1794976194610-6.jsonl
+A2 a2-ships-30 -> range-1794976210406-7.jsonl
+A2 a2-ships-100 -> range-1794976222003-8.jsonl
+A2 a2-ships-300 -> range-1794976231904-9.jsonl
+A2 a2-ships-1000 -> range-1794976241303-10.jsonl
+RUN a2-thin repeat=1/1
+A2 a2-thin-10 -> range-1794976254202-11.jsonl
+A2 a2-thin-30 -> range-1794976269303-12.jsonl
+A2 a2-thin-100 -> range-1794976280102-13.jsonl
+RUN a2-ground repeat=1/1
+A2 a2-ground-drop -> range-1794976289704-14.jsonl
+A2 a2-ground-rest -> range-1794976300902-15.jsonl
+RUN a2-timescale repeat=1/1
+A2 a2-timescale -> range-1794976324104-16.jsonl
+RUN drop repeat=1/1
+RUN rest repeat=1/1
+RUN miss repeat=1/1
+RUN speed5 repeat=1/1
+RUN speed10 repeat=1/1
+RUN speed30 repeat=1/1
+RUN speed100 repeat=1/1
+RUN speed300 repeat=1/1
+RUN commands repeat=1/1
+PASS target away: measured velocity=[0.0, 0.0, 5.000000000003979] spin=[0.0, 0.0, 0.0]
+PASS target toward: measured velocity=[0.0, 0.0, -5.000000000003979] spin=[0.0, 0.0, 0.0]
+PASS target spin: measured velocity=[0.0, 0.0, 0.0] spin=[0.0, 0.9995714561987781, 0.0]
+PASS target stationary: measured velocity=[0.0, 0.0, 0.0] spin=[0.0, 0.0, 0.0]
+range-1794977042605-30.jsonl
+PASS complete recording
+PASS no telemetry lost
+PASS supported recording schema
+PASS no engine contact telemetry lost
+PASS engine contact rows are well formed and name a recorded body
+PASS one or two distinct bodies
+PASS ship 38 physics advances
+PASS ship 38 physics covers recording
+PASS ship 38 finite physics
+PASS ship 38 block census every tick
+PASS ship 38 block census valid
+PASS ship 39 physics advances
+PASS ship 39 physics covers recording
+PASS ship 39 finite physics
+PASS ship 39 block census every tick
+PASS ship 39 block census valid
+PASS contact proxy observed near target with physical response
+PASS measured contact speed matches command
+recorder mean: 0.145267 ms/game tick
+PASS repetitions ('speed', 10.0): 1 of 1
+commanded=10.0 measured=[10.000000000187388] mean=10.000000 variance=0.000000000 spread=0.000000 m/s
+FEASIBILITY-MANIFEST feasibility-1794976102240720345.json
+PASS a2-wall-10 patches=28 position_error=0m normal_error=0 unique_response=True
+PASS a2-wall-30 patches=28 position_error=0m normal_error=0 unique_response=True
+PASS a2-wall-100 patches=28 position_error=0m normal_error=0 unique_response=True
+PASS a2-wall-300 patches=28 position_error=0m normal_error=0 unique_response=True
+PASS a2-wall-1000 unsupported
+PASS a2-ships-10 patches=20 position_error=2.23704e-08m normal_error=6.19937e-20 unique_response=True
+PASS a2-ships-30 patches=7 position_error=2.23517e-08m normal_error=0 unique_response=True
+PASS a2-ships-100 patches=7 position_error=2.23517e-08m normal_error=0 unique_response=True
+PASS a2-ships-300 patches=7 position_error=2.23517e-08m normal_error=0 unique_response=True
+PASS a2-ships-1000 unsupported
+PASS a2-thin-10 patches=28 position_error=0m normal_error=0 unique_response=True
+PASS a2-thin-30 patches=28 position_error=0m normal_error=0 unique_response=True
+PASS a2-thin-100 unsupported
+PASS a2-ground-drop validated=3
+PASS a2-ground-rest validated=0
+PASS a2-timescale dropped=336
+WITNESS a2-wall-10: 1/1 runs passed
+WITNESS a2-wall-30: 1/1 runs passed
+WITNESS a2-wall-100: 1/1 runs passed
+WITNESS a2-wall-300: 1/1 runs passed
+WITNESS a2-wall-1000: 1/1 runs passed
+WITNESS a2-ships-10: 1/1 runs passed
+WITNESS a2-ships-30: 1/1 runs passed
+WITNESS a2-ships-100: 1/1 runs passed
+WITNESS a2-ships-300: 1/1 runs passed
+WITNESS a2-ships-1000: 1/1 runs passed
+WITNESS a2-thin-10: 1/1 runs passed
+WITNESS a2-thin-30: 1/1 runs passed
+WITNESS a2-thin-100: 1/1 runs passed
+WITNESS a2-ground-drop: 1/1 runs passed
+WITNESS a2-ground-rest: 1/1 runs passed
+WITNESS a2-timescale: 1/1 runs passed
+range-1794976331009-17.jsonl
+PASS complete recording
+PASS no telemetry lost
+PASS supported recording schema
+PASS no engine contact telemetry lost
+PASS engine contact rows are well formed and name a recorded body
+PASS one or two distinct bodies
+PASS ship 22 physics advances
+PASS ship 22 physics covers recording
+PASS ship 22 finite physics
+PASS ship 22 block census every tick
+PASS ship 22 block census valid
+PASS dropped ship actually descends
+PASS drop settles with support
+recorder mean: 0.204937 ms/game tick
+range-1794976346707-18.jsonl
+PASS complete recording
+PASS no telemetry lost
+PASS supported recording schema
+PASS no engine contact telemetry lost
+PASS engine contact rows are well formed and name a recorded body
+PASS one or two distinct bodies
+PASS ship 23 physics advances
+PASS ship 23 physics covers recording
+PASS ship 23 finite physics
+PASS ship 23 block census every tick
+PASS ship 23 block census valid
+PASS dropped ship actually descends
+PASS drop settles with support
+recorder mean: 0.180310 ms/game tick
+range-1794976361904-19.jsonl
+PASS complete recording
+PASS no telemetry lost
+PASS supported recording schema
+PASS no engine contact telemetry lost
+PASS engine contact rows are well formed and name a recorded body
+PASS one or two distinct bodies
+PASS ship 23 physics advances
+PASS ship 23 physics covers recording
+PASS ship 23 finite physics
+PASS ship 23 block census every tick
+PASS ship 23 block census valid
+PASS rest and miss emit no validated collision witnesses
+PASS rest spans at least 10000 ticks
+PASS ship 23 resting blocks unchanged
+PASS ship 23 remains at rest
+recorder mean: 0.151415 ms/game tick
+range-1794976864325-20.jsonl
+PASS complete recording
+PASS no telemetry lost
+PASS supported recording schema
+PASS no engine contact telemetry lost
+PASS engine contact rows are well formed and name a recorded body
+PASS one or two distinct bodies
+PASS ship 24 physics advances
+PASS ship 24 physics covers recording
+PASS ship 24 finite physics
+PASS ship 24 block census every tick
+PASS ship 24 block census valid
+PASS ship 25 physics advances
+PASS ship 25 physics covers recording
+PASS ship 25 finite physics
+PASS ship 25 block census every tick
+PASS ship 25 block census valid
+PASS rest and miss emit no validated collision witnesses
+PASS miss has two bodies
+PASS miss courses never overlap
+PASS miss ship traverses target
+PASS ship 24 miss changes no blocks
+PASS ship 25 miss changes no blocks
+recorder mean: 0.319249 ms/game tick
+range-1794976875013-21.jsonl
+PASS complete recording
+PASS no telemetry lost
+PASS supported recording schema
+PASS no engine contact telemetry lost
+PASS engine contact rows are well formed and name a recorded body
+PASS one or two distinct bodies
+PASS ship 26 physics advances
+PASS ship 26 physics covers recording
+PASS ship 26 finite physics
+PASS ship 26 block census every tick
+PASS ship 26 block census valid
+PASS contact proxy observed near target with physical response
+PASS measured contact speed matches command
+recorder mean: 0.147009 ms/game tick
+range-1794976931609-22.jsonl
+PASS complete recording
+PASS no telemetry lost
+PASS supported recording schema
+PASS no engine contact telemetry lost
+PASS engine contact rows are well formed and name a recorded body
+PASS one or two distinct bodies
+PASS ship 27 physics advances
+PASS ship 27 physics covers recording
+PASS ship 27 finite physics
+PASS ship 27 block census every tick
+PASS ship 27 block census valid
+PASS contact proxy observed near target with physical response
+PASS measured contact speed matches command
+recorder mean: 0.125064 ms/game tick
+range-1794976966510-23.jsonl
+PASS complete recording
+PASS no telemetry lost
+PASS supported recording schema
+PASS no engine contact telemetry lost
+PASS engine contact rows are well formed and name a recorded body
+PASS one or two distinct bodies
+PASS ship 28 physics advances
+PASS ship 28 physics covers recording
+PASS ship 28 finite physics
+PASS ship 28 block census every tick
+PASS ship 28 block census valid
+PASS contact proxy observed near target with physical response
+PASS measured contact speed matches command
+recorder mean: 0.135351 ms/game tick
+range-1794976986408-24.jsonl
+PASS complete recording
+PASS no telemetry lost
+PASS supported recording schema
+PASS no engine contact telemetry lost
+PASS engine contact rows are well formed and name a recorded body
+PASS one or two distinct bodies
+PASS ship 29 physics advances
+PASS ship 29 physics covers recording
+PASS ship 29 finite physics
+PASS ship 29 block census every tick
+PASS ship 29 block census valid
+PASS contact proxy observed near target with physical response
+PASS measured contact speed matches command
+recorder mean: 0.145513 ms/game tick
+range-1794977001309-25.jsonl
+PASS complete recording
+PASS no telemetry lost
+PASS supported recording schema
+PASS no engine contact telemetry lost
+PASS engine contact rows are well formed and name a recorded body
+PASS one or two distinct bodies
+PASS ship 30 physics advances
+PASS ship 30 physics covers recording
+PASS ship 30 finite physics
+PASS ship 30 block census every tick
+PASS ship 30 block census valid
+PASS contact proxy observed near target with physical response
+PASS measured contact speed matches command
+recorder mean: 0.118081 ms/game tick
+PASS repetitions ('drop', 0.0): 2 of 1
+PASS repetitions ('miss', 10.0): 1 of 1
+PASS repetitions ('rest', 0.0): 1 of 1
+PASS repetitions ('speed', 5.0): 1 of 1
+commanded=5.0 measured=[4.999999999589536] mean=5.000000 variance=0.000000000 spread=0.000000 m/s
+PASS repetitions ('speed', 10.0): 1 of 1
+commanded=10.0 measured=[10.000000000168217] mean=10.000000 variance=0.000000000 spread=0.000000 m/s
+PASS repetitions ('speed', 30.0): 1 of 1
+commanded=30.0 measured=[29.999999999515573] mean=30.000000 variance=0.000000000 spread=0.000000 m/s
+PASS repetitions ('speed', 100.0): 1 of 1
+commanded=100.0 measured=[99.99999999971459] mean=100.000000 variance=0.000000000 spread=0.000000 m/s
+PASS repetitions ('speed', 300.0): 1 of 1
+commanded=300.0 measured=[300.00000000015] mean=300.000000 variance=0.000000000 spread=0.000000 m/s

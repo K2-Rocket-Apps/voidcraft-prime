@@ -190,3 +190,6 @@ The ring holds 32 complete dimension callbacks with up to 128 bodies per callbac
 The coarse terrain query inspects up to 8,192 sections per pair.
 A pair preserves up to 128 simultaneous patches. An exhausted budget produces an explicit refusal. The tracker
 builds no whole-hull contact list, and the world queries take no chunk tickets.
+
+The [verification record](../verification/collision-witness/README.md) contains the measured speed matrix,
+raw traces and local-query costs for the named hulls.
