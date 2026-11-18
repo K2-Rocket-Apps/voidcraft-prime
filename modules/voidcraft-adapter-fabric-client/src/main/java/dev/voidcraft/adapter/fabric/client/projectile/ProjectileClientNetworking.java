@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.projectile;
 
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.audio.ProjectileEventAudio;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
@@ -48,7 +49,8 @@ public final class ProjectileClientNetworking {
             return;
         }
         for (CuePlay play : ProjectileEventAudio.plan(
-                payload.eventKindOrdinal(), payload.munitionKindOrdinal(), AccessibilityHolder.get())) {
+                payload.eventKindOrdinal(), payload.munitionKindOrdinal(), AccessibilityHolder.get(),
+                SoundSetHolder.get())) {
             CombatAudioClient.play(client.level, play, payload.worldX(), payload.worldY(), payload.worldZ());
         }
     }

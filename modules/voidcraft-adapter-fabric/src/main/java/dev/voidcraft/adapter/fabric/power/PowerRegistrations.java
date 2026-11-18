@@ -40,7 +40,8 @@ public final class PowerRegistrations {
     public static final Block BREAKER_BLOCK = new PowerBreakerBlock(powerProperties(MapColor.COLOR_RED, 2.0f, 6.0f));
 
     /** Declared generation capacity; a small auxiliary-profile reactor. */
-    public static final Block GENERATOR_BLOCK = block(MapColor.COLOR_YELLOW, 3.5f, 10.0f);
+    public static final Block GENERATOR_BLOCK = new dev.voidcraft.adapter.fabric.audio.AmbientBlock(
+            powerProperties(MapColor.COLOR_YELLOW, 3.5f, 10.0f));
 
     /** Declared storage capacity, charged and discharged by the allocator. */
     public static final Block STORAGE_BLOCK =

@@ -61,6 +61,7 @@ public final class FlakTurretClientState {
 
     private static final class Track {
         final FlakTurretMotion.Servo servo = new FlakTurretMotion.Servo();
+        ComponentGrade grade;
         double aimX;
         double aimY;
         double aimZ;
@@ -71,6 +72,20 @@ public final class FlakTurretClientState {
         int next;
         long heardAt;
         double[] snap;
+    }
+
+    /**
+     * One tracked turret as the soundscape hears it.
+     *
+     * @param pos its block position, as the level stores it
+     * @param grade its class
+     * @param degreesPerTick how far its drawn mount turned this tick
+     * @param fastestDegreesPerTick the fastest its class traverses
+     * @param charge its capacitor charge as the server last reported it, in {@code [0, 1]}
+     * @param tracking whether the server reports it following a target; an idle mount's scan is decoration
+     */
+    public record Turret(long pos, ComponentGrade grade, double degreesPerTick, double fastestDegreesPerTick,
+            double charge, boolean tracking) {
     }
 
     private static final Map<Long, Track> TRACKS = new LinkedHashMap<>();
@@ -131,6 +146,7 @@ public final class FlakTurretClientState {
                 continue;
             }
             FlakTurretMotion.Spec spec = FlakTurretMotion.spec(mount.grade());
+            track.grade = mount.grade();
             if (track.snap != null) {
                 double[] local = FlakTurretMotion.toTurretFrame(mount.facing(), track.snap[0], track.snap[1],
                         track.snap[2]);
@@ -141,6 +157,24 @@ public final class FlakTurretClientState {
             }
             double[] target = target(entry.getKey(), track, mount, spec, reducedMotion, clientTick);
             track.servo.step(target[0], target[1], spec);
+        }
+    }
+
+    /**
+     * Visits every tracked turret whose mount the last {@link #advance} found, with how it moved in that step.
+     *
+     * @param visitor told each turret
+     */
+    public static void forEachTurret(java.util.function.Consumer<Turret> visitor) {
+        for (Map.Entry<Long, Track> entry : TRACKS.entrySet()) {
+            Track track = entry.getValue();
+            if (track.grade == null) {
+                continue;
+            }
+            visitor.accept(new Turret(entry.getKey(), track.grade,
+                    track.servo.placed() ? track.servo.lastStepDegrees() : 0.0,
+                    FlakTurretMotion.spec(track.grade).traverseDegreesPerTick(), track.charge,
+                    track.tracking && clientTick - track.statusTick <= FlakTurretMotion.TRACK_STALE_TICKS));
         }
     }
 

@@ -38,7 +38,19 @@ public final class CueRateLimiter {
      * @throws IllegalArgumentException if the cue is the looping engine burn
      */
     public boolean tryAcquire(CombatCue cue, long tick) {
-        CombatCueProfile profile = CombatCueProfile.oneShot(cue);
+        return tryAcquire(cue, tick, SoundSet.RECORDED);
+    }
+
+    /**
+     * Asks to play a cue in a sound set, whose sample may be shorter and so budgeted differently.
+     *
+     * @param cue the cue
+     * @param tick the client tick
+     * @param set the viewer's sound set
+     * @return whether the play is admitted
+     */
+    public boolean tryAcquire(CombatCue cue, long tick, SoundSet set) {
+        CombatCueProfile profile = CombatCueProfile.oneShot(cue, set);
         Deque<Long> ends = voiceEnds.computeIfAbsent(cue, key -> new ArrayDeque<>());
         long[] thisTick = tickCounts.computeIfAbsent(cue, key -> new long[] {Long.MIN_VALUE, 0});
         if (tick < thisTick[0]) {

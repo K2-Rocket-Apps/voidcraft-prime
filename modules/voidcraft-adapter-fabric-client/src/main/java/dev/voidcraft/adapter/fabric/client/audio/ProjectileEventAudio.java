@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.audio;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventKind;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.CuePlay;
+import dev.voidcraft.client.audio.SoundSet;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.projectile.MunitionVisualStyle;
@@ -49,14 +50,29 @@ public final class ProjectileEventAudio {
      */
     public static List<CuePlay> plan(
             int eventKindOrdinal, int munitionKindOrdinal, AccessibilityConfig config) {
+        return plan(eventKindOrdinal, munitionKindOrdinal, config, SoundSet.RECORDED);
+    }
+
+    /**
+     * Plans a guided-weapon event's cues in a sound set.
+     *
+     * @param eventKindOrdinal the wire ordinal of the event kind
+     * @param munitionKindOrdinal the wire ordinal of the munition family
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the plays, empty for a payload this client cannot read
+     */
+    public static List<CuePlay> plan(
+            int eventKindOrdinal, int munitionKindOrdinal, AccessibilityConfig config, SoundSet set) {
         Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(set, "set");
         ProjectileEventKind[] kinds = ProjectileEventKind.values();
         if (eventKindOrdinal < 0 || eventKindOrdinal >= kinds.length) {
             return List.of();
         }
         List<CuePlay> plays = new ArrayList<>(2);
         switch (kinds[eventKindOrdinal]) {
-            case LAUNCH -> CombatAudio.launch(munition(munitionKindOrdinal), config).ifPresent(plays::add);
+            case LAUNCH -> CombatAudio.launch(munition(munitionKindOrdinal), config, set).ifPresent(plays::add);
             case IMPACT -> {
                 CombatAudio.projectileImpact(config).ifPresent(plays::add);
                 CombatAudio.explosion(config).ifPresent(plays::add);
