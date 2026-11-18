@@ -111,9 +111,11 @@ def _gh_api(endpoint: str, *, raw: bool = False):
 
     Raises GhApiError on any failure so callers can fall back safely.
     """
-    cmd = ["gh", "api", endpoint]
+    # -H belongs to the gh api subcommand, not the top-level gh CLI.
+    cmd = ["gh", "api"]
     if raw:
-        cmd[1:1] = ["-H", "Accept: application/vnd.github+json"]
+        cmd.extend(["-H", "Accept: application/vnd.github+json"])
+    cmd.append(endpoint)
     try:
         res = subprocess.run(cmd, capture_output=True, check=False)
     except OSError as exc:
@@ -355,6 +357,53 @@ def validate_provenance(doc: dict, run: dict, repo: str) -> tuple[bool, str]:
     return True, "provenance ok"
 
 
+def verify_checkout_commit(doc: dict, run: dict, repo: str) -> tuple[bool, str]:
+    """Independently bind recorded checkout SHA/tree to immutable GitHub Git data.
+
+    Artifact metadata alone is self-reported by code checked out from a PR.
+    GitHub's commit API independently establishes that the recorded tree belongs
+    to the recorded checkout commit.  For PR CI, also require the GitHub-signed
+    synthetic merge commit to have the CI run's PR head as second parent.
+    This fails closed if GitHub cannot verify the commit.
+    """
+    checkout = doc["checkout_sha"].lower()
+    tree = doc["checkout_tree"].lower()
+    try:
+        commit = _gh_api(f"repos/{repo}/git/commits/{checkout}")
+    except GhApiError as exc:
+        return False, f"checkout commit API unavailable: {exc}"
+
+    if not isinstance(commit, dict) or str(commit.get("sha", "")).lower() != checkout:
+        return False, "checkout commit SHA not verified by GitHub"
+    actual_tree = str((commit.get("tree") or {}).get("sha", "")).lower()
+    if actual_tree != tree:
+        return False, "checkout tree disagrees with GitHub commit tree"
+
+    event = doc.get("event_name")
+    if event == "pull_request":
+        parents = commit.get("parents") or []
+        expected_head = str(run.get("head_sha") or "").lower()
+        if (len(parents) != 2
+                or str(parents[1].get("sha", "")).lower() != expected_head):
+            return False, "PR merge commit parents do not match CI run head"
+        # GitHub creates and signs refs/pull/N/merge.  A PR-authored arbitrary
+        # merge commit must not count as independent proof of CI checkout.
+        if (commit.get("verification") or {}).get("verified") is not True:
+            return False, "PR checkout commit is not verified as GitHub-signed"
+
+        # The run's PR association can be absent in historical API responses.
+        # When it is present, cross-check the base parent as added protection.
+        base_shas = {
+            str((pr.get("base") or {}).get("sha", "")).lower()
+            for pr in (run.get("pull_requests") or [])
+            if (pr.get("base") or {}).get("sha")
+        }
+        if base_shas and str(parents[0].get("sha", "")).lower() not in base_shas:
+            return False, "PR merge commit base is not the recorded CI run base"
+
+    return True, "GitHub checkout commit/tree verified"
+
+
 def load_run_provenance(repo: str, run: dict) -> tuple[dict | None, str]:
     """Download and validate the ci-checkout-provenance artifact for *run*.
 
@@ -392,6 +441,10 @@ def load_run_provenance(repo: str, run: dict) -> tuple[dict | None, str]:
         if wf.get("id") not in (None, run_id) and int(wf.get("id")) != int(run_id):
             last_reason = "artifact workflow_run id mismatch"
             continue
+        if (wf.get("head_sha")
+                and str(wf["head_sha"]).lower() != str(run.get("head_sha") or "").lower()):
+            last_reason = "artifact workflow_run head_sha mismatch"
+            continue
 
         zip_bytes = download_artifact_zip(repo, art_id)
         if not zip_bytes:
@@ -408,7 +461,12 @@ def load_run_provenance(repo: str, run: dict) -> tuple[dict | None, str]:
             last_reason = f"rejected: {reason}"
             continue
 
-        return doc, "validated provenance artifact"
+        ok, reason = verify_checkout_commit(doc, run, repo)
+        if not ok:
+            last_reason = f"rejected: {reason}"
+            continue
+
+        return doc, "validated provenance artifact and GitHub commit"
 
     return None, last_reason
 
