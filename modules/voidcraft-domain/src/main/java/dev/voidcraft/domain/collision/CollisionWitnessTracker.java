@@ -255,8 +255,11 @@ public final class CollisionWitnessTracker {
         for (int i = 0; i < bodies.size(); i++) {
             Body a = bodies.get(i);
             boolean lostSupport = supportLost(a, work);
-            if (!lostSupport && !matchProvisional(a, null, config, work) && moving(a)) {
-                terrain(a, tick, config, work);
+            if (!lostSupport) {
+                List<Patch> matched = matchProvisional(a, null, config, work);
+                if (moving(a)) {
+                    terrain(a, tick, config, work, matched);
+                }
             }
             for (int j = i + 1; j < bodies.size(); j++) {
                 Body b = bodies.get(j);
@@ -275,11 +278,9 @@ public final class CollisionWitnessTracker {
                 }
                 Body first = a.ship().ship().value() < b.ship().ship().value() ? a : b;
                 Body second = first == a ? b : a;
-                if (matchProvisional(first, second, config, work)) {
-                    continue;
-                }
+                List<Patch> matched = matchProvisional(first, second, config, work);
                 if ((moving(a) || moving(b)) && intersects(a.bounds, b.bounds)) {
-                    ships(first, second, tick, config, work);
+                    ships(first, second, tick, config, work, matched);
                 }
             }
         }
@@ -398,7 +399,7 @@ public final class CollisionWitnessTracker {
                 || body.deltaVelocity.length() > CollisionResponse.RESPONSE_FLOOR);
     }
 
-    private void terrain(Body a, TickStamp tick, CollisionConfig config, Work work) {
+    private void terrain(Body a, TickStamp tick, CollisionConfig config, Work work, List<Patch> matched) {
         if (!work.pair(a, null)) {
             return;
         }
@@ -422,7 +423,7 @@ public final class CollisionWitnessTracker {
             work.noHit(a, null);
             return;
         }
-        var scan = new PairScan(a, null, work);
+        var scan = new PairScan(a, null, work, matched);
         var gridFrame = new ShipFrame(a.bounds.dimension(), ModelPoint.ORIGIN, new WorldPoint(0, 0, 0),
                 Rotation.IDENTITY, 1);
         var terrainMotion = new CollisionSweep.Motion(gridFrame, ModelPoint.ORIGIN, WorldVector.ZERO, WorldVector.ZERO);
@@ -459,7 +460,7 @@ public final class CollisionWitnessTracker {
         scan.finish(config);
     }
 
-    private void ships(Body a, Body b, TickStamp tick, CollisionConfig config, Work work) {
+    private void ships(Body a, Body b, TickStamp tick, CollisionConfig config, Work work, List<Patch> matched) {
         if (!work.pair(a, b)) {
             return;
         }
@@ -469,7 +470,7 @@ public final class CollisionWitnessTracker {
             return;
         }
         WorldAabb overlap = intersection(a.bounds, b.bounds);
-        var scan = new PairScan(a, b, work);
+        var scan = new PairScan(a, b, work, matched);
         var cellsA = cells(a, overlap, tick, work);
         var cellsB = cellsA == null ? null : cells(b, overlap, tick, work);
         if (cellsA == null || cellsB == null) {
@@ -605,6 +606,7 @@ public final class CollisionWitnessTracker {
         private final Body b;
         private final Work work;
         private final List<Patch> patches = new ArrayList<>();
+        private final List<Patch> matched;
         private Reason failure;
         private Reason contactWithoutHit;
         private WorldVector firstOverlapNormal;
@@ -613,10 +615,11 @@ public final class CollisionWitnessTracker {
         private double firstFraction = Double.POSITIVE_INFINITY;
         private boolean patchOverflow;
 
-        PairScan(Body a, Body b, Work work) {
+        PairScan(Body a, Body b, Work work, List<Patch> matched) {
             this.a = a;
             this.b = b;
             this.work = work;
+            this.matched = matched;
         }
 
         void fail(Reason reason) {
@@ -624,8 +627,20 @@ public final class CollisionWitnessTracker {
         }
 
         void test(List<Cell> cellsA, CollisionSweep.Motion motionB, List<Cell> cellsB) {
+            if (cellsA.isEmpty() || cellsB.isEmpty()) {
+                return;
+            }
+            var ordered = new ArrayList<>(cellsB);
+            ordered.sort(Comparator.comparingDouble(cell -> cell.bounds.min().x()));
+            double maxWidth = ordered.stream().mapToDouble(cell -> cell.bounds.max().x() - cell.bounds.min().x())
+                    .max().orElseThrow();
             for (var left : cellsA) {
-                for (var right : cellsB) {
+                int from = firstPossible(ordered, left.bounds.min().x() - maxWidth);
+                for (int i = from; i < ordered.size(); i++) {
+                    var right = ordered.get(i);
+                    if (right.bounds.min().x() > left.bounds.max().x()) {
+                        break;
+                    }
                     if (++work.cellPairs > MAX_TESTS * 4) {
                         fail(Reason.BUDGET);
                         return;
@@ -675,7 +690,25 @@ public final class CollisionWitnessTracker {
             }
         }
 
+        private static int firstPossible(List<Cell> ordered, double minX) {
+            int low = 0;
+            int high = ordered.size();
+            while (low < high) {
+                int mid = (low + high) >>> 1;
+                if (ordered.get(mid).bounds.min().x() < minX) {
+                    low = mid + 1;
+                } else {
+                    high = mid;
+                }
+            }
+            return low;
+        }
+
         private void keep(Patch patch) {
+            if (matched.stream().anyMatch(previous -> previous.a.at.equals(patch.a.at)
+                    && previous.b.at.equals(patch.b.at) && previous.sweep.normal().dot(patch.sweep.normal()) > 0.95)) {
+                return;
+            }
             double fraction = patch.sweep.fraction();
             if (fraction < firstFraction) {
                 if (firstFraction - fraction > SIMULTANEOUS_FRACTION_TOLERANCE) {
@@ -699,7 +732,7 @@ public final class CollisionWitnessTracker {
                 return;
             }
             if (contactWithoutHit == Reason.INITIAL_OVERLAP) {
-                if (b != null) {
+                if (b != null && matched.isEmpty()) {
                     patches.clear();
                 } else {
                     patches.removeIf(patch -> Math.abs(patch.sweep.normal().dot(firstOverlapNormal)) > 0.95);
@@ -752,33 +785,35 @@ public final class CollisionWitnessTracker {
         return surfaces.bounds(body.ship().ship()).map(bounds -> bounds.revision()).orElse(-1L);
     }
 
-    private boolean matchProvisional(Body a, Body b, CollisionConfig config, Work work) {
+    private List<Patch> matchProvisional(Body a, Body b, CollisionConfig config, Work work) {
         var contact = provisional.remove(key(a, b));
         if (contact == null || !contact.a.after.equals(a.before) || contact.revisionA != hullRevision(a)
                 || b != null && (!contact.b.after.equals(b.before) || contact.revisionB != hullRevision(b))) {
-            return false;
+            return List.of();
         }
         var patches = contact.patches;
         if (!work.roomFor(patches.size())) {
             work.add(a, b, Classification.UNAVAILABLE, Reason.BUDGET);
-            return true;
+            return List.of();
         }
         if (b == null && phantomSpin(a, patches)) {
             work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.UNEXPLAINED_RESPONSE);
-            return true;
+            return List.of();
         }
-        boolean validated = false;
         for (var patch : patches) {
             var target = b == null ? geometry.terrainCell(a.bounds.dimension(), patch.b.at)
                     : geometry.hullCell(b.ship(), patch.b.at);
             var source = geometry.hullCell(a.ship(), patch.a.at);
             if (!patch.a.geometry.equals(source) || !patch.b.geometry.equals(target)) {
                 work.add(a, b, Classification.UNAVAILABLE, Reason.UNLOADED);
-                return true;
+                return List.of();
             }
         }
+        List<Patch> validated = new ArrayList<>();
         for (var patch : patches) {
-            validated |= admit(contact.a, contact.b, a, b, patch, config, work) == Reason.MEASURED;
+            if (admit(contact.a, contact.b, a, b, patch, config, work) == Reason.MEASURED) {
+                validated.add(patch);
+            }
         }
         return validated;
     }
