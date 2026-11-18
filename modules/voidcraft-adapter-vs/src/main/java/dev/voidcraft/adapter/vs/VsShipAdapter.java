@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor;
 import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
+import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
 import dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch;
 import dev.voidcraft.domain.ship.PhysicsDrainSummary;
@@ -31,6 +32,8 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.CommittedPlan;
 import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.block.StructureChangeKind;
+import dev.voidcraft.model.collision.CollisionDimension;
+import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.fault.FaultClass;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipApiContractViolation;
@@ -73,6 +76,7 @@ import dev.voidcraft.persistence.identity.UnsupportedSchemaVersionException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -307,6 +311,8 @@ public final class VsShipAdapter {
              */
             TickStamp reconciledAt,
             long reconciledFrameVersion,
+            AtomicLong collisionMotionGeneration,
+            long collisionActiveAtNanos,
             /** The ship's aerodynamics, read only by Issue #599's flight recorder; may be null. */
             DragController aerodynamics) {
     }
@@ -324,6 +330,51 @@ public final class VsShipAdapter {
 
     public void observeCollisionPhysics(dev.voidcraft.domain.collision.CollisionObservations observations) {
         collisionObservations = observations;
+    }
+
+    private final VsCollisionSettings collisionEngine;
+    private final CollisionStepRing witnessSteps = new CollisionStepRing(CollisionStepRing.CAPACITY);
+    private Set<CollisionDimension> witnessDimensions = Set.of();
+    private volatile Map<String, DimensionKey> witnessLevels = Map.of();
+    // Only the physics callback reads or writes these clocks; the number of admitted dimensions is fixed.
+    private final Map<DimensionKey, Long> witnessDimensionSteps = new HashMap<>();
+
+    public CollisionStepRing collisionWitnessSteps() {
+        return witnessSteps;
+    }
+
+    public void watchCollisions(Set<CollisionDimension> dimensions) {
+        if (!witnessDimensions.equals(dimensions)) {
+            var admitted = new HashMap<String, DimensionKey>();
+            for (ServerLevel level : server.getAllLevels()) {
+                ResourceLocation id = level.dimension().location();
+                var key = new DimensionKey(id.getNamespace(), id.getPath());
+                if (CollisionDimension.of(key).map(dimensions::contains).orElse(false)) {
+                    admitted.put(ValkyrienSkies.api().getDimensionId(level), key);
+                }
+            }
+            witnessLevels = Map.of();
+            witnessSteps.clear();
+            witnessDimensions = Set.copyOf(dimensions);
+            witnessLevels = Map.copyOf(admitted);
+        }
+    }
+
+    void markCollisionTeleport(ShipHandle ship) {
+        VsShipRecord record = byKey.get(ship.ship());
+        if (record != null && record.handle().equals(ship)) {
+            record.collisionMotionGeneration().incrementAndGet();
+        }
+    }
+
+    long collisionMotionGeneration(ShipHandle ship) {
+        VsShipRecord record = byKey.get(ship.ship());
+        return record != null && record.handle().equals(ship) ? record.collisionMotionGeneration().get() : 0;
+    }
+
+    DimensionKey collisionDimension(ShipHandle ship) {
+        VsShipRecord record = byKey.get(ship.ship());
+        return record != null && record.handle().equals(ship) ? record.dimension() : null;
     }
 
     /** How many times the physics callback has fired; the range's common physics step (#659, #644). */
@@ -399,6 +450,7 @@ public final class VsShipAdapter {
         this.server = Objects.requireNonNull(server, "server");
         this.worldResidency = worldResidency;
         this.flightProbeEnabled = flightProbeEnabled;
+        this.collisionEngine = VsCollisionSettings.read();
         this.identityStore = Objects.requireNonNull(identityStore, "identityStore");
         this.identityRegistry = new ShipIdentityRegistry(loaded);
         this.admissionCursor = loaded.admissionCursor();
@@ -1561,6 +1613,8 @@ public final class VsShipAdapter {
                     record.bridge(),
                     tick,
                     Math.max(1L, publishedFrameVersions),
+                    record.collisionMotionGeneration(),
+                    record.collisionActiveAtNanos(),
                     flightRecorder == null ? null : ship.getDragController()));
         }
         // One immutable list, published through one atomic write. The physics thread reads the
@@ -1585,6 +1639,14 @@ public final class VsShipAdapter {
         lastPhysTickDeltaSeconds.set(delta);
         List<PhysicsShipView> views = physicsViews.get();
         DiagnosticForceAt diagnostic = diagnosticForceAt.get();
+        Map<String, DimensionKey> witnessLevelSnapshot = witnessLevels;
+        DimensionKey witnessDimension = witnessLevelSnapshot.get(level.getDimension());
+        CollisionStepRing.Producer witnessProducer = witnessDimension == null ? null : witnessSteps.producer();
+        long capturedAt = witnessProducer == null ? 0 : System.nanoTime();
+        long dimensionStep = witnessProducer == null ? 0 : witnessDimensionSteps.merge(witnessDimension, 1L, Long::sum);
+        List<CollisionStepRing.Body> witnessBodies = null;
+        long witnessCaptureNanos = witnessProducer == null ? 0 : System.nanoTime() - capturedAt;
+        boolean witnessOverflow = false;
         for (int index = 0; index < views.size(); index++) {
             PhysicsShipView view = views.get(index);
             PhysShip physShip = level.getShipById(view.engineId());
@@ -1620,23 +1682,53 @@ public final class VsShipAdapter {
             ActuatorFrame frame = pending.orElse(null);
             boolean expired = frame != null
                     && frameExpiry.expired(view.engineId(), frame.frameVersion(), System.nanoTime());
+            double weightSupport = 0.0;
             Vector3d brake = null;
             if (frame != null) {
                 if (expired) {
-                    brake = applyWeightHold(physShip, frame.wrench(), view, delta);
+                    weightSupport = applyWeightHold(physShip, frame.wrench(), view);
+                    brake = applySpinBrake(physShip, frame.wrench(), delta);
                 } else {
                     applyWrench(physShip, frame.wrench(), view.centreOfMassInModel());
                 }
             }
             if (flightRecorder != null) {
-                recordFlightStep(physShip, view, incarnation, frame, expired, brake, collisionStep, delta);
+                recordFlightStep(physShip, view, incarnation, frame, expired, weightSupport, brake,
+                        collisionStep, delta);
             }
             capturePhysicsSnapshot(physShip, view, incarnation, delta);
             if (flightProbeEnabled) {
                 captureFlightProbe(
                         physShip, view, incarnation, frame, beforeApply, delta);
             }
-            publishResult(physShip, view, incarnation, frame, collisionStep, delta);
+            long motionGeneration = view.collisionMotionGeneration().get();
+            PhysicsResultFrame result = publishResult(
+                    physShip, view, incarnation, frame, collisionStep, delta);
+            if (witnessProducer == null || !view.dimension().equals(witnessDimension)) {
+                continue;
+            }
+            long witnessStarted = System.nanoTime();
+            if (witnessBodies == null) {
+                witnessBodies = new ArrayList<>();
+            }
+            if (witnessBodies.size() >= CollisionStepRing.MAX_BODIES) {
+                witnessOverflow = true;
+            } else if (result != null && delta > 0 && delta <= 0.1) {
+                witnessBodies.add(witnessBody(level, physShip, view, result, frame, expired, weightSupport,
+                        collisionStep, capturedAt, delta, diagnostic != null, motionGeneration,
+                        collisionEngine.loadFreezeNanos()));
+            }
+            witnessCaptureNanos += System.nanoTime() - witnessStarted;
+        }
+        if (witnessLevelSnapshot != witnessLevels) {
+            return;
+        }
+        if (witnessOverflow) {
+            witnessProducer.refuseStep();
+        } else if (witnessBodies != null) {
+            witnessProducer.offer(new CollisionStepRing.Step(
+                    witnessDimension, collisionStep, dimensionStep, capturedAt, witnessBodies,
+                    collisionEngine.engine(), witnessCaptureNanos));
         }
     }
 
@@ -1647,7 +1739,7 @@ public final class VsShipAdapter {
      */
     private void recordFlightStep(PhysShip physShip, PhysicsShipView view,
             ShipPhysicsBridge.Incarnation incarnation, ActuatorFrame frame, boolean expired,
-            Vector3d brake, long step, double delta) {
+            double weightSupport, Vector3d brake, long step, double delta) {
         double mass = physShip.getMass();
         Vector3dc velocity = physShip.getVelocity();
         Vector3dc omega = physShip.getAngularVelocity();
@@ -1660,19 +1752,18 @@ public final class VsShipAdapter {
         Vector3d force = new Vector3d();
         Vector3d torque = new Vector3d();
         if (frame != null && !physShip.isStatic()) {
-            force.set(frame.wrench().forceNewtons().x(), frame.wrench().forceNewtons().y(),
-                    frame.wrench().forceNewtons().z());
-            torque.set(frame.wrench().torqueNewtonMetres().x(), frame.wrench().torqueNewtonMetres().y(),
-                    frame.wrench().torqueNewtonMetres().z());
-            physShip.getTransform().getRotation().transform(force);
-            physShip.getTransform().getRotation().transform(torque);
             if (expired) {
-                force.set(0.0, VsActuatorFrameExpiry.holdWorldUp(force.y, mass,
-                        DimensionGravity.metresPerSecondSquared(view.dimension())), 0.0);
-                torque.set(0.0, 0.0, 0.0);
+                force.set(0.0, weightSupport, 0.0);
                 if (brake != null) {
                     physShip.getTransform().getRotation().transform(torque.set(brake));
                 }
+            } else {
+                force.set(frame.wrench().forceNewtons().x(), frame.wrench().forceNewtons().y(),
+                        frame.wrench().forceNewtons().z());
+                torque.set(frame.wrench().torqueNewtonMetres().x(), frame.wrench().torqueNewtonMetres().y(),
+                        frame.wrench().torqueNewtonMetres().z());
+                physShip.getTransform().getRotation().transform(force);
+                physShip.getTransform().getRotation().transform(torque);
             }
         }
         double gravity = -DimensionGravity.metresPerSecondSquared(view.dimension());
@@ -1702,13 +1793,12 @@ public final class VsShipAdapter {
 
     /**
      * Issue #599: what an expired frame still does. Its force is rotated to world axes with this step's transform,
-     * and only the part along world up that carried her weight is applied, at the centre of mass, as a world force;
-     * a torque against her spin, no larger than the frame's own torque, steadies her. The rest of the frame
-     * (maneuver, climb, turn) is dropped. See {@link VsActuatorFrameExpiry}.
+     * and only the part along world up that carried her weight is applied at the centre of mass.
+     * See {@link VsActuatorFrameExpiry}.
      *
-     * @return the brake torque applied, in model axes ({@code null} when none was)
+     * @return the applied world-up force in newtons
      */
-    private static Vector3d applyWeightHold(PhysShip physShip, Wrench wrench, PhysicsShipView view, double delta) {
+    private static double applyWeightHold(PhysShip physShip, Wrench wrench, PhysicsShipView view) {
         Vector3d force = new Vector3d(
                 wrench.forceNewtons().x(), wrench.forceNewtons().y(), wrench.forceNewtons().z());
         physShip.getTransform().getRotation().transform(force);
@@ -1719,7 +1809,7 @@ public final class VsShipAdapter {
             physShip.applyWorldForceToModelPos(new Vector3d(0.0, up, 0.0),
                     new Vector3d(centre.x(), centre.y(), centre.z()));
         }
-        return applySpinBrake(physShip, wrench, delta);
+        return up;
     }
 
     private static Vector3d applySpinBrake(PhysShip physShip, Wrench wrench, double delta) {
@@ -1862,7 +1952,7 @@ public final class VsShipAdapter {
                 physTickIndex));
     }
 
-    private void publishResult(PhysShip physShip,
+    private PhysicsResultFrame publishResult(PhysShip physShip,
                                PhysicsShipView view,
                                ShipPhysicsBridge.Incarnation incarnation,
                                ActuatorFrame frame, long collisionStep, double delta) {
@@ -1870,7 +1960,7 @@ public final class VsShipAdapter {
         ShipResult<ShipFrame> shipFrame =
                 VsConversions.frameOf(handle, view.dimension(), physShip.getTransform());
         if (!shipFrame.isAvailable()) {
-            return;
+            return null;
         }
         ShipResult<WorldVector> linear = VsConversions.worldVector(handle, physShip.getVelocity());
         ShipResult<WorldVector> angular = VsConversions.worldVector(handle, physShip.getAngularVelocity());
@@ -1879,16 +1969,16 @@ public final class VsShipAdapter {
             // constructor inside a Valkyrien Skies callback. ADR-0002 has rules R1-R7 applied by the
             // application, not the adapter; this is not one of them, it is the adapter declining to
             // manufacture a frame it cannot legally build.
-            return;
+            return null;
         }
         double mass = physShip.getMass();
         if (!Double.isFinite(mass) || mass <= 0.0) {
-            return;
+            return null;
         }
         ShipResult<InertiaTensor> inertia =
                 VsConversions.inertiaOf(handle, physShip.getMomentOfInertia());
         if (!inertia.isAvailable()) {
-            return;
+            return null;
         }
 
         // Echo the pending frame when there is one; otherwise stamp the observation with what the
@@ -1913,10 +2003,37 @@ public final class VsShipAdapter {
         ShipKinematics observation = new ShipKinematics(handle, shipFrame.orElseThrow(),
                 new MassProperties(mass, view.centreOfMassInModel()), inertia.orElseThrow(),
                 linear.orElseThrow(), angular.orElseThrow(), sourceTick, physTickIndex);
-        view.bridge().acceptResult(incarnation,
-                new PhysicsResultFrame(handle, frameVersion, generation, observation), System.nanoTime());
+        PhysicsResultFrame result = new PhysicsResultFrame(handle, frameVersion, generation, observation);
+        view.bridge().acceptResult(incarnation, result, System.nanoTime());
         dev.voidcraft.domain.collision.CollisionObservations recorder = collisionObservations;
         if (recorder != null) { recorder.accept(observation, collisionStep, delta); }
+        return result;
+    }
+
+    @SuppressWarnings("UnstableApiUsage")
+    private static CollisionStepRing.Body witnessBody(PhysLevel level, PhysShip physShip, PhysicsShipView view,
+            PhysicsResultFrame result, ActuatorFrame frame, boolean expired, double weightSupport,
+            long step, long at, double delta,
+            boolean diagnostic, long motionGeneration, long loadFreezeNanos) {
+        ShipKinematics kinematics = result.kinematics();
+        var atmosphere = level.getAerodynamicUtils().getAtmosphereForDimension(level.getDimension());
+        Optional<WorldVector> acceleration = Optional.empty();
+        if (atmosphere != null && Double.isFinite(atmosphere.getThird())) {
+            var gravity = new WorldVector(0, -Math.abs(atmosphere.getThird()), 0);
+            var force = witnessAppliedForce(kinematics.frame(), frame, expired, weightSupport);
+            acceleration = Optional.of(gravity.plus(force.scaled(1 / kinematics.mass().massKg())));
+        }
+        return new CollisionStepRing.Body(
+                new CollisionWitness.Sample(kinematics, result.generation(), result.frameVersion(), step, at), delta,
+                physShip.isStatic(), physShip.isSleeping(), at - view.collisionActiveAtNanos() < loadFreezeNanos,
+                diagnostic || physShip.getLiquidOverlap() != 0, motionGeneration, acceleration);
+    }
+
+    static WorldVector witnessAppliedForce(ShipFrame pose, ActuatorFrame frame, boolean expired, double weightSupport) {
+        if (expired) {
+            return new WorldVector(0.0, weightSupport, 0.0);
+        }
+        return frame == null ? WorldVector.ZERO : pose.toWorld(frame.wrench().forceNewtons());
     }
 
     // -----------------------------------------------------------------
@@ -1969,7 +2086,7 @@ public final class VsShipAdapter {
         return new DimensionKey("valkyrienskies", "unmapped");
     }
 
-    private ServerLevel levelOf(DimensionKey dimension) {
+    ServerLevel levelOf(DimensionKey dimension) {
         for (ServerLevel level : server.getAllLevels()) {
             ResourceLocation location = level.dimension().location();
             if (location.getNamespace().equals(dimension.namespace())
@@ -2105,6 +2222,7 @@ public final class VsShipAdapter {
                     && record.state() != ShipLifecycleState.DISCOVERED)) {
                 continue;
             }
+            record.collisionMotionGeneration().incrementAndGet();
             ShipStructureChange change = new ShipStructureChange(
                     record.handle(),
                     entry.getValue(),
@@ -2886,6 +3004,7 @@ public final class VsShipAdapter {
                                 "live block mutation did not take effect at " + pos);
                     }
                 }
+                record.collisionMotionGeneration().incrementAndGet();
                 if (notifyStructure) {
                     ShipStructureChange change = new ShipStructureChange(
                             record.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),

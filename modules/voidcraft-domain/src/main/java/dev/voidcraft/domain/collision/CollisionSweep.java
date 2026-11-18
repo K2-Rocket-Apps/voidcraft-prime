@@ -1,0 +1,310 @@
+package dev.voidcraft.domain.collision;
+
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldAabb;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.Objects;
+
+/** First contact of two rigid, occupied boxes over one physics step. */
+final class CollisionSweep {
+    static final double MAX_STEP_ROTATION = 0.12;
+    static final double EPSILON = 1.0e-7;
+    private static final double AXIS_EPSILON = 1.0e-12;
+    private static final int MAX_ADVANCES = 48;
+    private static final ModelVector X = new ModelVector(1, 0, 0);
+    private static final ModelVector Y = new ModelVector(0, 1, 0);
+    private static final ModelVector Z = new ModelVector(0, 0, 1);
+
+    enum Status { HIT, MISS, OVERLAP, TOUCHING, UNSUPPORTED }
+
+    record Result(Status status, double fraction, WorldPoint point, WorldVector normal, double separation) {
+        static Result of(Status status) {
+            return new Result(status, 0, null, null, 0);
+        }
+    }
+
+    /** Free motion inferred at the start of the step. Rotation is about the physical centre of mass. */
+    record Motion(ShipFrame start, ModelPoint pivot, WorldVector travel, WorldVector spin) {
+        Motion {
+            Objects.requireNonNull(start);
+            Objects.requireNonNull(pivot);
+            Objects.requireNonNull(travel);
+            Objects.requireNonNull(spin);
+        }
+
+        ShipFrame frame(double fraction) {
+            if (fraction == 0) {
+                return start;
+            }
+            WorldPoint centre = start.toWorld(pivot).plus(travel.scaled(fraction));
+            double angle = spin.length() * fraction;
+            Rotation before = start.rotation();
+            Rotation rotation = before;
+            if (angle != 0) {
+                Rotation delta = Rotation.ofAxisAngle(spin.x(), spin.y(), spin.z(), angle);
+                rotation = compose(delta, before);
+            }
+            WorldPoint anchor = centre.plus(rotation.rotate(start.modelAnchor().minus(pivot)));
+            return new ShipFrame(start.dimension(), start.modelAnchor(), anchor, rotation, 1);
+        }
+
+        WorldAabb bounds(BlockRegion region) {
+            return bounds(region, 0, 1);
+        }
+
+        private WorldAabb bounds(BlockRegion region, double from, double to) {
+            Box startBox = box(frame(from), region);
+            double pad = spin.length() * radius(startBox, frame(from).toWorld(pivot)) * (to - from);
+            WorldVector displacement = travel.scaled(to - from);
+            double x = startBox.radius(new WorldVector(1, 0, 0)) + pad + EPSILON;
+            double y = startBox.radius(new WorldVector(0, 1, 0)) + pad + EPSILON;
+            double z = startBox.radius(new WorldVector(0, 0, 1)) + pad + EPSILON;
+            WorldPoint c = startBox.centre;
+            return new WorldAabb(start.dimension(),
+                    new WorldPoint(c.x() - x + Math.min(0, displacement.x()),
+                            c.y() - y + Math.min(0, displacement.y()), c.z() - z + Math.min(0, displacement.z())),
+                    new WorldPoint(c.x() + x + Math.max(0, displacement.x()),
+                            c.y() + y + Math.max(0, displacement.y()), c.z() + z + Math.max(0, displacement.z())));
+        }
+
+        private static Rotation compose(Rotation a, Rotation b) {
+            return Rotation.normalized(
+                    a.w() * b.x() + a.x() * b.w() + a.y() * b.z() - a.z() * b.y(),
+                    a.w() * b.y() - a.x() * b.z() + a.y() * b.w() + a.z() * b.x(),
+                    a.w() * b.z() + a.x() * b.y() - a.y() * b.x() + a.z() * b.w(),
+                    a.w() * b.w() - a.x() * b.x() - a.y() * b.y() - a.z() * b.z());
+        }
+    }
+
+    private record Box(WorldPoint centre, WorldVector[] axes, double[] half) {
+        double radius(WorldVector axis) {
+            return half[0] * Math.abs(axis.dot(axes[0]))
+                    + half[1] * Math.abs(axis.dot(axes[1])) + half[2] * Math.abs(axis.dot(axes[2]));
+        }
+
+        WorldVector corner(int index) {
+            return axes[0].scaled((index & 1) == 0 ? -half[0] : half[0])
+                    .plus(axes[1].scaled((index & 2) == 0 ? -half[1] : half[1]))
+                    .plus(axes[2].scaled((index & 4) == 0 ? -half[2] : half[2]));
+        }
+    }
+
+    private record Separation(double gap, WorldVector normal) { }
+
+    private CollisionSweep() { }
+
+    static Result first(Motion a, BlockRegion regionA, Motion b, BlockRegion regionB) {
+        if (!a.start.dimension().equals(b.start.dimension())
+                || a.spin.length() > MAX_STEP_ROTATION || b.spin.length() > MAX_STEP_ROTATION) {
+            return Result.of(Status.UNSUPPORTED);
+        }
+        Box boxA = box(a.start, regionA);
+        Box boxB = box(b.start, regionB);
+        WorldVector relativeTravel = a.travel.minus(b.travel);
+        if (a.spin.length() == 0 && b.spin.length() == 0) {
+            return translate(boxA, boxB, a.travel, b.travel, relativeTravel);
+        }
+        double angularTravel = a.spin.length() * radius(boxA, a.start.toWorld(a.pivot))
+                + b.spin.length() * radius(boxB, b.start.toWorld(b.pivot));
+        double fraction = 0;
+        for (int step = 0; step < MAX_ADVANCES; step++) {
+            if (step != 0) {
+                boxA = box(a.frame(fraction), regionA);
+                boxB = box(b.frame(fraction), regionB);
+            }
+            Separation separation = separation(boxA, boxB);
+            if (separation.gap <= EPSILON) {
+                if (step == 0 && separation.gap < -EPSILON) {
+                    return new Result(Status.OVERLAP, 0, null, separation.normal, separation.gap);
+                }
+                Result contact = contact(boxA, boxB, fraction, separation.normal);
+                if (step == 0 && contact.status == Status.HIT) {
+                    WorldVector atA = contact.point.minus(a.start.toWorld(a.pivot));
+                    WorldVector atB = contact.point.minus(b.start.toWorld(b.pivot));
+                    WorldVector pointTravel = relativeTravel.plus(a.spin.cross(atA)).minus(b.spin.cross(atB));
+                    if (pointTravel.dot(contact.normal) >= -EPSILON) {
+                        return Result.of(Status.TOUCHING);
+                    }
+                }
+                return contact;
+            }
+            // Project along a fixed separating axis. Every point's angular displacement is
+            // bounded by its distance from the pivot times the rotation in radians.
+            double maxApproach = angularTravel - relativeTravel.dot(separation.normal);
+            if (maxApproach <= 0) {
+                return Result.of(Status.MISS);
+            }
+            fraction += separation.gap / maxApproach;
+            if (fraction > 1) {
+                return Result.of(Status.MISS);
+            }
+        }
+        return Result.of(Status.UNSUPPORTED);
+    }
+
+    private static Result translate(Box a, Box b, WorldVector travelA, WorldVector travelB, WorldVector relative) {
+        WorldVector delta = a.centre.minus(b.centre);
+        double enter = Double.NEGATIVE_INFINITY;
+        double exit = Double.POSITIVE_INFINITY;
+        WorldVector normal = null;
+        boolean continuouslyTangent = false;
+        Separation starts = separation(a, b);
+        if (starts.gap < -EPSILON) {
+            return new Result(Status.OVERLAP, 0, null, starts.normal, starts.gap);
+        }
+        for (WorldVector axis : axes(a, b)) {
+            if (axis == null) {
+                continue;
+            }
+            double position = delta.dot(axis);
+            double speed = relative.dot(axis);
+            double extent = a.radius(axis) + b.radius(axis);
+            if (Math.abs(speed) <= AXIS_EPSILON) {
+                if (Math.abs(position) > extent + EPSILON) {
+                    return Result.of(Status.MISS);
+                }
+                continuouslyTangent |= Math.abs(position) >= extent - EPSILON;
+                continue;
+            }
+            double start = (-extent - position) / speed;
+            double end = (extent - position) / speed;
+            if (Math.min(start, end) > enter) {
+                enter = Math.min(start, end);
+                normal = speed > 0 ? negate(axis) : axis;
+            }
+            exit = Math.min(exit, Math.max(start, end));
+        }
+        if (enter > exit + AXIS_EPSILON || enter > 1 || exit < -AXIS_EPSILON) {
+            return Result.of(Status.MISS);
+        }
+        if (continuouslyTangent || normal == null || enter < -AXIS_EPSILON
+                || exit - Math.max(0, enter) <= AXIS_EPSILON) {
+            return Result.of(starts.gap <= EPSILON ? Status.TOUCHING : Status.MISS);
+        }
+        double fraction = Math.max(0, enter);
+        return contact(new Box(a.centre.plus(travelA.scaled(fraction)), a.axes, a.half),
+                new Box(b.centre.plus(travelB.scaled(fraction)), b.axes, b.half), fraction, normal);
+    }
+
+    private static WorldVector negate(WorldVector vector) {
+        return new WorldVector(0.0 - vector.x(), 0.0 - vector.y(), 0.0 - vector.z());
+    }
+
+    private static Box box(ShipFrame frame, BlockRegion region) {
+        double[] half = {
+            ((double) region.max().x() - region.min().x() + 1) / 2,
+            ((double) region.max().y() - region.min().y() + 1) / 2,
+            ((double) region.max().z() - region.min().z() + 1) / 2
+        };
+        ModelPoint centre = region.min().cornerInModel().plus(new ModelVector(half[0], half[1], half[2]));
+        return new Box(frame.toWorld(centre),
+                new WorldVector[] {frame.toWorld(X), frame.toWorld(Y), frame.toWorld(Z)}, half);
+    }
+
+    private static double radius(Box box, WorldPoint pivot) {
+        return box.centre.minus(pivot).length() + Math.hypot(Math.hypot(box.half[0], box.half[1]), box.half[2]);
+    }
+
+    private static WorldVector[] axes(Box a, Box b) {
+        WorldVector[] axes = new WorldVector[15];
+        System.arraycopy(a.axes, 0, axes, 0, 3);
+        System.arraycopy(b.axes, 0, axes, 3, 3);
+        int index = 6;
+        for (WorldVector axisA : a.axes) {
+            for (WorldVector axisB : b.axes) {
+                WorldVector cross = axisA.cross(axisB);
+                double length = cross.length();
+                axes[index++] = length <= AXIS_EPSILON ? null : cross.scaled(1 / length);
+            }
+        }
+        return axes;
+    }
+
+    private static Separation separation(Box a, Box b) {
+        WorldVector delta = a.centre.minus(b.centre);
+        double gap = Double.NEGATIVE_INFINITY;
+        WorldVector normal = null;
+        for (WorldVector axis : axes(a, b)) {
+            if (axis == null) {
+                continue;
+            }
+            double projection = delta.dot(axis);
+            double distance = Math.abs(projection) - a.radius(axis) - b.radius(axis);
+            if (distance > gap) {
+                gap = distance;
+                normal = projection < 0 ? negate(axis) : axis;
+            }
+        }
+        return new Separation(gap, normal);
+    }
+
+    private static Result contact(Box a, Box b, double fraction, WorldVector normal) {
+        // At first contact the clipped edges span the actual contact polygon (or edge/point).
+        // Work relative to A's centre to retain precision at the world border.
+        Intersection points = new Intersection();
+        clipEdges(a, b, a.centre, points);
+        clipEdges(b, a, a.centre, points);
+        if (points.count == 0) {
+            return Result.of(Status.UNSUPPORTED);
+        }
+        WorldVector offset = points.sum.scaled(1.0 / points.count);
+        double plane = (b.centre.minus(a.centre).dot(normal) + b.radius(normal) - a.radius(normal)) / 2;
+        WorldPoint point = a.centre.plus(offset.plus(normal.scaled(plane - offset.dot(normal))));
+        double gap = a.centre.minus(b.centre).dot(normal) - a.radius(normal) - b.radius(normal);
+        return new Result(Status.HIT, fraction, point, normal, gap);
+    }
+
+    private static final class Intersection {
+        private WorldVector sum = WorldVector.ZERO;
+        private int count;
+
+        void add(WorldVector point) {
+            sum = sum.plus(point);
+            count++;
+        }
+    }
+
+    private static void clipEdges(Box source, Box target, WorldPoint origin, Intersection points) {
+        WorldVector sourceOffset = source.centre.minus(origin);
+        WorldVector targetOffset = target.centre.minus(origin);
+        for (int corner = 0; corner < 8; corner++) {
+            WorldVector start = sourceOffset.plus(source.corner(corner));
+            for (int axis = 0; axis < 3; axis++) {
+                if ((corner & (1 << axis)) == 0) {
+                    clipEdge(start, source.axes[axis].scaled(2 * source.half[axis]), targetOffset, target, points);
+                }
+            }
+        }
+    }
+
+    private static void clipEdge(WorldVector start, WorldVector edge, WorldVector centre,
+            Box box, Intersection points) {
+        WorldVector offset = start.minus(centre);
+        double enter = 0;
+        double exit = 1;
+        for (int axis = 0; axis < 3; axis++) {
+            double position = offset.dot(box.axes[axis]);
+            double speed = edge.dot(box.axes[axis]);
+            double limit = box.half[axis] + EPSILON * 2;
+            if (Math.abs(speed) <= AXIS_EPSILON) {
+                if (Math.abs(position) > limit) {
+                    return;
+                }
+            } else {
+                double lo = (-limit - position) / speed;
+                double hi = (limit - position) / speed;
+                enter = Math.max(enter, Math.min(lo, hi));
+                exit = Math.min(exit, Math.max(lo, hi));
+                if (enter > exit) {
+                    return;
+                }
+            }
+        }
+        points.add(start.plus(edge.scaled((enter + exit) / 2)));
+    }
+}

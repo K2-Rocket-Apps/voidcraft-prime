@@ -5,6 +5,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.physics.ActuatorFrame;
+import dev.voidcraft.model.physics.ActuatorGeneration;
+import dev.voidcraft.model.physics.Wrench;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -65,6 +79,20 @@ class VsActuatorFrameExpiryTest {
         assertEquals(0.0, VsActuatorFrameExpiry.holdWorldUp(4.17e7, mass, 0.0), "nothing to carry in space");
         assertEquals(0.0, VsActuatorFrameExpiry.holdWorldUp(Double.NaN, mass, 10.0));
     }
+
+    @Test
+    void theCollisionWitnessSubtractsOnlyTheForceAppliedAfterExpiry() {
+        ShipFrame pose = new ShipFrame(new DimensionKey("minecraft", "overworld"),
+                ModelPoint.ORIGIN, WorldPoint.ORIGIN, Rotation.IDENTITY, 1.0);
+        ActuatorFrame climbAndBurn = new ActuatorFrame(new ShipHandle(new ShipKey(1), new ShipEpoch(1)),
+                1, new TickStamp(1), ActuatorGeneration.INITIAL,
+                new Wrench(new ModelVector(20, 80, 100), ModelVector.ZERO));
+        assertEquals(new WorldVector(20, 80, 100), VsShipAdapter.witnessAppliedForce(pose, climbAndBurn, false, 0));
+        assertEquals(new WorldVector(0, 50, 0), VsShipAdapter.witnessAppliedForce(pose, climbAndBurn, true, 50));
+        assertEquals(WorldVector.ZERO, VsShipAdapter.witnessAppliedForce(pose, climbAndBurn, true, 0));
+        assertEquals(WorldVector.ZERO, VsShipAdapter.witnessAppliedForce(pose, null, false, 0));
+    }
+
     @Test
     void theBrakeOpposesHerSpinAndNeverExceedsTheFramesTorque() {
         double[] inertia = {9.3e11, 0, 0, 0, 1.2e12, 0, 0, 0, 4.0e11};

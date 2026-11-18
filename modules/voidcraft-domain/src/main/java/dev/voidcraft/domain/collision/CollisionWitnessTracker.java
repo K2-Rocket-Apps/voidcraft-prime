@@ -1,0 +1,1081 @@
+package dev.voidcraft.domain.collision;
+
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipDirectory;
+import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.surface.HullSurfaceIndex;
+import dev.voidcraft.domain.surface.SurfaceCellState;
+import dev.voidcraft.domain.surface.SurfaceFreshness;
+import dev.voidcraft.model.physics.ActuatorGeneration;
+import dev.voidcraft.model.collision.CollisionConfig;
+import dev.voidcraft.model.collision.CollisionDimension;
+import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldAabb;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+
+/** Server-side P1 ingestion and P3 contact discovery. No result authorizes a gameplay change. */
+public final class CollisionWitnessTracker {
+    static final int MAX_PAIR_CHECKS = 2_048;
+    static final int MAX_PAIRS = 128;
+    static final int MAX_PATCHES_PER_PAIR = 128;
+    static final int MAX_TESTS = 16_384;
+    static final int MAX_QUERY_CELLS = 32_768;
+    static final int MAX_TERRAIN_SECTIONS = 8_192;
+    private static final long MAX_AGE_NANOS = 1_500_000_000L;
+    private static final double MAX_PREFETCH_METRES = 60;
+    private static final double SIMULTANEOUS_FRACTION_TOLERANCE = 0.0001;
+    private static final double MAX_TELEPORT_SLACK_METRES = 0.10;
+    private static final double CONTACT_REACH_SLOP_METRES = 0.015;
+    private static final double MIN_SWEEP_SPEED = 0.05;
+    private static final double MIN_WALL_SPEED = 30;
+    private static final int MAX_OUTPUTS = 512;
+
+    public enum Classification { VALIDATED, UNCERTAIN_DEFERRED, NEAR_MISS, NON_DAMAGING_REST, UNAVAILABLE }
+
+    public enum Reason {
+        MEASURED, OUT_OF_ENVELOPE, NO_RESPONSE, UNEXPLAINED_RESPONSE, BODY_FROZEN, LOAD_FREEZE, STALE_INCARNATION,
+        STALE_FRAME, STEP_GAP, TELEPORTED, UNLOADED, CROSS_DIMENSION, HIGH_ANGULAR_SPEED, MISSING_PHYSICS,
+        INITIAL_OVERLAP, SWEEP_UNRESOLVED, PARTIAL_SHAPE, UNMODELLED_FORCES, BUDGET, OVERRUN, TOUCHING, SEPARATED,
+        SUPPORT_LOST, SLEEPING, UNREACHED_GEOMETRY
+    }
+
+    public record Result(Classification classification, Reason reason, long callback, ShipHandle bodyA,
+            Optional<ShipHandle> shipB, Optional<CollisionWitness> witness) { }
+
+    public record Report(List<Result> results, Map<Reason, Integer> counts, int candidatePairs, int sweptTests,
+            int cellsRead, long maxAgeNanos, long gameNanos, List<Long> physicsCaptureCostsNanos, int ringHighWater,
+            long ringDropped) {
+        public Report {
+            results = List.copyOf(results);
+            counts = Map.copyOf(counts);
+            physicsCaptureCostsNanos = List.copyOf(physicsCaptureCostsNanos);
+        }
+    }
+
+    private record Body(CollisionStepRing.Body before, CollisionStepRing.Body after, BlockRegion extent,
+            CollisionSweep.Motion motion, WorldAabb bounds, WorldVector deltaVelocity, CollisionWitness.Engine engine) {
+        ShipHandle ship() { return before.sample().kinematics().ship(); }
+    }
+
+    private record Cell(BlockCell at, CollisionGeometryPort.Cell geometry, WorldAabb bounds) { }
+
+    private record Patch(Cell a, Cell b, CollisionSweep.Result sweep) { }
+
+    private record FloorSupport(DimensionKey dimension, BlockCell hull, BlockCell terrain, int state,
+            long motionGeneration,
+            long afterCallback) { }
+
+    private record PairKey(ShipHandle a, ShipHandle b) { }
+
+    private record PendingContact(Body a, Body b, List<Patch> patches, long revisionA, long revisionB) { }
+
+    private final CollisionStepRing ring;
+    private final HullSurfaceIndex surfaces;
+    private final ShipDirectory directory;
+    private final ShipStatePort state;
+    private final ShipBlockPort blocks;
+    private final CollisionGeometryPort geometry;
+    private final Function<ShipKey, ActuatorGeneration> actuatorGeneration;
+    private final Map<PairKey, PendingContact> provisional = new HashMap<>();
+    private final Map<ShipHandle, FloorSupport> supports = new HashMap<>();
+    private final Map<DimensionKey, CollisionStepRing.Step> previous = new HashMap<>();
+    private CollisionStepRing.Drain pending = new CollisionStepRing.Drain(List.of(), 0, 0);
+    private Report latest = new Report(List.of(), Map.of(), 0, 0, 0, 0, 0, List.of(), 0, 0);
+
+    public CollisionWitnessTracker(CollisionStepRing ring, HullSurfaceIndex surfaces, ShipDirectory directory,
+            ShipStatePort state, ShipBlockPort blocks, CollisionGeometryPort geometry,
+            Function<ShipKey, ActuatorGeneration> actuatorGeneration) {
+        this.ring = ring;
+        this.surfaces = surfaces;
+        this.directory = directory;
+        this.state = state;
+        this.blocks = blocks;
+        this.geometry = geometry;
+        this.actuatorGeneration = actuatorGeneration;
+    }
+
+    /** P1 after the lifecycle fence. Retain the complete ordered batch until P3 has refreshed occupancy. */
+    public void ingest() {
+        pending = ring.drain();
+        if (pending.dropped() != 0) {
+            previous.clear();
+            provisional.clear();
+            supports.clear();
+        }
+    }
+
+    public Report latest() {
+        return latest;
+    }
+
+    public void discover(TickStamp tick, CollisionConfig config, long nowNanos) {
+        long started = System.nanoTime();
+        Work work = new Work();
+        if (pending.dropped() != 0) {
+            work.counts.put(Reason.OVERRUN, (int) Math.min(Integer.MAX_VALUE, pending.dropped()));
+        }
+        previous.keySet().removeIf(dimension -> !enabled(dimension, config));
+        supports.values().removeIf(support -> !enabled(support.dimension, config));
+        provisional.values().removeIf(value -> !enabled(value.a.bounds.dimension(), config)
+                || nowNanos - value.a.before.sample().capturedNanos() > MAX_AGE_NANOS);
+        for (var after : pending.steps()) {
+            if (!enabled(after.dimension(), config)) {
+                continue;
+            }
+            work.physicsCaptureCostsNanos.add(after.captureCostNanos());
+            long age = nowNanos - after.capturedNanos();
+            work.age = Math.max(work.age, age);
+            if (age < 0 || age > MAX_AGE_NANOS) {
+                previous.remove(after.dimension());
+                fenceContacts(after.dimension());
+                work.count(Reason.STALE_FRAME);
+                continue;
+            }
+            var before = previous.put(after.dimension(), after);
+            if (before == null) {
+                continue;
+            }
+            if (!before.engine().equals(after.engine()) || after.dimensionStep() - before.dimensionStep() != 1) {
+                fenceContacts(after.dimension());
+                work.count(Reason.STEP_GAP);
+                continue;
+            }
+            long previousAge = nowNanos - before.capturedNanos();
+            if (previousAge < 0 || previousAge > MAX_AGE_NANOS) {
+                fenceContacts(after.dimension());
+                work.count(Reason.STALE_FRAME);
+                continue;
+            }
+            discoverStep(before, after, tick, config, work);
+            supports.values().removeIf(support -> support.dimension.equals(after.dimension())
+                    && support.afterCallback < after.callback());
+            provisional.values().removeIf(value -> value.a.bounds.dimension().equals(after.dimension())
+                    && value.a.after.sample().callback() < after.callback());
+        }
+        latest = new Report(work.results, work.counts, work.pairs, work.tests, work.cells, work.age,
+                System.nanoTime() - started, work.physicsCaptureCostsNanos, pending.highWater(), pending.dropped());
+        pending = new CollisionStepRing.Drain(List.of(), 0, 0);
+    }
+
+    private void fenceContacts(DimensionKey dimension) {
+        provisional.values().removeIf(value -> value.a.bounds.dimension().equals(dimension));
+        supports.values().removeIf(support -> support.dimension.equals(dimension));
+    }
+
+    private boolean supportLost(Body body, Work work) {
+        var support = supports.remove(body.ship());
+        if (support == null || support.motionGeneration != body.before.motionGeneration()
+                || support.afterCallback != body.before.sample().callback()) {
+            return false;
+        }
+        var floor = geometry.terrainCell(body.bounds.dimension(), support.terrain);
+        if (floor.shape() != CollisionGeometryPort.Shape.FULL_CELL || floor.stateId() != support.state) {
+            return false;
+        }
+        var afterFrame = body.after.sample().kinematics().frame();
+        var motion = new CollisionSweep.Motion(afterFrame, body.motion.pivot(), WorldVector.ZERO, WorldVector.ZERO);
+        var box = motion.bounds(BlockRegion.of(support.hull));
+        double plane = support.terrain.y() + 1.0;
+        boolean overSupport = box.min().x() < support.terrain.x() + 1 && box.max().x() > support.terrain.x()
+                && box.min().z() < support.terrain.z() + 1 && box.max().z() > support.terrain.z();
+        if (!overSupport || box.min().y() > plane + 0.08) {
+            return false;
+        }
+        if (box.min().y() < plane - 0.25) {
+            work.add(body, null, Classification.UNCERTAIN_DEFERRED, Reason.SUPPORT_LOST);
+            return true;
+        }
+        supports.put(body.ship(), new FloorSupport(support.dimension, support.hull, support.terrain, support.state,
+                support.motionGeneration, body.after.sample().callback()));
+        return false;
+    }
+
+    private static boolean enabled(DimensionKey dimension, CollisionConfig config) {
+        return CollisionDimension.of(dimension).map(config.dimensions()::contains).orElse(false);
+    }
+
+    private void discoverStep(CollisionStepRing.Step before, CollisionStepRing.Step after, TickStamp tick,
+            CollisionConfig config, Work work) {
+        var prior = new HashMap<ShipHandle, CollisionStepRing.Body>();
+        for (var body : before.bodies()) {
+            prior.put(body.sample().kinematics().ship(), body);
+        }
+        List<Body> bodies = new ArrayList<>();
+        boolean unboundedRefusal = false;
+        List<WorldAabb> quarantined = new ArrayList<>();
+        for (var sample : after.bodies()) {
+            ShipHandle ship = sample.sample().kinematics().ship();
+            var old = prior.remove(ship);
+            if (old == null) {
+                work.add(Classification.UNAVAILABLE, Reason.MISSING_PHYSICS, after.callback(), ship, null);
+                unboundedRefusal |= !quarantine(sample, quarantined);
+                continue;
+            }
+            var result = prepare(old, sample, after, work);
+            if (result.isEmpty()) {
+                unboundedRefusal |= !quarantine(old, quarantined);
+                unboundedRefusal |= !quarantine(sample, quarantined);
+                continue;
+            }
+            Body body = result.orElseThrow();
+            bodies.add(body);
+            if (moving(body)) {
+                surfaces.demand(body.ship().ship(), tick);
+            }
+        }
+        for (var lost : prior.keySet().stream().sorted(Comparator.comparingLong(key -> key.ship().value())).toList()) {
+            work.add(Classification.UNAVAILABLE, Reason.MISSING_PHYSICS, after.callback(), lost, null);
+            unboundedRefusal |= !quarantine(prior.get(lost), quarantined);
+        }
+        if (unboundedRefusal) {
+            return;
+        }
+        bodies.removeIf(body -> {
+            if (quarantined.stream().noneMatch(bounds -> intersects(bounds, body.bounds))) {
+                return false;
+            }
+            work.add(body, null, Classification.UNAVAILABLE, Reason.MISSING_PHYSICS);
+            return true;
+        });
+        bodies.sort(Comparator.comparingDouble((Body body) -> body.bounds.min().x())
+                .thenComparingLong(body -> body.ship().ship().value()));
+        for (int i = 0; i < bodies.size(); i++) {
+            Body a = bodies.get(i);
+            boolean lostSupport = supportLost(a, work);
+            if (!lostSupport) {
+                List<Patch> matched = matchProvisional(a, null, config, work);
+                if (moving(a)) {
+                    terrain(a, tick, config, work, matched);
+                }
+            }
+            for (int j = i + 1; j < bodies.size(); j++) {
+                Body b = bodies.get(j);
+                if (b.bounds.min().x() > a.bounds.max().x() + MAX_PREFETCH_METRES) {
+                    break;
+                }
+                double lookahead = Math.min(MAX_PREFETCH_METRES,
+                        Math.max(a.motion.travel().length(), b.motion.travel().length()) * 12);
+                if (work.pairChecks++ >= MAX_PAIR_CHECKS) {
+                    work.count(Reason.BUDGET);
+                    return;
+                }
+                if ((moving(a) || moving(b)) && near(a.bounds, b.bounds, lookahead)) {
+                    surfaces.demand(a.ship().ship(), tick);
+                    surfaces.demand(b.ship().ship(), tick);
+                }
+                Body first = a.ship().ship().value() < b.ship().ship().value() ? a : b;
+                Body second = first == a ? b : a;
+                List<Patch> matched = matchProvisional(first, second, config, work);
+                if ((moving(a) || moving(b)) && intersects(a.bounds, b.bounds)) {
+                    ships(first, second, tick, config, work, matched);
+                }
+            }
+        }
+    }
+
+    private boolean quarantine(CollisionStepRing.Body sample, List<WorldAabb> output) {
+        var observed = sample.sample().kinematics();
+        var live = directory.resolve(observed.ship().ship());
+        if (!live.isAvailable()) {
+            return true;
+        }
+        var extent = blocks.extentOf(live.orElseThrow());
+        if (!usable(observed) || !extent.isAvailable()) {
+            return false;
+        }
+        var motion = new CollisionSweep.Motion(observed.frame(), observed.mass().centreOfMassInModel(),
+                observed.linearVelocityMetresPerSecond().scaled(sample.deltaSeconds()),
+                observed.angularVelocityRadiansPerSecond().scaled(sample.deltaSeconds()));
+        output.add(motion.bounds(extent.orElseThrow()));
+        return true;
+    }
+
+    private Optional<Body> prepare(CollisionStepRing.Body before, CollisionStepRing.Body after,
+            CollisionStepRing.Step step, Work work) {
+        DimensionKey dimension = step.dimension();
+        long callback = step.callback();
+        ShipHandle ship = before.sample().kinematics().ship();
+        var live = directory.resolve(ship.ship());
+        if (!live.isAvailable() || !live.orElseThrow().equals(ship)) {
+            return refused(work, Reason.STALE_INCARNATION, callback, ship);
+        }
+        var frame = state.frameOf(ship);
+        ShipKinematics a = before.sample().kinematics();
+        ShipKinematics b = after.sample().kinematics();
+        if (!frame.isAvailable()) {
+            return refused(work, Reason.MISSING_PHYSICS, callback, ship);
+        }
+        if (!frame.orElseThrow().dimension().equals(dimension) || !a.frame().dimension().equals(dimension)
+                || !b.frame().dimension().equals(dimension)) {
+            return refused(work, Reason.CROSS_DIMENSION, callback, ship);
+        }
+        if (b.physTickIndex() - a.physTickIndex() != 1 || after.sample().callback() != callback
+                || callback <= before.sample().callback()) {
+            return refused(work, Reason.STEP_GAP, callback, ship);
+        }
+        if (!usable(a) || !usable(b) || after.sample().frameVersion() < before.sample().frameVersion()
+                || b.sourceTick().tick() < a.sourceTick().tick()
+                || after.sample().capturedNanos() - before.sample().capturedNanos() < 0
+                || actuatorGeneration.apply(ship.ship()).isAfter(before.sample().actuatorGeneration())
+                || actuatorGeneration.apply(ship.ship()).isAfter(after.sample().actuatorGeneration())
+                || !a.mass().equals(b.mass()) || !a.momentOfInertia().equals(b.momentOfInertia())) {
+            return refused(work, Reason.STALE_FRAME, callback, ship);
+        }
+        if (before.motionGeneration() != after.motionGeneration()
+                || after.motionGeneration() != geometry.motionGeneration(ship) || before.fixed() != after.fixed()) {
+            return refused(work, Reason.TELEPORTED, callback, ship);
+        }
+
+        var extent = blocks.extentOf(ship);
+        if (!extent.isAvailable()) {
+            return refused(work, Reason.MISSING_PHYSICS, callback, ship);
+        }
+        BlockRegion occupiedExtent = surfaces.bounds(ship.ship())
+                .filter(bounds -> bounds.freshness() == SurfaceFreshness.CURRENT)
+                .flatMap(bounds -> bounds.occupied()).orElse(extent.orElseThrow());
+        ModelPoint pivot = a.mass().centreOfMassInModel();
+        double dt = before.deltaSeconds();
+        WorldVector expected = before.knownLinearAcceleration().orElse(WorldVector.ZERO).scaled(dt);
+        WorldVector velocity = a.linearVelocityMetresPerSecond();
+        WorldVector afterVelocity = b.linearVelocityMetresPerSecond();
+        WorldVector spin = a.angularVelocityRadiansPerSecond().scaled(dt);
+        WorldVector travel = velocity.plus(expected.scaled(0.5)).scaled(dt);
+        WorldVector observed = b.frame().toWorld(pivot).minus(a.frame().toWorld(pivot));
+        double plausibleTravel = Math.max(velocity.length(), afterVelocity.length()) * dt
+                + expected.length() * dt + MAX_TELEPORT_SLACK_METRES;
+        double plausibleRotation = Math.max(spin.length(), b.angularVelocityRadiansPerSecond().length() * dt) + 0.03;
+        if (observed.length() > plausibleTravel
+                || angle(a.frame().rotation(), b.frame().rotation()) > plausibleRotation) {
+            return refused(work, Reason.TELEPORTED, callback, ship);
+        }
+        if (velocity.length() > 300.00001 && !before.fixed()) {
+            work.add(Classification.UNCERTAIN_DEFERRED, Reason.OUT_OF_ENVELOPE, callback, ship, null);
+            return Optional.empty();
+        }
+        if (before.fixed()) {
+            travel = WorldVector.ZERO;
+            spin = WorldVector.ZERO;
+        }
+        var motion = new CollisionSweep.Motion(a.frame(), pivot, travel, spin);
+        WorldVector reaction = before.fixed() ? WorldVector.ZERO : afterVelocity.minus(velocity).minus(expected);
+        return Optional.of(new Body(
+                before, after, occupiedExtent, motion, motion.bounds(occupiedExtent), reaction, step.engine()));
+    }
+
+    private static boolean usable(ShipKinematics state) {
+        WorldPoint point = state.frame().worldAnchor();
+        return Math.abs(point.x()) <= 31_000_000 && Math.abs(point.y()) <= 31_000_000
+                && Math.abs(point.z()) <= 31_000_000
+                && Double.isFinite(state.linearVelocityMetresPerSecond().length())
+                && Double.isFinite(state.angularVelocityRadiansPerSecond().length());
+    }
+
+    private static double angle(Rotation a, Rotation b) {
+        double dot = a.x() * b.x() + a.y() * b.y() + a.z() * b.z() + a.w() * b.w();
+        return 2 * Math.acos(Math.min(1, Math.abs(dot)));
+    }
+
+    private static Optional<Body> refused(Work work, Reason reason, long callback, ShipHandle ship) {
+        work.add(Classification.UNAVAILABLE, reason, callback, ship, null);
+        return Optional.empty();
+    }
+
+    private static boolean moving(Body body) {
+        return !body.before.fixed() && (body.motion.travel().length() > MIN_SWEEP_SPEED * body.before.deltaSeconds()
+                || body.motion.spin().length() > CollisionSweep.EPSILON
+                || body.deltaVelocity.length() > CollisionResponse.RESPONSE_FLOOR);
+    }
+
+    private void terrain(Body a, TickStamp tick, CollisionConfig config, Work work, List<Patch> matched) {
+        if (!work.pair(a, null)) {
+            return;
+        }
+        if (a.motion.spin().length() > CollisionSweep.MAX_STEP_ROTATION) {
+            work.add(a, null, Classification.UNAVAILABLE, Reason.HIGH_ANGULAR_SPEED);
+            return;
+        }
+        Reason blocked = readiness(a);
+        if (blocked != null) {
+            work.add(a, null, Classification.UNAVAILABLE, blocked);
+            return;
+        }
+        var nearby = geometry.terrainSections(a.bounds.dimension(), grid(a.bounds), MAX_TERRAIN_SECTIONS);
+        if (!nearby.isAvailable()) {
+            Reason reason = nearby.fault().orElseThrow().code() == dev.voidcraft.model.fault.FaultCode.REQUEST_TOO_LARGE
+                    ? Reason.BUDGET : Reason.UNLOADED;
+            work.add(a, null, Classification.UNAVAILABLE, reason);
+            return;
+        }
+        if (nearby.orElseThrow().isEmpty()) {
+            work.noHit(a, null);
+            return;
+        }
+        var scan = new PairScan(a, null, work, matched);
+        var gridFrame = new ShipFrame(a.bounds.dimension(), ModelPoint.ORIGIN, new WorldPoint(0, 0, 0),
+                Rotation.IDENTITY, 1);
+        var terrainMotion = new CollisionSweep.Motion(gridFrame, ModelPoint.ORIGIN, WorldVector.ZERO, WorldVector.ZERO);
+        for (var region : nearby.orElseThrow()) {
+            var focus = intersection(a.bounds, terrainMotion.bounds(region));
+            if (focus == null) {
+                continue;
+            }
+            var modelCells = cells(a, focus, tick, work);
+            if (modelCells == null || !work.read(region)) {
+                scan.fail(modelCells == null ? work.queryFailure : Reason.BUDGET);
+                break;
+            }
+            List<Cell> world = new ArrayList<>();
+            boolean available = visit(region, at -> {
+                var cell = geometry.terrainCell(a.bounds.dimension(), at);
+                if (cell.shape() == CollisionGeometryPort.Shape.UNAVAILABLE) {
+                    return false;
+                }
+                if (cell.shape() != CollisionGeometryPort.Shape.EMPTY) {
+                    world.add(new Cell(at, cell, terrainMotion.bounds(BlockRegion.of(at))));
+                }
+                return true;
+            });
+            if (!available) {
+                scan.fail(Reason.UNLOADED);
+                break;
+            }
+            scan.test(modelCells, terrainMotion, world);
+            if (scan.failure != null) {
+                break;
+            }
+        }
+        scan.finish(config);
+    }
+
+    private void ships(Body a, Body b, TickStamp tick, CollisionConfig config, Work work, List<Patch> matched) {
+        if (!work.pair(a, b)) {
+            return;
+        }
+        if (a.motion.spin().length() > CollisionSweep.MAX_STEP_ROTATION
+                || b.motion.spin().length() > CollisionSweep.MAX_STEP_ROTATION) {
+            work.add(a, b, Classification.UNAVAILABLE, Reason.HIGH_ANGULAR_SPEED);
+            return;
+        }
+        WorldAabb overlap = intersection(a.bounds, b.bounds);
+        var scan = new PairScan(a, b, work, matched);
+        var cellsA = cells(a, overlap, tick, work);
+        var cellsB = cellsA == null ? null : cells(b, overlap, tick, work);
+        if (cellsA == null || cellsB == null) {
+            scan.fail(work.queryFailure);
+        } else {
+            scan.test(cellsA, b.motion, cellsB);
+        }
+        scan.finish(config);
+    }
+
+    private List<Cell> cells(Body body, WorldAabb focus, TickStamp tick, Work work) {
+        BlockRegion box = localFocus(body, focus);
+        if (box == null) {
+            return List.of();
+        }
+        if (!work.read(box)) {
+            work.queryFailure = Reason.BUDGET;
+            return null;
+        }
+        surfaces.demand(body.ship().ship(), box, tick);
+        var available = surfaces.query(body.ship().ship(), box, tick);
+        if (!available.isAvailable() || !available.orElseThrow().usable()) {
+            work.queryFailure = Reason.UNLOADED;
+            return null;
+        }
+        List<Cell> found = new ArrayList<>();
+        for (BlockCell at : available.orElseThrow().cells(SurfaceCellState.EXTERIOR)) {
+            var swept = body.motion.bounds(BlockRegion.of(at));
+            if (!intersects(swept, focus)) {
+                continue;
+            }
+            var cell = geometry.hullCell(body.ship(), at);
+            if (cell.shape() == CollisionGeometryPort.Shape.UNAVAILABLE) {
+                work.queryFailure = Reason.UNLOADED;
+                return null;
+            }
+            if (cell.shape() != CollisionGeometryPort.Shape.EMPTY) {
+                found.add(new Cell(at, cell, swept));
+            }
+        }
+        return found;
+    }
+
+    private static BlockRegion localFocus(Body body, WorldAabb focus) {
+        var motion = body.motion;
+        WorldPoint pivot = motion.start().toWorld(motion.pivot());
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        double lowX = Double.POSITIVE_INFINITY;
+        double lowY = Double.POSITIVE_INFINITY;
+        double lowZ = Double.POSITIVE_INFINITY;
+        double highX = Double.NEGATIVE_INFINITY;
+        double highY = Double.NEGATIVE_INFINITY;
+        double highZ = Double.NEGATIVE_INFINITY;
+        for (int corner = 0; corner < 8; corner++) {
+            WorldPoint point = new WorldPoint((corner & 1) == 0
+                    ? focus.min().x() - Math.max(0, motion.travel().x())
+                    : focus.max().x() - Math.min(0, motion.travel().x()),
+                    (corner & 2) == 0 ? focus.min().y() - Math.max(0, motion.travel().y())
+                            : focus.max().y() - Math.min(0, motion.travel().y()),
+                    (corner & 4) == 0 ? focus.min().z() - Math.max(0, motion.travel().z())
+                            : focus.max().z() - Math.min(0, motion.travel().z()));
+            x = Math.max(x, Math.abs(point.x() - pivot.x()));
+            y = Math.max(y, Math.abs(point.y() - pivot.y()));
+            z = Math.max(z, Math.abs(point.z() - pivot.z()));
+            ModelPoint local = motion.start().toModel(point);
+            lowX = Math.min(lowX, local.x());
+            lowY = Math.min(lowY, local.y());
+            lowZ = Math.min(lowZ, local.z());
+            highX = Math.max(highX, local.x());
+            highY = Math.max(highY, local.y());
+            highZ = Math.max(highZ, local.z());
+        }
+        double pad = motion.spin().length() * Math.hypot(Math.hypot(x, y), z) + CollisionSweep.EPSILON;
+        BlockCell lo = body.extent.min();
+        BlockCell hi = body.extent.max();
+        int lx = Math.max(lo.x(), floor(lowX - pad));
+        int ly = Math.max(lo.y(), floor(lowY - pad));
+        int lz = Math.max(lo.z(), floor(lowZ - pad));
+        int hx = Math.min(hi.x(), floor(highX + pad));
+        int hy = Math.min(hi.y(), floor(highY + pad));
+        int hz = Math.min(hi.z(), floor(highZ + pad));
+        return lx > hx || ly > hy || lz > hz ? null
+                : BlockRegion.between(new BlockCell(lx, ly, lz), new BlockCell(hx, hy, hz));
+    }
+
+    private static boolean intersects(WorldAabb a, WorldAabb b) {
+        return a.dimension().equals(b.dimension()) && near(a, b, 0);
+    }
+
+    private static boolean near(WorldAabb a, WorldAabb b, double distance) {
+        return a.min().x() <= b.max().x() + distance && b.min().x() <= a.max().x() + distance
+                && a.min().y() <= b.max().y() + distance && b.min().y() <= a.max().y() + distance
+                && a.min().z() <= b.max().z() + distance && b.min().z() <= a.max().z() + distance;
+    }
+
+    private static WorldAabb intersection(WorldAabb a, WorldAabb b) {
+        double lx = Math.max(a.min().x(), b.min().x());
+        double ly = Math.max(a.min().y(), b.min().y());
+        double lz = Math.max(a.min().z(), b.min().z());
+        double hx = Math.min(a.max().x(), b.max().x());
+        double hy = Math.min(a.max().y(), b.max().y());
+        double hz = Math.min(a.max().z(), b.max().z());
+        return lx > hx || ly > hy || lz > hz ? null : new WorldAabb(a.dimension(), new WorldPoint(lx, ly, lz),
+                new WorldPoint(hx, hy, hz));
+    }
+
+    private static BlockRegion grid(WorldAabb box) {
+        return BlockRegion.between(new BlockCell(floor(box.min().x()), floor(box.min().y()), floor(box.min().z())),
+                new BlockCell(floor(box.max().x()), floor(box.max().y()), floor(box.max().z())));
+    }
+
+    private static int floor(double value) {
+        return (int) Math.floor(value);
+    }
+
+    private static boolean visit(BlockRegion region, java.util.function.Predicate<BlockCell> visitor) {
+        for (int x = region.min().x(); x <= region.max().x(); x++) {
+            for (int y = region.min().y(); y <= region.max().y(); y++) {
+                for (int z = region.min().z(); z <= region.max().z(); z++) {
+                    if (!visitor.test(new BlockCell(x, y, z))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    private final class PairScan {
+        private final Body a;
+        private final Body b;
+        private final Work work;
+        private final List<Patch> patches = new ArrayList<>();
+        private final List<Patch> matched;
+        private Reason failure;
+        private Reason contactWithoutHit;
+        private WorldVector firstOverlapNormal;
+        private Cell supportHull;
+        private Cell supportWorld;
+        private double firstFraction = Double.POSITIVE_INFINITY;
+        private boolean patchOverflow;
+
+        PairScan(Body a, Body b, Work work, List<Patch> matched) {
+            this.a = a;
+            this.b = b;
+            this.work = work;
+            this.matched = matched;
+        }
+
+        void fail(Reason reason) {
+            failure = reason;
+        }
+
+        void test(List<Cell> cellsA, CollisionSweep.Motion motionB, List<Cell> cellsB) {
+            if (cellsA.isEmpty() || cellsB.isEmpty()) {
+                return;
+            }
+            var ordered = new ArrayList<>(cellsB);
+            ordered.sort(Comparator.comparingDouble(cell -> cell.bounds.min().x()));
+            double maxWidth = ordered.stream().mapToDouble(cell -> cell.bounds.max().x() - cell.bounds.min().x())
+                    .max().orElseThrow();
+            for (var left : cellsA) {
+                int from = firstPossible(ordered, left.bounds.min().x() - maxWidth);
+                for (int i = from; i < ordered.size(); i++) {
+                    var right = ordered.get(i);
+                    if (right.bounds.min().x() > left.bounds.max().x()) {
+                        break;
+                    }
+                    if (++work.cellPairs > MAX_TESTS * 4) {
+                        fail(Reason.BUDGET);
+                        return;
+                    }
+                    if (!intersects(left.bounds, right.bounds)) {
+                        continue;
+                    }
+                    if (work.tests >= MAX_TESTS) {
+                        fail(Reason.BUDGET);
+                        return;
+                    }
+                    work.tests++;
+                    var sweep = CollisionSweep.first(
+                            a.motion, BlockRegion.of(left.at), motionB, BlockRegion.of(right.at));
+                    switch (sweep.status()) {
+                        case HIT -> {
+                            if (left.geometry.shape() != CollisionGeometryPort.Shape.FULL_CELL
+                                    || right.geometry.shape() != CollisionGeometryPort.Shape.FULL_CELL) {
+                                fail(Reason.PARTIAL_SHAPE);
+                                return;
+                            }
+                            keep(new Patch(left, right, sweep));
+                        }
+                        case OVERLAP -> {
+                            contactWithoutHit = Reason.INITIAL_OVERLAP;
+                            if (firstOverlapNormal == null) {
+                                firstOverlapNormal = sweep.normal();
+                            }
+                            if (b == null && sweep.normal().y() > 0.98 && sweep.separation() > -0.08
+                                    && right.geometry.shape() == CollisionGeometryPort.Shape.FULL_CELL) {
+                                supportHull = left;
+                                supportWorld = right;
+                            }
+                        }
+                        case TOUCHING -> {
+                            if (contactWithoutHit == null) {
+                                contactWithoutHit = Reason.TOUCHING;
+                            }
+                        }
+                        case UNSUPPORTED -> {
+                            fail(Reason.SWEEP_UNRESOLVED);
+                            return;
+                        }
+                        case MISS -> { }
+                    }
+                }
+            }
+        }
+
+        private static int firstPossible(List<Cell> ordered, double minX) {
+            int low = 0;
+            int high = ordered.size();
+            while (low < high) {
+                int mid = (low + high) >>> 1;
+                if (ordered.get(mid).bounds.min().x() < minX) {
+                    low = mid + 1;
+                } else {
+                    high = mid;
+                }
+            }
+            return low;
+        }
+
+        private void keep(Patch patch) {
+            // The same response cannot establish a second first contact on a matched target face.
+            // A deeper hull cell may now reach it as well. A different target cell or normal still
+            // gets its own test and can describe a separate contact.
+            if (matched.stream().anyMatch(previous -> previous.b.at.equals(patch.b.at)
+                    && previous.sweep.normal().dot(patch.sweep.normal()) > 0.95)) {
+                return;
+            }
+            double fraction = patch.sweep.fraction();
+            if (fraction < firstFraction) {
+                if (firstFraction - fraction > SIMULTANEOUS_FRACTION_TOLERANCE) {
+                    patchOverflow = false;
+                }
+                firstFraction = fraction;
+                patches.removeIf(other -> other.sweep.fraction() > firstFraction + SIMULTANEOUS_FRACTION_TOLERANCE);
+            }
+            if (fraction <= firstFraction + SIMULTANEOUS_FRACTION_TOLERANCE) {
+                if (patches.size() >= MAX_PATCHES_PER_PAIR) {
+                    patchOverflow = true;
+                } else {
+                    patches.add(patch);
+                }
+            }
+        }
+
+        void finish(CollisionConfig config) {
+            if (failure != null || patchOverflow) {
+                work.add(a, b, Classification.UNAVAILABLE, failure == null ? Reason.BUDGET : failure);
+                return;
+            }
+            if (contactWithoutHit == Reason.INITIAL_OVERLAP) {
+                if (b != null && matched.isEmpty()) {
+                    patches.clear();
+                } else {
+                    patches.removeIf(patch -> Math.abs(patch.sweep.normal().dot(firstOverlapNormal)) > 0.95);
+                }
+            }
+            if (patches.isEmpty() && contactWithoutHit == Reason.INITIAL_OVERLAP) {
+                boolean atRest = rest(a) && (b == null || rest(b));
+                if (atRest && supportWorld != null) {
+                    rememberSupport(a, supportHull, supportWorld);
+                }
+                work.add(a, b, atRest ? Classification.NON_DAMAGING_REST : Classification.UNCERTAIN_DEFERRED,
+                        atRest ? Reason.TOUCHING : Reason.INITIAL_OVERLAP);
+                return;
+            }
+            if (patches.isEmpty()) {
+                if (contactWithoutHit == Reason.TOUCHING) {
+                    work.add(a, b, Classification.NON_DAMAGING_REST, Reason.TOUCHING);
+                } else {
+                    work.noHit(a, b);
+                }
+                return;
+            }
+            if (!work.roomFor(patches.size())) {
+                work.add(a, b, Classification.UNAVAILABLE, Reason.BUDGET);
+                return;
+            }
+            patches.sort(Comparator.comparingDouble(patch -> patch.sweep.fraction()));
+            if (b == null && phantomSpin(a, patches)) {
+                work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.UNEXPLAINED_RESPONSE);
+                return;
+            }
+            List<Patch> awaitingResponse = new ArrayList<>();
+            for (var patch : patches) {
+                if (admit(a, b, a, b, patch, config, work) == Reason.NO_RESPONSE) {
+                    awaitingResponse.add(patch);
+                }
+            }
+            if (!awaitingResponse.isEmpty() && provisional.size() < MAX_PAIRS) {
+                provisional.put(key(a, b), new PendingContact(a, b, List.copyOf(awaitingResponse),
+                        hullRevision(a), b == null ? -1 : hullRevision(b)));
+            }
+        }
+    }
+
+    private static PairKey key(Body a, Body b) {
+        return new PairKey(a.ship(), b == null ? null : b.ship());
+    }
+
+    private long hullRevision(Body body) {
+        return surfaces.bounds(body.ship().ship()).map(bounds -> bounds.revision()).orElse(-1L);
+    }
+
+    private List<Patch> matchProvisional(Body a, Body b, CollisionConfig config, Work work) {
+        var contact = provisional.remove(key(a, b));
+        if (contact == null || !contact.a.after.equals(a.before) || contact.revisionA != hullRevision(a)
+                || b != null && (!contact.b.after.equals(b.before) || contact.revisionB != hullRevision(b))) {
+            return List.of();
+        }
+        var patches = contact.patches;
+        if (!work.roomFor(patches.size())) {
+            work.add(a, b, Classification.UNAVAILABLE, Reason.BUDGET);
+            return List.of();
+        }
+        if (b == null && phantomSpin(a, patches)) {
+            work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.UNEXPLAINED_RESPONSE);
+            return List.of();
+        }
+        for (var patch : patches) {
+            var target = b == null ? geometry.terrainCell(a.bounds.dimension(), patch.b.at)
+                    : geometry.hullCell(b.ship(), patch.b.at);
+            var source = geometry.hullCell(a.ship(), patch.a.at);
+            if (!patch.a.geometry.equals(source) || !patch.b.geometry.equals(target)) {
+                work.add(a, b, Classification.UNAVAILABLE, Reason.UNLOADED);
+                return List.of();
+            }
+        }
+        List<Patch> validated = new ArrayList<>();
+        for (var patch : patches) {
+            if (admit(contact.a, contact.b, a, b, patch, config, work) == Reason.MEASURED) {
+                validated.add(patch);
+            }
+        }
+        return validated;
+    }
+
+    private static boolean phantomSpin(Body body, List<Patch> patches) {
+        var before = body.before.sample().kinematics();
+        var after = body.after.sample().kinematics();
+        if (body.before.fixed() || patches.size() < 4
+                || before.angularVelocityRadiansPerSecond().length() > 0.05
+                || after.angularVelocityRadiansPerSecond().length() < 1.0) {
+            return false;
+        }
+        WorldVector sum = WorldVector.ZERO;
+        WorldVector normal = patches.get(0).sweep.normal();
+        WorldPoint centre = before.frame().toWorld(before.mass().centreOfMassInModel());
+        for (var patch : patches) {
+            if (patch.sweep.normal().dot(normal) < 0.999) {
+                return false;
+            }
+            sum = sum.plus(patch.sweep.point().minus(centre));
+        }
+        WorldVector approach = before.linearVelocityMetresPerSecond();
+        return sum.scaled(1.0 / patches.size()).cross(normal).length() < 0.25
+                && approach.cross(normal).length() < 0.25;
+    }
+
+    private Reason admit(Body sweptA, Body sweptB, Body responseA, Body responseB,
+            Patch patch, CollisionConfig config, Work work) {
+        Body a = responseA;
+        Body b = responseB;
+        Reason refusal = readiness(a);
+        if (refusal == null && b != null) {
+            refusal = readiness(b);
+        }
+        if (refusal != null) {
+            work.add(a, b, Classification.UNAVAILABLE, refusal);
+            return refusal;
+        }
+        var hit = patch.sweep;
+        WorldPoint point = hit.point();
+        WorldVector normal = hit.normal();
+        WorldVector velocityA = pointVelocity(sweptA, point, hit.fraction());
+        WorldVector velocityB = b == null ? WorldVector.ZERO : pointVelocity(sweptB, point, hit.fraction());
+        double closing = -velocityA.minus(velocityB).dot(normal);
+        double geometryLimit = b == null ? wallLimit(a, patch.b.at, normal) : 300;
+        double limit = Math.min(config.caps().maxImpactSpeed(), geometryLimit);
+        if (closing > limit + 1.0e-5) {
+            work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.OUT_OF_ENVELOPE);
+            return Reason.OUT_OF_ENVELOPE;
+        }
+        WorldVector reactionB = b == null ? WorldVector.ZERO : b.deltaVelocity;
+        var response = CollisionResponse.classify(closing, a.deltaVelocity, reactionB, normal, a.before.fixed(),
+                b == null || b.before.fixed());
+        if ((response == CollisionResponse.MEASURED || response == CollisionResponse.NO_RESPONSE)
+                && !reachesContact(sweptA, sweptB, hit, response == CollisionResponse.MEASURED && sweptA == a)) {
+            work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.UNREACHED_GEOMETRY);
+            return Reason.UNREACHED_GEOMETRY;
+        }
+        switch (response) {
+            case NON_DAMAGING_REST -> {
+                if (b == null && normal.y() > 0.98) {
+                    rememberSupport(a, patch.a, patch.b);
+                }
+                work.add(a, b, Classification.NON_DAMAGING_REST, Reason.TOUCHING);
+            }
+            case NO_RESPONSE -> work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.NO_RESPONSE);
+            case UNEXPLAINED_RESPONSE ->
+                work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.UNEXPLAINED_RESPONSE);
+            case MEASURED -> {
+                var bodyA = witnessBody(sweptA, a, patch.a.at, hit, velocityA);
+                CollisionWitness.Target target = b == null
+                        ? new CollisionWitness.Terrain(patch.b.at, patch.b.geometry.stateId())
+                        : witnessBody(sweptB, b, patch.b.at, hit, velocityB);
+                var witness = new CollisionWitness(a.bounds.dimension(), bodyA, target, point, normal,
+                        hit.fraction(), closing, Optional.empty(), CollisionWitness.Confidence.MEASURED, sweptA.engine,
+                        CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, hit.separation());
+                work.add(a, b, Classification.VALIDATED, Reason.MEASURED, witness);
+            }
+        }
+        return switch (response) {
+            case MEASURED -> Reason.MEASURED;
+            case NO_RESPONSE -> Reason.NO_RESPONSE;
+            case UNEXPLAINED_RESPONSE -> Reason.UNEXPLAINED_RESPONSE;
+            case NON_DAMAGING_REST -> Reason.TOUCHING;
+        };
+    }
+
+    private static boolean reachesContact(Body a, Body b, CollisionSweep.Result hit, boolean mayHaveRebounded) {
+        WorldPoint pointA = observedContact(a, hit);
+        WorldPoint pointB = b == null ? hit.point() : observedContact(b, hit);
+        double gap = pointA.minus(pointB).dot(hit.normal());
+        if (!mayHaveRebounded) {
+            return gap <= CONTACT_REACH_SLOP_METRES;
+        }
+        WorldVector velocityA = observedPointVelocity(a, pointA);
+        WorldVector velocityB = b == null ? WorldVector.ZERO : observedPointVelocity(b, pointB);
+        double outward = Math.max(0, velocityA.minus(velocityB).dot(hit.normal()));
+        double remaining = a.before.deltaSeconds() * (1 - hit.fraction());
+        return gap <= CONTACT_REACH_SLOP_METRES + outward * remaining;
+    }
+
+    private static WorldPoint observedContact(Body body, CollisionSweep.Result hit) {
+        ModelPoint local = body.motion.frame(hit.fraction()).toModel(hit.point());
+        return body.after.sample().kinematics().frame().toWorld(local);
+    }
+
+    private static WorldVector observedPointVelocity(Body body, WorldPoint point) {
+        if (body.after.fixed()) {
+            return WorldVector.ZERO;
+        }
+        var state = body.after.sample().kinematics();
+        WorldPoint centre = state.frame().toWorld(state.mass().centreOfMassInModel());
+        return state.linearVelocityMetresPerSecond()
+                .plus(state.angularVelocityRadiansPerSecond().cross(point.minus(centre)));
+    }
+
+    private void rememberSupport(Body body, Cell hull, Cell floor) {
+        if (supports.size() < CollisionStepRing.MAX_BODIES) {
+            supports.put(body.ship(), new FloorSupport(body.bounds.dimension(), hull.at, floor.at,
+                    floor.geometry.stateId(), body.before.motionGeneration(), body.after.sample().callback()));
+        }
+    }
+
+    private double wallLimit(Body a, BlockCell front, WorldVector normal) {
+        // The 300 m/s qualification is a three-full-cell axial wall (ADR-0166). The weaker
+        // qualification applies to edges, oblique targets, partial cells and unread backing.
+        int x = Math.abs(normal.x()) > 0.999999 ? (int) -Math.signum(normal.x()) : 0;
+        int y = Math.abs(normal.y()) > 0.999999 ? (int) -Math.signum(normal.y()) : 0;
+        int z = Math.abs(normal.z()) > 0.999999 ? (int) -Math.signum(normal.z()) : 0;
+        if (x == 0 && y == 0 && z == 0) {
+            return MIN_WALL_SPEED;
+        }
+        for (int depth = 1; depth <= 2; depth++) {
+            if (geometry.terrainCell(a.bounds.dimension(), front.offset(x * depth, y * depth, z * depth)).shape()
+                    != CollisionGeometryPort.Shape.FULL_CELL) {
+                return MIN_WALL_SPEED;
+            }
+        }
+        return 300;
+    }
+
+    private static Reason readiness(Body body) {
+        if (body.before.loadFreeze() || body.after.loadFreeze()) {
+            return Reason.LOAD_FREEZE;
+        }
+        if (body.before.sleeping() && body.after.sleeping() && !body.before.fixed()) {
+            return Reason.SLEEPING;
+        }
+        if (body.before.unmodelledForces() || body.after.unmodelledForces()
+                || (!body.before.fixed() && body.before.knownLinearAcceleration().isEmpty())) {
+            return Reason.UNMODELLED_FORCES;
+        }
+        var first = body.before.sample().kinematics();
+        var second = body.after.sample().kinematics();
+        if (body.motion.travel().length() > 0.02 && first.frame().equals(second.frame())
+                && body.deltaVelocity.length() <= CollisionResponse.RESPONSE_FLOOR) {
+            return Reason.BODY_FROZEN;
+        }
+        return null;
+    }
+
+    private static boolean rest(Body body) {
+        return body.before.fixed() || (body.motion.travel().length()
+                <= CollisionResponse.REST_SPEED * body.before.deltaSeconds()
+                && body.motion.spin().length() < 0.001);
+    }
+
+    private static WorldVector pointVelocity(Body body, WorldPoint point, double fraction) {
+        if (body.before.fixed()) {
+            return WorldVector.ZERO;
+        }
+        var first = body.before.sample().kinematics();
+        WorldVector pointOffset = point.minus(body.motion.frame(fraction).toWorld(body.motion.pivot()));
+        return first.linearVelocityMetresPerSecond().plus(first.angularVelocityRadiansPerSecond().cross(pointOffset));
+    }
+
+    private static CollisionWitness.Body witnessBody(Body swept, Body response, BlockCell cell,
+            CollisionSweep.Result hit, WorldVector pointVelocity) {
+        var atContact = swept.motion.frame(hit.fraction());
+        var sample = response.before.sample();
+        return new CollisionWitness.Body(swept.before.sample(), sample, response.after.sample(), atContact, cell,
+                atContact.toModel(hit.point()), atContact.toModel(hit.normal()), pointVelocity,
+                response.before.fixed() ? Optional.empty()
+                        : Optional.of(response.deltaVelocity.scaled(sample.kinematics().mass().massKg())));
+    }
+
+    private static final class Work {
+        final List<Result> results = new ArrayList<>();
+        final Map<Reason, Integer> counts = new EnumMap<>(Reason.class);
+        int pairChecks;
+        int pairs;
+        int cellPairs;
+        int tests;
+        int cells;
+        long age;
+        final List<Long> physicsCaptureCostsNanos = new ArrayList<>();
+        Reason queryFailure;
+
+        boolean read(BlockRegion region) {
+            if (region.cellCount() > MAX_QUERY_CELLS - cells) {
+                return false;
+            }
+            cells += (int) region.cellCount();
+            return true;
+        }
+
+        boolean roomFor(int outputs) {
+            return outputs <= MAX_OUTPUTS - results.size();
+        }
+
+        boolean pair(Body a, Body b) {
+            if (pairs >= MAX_PAIRS || results.size() >= MAX_OUTPUTS) {
+                add(a, b, Classification.UNAVAILABLE, Reason.BUDGET);
+                return false;
+            }
+            pairs++;
+            return true;
+        }
+
+        void noHit(Body a, Body b) {
+            if (a.deltaVelocity.length() > CollisionResponse.RESPONSE_FLOOR
+                    || b != null && b.deltaVelocity.length() > CollisionResponse.RESPONSE_FLOOR) {
+                add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.UNEXPLAINED_RESPONSE);
+            } else {
+                count(Reason.SEPARATED);
+                if (b != null && roomFor(1)) {
+                    results.add(new Result(Classification.NEAR_MISS, Reason.SEPARATED, a.after.sample().callback(),
+                            a.ship(), Optional.of(b.ship()), Optional.empty()));
+                }
+            }
+        }
+
+        void add(Body a, Body b, Classification classification, Reason reason) {
+            add(a, b, classification, reason, null);
+        }
+
+        void add(Body a, Body b, Classification classification, Reason reason, CollisionWitness witness) {
+            count(reason);
+            if (results.size() < MAX_OUTPUTS) {
+                results.add(new Result(classification, reason, a.after.sample().callback(), a.ship(),
+                        Optional.ofNullable(b).map(Body::ship), Optional.ofNullable(witness)));
+            }
+        }
+
+        void add(Classification classification, Reason reason, long callback, ShipHandle a, ShipHandle b) {
+            count(reason);
+            if (results.size() < MAX_OUTPUTS) {
+                results.add(new Result(classification, reason, callback, a, Optional.ofNullable(b), Optional.empty()));
+            }
+        }
+
+        void count(Reason reason) {
+            counts.merge(reason, 1, Integer::sum);
+        }
+    }
+}
