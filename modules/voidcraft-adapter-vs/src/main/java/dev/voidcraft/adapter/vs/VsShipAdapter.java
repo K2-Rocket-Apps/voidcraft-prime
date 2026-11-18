@@ -39,6 +39,7 @@ import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipApiContractViolation;
 import dev.voidcraft.model.fault.ShipFault;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.helm.DimensionGravity;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.FlightProbeSample;
@@ -130,6 +131,7 @@ import org.joml.primitives.AABBic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.event.RegisteredListener;
+import org.valkyrienskies.core.api.ships.DragController;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.PhysShip;
 import org.valkyrienskies.core.api.ships.ServerShip;
@@ -310,7 +312,9 @@ public final class VsShipAdapter {
             TickStamp reconciledAt,
             long reconciledFrameVersion,
             AtomicLong collisionMotionGeneration,
-            long collisionActiveAtNanos) {
+            long collisionActiveAtNanos,
+            /** The ship's aerodynamics, read only by Issue #599's flight recorder; may be null. */
+            DragController aerodynamics) {
     }
 
     private record DiagnosticForceAt(ModelVector force, ModelPoint at) {
@@ -427,6 +431,14 @@ public final class VsShipAdapter {
      */
     private final boolean flightProbeEnabled;
 
+    /** Issue #599: the step limit past which an actuator frame from a stalled server holds weight only. */
+    private final VsActuatorFrameExpiry frameExpiry = VsActuatorFrameExpiry.fromSystemProperties();
+
+    /** Issue #599's physics-step recorder; {@code null} unless {@code -Dvoidcraft.flightTrace=true}. */
+    private final VsFlightRecorder flightRecorder =
+            VsFlightRecorder.ENABLED ? VsFlightRecorder.fromSystemProperties() : null;
+    private static final Logger FLIGHT_TRACE_LOGGER = LoggerFactory.getLogger("voidcraft/flight-trace");
+
     private RegisteredListener physTickRegistration;
     private long publishedFrameVersions;
     private TickStamp tick = new TickStamp(0L);
@@ -462,6 +474,10 @@ public final class VsShipAdapter {
         ShipIdentitySnapshot loaded = loadIdentitySnapshot(identityStore, identityFile);
 
         VsShipAdapter adapter = new VsShipAdapter(server, identityStore, loaded, worldResidency, flightProbeEnabled);
+        if (adapter.flightRecorder != null) {
+            FLIGHT_TRACE_LOGGER.info("FLIGHTTRACE ON: Issue #599 physics-step recorder enabled"
+                    + " (-Dvoidcraft.flightTrace=true)");
+        }
         ACTIVE_BY_SERVER.put(server, adapter);
         // The registration is kept, because the engine's emitter holds a strong reference to every
         // listener until it is unregistered. An integrated client starts a second world in the same
@@ -1126,6 +1142,18 @@ public final class VsShipAdapter {
         }
 
         republishPhysicsViews(shipWorld);
+        if (flightRecorder != null) {
+            flightRecorder.drain(lines -> lines.forEach(FLIGHT_TRACE_LOGGER::info));
+        }
+        for (VsActuatorFrameExpiry.Episode episode : frameExpiry.drainEnded()) {
+            VsShipRecord stalled = byEngineId.get(episode.engineId());
+            LOGGER.warn("Issue #599: actuator frame v{} for {} (engine ship {}) was not replaced for {} ms: the server"
+                            + " stalled while the physics thread kept stepping her. After {} physics steps it held"
+                            + " her weight and braked her spin, for {} more steps; the maneuver it carried was not"
+                            + " applied.",
+                    episode.frameVersion(), stalled == null ? "an unknown ship" : stalled.key(), episode.engineId(),
+                    episode.heldMillis(), frameExpiry.limitSteps(), episode.expiredSteps());
+        }
     }
 
     /**
@@ -1427,6 +1455,10 @@ public final class VsShipAdapter {
                 // either way by losing at most one diagnostic entry nobody will read.
                 physicsSnapshots.remove(record.engineId());
                 flightProbes.remove(record.engineId());
+                if (flightRecorder != null) {
+                    flightRecorder.forget(record.engineId());
+                }
+                frameExpiry.forget(record.engineId());
             }
         }
     }
@@ -1582,7 +1614,8 @@ public final class VsShipAdapter {
                     tick,
                     Math.max(1L, publishedFrameVersions),
                     record.collisionMotionGeneration(),
-                    record.collisionActiveAtNanos()));
+                    record.collisionActiveAtNanos(),
+                    flightRecorder == null ? null : ship.getDragController()));
         }
         // One immutable list, published through one atomic write. The physics thread reads the
         // reference once per callback and never sees a half-built working set.
@@ -1644,15 +1677,33 @@ public final class VsShipAdapter {
             // An earlier revision skipped the whole ship when the mailbox was empty, which made
             // kinematicsOf refuse with PHYSICS_VIEW_UNAVAILABLE permanently for any ship Voidcraft
             // was not thrusting.
-            pending.ifPresent(frame -> applyWrench(physShip, frame.wrench(), view.centreOfMassInModel()));
+            // Issue #599: a frame the game thread has not replaced within the expiry's limit is a command from a
+            // stalled server. Past it, the frame supplies only weight support and bounded spin braking.
+            ActuatorFrame frame = pending.orElse(null);
+            boolean expired = frame != null
+                    && frameExpiry.expired(view.engineId(), frame.frameVersion(), System.nanoTime());
+            double weightSupport = 0.0;
+            Vector3d brake = null;
+            if (frame != null) {
+                if (expired) {
+                    weightSupport = applyWeightHold(physShip, frame.wrench(), view);
+                    brake = applySpinBrake(physShip, frame.wrench(), delta);
+                } else {
+                    applyWrench(physShip, frame.wrench(), view.centreOfMassInModel());
+                }
+            }
+            if (flightRecorder != null) {
+                recordFlightStep(physShip, view, incarnation, frame, expired, weightSupport, brake,
+                        collisionStep, delta);
+            }
             capturePhysicsSnapshot(physShip, view, incarnation, delta);
             if (flightProbeEnabled) {
                 captureFlightProbe(
-                        physShip, view, incarnation, pending.orElse(null), beforeApply, delta);
+                        physShip, view, incarnation, frame, beforeApply, delta);
             }
             long motionGeneration = view.collisionMotionGeneration().get();
             PhysicsResultFrame result = publishResult(
-                    physShip, view, incarnation, pending.orElse(null), collisionStep, delta);
+                    physShip, view, incarnation, frame, collisionStep, delta);
             if (witnessProducer == null || !view.dimension().equals(witnessDimension)) {
                 continue;
             }
@@ -1663,7 +1714,7 @@ public final class VsShipAdapter {
             if (witnessBodies.size() >= CollisionStepRing.MAX_BODIES) {
                 witnessOverflow = true;
             } else if (result != null && delta > 0 && delta <= 0.1) {
-                witnessBodies.add(witnessBody(level, physShip, view, result, pending.orElse(null),
+                witnessBodies.add(witnessBody(level, physShip, view, result, frame, expired, weightSupport,
                         collisionStep, capturedAt, delta, diagnostic != null, motionGeneration,
                         collisionEngine.loadFreezeNanos()));
             }
@@ -1679,6 +1730,109 @@ public final class VsShipAdapter {
                     witnessDimension, collisionStep, dimensionStep, capturedAt, witnessBodies,
                     collisionEngine.engine(), witnessCaptureNanos));
         }
+    }
+
+    /**
+     * Issue #599: one step into the flight recorder, on the physics thread. Reads only the ship it
+     * was handed; the wrench is rotated to world axes with the step's own transform so the recorder
+     * can subtract what Voidcraft commanded from what the body did.
+     */
+    private void recordFlightStep(PhysShip physShip, PhysicsShipView view,
+            ShipPhysicsBridge.Incarnation incarnation, ActuatorFrame frame, boolean expired,
+            double weightSupport, Vector3d brake, long step, double delta) {
+        double mass = physShip.getMass();
+        Vector3dc velocity = physShip.getVelocity();
+        Vector3dc omega = physShip.getAngularVelocity();
+        Vector3dc position = physShip.getTransform().getPosition();
+        if (!Double.isFinite(mass) || mass <= 0.0 || !Double.isFinite(delta)
+                || !VsConversions.finite(velocity) || !VsConversions.finite(omega)
+                || !VsConversions.finite(position)) {
+            return;
+        }
+        Vector3d force = new Vector3d();
+        Vector3d torque = new Vector3d();
+        if (frame != null && !physShip.isStatic()) {
+            if (expired) {
+                force.set(0.0, weightSupport, 0.0);
+                if (brake != null) {
+                    physShip.getTransform().getRotation().transform(torque.set(brake));
+                }
+            } else {
+                force.set(frame.wrench().forceNewtons().x(), frame.wrench().forceNewtons().y(),
+                        frame.wrench().forceNewtons().z());
+                torque.set(frame.wrench().torqueNewtonMetres().x(), frame.wrench().torqueNewtonMetres().y(),
+                        frame.wrench().torqueNewtonMetres().z());
+                physShip.getTransform().getRotation().transform(force);
+                physShip.getTransform().getRotation().transform(torque);
+            }
+        }
+        double gravity = -DimensionGravity.metresPerSecondSquared(view.dimension());
+        double[] drag = new double[3];
+        double[] lift = new double[3];
+        if (view.aerodynamics() != null) {
+            Vector3dc dragForce = view.aerodynamics().getDragForce();
+            Vector3dc liftForce = view.aerodynamics().getLiftForce();
+            if (dragForce != null && VsConversions.finite(dragForce)) {
+                drag = new double[] {dragForce.x(), dragForce.y(), dragForce.z()};
+            }
+            if (liftForce != null && VsConversions.finite(liftForce)) {
+                lift = new double[] {liftForce.x(), liftForce.y(), liftForce.z()};
+            }
+        }
+        flightRecorder.record(view.engineId(), incarnation.ship().epoch().value(), step, System.nanoTime(), delta,
+                new double[] {position.x(), position.y(), position.z()},
+                new double[] {velocity.x(), velocity.y(), velocity.z()},
+                new double[] {omega.x(), omega.y(), omega.z()},
+                mass, physShip.isStatic() ? 0.0 : gravity,
+                new double[] {force.x, force.y, force.z},
+                new double[] {torque.x, torque.y, torque.z},
+                frame == null ? 0L : frame.frameVersion(),
+                frame == null ? -1L : frame.sourceTick().tick(),
+                physShip.isStatic(), drag, lift);
+    }
+
+    /**
+     * Issue #599: what an expired frame still does. Its force is rotated to world axes with this step's transform,
+     * and only the part along world up that carried her weight is applied at the centre of mass.
+     * See {@link VsActuatorFrameExpiry}.
+     *
+     * @return the applied world-up force in newtons
+     */
+    private static double applyWeightHold(PhysShip physShip, Wrench wrench, PhysicsShipView view) {
+        Vector3d force = new Vector3d(
+                wrench.forceNewtons().x(), wrench.forceNewtons().y(), wrench.forceNewtons().z());
+        physShip.getTransform().getRotation().transform(force);
+        double up = VsActuatorFrameExpiry.holdWorldUp(force.y, physShip.getMass(),
+                DimensionGravity.metresPerSecondSquared(view.dimension()));
+        if (up > 0.0) {
+            ModelPoint centre = view.centreOfMassInModel();
+            physShip.applyWorldForceToModelPos(new Vector3d(0.0, up, 0.0),
+                    new Vector3d(centre.x(), centre.y(), centre.z()));
+        }
+        return up;
+    }
+
+    private static Vector3d applySpinBrake(PhysShip physShip, Wrench wrench, double delta) {
+        Vector3dc omegaWorld = physShip.getAngularVelocity();
+        Matrix3dc tensor = physShip.getMomentOfInertia();
+        if (omegaWorld == null || tensor == null || !VsConversions.finite(omegaWorld)) {
+            return null;
+        }
+        Vector3d omega = new Vector3d(omegaWorld);
+        physShip.getTransform().getRotation().transformInverse(omega);
+        double cap = Math.sqrt(wrench.torqueNewtonMetres().x() * wrench.torqueNewtonMetres().x()
+                + wrench.torqueNewtonMetres().y() * wrench.torqueNewtonMetres().y()
+                + wrench.torqueNewtonMetres().z() * wrench.torqueNewtonMetres().z());
+        double[] brake = VsActuatorFrameExpiry.brakeSpin(new double[] {omega.x, omega.y, omega.z},
+                new double[] {tensor.m00(), tensor.m10(), tensor.m20(), tensor.m01(), tensor.m11(), tensor.m21(),
+                    tensor.m02(), tensor.m12(), tensor.m22()},
+                delta, cap);
+        if (brake[0] == 0.0 && brake[1] == 0.0 && brake[2] == 0.0) {
+            return null;
+        }
+        Vector3d torque = new Vector3d(brake[0], brake[1], brake[2]);
+        physShip.applyModelTorque(torque);
+        return torque;
     }
 
     /**
@@ -1858,20 +2012,28 @@ public final class VsShipAdapter {
 
     @SuppressWarnings("UnstableApiUsage")
     private static CollisionStepRing.Body witnessBody(PhysLevel level, PhysShip physShip, PhysicsShipView view,
-            PhysicsResultFrame result, ActuatorFrame frame, long step, long at, double delta,
+            PhysicsResultFrame result, ActuatorFrame frame, boolean expired, double weightSupport,
+            long step, long at, double delta,
             boolean diagnostic, long motionGeneration, long loadFreezeNanos) {
         ShipKinematics kinematics = result.kinematics();
         var atmosphere = level.getAerodynamicUtils().getAtmosphereForDimension(level.getDimension());
         Optional<WorldVector> acceleration = Optional.empty();
         if (atmosphere != null && Double.isFinite(atmosphere.getThird())) {
             var gravity = new WorldVector(0, -Math.abs(atmosphere.getThird()), 0);
-            var force = frame == null ? WorldVector.ZERO : kinematics.frame().toWorld(frame.wrench().forceNewtons());
+            var force = witnessAppliedForce(kinematics.frame(), frame, expired, weightSupport);
             acceleration = Optional.of(gravity.plus(force.scaled(1 / kinematics.mass().massKg())));
         }
         return new CollisionStepRing.Body(
                 new CollisionWitness.Sample(kinematics, result.generation(), result.frameVersion(), step, at), delta,
                 physShip.isStatic(), physShip.isSleeping(), at - view.collisionActiveAtNanos() < loadFreezeNanos,
                 diagnostic || physShip.getLiquidOverlap() != 0, motionGeneration, acceleration);
+    }
+
+    static WorldVector witnessAppliedForce(ShipFrame pose, ActuatorFrame frame, boolean expired, double weightSupport) {
+        if (expired) {
+            return new WorldVector(0.0, weightSupport, 0.0);
+        }
+        return frame == null ? WorldVector.ZERO : pose.toWorld(frame.wrench().forceNewtons());
     }
 
     // -----------------------------------------------------------------

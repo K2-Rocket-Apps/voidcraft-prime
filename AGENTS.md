@@ -984,6 +984,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
+- `scripts/ship-launch-repro.sh` (Issue #599, [ADR-0167](docs/decisions/0167-actuator-frames-expire-on-a-stalled-server.md))
+  flies hulls on a dedicated server with `-Dvoidcraft.flightTrace=true` (`VsFlightRecorder`: per physics step, the
+  velocity change nothing applied explains) in `LAUNCH_MODE` `programme`, `soak`, `stall`, `fire`, `ram` or `owner`, optionally
+  with a riding real client (`LAUNCH_CLIENT=1`); `/voidcraftdev stall <ms>` stalls the server on purpose and
+  `-Dvoidcraft.actuatorFrameSteps=0` restores the old unbounded frame hold for a before-and-after. Copy the script
+  under `build/` before running it if you will edit it meanwhile. See
+  [`verification/issue-599-ship-launch/README.md`](verification/issue-599-ship-launch/README.md).
 - **Crew gravity under way** (Issue #513, ADR-0079 Amendment 1): a held player's client reports their feet in the
   ship's frame (`voidcraft:crew_gravity_pose`) and the server judges the field there, not from a world position read
   through its newer transform. Every release is logged on `voidcraft/gravity` with its cause;
