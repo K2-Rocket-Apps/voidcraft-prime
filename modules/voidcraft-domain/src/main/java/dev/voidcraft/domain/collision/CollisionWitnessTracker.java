@@ -711,8 +711,11 @@ public final class CollisionWitnessTracker {
         }
 
         private void keep(Patch patch) {
-            if (matched.stream().anyMatch(previous -> previous.a.at.equals(patch.a.at)
-                    && previous.b.at.equals(patch.b.at) && previous.sweep.normal().dot(patch.sweep.normal()) > 0.95)) {
+            // The same response cannot establish a second first contact on a matched target face.
+            // A deeper hull cell may now reach it as well. A different target cell or normal still
+            // gets its own test and can describe a separate contact.
+            if (matched.stream().anyMatch(previous -> previous.b.at.equals(patch.b.at)
+                    && previous.sweep.normal().dot(patch.sweep.normal()) > 0.95)) {
                 return;
             }
             double fraction = patch.sweep.fraction();

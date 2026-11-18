@@ -374,11 +374,19 @@ def judge_witnesses(evidence):
                             and body["epoch"] > 0 and body["afterNanos"] >= body["beforeNanos"]
                             and all(body["cell"][axis] - 1e-5 <= body["modelPoint"][axis]
                                     <= body["cell"][axis] + 1 + 1e-5 for axis in ("x", "y", "z")))
-                ok &= (bool(hits) and drops == 0 and error <= 1e-4 and normal_error <= 1e-4
+                sweep_steps = defaultdict(set)
+                for row in hits:
+                    target = row["bodyB"] if ship_target else row["terrain"]
+                    cell = target["cell"]
+                    key = (row["globalStep"], cell["x"], cell["y"], cell["z"])
+                    sweep_steps[key].add(row["bodyA"]["preStep"])
+                unique_response = all(len(steps) == 1 for steps in sweep_steps.values())
+                ok &= (bool(hits) and drops == 0 and error <= 1e-4 and normal_error <= 1e-4 and unique_response
                        and all(body_valid(row["bodyA"]) and
                                (body_valid(row["bodyB"]) if ship_target else row["terrain"]["cell"]["z"] == 48)
                                for row in hits))
-                detail = f"patches={len(hits)} position_error={error:.6g}m normal_error={normal_error:.6g}"
+                detail = (f"patches={len(hits)} position_error={error:.6g}m normal_error={normal_error:.6g}"
+                          f" unique_response={unique_response}")
         matrix[label][0] += int(ok)
         matrix[label][1] += 1
         print(f"{'PASS' if ok else 'FAIL'} {label} {detail}", flush=True)
