@@ -800,6 +800,16 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `obfuscation/compatibility-inventory.pro` are the ProGuard rules for the protected jar. `ObfuscationInventoryTest`
   (part of `build`) fails when a new mixin, crew record, Lumen-rendered record or screen is not in the inventory;
   run `./gradlew writeObfuscationInventory` and review the diff.
+- **Recorded sound set** ([`docs/combat-audio.md`](docs/combat-audio.md), "The recorded sound set"): the flak, phaser,
+  beam, spinal, Nullstar, hull-impact and alert cues are layered from CC0 recordings by
+  `python3 scripts/render-recorded-sounds.py <sources>` ([`docs/audio-sources.md`](docs/audio-sources.md) lists every
+  pack and file; a new source must be CC0 and recorded there). The samples they replaced stay under `sounds/classic/`
+  for the menu's **Use old sounds** switch (`SoundSet`, `SoundSetHolder`). Shield cues are the owner's to choose and
+  were not changed. The owner judges sound by ear: do not present a measurement as proof a sound is right.
+  The ship's standing and mechanical sounds are `ShipSoundscapeClient` (three `LoopMixer`s: machines, turret motors,
+  Nullstars in flight). A machine block is heard because its client display tick reports it (`ShipAmbience`,
+  `AmbientBlock`), a door or airlock because the server sends `voidcraft:ship_cue` (`ShipCuePacket`), and any sound
+  at a block on a ship must go through `ShipPoints`: shipyard coordinates are out of everyone's earshot.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.

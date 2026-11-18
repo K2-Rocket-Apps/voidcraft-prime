@@ -4,11 +4,20 @@ import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.CueRateLimiter;
 import dev.voidcraft.client.audio.CuePlay;
+import dev.voidcraft.client.audio.SoundSet;
+import dev.voidcraft.model.audio.CombatCue;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
@@ -39,6 +48,9 @@ public final class CombatAudioClient {
 
     private static final CueRateLimiter LIMITER = new CueRateLimiter();
 
+    /** Client-thread only, as every play is. */
+    private static final Map<CombatCue, SoundEvent> CLASSIC = new EnumMap<>(CombatCue.class);
+
     private static long tick;
 
     private CombatAudioClient() {
@@ -60,6 +72,42 @@ public final class CombatAudioClient {
     /** Forgets every sounding voice, for a disconnect or on joining a world. */
     public static void reset() {
         LIMITER.reset();
+    }
+
+    /**
+     * The sound event a cue plays through in the viewer's sound set.
+     *
+     * <p>A classic sample's event is not in the registry: it is only ever played locally, by its {@code
+     * sounds.json} key, so a client-side event for that key is all the sound engine needs and the server's
+     * registry is left as it was.
+     */
+    private static SoundEvent event(CombatCue cue) {
+        return SoundSetHolder.get().eventPath(cue)
+                .map(path -> CLASSIC.computeIfAbsent(cue, unused -> SoundEvent.createVariableRangeEvent(
+                        new ResourceLocation(CombatSounds.NAMESPACE, path))))
+                .orElseGet(() -> CombatSounds.event(cue));
+    }
+
+    /**
+     * Plays a cue to the viewer wherever they are, for a sound that belongs to them and not to a place (a ship
+     * alert).
+     *
+     * <p>It is listener-relative with no attenuation. A sound fixed at the world point the camera was at would be
+     * left behind by the ship the viewer is aboard, and fade out within a second at combat speeds. It is on the
+     * master category, so turning the Blocks slider down cannot silence an alarm.
+     *
+     * @param plan the planned play, if any
+     */
+    public static void playToViewer(Optional<CuePlay> plan) {
+        plan.ifPresent(play -> {
+            SoundSet set = SoundSetHolder.get();
+            if (!LIMITER.tryAcquire(play.cue(), tick, set)) {
+                return;
+            }
+            Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(
+                    event(play.cue()).getLocation(), SoundSource.MASTER, play.volume(), play.pitch(),
+                    RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true));
+        });
     }
 
     /**
@@ -92,12 +140,12 @@ public final class CombatAudioClient {
         if (!CombatAudio.audible(play.cue(), dx * dx + dy * dy + dz * dz)) {
             return;
         }
-        if (!LIMITER.tryAcquire(play.cue(), tick)) {
+        if (!LIMITER.tryAcquire(play.cue(), tick, SoundSetHolder.get())) {
             return;
         }
         level.playLocalSound(
                 x, y, z,
-                CombatSounds.event(play.cue()),
+                event(play.cue()),
                 SoundSource.BLOCKS,
                 play.volume(),
                 play.pitch(),

@@ -3,6 +3,8 @@ package dev.voidcraft.adapter.fabric.client.weapon;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.ShipPoints;
+import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
 import dev.voidcraft.adapter.fabric.client.projectile.FlakFxRenderer;
@@ -64,8 +66,14 @@ public final class FlakTurretClient {
                 FlakFxState.shell(shot.shellId(), grade);
                 CAMERA.fired(grade, distanceTo(client, shot.x() + 0.5, shot.y() + 0.5, shot.z() + 0.5));
                 if (client.level != null) {
-                    CombatAudioClient.play(client.level, CombatAudio.flakFire(grade, shot.shellId(),
-                            AccessibilityHolder.get()), new Vector3d(shot.x() + 0.5, shot.y() + 0.5, shot.z() + 0.5));
+                    // The packet names the mount's shipyard cell. Played there it is out of everyone's earshot, so
+                    // the report was never heard from a cannon on a ship; it sounds where the mount is drawn.
+                    ShipPoints.ofBlock(client.level, new BlockPos(shot.x(), shot.y(), shot.z())).ifPresent(at -> {
+                        CombatAudioClient.play(client.level, CombatAudio.flakFire(grade, shot.shellId(),
+                                AccessibilityHolder.get()), at);
+                        CombatAudioClient.play(client.level, CombatAudio.weaponVent(grade,
+                                AccessibilityHolder.get(), SoundSetHolder.get()), at);
+                    });
                 }
             });
         });

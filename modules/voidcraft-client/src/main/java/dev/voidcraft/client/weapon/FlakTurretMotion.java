@@ -262,6 +262,15 @@ public final class FlakTurretMotion {
             return placed;
         }
 
+        /**
+         * How far the mount turned in its last step, yaw and elevation together.
+         *
+         * @return degrees turned in the last tick; zero for a mount at rest or one that was just placed
+         */
+        public double lastStepDegrees() {
+            return Math.hypot(shortest(previousYaw, yaw), elevation - previousElevation);
+        }
+
         /** @return the yaw between the last two steps, degrees */
         public double yaw(double partialTick) {
             return wrap(previousYaw + shortest(previousYaw, yaw) * clamp(partialTick, 0.0, 1.0));

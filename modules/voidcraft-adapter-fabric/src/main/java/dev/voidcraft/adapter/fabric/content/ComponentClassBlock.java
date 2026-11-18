@@ -1,12 +1,17 @@
 package dev.voidcraft.adapter.fabric.content;
 
+import dev.voidcraft.adapter.fabric.audio.ShipAmbience;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -31,6 +36,12 @@ public class ComponentClassBlock extends Block {
     /** @return the class line and key stats this block's item shows */
     public ComponentClassTooltip componentClass() {
         return tooltip;
+    }
+
+    @Override
+    public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+        super.animateTick(state, level, pos, random);
+        ShipAmbience.displayTick(state, level, pos);
     }
 
     @Override

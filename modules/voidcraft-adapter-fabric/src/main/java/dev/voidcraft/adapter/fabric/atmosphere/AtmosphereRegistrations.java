@@ -31,8 +31,8 @@ public final class AtmosphereRegistrations {
             MapColor.COLOR_GRAY, 5.0f, 12.0f, SoundType.METAL);
     public static final Block VIEWPORT_PANEL_BLOCK = block(
             MapColor.COLOR_LIGHT_BLUE, 2.0f, 6.0f, SoundType.GLASS);
-    public static final Block ATMOSPHERE_VENT_BLOCK = block(
-            MapColor.COLOR_LIGHT_GRAY, 2.0f, 6.0f, SoundType.METAL);
+    public static final Block ATMOSPHERE_VENT_BLOCK = new dev.voidcraft.adapter.fabric.audio.AmbientBlock(
+            blockProperties(MapColor.COLOR_LIGHT_GRAY, 2.0f, 6.0f, SoundType.METAL));
 
     /**
      * Issue #129's airlock controller: an ordinary solid machine block.

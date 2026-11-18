@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.menu;
 
+import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.client.audio.SoundSet;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import java.util.function.UnaryOperator;
 import net.minecraft.network.chat.Component;
@@ -43,6 +45,8 @@ final class AccessibilityPage implements MenuPage {
                                         old.shakeReduced(), volume, old.colorSafePalette(), old.textAlternatives()));
                             }));
             form.help(Component.translatable("screen.voidcraft.menu.access.volume.help"));
+            toggle(form, "classic_sounds", SoundSetHolder.get() == SoundSet.CLASSIC,
+                    on -> SoundSetHolder.set(on ? SoundSet.CLASSIC : SoundSet.RECORDED));
         });
     }
 
