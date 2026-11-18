@@ -18,6 +18,7 @@ import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.surface.SurfaceCellState;
 import dev.voidcraft.model.collision.CollisionConfig;
 import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.ship.InertiaTensor;
@@ -189,7 +190,17 @@ final class CollisionWitnessHullPerformanceTest {
 
         @Override
         public ShipResult<List<BlockRegion>> terrainSections(DimensionKey dimension, BlockRegion query, int limit) {
+            long xSections = sectionSpan(query.min().x(), query.max().x());
+            long ySections = sectionSpan(query.min().y(), query.max().y());
+            long zSections = sectionSpan(query.min().z(), query.max().z());
+            if (xSections * ySections * zSections > limit) {
+                return ShipResult.unavailable(FaultCode.REQUEST_TOO_LARGE);
+            }
             return ShipResult.of(query.contains(wall.min()) ? List.of(wall) : List.of());
+        }
+
+        private static long sectionSpan(int min, int max) {
+            return (long) (max >> 4) - (min >> 4) + 1;
         }
 
         @Override

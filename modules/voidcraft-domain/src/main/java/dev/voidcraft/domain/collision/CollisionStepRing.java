@@ -31,11 +31,12 @@ public final class CollisionStepRing {
             List<Body> bodies, CollisionWitness.Engine engine, long captureCostNanos) {
         public Step {
             Objects.requireNonNull(dimension);
-            bodies = List.copyOf(bodies);
+            Objects.requireNonNull(bodies);
             Objects.requireNonNull(engine);
             if (captureCostNanos < 0 || callback <= 0 || dimensionStep <= 0 || bodies.size() > MAX_BODIES) {
                 throw new IllegalArgumentException("invalid collision batch");
             }
+            bodies = List.copyOf(bodies);
         }
     }
 

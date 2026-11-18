@@ -6,6 +6,7 @@ import dev.voidcraft.domain.collision.CollisionCommand;
 import dev.voidcraft.domain.collision.CollisionWitnessTracker;
 import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldPoint;
@@ -240,7 +241,7 @@ public final class CollisionRange {
         stats.put("gameNanos", report.gameNanos());
         stats.put("ringHighWater", report.ringHighWater());
         stats.put("ringDropped", report.ringDropped());
-        stats.put("physicsCaptureNanos", report.physicsCaptureNanos());
+        stats.put("physicsCaptureNanos", report.physicsCaptureCostsNanos());
         stats.put("counts", report.counts());
         writer.offer(gson.toJson(stats));
         for (var result : report.results()) {
@@ -258,19 +259,22 @@ public final class CollisionRange {
             row.put("reason", result.reason());
             result.shipB().ifPresent(ship -> row.put("shipB", ship.ship().value()));
             result.witness().ifPresent(witness -> {
-                row.put("worldPoint", witness.point());
-                row.put("worldNormal", witness.normal());
+                var point = witness.point();
+                var normal = witness.normal();
+                row.put("worldPoint", point(point.x(), point.y(), point.z()));
+                row.put("worldNormal", point(normal.x(), normal.y(), normal.z()));
                 row.put("closingSpeed", witness.closingSpeed());
                 row.put("fraction", witness.stepFraction());
                 row.put("geometry", witness.bodyB().geometry());
-                row.put("engine", witness.engine());
+                row.put("engine", Map.of("configuredBackend", witness.engine().configuredBackend(),
+                        "version", witness.engine().version()));
                 row.put("provenance", witness.provenance());
                 row.put("separationMetres", witness.separationMetres());
                 row.put("bodyA", bodyTrace(witness.bodyA()));
                 if (witness.bodyB() instanceof CollisionWitness.Body other) {
                     row.put("bodyB", bodyTrace(other));
-                } else {
-                    row.put("terrain", witness.bodyB());
+                } else if (witness.bodyB() instanceof CollisionWitness.Terrain terrain) {
+                    row.put("terrain", Map.of("cell", cell(terrain.cell()), "stateId", terrain.stateId()));
                 }
             });
             writer.offer(gson.toJson(row));
@@ -279,10 +283,13 @@ public final class CollisionRange {
 
     private static Map<String, Object> bodyTrace(CollisionWitness.Body body) {
         Map<String, Object> row = new LinkedHashMap<>();
-        row.put("modelPoint", body.point());
-        row.put("modelNormal", body.normal());
-        row.put("cell", body.cell());
-        row.put("prePointVelocity", body.preContactPointVelocity());
+        var local = body.point();
+        var normal = body.normal();
+        var velocity = body.preContactPointVelocity();
+        row.put("modelPoint", point(local.x(), local.y(), local.z()));
+        row.put("modelNormal", point(normal.x(), normal.y(), normal.z()));
+        row.put("cell", cell(body.cell()));
+        row.put("prePointVelocity", point(velocity.x(), velocity.y(), velocity.z()));
         row.put("preStep", body.before().kinematics().physTickIndex());
         row.put("preResponseStep", body.beforeResponse().kinematics().physTickIndex());
         row.put("postStep", body.after().kinematics().physTickIndex());
@@ -293,6 +300,14 @@ public final class CollisionRange {
         row.put("beforeNanos", body.before().capturedNanos());
         row.put("afterNanos", body.after().capturedNanos());
         return row;
+    }
+
+    private static Map<String, Double> point(double x, double y, double z) {
+        return Map.of("x", x, "y", y, "z", z);
+    }
+
+    private static Map<String, Integer> cell(BlockCell cell) {
+        return Map.of("x", cell.x(), "y", cell.y(), "z", cell.z());
     }
 
     private void writeContacts() {

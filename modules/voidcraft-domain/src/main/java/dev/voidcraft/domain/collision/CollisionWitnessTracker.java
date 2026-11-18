@@ -39,7 +39,7 @@ public final class CollisionWitnessTracker {
     static final int MAX_PATCHES_PER_PAIR = 128;
     static final int MAX_TESTS = 16_384;
     static final int MAX_QUERY_CELLS = 32_768;
-    static final int MAX_TERRAIN_SECTIONS = 4_096;
+    static final int MAX_TERRAIN_SECTIONS = 8_192;
     private static final long MAX_AGE_NANOS = 1_500_000_000L;
     private static final double MAX_PREFETCH_METRES = 60;
     private static final double SIMULTANEOUS_FRACTION_TOLERANCE = 0.0001;
@@ -62,11 +62,12 @@ public final class CollisionWitnessTracker {
             Optional<ShipHandle> shipB, Optional<CollisionWitness> witness) { }
 
     public record Report(List<Result> results, Map<Reason, Integer> counts, int candidatePairs, int sweptTests,
-            int cellsRead, long maxAgeNanos, long gameNanos, long physicsCaptureNanos, int ringHighWater,
+            int cellsRead, long maxAgeNanos, long gameNanos, List<Long> physicsCaptureCostsNanos, int ringHighWater,
             long ringDropped) {
         public Report {
             results = List.copyOf(results);
             counts = Map.copyOf(counts);
+            physicsCaptureCostsNanos = List.copyOf(physicsCaptureCostsNanos);
         }
     }
 
@@ -98,7 +99,7 @@ public final class CollisionWitnessTracker {
     private final Map<ShipHandle, FloorSupport> supports = new HashMap<>();
     private final Map<DimensionKey, CollisionStepRing.Step> previous = new HashMap<>();
     private CollisionStepRing.Drain pending = new CollisionStepRing.Drain(List.of(), 0, 0);
-    private Report latest = new Report(List.of(), Map.of(), 0, 0, 0, 0, 0, 0, 0, 0);
+    private Report latest = new Report(List.of(), Map.of(), 0, 0, 0, 0, 0, List.of(), 0, 0);
 
     public CollisionWitnessTracker(CollisionStepRing ring, HullSurfaceIndex surfaces, ShipDirectory directory,
             ShipStatePort state, ShipBlockPort blocks, CollisionGeometryPort geometry,
@@ -140,7 +141,7 @@ public final class CollisionWitnessTracker {
             if (!enabled(after.dimension(), config)) {
                 continue;
             }
-            work.physicsCaptureNanos = Math.max(work.physicsCaptureNanos, after.captureCostNanos());
+            work.physicsCaptureCostsNanos.add(after.captureCostNanos());
             long age = nowNanos - after.capturedNanos();
             work.age = Math.max(work.age, age);
             if (age < 0 || age > MAX_AGE_NANOS) {
@@ -171,7 +172,7 @@ public final class CollisionWitnessTracker {
                     && value.a.after.sample().callback() < after.callback());
         }
         latest = new Report(work.results, work.counts, work.pairs, work.tests, work.cells, work.age,
-                System.nanoTime() - started, work.physicsCaptureNanos, pending.highWater(), pending.dropped());
+                System.nanoTime() - started, work.physicsCaptureCostsNanos, pending.highWater(), pending.dropped());
         pending = new CollisionStepRing.Drain(List.of(), 0, 0);
     }
 
@@ -194,12 +195,17 @@ public final class CollisionWitnessTracker {
         var motion = new CollisionSweep.Motion(afterFrame, body.motion.pivot(), WorldVector.ZERO, WorldVector.ZERO);
         var box = motion.bounds(BlockRegion.of(support.hull));
         double plane = support.terrain.y() + 1.0;
-        if (box.min().y() < plane - 0.25
-                && box.min().x() < support.terrain.x() + 1 && box.max().x() > support.terrain.x()
-                && box.min().z() < support.terrain.z() + 1 && box.max().z() > support.terrain.z()) {
+        boolean overSupport = box.min().x() < support.terrain.x() + 1 && box.max().x() > support.terrain.x()
+                && box.min().z() < support.terrain.z() + 1 && box.max().z() > support.terrain.z();
+        if (!overSupport || box.min().y() > plane + 0.08) {
+            return false;
+        }
+        if (box.min().y() < plane - 0.25) {
             work.add(body, null, Classification.UNCERTAIN_DEFERRED, Reason.SUPPORT_LOST);
             return true;
         }
+        supports.put(body.ship(), new FloorSupport(support.dimension, support.hull, support.terrain, support.state,
+                support.motionGeneration, body.after.sample().callback()));
         return false;
     }
 
@@ -1009,7 +1015,7 @@ public final class CollisionWitnessTracker {
         int tests;
         int cells;
         long age;
-        long physicsCaptureNanos;
+        final List<Long> physicsCaptureCostsNanos = new ArrayList<>();
         Reason queryFailure;
 
         boolean read(BlockRegion region) {

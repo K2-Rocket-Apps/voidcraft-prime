@@ -120,6 +120,17 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void distantOverspeedShipDoesNotQuarantineAnUnrelatedWallContact() {
+        var distant = world.addShip(frame(1000), MASS, Map.of(HULL, PLATE));
+        ShipHandle distantHandle = world.directory().resolve(distant).orElseThrow();
+        offer(1, List.of(body(ship, 1, 0.8, 10), body(distantHandle, 1, 1000, 350)));
+        offer(2, List.of(body(ship, 2, 0.99, -0.2), body(distantHandle, 2, 1017.5, 350)));
+        run();
+        assertTrue(tracker.latest().counts().containsKey(Reason.OUT_OF_ENVELOPE));
+        assertEquals(ship, onlyWitness().bodyA().before().kinematics().ship());
+    }
+
+    @Test
     void lateMotionGenerationAndStaleActuatorsFailClosed() {
         offer(1, 0.8, 10);
         offer(2, 0.99, -0.2);
@@ -164,13 +175,20 @@ final class CollisionWitnessTrackerTest {
     }
 
     private void offer(long step, double x, double vx) {
-        var kinematics = new ShipKinematics(ship, frame(x), MASS, INERTIA, new WorldVector(vx, 0, 0),
+        offer(step, List.of(body(ship, step, x, vx)));
+    }
+
+    private void offer(long step, List<CollisionStepRing.Body> bodies) {
+        ring.producer().offer(new CollisionStepRing.Step(SPACE, step, step, step, bodies,
+                new CollisionWitness.Engine("fake", "test"), 0));
+    }
+
+    private CollisionStepRing.Body body(ShipHandle handle, long step, double x, double vx) {
+        var kinematics = new ShipKinematics(handle, frame(x), MASS, INERTIA, new WorldVector(vx, 0, 0),
                 WorldVector.ZERO, new TickStamp(1), step);
         var sample = new CollisionWitness.Sample(kinematics, ActuatorGeneration.INITIAL, 1, step, step);
-        var body = new CollisionStepRing.Body(sample, 0.05, false, false, false, false, geometry.motionGeneration,
+        return new CollisionStepRing.Body(sample, 0.05, false, false, false, false, geometry.motionGeneration,
                 Optional.of(WorldVector.ZERO));
-        ring.producer().offer(new CollisionStepRing.Step(SPACE, step, step, step, List.of(body),
-                new CollisionWitness.Engine("fake", "test"), 0));
     }
 
     private void run() {

@@ -187,5 +187,6 @@ while #599 is open.
 
 The ring holds 32 complete dimension callbacks with up to 128 bodies per callback. Each game tick can inspect
 2,048 nearby bounds, process 128 candidate pairs, test 16,384 voxel sweeps and read at most 32,768 candidate cells.
+The coarse terrain query inspects up to 8,192 sections per pair.
 A pair preserves up to 128 simultaneous patches. An exhausted budget produces an explicit refusal. The tracker
 builds no whole-hull contact list, and the world queries take no chunk tickets.
