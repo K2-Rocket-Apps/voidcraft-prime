@@ -2395,6 +2395,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
                 new dev.voidcraft.domain.automation.EngagementOrders();
         stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
+        ships.lifecycle().addLifecycleListener(engagementOrders);
         // ADR-0147: every ship's automation rules and switches, changed only by her Automation Console's seat through
         // this pipeline, and forgotten (and her file deleted) when she retires.
         dev.voidcraft.domain.automation.ShipAutomationBook automationBook =

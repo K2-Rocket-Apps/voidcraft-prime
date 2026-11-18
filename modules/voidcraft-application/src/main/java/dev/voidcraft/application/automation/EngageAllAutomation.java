@@ -429,6 +429,11 @@ public final class EngageAllAutomation implements LeaseYield {
     // Reading
     // -----------------------------------------------------------------
 
+    /** Whether Tactical has opted this ship into automatic Nullstar launches. */
+    public boolean nullstarEnabled(ShipKey ship) {
+        return ports.orders().nullstarEnabled(ship);
+    }
+
     /**
      * What one ship's automation is doing.
      *
@@ -688,6 +693,7 @@ public final class EngageAllAutomation implements LeaseYield {
                     + tacticalLease.fault().orElseThrow().code() + ")");
             return;
         }
+        ports.orders().setEngaging(ship, true);
         ended.remove(ship);
         engagement.decide(now, (pursued.isPresent()
                 ? "PURSUE & DESTROY ship#" + pursued.orElseThrow().value()
@@ -720,6 +726,7 @@ public final class EngageAllAutomation implements LeaseYield {
             return;
         }
         engagements.remove(engagement.ship.ship());
+        ports.orders().setEngaging(engagement.ship.ship(), false);
         engagement.decide(now, "stood down, " + end + ": " + reason);
         ports.gateway().release(engagement.tactical, now);
         ports.gateway().release(engagement.helm, now);
@@ -1096,7 +1103,9 @@ public final class EngageAllAutomation implements LeaseYield {
         EngagementDoctrine doctrine = engagement.doctrine;
         // Issue #716: a flak cannon is in no bank, so no family press below names it; it is pressed by its own slot.
         List<ComponentKey> flak = ports.banks().flakMountsOf(engagement.ship.ship());
-        if (doctrine != null && (!engagement.energyFamilies.isEmpty() || !flak.isEmpty())
+        List<ComponentKey> nullstars = ports.orders().nullstarEnabled(engagement.ship.ship())
+                ? ports.banks().nullstarMountsOf(engagement.ship.ship()) : List.of();
+        if (doctrine != null && (!engagement.energyFamilies.isEmpty() || !flak.isEmpty() || !nullstars.isEmpty())
                 && now.tick() - engagement.lastFired >= FIRE_EVERY_TICKS) {
             engagement.lastFired = now.tick();
             engagement.firePresses++;
@@ -1111,6 +1120,13 @@ public final class EngageAllAutomation implements LeaseYield {
                         StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
                         new CommandPayload.BankFirePayload(new BankSelector.Family(family), spread),
                         Purpose.FIRE, now));
+            }
+            for (ComponentKey mount : nullstars) {
+                ports.registry().get(mount, engagement.ship.ship()).value().ifPresent(record ->
+                        submit(engagement, engagement.tactical, engagement.tacticalStation,
+                                StationCommandKinds.WEAPON_REQUEST_FIRE, new CommandTarget.OnComponent(mount),
+                                new CommandPayload.WeaponFireRequestPayload(record.placement().forward()),
+                                Purpose.FIRE, now));
             }
             // The planner fires each cannon at the designation or a tracked contact its arc holds, and answers for
             // it when none does, exactly as for a beam.

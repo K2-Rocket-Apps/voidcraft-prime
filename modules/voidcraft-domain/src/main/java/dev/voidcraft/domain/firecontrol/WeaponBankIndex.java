@@ -129,6 +129,11 @@ public final class WeaponBankIndex implements ComponentListener, ShipLifecycleLi
         return List.copyOf(banks(ship).flak);
     }
 
+    /** @return this ship's Nullstar launchers, in component-key order */
+    public List<ComponentKey> nullstarMountsOf(ShipKey ship) {
+        return List.copyOf(banks(ship).nullstar);
+    }
+
     private static Optional<BankFamily> familyOf(ComponentRecord record) {
         if (record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)) {
             return Optional.of(BankFamily.LAUNCHER);
@@ -262,10 +267,19 @@ public final class WeaponBankIndex implements ComponentListener, ShipLifecycleLi
     private static final class Banks {
         private final Map<WeaponBank, TreeSet<ComponentKey>> byBank = new HashMap<>();
         private final TreeSet<ComponentKey> flak = new TreeSet<>(BY_VALUE);
+        private final TreeSet<ComponentKey> nullstar = new TreeSet<>(BY_VALUE);
         private int total;
 
         void apply(ComponentRecord record, int sign) {
             total += sign;
+            if (record.typeId().equals(WeaponTypes.NULLSTAR_MOUNT)) {
+                if (sign > 0) {
+                    nullstar.add(record.key());
+                } else {
+                    nullstar.remove(record.key());
+                }
+                return;
+            }
             if (record.typeId().equals(WeaponTypes.FLAK_MOUNT)) {
                 if (sign > 0) {
                     flak.add(record.key());

@@ -37,6 +37,7 @@ final class TacticalBanksControls {
     private Button pointDefenseOff;
     private Button pursue;
     private Button nullstar;
+    private Button nullstarAuto;
     private Button barrage;
     private Boolean pursuing;
     private Button bankPageButton;
@@ -87,6 +88,11 @@ final class TacticalBanksControls {
                 "voidcraft.tactical.banks.nullstar",
                 () -> OptionalInt.of(BridgeStationBlockEntity.BUTTON_TACTICAL_NULLSTAR_LAUNCH), press);
         nullstar.setTooltip(Tooltip.create(Component.translatable("voidcraft.tactical.banks.nullstar.tooltip")));
+        nullstarAuto = key(add, left, top, TacticalBanksPanel.nullstarAutoSlot(), TacticalBanksPanel.BIG_BUTTON_HEIGHT,
+                "voidcraft.tactical.banks.nullstar_auto.off",
+                () -> OptionalInt.of(BridgeStationBlockEntity.BUTTON_TACTICAL_NULLSTAR_AUTO), press);
+        nullstarAuto.setTooltip(Tooltip.create(
+                Component.translatable("voidcraft.tactical.banks.nullstar_auto.tooltip")));
         // Issue #716: the only key that fires a Capital Barrage.
         barrage = key(add, left, top, TacticalBanksPanel.barrageSlot(), TacticalBanksPanel.BIG_BUTTON_HEIGHT,
                 "voidcraft.tactical.banks.barrage",
@@ -169,6 +175,13 @@ final class TacticalBanksControls {
         bankPageButton.setMessage(Component.translatable("voidcraft.tactical.banks.page", bankPage + 1, bankPages()));
         mountPageButton.setMessage(
                 Component.translatable("voidcraft.tactical.banks.page", mountPage + 1, mountPages()));
+    }
+
+    void nullstarAuto(boolean enabled) {
+        if (nullstarAuto != null) {
+            nullstarAuto.setMessage(Component.translatable(enabled ? "voidcraft.tactical.banks.nullstar_auto.on"
+                    : "voidcraft.tactical.banks.nullstar_auto.off"));
+        }
     }
 
     /**

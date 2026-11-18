@@ -482,6 +482,34 @@ class EngageAllIntegrationTest {
      * state; what it sends followed the pressing seat's lease instead.
      */
     @Test
+    void tacticalCanToggleNullstarWhileWatchingAnEngagement() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ShipKey hunter = twinBridgeHunter(harness);
+        List<ShipKey> hostiles = List.of(block(harness, new WorldPoint(-6.5, DECK + 1, 36.5), 2));
+        Console tactical = console(harness, hunter, StationRoles.TACTICAL, 0);
+        run(harness, hostiles, 200, () -> false);
+        SessionKey seat = tactical.sit(CREW).session().orElseThrow();
+        assertFalse(harness.bridgeStatus.engageNullstarEnabled(hunter));
+        tactical.pressEngageAll(seat);
+        run(harness, hostiles, 5, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active());
+        CommandAcknowledgement enabled = harness.stationGateway.submit(new CommandEnvelope(seat, ++sequence,
+                StationCommandKinds.WEAPON_SET_ENGAGE_ALL, harness.world.handleOf(hunter), tactical.station.id(),
+                new CommandTarget.OnShip(hunter), new CommandPayload.EngageAllNullstarTogglePayload()), harness.tick());
+        run(harness, hostiles, 5, () -> false);
+        assertEquals(CommandStatus.APPLIED, drained(harness, enabled).status());
+        assertTrue(harness.bridgeStatus.engageNullstarEnabled(hunter));
+        assertTrue(harness.engageAll.view(hunter).phase().active());
+        CommandAcknowledgement disabled = harness.stationGateway.submit(new CommandEnvelope(seat, ++sequence,
+                StationCommandKinds.WEAPON_SET_ENGAGE_ALL, harness.world.handleOf(hunter), tactical.station.id(),
+                new CommandTarget.OnShip(hunter), new CommandPayload.EngageAllNullstarTogglePayload()), harness.tick());
+        run(harness, hostiles, 5, () -> false);
+        assertEquals(CommandStatus.APPLIED, drained(harness, disabled).status());
+        assertFalse(harness.bridgeStatus.engageNullstarEnabled(hunter));
+        assertTrue(harness.engageAll.view(hunter).phase().active());
+    }
+
+    @Test
     void theEngageKeyAtAnotherTacticalConsoleTurnsItOff() {
         ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
         ShipKey hunter = twinBridgeHunter(harness);

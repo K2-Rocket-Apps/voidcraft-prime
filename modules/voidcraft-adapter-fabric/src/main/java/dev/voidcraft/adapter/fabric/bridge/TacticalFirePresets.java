@@ -113,7 +113,7 @@ public final class TacticalFirePresets {
     /**
      * The NULLSTAR key (ADR-0151): one fire request for each Nullstar launcher on the ship, each aimed
      * along its own forward, in weapon-slot order. It is the only console key that launches a Nullstar:
-     * Nullstar mounts belong to no bank, so FIRE ALL, the bank keys and ENGAGE ALL never name one. The
+     * Nullstar mounts belong to no bank, so FIRE ALL and the bank keys never name one. The
      * weapon system still decides every launch: its EU charge and cooldown, one round in flight per
      * launcher, the ship's lock for guidance, and a clear line out of its own hull.
      *

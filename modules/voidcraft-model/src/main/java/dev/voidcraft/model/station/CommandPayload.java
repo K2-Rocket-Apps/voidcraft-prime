@@ -802,6 +802,10 @@ public sealed interface CommandPayload {
         }
     }
 
+    /** Toggle whether ENGAGE ALL may use Nullstar launchers. */
+    record EngageAllNullstarTogglePayload() implements CommandPayload {
+    }
+
     /**
      * ENGAGE ALL on or off, and the rules it engages under (ADR-0087). Names no ship and no target: the
      * envelope names the commanding ship, and the automation chooses every target from that ship's own

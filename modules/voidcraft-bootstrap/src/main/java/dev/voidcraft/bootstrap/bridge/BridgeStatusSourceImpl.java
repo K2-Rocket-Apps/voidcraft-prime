@@ -291,6 +291,11 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
+    public boolean engageNullstarEnabled(ShipKey ship) {
+        return engagements != null && engagements.nullstarEnabled(ship);
+    }
+
+    @Override
     public dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status engageStatus(ShipKey ship) {
         if (engagements == null) {
             return dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status.NEVER;
