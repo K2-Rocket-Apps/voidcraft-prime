@@ -124,6 +124,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- **Adaptive viewscreen verification** (#626): `python3 verification/issue-626-adaptive-viewscreens/capture.py`
+  checks native picture sizes, GL state, pass on/off samples and 50 preset transitions using an isolated compiled
+  client copy. Generate normal client launch metadata first and run no Gradle work during capture. See
+  [`verification/issue-626-adaptive-viewscreens/README.md`](verification/issue-626-adaptive-viewscreens/README.md);
+  the owner deferred real GPU qualification to a local laptop agent, so #626 remains open for it.
+
 - **Hull surface index** (#661/A8, [ADR-0164](docs/decisions/0164-hull-surface-index.md)): `HullSurfaceIndex` answers
   which cells of a demanded hull near a ship-local box are occupied and exterior, exact on every hull (Cosco included),
   `UNKNOWN`/`STALE` when it does not know. Consumers act only on `CURRENT`. `/voidcraftdev surface <ship> demand|query`

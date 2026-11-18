@@ -48,11 +48,11 @@ import org.lwjgl.opengl.GL11;
  * read-out ({@link TargetStatus#compact}). The hull camera is outside the hull, so nothing blocks its line
  * of sight and no mark is ghosted.
  *
- * <p>ADR-0083: the image is sized for its panel ({@link ViewscreenImage}), from 512×288 to 1920×1080, and
- * the overlay is laid out in the image's own logical view — 256×144, 320×180 or 384×216 by the panel's
- * height — drawn at a whole number of pixels per overlay pixel, so a large screen's text is large on it
- * rather than a sixtieth of its height. Issue #215's layout, {@link #WIDTH}×{@link #HEIGHT} at
- * {@link #SCALE}×, is still every small panel's.
+ * <p>ADR-0083 / issue #626: the picture follows screen-space coverage from 512×288 up to the selected
+ * native cap (at most 3840×2160). The overlay keeps its own logical view — 256×144, 320×180 or 384×216
+ * by panel height — rasterized into that viewport, including fractional pixel scales. Text keeps its
+ * physical share of the panel rather than shrinking as picture detail rises. Issue #215's 512×288
+ * picture and 256×144 layout remain the minimum legacy picture.
  *
  * <p>ADR-0078 D7: the strip is a two-line header. The first line says what the picture is — the camera,
  * the zoom, whether it is tracking and whether the track holds — and, on the right, whether anybody is
@@ -63,7 +63,7 @@ import org.lwjgl.opengl.GL11;
 final class ViewscreenTacticalOverlay {
 
     /** Real pixels per overlay pixel on Issue #215's picture. */
-    static final int SCALE = ViewscreenImage.SMALLEST.scale();
+    static final double SCALE = ViewscreenImage.SMALLEST.scale();
 
     /** The overlay's logical width on a small panel: Issue #215's layout. */
     static final int WIDTH = ViewscreenImage.SMALLEST.overlayWidth();

@@ -127,6 +127,7 @@ public final class ViewscreenConsoleScreen extends AbstractContainerScreen<Views
         int x = (width - pictureWidth) / 2;
         int y = Math.max(0, (height - 24 - pictureHeight) / 2);
         Optional<ViewerStatus> status = status();
+        ship().ifPresent(id -> ViewscreenRenderer.requestShip(id, pictureWidth, pictureHeight));
         Optional<ViewscreenRenderTargets.Picture> texture = ship().filter(ignored -> status
                         .map(viewer -> viewer.signal().ordinal() >= 2).orElse(false))
                 .flatMap(ViewscreenRenderer::pictureForShip);
