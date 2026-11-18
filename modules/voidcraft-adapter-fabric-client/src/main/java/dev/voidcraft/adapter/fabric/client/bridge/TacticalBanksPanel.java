@@ -112,12 +112,17 @@ public final class TacticalBanksPanel {
 
     /**
      * NULLSTAR (ADR-0151): the one key that launches the ship's Nullstar launchers, at the end of the whole-ship row.
-     * FIRE ALL, the bank keys and ENGAGE ALL never launch a Nullstar: its mounts belong to no bank.
+     * FIRE ALL and the bank keys never launch a Nullstar: its mounts belong to no bank.
      *
      * @return its slot
      */
     public static TacticalConsolePanel.Slot nullstarSlot() {
         return new TacticalConsolePanel.Slot(MOUNTS_X + MOUNTS_WIDTH - NULLSTAR_WIDTH, GLOBAL_Y, NULLSTAR_WIDTH);
+    }
+
+    /** The opt-in sits below the bank list, separate from the manual launch key. */
+    public static TacticalConsolePanel.Slot nullstarAutoSlot() {
+        return new TacticalConsolePanel.Slot(BANKS_X, ROWS_Y + BANK_ROWS * BIG_BUTTON_HEIGHT + 2, 98);
     }
 
     /** The BARRAGE key's width: its label drawn whole (Issue #716). */

@@ -758,6 +758,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 engageLine(engageShown));
         boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
         banks.update(banksViewOf(readouts), page == TacticalPage.BANKS && present);
+        banks.nullstarAuto(menu.status(BridgeStationBlockEntity.TAC_IDX_NULLSTAR_AUTO) != 0);
         radarDrawn = -1;
         radarUp = "";
         radarHeading = Double.NaN;

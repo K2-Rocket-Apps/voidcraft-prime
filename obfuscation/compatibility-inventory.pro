@@ -177,6 +177,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$DefensePowerPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$DefenseStealthPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$DoorControlPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$EngageAllNullstarTogglePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$EngageAllPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$EwarModePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$HelmIntentPayload { *; }

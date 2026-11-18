@@ -348,6 +348,11 @@ public interface BridgeStatusSource {
         return engineeringStatus(ship);
     }
 
+    /** Whether automatic Nullstar fire is enabled for this ship. */
+    default boolean engageNullstarEnabled(ShipKey ship) {
+        return false;
+    }
+
     /**
      * ENGAGE ALL's state for one ship, as its Tactical console shows it (ADR-0087).
      *

@@ -90,7 +90,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * Tactical's status array size: presence, the ship's alert, and ENGAGE ALL's state (ADR-0087). The
      * rest of this console's readout is per observer, not per hull, and travels its own channels.
      */
-    public static final int TACTICAL_STATUS_SIZE = 2 + EngageAllWords.WORDS;
+    public static final int TACTICAL_STATUS_SIZE = 3 + EngageAllWords.WORDS;
     /**
      * The width of the one status array every console's menu syncs: the widest role's words, then the
      * main viewer's ({@link #VIEWER_IDX}).
@@ -287,6 +287,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int TAC_IDX_SHIP_ALERT = 1;
     /** Where ENGAGE ALL's state starts on the Tactical console ({@link EngageAllWords}, ADR-0087). */
     public static final int TAC_IDX_ENGAGE = 2;
+    /** Automatic Nullstar opt-in status, synchronized with all Tactical consoles. */
+    public static final int TAC_IDX_NULLSTAR_AUTO = TAC_IDX_ENGAGE + EngageAllWords.WORDS;
 
     /** {@code voidcraft:reactor.scram} through button id 1. */
     public static final int BUTTON_REACTOR_SCRAM = 1;
@@ -395,10 +397,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_TACTICAL_FIRE_ALL = 104;
     /**
      * NULLSTAR, button id 40 (ADR-0151): launch every Nullstar launcher on the ship, and nothing else. It is
-     * the only console key that launches a Nullstar; FIRE ALL (104), the Banks page and ENGAGE ALL (108)
+     * the manual launch key; FIRE ALL (104) and the Banks page
      * leave Nullstar mounts out, since they belong to no bank ({@link TacticalFirePresets#nullstarLaunch}).
      */
     public static final int BUTTON_TACTICAL_NULLSTAR_LAUNCH = 40;
+    /** Toggle automatic Nullstar firing during ENGAGE ALL. */
+    public static final int BUTTON_TACTICAL_NULLSTAR_AUTO = 51;
 
     /**
      * BARRAGE, button id 50 (Issue #716): a Capital Barrage from every Capital flak cannon on the ship, and nothing
@@ -837,6 +841,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         for (int index = 0; index < EngageAllWords.WORDS; index++) {
             target.set(TAC_IDX_ENGAGE + index, engage[index]);
         }
+        target.set(TAC_IDX_NULLSTAR_AUTO, source.engageNullstarEnabled(shipKey) ? 1 : 0);
         for (int index = TACTICAL_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
             target.set(index, 0);
         }
@@ -1334,13 +1339,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // Helm or Tactical role, not only the two the automation sits at.
         boolean engageKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
         boolean pursueKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_PURSUE;
+        boolean nullstarAutoKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_NULLSTAR_AUTO;
         // The key's order is the ship's state as it stands before this press can change it (ADR-0100), read here.
         boolean engageRunning = engageKey && engageActive();
         // ADR-0106: the PURSUE key reads DISENGAGE only while a pursuit runs; pressed while ENGAGE ALL fights
         // everything, it takes the console back and orders the pursuit instead.
         boolean pursuitRunning = pursueKey && engageActive() && engageRules()
                 .filter(rules -> rules == dev.voidcraft.model.automation.EngagementRules.PURSUIT).isPresent();
-        if (viewerRequest.isEmpty() && !engageKey && !pursueKey) {
+        if (viewerRequest.isEmpty() && !engageKey && !pursueKey && !nullstarAutoKey) {
             host.takeControls(gateway, session.get(), false, now);
         }
         if (viewerRequest.isPresent()) {
@@ -1361,6 +1367,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         } else if (page.equals(StationRoles.HELM)) {
             acknowledgement = handleHelmButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
+        } else if (nullstarAutoKey) {
+            acknowledgement = Optional.of(gateway.submit(new CommandEnvelope(session.get(),
+                    NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.WEAPON_SET_ENGAGE_ALL, handle.get(),
+                    host.station().orElseThrow(), new CommandTarget.OnShip(handle.get().ship()),
+                    new CommandPayload.EngageAllNullstarTogglePayload()), now));
         } else if (pursueKey && !pursuitRunning && !designatesSomething(session.get(), handle.get())) {
             // Nothing to pursue: say so, and take nothing from ENGAGE ALL by pressing it.
             player.displayClientMessage(Component.translatable("message.voidcraft.console.pursue_no_target"), true);
