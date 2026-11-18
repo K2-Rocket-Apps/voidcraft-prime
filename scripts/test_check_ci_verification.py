@@ -30,7 +30,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -158,6 +158,17 @@ def _artifact_meta(run_id=42, artifact_id=7, expired=False, name=None):
             "repository_id": 1,
             "head_sha": COMMIT_PR_HEAD_A,
         },
+    }
+
+
+def _git_commit(*, checkout_sha=COMMIT_MERGE_A, tree=TREE_RELEASE,
+                head=COMMIT_PR_HEAD_A, base="6666" * 10, signed=True):
+    """GitHub git/commits/{sha} fixture for the CI synthetic merge commit."""
+    return {
+        "sha": checkout_sha,
+        "tree": {"sha": tree},
+        "parents": [{"sha": base}, {"sha": head}],
+        "verification": {"verified": signed, "reason": "valid" if signed else "unsigned"},
     }
 
 
@@ -299,10 +310,21 @@ class TestLoadRunProvenance(unittest.TestCase):
             with patch.object(
                 CHECK, "download_artifact_zip", return_value=_zip_provenance(doc)
             ):
-                loaded, detail = CHECK.load_run_provenance(REPO, run)
+                with patch.object(CHECK, "_gh_api", return_value=_git_commit()):
+                    loaded, detail = CHECK.load_run_provenance(REPO, run)
         self.assertIsNotNone(loaded)
         self.assertEqual(loaded["checkout_tree"], TREE_RELEASE)
         self.assertIn("validated", detail)
+
+    def test_rejects_claimed_tree_not_in_signed_git_commit(self):
+        run = _make_run()
+        with patch.object(CHECK, "list_run_artifacts", return_value=[_artifact_meta()]):
+            with patch.object(CHECK, "download_artifact_zip",
+                              return_value=_zip_provenance(_provenance())):
+                with patch.object(CHECK, "_gh_api", return_value=_git_commit(tree=TREE_OTHER)):
+                    loaded, detail = CHECK.load_run_provenance(REPO, run)
+        self.assertIsNone(loaded)
+        self.assertIn("tree disagrees", detail)
 
     def test_missing_artifact(self):
         run = _make_run()
@@ -351,6 +373,78 @@ class TestLoadRunProvenance(unittest.TestCase):
                 loaded, detail = CHECK.load_run_provenance(REPO, run)
         self.assertIsNone(loaded)
         self.assertIn("rejected", detail)
+
+
+# ---------------------------------------------------------------------------
+# Immutable GitHub commit/tree verification and real CLI argument construction
+# ---------------------------------------------------------------------------
+
+class TestVerifyCheckoutCommit(unittest.TestCase):
+    def test_signed_merge_with_correct_tree_and_head(self):
+        with patch.object(CHECK, "_gh_api", return_value=_git_commit()) as api:
+            ok, reason = CHECK.verify_checkout_commit(_provenance(), _make_run(), REPO)
+        self.assertTrue(ok, reason)
+        api.assert_called_once_with(f"repos/{REPO}/git/commits/{COMMIT_MERGE_A}")
+
+    def test_forged_tree_rejected_even_with_valid_run_metadata(self):
+        with patch.object(CHECK, "_gh_api", return_value=_git_commit(tree=TREE_OTHER)):
+            ok, reason = CHECK.verify_checkout_commit(_provenance(), _make_run(), REPO)
+        self.assertFalse(ok)
+        self.assertIn("tree disagrees", reason)
+
+    def test_forged_checkout_sha_rejected(self):
+        with patch.object(CHECK, "_gh_api", return_value=_git_commit(checkout_sha=COMMIT_MERGE_B)):
+            ok, reason = CHECK.verify_checkout_commit(_provenance(), _make_run(), REPO)
+        self.assertFalse(ok)
+        self.assertIn("SHA not verified", reason)
+
+    def test_wrong_head_parent_rejected(self):
+        with patch.object(CHECK, "_gh_api", return_value=_git_commit(head=COMMIT_PR_HEAD_B)):
+            ok, reason = CHECK.verify_checkout_commit(_provenance(), _make_run(), REPO)
+        self.assertFalse(ok)
+        self.assertIn("parents", reason)
+
+    def test_unsigned_merge_rejected(self):
+        with patch.object(CHECK, "_gh_api", return_value=_git_commit(signed=False)):
+            ok, reason = CHECK.verify_checkout_commit(_provenance(), _make_run(), REPO)
+        self.assertFalse(ok)
+        self.assertIn("GitHub-signed", reason)
+
+    def test_recorded_base_parent_checked_when_available(self):
+        run = _make_run(pull_requests=[{"number": 733, "base": {"sha": "7777" * 10}}])
+        with patch.object(CHECK, "_gh_api", return_value=_git_commit()):
+            ok, reason = CHECK.verify_checkout_commit(_provenance(), run, REPO)
+        self.assertFalse(ok)
+        self.assertIn("base", reason)
+
+    def test_empty_pr_association_still_verified(self):
+        with patch.object(CHECK, "_gh_api", return_value=_git_commit()):
+            ok, reason = CHECK.verify_checkout_commit(_provenance(), _make_run(pull_requests=[]), REPO)
+        self.assertTrue(ok, reason)
+
+    def test_commit_lookup_api_failure_causes_fallback(self):
+        with patch.object(CHECK, "_gh_api", side_effect=CHECK.GhApiError("rate limit")):
+            ok, reason = CHECK.verify_checkout_commit(_provenance(), _make_run(), REPO)
+        self.assertFalse(ok)
+        self.assertIn("API unavailable", reason)
+
+
+class TestGhApiArguments(unittest.TestCase):
+    def test_binary_artifact_download_uses_gh_api_subcommand_options(self):
+        endpoint = "repos/owner/repo/actions/artifacts/123/zip"
+        with patch.object(CHECK.subprocess, "run", return_value=Mock(returncode=0, stdout=b"ZIP", stderr=b"")) as process:
+            data = CHECK._gh_api(endpoint, raw=True)
+        self.assertEqual(data, b"ZIP")
+        self.assertEqual(process.call_args.args[0], [
+            "gh", "api", "-H", "Accept: application/vnd.github+json", endpoint,
+        ])
+
+    def test_json_request_still_uses_normal_gh_api(self):
+        endpoint = "repos/owner/repo/actions/runs/123/jobs"
+        with patch.object(CHECK.subprocess, "run", return_value=Mock(returncode=0, stdout=b'{"jobs":[]}', stderr=b"")) as process:
+            data = CHECK._gh_api(endpoint)
+        self.assertEqual(data, {"jobs": []})
+        self.assertEqual(process.call_args.args[0], ["gh", "api", endpoint])
 
 
 # ---------------------------------------------------------------------------
