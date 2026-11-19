@@ -158,4 +158,17 @@ final class CrewGravityLedger {
         told.remove(player);
         settled.remove(player);
     }
+
+    /**
+     * A position correction already invalidated the client's local hold, but its replacement feet could not be
+     * resolved. Forget the old acquisition even when the release channel is unavailable: keeping the same ship
+     * recorded would suppress the next acquisition and its server-owned local baseline indefinitely.
+     */
+    void correctionFailed(UUID player, Wire wire) {
+        boolean wasHeld = held(player);
+        forget(player);
+        if (wasHeld && wire.send(CrewGravityPacket.Payload.RELEASED)) {
+            wire.announce(false);
+        }
+    }
 }

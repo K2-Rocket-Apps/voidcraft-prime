@@ -94,7 +94,8 @@ The second condition is ADR-0006's claim-is-not-occupancy rule: a player beside 
 generator's reach but over nothing, is not aboard. The Ship API's `collisionShape` reads the
 native movement shape, separately from `BlockSample.solid`'s occupancy and sealing semantics.
 Slabs, stairs and other partial blocks support only their actual shape; torches, signs and fluids
-do not become floors. Server and client share `DeckSupport` and the native shape conversion.
+do not become floors. Server and client share `DeckSupport` and read the same native movement
+shape with the empty collision context; the client reads it within its own adapter boundary.
 The search visits at most sixteen cells, including adjacent columns when the body overlaps a
 seam or edge. Support ends when the whole footprint leaves, rather than when its centre does.
 Unreadable cells remain unknown, preserving the existing bounded hold grace; the client also

@@ -255,11 +255,23 @@ public final class CrewGravityHook {
         Optional<ShipKey> key = ships.shipKeyForEngine(told.get());
         Optional<ShipHandle> handle = activeHandle(told.get());
         if (key.isEmpty() || handle.isEmpty()) {
+            correctionFailed(player);
             return;
         }
         WorldPoint eye = new WorldPoint(player.getX(), player.getEyeY(), player.getZ());
-        service.feetFromEye(handle.get(), eye, player.getEyeHeight())
-                .ifPresent(feet -> placed(player, key.get(), feet));
+        Optional<ModelPoint> feet = service.feetFromEye(handle.get(), eye, player.getEyeHeight());
+        if (feet.isEmpty()) {
+            correctionFailed(player);
+            return;
+        }
+        placed(player, key.get(), feet.get());
+    }
+
+    private void correctionFailed(ServerPlayer player) {
+        // The correction discarded the anchor. Force an actual reacquisition on frame recovery, even if the
+        // engine ship ID stays the same, so its new trusted feet also go to the client through placedAt.
+        decision.forget(player.getUUID());
+        ledger.correctionFailed(player.getUUID(), wire(player));
     }
 
     /**

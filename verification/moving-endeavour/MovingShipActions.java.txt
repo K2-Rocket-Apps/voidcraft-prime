@@ -1,0 +1,424 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.EngineeringConsoleMenu;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import org.joml.primitives.AABBic;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+import org.valkyrienskies.mod.mixinducks.client.MinecraftDuck;
+import org.slf4j.LoggerFactory;
+
+/** Temporary acceptance driver. Aims the player and presses the ordinary use key, without supplying a hit. */
+public final class MovingShipActions {
+    private static String pending;
+    private static String mode = "";
+    private static int tick;
+    private static int index;
+    private static BlockPos origin;
+    private static BlockPos target;
+    private static BlockPos destination;
+    private static final List<BlockPos> consoles = new ArrayList<>();
+    private static final Map<BlockPos, BlockState> neighbors = new LinkedHashMap<>();
+    private static List<BlockPos> route = List.of();
+    private static int waypoint;
+    private static String phase = "SETUP";
+    private static double startX;
+    private static double startZ;
+    private static int inventoryBefore;
+    private static int reactorBefore;
+    private static boolean uiClicked;
+    private static boolean expectedHit;
+    private static boolean opened;
+    private static String runTag;
+
+    public static void register() {
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> heard(message.getString()));
+        ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, received) ->
+                heard(message.getString()));
+        ClientTickEvents.END_CLIENT_TICK.register(MovingShipActions::step);
+        LoggerFactory.getLogger("moving-endeavour").info("MOVING harness installed");
+    }
+
+    private static void heard(String text) {
+        int at = text.indexOf("MOVING DO ");
+        if (at >= 0) pending = text.substring(at + 10).trim();
+    }
+
+    private static void command(Minecraft mc, String text) {
+        mc.player.connection.sendCommand(text);
+    }
+
+    private static void log(Minecraft mc, String text) {
+        LoggerFactory.getLogger("moving-endeavour").info("MOVING {}", text);
+        // Chat commands have a finite packet length; the client log retains the complete diagnostic.
+        command(mc, "say MOVING " + text.substring(0, Math.min(230, text.length())));
+    }
+
+    private static void aim(Minecraft mc, double x, double y, double z) {
+        var pose = CrewGravityClient.status().orElseThrow();
+        double dx = x - pose.feetX();
+        double dy = y - pose.feetY() - mc.player.getEyeHeight();
+        double dz = z - pose.feetZ();
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+        mc.player.turn((yaw - pose.yawDegrees()) / .15, (pitch - pose.pitchDegrees()) / .15);
+    }
+
+    private static void use(Minecraft mc) {
+        log(mc, mode + " CLICK index=" + index + " phase=" + phase + " target=" + coords(target)
+                + " actual=" + describe(mc.hitResult));
+        log(mc, mode + " CACHE index=" + index + " actual="
+                + describe(((MinecraftDuck) mc).vs$getOriginalCrosshairTarget()));
+        KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(1));
+    }
+
+    private static String describe(HitResult hit) {
+        if (hit instanceof BlockHitResult block) {
+            return hit.getType() + ":" + coords(block.getBlockPos()) + ":" + block.getDirection();
+        }
+        return hit == null ? "NONE" : hit.getType().toString();
+    }
+
+    private static void release(Minecraft mc) {
+        mc.options.keyUp.setDown(false);
+        mc.options.keyDown.setDown(false);
+        mc.options.keyLeft.setDown(false);
+        mc.options.keyRight.setDown(false);
+    }
+
+    private static void shot(Minecraft mc, String suffix) {
+        Screenshot.grab(mc.gameDirectory, "moving-" + runTag + "-" + mode.toLowerCase(Locale.ROOT)
+                + "-" + index + "-" + suffix + ".png", mc.getMainRenderTarget(), ignored -> { });
+    }
+
+    private static void step(Minecraft mc) {
+        if (mc.player == null || mc.level == null) return;
+        if (pending != null) {
+            mode = pending;
+            pending = null;
+            tick = 0;
+            index = 0;
+            phase = "SETUP";
+            runTag = Long.toString(System.currentTimeMillis());
+            release(mc);
+            if (mode.equals("PLACE")) {
+                var pose = CrewGravityClient.status().orElseThrow();
+                origin = BlockPos.containing(pose.feetX(), pose.feetY(), pose.feetZ());
+                command(mc, "clear @s minecraft:gold_block");
+                command(mc, "scoreboard objectives add movingInv dummy");
+                command(mc, "item replace entity @s hotbar.0 with minecraft:gold_block 64");
+                mc.player.getInventory().selected = 0;
+            }
+            if (mode.equals("CONSOLES")) {
+                consoles.clear();
+                var pose = CrewGravityClient.status().orElseThrow();
+                AABBic box = ValkyrienSkies.getShipById(mc.level, pose.ship()).getShipAABB();
+                for (int x = box.minX(); x <= box.maxX(); x++) {
+                    for (int y = box.minY(); y <= box.maxY(); y++) {
+                        for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                            BlockPos pos = new BlockPos(x, y, z);
+                            String id = BuiltInRegistries.BLOCK.getKey(
+                                    mc.level.getBlockState(pos).getBlock()).toString();
+                            if (id.endsWith("_console") || id.equals("voidcraft:computer_station")) consoles.add(pos);
+                        }
+                    }
+                }
+                log(mc, "CONSOLES discovered=" + consoles.size());
+            }
+        }
+        if (mode.isEmpty()) return;
+        tick++;
+        if (mode.equals("PLACE")) placement(mc);
+        if (mode.equals("CONSOLES")) console(mc);
+    }
+
+    private static void placement(Minecraft mc) {
+        if (tick == 1) {
+            boolean top = index < 5;
+            target = origin.offset(top ? 2 : -2, top ? -1 : 0, index % 5 - 2);
+            destination = top ? target.above() : target.east();
+            command(mc, "setblock " + coords(target) + " minecraft:stone");
+            command(mc, "setblock " + coords(destination) + " minecraft:air");
+        }
+        if (tick == 20 && CrewGravityClient.status().isPresent()) {
+            neighbors.clear();
+            for (Direction face : Direction.values()) {
+                BlockPos neighbor = destination.relative(face);
+                neighbors.put(neighbor, mc.level.getBlockState(neighbor));
+            }
+            aim(mc, target.getX() + (index < 5 ? .5 : 1.0),
+                    target.getY() + (index < 5 ? 1.0 : .5), target.getZ() + .5);
+        }
+        if (tick == 24) {
+            inventoryBefore = mc.player.getMainHandItem().getCount();
+            Direction face = index < 5 ? Direction.UP : Direction.EAST;
+            expectedHit = mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                    && hit.getBlockPos().equals(target) && hit.getDirection() == face;
+            log(mc, "PLACE AIM index=" + index + " expectedFace=" + face + " match=" + expectedHit
+                    + " camera=" + mc.gameRenderer.getMainCamera().getPosition());
+            shot(mc, "before");
+        }
+        if (tick == 25) use(mc);
+        if (tick == 45) {
+            String block = BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(destination).getBlock()).toString();
+            boolean unchanged = neighbors.entrySet().stream()
+                    .allMatch(entry -> mc.level.getBlockState(entry.getKey()).equals(entry.getValue()));
+            boolean inventory = mc.player.getMainHandItem().getCount() == inventoryBefore - 1;
+            log(mc, "PLACE RESULT index=" + index + " destination=" + destination + " block=" + block
+                    + " inventory=" + mc.player.getMainHandItem().getCount()
+                    + " neighbors=" + unchanged + " consumedOne=" + inventory + " aimed=" + expectedHit);
+            for (var entry : neighbors.entrySet()) {
+                String state = entry.getValue().toString();
+                state = state.replace("Block{", "").replace("}", "");
+                command(mc, "execute unless block " + coords(entry.getKey()) + " " + state
+                        + " run say MOVING SERVER NEIGHBOR FAIL " + index + " " + coords(entry.getKey()));
+            }
+            command(mc, "execute if block " + coords(destination)
+                    + " minecraft:gold_block run say MOVING SERVER PLACE PASS " + index);
+            command(mc, "execute unless block " + coords(destination)
+                    + " minecraft:gold_block run say MOVING SERVER PLACE FAIL " + index);
+            command(mc, "execute store result score @s movingInv run clear @s minecraft:gold_block 0");
+            command(mc, "execute if score @s movingInv matches " + (63 - index)
+                    + " run say MOVING SERVER INVENTORY PASS " + index);
+            command(mc, "execute unless score @s movingInv matches " + (63 - index)
+                    + " run say MOVING SERVER INVENTORY FAIL " + index);
+            command(mc, "data get entity @s Inventory");
+            shot(mc, "after");
+            index++;
+            tick = 0;
+            if (index == 10) finish(mc);
+        }
+    }
+
+    private static void console(Minecraft mc) {
+        if (index >= consoles.size()) { finish(mc); return; }
+        target = consoles.get(index);
+        switch (phase) {
+            case "SETUP" -> {
+                mc.player.closeContainer();
+                route = findRoute(mc, target);
+                if (route.size() < 2) {
+                    log(mc, "CONSOLES GAP NO_WALK_ROUTE index=" + index + " target=" + coords(target));
+                    nextConsole(mc);
+                    return;
+                }
+                BlockPos far = route.get(route.size() - 1);
+                command(mc, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f",
+                        far.getX() + .5, far.getY() + .01, far.getZ() + .5));
+                log(mc, "CONSOLES ROUTE index=" + index + " steps=" + route.size()
+                        + " farDistance=" + Math.sqrt(far.distSqr(target)));
+                change("SETTLE");
+            }
+            case "SETTLE" -> {
+                if (tick < 35) return;
+                var pose = CrewGravityClient.status();
+                if (pose.isEmpty()) {
+                    log(mc, "CONSOLES FAIL NO_HOLD index=" + index);
+                    nextConsole(mc);
+                    return;
+                }
+                startX = pose.get().feetX();
+                startZ = pose.get().feetZ();
+                waypoint = route.size() - 2;
+                change("APPROACH");
+            }
+            case "APPROACH" -> {
+                if (walkRoute(mc, -1)) {
+                    var pose = CrewGravityClient.status().orElseThrow();
+                    log(mc, "CONSOLES APPROACHED index=" + index + " walked="
+                            + Math.hypot(pose.feetX() - startX, pose.feetZ() - startZ));
+                    change("AIM");
+                } else if (tick > 500) {
+                    log(mc, "CONSOLES FAIL APPROACH_TIMEOUT index=" + index);
+                    nextConsole(mc);
+                }
+            }
+            case "AIM" -> {
+                if (tick == 5) aim(mc, target.getX() + .5, target.getY() + .5, target.getZ() + .5);
+                if (tick == 15) { use(mc); change("OPEN"); }
+            }
+            case "OPEN" -> {
+                if (tick < 25) return;
+                opened = mc.screen != null && mc.player.containerMenu != mc.player.inventoryMenu;
+                log(mc, "CONSOLES RESULT index=" + index + " block="
+                        + BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(target).getBlock())
+                        + " opened=" + opened + " screen=" + screen(mc));
+                shot(mc, "open");
+                uiClicked = false;
+                if (mc.player.containerMenu instanceof EngineeringConsoleMenu menu) {
+                    reactorBefore = menu.status(BridgeStationBlockEntity.ENG_IDX_TARGET);
+                    command(mc, "voidcraftdev inspect reactor " + CrewGravityClient.status().orElseThrow().ship());
+                    uiClicked = clickLabel(mc, "voidcraft.engineering.target_down");
+                } else {
+                    log(mc, "CONSOLES GAP UI_NOT_EXERCISED index=" + index + " screen=" + screen(mc));
+                }
+                change("UI");
+            }
+            case "UI" -> {
+                if (tick < 25) return;
+                if (uiClicked && mc.player.containerMenu instanceof EngineeringConsoleMenu menu) {
+                    int after = menu.status(BridgeStationBlockEntity.ENG_IDX_TARGET);
+                    log(mc, "CONSOLES UI_REACTOR index=" + index + " before=" + reactorBefore
+                            + " after=" + after + " changed=" + (reactorBefore != after));
+                    command(mc, "voidcraftdev inspect reactor " + CrewGravityClient.status().orElseThrow().ship());
+                    clickLabel(mc, "voidcraft.engineering.target_auto");
+                }
+                shot(mc, "ui");
+                change("CLOSE");
+            }
+            case "CLOSE" -> {
+                if (tick < 25) return;
+                log(mc, "CONSOLES PERSISTED index=" + index + " opened=" + opened + " screen=" + screen(mc));
+                if (mc.screen != null) mc.screen.keyPressed(256, 0, 0);
+                if (mc.screen != null) {
+                    log(mc, "CONSOLES FAIL ESCAPE_DID_NOT_CLOSE index=" + index);
+                    mc.player.closeContainer();
+                }
+                waypoint = 1;
+                change("LEAVE");
+            }
+            case "LEAVE" -> {
+                if (walkRoute(mc, 1)) {
+                    var pose = CrewGravityClient.status().orElseThrow();
+                    double distance = Math.hypot(pose.feetX() - target.getX() - .5,
+                            pose.feetZ() - target.getZ() - .5);
+                    log(mc, "CONSOLES LEFT index=" + index + " distance=" + distance);
+                    if (distance < 8) log(mc, "CONSOLES GAP NO_OUT_OF_RANGE_PATH index=" + index);
+                    change("DISTANT");
+                } else if (tick > 500) {
+                    log(mc, "CONSOLES FAIL LEAVE_TIMEOUT index=" + index);
+                    nextConsole(mc);
+                }
+            }
+            case "DISTANT" -> {
+                if (tick == 5) aim(mc, target.getX() + .5, target.getY() + .5, target.getZ() + .5);
+                if (tick == 15) use(mc);
+                if (tick == 40) {
+                    log(mc, "CONSOLES OUT_OF_RANGE index=" + index + " screen=" + screen(mc));
+                    nextConsole(mc);
+                }
+            }
+            default -> throw new IllegalStateException(phase);
+        }
+    }
+
+    private static String screen(Minecraft mc) {
+        return mc.screen == null ? "NONE" : mc.screen.getClass().getSimpleName();
+    }
+
+    private static boolean clickLabel(Minecraft mc, String key) {
+        if (mc.screen == null) return false;
+        String label = Component.translatable(key).getString();
+        for (var child : mc.screen.children()) {
+            if (child instanceof AbstractWidget widget && widget.active && widget.visible
+                    && widget.getMessage().getString().equals(label)) {
+                double x = widget.getX() + widget.getWidth() / 2.0;
+                double y = widget.getY() + widget.getHeight() / 2.0;
+                boolean handled = mc.screen.mouseClicked(x, y, 0);
+                mc.screen.mouseReleased(x, y, 0);
+                log(mc, "CONSOLES UI_CLICK index=" + index + " key=" + key + " handled=" + handled);
+                return handled;
+            }
+        }
+        log(mc, "CONSOLES GAP UI_KEY_ABSENT index=" + index + " key=" + key);
+        return false;
+    }
+
+    private static void change(String next) {
+        phase = next;
+        tick = 0;
+    }
+
+    private static void nextConsole(Minecraft mc) {
+        release(mc);
+        mc.player.closeContainer();
+        index++;
+        change("SETUP");
+    }
+
+    private static boolean walkRoute(Minecraft mc, int direction) {
+        var pose = CrewGravityClient.status();
+        if (pose.isEmpty() || mc.screen != null) { release(mc); return false; }
+        if (waypoint < 0 || waypoint >= route.size()) { release(mc); return true; }
+        BlockPos next = route.get(waypoint);
+        double dx = next.getX() + .5 - pose.get().feetX();
+        double dz = next.getZ() + .5 - pose.get().feetZ();
+        if (Math.hypot(dx, dz) < .18) {
+            waypoint += direction;
+            release(mc);
+            return waypoint < 0 || waypoint >= route.size();
+        }
+        aim(mc, next.getX() + .5, pose.get().feetY() + mc.player.getEyeHeight(), next.getZ() + .5);
+        mc.options.keyUp.setDown(true);
+        return false;
+    }
+
+    /** Bounded horizontal deck search, used only to choose a route; no ray or hit is supplied. */
+    private static List<BlockPos> findRoute(Minecraft mc, BlockPos console) {
+        List<BlockPos> best = List.of();
+        for (Direction face : Direction.Plane.HORIZONTAL) {
+            BlockPos near = console.relative(face);
+            if (!standable(mc, near)) continue;
+            Map<BlockPos, BlockPos> parent = new HashMap<>();
+            ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+            parent.put(near, null);
+            queue.add(near);
+            BlockPos far = near;
+            while (!queue.isEmpty() && parent.size() < 512) {
+                BlockPos cell = queue.removeFirst();
+                if (cell.distSqr(console) > far.distSqr(console)) far = cell;
+                if (far.distSqr(console) >= 81) break;
+                for (Direction step : Direction.Plane.HORIZONTAL) {
+                    BlockPos next = cell.relative(step);
+                    if (next.distSqr(console) <= 144 && !parent.containsKey(next) && standable(mc, next)) {
+                        parent.put(next, cell);
+                        queue.addLast(next);
+                    }
+                }
+            }
+            List<BlockPos> path = new ArrayList<>();
+            for (BlockPos cell = far; cell != null; cell = parent.get(cell)) path.add(cell);
+            Collections.reverse(path);
+            if (best.isEmpty() || far.distSqr(console) > best.get(best.size() - 1).distSqr(console)) best = path;
+        }
+        return best;
+    }
+
+    private static boolean standable(Minecraft mc, BlockPos feet) {
+        return !mc.level.getBlockState(feet.below()).getCollisionShape(mc.level, feet.below()).isEmpty()
+                && mc.level.getBlockState(feet).getCollisionShape(mc.level, feet).isEmpty()
+                && mc.level.getBlockState(feet.above()).getCollisionShape(mc.level, feet.above()).isEmpty();
+    }
+
+    private static void finish(Minecraft mc) {
+        release(mc);
+        log(mc, mode + " DONE count=" + index);
+        mode = "";
+    }
+
+    private static String coords(BlockPos pos) {
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+}

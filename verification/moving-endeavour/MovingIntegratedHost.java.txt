@@ -1,0 +1,55 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.slf4j.LoggerFactory;
+
+/** Temporary singleplayer host, using the same server console commands as the dedicated fixture. */
+public final class MovingIntegratedHost {
+    private static boolean started;
+    private static int consumed;
+
+    public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(MovingIntegratedHost::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        client.options.pauseOnLostFocus = false;
+        if (!started && client.screen instanceof TitleScreen) {
+            started = true;
+            String world = "moving-integrated-" + System.currentTimeMillis();
+            client.createWorldOpenFlows().createFreshLevel(world,
+                    new LevelSettings(world, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                            new GameRules(), WorldDataConfiguration.DEFAULT),
+                    new WorldOptions(77L, false, false),
+                    registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                            .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        }
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null) return;
+        Path path = client.gameDirectory.toPath().resolve("moving-commands.txt");
+        try {
+            if (!Files.exists(path)) return;
+            var lines = Files.readAllLines(path);
+            while (consumed < lines.size()) {
+                String command = lines.get(consumed++);
+                server.execute(() -> server.getCommands().performPrefixedCommand(
+                        server.createCommandSourceStack(), command));
+            }
+        } catch (IOException failure) {
+            LoggerFactory.getLogger("moving-endeavour").error("Command relay failed", failure);
+        }
+    }
+}

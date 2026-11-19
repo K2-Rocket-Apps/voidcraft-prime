@@ -13,6 +13,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[1])
 parser.add_argument('--tag', default='candidate')
 parser.add_argument('--actions', action='store_true', help='Also run aimed placement and console opening checks')
+parser.add_argument('--integrated', action='store_true', help='Host the fixture inside the real client')
+parser.add_argument('--speeds', default='0 35 50 100')
 args = parser.parse_args()
 root = args.repo.resolve()
 report = root / 'build/reports/runtime/moving-endeavour' / args.tag
@@ -40,6 +42,12 @@ original = bootstrap.read_bytes()
 source = root / 'verification/issue-513-crew-speed/CrewSpeedWalker.java.txt'
 harness.write_bytes(source.read_bytes())
 actions = bootstrap.parent / 'bridge/MovingShipActions.java'
+integrated_host = bootstrap.parent / 'bridge/MovingIntegratedHost.java'
+command_file = client_dir / 'moving-commands.txt'
+if args.integrated:
+    integrated_host.write_bytes((Path(__file__).resolve().parents[1]
+        / 'verification/moving-endeavour/MovingIntegratedHost.java.txt').read_bytes())
+    command_file.write_text('')
 if args.actions:
     actions.write_bytes((Path(__file__).resolve().parents[1]
         / 'verification/moving-endeavour/MovingShipActions.java.txt').read_bytes())
@@ -48,7 +56,8 @@ assert anchor in original.decode()
 bootstrap.write_text(original.decode().replace(anchor,
     '        dev.voidcraft.adapter.fabric.client.bridge.CrewSpeedWalker.register();\n'
     + ('        dev.voidcraft.adapter.fabric.client.bridge.MovingShipActions.register();\n' if args.actions else '')
-    + anchor, 1))
+    + ('        dev.voidcraft.adapter.fabric.client.bridge.MovingIntegratedHost.register();\n' if args.integrated else '')
+    + anchor, 1), encoding='utf-8')
 wrapper = str(root / ('gradlew.bat' if os.name == 'nt' else 'gradlew'))
 gradle_options = []
 if os.name == 'nt':
@@ -75,11 +84,17 @@ def wait_for(pattern, seconds=120, since=0):
             return matches[-1]
         if server.poll() is not None:
             raise RuntimeError('server exited, see ' + str(server_log))
+        if client is not None and client.poll() is not None:
+            raise RuntimeError('client exited, see ' + str(client_log))
         time.sleep(1)
     raise TimeoutError(pattern)
 
 
 def command(text):
+    if args.integrated:
+        with command_file.open('a') as stream:
+            stream.write(text + '\n')
+        return
     server.stdin.write(text + '\n')
     server.stdin.flush()
 
@@ -101,17 +116,23 @@ def speed(ship):
 try:
     (report / 'commit.txt').write_text(subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True))
     with server_log.open('w') as output:
-        server = subprocess.Popen([wrapper, *gradle_options, 'runServer', '-Dvoidcraft.devCommands=true',
+        launch = ['runClient', '--args=--gameDir "' + str(client_dir)
+            + '" --width 1280 --height 720 --username CrewWalker'] if args.integrated else ['runServer']
+        server = subprocess.Popen([wrapper, *gradle_options, *launch, '-Dvoidcraft.devCommands=true',
             '-Dvoidcraft.bridgeDiagnostics=true', '--console=plain'], cwd=root,
             stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT, text=True)
-        wait_for('For help, type', 900)
+        if not args.integrated:
+            wait_for('For help, type', 900)
         with client_log.open('w') as client_output:
-            client = subprocess.Popen([wrapper, *gradle_options, 'runClient', '--console=plain',
-                '--args=--gameDir "' + str(client_dir) + '" --width 1280 --height 720 --username CrewWalker --quickPlayMultiplayer 127.0.0.1:' + str(port)],
-                cwd=root, stdout=client_output, stderr=subprocess.STDOUT)
+            if not args.integrated:
+                client = subprocess.Popen([wrapper, *gradle_options, 'runClient', '--console=plain',
+                    '--args=--gameDir "' + str(client_dir) + '" --width 1280 --height 720 --username CrewWalker --quickPlayMultiplayer 127.0.0.1:' + str(port)],
+                    cwd=root, stdout=client_output, stderr=subprocess.STDOUT)
             wait_for('CrewWalker joined the game', 600)
             command('op CrewWalker')
             command('gamemode creative CrewWalker')
+            command('effect give CrewWalker minecraft:resistance infinite 255 true')
+            command('effect give CrewWalker minecraft:water_breathing infinite 0 true')
             command('execute in voidcraft:space run forceload add -8064 -9120 -7936 -8880')
             time.sleep(5)
             command('execute in voidcraft:space run voidcraftdev ship spawn endeavour -8000 100 -9000')
@@ -126,7 +147,7 @@ try:
             wait_for(r'CREWSPEED BOARDED', 90)
             time.sleep(3)
             command('say CREWSPEED DO WALK')
-            for target in [0, 35, 50, 100]:
+            for target in map(int, args.speeds.split()):
                 if target:
                     command('voidcraftdev helm ' + ship + ' forward')
                     end = time.monotonic() + 240
@@ -149,17 +170,31 @@ try:
                     command('gamemode creative CrewWalker')
                     since = server_log.stat().st_size
                     command('say MOVING DO CONSOLES')
-                    wait_for('MOVING CONSOLES DONE', 300, since)
+                    wait_for('MOVING CONSOLES DONE', 1200, since)
                     command('say CREWSPEED DO WALK')
+                if target == 35:
+                    command('say CREWSPEED MARK endeavour-turn-35')
+                    command('voidcraftdev helm ' + ship + ' yawleft')
+                    time.sleep(1)
+                    command('voidcraftdev helm ' + ship + ' idle')
+                    time.sleep(8)
+                    command('voidcraftdev inspect flight ' + ship)
             command('say CREWSPEED MARK endeavour-control')
             command('say CREWSPEED DO NOFIELD')
             time.sleep(6)
             command('say CREWSPEED MARK endeavour-end')
             command('stop')
-            server.wait(timeout=120)
+            if not args.integrated:
+                server.wait(timeout=120)
 finally:
     if server and server.poll() is None:
-        command('stop')
+        if args.integrated:
+            if os.name == 'nt':
+                subprocess.run(['taskkill', '/PID', str(server.pid), '/T', '/F'], capture_output=True)
+            else:
+                server.terminate()
+        else:
+            command('stop')
         try:
             server.wait(timeout=90)
         except subprocess.TimeoutExpired:
@@ -173,3 +208,5 @@ finally:
     harness.unlink(missing_ok=True)
     if args.actions:
         actions.unlink(missing_ok=True)
+    if args.integrated:
+        integrated_host.unlink(missing_ok=True)

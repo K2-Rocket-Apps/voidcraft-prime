@@ -2,7 +2,6 @@ package dev.voidcraft.adapter.fabric.client.gravity;
 
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
-import dev.voidcraft.adapter.vs.VsBlockCollisionShapes;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.gravity.ShipSpaceMotion;
 import dev.voidcraft.model.block.BlockCollisionBox;
@@ -485,7 +484,11 @@ public final class CrewGravityClient {
                 }
                 for (int y = region.max().y(); y >= region.min().y(); y--) {
                     BlockCell cell = new BlockCell(x, y, z);
-                    for (BlockCollisionBox shape : VsBlockCollisionShapes.at(level, new BlockPos(x, y, z))) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    // Same empty-context native query as the server adapter; no server adapter dependency.
+                    for (AABB box : level.getBlockState(pos).getCollisionShape(level, pos).toAabbs()) {
+                        BlockCollisionBox shape = new BlockCollisionBox(box.minX, box.minY, box.minZ,
+                                box.maxX, box.maxY, box.maxZ);
                         if (DeckSupport.supports(point, cell, shape)) {
                             return true;
                         }
