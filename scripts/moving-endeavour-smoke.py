@@ -1,5 +1,6 @@
 """Real-client crew baseline on Windows or Linux. Uses an isolated disposable run directory."""
 import argparse
+import hashlib
 import math
 import os
 from pathlib import Path
@@ -13,9 +14,11 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[1])
 parser.add_argument('--tag', default='candidate')
 parser.add_argument('--actions', action='store_true', help='Also run aimed placement and console opening checks')
+parser.add_argument('--placement-only', action='store_true', help='Run aimed placements without the console tour')
 parser.add_argument('--integrated', action='store_true', help='Host the fixture inside the real client')
-parser.add_argument('--speeds', default='0 35 50 100')
+parser.add_argument('--speeds', default='35 50 100 0')
 args = parser.parse_args()
+args.actions = args.actions or args.placement_only
 root = args.repo.resolve()
 report = root / 'build/reports/runtime/moving-endeavour' / args.tag
 report.mkdir(parents=True, exist_ok=True)
@@ -78,8 +81,8 @@ client = None
 def wait_for(pattern, seconds=120, since=0):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        text = server_log.read_text(errors='replace') if server_log.exists() else ''
-        matches = list(re.finditer(pattern, text[since:]))
+        text = server_log.read_bytes()[since:].decode('utf-8', errors='replace') if server_log.exists() else ''
+        matches = list(re.finditer(pattern, text))
         if matches:
             return matches[-1]
         if server.poll() is not None:
@@ -104,9 +107,10 @@ def speed(ship):
     command('voidcraftdev inspect flight ' + ship)
     end = time.monotonic() + 15
     while time.monotonic() < end:
-        with server_log.open(errors='replace') as stream:
+        with server_log.open('rb') as stream:
             stream.seek(before)
-            match = re.search(r'9 pose: .*?\| v \(([-+\d.eE]+), ([-+\d.eE]+), ([-+\d.eE]+)\) m/s', stream.read())
+            match = re.search(r'9 pose: .*?\| v \(([-+\d.eE]+), ([-+\d.eE]+), ([-+\d.eE]+)\) m/s',
+                stream.read().decode('utf-8', errors='replace'))
         if match:
             return math.sqrt(sum(float(x) ** 2 for x in match.groups()))
         time.sleep(.5)
@@ -115,6 +119,9 @@ def speed(ship):
 
 try:
     (report / 'commit.txt').write_text(subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True))
+    (report / 'harness-sha256.txt').write_text(
+        hashlib.sha256(source.read_bytes() + (actions.read_bytes() if args.actions else b'')).hexdigest() + '\n',
+        encoding='utf-8')
     with server_log.open('w') as output:
         launch = ['runClient', '--args=--gameDir "' + str(client_dir)
             + '" --width 1280 --height 720 --username CrewWalker'] if args.integrated else ['runServer']
@@ -137,6 +144,7 @@ try:
             time.sleep(5)
             command('execute in voidcraft:space run voidcraftdev ship spawn endeavour -8000 100 -9000')
             ship = wait_for(r'spawned as ship#(\d+)', 900).group(1)
+            command('say MOVING SHIP ' + ship)
             time.sleep(20)
             command('execute in voidcraft:space run tp CrewWalker -7960 120 -9040')
             command('voidcraftdev helm ' + ship + ' up')
@@ -148,7 +156,20 @@ try:
             time.sleep(3)
             command('say CREWSPEED DO WALK')
             for target in map(int, args.speeds.split()):
+                if not target:
+                    command('voidcraftdev helm ' + ship + ' stop')
+                    end = time.monotonic() + 120
+                    while speed(ship) > .1:
+                        if time.monotonic() > end:
+                            raise TimeoutError('stationary control braking')
                 if target:
+                    if speed(ship) > target * 1.1:
+                        command('voidcraftdev helm ' + ship + ' stop')
+                        end = time.monotonic() + 120
+                        while speed(ship) > target:
+                            if time.monotonic() > end:
+                                raise TimeoutError('speed reduction ' + str(target))
+                        command('voidcraftdev helm ' + ship + ' idle')
                     command('voidcraftdev helm ' + ship + ' forward')
                     end = time.monotonic() + 240
                     while speed(ship) < target:
@@ -168,9 +189,11 @@ try:
                     command('say MOVING DO PLACE')
                     wait_for('MOVING PLACE DONE', 120, since)
                     command('gamemode creative CrewWalker')
-                    since = server_log.stat().st_size
-                    command('say MOVING DO CONSOLES')
-                    wait_for('MOVING CONSOLES DONE', 1200, since)
+                    command('item replace entity CrewWalker weapon.mainhand with minecraft:air')
+                    if not args.placement_only:
+                        since = server_log.stat().st_size
+                        command('say MOVING DO CONSOLES')
+                        wait_for('MOVING CONSOLES DONE', 1200, since)
                     command('say CREWSPEED DO WALK')
                 if target == 35:
                     command('say CREWSPEED MARK endeavour-turn-35')

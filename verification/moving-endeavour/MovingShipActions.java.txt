@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.EngineeringConsoleMenu;
+import dev.voidcraft.adapter.fabric.bridge.ScienceConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.defense.DefenseClient;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -52,6 +54,11 @@ public final class MovingShipActions {
     private static boolean expectedHit;
     private static boolean opened;
     private static String runTag;
+    private static BlockState originalTarget;
+    private static BlockState originalDestination;
+    private static String uiKind;
+    private static int uiBefore;
+    private static long fixtureShip;
 
     public static void register() {
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> heard(message.getString()));
@@ -62,6 +69,8 @@ public final class MovingShipActions {
     }
 
     private static void heard(String text) {
+        int shipAt = text.indexOf("MOVING SHIP ");
+        if (shipAt >= 0) fixtureShip = Long.parseLong(text.substring(shipAt + 12).trim().split(" ")[0]);
         int at = text.indexOf("MOVING DO ");
         if (at >= 0) pending = text.substring(at + 10).trim();
     }
@@ -88,7 +97,7 @@ public final class MovingShipActions {
 
     private static void use(Minecraft mc) {
         log(mc, mode + " CLICK index=" + index + " phase=" + phase + " target=" + coords(target)
-                + " actual=" + describe(mc.hitResult));
+                + " actual=" + describe(mc.hitResult) + " speed=" + speed(mc));
         log(mc, mode + " CACHE index=" + index + " actual="
                 + describe(((MinecraftDuck) mc).vs$getOriginalCrosshairTarget()));
         KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(1));
@@ -150,15 +159,20 @@ public final class MovingShipActions {
         }
         if (mode.isEmpty()) return;
         tick++;
+        mc.gui.setOverlayMessage(Component.literal(String.format(Locale.ROOT,
+                "%s test %d  |  measured speed %.1f m/s", mode, index + 1, speed(mc))), false);
         if (mode.equals("PLACE")) placement(mc);
         if (mode.equals("CONSOLES")) console(mc);
     }
 
     private static void placement(Minecraft mc) {
+        release(mc);
         if (tick == 1) {
             boolean top = index < 5;
-            target = origin.offset(top ? 2 : -2, top ? -1 : 0, index % 5 - 2);
-            destination = top ? target.above() : target.east();
+            target = origin.offset(2, top ? -1 : 0, 0);
+            destination = top ? target.above() : target.west();
+            originalTarget = mc.level.getBlockState(target);
+            originalDestination = mc.level.getBlockState(destination);
             command(mc, "setblock " + coords(target) + " minecraft:stone");
             command(mc, "setblock " + coords(destination) + " minecraft:air");
         }
@@ -168,12 +182,16 @@ public final class MovingShipActions {
                 BlockPos neighbor = destination.relative(face);
                 neighbors.put(neighbor, mc.level.getBlockState(neighbor));
             }
-            aim(mc, target.getX() + (index < 5 ? .5 : 1.0),
+            aim(mc, target.getX() + (index < 5 ? .5 : 0.0),
+                    target.getY() + (index < 5 ? 1.0 : .5), target.getZ() + .5);
+        }
+        if (tick > 20 && tick <= 25 && CrewGravityClient.status().isPresent()) {
+            aim(mc, target.getX() + (index < 5 ? .5 : 0.0),
                     target.getY() + (index < 5 ? 1.0 : .5), target.getZ() + .5);
         }
         if (tick == 24) {
             inventoryBefore = mc.player.getMainHandItem().getCount();
-            Direction face = index < 5 ? Direction.UP : Direction.EAST;
+            Direction face = index < 5 ? Direction.UP : Direction.WEST;
             expectedHit = mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
                     && hit.getBlockPos().equals(target) && hit.getDirection() == face;
             log(mc, "PLACE AIM index=" + index + " expectedFace=" + face + " match=" + expectedHit
@@ -188,7 +206,8 @@ public final class MovingShipActions {
             boolean inventory = mc.player.getMainHandItem().getCount() == inventoryBefore - 1;
             log(mc, "PLACE RESULT index=" + index + " destination=" + destination + " block=" + block
                     + " inventory=" + mc.player.getMainHandItem().getCount()
-                    + " neighbors=" + unchanged + " consumedOne=" + inventory + " aimed=" + expectedHit);
+                    + " neighbors=" + unchanged + " consumedOne=" + inventory + " aimed=" + expectedHit
+                    + " input=" + mc.player.input.forwardImpulse + "," + mc.player.input.leftImpulse);
             for (var entry : neighbors.entrySet()) {
                 String state = entry.getValue().toString();
                 state = state.replace("Block{", "").replace("}", "");
@@ -206,6 +225,8 @@ public final class MovingShipActions {
                     + " run say MOVING SERVER INVENTORY FAIL " + index);
             command(mc, "data get entity @s Inventory");
             shot(mc, "after");
+            restore(mc, target, originalTarget);
+            restore(mc, destination, originalDestination);
             index++;
             tick = 0;
             if (index == 10) finish(mc);
@@ -261,7 +282,8 @@ public final class MovingShipActions {
             }
             case "OPEN" -> {
                 if (tick < 25) return;
-                opened = mc.screen != null && mc.player.containerMenu != mc.player.inventoryMenu;
+                opened = mc.screen != null && mc.player.containerMenu != mc.player.inventoryMenu
+                        && screen(mc).equals(expectedScreen(mc));
                 log(mc, "CONSOLES RESULT index=" + index + " block="
                         + BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(target).getBlock())
                         + " opened=" + opened + " screen=" + screen(mc));
@@ -269,10 +291,10 @@ public final class MovingShipActions {
                 uiClicked = false;
                 if (mc.player.containerMenu instanceof EngineeringConsoleMenu menu) {
                     reactorBefore = menu.status(BridgeStationBlockEntity.ENG_IDX_TARGET);
-                    command(mc, "voidcraftdev inspect reactor " + CrewGravityClient.status().orElseThrow().ship());
-                    uiClicked = clickLabel(mc, "voidcraft.engineering.target_down");
+                    command(mc, "voidcraftdev inspect reactor " + fixtureShip);
+                    uiClicked = clickLabel(mc, "voidcraft.engineering.target_up");
                 } else {
-                    log(mc, "CONSOLES GAP UI_NOT_EXERCISED index=" + index + " screen=" + screen(mc));
+                    exerciseUi(mc);
                 }
                 change("UI");
             }
@@ -282,14 +304,28 @@ public final class MovingShipActions {
                     int after = menu.status(BridgeStationBlockEntity.ENG_IDX_TARGET);
                     log(mc, "CONSOLES UI_REACTOR index=" + index + " before=" + reactorBefore
                             + " after=" + after + " changed=" + (reactorBefore != after));
-                    command(mc, "voidcraftdev inspect reactor " + CrewGravityClient.status().orElseThrow().ship());
-                    clickLabel(mc, "voidcraft.engineering.target_auto");
+                    command(mc, "voidcraftdev inspect reactor " + fixtureShip);
+                    clickLabel(mc, "voidcraft.engineering.target_down");
                 }
+                if (uiClicked && "science".equals(uiKind)
+                        && mc.player.containerMenu instanceof ScienceConsoleMenu menu) {
+                    int after = menu.status(BridgeStationBlockEntity.SCI_IDX_SELECTED);
+                    log(mc, "CONSOLES UI_SCIENCE index=" + index + " before=" + uiBefore
+                            + " after=" + after + " changed=" + (uiBefore != after));
+                    clickLabel(mc, "voidcraft.console.select.previous");
+                }
+                if (uiClicked && "defense".equals(uiKind)) {
+                    int after = DefenseClient.report().map(report -> report.powerLevel()).orElse(-1);
+                    log(mc, "CONSOLES UI_DEFENSE index=" + index + " before=" + uiBefore
+                            + " after=" + after + " changed=" + (uiBefore != after));
+                    clickText(mc, Component.translatable("screen.voidcraft.defense.level", uiBefore).getString());
+                }
+                if (uiClicked && "viewscreen".equals(uiKind)) mc.screen.keyPressed(70, 0, 0);
                 shot(mc, "ui");
                 change("CLOSE");
             }
             case "CLOSE" -> {
-                if (tick < 25) return;
+                if (tick < 140) return;
                 log(mc, "CONSOLES PERSISTED index=" + index + " opened=" + opened + " screen=" + screen(mc));
                 if (mc.screen != null) mc.screen.keyPressed(256, 0, 0);
                 if (mc.screen != null) {
@@ -329,8 +365,14 @@ public final class MovingShipActions {
     }
 
     private static boolean clickLabel(Minecraft mc, String key) {
-        if (mc.screen == null) return false;
         String label = Component.translatable(key).getString();
+        boolean handled = clickText(mc, label);
+        if (!handled) log(mc, "CONSOLES GAP UI_KEY_ABSENT index=" + index + " key=" + key);
+        return handled;
+    }
+
+    private static boolean clickText(Minecraft mc, String label) {
+        if (mc.screen == null) return false;
         for (var child : mc.screen.children()) {
             if (child instanceof AbstractWidget widget && widget.active && widget.visible
                     && widget.getMessage().getString().equals(label)) {
@@ -338,12 +380,84 @@ public final class MovingShipActions {
                 double y = widget.getY() + widget.getHeight() / 2.0;
                 boolean handled = mc.screen.mouseClicked(x, y, 0);
                 mc.screen.mouseReleased(x, y, 0);
-                log(mc, "CONSOLES UI_CLICK index=" + index + " key=" + key + " handled=" + handled);
+                log(mc, "CONSOLES UI_CLICK index=" + index + " label=" + label + " handled=" + handled);
                 return handled;
             }
         }
-        log(mc, "CONSOLES GAP UI_KEY_ABSENT index=" + index + " key=" + key);
         return false;
+    }
+
+    private static void exerciseUi(Minecraft mc) {
+        uiKind = "local";
+        if (!opened) {
+            log(mc, "CONSOLES FAIL WRONG_SCREEN index=" + index + " expected=" + expectedScreen(mc));
+            return;
+        }
+        switch (screen(mc)) {
+            case "ScienceConsoleScreen" -> {
+                uiKind = "science";
+                var menu = (ScienceConsoleMenu) mc.player.containerMenu;
+                uiBefore = menu.status(BridgeStationBlockEntity.SCI_IDX_SELECTED);
+                uiClicked = clickLabel(mc, "voidcraft.console.select.next");
+            }
+            case "DefenseConsoleScreen" -> {
+                uiKind = "defense";
+                uiBefore = DefenseClient.report().map(report -> report.powerLevel()).orElse(1);
+                int next = uiBefore == 2 ? 1 : 2;
+                uiClicked = clickText(mc, Component.translatable("screen.voidcraft.defense.level", next).getString());
+            }
+            case "HelmConsoleScreen" -> uiClicked = clickLabel(mc, "voidcraft.helm.page.nav");
+            case "CaptainConsoleScreen" -> uiClicked = mc.screen.keyPressed(262, 0, 0);
+            case "TacticalConsoleScreen", "TransporterConsoleScreen" ->
+                    uiClicked = mc.screen.keyPressed(50, 0, 0);
+            case "ViewscreenConsoleScreen" -> {
+                uiKind = "viewscreen";
+                uiClicked = mc.screen.keyPressed(70, 0, 0);
+            }
+            case "ComputerStationScreen" -> uiClicked = clickText(mc,
+                    Component.translatable("screen.voidcraft.computer.consoles_open").getString())
+                    || clickText(mc, Component.translatable("screen.voidcraft.computer.consoles_fold").getString());
+            case "AutomationConsoleScreen" -> uiClicked = clickText(mc,
+                    Component.translatable("screen.voidcraft.automation.page.rules", 2).getString());
+            case "OperationsConsoleScreen" -> uiClicked = clickLabel(mc, "voidcraft.operations.release");
+            case "DamageControlConsoleScreen" -> {
+                long controls = mc.screen.children().stream()
+                        .filter(child -> child instanceof AbstractWidget widget && widget.active && widget.visible)
+                        .count();
+                if (controls == 0) {
+                    log(mc, "CONSOLES READ_ONLY index=" + index + " reason=no_fitted_inhibitor_controls");
+                    return;
+                }
+                for (var child : mc.screen.children()) {
+                    if (child instanceof AbstractWidget widget && widget.active && widget.visible) {
+                        uiClicked = clickText(mc, widget.getMessage().getString());
+                        break;
+                    }
+                }
+            }
+            default -> { }
+        }
+        log(mc, "CONSOLES UI_CONTROL index=" + index + " kind=" + uiKind + " handled=" + uiClicked);
+        if (!uiClicked) log(mc, "CONSOLES GAP UI_NOT_EXERCISED index=" + index + " screen=" + screen(mc));
+    }
+
+    private static String expectedScreen(Minecraft mc) {
+        String role = BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(target).getBlock()).getPath();
+        return switch (role) {
+            case "helm_console" -> "HelmConsoleScreen";
+            case "engineering_console" -> "EngineeringConsoleScreen";
+            case "science_console" -> "ScienceConsoleScreen";
+            case "tactical_console" -> "TacticalConsoleScreen";
+            case "captain_console" -> "CaptainConsoleScreen";
+            case "damage_control_console" -> "DamageControlConsoleScreen";
+            case "operations_console" -> "OperationsConsoleScreen";
+            case "viewscreen_console" -> "ViewscreenConsoleScreen";
+            case "computer_station" -> "ComputerStationScreen";
+            case "automation_console" -> "AutomationConsoleScreen";
+            case "defense_console" -> "DefenseConsoleScreen";
+            case "transporter_console" -> "TransporterConsoleScreen";
+            default -> "UNKNOWN";
+        };
     }
 
     private static void change(String next) {
@@ -420,5 +534,17 @@ public final class MovingShipActions {
 
     private static String coords(BlockPos pos) {
         return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+
+    private static void restore(Minecraft mc, BlockPos pos, BlockState state) {
+        command(mc, "setblock " + coords(pos) + " "
+                + state.toString().replace("Block{", "").replace("}", ""));
+    }
+
+    private static double speed(Minecraft mc) {
+        var pose = CrewGravityClient.status();
+        if (pose.isEmpty()) return Double.NaN;
+        var ship = ValkyrienSkies.getShipById(mc.level, pose.get().ship());
+        return ship == null ? Double.NaN : ship.getVelocity().length();
     }
 }

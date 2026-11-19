@@ -1,0 +1,63 @@
+"""Judge the real client/server trace. Missing actions and diagnostic gaps fail acceptance."""
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+
+
+def judge(server, client, speeds):
+    findings = []
+    rows = []
+    control = server.find('CREWSPEED MARK endeavour-control')
+    travel = server[:control] if control >= 0 else server
+    if 'gravity released' in travel:
+        findings.append('Unexpected gravity release during travel')
+    if control < 0 or 'NO_FIELD' not in server[control:]:
+        findings.append('Missing verified gravity-generator removal control')
+    for target in speeds:
+        marker = 'CREWSPEED MARK endeavour-cruise-' + str(target)
+        start = server.find(marker)
+        end = server.find('CREWSPEED MARK endeavour-cruise-', start + len(marker)) if start >= 0 else -1
+        segment = server[start:end if end >= 0 else None] if start >= 0 else ''
+        measured = re.search(r'CREWSPEED SPEED endeavour ' + str(target) + r' ([\d.]+)', segment)
+        placements = set(re.findall(r'MOVING SERVER PLACE PASS (\d+)', segment))
+        inventory = set(re.findall(r'MOVING SERVER INVENTORY PASS (\d+)', segment))
+        consoles = set(re.findall(r'MOVING CONSOLES RESULT index=(\d+).*opened=true', segment))
+        discovered = re.search(r'MOVING CONSOLES discovered=(\d+)', segment)
+        row = dict(target=target, measured=float(measured[1]) if measured else None,
+                   placements=len(placements), inventory=len(inventory), consoles=len(consoles),
+                   discovered=int(discovered[1]) if discovered else None)
+        rows.append(row)
+        if measured is None or target and float(measured[1]) < target * .9:
+            findings.append(f'{target} m/s missing measured speed')
+        if len(placements) != 10 or len(inventory) != 10:
+            findings.append(f'{target} m/s incomplete exact-cell placement or inventory proof')
+        if discovered is None or int(discovered[1]) != 13 or len(consoles) != 13:
+            findings.append(f'{target} m/s missing an installed Endeavour console')
+    if re.search(r'MOVING .*\b(?:FAIL|GAP)\b', server + client):
+        findings.append('Action trace contains an explicit failure or unverified UI/path gap')
+    results = [line for line in client.splitlines()
+               if '(moving-endeavour)' in line and 'MOVING PLACE RESULT ' in line]
+    if len(results) != len(speeds) * 10 or any(
+            'neighbors=true consumedOne=true aimed=true' not in line for line in results):
+        findings.append('Client aim, neighbors or single-item consumption not verified for every placement')
+    if 35 in speeds and 'CREWSPEED MARK endeavour-turn-35' not in server:
+        findings.append('Missing moving turn')
+    return dict(passed=not findings, speeds=rows, findings=findings)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('directory', type=Path)
+    parser.add_argument('--speeds', default='0 35 50 100')
+    args = parser.parse_args()
+    server = (args.directory / 'server.log').read_text(encoding='utf-8', errors='replace')
+    client = (args.directory / 'client.log').read_text(encoding='utf-8', errors='replace')
+    if not client.strip():
+        client = server
+    result = judge(server, client, list(map(int, args.speeds.split())))
+    output = json.dumps(result, indent=2)
+    (args.directory / 'acceptance.json').write_text(output + '\n', encoding='utf-8')
+    print(output)
+    sys.exit(0 if result['passed'] else 1)
