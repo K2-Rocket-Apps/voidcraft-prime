@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import groovy.json.JsonSlurper
 
 // ADR-0001 pinned an exact dependency graph and forbade dynamic versions. Strict
 // locking plus checksum verification already make an unnoticed change fail, but
@@ -17,6 +18,28 @@ def sha256 = { File file ->
         }
     }
     digest.digest().collect { String.format("%02x", it) }.join()
+}
+
+tasks.register("verifyFabricMetadataPins") {
+    group = "verification"
+    description = "Require Fabric metadata to use the exact dependency pin properties."
+    def metadata = file("modules/voidcraft-bootstrap/src/main/resources/fabric.mod.json")
+    inputs.file(metadata)
+    doLast {
+        def parsed = new JsonSlurper().parse(metadata)
+        def dependencies = parsed.depends
+        def runtimePins = parsed.custom?.get("voidcraft:dependency_pins")
+        def required = ["fabric-api": '${fabric_api_version}', "valkyrienskies": '${vs_version}']
+        required.each { id, expected ->
+            if (dependencies[id] != expected) {
+                throw new GradleException("Fabric metadata pin drift: ${id} must be ${expected}, "
+                        + "got ${dependencies[id]}")
+            }
+            if (runtimePins?.get(id) != expected) {
+                throw new GradleException("Fabric runtime pin drift: ${id} must be ${expected}")
+            }
+        }
+    }
 }
 
 tasks.register("verifySelectedPins") {
@@ -117,5 +140,6 @@ tasks.register("writeResolutionManifest") {
 }
 
 tasks.named("check") {
-    dependsOn tasks.named("verifySelectedPins"), tasks.named("writeResolutionManifest")
+    dependsOn tasks.named("verifySelectedPins"), tasks.named("verifyFabricMetadataPins"),
+            tasks.named("writeResolutionManifest")
 }

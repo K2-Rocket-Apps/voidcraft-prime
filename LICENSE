@@ -38,14 +38,17 @@ It is not legal advice and was not written by counsel.
    - use the Voidcraft Prime name, logo or art in a way that suggests your
      project is official.
 
-   A modpack may tell players to download Voidcraft Prime from an official
-   channel. It may not include the jar itself.
+   A third-party modpack may tell players to download Voidcraft Prime from an
+   official channel. It may not include the jar itself. The owner permits the
+   project's own official installer package to include the jar when distributed
+   through the Voidcraft Prime website to invited closed-alpha testers.
 
 4. Libraries you install separately
 
    Voidcraft Prime requires Valkyrien Skies 2, which is licensed under the GNU
    Lesser General Public License v3.0 and is not included in the jar. You
-   install it yourself, under its own licence. Nothing in this licence
+   install it separately, under its own licence. The official client pack
+   directs the launcher to its upstream download. Nothing in this licence
    restricts your rights under the LGPL. In particular, you may replace
    Valkyrien Skies with a modified version, and you may reverse engineer the
    combination of Voidcraft Prime and Valkyrien Skies to debug such a

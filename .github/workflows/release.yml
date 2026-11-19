@@ -257,7 +257,7 @@ jobs:
           | Minecraft | ${MINECRAFT_VERSION} |
           | Fabric Loader | ${LOADER_VERSION} or newer |
           | Fabric API | ${FABRIC_API_VERSION} |
-          | Valkyrien Skies 2 | ${VS_VERSION} or newer |
+          | Valkyrien Skies 2 | ${VS_VERSION} exactly |
 
           The same jar runs on a client and on a dedicated server.
 

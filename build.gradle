@@ -491,11 +491,28 @@ tasks.register("checkTransporterConsole", Exec) {
     commandLine "python3", "scripts/render-transporter-console.py", "--check"
 }
 
-tasks.register("checkTransporterEffects", Exec) {
+tasks.register("checkTransporterNoise", Exec) {
+    commandLine "python3", "scripts/render-transporter-noise.py", "--check"
+}
+
+tasks.register("checkTransporterParticles", Exec) {
+    commandLine "python3", "scripts/render-transporter-particles.py", "--check"
+}
+
+tasks.register("checkTransporterEffects") {
     group = "verification"
     description = "Fails when the transporter's dissolve noise or particle sprites differ from their scripts."
-    commandLine "sh", "-c", "python3 scripts/render-transporter-noise.py --check && " +
-            "python3 scripts/render-transporter-particles.py --check"
+    dependsOn tasks.named("checkTransporterNoise"), tasks.named("checkTransporterParticles")
+}
+
+tasks.register("testClientPack", Exec) {
+    group = "verification"
+    description = "Verify official client-pack pinning and jar boundaries."
+    commandLine "python3", "-m", "unittest", "scripts.test_client_pack"
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("testClientPack")
 }
 
 tasks.register("checkAssetPipeline", Exec) {

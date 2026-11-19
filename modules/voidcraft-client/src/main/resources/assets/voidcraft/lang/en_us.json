@@ -1,4 +1,6 @@
 {
+  "voidcraft.login.version_mismatch": "Voidcraft version mismatch. Server: %s; client: %s. Update your client: %s",
+  "voidcraft.login.server_older": "Voidcraft version mismatch. Server: %s; client: %s. The server needs updating. Downloads: %s",
   "voidcraft.tactical.banks.nullstar_auto.on": "AUTO NULL: ON",
   "voidcraft.tactical.banks.nullstar_auto.off": "AUTO NULL: OFF",
   "voidcraft.tactical.banks.nullstar_auto.tooltip": "Allow ENGAGE ALL to launch Nullstars automatically.",

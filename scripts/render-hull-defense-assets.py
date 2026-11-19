@@ -336,7 +336,7 @@ def mesh_index():
 def write_json(path, value, compact=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(value, separators=(",", ":")) if compact else json.dumps(value, indent=2)
-    path.write_text(text + "\n")
+    path.write_text(text + "\n", encoding="utf-8", newline="\n")
 
 
 def effects():

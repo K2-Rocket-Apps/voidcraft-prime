@@ -61,7 +61,10 @@ public channel until a separate issue designs that job against `docs/RUNNERS.md`
 credential must live on isolated infrastructure. Every published jar carries `META-INF/LICENSE`.
 
 **D4 — No third-party redistribution.** Modpacks, server packs, launchers and mirrors may not include
-the jar. A pack may tell players to download it from an official channel. CurseForge modpacks that
+the jar. **Owner amendment, 2026-11-18:** the project's own official installer package may include the
+jar when distributed through the Voidcraft website to invited closed-alpha testers. This exception
+does not authorize third-party redistribution or bundling Valkyrien Skies inside the Voidcraft jar.
+A pack may tell players to download it from an official channel. CurseForge modpacks that
 reference the project, rather than embedding the file, are compatible with this. Whether to allow them
 explicitly can be decided when the CurseForge page exists.
 
@@ -96,17 +99,21 @@ inside these limits, which come from Mojang's Usage Guidelines ("Servers and hos
 ## Constraints analysed
 
 **Valkyrien Skies 2 (LGPL-3.0).** Voidcraft links against VS through the ADR-0002 adapter boundary.
-It is declared `modImplementation`, never `include`, so the jar contains no LGPL code (invariant from
-ADR-0001 and ADR-0004). Voidcraft therefore conveys no "Combined Work" in the LGPL §4 sense; the
-player puts the combination together. Even so, the LGPL's intent is that a proprietary licence must not
-stop a user from:
+It is declared `modImplementation`, never `include`, so the Voidcraft jar contains no VS code
+(invariant from ADR-0001 and ADR-0004). The official `.mrpack` references the
+exact upstream VS download and contains no VS binary; the player obtains that library from its
+upstream distributor. The release process must not stop a user from:
 
 - replacing the library with a modified version; or
 - reverse engineering the combination to debug such a modification.
 
-`LICENSE` section 4 says so in plain words. The ban on modifying or reverse engineering Voidcraft
-itself does not extend to those rights. If VS is ever bundled, this analysis has to be redone, and
-LGPL §4's notice and source-offer obligations would apply.
+`LICENSE` section 4 says so in plain words. The pack includes LGPL-3.0 and GPL-3.0 texts and links the
+VS 2.4.11 source revision; it does not claim that link covers independently distributed Core or
+Krunch components. The pinned loader checks the VS mod version; a locally modified, interface-compatible
+VS build must retain the `2.4.11` mod identifier/version to load. Before distributing any package
+that actually contains VS, independently verify the corresponding source, notices, replacement path,
+and LGPL obligations for every component. This engineering record is not a legal opinion, and the
+project's own licence cannot remove LGPL rights.
 
 **Mojang mappings.** Loom downloads them on each build machine. They are never committed or packaged.
 Nothing changes.

@@ -12,6 +12,10 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
+`login.LoginVersion.CURRENT_PROTOCOL` is the client/server login compatibility number. Increment it
+whenever a network wire format changes. The build
+identity is diagnostic; differing build IDs alone do not make two otherwise compatible clients fail.
+
 Issue #9 populated `dev.voidcraft.contract.component` with `ComponentToken`,
 `ComponentProjection`, and `ObserverRelation` — the shapes an entitled observer
 may see, not a client-trusted copy of the registry. Approved by

@@ -1,5 +1,8 @@
 # VOIDCRAFT PRIME
 
+Players: see the [Windows and macOS installation guide](docs/players/install.md) for the current
+test-server connection and exact client versions.
+
 Voidcraft Prime is a mega-scale multiplayer starship simulator built inside Minecraft. Its ships are not menus
 or health bars: they are moving, multi-deck block structures whose propulsion, power, atmosphere, shields,
 weapons, sensors, damage, and crew workflows affect one another.

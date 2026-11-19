@@ -448,6 +448,42 @@ grep -q '^vs_version=2.4.10$' "${copy}/gradle.properties" || {
 }
 run_gate "dependency-pins" fail "${copy}" "ADR-0001 dependency pins are not satisfied" build
 
+copy="${workspace}/metadata-pins"; fresh_copy "${copy}"
+python3 - "${copy}/modules/voidcraft-bootstrap/src/main/resources/fabric.mod.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+data = json.loads(path.read_text(encoding="utf-8"))
+data["depends"]["fabric-api"] = "*"
+path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+PY
+run_gate "fabric-metadata-pins" fail "${copy}" "Fabric metadata pin drift" verifyFabricMetadataPins
+
+copy="${workspace}/metadata-vs-pins"; fresh_copy "${copy}"
+python3 - "${copy}/modules/voidcraft-bootstrap/src/main/resources/fabric.mod.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+data = json.loads(path.read_text(encoding="utf-8"))
+data["depends"]["valkyrienskies"] = ">=2.4.11"
+path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+PY
+run_gate "vs-metadata-pins" fail "${copy}" "Fabric metadata pin drift" verifyFabricMetadataPins
+
+copy="${workspace}/runtime-metadata-pins"; fresh_copy "${copy}"
+python3 - "${copy}/modules/voidcraft-bootstrap/src/main/resources/fabric.mod.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+data = json.loads(path.read_text(encoding="utf-8"))
+data["custom"]["voidcraft:dependency_pins"]["fabric-api"] = "0.92.6+1.20.2"
+path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+PY
+run_gate "fabric-runtime-pins" fail "${copy}" "Fabric runtime pin drift" verifyFabricMetadataPins
+
 # ---------------------------------------------------------------------------
 # Committed runtime evidence that no longer shows what it claims.
 #

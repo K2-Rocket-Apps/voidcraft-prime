@@ -600,6 +600,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        dev.voidcraft.adapter.fabric.login.ExactDependencyPins.verify();
+        dev.voidcraft.adapter.fabric.login.LoginVersionNetworking.register();
         initialize(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
     }
 

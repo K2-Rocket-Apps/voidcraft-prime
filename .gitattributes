@@ -3,6 +3,11 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 *.json text eol=lf
+*.bbmodel text eol=lf
+*.py text eol=lf
+*.txt text eol=lf
+*.xml text eol=lf
+.gitattributes text eol=lf
 # Generated contact-sheet bytes are hashed by the asset pipeline on every platform.
 modules/voidcraft-client/src/main/resources/assets/voidcraft/contact_sheets/*.svg text eol=lf
 *.properties text eol=lf

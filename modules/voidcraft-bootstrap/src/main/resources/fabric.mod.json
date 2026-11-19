@@ -15,6 +15,12 @@
   "license": "LicenseRef-Voidcraft-Prime",
   "icon": "assets/voidcraft/icon.png",
   "environment": "*",
+  "custom": {
+    "voidcraft:dependency_pins": {
+      "fabric-api": "${fabric_api_version}",
+      "valkyrienskies": "${vs_version}"
+    }
+  },
   "entrypoints": {
     "preLaunch": [
       "dev.voidcraft.bootstrap.planet.PlanetPreLaunch"
@@ -48,7 +54,7 @@
     "fabricloader": ">=${loader_version}",
     "minecraft": "${minecraft_version}",
     "java": ">=17",
-    "fabric-api": "*",
-    "valkyrienskies": ">=${vs_version}"
+    "fabric-api": "${fabric_api_version}",
+    "valkyrienskies": "${vs_version}"
   }
 }
