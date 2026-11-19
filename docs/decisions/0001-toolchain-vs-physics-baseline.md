@@ -39,6 +39,13 @@ successful Minecraft client, dedicated server, or physics simulation.
 | Krunch JNI | `org.valkyrienskies:physics_api_krunch:1.0.0+69647b99c1` | Physics/native payload embedded by Core/VS |
 | Krunch API | `org.valkyrienskies:physics_api:1.0.0+e0c015f294` | Physics API embedded by the pinned stack |
 
+The Fabric mod metadata declares the selected Fabric API and VS versions exactly,
+and the build checks those declarations against `gradle.properties`. Because
+Fabric's version comparison ignores SemVer build metadata, startup also compares
+the installed versions literally, including the Fabric API `+1.20.1` suffix.
+These checks enforce the baseline; they do not qualify a client platform or a
+particular release candidate.
+
 The Krunch rows are embedded-payload audit pins, not direct Gradle declarations
 or lockfile entries. Their original published JARs were fetched and hashed
 separately; the resolved classpath authenticates the enclosing VS/Core
