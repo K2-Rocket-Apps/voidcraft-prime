@@ -17,6 +17,8 @@
     "ClientPacketListenerGravityMixin",
     "EntityTurnGravityMixin",
     "GameRendererGravityMixin",
+    "GameRendererGravityPickingMixin",
+    "EntityGravityPickingMixin",
     "GuiFlightViewMixin",
     "PlayerTravelGravityMixin",
     "LocalPlayerGravityPoseMixin",

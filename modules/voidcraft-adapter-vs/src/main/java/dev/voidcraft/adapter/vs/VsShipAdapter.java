@@ -23,6 +23,7 @@ import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.atmosphere.DecompressionEntityCategory;
 import dev.voidcraft.model.atmosphere.DecompressionEntityKey;
 import dev.voidcraft.model.atmosphere.DecompressionEntitySnapshot;
+import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
@@ -87,6 +88,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
@@ -407,6 +409,8 @@ public final class VsShipAdapter {
     private final Physics physics = new Physics();
     private final Lifecycle lifecycle = new Lifecycle();
     private final Proximity proximity = new Proximity();
+    private BiFunction<ServerPlayer, ShipHandle, VsPlayerInteractionPose> interactionPoses =
+            (player, ship) -> VsPlayerInteractionPose.WORLD;
     private final EntityEffects entityEffects = new EntityEffects();
     private final VsShipTransfer transfers = new VsShipTransfer(new TransferHost());
 
@@ -578,6 +582,11 @@ public final class VsShipAdapter {
 
     public ShipProximityPort proximity() {
         return proximity;
+    }
+
+    /** Wires the server's local held-player authorization source; queried afresh on every reach check. */
+    public void setPlayerInteractionPoses(BiFunction<ServerPlayer, ShipHandle, VsPlayerInteractionPose> source) {
+        interactionPoses = Objects.requireNonNull(source, "source");
     }
 
     /** Server entity access for Issue #30, still behind the Voidcraft-owned Ship API boundary. */
@@ -2811,6 +2820,21 @@ public final class VsShipAdapter {
         }
 
         @Override
+        public ShipResult<List<BlockCollisionBox>> collisionShape(ShipHandle handle, BlockCell cell) {
+            Objects.requireNonNull(cell, "cell");
+            Optional<ShipFault> refusal = blockReadRefusalFor(handle);
+            if (refusal.isPresent()) {
+                return ShipResult.unavailable(refusal.get());
+            }
+            ServerLevel level = levelOf(byKey.get(handle.ship()).dimension());
+            BlockPos pos = new BlockPos(cell.x(), cell.y(), cell.z());
+            if (level == null || !resident(level, pos)) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
+            }
+            return ShipResult.of(VsBlockCollisionShapes.at(level, pos));
+        }
+
+        @Override
         public ShipResult<List<BlockSample>> sampleRegion(ShipHandle handle, BlockRegion region) {
             Objects.requireNonNull(region, "region");
             Optional<ShipFault> refusal = blockReadRefusalFor(handle);
@@ -3218,8 +3242,14 @@ public final class VsShipAdapter {
             if (!frame.isAvailable()) {
                 return ShipResult.unavailable(frame.fault().orElseThrow());
             }
-            ModelPoint actorInModel = frame.orElseThrow().toModel(
-                    new WorldPoint(actor.getX(), actor.getY(), actor.getZ()));
+            ServerPlayer presentActor = actor;
+            Optional<ModelPoint> resolved = interactionPoses.apply(actor, query.ship()).resolve(
+                    () -> frame.orElseThrow().toModel(new WorldPoint(presentActor.getX(), presentActor.getY(),
+                            presentActor.getZ())));
+            if (resolved.isEmpty()) {
+                return ShipResult.of(ProximityVerdict.OUT_OF_RANGE);
+            }
+            ModelPoint actorInModel = resolved.get();
             // Membership is tested against the ship's own voxel bound, not against its chunk claim.
             // A claim spans 256x256 chunks — 4096 blocks square — so a claim-based test would call
             // an actor four kilometres away "on this ship", and NOT_ON_THIS_SHIP would be a verdict

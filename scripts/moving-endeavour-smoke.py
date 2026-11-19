@@ -1,0 +1,175 @@
+"""Real-client crew baseline on Windows or Linux. Uses an isolated disposable run directory."""
+import argparse
+import math
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import time
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[1])
+parser.add_argument('--tag', default='candidate')
+parser.add_argument('--actions', action='store_true', help='Also run aimed placement and console opening checks')
+args = parser.parse_args()
+root = args.repo.resolve()
+report = root / 'build/reports/runtime/moving-endeavour' / args.tag
+report.mkdir(parents=True, exist_ok=True)
+run = root / 'run'
+run.mkdir(exist_ok=True)
+client_dir = run / 'moving-endeavour-client'
+client_dir.mkdir(exist_ok=True)
+with socket.socket() as probe:
+    probe.bind(('127.0.0.1', 0))
+    port = probe.getsockname()[1]
+level = 'moving-endeavour-' + str(int(time.time()))
+(run / 'eula.txt').write_text('eula=true\n')
+(run / 'server.properties').write_text('\n'.join([
+    'level-name=' + level, 'level-type=minecraft:flat', 'generate-structures=false',
+    'online-mode=false', 'sync-chunk-writes=false', 'view-distance=6',
+    'simulation-distance=4', 'server-ip=127.0.0.1', 'server-port=' + str(port),
+    'max-tick-time=60000', 'spawn-monsters=false', 'enable-status=false',
+]))
+(client_dir / 'options.txt').write_text(
+    'renderDistance:6\npauseOnLostFocus:false\ntutorialStep:none\nmaxFps:60\n')
+bootstrap = root / 'modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java'
+harness = bootstrap.parent / 'bridge/CrewSpeedWalker.java'
+original = bootstrap.read_bytes()
+source = root / 'verification/issue-513-crew-speed/CrewSpeedWalker.java.txt'
+harness.write_bytes(source.read_bytes())
+actions = bootstrap.parent / 'bridge/MovingShipActions.java'
+if args.actions:
+    actions.write_bytes((Path(__file__).resolve().parents[1]
+        / 'verification/moving-endeavour/MovingShipActions.java.txt').read_bytes())
+anchor = '        ClientTickEvents.END_CLIENT_TICK.register(client -> {'
+assert anchor in original.decode()
+bootstrap.write_text(original.decode().replace(anchor,
+    '        dev.voidcraft.adapter.fabric.client.bridge.CrewSpeedWalker.register();\n'
+    + ('        dev.voidcraft.adapter.fabric.client.bridge.MovingShipActions.register();\n' if args.actions else '')
+    + anchor, 1))
+wrapper = str(root / ('gradlew.bat' if os.name == 'nt' else 'gradlew'))
+gradle_options = []
+if os.name == 'nt':
+    # The lock includes epoll on Linux. Keep that pinned, verified artifact in the
+    # test classpath on Windows too, where Netty selects its Windows transport.
+    init = report / 'windows-runtime.gradle'
+    init.write_text("rootProject { afterEvaluate { "
+        "['minecraftClientRuntimeLibraries', 'minecraftClientLibraries'].each { name -> "
+        "dependencies.add(name, "
+        "'io.netty:netty-transport-native-epoll:4.1.82.Final:linux-x86_64') } } }\n")
+    gradle_options = ['--init-script', str(init)]
+server_log = report / 'server.log'
+client_log = report / 'client.log'
+server = None
+client = None
+
+
+def wait_for(pattern, seconds=120, since=0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        text = server_log.read_text(errors='replace') if server_log.exists() else ''
+        matches = list(re.finditer(pattern, text[since:]))
+        if matches:
+            return matches[-1]
+        if server.poll() is not None:
+            raise RuntimeError('server exited, see ' + str(server_log))
+        time.sleep(1)
+    raise TimeoutError(pattern)
+
+
+def command(text):
+    server.stdin.write(text + '\n')
+    server.stdin.flush()
+
+
+def speed(ship):
+    before = server_log.stat().st_size
+    command('voidcraftdev inspect flight ' + ship)
+    end = time.monotonic() + 15
+    while time.monotonic() < end:
+        with server_log.open(errors='replace') as stream:
+            stream.seek(before)
+            match = re.search(r'9 pose: .*?\| v \(([-+\d.eE]+), ([-+\d.eE]+), ([-+\d.eE]+)\) m/s', stream.read())
+        if match:
+            return math.sqrt(sum(float(x) ** 2 for x in match.groups()))
+        time.sleep(.5)
+    raise TimeoutError('flight speed sample')
+
+
+try:
+    (report / 'commit.txt').write_text(subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True))
+    with server_log.open('w') as output:
+        server = subprocess.Popen([wrapper, *gradle_options, 'runServer', '-Dvoidcraft.devCommands=true',
+            '-Dvoidcraft.bridgeDiagnostics=true', '--console=plain'], cwd=root,
+            stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT, text=True)
+        wait_for('For help, type', 900)
+        with client_log.open('w') as client_output:
+            client = subprocess.Popen([wrapper, *gradle_options, 'runClient', '--console=plain',
+                '--args=--gameDir "' + str(client_dir) + '" --width 1280 --height 720 --username CrewWalker --quickPlayMultiplayer 127.0.0.1:' + str(port)],
+                cwd=root, stdout=client_output, stderr=subprocess.STDOUT)
+            wait_for('CrewWalker joined the game', 600)
+            command('op CrewWalker')
+            command('gamemode creative CrewWalker')
+            command('execute in voidcraft:space run forceload add -8064 -9120 -7936 -8880')
+            time.sleep(5)
+            command('execute in voidcraft:space run voidcraftdev ship spawn endeavour -8000 100 -9000')
+            ship = wait_for(r'spawned as ship#(\d+)', 900).group(1)
+            time.sleep(20)
+            command('execute in voidcraft:space run tp CrewWalker -7960 120 -9040')
+            command('voidcraftdev helm ' + ship + ' up')
+            time.sleep(1)
+            command('voidcraftdev helm ' + ship + ' stop')
+            time.sleep(10)
+            command('say CREWSPEED DO BOARD')
+            wait_for(r'CREWSPEED BOARDED', 90)
+            time.sleep(3)
+            command('say CREWSPEED DO WALK')
+            for target in [0, 35, 50, 100]:
+                if target:
+                    command('voidcraftdev helm ' + ship + ' forward')
+                    end = time.monotonic() + 240
+                    while speed(ship) < target:
+                        if time.monotonic() > end:
+                            raise TimeoutError('speed ramp ' + str(target))
+                    command('voidcraftdev helm ' + ship + ' idle')
+                command('say CREWSPEED MARK endeavour-cruise-' + str(target))
+                time.sleep(12)
+                command('say CREWSPEED SPEED endeavour ' + str(target) + ' ' + str(speed(ship)))
+                command('say CREWSPEED DO SHOT endeavour-' + str(target))
+                command('voidcraftdev gravity')
+                if args.actions:
+                    command('say CREWSPEED DO STILL')
+                    time.sleep(2)
+                    command('gamemode survival CrewWalker')
+                    since = server_log.stat().st_size
+                    command('say MOVING DO PLACE')
+                    wait_for('MOVING PLACE DONE', 120, since)
+                    command('gamemode creative CrewWalker')
+                    since = server_log.stat().st_size
+                    command('say MOVING DO CONSOLES')
+                    wait_for('MOVING CONSOLES DONE', 300, since)
+                    command('say CREWSPEED DO WALK')
+            command('say CREWSPEED MARK endeavour-control')
+            command('say CREWSPEED DO NOFIELD')
+            time.sleep(6)
+            command('say CREWSPEED MARK endeavour-end')
+            command('stop')
+            server.wait(timeout=120)
+finally:
+    if server and server.poll() is None:
+        command('stop')
+        try:
+            server.wait(timeout=90)
+        except subprocess.TimeoutExpired:
+            server.terminate()
+    if client and client.poll() is None:
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/PID', str(client.pid), '/T', '/F'], capture_output=True)
+        else:
+            client.terminate()
+    bootstrap.write_bytes(original)
+    harness.unlink(missing_ok=True)
+    if args.actions:
+        actions.unlink(missing_ok=True)

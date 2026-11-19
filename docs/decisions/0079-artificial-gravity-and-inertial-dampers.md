@@ -87,12 +87,18 @@ Ship API, and cost nothing when nobody is aboard.
 
 **D2. The server decides who is held.** `CrewGravityService.held` holds a player when both are true:
 - their feet are in a live field;
-- a solid block of that ship lies within three cells under those feet, along the *ship's* down.
+- the player's 0.6-block collision footprint overlaps a movement collision top of that ship
+  within the bounded three-cell search under those feet, along the *ship's* down.
 
 The second condition is ADR-0006's claim-is-not-occupancy rule: a player beside the hull, inside a
-generator's reach but over nothing, is not aboard. "Solid" is the Ship API's `BlockSample.solid`,
-which the Valkyrien Skies adapter reports for every block that is not air. The client's own deck
-check uses the same rule, "not air", so the two never disagree about a floor torch or a sign.
+generator's reach but over nothing, is not aboard. The Ship API's `collisionShape` reads the
+native movement shape, separately from `BlockSample.solid`'s occupancy and sealing semantics.
+Slabs, stairs and other partial blocks support only their actual shape; torches, signs and fluids
+do not become floors. Server and client share `DeckSupport` and the native shape conversion.
+The search visits at most sixteen cells, including adjacent columns when the body overlaps a
+seam or edge. Support ends when the whole footprint leaves, rather than when its centre does.
+Unreadable cells remain unknown, preserving the existing bounded hold grace; the client also
+waits for every chunk touched by the footprint before simulating movement there.
 
 The feet are found from the eye, `eyeHeight` along the ship's down, because a held player stands
 along the ship's up.
