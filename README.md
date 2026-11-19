@@ -87,6 +87,7 @@ omitted rather than repeating unverified older numbers.
 | Cluster, realms, distributed ship/player handoff | **Proposed contracts only.** ADR-0102 is accepted for the ownership boundary and the single-server Public Alpha. ADR-0103/0104/0105 are Proposed with no composed runtime | `docs/architecture/ISSUE_GRAPH.md` |
 
 **Hulls you can build today.** The USS Endeavour (a bridge with every console role and a main viewscreen),
+its Endeavour 2 and Endeavour 3 graded-system variants (the third uses STANDARD-grade components),
 the USS Strake (a STANDARD escort), the Halcyon (a single-seat runabout), a target drone, the Tender (a hangar
 carrier), and two capital hulls: the USS Cosco and the USS Tempest. `/voidcraftdev ship spawn
 <endeavour|drone|strake|halcyon|tempest>` and the `scenario` commands build them, and `/voidcraftdev scenario
@@ -442,16 +443,19 @@ Beyond unit tests, this repository verifies claims it cannot settle in JUnit:
 - **Live acceptance in CI** — internal pull requests and manual dispatch additionally run Issue #267's
   two-ship, block-built TNT shield-boundary acceptance with a real client, retaining its server, client, visual,
   and accounting evidence.
-- **Client-side visual harnesses** — 111 directories under `verification/` hold capture scripts, machine-written
+- **Client-side visual harnesses** — 146 directories under `verification/` hold capture scripts, machine-written
   state records, and mostly a `.java.txt` harness copied in for the run. They photograph or film what a test
   cannot judge: shield bubbles, beam and tractor VFX, the Tactical console across six states, the tactical plot
   and conformal overlay, the combat HUD, the viewscreen matrix, the USS Cosco tour, hangar procedures, the seat
   cockpit, and a player-usability run driven only by keys and clicks.
 
-CI runs repository integrity, the full `./gradlew build`, and the dedicated-server smoke on a self-hosted pool
-where no job holds a secret. `.github/workflows/release.yml` builds the jar on GitHub-hosted infrastructure and
-publishes a **prerelease** on every push to `main`, `develop`, and `qa`. Full command reference:
-[`CONTRIBUTING.md`](CONTRIBUTING.md).
+CI runs repository integrity, the full `./gradlew build`, and dedicated-server smoke on the self-hosted
+Voidcraft runner pool. `.github/workflows/release.yml` also runs on a **self-hosted** Voidcraft runner for
+merged pushes to `main`, `develop`, and `qa`. Its internal prerelease includes both the ordinary jar and the
+rename-only protected jar (with its checksum); the protected mapping remains a restricted Actions artifact,
+not a Release asset. The player-facing website distribution is a separate approval/switch, not implied by
+publishing the internal release. Full command reference: [`CONTRIBUTING.md`](CONTRIBUTING.md) and
+[`docs/obfuscation-release.md`](docs/obfuscation-release.md).
 
 ## Roadmap: what remains
 
@@ -459,7 +463,9 @@ publishes a **prerelease** on every push to `main`, `develop`, and `qa`. Full co
   are demonstrations, not AI, and deliberately use the production systems rather than a parallel simulation.
 - **NPC crew and automation (Phase 15, #45).** The shared task board (#44) exists. Pathfinding on a moving ship
   and an Engineering or Damage Control NPC are not built.
-- **Planets, navigation and warp (Phases 13–14, #39–#43).**
+- **Planets, navigation and warp (Phases 13–14, #39–#43).** #39's journalled, developer-only
+  orbit/surface transition prototype is complete; data-driven planet visuals (#40), seamless production
+  handoff (#41), navigation (#42), and warp (#43) are still open.
 - **Public Alpha track (roadmap #335, ADR-0120).** M1, a playable internal multiplayer match, has its runtime,
   sides, arena, seats with boarding and role kits, and results in place. Its exit gate (#320: a multi-client live
   match with NPC crew visible) is still open. M2 (closed alpha) and M3 (public alpha) follow.
@@ -468,13 +474,13 @@ publishes a **prerelease** on every push to `main`, `develop`, and `qa`. Full co
 - **Named in-game gaps:** an unpowered tube still launches (#239); reactor caps are developer commands (#241);
   combat repair fails closed until damage admission carries an attacker identity; and the Tactical console still
   lacks multi-mount selection (#211) and Science knowledge deltas (#210).
-- **Lumen, the ship computer (ADR-0136/0137/0139, [`docs/lumen.md`](docs/lumen.md)):**
-  - Not yet run in a real client, on real audio devices, or against a real OS credential store.
-  - The wake word's thresholds were chosen on synthesized voices; its real-world miss and false-wake rates are not
-    measured.
-  - A course the computer sets ends when its session's lease does.
-  - The default local model, Gemma 4 E2B on a CPU, reads the ship and refuses correctly but does not carry
-    multi-step orders.
+- **Lumen, the ship computer (ADR-0136/0137/0139/0141, [`docs/lumen.md`](docs/lumen.md)):**
+  - The agent and station actions have run in a real Windows client through
+    `verification/lumen-live/`; that is not a human spoken-command or real-device audio qualification.
+  - Wake-word thresholds were selected on synthesized voices; real-world miss/false-wake
+    rates and real OS credential-store coverage have not been established by that run.
+  - Each ship's computer uses the same permissioned station commands as its crew;
+    computer-seat work yields to humans rather than granting new server powers.
 - **Cluster work** (ADR-0103/0104/0105, [`docs/architecture/ISSUE_GRAPH.md`](docs/architecture/ISSUE_GRAPH.md))
   is contract work in four repositories, not mod code yet.
 
@@ -524,12 +530,18 @@ permission node and needs no dev flag ([`docs/fleet-battle.md`](docs/fleet-battl
 ## Repository and release status
 
 - **Private repository.** `fabric.mod.json` declares `LicenseRef-Voidcraft-Prime`; see Licensing below.
-- **Release channels.** `release.yml` publishes a `0.1.0` SemVer prerelease on every push to `main`, `develop`,
-  and `qa`, built on GitHub-hosted runners with the full `./gradlew build` gate set. Each branch has its own tag
-  series: `v0.1.0-build.N` on `main`, `v0.1.0-develop.build.N` on `develop`, and `v0.1.0-qa.build.N` on `qa`. The
-  latest tags in this checkout are `v0.1.0-develop.build.150` and `v0.1.0-build.133`. These are development
-  builds, not a finished game, and worlds created with one are not guaranteed to survive a later one.
-  GitHub Releases stay internal while the repository is private ([ADR-0128](docs/decisions/0128-licence-distribution-and-release-channels.md) D3).
+- **Release channels.** `release.yml` publishes `0.1.0` SemVer prereleases on pushes to
+  `main`, `develop`, and `qa` on a self-hosted Voidcraft runner, with the full build gate.
+  Each branch has its own tag series: `v0.1.0-build.N` (`main`),
+  `v0.1.0-develop.build.N` (`develop`), and `v0.1.0-qa.build.N` (`qa`).
+  Internal releases attach ordinary and rename-only protected jars for developer comparison;
+  the mapping stays a restricted artifact. Tags change on every release, so use
+  [GitHub Releases](https://github.com/K2-Rocket-Apps/voidcraft-prime/releases)
+  for the latest one instead of a hard-coded build number. Development builds are
+  not a finished game; worlds are not guaranteed compatible across versions.
+  GitHub Releases remain internal while this repository is private
+  ([ADR-0128](docs/decisions/0128-licence-distribution-and-release-channels.md) D3;
+  [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md)).
 - **Maturity.** Deep, heavily gated gameplay on the qualified target (Linux x86-64, JDK 17). Space is live but
   cannot relocate a hull yet, and the Public Alpha track is in progress at M1. No public release has been made, and
   no release-readiness gate (#50) has been passed. Windows, macOS, and AArch64 remain unqualified.
