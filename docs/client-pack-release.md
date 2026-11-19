@@ -2,7 +2,7 @@
 
 Only the Voidcraft website may distribute this pack, and only to invited testers. The owner authorized
 the official pack to contain the Voidcraft jar on 2026-11-18; third parties may not redistribute it.
-Prism Launcher downloads Fabric API and Valkyrien Skies from their original Modrinth CDN locations,
+The Modrinth App downloads Fabric API and Valkyrien Skies from their original Modrinth CDN locations,
 using the hashes in the pack. No VS binary is included in the pack or the Voidcraft jar.
 
 1. Use the exact jar produced by the trusted internal CI release for the intended full source commit.
