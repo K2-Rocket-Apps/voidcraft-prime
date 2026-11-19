@@ -1,0 +1,50 @@
+package dev.voidcraft.bootstrap;
+
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
+import net.fabricmc.fabric.api.event.Event;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.resources.ResourceLocation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Run-only witness: associates the measurement's window markers with server ticks. */
+public final class SkirmishNetworkMarkers {
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/skirmish-network-probe");
+    private static final ResourceLocation FIRST = new ResourceLocation("voidcraft", "skirmish_slow_tick_first");
+    private static final ResourceLocation LAST = new ResourceLocation("voidcraft", "skirmish_slow_tick_last");
+    private static long startNanos;
+    private static long startMillis;
+    private static int slowTicks;
+
+    private SkirmishNetworkMarkers() {
+    }
+
+    public static void register() {
+        LOGGER.info("SKIRMISH-SLOW-TICK-PROBE-ACTIVE");
+        ServerTickEvents.START_SERVER_TICK.addPhaseOrdering(FIRST, Event.DEFAULT_PHASE);
+        ServerTickEvents.START_SERVER_TICK.register(FIRST, server -> {
+            startMillis = System.currentTimeMillis();
+            startNanos = System.nanoTime();
+        });
+        ServerTickEvents.END_SERVER_TICK.addPhaseOrdering(Event.DEFAULT_PHASE, LAST);
+        ServerTickEvents.END_SERVER_TICK.register(LAST, server -> {
+            long endMillis = System.currentTimeMillis();
+            double duration = (System.nanoTime() - startNanos) / 1_000_000.0;
+            if (startNanos != 0 && duration > 1000.0) {
+                if (++slowTicks <= 10_000) {
+                    LOGGER.warn("SKIRMISH-SLOW-TICK tick={} start_ms={} end_ms={} duration_ms={}",
+                            server.getTickCount(), startMillis, endMillis, duration);
+                } else if (slowTicks == 10_001) {
+                    LOGGER.error("SKIRMISH-SLOW-TICK-PROBE-OVERFLOW");
+                }
+            }
+        });
+        ServerMessageEvents.COMMAND_MESSAGE.register((message, source, parameters) -> {
+            String text = message.signedContent();
+            if (text.startsWith("MARKER-")) {
+                LOGGER.info("SKIRMISH-NET-MARKER window={} tick={}", text.substring(7),
+                        source.getServer().getTickCount());
+            }
+        });
+    }
+}
