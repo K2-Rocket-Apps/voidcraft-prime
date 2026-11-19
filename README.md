@@ -9,41 +9,41 @@ armour, removes hull blocks, opens a compartment to vacuum, severs a conduit, de
 thruster, changes the ship's real force and torque envelope, raises local alarms, and gives Damage Control a
 physical repair task. The bridge reports those real failures to the crew.
 
-> **Current status (snapshot of `develop`, 2026-11-05).** **Phases 0–12 are complete** in the
-> canonical [`VISION.md`](VISION.md) roadmap. Both Phase 12 issues ([#37](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37)
-> and [#38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38)) are checked complete: `voidcraft:space`
-> is a live zero-gravity dimension with a per-player sky, a celestial registry, data-driven content,
-> and hulls that fly under the Helm. Cross-sector ship relocation remains unsupported by the
-> qualified Valkyrien Skies adapter. Ships fly, power runs, shields absorb and collapse,
-> weapons fire and destroy blocks, airlocks cycle, sensors find contacts, and one real client can fight a whole
-> two-ship engagement. Crew sit in command chairs or fly the single-seat Halcyon, and an operator can run a
-> two-side match with `/vcmatch`. Every ship has her own computer, Lumen, which carries out her crew's orders through
-> her own consoles, by the same station commands a crew member's keys send. It runs on a model on the player's own
-> machine or a cloud provider they choose, and holds nothing a station does not. Enemy
-> crews are scripted developer seats, not AI. Playable planets, warp, NPC crew, and enemy AI (Phases 13–16) are **not**
-> built. `VISION.md` is the canonical progress tracker, and its checkboxes
-> are the authority on what is implemented, partial, or planned; this README summarises it.
+> **Current status (`develop`, 2026-11-19).** Phases 0–12 are checked complete in the
+> canonical [`VISION.md`](VISION.md) roadmap. `voidcraft:space` is live, with zero gravity,
+> a per-player sky, data-driven content, and moving, crewed ships; cross-sector ship relocation
+> remains unsupported. Power, propulsion, shields, weapons, sensors, atmosphere, transporters,
+> and physical repair run through the shared server-authoritative systems. The two-side
+> `/vcmatch` runtime exists, but Fleet Battle's **M1 live multiplayer/NPC-crew exit gate is not passed**.
+> Lumen has a powered ship computer, station-checked actions, and local/cloud client models;
+> the Windows real-client harness has run, but human voice use is not yet qualified.
+> **Phase 13 has a developer-only, verified planet-transition prototype (#39), not playable
+> planets or seamless orbit/surface flight.** Collision contact witnesses and configuration
+> are implemented, but collision **damage remains gated off**. Full planet visuals and
+> production handoff (#40–#41), warp, NPC crew, and enemy AI are still unfinished. The
+> `VISION.md` checkboxes are the authority; this README describes **merged `develop` only**,
+> not features in open pull requests.
 
 ## What exists today
 
-Snapshot counts as of 2026-11-17 include the actuator frame expiry change. The commit count is for the
-`develop` base. Refresh these counts when they change. See [`AGENTS.md`](AGENTS.md).
+Snapshot from the `develop` tree at `e87e2202` on **2026-11-19**. Commit count comes
+from GitHub's paginated commit history; file counts come from the complete, non-truncated
+Git tree (10,408 entries). Annotation-based test-class and payload-channel counts are
+omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | 1,313, through `ae3ae908` |
-| ADR files | 171, numbered through 0167 (0151 is reserved by the Nullstar plan and unused). Nine numbers are shared by two files from parallel work: 0036, 0046, 0047, 0049, 0054, 0064, 0119, 0122, 0146 |
-| Java files under `modules/` | 3,134 production and 1,508 test-source |
-| Test classes (files containing `@Test`) | 1,380 |
-| Block definitions with blockstates | 138. Every registered `voidcraft:` block needs one, which `ClientAssetCompletenessTest` checks |
-| Named `voidcraft:` payload channels | 53 |
-| Directories under `verification/` | 146 |
-| Scripts under `scripts/` | 155 tracked files |
+| Commits on `develop` | **1,329**, through `e87e2202` |
+| ADR Markdown files in `docs/decisions/` | **171** |
+| Java files under `modules/` | **3,132 production** (`src/main`) and **1,508 test-source** (`src/test`) |
+| Blockstate JSON definitions | **138**; `ClientAssetCompletenessTest` checks registered assets |
+| Top-level directories under `verification/` | **146** |
+| Tracked files under `scripts/` | **155**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|
-| Collision witnesses and developer range | The server sweeps occupied voxels and verifies contact using the measured body response. The range records world and model contact points, refusals, and timing | [Collision reference](docs/collisions.md), [live verification](verification/collision-witness/README.md), ADR-0166 |
-| Hull surface index for contact sampling | Collision discovery consumes a demanded hull's occupied and exterior cells near a box, exact on every hull (the Cosco included) from per-section air pockets, labelled `UNKNOWN`/`STALE` when not known; updated from commits and damage plans with one section re-read; `inspect surface`. The collision broad phase (#645) that will demand ships is not built | ADR-0164; `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`) |
+| Collision discovery, witnessed contact, and configuration | Implemented **without crash damage**: bounded immutable physics steps feed a server-side swept occupied-cell contact finder and response verifier (including delayed Classic reactions). The developer range records contact and explicit uncertainty/refusals. `CollisionConfig` and the energy-conversion contract are present; all nine collision gameplay gates default off, and no impact-driven damage is active | [Collision reference](docs/collisions.md), [live witness verification](verification/collision-witness/README.md); #645 (PR #730), #660 (PR #720), ADR-0166 |
+| Hull surface index for contact sampling | Implemented on demanded hulls, including Cosco: per-section occupied/exterior cells, explicit `UNKNOWN`/`STALE` results, and incremental invalidation on changes/damage. The merged #645 collision witness discovery now consumes this surface data; downstream crash-damage planning is not built | ADR-0164, #661 (PR #721), #645 (PR #730); `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`) |
 | Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player. A thrust command the game thread stops replacing (a stalled server) switches to weight support and bounded spin braking after 15 physics steps, and the Helm flies on the body's latest pose and velocity even while her actuator set changes every tick (#599) | ADR-0006/0007/0008, ADR-0145, ADR-0146, ADR-0167; `scripts/dev-ship-spawn-smoke.sh`, `scripts/ship-launch-repro.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
 | Component registry, incremental discovery, spatial index | Implemented and composed | ADR-0009/0010; 25,000-placement convergence fixture |
@@ -55,6 +55,8 @@ Snapshot counts as of 2026-11-17 include the actuator frame expiry change. The c
 | Command seats: command chairs, the single-seat Halcyon, seated input, the seat hologram rig | Implemented. Halcyon's fighter profile uses mouse steering, independent assists and real thrusters through Helm/allocator. PR #530 revises turn response, adds F4 exterior FPV and F12 camera angles, and provides six control styles in `scenario halcyon-flight`; PR #541 adds six more in `scenario halcyon-flight-2` and fixes computer handoff. Qualification is tracked in the flight verification record. Capital controls remain separate | ADR-0129 to ADR-0132, ADR-0140; [`docs/halcyon.md`](docs/halcyon.md), [`docs/command-experience.md`](docs/command-experience.md), [`flight verification`](docs/halcyon-flight-verification.md) |
 | Holographic consoles, Tactical target page, hull silhouettes | Implemented client surfaces | ADR-0131/0134/0135; [`docs/holographic-consoles.md`](docs/holographic-consoles.md) |
 | Beam, spinal, phaser-array weapons and the authoritative fire pipeline | Implemented and composed | ADR-0028/0029/0071; `scripts/block-built-weapons-smoke.sh` |
+| Flak cannons (LIGHT, STANDARD, CAPITAL) | Implemented through the authoritative Tactical fire pipeline with physical shells, proximity/contact/timed fuses, bounded blast, grade-specific turret presentation and a CAPITAL Barrage. FIRE ALL, ENGAGE ALL and mount-list firing were fixed after initial integration; a later client renderer fix prevents capital barrage buffer-format crashes. These merges do not certify the full alpha combat gate | #716, PRs #718, #722 and #729; [flak design and verification](docs/superpowers/specs/2026-11-16-flak-cannon-design.md) |
+| Nullstar capital weapon and ship impacts | Implemented. Ship impacts now work through bounded hull blast shells instead of losing most energy to the world. An **off-by-default, ship-wide** Tactical toggle allows ENGAGE ALL to include Nullstar; ordinary station permissions and interlocks still apply | ADR-0165, PRs #725 and #728 |
 | Guided torpedoes, magazines, launchers, point defense | Implemented; an unpowered tube still launches (#239, named gap) | ADR-0037/0049; `scripts/torpedo-cascade-smoke.sh` |
 | Physical damage, layered armour, block/component destruction | Implemented, with bounded mutation budgets | ADR-0020/0027/0054 |
 | Vanilla explosion ingress (TNT, creepers) against shields and hull | Implemented; live two-ship acceptance passes | `0064-generalized-shield-damage-boundary.md`; `scripts/shield-boundary-tnt-smoke.sh`, run in CI for internal pull requests |
@@ -68,6 +70,7 @@ Snapshot counts as of 2026-11-17 include the actuator frame expiry change. The c
 | Transporters: core (three classes), pad, emitter, pattern buffer (two classes), brig receiver, inhibitor (three classes), holographic projector table (two classes), communicator, personal scrambler, transport beacon, the Transporter Operations console | Implemented and tested in process: pad-to-pad, ship-to-ship between moving ships, groups, shield paths and transport windows (requested from the console, approved by the other ship's Tactical or her policy, closed when the transport ends), distant destinations held loaded, a crash-safe journal, landing markers in any room (named by the ship's builder, a vacuum room offered only with the operator's acknowledgement), recall with consent by communicator (its overlay, cell and revocation) and the CREW SIGNALS tab, emergency extraction on an unstable lock, life signs by scan, transporter scans with quantized life-sign tracks and pattern locks, boarding by the server's rules into rooms a side knows (never a reactor room or by a station in a match), room-scoped inhibitors with OFF, HOSTILE ONLY and LOCKDOWN, located intruder alerts, the hologram (Technical, Cutaway and Physical) with the plan's camera, pan and focus, a contact ring and a list view, and its projection over the console or a projector table, the cinematic (the passenger's shader dissolve, the beam's looks, ribbons and particles, animated cores, pads, emitters and buffers) and its sounds with the cores' loops, and Lumen's tools; fitted on the Endeavour, Strake and Bastion. involuntary transport on a held pattern lock to a brig receiver's field or open space, with its warning, immunity and the Captain's authorization (off by default); suited deployment into open space, stations and derelicts as destinations, and transport beacons on a ship or in the world with extraction from them; the console offers only the ships her sensors hold, with why one cannot be chosen, and lands on a friendly ship with no pad at a landing site. Live runs, all under Xvfb on 2026-11-07: `verification/transporter-tour/` (an integrated server, 20/20: the SHIPS tab from her sensors, a click on the hologram's ring, the workflow guide, a lock, the shield refusal, windows on both ships' faces, ENERGIZE SELF onto the Strake's pad); on dedicated servers, `scripts/transporter-ship-to-ship-smoke.sh` (two clients, 21/21: a beam onto the Strake while she flew and turned, landing within 0.15 m of her pad in her own frame, watched by a bystander whose client drew the dissolve), `scripts/transporter-same-ship-smoke.sh` (the Bastion's pad 1 to pad 4 by the console's keys, 16/16), `scripts/transporter-recall-smoke.sh` (two clients, 17/17: home from open space onto the flying Endeavour, refused through the Strake's shields, home once they fall) and `scripts/transporter-crash-recovery-smoke.sh` (killed at all five journal fault points, 31/31); `verification/transporter-hologram/` (plan 6.11) photographs the hologram in every mode at 1920x1080, Cutaway deck by deck (16/16) | ADR-0152 to ADR-0157 (ADR-0152 Amendments 1 to 27); [`docs/transporters.md`](docs/transporters.md); `TransporterSameShipIntegrationTest`, `TransporterShipToShipIntegrationTest`, `TransporterRecallIntegrationTest`, `TransporterPersonnelSensingIntegrationTest`, `TransporterInvoluntaryIntegrationTest`, `TransporterSpaceDeploymentIntegrationTest`, `TransporterStationIntegrationTest`, `TransporterBeaconIntegrationTest`, `TransporterSensedShipsIntegrationTest`, `InhibitorFieldsTest` |
 | Appearance tool: restyle placed blocks, one or an area at a time, without changing them | Implemented. Looks are stored with their chunks, decided by the server, drawn by the vanilla chunk mesher (not under Sodium), and follow Valkyrien Skies ships | ADR-0146; [`docs/appearance-tool.md`](docs/appearance-tool.md), `verification/appearance-tool/capture.sh` |
 | Client surfaces: combat HUD, Tactical console, tactical plot, ship alerts, viewscreens, hull camera, MSD, IFF overlay | Shipped | ADR-0045/0050/0052/0056/0061/0078/0094 |
+| Combat and ship audio | Recorded, CC0-source sound set for flak, beams, phasers, Nullstar, hull damage, alerts, turrets, ambience, doors and airlocks, with a client **Use old sounds** switch. Shield sounds were deliberately left unchanged; audio quality is not a blanket finished-polish claim | PR #726; [audio source licences](docs/audio-sources.md), [combat audio](docs/combat-audio.md) |
 | Component classes (light/standard/capital), capital armour | Implemented | ADR-0070 |
 | Hangars, shuttles, escape pods | Implemented but **developer-gated** (`-Dvoidcraft.devCommands=true`, permission level 4) | ADR-0076; `docs/hangars-and-shuttles.md` |
 | Turbolifts, artificial gravity, inertial dampers, lift engines | Implemented. Since Issue #513 the field is judged from the walker's feet in her frame, so crew stay aboard under way (live: walking held to 152 m/s and beyond; the old rule released at 39 to 59 m/s) | ADR-0064/0075/0079; `scripts/crew-speed-smoke.sh` |
