@@ -29,3 +29,9 @@ scripts/planet-boot-guard-probe.py text eol=lf
 verification/issue-39-planets/recovery/*.java.txt text eol=lf
 verification/issue-39-planets/adapter/evidence/**/*.jsonl -text
 
+# Preserve raw R710 measurement transcripts byte for byte, including tool-produced whitespace.
+verification/alpha-roster/solo/r710/**/server.log -text whitespace=-blank-at-eol
+verification/alpha-roster/solo/r710/**/gc.log -text whitespace=-blank-at-eol
+verification/alpha-roster/solo/r710/**/jstat.txt -text whitespace=-blank-at-eol
+verification/alpha-roster/solo/r710/**/state.txt -text whitespace=-blank-at-eol
+
