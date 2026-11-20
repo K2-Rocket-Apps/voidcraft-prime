@@ -1,0 +1,19 @@
+{
+  "passed": false,
+  "speeds": [
+    {
+      "target": 100,
+      "measured": 102.55200140904127,
+      "placements": 6,
+      "inventory": 5,
+      "consoles": 0,
+      "discovered": null
+    }
+  ],
+  "turn": null,
+  "findings": [
+    "100 m/s incomplete exact-cell placement or inventory proof",
+    "Action trace contains an explicit failure or unverified UI/path gap",
+    "Client aim, neighbors or single-item consumption not verified for every placement"
+  ]
+}

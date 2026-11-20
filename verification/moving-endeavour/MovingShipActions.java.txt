@@ -54,6 +54,7 @@ public final class MovingShipActions {
     private static boolean uiClicked;
     private static boolean expectedHit;
     private static boolean opened;
+    private static boolean pendingUseAim;
     private static String runTag;
     private static BlockState originalTarget;
     private static BlockState originalDestination;
@@ -70,6 +71,28 @@ public final class MovingShipActions {
     private static final Map<BlockPos, BlockState> controlFloor = new LinkedHashMap<>();
 
     public static void register() {
+        ClientTickEvents.START_CLIENT_TICK.register(mc -> {
+            if (!pendingUseAim || mc.player == null || target == null || CrewGravityClient.status().isEmpty()) return;
+            pendingUseAim = false;
+            if (mode.equals("PLACE")) {
+                aim(mc, target.getX() + .5, target.getY() + (index < 5 ? 1 : .5),
+                        target.getZ() + (index < 5 ? .5 : 0));
+            } else {
+                aim(mc, target.getX() + .5, target.getY() + .5, target.getZ() + .5);
+            }
+        });
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (!level.isClientSide) return net.minecraft.world.InteractionResult.PASS;
+            var pose = CrewGravityClient.status();
+            LoggerFactory.getLogger("moving-endeavour").info(
+                    "MOVING CLIENT_USE mode={} index={} cell={} face={} point={} pose={}",
+                    mode, index, hit.getBlockPos(), hit.getDirection(), hit.getLocation(), pose);
+            if (mode.equals("PLACE")) {
+                expectedHit = hit.getBlockPos().equals(target)
+                        && hit.getDirection() == (index < 5 ? Direction.UP : Direction.NORTH);
+            }
+            return net.minecraft.world.InteractionResult.PASS;
+        });
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> heard(message.getString()));
         ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, received) ->
                 heard(message.getString()));
@@ -109,6 +132,8 @@ public final class MovingShipActions {
                 + " actual=" + describe(mc.hitResult) + " speed=" + speed(mc));
         log(mc, mode + " CACHE index=" + index + " actual="
                 + describe(((MinecraftDuck) mc).vs$getOriginalCrosshairTarget()));
+        if (mode.equals("PLACE")) expectedHit = false;
+        pendingUseAim = true;
         KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(1));
     }
 
