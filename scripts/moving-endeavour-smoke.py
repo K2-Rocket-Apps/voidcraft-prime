@@ -17,9 +17,10 @@ parser.add_argument('--tag', default='candidate')
 parser.add_argument('--actions', action='store_true', help='Also run aimed placement and console opening checks')
 parser.add_argument('--placement-only', action='store_true', help='Run aimed placements without the console tour')
 parser.add_argument('--integrated', action='store_true', help='Host the fixture inside the real client')
+parser.add_argument('--route-only', action='store_true', help='Compare an identical measured walking loop at each speed')
 parser.add_argument('--speeds', default='35 50 100 0')
 args = parser.parse_args()
-args.actions = args.actions or args.placement_only
+args.actions = args.actions or args.placement_only or args.route_only
 root = args.repo.resolve()
 report = root / 'build/reports/runtime/moving-endeavour' / args.tag
 report.mkdir(parents=True, exist_ok=True)
@@ -203,11 +204,11 @@ try:
                     time.sleep(2)
                     command('gamemode survival CrewWalker')
                     since = server_log.stat().st_size
-                    command('say MOVING DO PLACE')
-                    wait_for('MOVING PLACE DONE', 120, since)
+                    command('say MOVING DO ' + ('ROUTE' if args.route_only else 'PLACE'))
+                    wait_for('MOVING ' + ('ROUTE' if args.route_only else 'PLACE') + ' DONE', 120, since)
                     command('gamemode creative CrewWalker')
                     command('item replace entity CrewWalker weapon.mainhand with minecraft:air')
-                    if not args.placement_only:
+                    if not args.placement_only and not args.route_only:
                         since = server_log.stat().st_size
                         command('say MOVING DO CONSOLES')
                         wait_for('MOVING CONSOLES DONE', 1200, since)
@@ -219,7 +220,7 @@ try:
                     command('voidcraftdev helm ' + ship + ' idle')
                     time.sleep(8)
                     command('voidcraftdev inspect flight ' + ship)
-            if args.actions and not args.placement_only:
+            if args.actions and not args.placement_only and not args.route_only:
                 command('say CREWSPEED DO STILL')
                 time.sleep(1)
                 command('say CREWSPEED MARK endeavour-exit-controls')
@@ -271,4 +272,6 @@ if args.actions:
                   str(report), '--speeds', args.speeds]
     if args.placement_only:
         judge_args.append('--placement-only')
+    if args.route_only:
+        judge_args.append('--route-only')
     subprocess.run(judge_args, check=True)

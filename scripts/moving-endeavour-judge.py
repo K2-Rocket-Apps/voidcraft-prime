@@ -6,7 +6,7 @@ import re
 import sys
 
 
-def judge(server, client, speeds, placement_only=False):
+def judge(server, client, speeds, placement_only=False, route_only=False):
     findings = []
     rows = []
     control = server.find('CREWSPEED MARK endeavour-exit-controls')
@@ -36,11 +36,11 @@ def judge(server, client, speeds, placement_only=False):
         if (measured is None or (target and float(measured[1]) < target * .98)
                 or (not target and float(measured[1]) > .1)):
             findings.append(f'{target} m/s missing measured speed')
-        if len(placements) != 10 or len(inventory) != 10:
+        if not route_only and (len(placements) != 10 or len(inventory) != 10):
             findings.append(f'{target} m/s incomplete exact-cell placement or inventory proof')
-        if not placement_only and (discovered is None or int(discovered[1]) != 13 or len(consoles) != 13):
+        if not placement_only and not route_only and (discovered is None or int(discovered[1]) != 13 or len(consoles) != 13):
             findings.append(f'{target} m/s missing an installed Endeavour console')
-        if not placement_only:
+        if not placement_only and not route_only:
             persisted = set(re.findall(r'MOVING CONSOLES PERSISTED index=(\d+).*screen=(?!NONE)\w+', segment))
             exercised = set(re.findall(r'MOVING CONSOLES (?:UI_CONTROL|UI_REACTOR|READ_ONLY) index=(\d+)', segment))
             departed = set(re.findall(r'MOVING CONSOLES OUT_OF_RANGE index=(\d+) screen=NONE', segment))
@@ -52,15 +52,28 @@ def judge(server, client, speeds, placement_only=False):
         findings.append('A requested console change did not appear in the authoritative readout')
     results = [line for line in client.splitlines()
                if '(moving-endeavour)' in line and 'MOVING PLACE RESULT ' in line]
-    if len(results) != len(speeds) * 10 or any(
-            'neighbors=true consumedOne=true aimed=true' not in line for line in results):
+    if not route_only and (len(results) != len(speeds) * 10 or any(
+            'neighbors=true consumedOne=true aimed=true' not in line for line in results)):
         findings.append('Client aim, neighbors or single-item consumption not verified for every placement')
     if 35 in speeds and 'CREWSPEED MARK endeavour-turn-35' not in server:
         findings.append('Missing moving turn')
-    if not placement_only:
+    if not placement_only and not route_only:
         for action in ['WALKOFF', 'FLOOR']:
             if 'MOVING ' + action + ' PASS' not in client:
                 findings.append('Missing verified ' + action.lower() + ' control')
+    if route_only:
+        legs = re.findall(r'\(moving-endeavour\) MOVING ROUTE LEG index=(\d+) dx=([-\d.]+) dz=([-\d.]+)', client)
+        loops = re.findall(r'\(moving-endeavour\) MOVING ROUTE PASS drift=([\d.eE+-]+)', client)
+        if len(loops) != len(speeds) or len(legs) != 4 * len(speeds) or 0 not in speeds:
+            findings.append('Missing complete walking loops and stationary reference')
+        else:
+            reference = legs[speeds.index(0) * 4:speeds.index(0) * 4 + 4]
+            for number, row in enumerate(rows):
+                actual = legs[number * 4:number * 4 + 4]
+                error = max(abs(float(a[k]) - float(b[k])) for a, b in zip(actual, reference) for k in [1, 2])
+                row.update(route_error=error, return_drift=float(loops[number]))
+                if error > .05:
+                    findings.append(f"{row['target']} m/s walking differs from stationary by {error:.3f} m")
     return dict(passed=not findings, speeds=rows, findings=findings)
 
 
@@ -69,12 +82,13 @@ if __name__ == '__main__':
     parser.add_argument('directory', type=Path)
     parser.add_argument('--speeds', default='0 35 50 100')
     parser.add_argument('--placement-only', action='store_true')
+    parser.add_argument('--route-only', action='store_true')
     args = parser.parse_args()
     server = (args.directory / 'server.log').read_text(encoding='utf-8', errors='replace')
     client = (args.directory / 'client.log').read_text(encoding='utf-8', errors='replace')
     if not client.strip():
         client = server
-    result = judge(server, client, list(map(int, args.speeds.split())), args.placement_only)
+    result = judge(server, client, list(map(int, args.speeds.split())), args.placement_only, args.route_only)
     output = json.dumps(result, indent=2)
     (args.directory / 'acceptance.json').write_text(output + '\n', encoding='utf-8')
     print(output)

@@ -63,6 +63,10 @@ public final class MovingShipActions {
     private static long engineShip;
     private static double edgeLimit;
     private static double lastControlX;
+    private static double routeX;
+    private static double routeZ;
+    private static long routeBoardings;
+    private static long routeMoves;
     private static final Map<BlockPos, BlockState> controlFloor = new LinkedHashMap<>();
 
     public static void register() {
@@ -138,6 +142,7 @@ public final class MovingShipActions {
             runTag = Long.toString(System.currentTimeMillis());
             CrewGravityClient.status().ifPresent(pose -> engineShip = pose.ship());
             release(mc);
+            if (mode.equals("ROUTE")) prepareWalkingRoute(mc);
             if (mode.equals("PLACE")) {
                 var pose = CrewGravityClient.status().orElseThrow();
                 origin = placementDeck(mc, pose);
@@ -179,6 +184,7 @@ public final class MovingShipActions {
                 "%s test %d  |  measured speed %.1f m/s", mode, index + 1, speed(mc))), false);
         if (mode.equals("PLACE")) placement(mc);
         if (mode.equals("CONSOLES")) console(mc);
+        if (mode.equals("ROUTE")) walkingRoute(mc);
         if (mode.equals("WALKOFF") || mode.equals("FLOOR")) releaseControl(mc);
     }
 
@@ -573,6 +579,77 @@ public final class MovingShipActions {
         return !mc.level.getBlockState(feet.below()).getCollisionShape(mc.level, feet.below()).isEmpty()
                 && mc.level.getBlockState(feet).getCollisionShape(mc.level, feet).isEmpty()
                 && mc.level.getBlockState(feet.above()).getCollisionShape(mc.level, feet.above()).isEmpty();
+    }
+
+    private static void prepareWalkingRoute(Minecraft mc) {
+        var held = CrewGravityClient.status();
+        if (held.isEmpty()) { log(mc, "ROUTE FAIL no_hold"); finish(mc); return; }
+        var pose = held.get();
+        var box = ValkyrienSkies.getShipById(mc.level, pose.ship()).getShipAABB();
+        origin = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (int x = box.minX() + 2; x <= box.maxX() - 2; x++) {
+            for (int y = box.minY() + 1; y <= box.maxY(); y++) {
+                for (int z = box.minZ() + 2; z <= box.maxZ() - 2; z++) {
+                    BlockPos cell = new BlockPos(x, y, z);
+                    boolean clear = true;
+                    for (int dx = -2; dx <= 2 && clear; dx++) {
+                        for (int dz = -2; dz <= 2 && clear; dz++) {
+                            BlockPos at = cell.offset(dx, 0, dz);
+                            clear = standable(mc, at) && mc.level.getBlockState(at.below())
+                                    .isCollisionShapeFullBlock(mc.level, at.below());
+                        }
+                    }
+                    double distance = cell.distToCenterSqr(pose.feetX(), pose.feetY(), pose.feetZ());
+                    if (clear && distance < best) { origin = cell; best = distance; }
+                }
+            }
+        }
+        if (origin == null) { log(mc, "ROUTE FAIL no_clear_square"); finish(mc); return; }
+        stageAt(mc, origin.getX() + .5, origin.getY() + .01, origin.getZ() + .5);
+        log(mc, "ROUTE SETUP origin=" + coords(origin) + " keys=W,S,A,D ticks=8 settle=12");
+    }
+
+    private static void walkingRoute(Minecraft mc) {
+        release(mc);
+        if (tick < 30) return;
+        var held = CrewGravityClient.status();
+        if (held.isEmpty() || !CrewGravityClient.serverHolds()) {
+            log(mc, "ROUTE FAIL released"); finish(mc); return;
+        }
+        var pose = held.get();
+        aim(mc, pose.feetX(), pose.feetY() + mc.player.getEyeHeight(), pose.feetZ() + 4);
+        mc.player.setSprinting(false);
+        if (tick == 30) {
+            routeX = pose.feetX(); routeZ = pose.feetZ();
+            routeBoardings = CrewGravityClient.boardings();
+            routeMoves = CrewGravityClient.serverMoves();
+            startX = routeX; startZ = routeZ;
+        }
+        int elapsed = tick - 30;
+        int leg = elapsed / 20;
+        int offset = elapsed % 20;
+        if (elapsed > 0 && offset == 0) {
+            log(mc, String.format(Locale.ROOT,
+                    "ROUTE LEG index=%d dx=%.6f dz=%.6f speed=%.3f", leg - 1,
+                    pose.feetX() - startX, pose.feetZ() - startZ, speed(mc)));
+            startX = pose.feetX(); startZ = pose.feetZ();
+        }
+        if (leg == 4) {
+            double drift = Math.hypot(pose.feetX() - routeX, pose.feetZ() - routeZ);
+            boolean stable = CrewGravityClient.boardings() == routeBoardings
+                    && CrewGravityClient.serverMoves() == routeMoves && drift < .05;
+            log(mc, "ROUTE " + (stable ? "PASS" : "FAIL") + " drift=" + drift
+                    + " boardings=" + (CrewGravityClient.boardings() - routeBoardings)
+                    + " corrections=" + (CrewGravityClient.serverMoves() - routeMoves));
+            shot(mc, "route");
+            finish(mc);
+            return;
+        }
+        if (offset < 8) {
+            KeyMapping[] keys = {mc.options.keyUp, mc.options.keyDown, mc.options.keyLeft, mc.options.keyRight};
+            keys[leg].setDown(true);
+        }
     }
 
     private static void finish(Minecraft mc) {
