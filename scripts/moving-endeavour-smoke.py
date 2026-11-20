@@ -18,6 +18,7 @@ parser.add_argument('--actions', action='store_true', help='Also run aimed place
 parser.add_argument('--placement-only', action='store_true', help='Run aimed placements without the console tour')
 parser.add_argument('--integrated', action='store_true', help='Host the fixture inside the real client')
 parser.add_argument('--route-only', action='store_true', help='Compare an identical measured walking loop at each speed')
+parser.add_argument('--with-route', action='store_true', help='Also measure the walking loop before each placement phase')
 parser.add_argument('--speeds', default='35 50 100 0')
 args = parser.parse_args()
 args.actions = args.actions or args.placement_only or args.route_only
@@ -172,14 +173,14 @@ try:
             for target in map(int, args.speeds.split()):
                 if not target:
                     command('voidcraftdev helm ' + ship + ' stop')
-                    end = time.monotonic() + 120
+                    end = time.monotonic() + 900
                     while speed(ship) > .1:
                         if time.monotonic() > end:
                             raise TimeoutError('stationary control braking')
                 if target:
                     if speed(ship) > target * 1.1:
                         command('voidcraftdev helm ' + ship + ' stop')
-                        end = time.monotonic() + 120
+                        end = time.monotonic() + 900
                         while speed(ship) > target:
                             if time.monotonic() > end:
                                 raise TimeoutError('speed reduction ' + str(target))
@@ -203,6 +204,10 @@ try:
                     wait_for('CREWSPEED BOARDED', 90, since)
                     time.sleep(2)
                     command('gamemode survival CrewWalker')
+                    if args.with_route:
+                        since = server_log.stat().st_size
+                        command('say MOVING DO ROUTE')
+                        wait_for('MOVING ROUTE DONE', 120, since)
                     since = server_log.stat().st_size
                     command('say MOVING DO ' + ('ROUTE' if args.route_only else 'PLACE'))
                     wait_for('MOVING ' + ('ROUTE' if args.route_only else 'PLACE') + ' DONE', 120, since)

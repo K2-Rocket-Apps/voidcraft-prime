@@ -55,8 +55,18 @@ def judge(server, client, speeds, placement_only=False, route_only=False):
     if not route_only and (len(results) != len(speeds) * 10 or any(
             'neighbors=true consumedOne=true aimed=true' not in line for line in results)):
         findings.append('Client aim, neighbors or single-item consumption not verified for every placement')
-    if 35 in speeds and 'CREWSPEED MARK endeavour-turn-35' not in server:
-        findings.append('Missing moving turn')
+    turn = None
+    if 35 in speeds:
+        at = server.find('CREWSPEED MARK endeavour-turn-35')
+        samples = re.findall(r'9 pose: .*heading ([-+\d.]+).*\| v \(([-+\d.]+), ([-+\d.]+), ([-+\d.]+)\)'
+                             r'.*omega ship \(pitch [-+\d.]+, yaw ([-+\d.]+)', server[at:] if at >= 0 else '')
+        for sample in samples:
+            measured = sum(float(v) ** 2 for v in sample[1:4]) ** .5
+            if measured >= 35 * .98 and abs(float(sample[4])) > .005:
+                turn = dict(heading=float(sample[0]), speed=measured, yaw_rate=float(sample[4]))
+                break
+        if turn is None:
+            findings.append('Missing measured moving turn')
     if not placement_only and not route_only:
         for action in ['WALKOFF', 'FLOOR']:
             if 'MOVING ' + action + ' PASS' not in client:
@@ -68,13 +78,16 @@ def judge(server, client, speeds, placement_only=False, route_only=False):
             findings.append('Missing complete walking loops and stationary reference')
         else:
             reference = legs[speeds.index(0) * 4:speeds.index(0) * 4 + 4]
+            if not (float(reference[0][2]) > 1.5 and float(reference[1][2]) < -1.5
+                    and float(reference[2][1]) > 1.5 and float(reference[3][1]) < -1.5):
+                findings.append('Walking reference did not cross cells in all four directions')
             for number, row in enumerate(rows):
                 actual = legs[number * 4:number * 4 + 4]
                 error = max(abs(float(a[k]) - float(b[k])) for a, b in zip(actual, reference) for k in [1, 2])
                 row.update(route_error=error, return_drift=float(loops[number]))
                 if error > .05:
                     findings.append(f"{row['target']} m/s walking differs from stationary by {error:.3f} m")
-    return dict(passed=not findings, speeds=rows, findings=findings)
+    return dict(passed=not findings, speeds=rows, turn=turn, findings=findings)
 
 
 if __name__ == '__main__':
