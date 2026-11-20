@@ -59,6 +59,7 @@ public final class MovingShipActions {
     private static String uiKind;
     private static int uiBefore;
     private static long fixtureShip;
+    private static long engineShip;
     private static double edgeLimit;
     private static double lastControlX;
     private static final Map<BlockPos, BlockState> controlFloor = new LinkedHashMap<>();
@@ -134,6 +135,7 @@ public final class MovingShipActions {
             index = 0;
             phase = "SETUP";
             runTag = Long.toString(System.currentTimeMillis());
+            CrewGravityClient.status().ifPresent(pose -> engineShip = pose.ship());
             release(mc);
             if (mode.equals("PLACE")) {
                 var pose = CrewGravityClient.status().orElseThrow();
@@ -251,8 +253,7 @@ public final class MovingShipActions {
                     return;
                 }
                 BlockPos far = route.get(route.size() - 1);
-                command(mc, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f",
-                        far.getX() + .5, far.getY() + .01, far.getZ() + .5));
+                stageAt(mc, far.getX() + .5, far.getY() + .01, far.getZ() + .5);
                 log(mc, "CONSOLES ROUTE index=" + index + " steps=" + route.size()
                         + " farDistance=" + Math.sqrt(far.distSqr(target)));
                 change("SETTLE");
@@ -309,6 +310,7 @@ public final class MovingShipActions {
                     int after = menu.status(BridgeStationBlockEntity.ENG_IDX_TARGET);
                     log(mc, "CONSOLES UI_REACTOR index=" + index + " before=" + reactorBefore
                             + " after=" + after + " changed=" + (reactorBefore != after));
+                    if (reactorBefore == after) log(mc, "CONSOLES FAIL REACTOR_DID_NOT_CHANGE index=" + index);
                     command(mc, "voidcraftdev inspect reactor " + fixtureShip);
                     clickLabel(mc, "voidcraft.engineering.target_down");
                 }
@@ -317,12 +319,14 @@ public final class MovingShipActions {
                     int after = menu.status(BridgeStationBlockEntity.SCI_IDX_SELECTED);
                     log(mc, "CONSOLES UI_SCIENCE index=" + index + " before=" + uiBefore
                             + " after=" + after + " changed=" + (uiBefore != after));
+                    if (uiBefore == after) log(mc, "CONSOLES FAIL SCIENCE_DID_NOT_CHANGE index=" + index);
                     clickLabel(mc, "voidcraft.console.select.previous");
                 }
                 if (uiClicked && "defense".equals(uiKind)) {
                     int after = DefenseClient.report().map(report -> report.powerLevel()).orElse(-1);
                     log(mc, "CONSOLES UI_DEFENSE index=" + index + " before=" + uiBefore
                             + " after=" + after + " changed=" + (uiBefore != after));
+                    if (uiBefore == after) log(mc, "CONSOLES FAIL DEFENSE_DID_NOT_CHANGE index=" + index);
                     clickText(mc, Component.translatable("screen.voidcraft.defense.level", uiBefore).getString());
                 }
                 if (uiClicked && "viewscreen".equals(uiKind)) mc.screen.keyPressed(70, 0, 0);
@@ -332,6 +336,15 @@ public final class MovingShipActions {
             case "CLOSE" -> {
                 if (tick < 140) return;
                 log(mc, "CONSOLES PERSISTED index=" + index + " opened=" + opened + " screen=" + screen(mc));
+                if (!screen(mc).equals(expectedScreen(mc))) {
+                    log(mc, "CONSOLES FAIL LEASE_LOST index=" + index);
+                }
+                if (mc.player.containerMenu instanceof EngineeringConsoleMenu) {
+                    BlockPos far = route.get(route.size() - 1);
+                    stageAt(mc, far.getX() + .5, far.getY() + .01, far.getZ() + .5);
+                    change("CONTEXT_WAIT");
+                    return;
+                }
                 if (mc.screen != null) mc.screen.keyPressed(256, 0, 0);
                 if (mc.screen != null) {
                     log(mc, "CONSOLES FAIL ESCAPE_DID_NOT_CLOSE index=" + index);
@@ -339,6 +352,16 @@ public final class MovingShipActions {
                 }
                 waypoint = 1;
                 change("LEAVE");
+            }
+            case "CONTEXT_WAIT" -> {
+                if (tick < 30) return;
+                boolean closed = mc.screen == null && mc.player.containerMenu == mc.player.inventoryMenu;
+                log(mc, "CONSOLES CONTEXT_EXPIRED index=" + index + " closed=" + closed);
+                if (!closed) {
+                    log(mc, "CONSOLES FAIL OUT_OF_RANGE_CONTEXT_RETAINED index=" + index);
+                    mc.player.closeContainer();
+                }
+                change("DISTANT");
             }
             case "LEAVE" -> {
                 if (walkRoute(mc, 1)) {
@@ -556,7 +579,13 @@ public final class MovingShipActions {
     }
 
     private static void prepareReleaseControl(Minecraft mc) {
-        var pose = CrewGravityClient.status().orElseThrow();
+        var held = CrewGravityClient.status();
+        if (held.isEmpty()) {
+            log(mc, mode + " FAIL no_hold_before_control");
+            finish(mc);
+            return;
+        }
+        var pose = held.get();
         AABBic box = ValkyrienSkies.getShipById(mc.level, pose.ship()).getShipAABB();
         BlockPos floor = null;
         double nearest = Double.POSITIVE_INFINITY;
@@ -583,8 +612,7 @@ public final class MovingShipActions {
             BlockPos cell = floor.below(below);
             controlFloor.put(cell, mc.level.getBlockState(cell));
         }
-        command(mc, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f",
-                floor.getX() + .5, floor.getY() + 1.01, floor.getZ() + .5));
+        stageAt(mc, floor.getX() + .5, floor.getY() + 1.01, floor.getZ() + .5);
         log(mc, mode + " SETUP surface=" + coords(floor) + " edge=" + edgeLimit);
     }
 
@@ -619,5 +647,9 @@ public final class MovingShipActions {
             if (mode.equals("FLOOR")) controlFloor.forEach((cell, state) -> restore(mc, cell, state));
             finish(mc);
         }
+    }
+
+    private static void stageAt(Minecraft mc, double x, double y, double z) {
+        command(mc, String.format(Locale.ROOT, "movingtest stage %d %.2f %.2f %.2f", engineShip, x, y, z));
     }
 }

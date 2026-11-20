@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+import sys
 import time
 
 
@@ -43,7 +44,18 @@ bootstrap = root / 'modules/voidcraft-adapter-fabric-client/src/main/java/dev/vo
 harness = bootstrap.parent / 'bridge/CrewSpeedWalker.java'
 original = bootstrap.read_bytes()
 source = root / 'verification/issue-513-crew-speed/CrewSpeedWalker.java.txt'
-harness.write_bytes(source.read_bytes())
+walker = source.read_text(encoding='utf-8').replace('"tp @s %.2f %.2f %.2f"',
+    '"movingtest stage " + shipId + " %.2f %.2f %.2f"')
+harness.write_text(walker, encoding='utf-8')
+server_bootstrap = root / 'modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/VoidcraftBootstrap.java'
+server_original = server_bootstrap.read_bytes()
+stage_source = Path(__file__).resolve().parents[1] / 'verification/moving-endeavour/MovingShipStage.java.txt'
+stage_harness = server_bootstrap.parent / 'gravity/MovingShipStage.java'
+stage_harness.write_bytes(stage_source.read_bytes())
+server_anchor = '    public void onInitialize() {'
+assert server_anchor in server_original.decode('utf-8')
+server_bootstrap.write_text(server_original.decode('utf-8').replace(server_anchor,
+    server_anchor + '\n        dev.voidcraft.bootstrap.gravity.MovingShipStage.register();', 1), encoding='utf-8')
 actions = bootstrap.parent / 'bridge/MovingShipActions.java'
 integrated_host = bootstrap.parent / 'bridge/MovingIntegratedHost.java'
 command_file = client_dir / 'moving-commands.txt'
@@ -120,7 +132,8 @@ def speed(ship):
 try:
     (report / 'commit.txt').write_text(subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True))
     (report / 'harness-sha256.txt').write_text(
-        hashlib.sha256(source.read_bytes() + (actions.read_bytes() if args.actions else b'')).hexdigest() + '\n',
+        hashlib.sha256(harness.read_bytes() + stage_harness.read_bytes()
+            + (actions.read_bytes() if args.actions else b'')).hexdigest() + '\n',
         encoding='utf-8')
     with server_log.open('w') as output:
         launch = ['runClient', '--args=--gameDir "' + str(client_dir)
@@ -245,8 +258,17 @@ finally:
         else:
             client.terminate()
     bootstrap.write_bytes(original)
+    server_bootstrap.write_bytes(server_original)
+    stage_harness.unlink(missing_ok=True)
     harness.unlink(missing_ok=True)
     if args.actions:
         actions.unlink(missing_ok=True)
     if args.integrated:
         integrated_host.unlink(missing_ok=True)
+
+if args.actions:
+    judge_args = [sys.executable, str(Path(__file__).with_name('moving-endeavour-judge.py')),
+                  str(report), '--speeds', args.speeds]
+    if args.placement_only:
+        judge_args.append('--placement-only')
+    subprocess.run(judge_args, check=True)

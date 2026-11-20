@@ -6,7 +6,7 @@ import re
 import sys
 
 
-def judge(server, client, speeds):
+def judge(server, client, speeds, placement_only=False):
     findings = []
     rows = []
     control = server.find('CREWSPEED MARK endeavour-exit-controls')
@@ -31,14 +31,23 @@ def judge(server, client, speeds):
                    placements=len(placements), inventory=len(inventory), consoles=len(consoles),
                    discovered=int(discovered[1]) if discovered else None)
         rows.append(row)
-        if measured is None or target and float(measured[1]) < target * .9:
+        if (measured is None or (target and not target * .9 <= float(measured[1]) <= target * 1.1)
+                or (not target and float(measured[1]) > .1)):
             findings.append(f'{target} m/s missing measured speed')
         if len(placements) != 10 or len(inventory) != 10:
             findings.append(f'{target} m/s incomplete exact-cell placement or inventory proof')
-        if discovered is None or int(discovered[1]) != 13 or len(consoles) != 13:
+        if not placement_only and (discovered is None or int(discovered[1]) != 13 or len(consoles) != 13):
             findings.append(f'{target} m/s missing an installed Endeavour console')
+        if not placement_only:
+            persisted = set(re.findall(r'MOVING CONSOLES PERSISTED index=(\d+).*screen=(?!NONE)\w+', segment))
+            exercised = set(re.findall(r'MOVING CONSOLES (?:UI_CONTROL|UI_REACTOR|READ_ONLY) index=(\d+)', segment))
+            departed = set(re.findall(r'MOVING CONSOLES OUT_OF_RANGE index=(\d+) screen=NONE', segment))
+            if len(persisted) != 13 or len(exercised) != 13 or len(departed) != 13:
+                findings.append(f'{target} m/s incomplete console renewal, control or departure proof')
     if re.search(r'MOVING .*\b(?:FAIL|GAP)\b', server + client):
         findings.append('Action trace contains an explicit failure or unverified UI/path gap')
+    if re.search(r'MOVING CONSOLES UI_(?:REACTOR|SCIENCE|DEFENSE).*changed=false', server + client):
+        findings.append('A requested console change did not appear in the authoritative readout')
     results = [line for line in client.splitlines()
                if '(moving-endeavour)' in line and 'MOVING PLACE RESULT ' in line]
     if len(results) != len(speeds) * 10 or any(
@@ -53,12 +62,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('directory', type=Path)
     parser.add_argument('--speeds', default='0 35 50 100')
+    parser.add_argument('--placement-only', action='store_true')
     args = parser.parse_args()
     server = (args.directory / 'server.log').read_text(encoding='utf-8', errors='replace')
     client = (args.directory / 'client.log').read_text(encoding='utf-8', errors='replace')
     if not client.strip():
         client = server
-    result = judge(server, client, list(map(int, args.speeds.split())))
+    result = judge(server, client, list(map(int, args.speeds.split())), args.placement_only)
     output = json.dumps(result, indent=2)
     (args.directory / 'acceptance.json').write_text(output + '\n', encoding='utf-8')
     print(output)
