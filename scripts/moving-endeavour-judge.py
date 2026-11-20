@@ -20,7 +20,9 @@ def judge(server, client, speeds, placement_only=False):
     for target in speeds:
         marker = 'CREWSPEED MARK endeavour-cruise-' + str(target)
         start = server.find(marker)
-        end = server.find('CREWSPEED MARK endeavour-cruise-', start + len(marker)) if start >= 0 else -1
+        next_phase = re.search(r'CREWSPEED MARK endeavour-cruise-(?!' + str(target)
+                               + r'\b)\d+', server[start + len(marker):]) if start >= 0 else None
+        end = start + len(marker) + next_phase.start() if next_phase else -1
         segment = server[start:end if end >= 0 else None] if start >= 0 else ''
         measured = re.search(r'CREWSPEED SPEED endeavour ' + str(target) + r' ([\d.]+)', segment)
         placements = set(re.findall(r'MOVING SERVER PLACE PASS (\d+)', segment))
@@ -31,7 +33,7 @@ def judge(server, client, speeds, placement_only=False):
                    placements=len(placements), inventory=len(inventory), consoles=len(consoles),
                    discovered=int(discovered[1]) if discovered else None)
         rows.append(row)
-        if (measured is None or (target and not target * .9 <= float(measured[1]) <= target * 1.1)
+        if (measured is None or (target and float(measured[1]) < target * .98)
                 or (not target and float(measured[1]) > .1)):
             findings.append(f'{target} m/s missing measured speed')
         if len(placements) != 10 or len(inventory) != 10:
@@ -55,6 +57,10 @@ def judge(server, client, speeds, placement_only=False):
         findings.append('Client aim, neighbors or single-item consumption not verified for every placement')
     if 35 in speeds and 'CREWSPEED MARK endeavour-turn-35' not in server:
         findings.append('Missing moving turn')
+    if not placement_only:
+        for action in ['WALKOFF', 'FLOOR']:
+            if 'MOVING ' + action + ' PASS' not in client:
+                findings.append('Missing verified ' + action.lower() + ' control')
     return dict(passed=not findings, speeds=rows, findings=findings)
 
 

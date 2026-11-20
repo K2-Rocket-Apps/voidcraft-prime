@@ -43,6 +43,7 @@ public final class MovingShipActions {
     private static BlockPos destination;
     private static final List<BlockPos> consoles = new ArrayList<>();
     private static final Map<BlockPos, BlockState> neighbors = new LinkedHashMap<>();
+    private static final Map<BlockPos, BlockState> fixtureCells = new LinkedHashMap<>();
     private static List<BlockPos> route = List.of();
     private static int waypoint;
     private static String phase = "SETUP";
@@ -139,7 +140,16 @@ public final class MovingShipActions {
             release(mc);
             if (mode.equals("PLACE")) {
                 var pose = CrewGravityClient.status().orElseThrow();
-                origin = BlockPos.containing(pose.feetX(), pose.feetY(), pose.feetZ());
+                origin = placementDeck(mc, pose);
+                if (origin == null) {
+                    log(mc, "PLACE FAIL no_clear_plating_row");
+                    finish(mc);
+                    return;
+                }
+                fixtureCells.clear();
+                for (BlockPos cell : List.of(origin.offset(3, -1, 0), origin.offset(3, 0, 0),
+                        origin.offset(2, 0, 0))) fixtureCells.put(cell, mc.level.getBlockState(cell));
+                stageAt(mc, origin.getX() + .5, origin.getY() + .01, origin.getZ() + .5);
                 command(mc, "clear @s minecraft:gold_block");
                 command(mc, "scoreboard objectives add movingInv dummy");
                 command(mc, "item replace entity @s hotbar.0 with minecraft:gold_block 64");
@@ -178,10 +188,9 @@ public final class MovingShipActions {
             boolean top = index < 5;
             target = origin.offset(3, top ? -1 : 0, 0);
             destination = top ? target.above() : target.west();
-            originalTarget = mc.level.getBlockState(target);
-            originalDestination = mc.level.getBlockState(destination);
-            command(mc, "setblock " + coords(target) + " minecraft:stone");
-            command(mc, "setblock " + coords(destination) + " minecraft:air");
+            originalTarget = fixtureCells.get(target);
+            originalDestination = fixtureCells.get(destination);
+            if (!top) command(mc, "setblock " + coords(target) + " minecraft:stone");
         }
         if (tick == 20 && CrewGravityClient.status().isPresent()) {
             neighbors.clear();
@@ -232,7 +241,7 @@ public final class MovingShipActions {
                     + " run say MOVING SERVER INVENTORY FAIL " + index);
             command(mc, "data get entity @s Inventory");
             shot(mc, "after");
-            restore(mc, target, originalTarget);
+            if (index >= 5) restore(mc, target, originalTarget);
             restore(mc, destination, originalDestination);
             index++;
             tick = 0;
@@ -672,5 +681,30 @@ public final class MovingShipActions {
                     || !mc.level.getBlockState(new BlockPos(x, floor.getY() + 2, floor.getZ())).isAir()) return false;
         }
         return true;
+    }
+
+    private static BlockPos placementDeck(Minecraft mc, CrewGravityClient.Status pose) {
+        var box = ValkyrienSkies.getShipById(mc.level, pose.ship()).getShipAABB();
+        BlockPos nearest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (int x = box.minX(); x <= box.maxX() - 3; x++) {
+            for (int y = box.minY() + 1; y <= box.maxY() + 1; y++) {
+                for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                    BlockPos feet = new BlockPos(x, y, z);
+                    boolean clear = true;
+                    for (int dx = 0; dx <= 3; dx++) {
+                        BlockPos cell = feet.offset(dx, 0, 0);
+                        String floor = BuiltInRegistries.BLOCK.getKey(
+                                mc.level.getBlockState(cell.below()).getBlock()).toString();
+                        clear &= (floor.equals("voidcraft:hull_plating") || floor.equals("voidcraft:hull_plate"))
+                                && mc.level.getBlockState(cell).isAir()
+                                && mc.level.getBlockState(cell.above()).isAir();
+                    }
+                    double distance = feet.distToCenterSqr(pose.feetX(), pose.feetY(), pose.feetZ());
+                    if (clear && distance < best) { nearest = feet; best = distance; }
+                }
+            }
+        }
+        return nearest;
     }
 }
