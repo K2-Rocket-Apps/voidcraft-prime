@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
@@ -15,6 +17,22 @@ import org.junit.jupiter.api.Test;
 class CrewGravityPickingTest {
 
     private static final double EPSILON = 1.0e-9;
+
+    @Test
+    void anIntegratedServerThreadCannotSeeTheRenderThreadsPick() throws Exception {
+        Object player = new Object();
+        Vec3 original = new Vec3(1, 2, 3);
+        AABB box = new AABB(0, 0, 0, 1, 2, 1);
+        try (var ignored = CrewGravityPicking.enter(player, new Vector3d(100, 200, 300),
+                new Quaterniond(), original)) {
+            CompletableFuture.runAsync(() -> {
+                assertSame(original, CrewGravityPicking.eye(player, original));
+                assertSame(original, CrewGravityPicking.look(player, original));
+                assertSame(box, CrewGravityPicking.bounds(player, box));
+            }).get(5, TimeUnit.SECONDS);
+            assertVector(100, 200, 300, CrewGravityPicking.eye(player, original));
+        }
+    }
 
     @Test
     void renderRayUsesTheCameraEyeAndRolledLook() {

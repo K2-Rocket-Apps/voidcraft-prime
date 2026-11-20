@@ -13,7 +13,7 @@ import org.joml.Vector3dc;
  */
 public final class CrewGravityPicking {
 
-    private static Scope active;
+    private static final ThreadLocal<Scope> ACTIVE = new ThreadLocal<>();
 
     private CrewGravityPicking() {
     }
@@ -22,24 +22,27 @@ public final class CrewGravityPicking {
     public static Scope enter(Object entity, Vector3dc eye, Quaterniondc rotation, Vec3 tickEye) {
         Vector3d direction = rotation.transform(new Vector3d(0, 0, 1));
         Scope scope = new Scope(entity, new Vec3(eye.x(), eye.y(), eye.z()),
-                new Vec3(direction.x(), direction.y(), direction.z()), tickEye, active);
-        active = scope;
+                new Vec3(direction.x(), direction.y(), direction.z()), tickEye, ACTIVE.get());
+        ACTIVE.set(scope);
         return scope;
     }
 
     /** The rendered eye for the picked player, or the ordinary eye for any other call. */
     public static Vec3 eye(Object entity, Vec3 original) {
-        return active != null && active.entity == entity ? active.eye : original;
+        Scope scope = ACTIVE.get();
+        return scope != null && scope.entity == entity ? scope.eye : original;
     }
 
     /** The rendered world look, including the ship's roll, for the picked player. */
     public static Vec3 look(Object entity, Vec3 original) {
-        return active != null && active.entity == entity ? active.look : original;
+        Scope scope = ACTIVE.get();
+        return scope != null && scope.entity == entity ? scope.look : original;
     }
 
     /** Keeps vanilla's entity broadphase around the rendered eye instead of the older tick position. */
     public static AABB bounds(Object entity, AABB original) {
-        return active != null && active.entity == entity ? original.move(active.offset) : original;
+        Scope scope = ACTIVE.get();
+        return scope != null && scope.entity == entity ? original.move(scope.offset) : original;
     }
 
     /** Restores the previous pick even if a renderer or another mod throws. */
@@ -61,7 +64,11 @@ public final class CrewGravityPicking {
 
         @Override
         public void close() {
-            active = previous;
+            if (previous == null) {
+                ACTIVE.remove();
+            } else {
+                ACTIVE.set(previous);
+            }
         }
     }
 }
