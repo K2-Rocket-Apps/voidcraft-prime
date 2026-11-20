@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.ship;
 
+import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockSection;
@@ -84,6 +85,17 @@ public interface ShipBlockPort {
      *     chunks, or another fault
      */
     ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell);
+
+    /**
+     * Movement collision geometry of one resident cell, relative to its cell origin.
+     * Empty means no movement collision, distinct from an unreadable cell. A native adapter must
+     * override this to report actual partial shapes; occupancy in {@link BlockSample#solid()} is
+     * deliberately unchanged. The default supports simple adapters whose solid blocks are full cubes.
+     * Like {@link #sample}, this must refuse rather than load a missing chunk.
+     */
+    default ShipResult<List<BlockCollisionBox>> collisionShape(ShipHandle ship, BlockCell cell) {
+        return sample(ship, cell).map(sample -> sample.solid() ? List.of(BlockCollisionBox.FULL_CELL) : List.of());
+    }
 
     /**
      * What a bounded region of ship-local cells contains.

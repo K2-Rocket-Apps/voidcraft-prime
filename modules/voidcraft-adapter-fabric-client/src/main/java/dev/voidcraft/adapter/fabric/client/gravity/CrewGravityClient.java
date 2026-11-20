@@ -4,6 +4,10 @@ import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.gravity.ShipSpaceMotion;
+import dev.voidcraft.model.block.BlockCollisionBox;
+import dev.voidcraft.model.gravity.DeckSupport;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import java.util.List;
 import java.util.Optional;
@@ -72,11 +76,10 @@ public final class CrewGravityClient {
     /** Minecraft's own walking step, used for stairs and slabs on the deck. */
     static final double STEP_HEIGHT = 0.6;
     /**
-     * How far below the feet a boarding player's deck is looked for: the server's own rule
-     * ({@code CrewGravityService.DECK_SEARCH_CELLS}), and like it any block that is not air counts,
-     * because the Ship API's block sample reports every non-air block as solid (ADR-0006).
+     * How far below the collision footprint a boarding player's deck is looked for: the server's
+     * own rule, shared through {@link DeckSupport}. Only actual movement collision counts.
      */
-    static final int DECK_SEARCH_CELLS = 3;
+    static final int DECK_SEARCH_CELLS = DeckSupport.SEARCH_CELLS;
 
     private static long serverShip;
     private static boolean serverHeld;
@@ -309,7 +312,7 @@ public final class CrewGravityClient {
         if ((!active || ship != serverShip) && !board(player, shipToWorld)) {
             return false;
         }
-        if (!level.getChunkSource().hasChunk(Mth.floor(feet.x()) >> 4, Mth.floor(feet.z()) >> 4)) {
+        if (!deckChunksPresent(level, feet)) {
             if (chunkMissing++ < CHUNK_GRACE_TICKS) {
                 // Held where they stand, carried with her, until her deck's chunk is here again.
                 place(player, shipToWorld);
@@ -363,7 +366,22 @@ public final class CrewGravityClient {
      */
     public static Optional<CameraPose> camera(Entity entity, float partialTick, boolean detached) {
         cameraPlaced = false;
-        if (detached || !holds(entity)) {
+        Optional<CameraPose> pose = detached ? Optional.empty() : heldCamera(entity, partialTick);
+        cameraPlaced = pose.isPresent();
+        return pose;
+    }
+
+    /**
+     * The held first-person pose shared by camera placement and targeting. Picking happens before
+     * {@code Camera.setup}, so it derives this frame's pose directly rather than reading the previous camera.
+     * Unlike {@link #camera}, this does not change the main camera's placement state.
+     *
+     * @param entity the camera entity
+     * @param partialTick the frame's partial tick
+     * @return the rendered eye and orientation, empty when no loaded ship holds this entity
+     */
+    public static Optional<CameraPose> heldCamera(Entity entity, float partialTick) {
+        if (!holds(entity)) {
             return Optional.empty();
         }
         Optional<Matrix4dc> render = VsClientShipTransforms.renderShipToWorld(entity.level(), ship);
@@ -375,7 +393,6 @@ public final class CrewGravityClient {
         ShipSpaceMotion.YawPitch look = new ShipSpaceMotion.YawPitch(yaw, pitch);
         Quaterniond rotation = ShipSpaceMotion.cameraRotation(render.get(), look);
         Quaterniond shipRotation = render.get().getNormalizedRotation(new Quaterniond());
-        cameraPlaced = true;
         return Optional.of(new CameraPose(eye, (float) yaw, (float) pitch, rotation, shipRotation));
     }
 
@@ -458,15 +475,40 @@ public final class CrewGravityClient {
     }
 
     private static boolean overDeck(Level level, Vector3d localFeet) {
-        int x = Mth.floor(localFeet.x());
-        int y = Mth.floor(localFeet.y());
-        int z = Mth.floor(localFeet.z());
-        for (int below = 0; below <= DECK_SEARCH_CELLS; below++) {
-            if (!level.getBlockState(new BlockPos(x, y - below, z)).isAir()) {
-                return true;
+        ModelPoint point = new ModelPoint(localFeet.x(), localFeet.y(), localFeet.z());
+        BlockRegion region = DeckSupport.searchRegion(point);
+        for (int x = region.min().x(); x <= region.max().x(); x++) {
+            for (int z = region.min().z(); z <= region.max().z(); z++) {
+                if (!level.getChunkSource().hasChunk(x >> 4, z >> 4)) {
+                    continue;
+                }
+                for (int y = region.max().y(); y >= region.min().y(); y--) {
+                    BlockCell cell = new BlockCell(x, y, z);
+                    BlockPos pos = new BlockPos(x, y, z);
+                    // Same empty-context native query as the server adapter; no server adapter dependency.
+                    for (AABB box : level.getBlockState(pos).getCollisionShape(level, pos).toAabbs()) {
+                        BlockCollisionBox shape = new BlockCollisionBox(box.minX, box.minY, box.minZ,
+                                box.maxX, box.maxY, box.maxZ);
+                        if (DeckSupport.supports(point, cell, shape)) {
+                            return true;
+                        }
+                    }
+                }
             }
         }
         return false;
+    }
+
+    private static boolean deckChunksPresent(Level level, Vector3d localFeet) {
+        BlockRegion region = DeckSupport.searchRegion(new ModelPoint(localFeet.x(), localFeet.y(), localFeet.z()));
+        for (int x = region.min().x() >> 4; x <= region.max().x() >> 4; x++) {
+            for (int z = region.min().z() >> 4; z <= region.max().z() >> 4; z++) {
+                if (!level.getChunkSource().hasChunk(x, z)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static void release(LocalPlayer player, String cause) {

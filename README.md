@@ -26,19 +26,23 @@ physical repair task. The bridge reports those real failures to the crew.
 
 ## What exists today
 
-Snapshot from the `develop` tree at `e87e2202` on **2026-11-19**. Commit count comes
-from GitHub's paginated commit history; file counts come from the complete, non-truncated
-Git tree (10,408 entries). Annotation-based test-class and payload-channel counts are
+PR #735 adds consistent first-person picking, validated ship-local console reach and footprint-based deck
+support. Its real Minecraft qualification is recorded in
+[the moving Endeavour evidence](verification/moving-endeavour/README.md).
+
+Source snapshot at `671846992` on **2026-11-20**, including PR #735 based on
+`develop` at `11c92ade3`. Commit and file counts come from `git rev-list --count`
+and `git ls-tree -r` (8,856 tracked files). Annotation-based test-class and payload-channel counts are
 omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | **1,329**, through `e87e2202` |
+| Commits in the source snapshot | **1,344**, through `671846992` |
 | ADR Markdown files in `docs/decisions/` | **171** |
-| Java files under `modules/` | **3,132 production** (`src/main`) and **1,508 test-source** (`src/test`) |
+| Java files under `modules/` | **3,140 production** (`src/main`) and **1,513 test-source** (`src/test`) |
 | Blockstate JSON definitions | **138**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **146** |
-| Tracked files under `scripts/` | **155**, including nested files |
+| Top-level directories under `verification/` | **147** |
+| Tracked files under `scripts/` | **157**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|

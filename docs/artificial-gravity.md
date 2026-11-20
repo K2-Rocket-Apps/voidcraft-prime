@@ -18,8 +18,10 @@ Design and authority rules are in
   for **40 W**. The USS Cosco carries sixty, two in each pressure zone.
 - Fit two or more on a long ship, on different power buses. If one is destroyed or browns out,
   another still covers the deck.
-- A player is held only while standing over the ship's own deck, within three blocks of it, inside
-  a served generator's field.
+- A player is held only while their collision footprint overlaps the ship's own deck, within the
+  three-cell downward search, inside a served generator's field. Slabs and stairs use their real
+  collision shapes. The field lets go once the whole footprint leaves an edge; torches, signs
+  and fluids do not count as deck.
 
 ## What you will see
 

@@ -87,12 +87,19 @@ Ship API, and cost nothing when nobody is aboard.
 
 **D2. The server decides who is held.** `CrewGravityService.held` holds a player when both are true:
 - their feet are in a live field;
-- a solid block of that ship lies within three cells under those feet, along the *ship's* down.
+- the player's 0.6-block collision footprint overlaps a movement collision top of that ship
+  within the bounded three-cell search under those feet, along the *ship's* down.
 
 The second condition is ADR-0006's claim-is-not-occupancy rule: a player beside the hull, inside a
-generator's reach but over nothing, is not aboard. "Solid" is the Ship API's `BlockSample.solid`,
-which the Valkyrien Skies adapter reports for every block that is not air. The client's own deck
-check uses the same rule, "not air", so the two never disagree about a floor torch or a sign.
+generator's reach but over nothing, is not aboard. The Ship API's `collisionShape` reads the
+native movement shape, separately from `BlockSample.solid`'s occupancy and sealing semantics.
+Slabs, stairs and other partial blocks support only their actual shape; torches, signs and fluids
+do not become floors. Server and client share `DeckSupport` and read the same native movement
+shape with the empty collision context; the client reads it within its own adapter boundary.
+The search visits at most sixteen cells, including adjacent columns when the body overlaps a
+seam or edge. Support ends when the whole footprint leaves, rather than when its centre does.
+Unreadable cells remain unknown, preserving the existing bounded hold grace; the client also
+waits for every chunk touched by the footprint before simulating movement there.
 
 The feet are found from the eye, `eyeHeight` along the ship's down, because a held player stands
 along the ship's up.
@@ -215,8 +222,10 @@ Voidcraft's own.
   world position the client sent. Her speed at the feet counts both her linear velocity and her turn about her
   centre of mass. This adds no trust: the server already takes the client's world position as sent, because
   Valkyrien Skies turns movement checks off. A believed report, fresher than `CrewGravityHook.POSE_FRESH_TICKS`
-  (10), decides the hold: D2's own rule (a live field, a deck under the feet) applied at those feet. Without a fresh
-  report, the old rule from the world position applies unchanged.
+  (10), decides the hold: D2's own rule (a live field, a deck under the feet) applied at those feet. For an existing
+  hold with a trusted local anchor, a missing fresh report uses D9's bounded unavailable-frame grace, while still
+  checking floor and power at that anchor. It does not synthesize movement or authorize an interaction. A player
+  without such a hold is evaluated from their world position.
 - **D7. The server places a held player where she has them.** Each tick, the server's copy of a held player with a
   fresh report is put where her current transform puts their feet, below the eye as the client places them. Station
   reach, compartments and occupancy therefore see the player on her deck, not a lag behind it. While Voidcraft places
@@ -246,8 +255,8 @@ Voidcraft's own.
   release, as before: the report's feet are judged by the same rule. A client that lies about its feet can only claim
   a deck within the lag allowance of where it already says it is.
 - Cost: one 32-byte serverbound packet a tick per held player, and one frame and kinematics read when it arrives. The
-  server adds one frame read per held player per tick to place them, and still makes at most four block samples per
-  evaluation.
+  server adds one frame read per held player per tick to place them. D2's footprint support search reads at most
+  sixteen cells per evaluation.
 - If an operator turns Valkyrien Skies' movement checks on, D7's placement and the client's own world position differ
   by the lag. Vanilla's "moved too quickly" check then sees that difference. This is untested, and high-speed walking
   was already corrected under those checks.
@@ -258,3 +267,36 @@ Voidcraft's own.
   world's real frame and block ports. `CrewHoldDecisionTest` covers the grace and the causes, and
   `CrewGravityPosePacketTest` covers the wire. `scripts/crew-speed-smoke.sh` is the live run;
   [`verification/issue-513-crew-speed/`](../../verification/issue-513-crew-speed/README.md) records its results.
+
+
+## Amendment 2: Ship-relative interaction, issue #734
+
+Implemented by [PR #735](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/735).
+A held first-person player's render camera and Minecraft's pick use the same interpolated eye and look.
+The pick scope is thread-local and restored after nested calls. The integrated server never reads a client's
+render pose. Vanilla and Valkyrien Skies retain obstruction selection, reach and authoritative use handling.
+
+Minecraft also has a final block-use gate, `ServerPlayer.distanceToSqr(blockCentre) < 64`. The pinned VS
+adapter transforms the target through the latest ship pose while a movement packet can have restored an
+older player world position. `ServerPlayerHeldUseReachMixin` replaces only that distance calculation for
+held crew on a managed hull. It uses the same fresh validated local feet, rejects unavailable held context,
+and verifies the target record is active in the player's dimension. World targets, unmanaged hulls and
+unheld players use the original engine calculation. The eight-metre server limit, pending-teleport gate,
+hit-point validation, permissions, build height and game-mode use pipeline remain in place. A bytecode
+contract pins this late check and its unchanged limit against Minecraft 1.20.1.
+
+Physical stations measure their existing four-metre range using a fresh validated local player position.
+`CrewInteractionPoses` starts from server-owned boarding or placement, accepts at most 0.8 metres per server
+tick with a two-metre burst, and expires an interaction sample after four ticks. A held player with an invalid,
+stale or different-ship sample fails closed. Teleports, correction failures and lifecycle changes invalidate
+the anchor. Ordinary unheld and seated players retain the existing world-space path. Opening, renewal and
+commands share this proximity port; leases and permissions are unchanged.
+
+`DeckSupport` is the common client/server footprint predicate described in D2. A delayed pose report can
+preserve an established hold for the existing ten unavailable evaluations, while a known absent floor or
+unpowered field still releases immediately. This grace supplies no fresh station authorization.
+
+Tests include `CrewGravityPickingTest` (including another thread), `CrewInteractionPosesTest`,
+`VsPlayerInteractionPoseTest`, `DeckSupportTest`, `VsBlockCollisionShapesTest`, `CrewGravityLedgerTest` and
+`CrewHoldDecisionTest`. Real-client evidence and limitations are in
+[the moving Endeavour record](../../verification/moving-endeavour/README.md).

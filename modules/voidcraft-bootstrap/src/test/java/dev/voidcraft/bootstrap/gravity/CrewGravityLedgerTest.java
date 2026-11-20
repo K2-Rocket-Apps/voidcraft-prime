@@ -125,4 +125,46 @@ class CrewGravityLedgerTest {
         assertTrue(ledger.told(PLAYER).isEmpty());
         assertFalse(ledger.settled(PLAYER));
     }
+
+    @Test
+    void aCorrectionWithoutAFrameReleasesTheOldHoldAndReacquiresTheSameShipWhenItRecovers() {
+        Client client = new Client();
+        ledger.evaluated(PLAYER, Optional.of(SHIP), client);
+        ledger.evaluated(PLAYER, Optional.of(SHIP), client);
+        assertTrue(ledger.settled(PLAYER));
+
+        ledger.correctionFailed(PLAYER, client);
+        assertTrue(ledger.told(PLAYER).isEmpty());
+        assertFalse(ledger.settled(PLAYER));
+        assertEquals(CrewGravityPacket.Payload.RELEASED, client.received.get(1));
+
+        // While the frame remains unavailable, no new hold can be acquired or local pose authorized.
+        ledger.evaluated(PLAYER, Optional.empty(), client);
+        ledger.evaluated(PLAYER, Optional.empty(), client);
+        assertEquals(2, client.received.size());
+
+        // Recovery must send again despite the identical engine ID, making the Hook's new-hold branch run.
+        ledger.evaluated(PLAYER, Optional.of(SHIP), client);
+        assertEquals(Optional.of(SHIP), ledger.told(PLAYER));
+        assertEquals(new CrewGravityPacket.Payload(true, SHIP), client.received.get(2));
+        assertFalse(ledger.settled(PLAYER), "the pre-correction settled state cannot survive recovery");
+    }
+
+    @Test
+    void anUnsendableCorrectionReleaseCannotKeepTheAnchorlessAcquisitionAlive() {
+        Client client = new Client();
+        ledger.evaluated(PLAYER, Optional.of(SHIP), client);
+        client.registered = false;
+
+        ledger.correctionFailed(PLAYER, client);
+        assertTrue(ledger.told(PLAYER).isEmpty());
+        ledger.evaluated(PLAYER, Optional.of(SHIP), client);
+        assertTrue(ledger.told(PLAYER).isEmpty(), "an unsent reacquisition must be retried");
+
+        client.registered = true;
+        ModelPoint correctedFeet = new ModelPoint(8.5, 11, -3.5);
+        ledger.placed(PLAYER, SHIP, Optional.of(correctedFeet), client);
+        assertEquals(Optional.of(SHIP), ledger.told(PLAYER));
+        assertEquals(new CrewGravityPacket.Payload(true, SHIP, Optional.of(correctedFeet)), client.received.get(1));
+    }
 }

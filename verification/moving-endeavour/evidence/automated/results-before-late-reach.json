@@ -1,0 +1,86 @@
+{
+  "commit": "f33cb594de9c0575f4f8c97d1ba7b05773e84c80",
+  "root": {
+    "tests": 4273,
+    "failures": 10,
+    "errors": 0,
+    "skipped": 10
+  },
+  "failures": [
+    "dev.voidcraft.bootstrap.collision.CollisionConfigHolderTest.aDanglingSymlinkIsRefusedNotTakenForNoFile()",
+    "dev.voidcraft.client.lumen.runtime.ArchivesTest.a zip's Unix modes come from its central directory: executables, links and plain files",
+    "dev.voidcraft.client.lumen.secret.CredentialStoresTest.Linux uses secret-tool from PATH only when a session bus exists to reach the keyring",
+    "dev.voidcraft.client.lumen.secret.CredentialStoresTest.macOS uses the Keychain when /usr/bin/security is there",
+    "dev.voidcraft.client.lumen.secret.MacKeychainStoreTest.write sends one quoted add-generic-password line to security -i, never the secret in argv",
+    "dev.voidcraft.client.lumen.secret.MacKeychainStoreTest.delete succeeds when the item is gone, whether it was there or not",
+    "dev.voidcraft.client.lumen.secret.MacKeychainStoreTest.read asks find-generic-password -w and returns the password without its newline",
+    "dev.voidcraft.client.lumen.secret.SecretToolStoreTest.clear's exit 1 with no message means there was nothing to delete; with a message it failed",
+    "dev.voidcraft.client.lumen.secret.SecretToolStoreTest.lookup returns what secret-tool printed; a miss or an error is no secret",
+    "dev.voidcraft.client.lumen.secret.SecretToolStoreTest.store gets the secret alone on standard input, with no newline, and never in argv"
+  ],
+  "modules": [
+    {
+      "task": "voidcraft-adapter-fake:test",
+      "tests": 497,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "task": "voidcraft-application:test",
+      "tests": 350,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "task": "voidcraft-build-tools:test",
+      "tests": 246,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "task": "voidcraft-contract:test",
+      "tests": 186,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "task": "voidcraft-diagnostics:test",
+      "tests": 75,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "task": "voidcraft-domain:test",
+      "tests": 2549,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "task": "voidcraft-model:test",
+      "tests": 1770,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "task": "voidcraft-persistence:test",
+      "tests": 350,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "task": "voidcraft-replication:test",
+      "tests": 484,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ]
+}

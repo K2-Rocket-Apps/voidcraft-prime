@@ -3,8 +3,9 @@ package dev.voidcraft.application.gravity;
 import dev.voidcraft.domain.gravity.ArtificialGravity;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
-import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.gravity.DeckSupport;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockCell;
@@ -12,6 +13,7 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -21,8 +23,8 @@ import java.util.Optional;
  * <p>Two things must both hold, because a field's reach is not the same as being aboard:
  * <ol>
  *   <li>their feet, carried into the ship's own frame, are inside a live generator's field; and</li>
- *   <li>a solid block of that ship is under those feet, within {@value #DECK_SEARCH_CELLS} cells
- *       along the ship's own down.</li>
+ *   <li>the player's collision footprint overlaps a collision top of that ship within
+ *       {@value #DECK_SEARCH_CELLS} blocks along the ship's own down.</li>
  * </ol>
  * The second is ADR-0006's claim-is-not-occupancy rule applied to gravity. A player hovering
  * beside a hull, within a generator's radius but over nothing, stays under the world's gravity.
@@ -40,13 +42,13 @@ import java.util.Optional;
  * client against its own, older view of her, and under way the difference is her speed times the round
  * trip, which put a walker off her deck at 50 m/s.
  *
- * <p>A read. It moves nobody, and one question costs at most {@value #DECK_SEARCH_CELLS} + 1 block
- * samples and one pass over that ship's generators.
+ * <p>A read. It moves nobody, and one question costs at most sixteen cell collision-shape reads
+ * and one pass over that ship's generators.
  */
 public final class CrewGravityService {
 
     /** How far below the feet, along the ship's down, a deck is looked for. */
-    public static final int DECK_SEARCH_CELLS = 3;
+    public static final int DECK_SEARCH_CELLS = DeckSupport.SEARCH_CELLS;
 
     /**
      * How far, in metres, a client's reported world position may sit from where her current frame puts the
@@ -66,11 +68,11 @@ public final class CrewGravityService {
         HELD,
         /** No live generator's field reaches the feet: none in range, unpowered or destroyed. */
         NO_FIELD,
-        /** Every cell under the feet was read, and none is solid. */
+        /** Every cell under the footprint was read, and no collision top supports it. */
         NO_DECK,
         /** Her frame could not be read this tick. Transient. */
         FRAME_UNAVAILABLE,
-        /** No solid cell was found under the feet, and at least one could not be read. Transient. */
+        /** No support was found under the footprint, and at least one cell was unreadable. Transient. */
         DECK_UNREADABLE;
 
         /** @return whether the crew member is held */
@@ -278,16 +280,23 @@ public final class CrewGravityService {
     }
 
     private Verdict overDeck(ShipHandle ship, ModelPoint feet) {
-        int x = (int) Math.floor(feet.x());
-        int y = (int) Math.floor(feet.y());
-        int z = (int) Math.floor(feet.z());
+        BlockRegion region = DeckSupport.searchRegion(feet);
         boolean unreadable = false;
-        for (int below = 0; below <= DECK_SEARCH_CELLS; below++) {
-            ShipResult<BlockSample> sample = blocks.sample(ship, new BlockCell(x, y - below, z));
-            if (!sample.isAvailable()) {
-                unreadable = true;
-            } else if (sample.orElseThrow().solid()) {
-                return Verdict.HELD;
+        for (int x = region.min().x(); x <= region.max().x(); x++) {
+            for (int z = region.min().z(); z <= region.max().z(); z++) {
+                for (int y = region.max().y(); y >= region.min().y(); y--) {
+                    BlockCell cell = new BlockCell(x, y, z);
+                    ShipResult<List<BlockCollisionBox>> shape = blocks.collisionShape(ship, cell);
+                    if (!shape.isAvailable()) {
+                        unreadable = true;
+                    } else {
+                        for (BlockCollisionBox box : shape.orElseThrow()) {
+                            if (DeckSupport.supports(feet, cell, box)) {
+                                return Verdict.HELD;
+                            }
+                        }
+                    }
+                }
             }
         }
         return unreadable ? Verdict.DECK_UNREADABLE : Verdict.NO_DECK;

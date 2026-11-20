@@ -1,0 +1,35 @@
+{
+  "passed": false,
+  "speeds": [
+    {
+      "target": 0,
+      "measured": 0.012,
+      "placements": 10,
+      "inventory": 10,
+      "consoles": 13,
+      "discovered": 13
+    },
+    {
+      "target": 35,
+      "measured": 37.425001923847645,
+      "placements": 9,
+      "inventory": 10,
+      "consoles": 10,
+      "discovered": 13
+    }
+  ],
+  "turn": {
+    "heading": -57.9,
+    "speed": 37.222000550749556,
+    "yaw_rate": 0.1154
+  },
+  "findings": [
+    "35 m/s incomplete exact-cell placement or inventory proof",
+    "35 m/s missing an installed Endeavour console",
+    "35 m/s incomplete console renewal, control or departure proof",
+    "Action trace contains an explicit failure or unverified UI/path gap",
+    "Client aim, neighbors or single-item consumption not verified for every placement",
+    "Missing verified walkoff control"
+  ],
+  "scope": "Full baseline 0 and 35 run"
+}
