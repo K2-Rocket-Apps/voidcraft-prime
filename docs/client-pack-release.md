@@ -1,5 +1,9 @@
 # Preparing a closed-alpha client pack
 
+**Historical website-pack procedure:** the owner has since chosen the unlisted CurseForge project
+for closed-alpha downloads. Do not publish this website pack without a further distribution decision.
+The current player instructions are in `docs/players/install.md`.
+
 Only the Voidcraft website may distribute this pack, and only to invited testers. The owner authorized
 the official pack to contain the Voidcraft jar on 2026-11-18; third parties may not redistribute it.
 The Modrinth App downloads Fabric API and Valkyrien Skies from their original Modrinth CDN locations,

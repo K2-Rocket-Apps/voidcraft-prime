@@ -42,15 +42,16 @@ one-way door: a grant cannot be taken back from copies already distributed.
 
 | Channel | Audience | When |
 |---|---|---|
-| Voidcraft website download | invited testers in closed alpha, then the public | the closed-alpha path |
-| CurseForge project page | the public | from the public alpha (M3), once the owner creates the project |
+| Voidcraft website download | invited testers in closed alpha, then the public | authorized legacy option, not the current download path |
+| CurseForge project page | invited testers during closed alpha; the public after public alpha | the owner-created unlisted project during closed alpha |
 | GitHub Releases in this private repository | the development team only | now, via `release.yml` |
 
 Testers do **not** get the jar from GitHub. On a private repository, the only people who can see a
 Release are collaborators, and collaborators can also read and clone the whole codebase. That would
-contradict D1. So testers are not added as collaborators. The website download is the closed-alpha
-distribution path this ADR authorises. Building it is the client pack issue's job; this record only
-permits it.
+contradict D1. So testers are not added as collaborators. **Owner amendment, 2026-11-19:** the
+unlisted official CurseForge project is the closed-alpha download channel. Anyone with the link can
+access an approved file; the owner accepts this link-based access. The project remains unlisted unless
+the owner decides otherwise.
 
 **D3 — `release.yml` keeps publishing on every push to `main`, `develop` and `qa`.** The owner chose
 to keep the pipeline as it is. ADR-0004 D3's ban is lifted for that workflow. Its releases are the
@@ -143,7 +144,7 @@ modified copy of the game: the jar contains no Minecraft code.
 - `README.md`, `CONTRIBUTING.md`, `docs/RUNNERS.md` and VISION D-014 describe this decision.
   ADR-0004 is marked partly superseded.
 - The client pack/version handshake issue and the M3 public-facing issues are unblocked on licensing.
-  The website download and the CurseForge page are still to be built.
+  The unlisted CurseForge project exists; its files require CurseForge approval.
 - **Open, owner-owned:**
   - the store catalogue (D6);
   - whether CurseForge modpack references are explicitly allowed (D4);

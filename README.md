@@ -562,7 +562,7 @@ deferral. Players may download the jar free of charge from an official channel a
 alpha, only invited testers may do so. Nobody may redistribute it, re-host it, sell it, or include it in a
 modpack or server pack.
 
-- **Official channels:** the Voidcraft website download, and later a CurseForge project page.
+- **Official channels:** the unlisted CurseForge project for closed alpha; the website is an authorized legacy option.
 - **GitHub Releases** from `release.yml` (every push to `main`, `develop` and `qa`) are an internal channel
   for the development team. They stay internal only while this repository is private.
 - **Valkyrien Skies 2** is LGPL-3.0. It is depended on, never bundled, and `LICENSE` preserves the LGPL
