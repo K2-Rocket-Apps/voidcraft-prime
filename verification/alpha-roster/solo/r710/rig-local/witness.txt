@@ -1,0 +1,23 @@
+[20:50:10] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS JOINED name=SkirmishObserver dimension=minecraft:overworld
+[20:50:10] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS REPORT repeat pos=(455.667,62.000,232.886) dimension=minecraft:overworld mode=CREATIVE
+[20:50:22] [Render thread/INFO] (voidcraft/solo-pilot) SOLOPILOT 3 done found ship=8 chair=-28669952,130,12290054 facing=south level=minecraft:overworld
+[20:50:23] [Render thread/INFO] (rig-measure) RIG start cpu_supported=true cpu_enabled=true
+[20:50:23] [Render thread/INFO] (voidcraft/solo-pilot) SOLOPILOT 4 done use SUCCESS riding=true seated=true
+[20:50:23] [Render thread/INFO] (voidcraft/solo-pilot) SOLOPILOT 5 done status riding=true seated=true level=minecraft:overworld
+[20:50:32] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS GL final renderer=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2 vendor=NVIDIA Corporation version=3.2.0 NVIDIA 621.24 fps_limit=260 vsync=false
+[20:50:32] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 4 gl final -> gl
+[20:50:32] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 5 shot rig-no-mining -> shot rig-no-mining.png
+[20:50:32] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 6 frames visible-no-mining 120 -> recording 120 s
+[20:50:32] [Render thread/INFO] (voidcraft/solo-pilot) SOLOPILOT 6 done status riding=true seated=true level=minecraft:overworld FORWARD=1000 AFT=1000 PORT=1000 STARBOARD=1000 DORSAL=1000 VENTRAL=1000 generation=1020
+[20:50:32] [IO-Worker-18/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS SHOT rig-no-mining.png Saved screenshot as rig-no-mining.png
+[20:52:23] [Render thread/INFO] (rig-measure) RIG elapsed count=26890 p50_ms=1.3052 p95_ms=1.9017 p99_ms=3.1715 max_ms=168.0557 metric=world-plus-hud
+[20:52:23] [Render thread/INFO] (rig-measure) RIG thread-cpu count=26890 p50_ms=0.0 p95_ms=15.625 p99_ms=15.625 max_ms=93.75 metric=world-plus-hud
+[20:52:23] [Render thread/INFO] (rig-measure) RIG start cpu_supported=true cpu_enabled=true
+[20:52:32] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS FRAMES visible-no-mining count=27936 mean_ms=4.295 median_ms=3.941 p95_ms=7.218 p99_ms=8.284 max_ms=44.656 fps=232.8
+[20:53:00] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 7 shot rig-hidden-no-mining -> shot rig-hidden-no-mining.png
+[20:53:00] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 8 frames hidden-no-mining 120 -> recording 120 s
+[20:53:00] [Render thread/INFO] (rig-measure) RIG mode=hidden-hud
+[20:53:00] [IO-Worker-17/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS SHOT rig-hidden-no-mining.png Saved screenshot as rig-hidden-no-mining.png
+[20:54:50] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 9 shot rig-hidden-verified -> shot rig-hidden-verified.png
+[20:54:50] [IO-Worker-17/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS SHOT rig-hidden-verified.png Saved screenshot as rig-hidden-verified.png
+[20:55:00] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS FRAMES hidden-no-mining count=45554 mean_ms=2.634 median_ms=2.410 p95_ms=5.165 p99_ms=6.278 max_ms=10.744 fps=379.6

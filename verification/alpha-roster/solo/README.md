@@ -13,6 +13,9 @@ before any Solo Skirmish match code exists. For each run:
 It prints ADR-0133's gates as MET or NOT MET. They are **decided only on the R710 and in a real-client run**, and
 per-observer bandwidth needs a client, so neither run here decides anything.
 
+The later R710 measurements, including a real client, uncapped GPU frames and per-observer payloads, are in
+[`r710/`](r710/README.md). Several gates were not met; ADR-0133 remains Proposed.
+
 ## Runs on this container, 2026-10-14 (not the reference server)
 
 Both runs used the script's defaults at `da0e4a9`, with summaries regenerated after the fire-count fix: 4 CPUs, 15 GB,

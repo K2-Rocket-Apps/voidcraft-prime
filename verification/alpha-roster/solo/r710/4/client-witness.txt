@@ -1,0 +1,27 @@
+[19:16:12] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS harness installed
+[19:16:28] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS JOINED name=SkirmishObserver dimension=minecraft:overworld
+[19:16:28] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS GL measured renderer=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2 vendor=NVIDIA Corporation version=3.2.0 NVIDIA 621.24 fps_limit=120 vsync=false
+[19:16:28] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 1 gl measured -> gl
+[19:16:28] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS REPORT initial pos=(-8.500,-60.000,-2.500) dimension=minecraft:overworld mode=SURVIVAL
+[19:16:28] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 2 report initial -> reported
+[19:16:28] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 3 frames idle 120 -> recording 120 s
+[19:18:28] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS FRAMES idle count=13910 mean_ms=8.618 median_ms=8.369 p95_ms=11.066 p99_ms=12.089 max_ms=947.039 fps=116.0
+[19:19:18] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS REPORT observer pos=(8.500,-55.000,90.500) dimension=minecraft:overworld mode=SPECTATOR
+[19:19:18] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 4 report observer -> reported
+[19:19:18] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 5 frames idle-near 120 -> recording 120 s
+[19:20:45] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 6 shot r710-observer -> shot r710-observer.png
+[19:20:45] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 7 frames unlocked-idle 120 -> recording 120 s
+[19:20:45] [IO-Worker-16/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS SHOT r710-observer.png Saved screenshot as r710-observer.png
+[19:22:45] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS FRAMES unlocked-idle count=13906 mean_ms=8.630 median_ms=8.414 p95_ms=10.897 p99_ms=12.882 max_ms=140.069 fps=115.9
+[19:26:46] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS GL uncapped renderer=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2 vendor=NVIDIA Corporation version=3.2.0 NVIDIA 621.24 fps_limit=260 vsync=false
+[19:26:46] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 8 gl uncapped -> gl
+[19:26:46] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS REPORT uncapped pos=(40.500,-40.000,90.500) dimension=minecraft:overworld mode=SPECTATOR
+[19:26:46] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 9 report uncapped -> reported
+[19:26:46] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 10 shot r710-observer-uncapped -> shot r710-observer-uncapped.png
+[19:26:46] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 11 frames uncapped-idle 120 -> recording 120 s
+[19:26:46] [IO-Worker-16/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS SHOT r710-observer-uncapped.png Saved screenshot as r710-observer-uncapped.png
+[19:28:46] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS FRAMES uncapped-idle count=107232 mean_ms=1.119 median_ms=0.975 p95_ms=2.155 p99_ms=2.939 max_ms=6.174 fps=893.6
+[19:31:44] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS REPORT fire pos=(40.500,-40.000,90.500) dimension=minecraft:overworld mode=SPECTATOR
+[19:31:44] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 12 report fire -> reported
+[19:31:44] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 13 frames fire 120 -> recording 120 s
+[19:33:44] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS FRAMES fire count=82902 mean_ms=1.447 median_ms=1.315 p95_ms=2.721 p99_ms=3.570 max_ms=26.905 fps=690.8

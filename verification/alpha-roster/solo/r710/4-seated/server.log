@@ -1,0 +1,1123 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :
+Fabric Loom: 1.10.5
+
+> Task :voidcraft-model:compileJava UP-TO-DATE
+> Task :voidcraft-contract:compileJava UP-TO-DATE
+> Task :voidcraft-domain:compileJava UP-TO-DATE
+> Task :voidcraft-adapter-fake:compileJava UP-TO-DATE
+> Task :voidcraft-application:compileJava UP-TO-DATE
+> Task :voidcraft-diagnostics:compileJava UP-TO-DATE
+> Task :voidcraft-persistence:compileJava UP-TO-DATE
+> Task :voidcraft-replication:compileJava UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources
+> Task :classes
+> Task :generateLog4jConfig UP-TO-DATE
+> Task :generateRemapClasspath UP-TO-DATE
+> Task :generateDLIConfig UP-TO-DATE
+> Task :configureLaunch UP-TO-DATE
+> Task :voidcraft-adapter-fake:processResources NO-SOURCE
+> Task :voidcraft-adapter-fake:classes UP-TO-DATE
+> Task :voidcraft-adapter-fake:jar UP-TO-DATE
+> Task :voidcraft-application:processResources NO-SOURCE
+> Task :voidcraft-application:classes UP-TO-DATE
+> Task :voidcraft-application:jar UP-TO-DATE
+> Task :voidcraft-contract:processResources NO-SOURCE
+> Task :voidcraft-contract:classes UP-TO-DATE
+> Task :voidcraft-contract:jar UP-TO-DATE
+> Task :voidcraft-diagnostics:processResources NO-SOURCE
+> Task :voidcraft-diagnostics:classes UP-TO-DATE
+> Task :voidcraft-diagnostics:jar UP-TO-DATE
+> Task :voidcraft-domain:processResources NO-SOURCE
+> Task :voidcraft-domain:classes UP-TO-DATE
+> Task :voidcraft-domain:jar UP-TO-DATE
+> Task :voidcraft-model:processResources NO-SOURCE
+> Task :voidcraft-model:classes UP-TO-DATE
+> Task :voidcraft-model:jar UP-TO-DATE
+> Task :voidcraft-persistence:processResources NO-SOURCE
+> Task :voidcraft-persistence:classes UP-TO-DATE
+> Task :voidcraft-persistence:jar UP-TO-DATE
+> Task :voidcraft-replication:processResources NO-SOURCE
+> Task :voidcraft-replication:classes UP-TO-DATE
+> Task :voidcraft-replication:jar UP-TO-DATE
+
+> Task :runServer
+[2.216s][info][jfr,startup] Started recording 1. No limit specified, using maxsize=250MB as default.
+[2.216s][info][jfr,startup] 
+[2.216s][info][jfr,startup] Use jcmd 308309 JFR.dump name=1 to copy recording data to file.
+[06:29:39] [main/INFO] (FabricLoader/GameProvider) Loading Minecraft 1.20.1 with Fabric Loader 0.17.2
+[06:29:40] [main/INFO] (FabricLoader) Loading 49 mods:
+	- fabric-api 0.92.6+1.20.1
+	- fabric-api-base 0.4.32+1802ada577
+	- fabric-api-lookup-api-v1 1.6.37+1802ada577
+	- fabric-biome-api-v1 13.0.14+1802ada577
+	- fabric-block-api-v1 1.0.12+1802ada577
+	- fabric-block-view-api-v2 1.0.3+924f046a77
+	- fabric-command-api-v1 1.2.35+f71b366f77
+	- fabric-command-api-v2 2.2.14+1802ada577
+	- fabric-commands-v0 0.2.52+df3654b377
+	- fabric-containers-v0 0.1.67+df3654b377
+	- fabric-content-registries-v0 4.0.13+1802ada577
+	- fabric-convention-tags-v1 1.5.6+1802ada577
+	- fabric-crash-report-info-v1 0.2.20+1802ada577
+	- fabric-data-attachment-api-v1 1.0.2+de0fd6d177
+	- fabric-data-generation-api-v1 12.3.7+1802ada577
+	- fabric-dimensions-v1 2.1.55+1802ada577
+	- fabric-entity-events-v1 1.6.1+1c78457f77
+	- fabric-events-interaction-v0 0.6.5+13a40c6677
+	- fabric-events-lifecycle-v0 0.2.64+df3654b377
+	- fabric-game-rule-api-v1 1.0.41+1802ada577
+	- fabric-gametest-api-v1 1.2.15+1802ada577
+	- fabric-item-api-v1 2.1.29+1802ada577
+	- fabric-item-group-api-v1 4.0.14+1802ada577
+	- fabric-language-kotlin 1.11.0+kotlin.2.0.0
+	- fabric-lifecycle-events-v1 2.2.23+1802ada577
+	- fabric-loot-api-v2 1.2.3+1802ada577
+	- fabric-loot-tables-v1 1.1.47+9e7660c677
+	- fabric-message-api-v1 5.1.10+1802ada577
+	- fabric-mining-level-api-v1 2.1.52+1802ada577
+	- fabric-networking-api-v1 1.3.14+a158aa0477
+	- fabric-networking-v0 0.3.54+df3654b377
+	- fabric-object-builder-api-v1 11.1.5+e35120df77
+	- fabric-particles-v1 1.1.3+1802ada577
+	- fabric-recipe-api-v1 1.0.24+1802ada577
+	- fabric-registry-sync-v0 2.3.6+1802ada577
+	- fabric-rendering-data-attachment-v1 0.3.39+92a0d36777
+	- fabric-rendering-fluids-v1 3.0.29+1802ada577
+	- fabric-resource-conditions-api-v1 2.3.9+1802ada577
+	- fabric-resource-loader-v0 0.11.12+fb82e9d777
+	- fabric-screen-handler-api-v1 1.3.33+1802ada577
+	- fabric-transfer-api-v1 3.3.6+8dd72ea377
+	- fabric-transitive-access-wideners-v1 4.3.2+1802ada577
+	- fabricloader 0.17.2
+	- forgeconfigapiport 8.0.3
+	- java 17
+	- minecraft 1.20.1
+	- mixinextras 0.5.0
+	- valkyrienskies 2.4.11
+	- voidcraft 0.1.0+build.206825560666570634430672566140056609720.e87e2202fc3ef1ee9ca01722567d467f905d5ef1
+[06:29:40] [main/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/kihi2024/voidcraft-live/issue499/gradle/caches/modules-2/files-2.1/net.fabricmc/sponge-mixin/0.16.3+mixin.0.8.7/3e535042688d1265447e52ad86950b7d9678a5fa/sponge-mixin-0.16.3+mixin.0.8.7.jar Service=Knot/Fabric Env=SERVER
+[06:29:41] [main/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
+[06:29:42] [main/INFO] (FabricLoader/Mixin) Compatibility level set to JAVA_16
+[06:29:42] [main/INFO] (FabricLoader/Mixin) Compatibility level set to JAVA_17
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/render/CustomLecternRenderer (java.lang.ClassNotFoundException: dan200/computercraft/client/render/CustomLecternRenderer)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/speaker/SpeakerPosition)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/client/sound/SpeakerSound (java.lang.ClassNotFoundException: dan200/computercraft/client/sound/SpeakerSound)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleBrain (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleBrain)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/turtle/core/TurtleMoveCommand (java.lang.ClassNotFoundException: dan200/computercraft/shared/turtle/core/TurtleMoveCommand)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork (java.lang.ClassNotFoundException: dan200/computercraft/shared/peripheral/modem/wireless/WirelessNetwork)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestBlockEntity)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: fuzs/echochest/world/level/block/entity/EchoChestListener (java.lang.ClassNotFoundException: fuzs/echochest/world/level/block/entity/EchoChestListener)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl (java.lang.ClassNotFoundException: dev/ftb/mods/ftbchunks/data/ClaimedChunkManagerImpl)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/client/render/HexAdditionalRenderers (java.lang.ClassNotFoundException: at/petrak/hexcasting/client/render/HexAdditionalRenderers)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/raycast/OpEntityRaycast)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) @Mixin target at.petrak.hexcasting.common.casting.actions.spells.great.OpTeleport was not found valkyrienskies-common.mixins.json:mod_compat.hexcasting.MixinOpTeleport from mod valkyrienskies
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell (java.lang.ClassNotFoundException: at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) @Mixin target at/petrak/hexcasting/common/casting/actions/spells/great/OpTeleport$Spell was not found valkyrienskies-common.mixins.json:mod_compat.hexcasting.MixinOpTeleport$Spell from mod valkyrienskies
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport (java.lang.ClassNotFoundException: net/beholderface/ephemera/casting/patterns/link/OpNetworkTeleport)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLink (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLink)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers (java.lang.ClassNotFoundException: ram/talia/hexal/common/casting/actions/spells/link/OpLinkOthers)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/client/RenderHelperKt (java.lang.ClassNotFoundException: ram/talia/hexal/client/RenderHelperKt)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: ram/talia/hexal/api/linkable/ServerLinkableHolder (java.lang.ClassNotFoundException: ram/talia/hexal/api/linkable/ServerLinkableHolder)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel (java.lang.ClassNotFoundException: net/mehvahdjukaar/moonlight/core/misc/FakeServerLevel)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) @Mixin target net.mehvahdjukaar.moonlight.core.misc.FakeServerLevel was not found valkyrienskies-common.mixins.json:mod_compat.moonlight.MixinFakeServerLevel from mod valkyrienskies
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes (java.lang.ClassNotFoundException: com/jamieswhiteshirt/reachentityattributes/ReachEntityAttributes)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: li/cil/tis3d/common/entity/InfraredPacketEntity (java.lang.ClassNotFoundException: li/cil/tis3d/common/entity/InfraredPacketEntity)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/Chainable (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/Chainable)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) @Mixin target com.github.legoatoom.connectiblechains.entity.Chainable was not found valkyrienskies-fabric.mixins.json:compat.connectiblechains.MixinChainable from mod valkyrienskies
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity (java.lang.ClassNotFoundException: com/github/legoatoom/connectiblechains/entity/ChainCollisionEntity)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) @Mixin target com.github.legoatoom.connectiblechains.entity.ChainCollisionEntity was not found valkyrienskies-fabric.mixins.json:compat.connectiblechains.MixinChainCollisionEntity from mod valkyrienskies
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/kinetics/base/BlockBreakingKineticBlockEntity)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) @Mixin target com.simibubi.create.content.kinetics.base.BlockBreakingKineticBlockEntity was not found valkyrienskies-fabric.mixins.json:compat.create.MixinBlockBreakingKineticTileEntity from mod valkyrienskies
+[06:29:44] [main/WARN] (FabricLoader/Mixin) Error loading class: com/simibubi/create/content/contraptions/ControlledContraptionEntity (java.lang.ClassNotFoundException: com/simibubi/create/content/contraptions/ControlledContraptionEntity)
+[06:29:44] [main/WARN] (FabricLoader/Mixin) @Mixin target com.simibubi.create.content.contraptions.ControlledContraptionEntity was not found valkyrienskies-fabric.mixins.json:compat.create.MixinControlledContraptionEntity from mod valkyrienskies
+[06:29:44] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.0).
+[06:29:58] [main/INFO] (voidcraft/combat-tick-probe) COMBATTICK probe installed
+[06:29:58] [main/INFO] (voidcraft) Voidcraft server config: config=./config/voidcraft-server.json (defaults and legacy properties) profile=production devCommands=true
+[06:29:58] [main/INFO] (voidcraft/collision) Collisions: OFF; gates on: none; no calibration (conversion refuses); no voidcraft-collision.properties, defaults
+[06:29:59] [main/WARN] (voidcraft) Voidcraft developer commands are ENABLED (-Dvoidcraft.devCommands=true): /voidcraftdev is registered for permission-level-4 operators. Never set this on a server players other than developers can reach.
+[06:29:59] [main/INFO] (voidcraft) Voidcraft Prime baseline initialised on the common entry point. Shield emitter type and physical bridge stations are registered.
+[06:30:00] [main/INFO] (VSCoreProviderImpl) Initialized VSCore on Fabric!
+[06:30:00] [main/ERROR] (Minecraft) No data fixer registered for valkyrienskies:ship_mounting_entity
+[06:30:00] [main/ERROR] (Minecraft) No data fixer registered for valkyrienskies:vs_physics_entity
+[06:30:01] [main/INFO] (Minecraft) Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[06:30:03] [main/ERROR] (Minecraft) No key layers in MapLike[{}]
+[06:30:04] [main/INFO] (Minecraft) Loaded 7 recipes
+[06:30:04] [main/INFO] (Minecraft) Loaded 1271 advancements
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/aluminum' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/annealed_copper' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/beryllium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/charcoal' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/cobalt' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/constantan' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/electrum' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/gallium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/iridium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/lead' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/lithium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/magnetic_iron' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/neodymium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/neutronium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/nickel' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/opal' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/osmium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/polyethylene' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/silver' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/tantalum' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/tin' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/titanium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/uranium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/vanadium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/zinc' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_aluminum' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_beryllium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_cobalt' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_iridium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_lead' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_lithium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_magnetite' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_neodymium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_nickel' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_opal' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_osmium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_silver' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_tantalite' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_tin' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_titanium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_uranium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_vanadium' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'forge:storage_blocks/raw_zinc' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'minecraft:carpets' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'hexcasting:slate_blocks' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'hexcasting:amethyst_blocks' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'immersive_weathering:leaf_piles' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'woodworks:leaf_piles' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'create:windmill_sails' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'create_vibrant_vaults:item_vaults' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'create_vibrant_vaults:shipping_containers' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_stairs' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_slab' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine_stairs' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cobbled_travertine_slab' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine_stairs' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_cobbled_travertine_slab' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chiseled_travertine' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_stairs' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_slab' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:polished_travertine_wall' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_bricks' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cracked_travertine_bricks' doesn't exist!
+[06:30:05] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_stairs' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_slab' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_brick_wall' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_bricks' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_stairs' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_slab' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:mossy_travertine_brick_wall' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tiles' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:cracked_travertine_tiles' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_stairs' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_slab' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:travertine_tile_wall' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_stairs' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_slabs' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_bricks' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_brick_stairs' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:kaolin_brick_slabs' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk_stairs' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'natures_spirit:chalk_slabs' doesn't exist!
+[06:30:06] [main/WARN] (MassDatapackResolver) No specified tag 'simplest_compression:compressed_sand' doesn't exist!
+[06:30:06] [main/INFO] (BiomeModificationImpl) Applied 0 biome modifications to 0 of 64 new biomes in 2.706 ms
+[06:30:06] [Server thread/INFO] (Minecraft) Starting minecraft server version 1.20.1
+[06:30:06] [Server thread/INFO] (Minecraft) Loading properties
+[06:30:06] [Server thread/INFO] (Minecraft) Default game type: SURVIVAL
+[06:30:06] [Server thread/INFO] (Minecraft) Generating keypair
+[06:30:06] [Server thread/INFO] (Minecraft) Starting Minecraft server on 127.0.0.1:48677
+[06:30:06] [Server thread/INFO] (Minecraft) Using epoll channel type
+[06:30:06] [Server thread/WARN] (Minecraft) **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[06:30:06] [Server thread/WARN] (Minecraft) The server will make no attempt to authenticate usernames. Beware.
+[06:30:06] [Server thread/WARN] (Minecraft) While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[06:30:06] [Server thread/WARN] (Minecraft) To change this, set "online-mode" to "true" in the server.properties file.
+[06:30:06] [Server thread/INFO] (Minecraft) Preparing level "voidcraft-solo-skirmish"
+[06:30:06] [Server thread/WARN] (FabricLoader/Mixin) Method overwrite conflict for getLevel in valkyrienskies-fabric.mixins.json:feature.shipyard_entities.MixinPersistentEntitySectionManager from mod valkyrienskies, previously written by org.valkyrienskies.mod.mixin.feature.shipyard_entities.MixinPersistentEntitySectionManager. Skipping method.
+[06:30:06] [Server thread/WARN] (FabricLoader/Mixin) Method overwrite conflict for setLevel in valkyrienskies-fabric.mixins.json:feature.shipyard_entities.MixinPersistentEntitySectionManager from mod valkyrienskies, previously written by org.valkyrienskies.mod.mixin.feature.shipyard_entities.MixinPersistentEntitySectionManager. Skipping method.
+[06:30:07] [Server thread/INFO] (Minecraft) [STDOUT]: KrunchPhysicsAPISharedLibraryLoader loading library KrunchJni
+[06:30:07] [Server thread/INFO] (Fl) We are not using UDP, falling back to TCP
+[06:30:09] [Server thread/INFO] (Minecraft) Preparing start region for dimension minecraft:overworld
+[06:30:10] [Worker-Main-7/INFO] (Minecraft) Preparing spawn area: 0%
+[06:30:10] [Worker-Main-5/INFO] (Minecraft) Preparing spawn area: 0%
+[06:30:10] [Worker-Main-6/INFO] (Minecraft) Preparing spawn area: 0%
+[06:30:10] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 0%
+[06:30:11] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 2%
+[06:30:11] [Worker-Main-3/INFO] (Minecraft) Preparing spawn area: 14%
+[06:30:12] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 33%
+[06:30:12] [Worker-Main-2/INFO] (Minecraft) Preparing spawn area: 62%
+[06:30:13] [Worker-Main-6/INFO] (Minecraft) Preparing spawn area: 92%
+[06:30:13] [Server thread/INFO] (Minecraft) Time elapsed: 4112 ms
+[06:30:13] [Server thread/INFO] (Minecraft) Done (6.424s)! For help, type "help"
+[06:30:13] [Server thread/INFO] (voidcraft) Voidcraft build identity: 0.1.0+build.206825560666570634430672566140056609720.e87e2202fc3ef1ee9ca01722567d467f905d5ef1
+[06:30:13] [Server thread/INFO] (voidcraft) Voidcraft boot check: VS check shipLoadDistance=128.0 m shipUnloadDistance=196.0 m largestRosterHull=100 m
+[06:30:13] [Server thread/INFO] (voidcraft) Voidcraft boot check: heap check maximum=12.00 GiB recommended=5.00 GiB
+[06:30:13] [Server thread/WARN] (voidcraft) Voidcraft boot check: PRODUCTION SERVER HAS devCommands=true. Developer commands are enabled for level-4 operators.
+[06:30:13] [Server thread/INFO] (voidcraft) Voidcraft boot check: arena bounds check ready: voidcraft:space at x=40000 y=128 z=40000, 513 x 257 x 513 m, bows 160 m apart
+[06:30:13] [Server thread/INFO] (voidcraft) Voidcraft boot check: lobby bounds check ready: minecraft:overworld BlockPos{x=0, y=-60, z=0}
+[06:30:13] [Server thread/INFO] (voidcraft) Shield tuning profile 'standard': 1000 watt-ticks and 4 W of recharge per emitter
+[06:30:13] [Server thread/INFO] (voidcraft) Voidcraft damage protection: unclaimed ships are open to any attributed attacker (voidcraft.damage.unclaimed=open)
+[06:30:14] [Server thread/INFO] (voidcraft/space) Voidcraft space booted: 1 systems, 2 bodies, 0 quarantined, seeded=true, transitions rolled back=0 settled=0
+[06:30:14] [Server thread/INFO] (voidcraft/space) Voidcraft space pinned this world to placement generation 2
+[06:30:14] [Server thread/INFO] (voidcraft/space) Voidcraft space content: types=4 regions=9 distributions=10 curated=4 addressable=21023 generation=2 fingerprint=ec0edee47170d418 refused=0
+[06:30:14] [Server thread/INFO] (voidcraft/space) Voidcraft space band: generation=2 y=-384..639 (1024 m) dimension y=-384..639 fits=true
+[06:30:14] [Server thread/INFO] (voidcraft/space) Voidcraft space object state: 0 records, 0 for a generation this build lacks; 0 discoveries, 0 vessel bindings
+[06:30:14] [Server thread/INFO] (voidcraft/lumen) Lumen ship computer enabled (default), answers anywhere aboard, 54 tools
+[06:30:14] [Server thread/INFO] (voidcraft-match) match crash sweep: nothing was left by the last server: deleted 0 ship(s), released 0 forced chunk(s), removed 0 crew entities and 0 per-ship record file(s)
+[06:30:15] [Server thread/INFO] (voidcraft-match) match arena ready: voidcraft:space at x=40000 y=128 z=40000, 513 x 257 x 513 m, bows 160 m apart
+[06:30:19] [Server thread/INFO] (Minecraft) Marked [-4, -4] chunks in minecraft:overworld from [-4, -4] to [4, 21] to be force loaded
+[06:30:26] [Server thread/INFO] (Minecraft) SkirmishObserver[/127.0.0.1:33240] logged in with entity id 1 at (-5.5, -60.0, -3.5)
+[06:30:27] [Server thread/INFO] (Minecraft) SkirmishObserver joined the game
+[06:30:33] [Netty Epoll Server IO #1/INFO] (voidcraft/vs-packets) Valkyrien Skies packets are handed to the server thread (ADR-0080)
+[06:30:33] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=warmup ticks=405 meanms=12.401 p50ms=5.548 p95ms=44.344 p99ms=97.149 maxms=629.384 over1000ms=0
+[06:30:33] [Server thread/INFO] (Minecraft) [Not Secure] [Server] MARKER-warmup
+[06:30:33] [Server thread/INFO] (ShipSpawnService) SPAWN 1 halcyon requested at WorldPoint[x=0.5, y=-60.0, z=0.5] by the console
+[06:30:33] [Server thread/INFO] (Minecraft) Spawning the Halcyon as spawned ship 1: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[06:30:33] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step survey: find an empty arena and keep it loaded
+[06:30:33] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Arena: x=0 y=-59 z=40 (21 x 33 blocks, pads at y=-60; 0 chunks kept loaded)
+[06:30:33] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-pad: lay a packed-ice pad
+[06:30:33] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-assemble: Valkyrien Skies to assemble Halcyon's plate and Voidcraft to discover it
+[06:30:34] [Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship assembled: Valkyrien Skies ship 4 from a 7x7 minecraft:stone plate at 0 -59 40 in minecraft:overworld
+[06:30:34] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 743.9 ms from step survey to halcyon-assemble
+[06:30:34] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 1 DISCOVERED
+[06:30:35] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 1 ACTIVE
+[06:30:35] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon assembled as Halcyon=ship#1, plate centre cell(-28669952, 128, 12290047)
+[06:30:35] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-fit: fit Halcyon with its blocks
+[06:30:36] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon: committed 691 blocks at hull origin cell(-28669952, 128, 12290047)
+[06:30:36] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-discovered: discovery to author Halcyon's components and consoles
+[06:30:36] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 676.8 ms from step halcyon-assemble to halcyon-discovered
+[06:30:36] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2850ms or 57 ticks behind
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon shipyard narrowed from 49 chunks to 4
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-built: announce the ship
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon built: 691 blocks, 158 components discovered; her Conn seat is free
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step airlock: find the airlock controllers
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step spawned: report the spawn
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon spawned as ship#1 at cell(0, -59, 40): 158 components discovered. Her port airlock cycles as you walk up to it; her Conn seat runs every system. /voidcraftdev ship despawn 1 takes her away.
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Crews at stations. Phase: RUNNING
+[06:30:37] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v1 for ship#1 (engine ship 4) was not replaced for 491 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 31 more steps; the maneuver it carried was not applied.
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step stands: the Halcyon is yours; /voidcraftdev ship despawn 1 takes her away
+[06:30:37] [Server thread/INFO] (ShipSpawnService) SPAWN 2 halcyon requested at WorldPoint[x=0.5, y=-60.0, z=60.5] by the console
+[06:30:37] [Server thread/INFO] (Minecraft) Spawning the Halcyon as spawned ship 2: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step survey: find an empty arena and keep it loaded
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Arena: x=0 y=-59 z=100 (21 x 33 blocks, pads at y=-60; 0 chunks kept loaded)
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-pad: lay a packed-ice pad
+[06:30:37] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-assemble: Valkyrien Skies to assemble Halcyon's plate and Voidcraft to discover it
+[06:30:38] [Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship assembled: Valkyrien Skies ship 5 from a 7x7 minecraft:stone plate at 0 -59 100 in minecraft:overworld
+[06:30:38] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 738.5 ms from step survey to halcyon-assemble
+[06:30:38] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 2 DISCOVERED
+[06:30:40] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 2 ACTIVE
+[06:30:40] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v22 for ship#1 (engine ship 4) was not replaced for 825 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 33 more steps; the maneuver it carried was not applied.
+[06:30:40] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v23 for ship#1 (engine ship 4) was not replaced for 1406 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 76 more steps; the maneuver it carried was not applied.
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon assembled as Halcyon=ship#2, plate centre cell(-28665856, 128, 12290047)
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-fit: fit Halcyon with its blocks
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon: committed 691 blocks at hull origin cell(-28665856, 128, 12290047)
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-discovered: discovery to author Halcyon's components and consoles
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 333.0 ms from step halcyon-assemble to halcyon-discovered
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon shipyard narrowed from 49 chunks to 4
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-built: announce the ship
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon built: 691 blocks, 158 components discovered; her Conn seat is free
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step airlock: find the airlock controllers
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step spawned: report the spawn
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon spawned as ship#2 at cell(0, -59, 100): 158 components discovered. Her port airlock cycles as you walk up to it; her Conn seat runs every system. /voidcraftdev ship despawn 2 takes her away.
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Crews at stations. Phase: RUNNING
+[06:30:40] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step stands: the Halcyon is yours; /voidcraftdev ship despawn 2 takes her away
+[06:30:40] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v24 for ship#1 (engine ship 4) was not replaced for 766 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 3 more steps; the maneuver it carried was not applied.
+[06:30:41] [Server thread/INFO] (ShipSpawnService) SPAWN 3 halcyon requested at WorldPoint[x=0.5, y=-60.0, z=120.5] by the console
+[06:30:41] [Server thread/INFO] (Minecraft) Spawning the Halcyon as spawned ship 3: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[06:30:41] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step survey: find an empty arena and keep it loaded
+[06:30:41] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Arena: x=0 y=-59 z=160 (21 x 33 blocks, pads at y=-60; 0 chunks kept loaded)
+[06:30:41] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-pad: lay a packed-ice pad
+[06:30:41] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-assemble: Valkyrien Skies to assemble Halcyon's plate and Voidcraft to discover it
+[06:30:42] [Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship assembled: Valkyrien Skies ship 6 from a 7x7 minecraft:stone plate at 0 -59 160 in minecraft:overworld
+[06:30:42] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 587.8 ms from step survey to halcyon-assemble
+[06:30:42] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 3 DISCOVERED
+[06:30:43] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 3 ACTIVE
+[06:30:43] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v37 for ship#1 (engine ship 4) was not replaced for 721 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 9 more steps; the maneuver it carried was not applied.
+[06:30:43] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v38 for ship#1 (engine ship 4) was not replaced for 898 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 33 more steps; the maneuver it carried was not applied.
+[06:30:43] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v13 for ship#2 (engine ship 5) was not replaced for 722 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 9 more steps; the maneuver it carried was not applied.
+[06:30:43] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v14 for ship#2 (engine ship 5) was not replaced for 898 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 33 more steps; the maneuver it carried was not applied.
+[06:30:43] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon assembled as Halcyon=ship#3, plate centre cell(-28661760, 128, 12290047)
+[06:30:43] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-fit: fit Halcyon with its blocks
+[06:30:43] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon: committed 691 blocks at hull origin cell(-28661760, 128, 12290047)
+[06:30:43] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-discovered: discovery to author Halcyon's components and consoles
+[06:30:43] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 281.9 ms from step halcyon-assemble to halcyon-discovered
+[06:30:44] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon shipyard narrowed from 49 chunks to 4
+[06:30:44] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-built: announce the ship
+[06:30:44] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon built: 691 blocks, 158 components discovered; her Conn seat is free
+[06:30:44] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step airlock: find the airlock controllers
+[06:30:44] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step spawned: report the spawn
+[06:30:44] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon spawned as ship#3 at cell(0, -59, 160): 158 components discovered. Her port airlock cycles as you walk up to it; her Conn seat runs every system. /voidcraftdev ship despawn 3 takes her away.
+[06:30:44] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Crews at stations. Phase: RUNNING
+[06:30:44] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step stands: the Halcyon is yours; /voidcraftdev ship despawn 3 takes her away
+[06:30:44] [Server thread/INFO] (ShipSpawnService) SPAWN 4 halcyon requested at WorldPoint[x=0.5, y=-60.0, z=180.5] by the console
+[06:30:44] [Server thread/INFO] (Minecraft) Spawning the Halcyon as spawned ship 4: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[06:30:44] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step survey: find an empty arena and keep it loaded
+[06:30:45] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Arena: x=0 y=-59 z=220 (21 x 33 blocks, pads at y=-60; 0 chunks kept loaded)
+[06:30:45] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-pad: lay a packed-ice pad
+[06:30:45] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-assemble: Valkyrien Skies to assemble Halcyon's plate and Voidcraft to discover it
+[06:30:46] [Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship assembled: Valkyrien Skies ship 7 from a 7x7 minecraft:stone plate at 0 -59 220 in minecraft:overworld
+[06:30:46] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 803.9 ms from step survey to halcyon-assemble
+[06:30:46] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 4 DISCOVERED
+[06:30:47] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 4 ACTIVE
+[06:30:47] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v50 for ship#1 (engine ship 4) was not replaced for 1089 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 22 more steps; the maneuver it carried was not applied.
+[06:30:47] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v51 for ship#1 (engine ship 4) was not replaced for 1231 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 28 more steps; the maneuver it carried was not applied.
+[06:30:47] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v26 for ship#2 (engine ship 5) was not replaced for 1092 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 22 more steps; the maneuver it carried was not applied.
+[06:30:47] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v27 for ship#2 (engine ship 5) was not replaced for 1229 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 28 more steps; the maneuver it carried was not applied.
+[06:30:47] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v11 for ship#3 (engine ship 6) was not replaced for 1092 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 22 more steps; the maneuver it carried was not applied.
+[06:30:47] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v12 for ship#3 (engine ship 6) was not replaced for 1229 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 28 more steps; the maneuver it carried was not applied.
+[06:30:47] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon assembled as Halcyon=ship#4, plate centre cell(-28657664, 128, 12290047)
+[06:30:47] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-fit: fit Halcyon with its blocks
+[06:30:47] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon: committed 691 blocks at hull origin cell(-28657664, 128, 12290047)
+[06:30:47] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-discovered: discovery to author Halcyon's components and consoles
+[06:30:47] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 206.1 ms from step halcyon-assemble to halcyon-discovered
+[06:30:48] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon shipyard narrowed from 49 chunks to 4
+[06:30:48] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step halcyon-built: announce the ship
+[06:30:48] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon built: 691 blocks, 158 components discovered; her Conn seat is free
+[06:30:48] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step airlock: find the airlock controllers
+[06:30:48] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step spawned: report the spawn
+[06:30:48] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Halcyon spawned as ship#4 at cell(0, -59, 220): 158 components discovered. Her port airlock cycles as you walk up to it; her Conn seat runs every system. /voidcraftdev ship despawn 4 takes her away.
+[06:30:48] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Crews at stations. Phase: RUNNING
+[06:30:48] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step stands: the Halcyon is yours; /voidcraftdev ship despawn 4 takes her away
+[06:30:48] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=build ticks=63 meanms=228.315 p50ms=83.661 p95ms=1057.381 p99ms=1392.354 maxms=1392.354 over1000ms=4
+[06:30:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] MARKER-build
+[06:30:56] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v159 for ship#1 (engine ship 4) was not replaced for 358 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 4 more steps; the maneuver it carried was not applied.
+[06:30:56] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v135 for ship#2 (engine ship 5) was not replaced for 358 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 4 more steps; the maneuver it carried was not applied.
+[06:30:56] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v120 for ship#3 (engine ship 6) was not replaced for 358 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 4 more steps; the maneuver it carried was not applied.
+[06:30:56] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v107 for ship#4 (engine ship 7) was not replaced for 358 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 4 more steps; the maneuver it carried was not applied.
+[06:30:57] [Server thread/INFO] (Minecraft) Set SkirmishObserver's game mode to Creative Mode
+[06:30:57] [Server thread/INFO] (Minecraft) Teleported SkirmishObserver to 40.500000, -40.000000, 90.500000
+[06:31:04] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 12475ms or 249 ticks behind
+[06:32:03] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2008ms or 40 ticks behind
+[06:32:20] [Server thread/INFO] (Minecraft) [SkirmishObserver: Teleported SkirmishObserver to 0.499000, -56.900000, 48.901000]
+[06:32:20] [Server thread/INFO] (Minecraft) [SkirmishObserver: Teleported SkirmishObserver to 0.499000, -56.900000, 48.901000]
+[06:32:20] [Server thread/INFO] (Minecraft) [SkirmishObserver: Teleported SkirmishObserver to 0.499000, -56.900000, 48.901000]
+[06:32:20] [Server thread/INFO] (Minecraft) [SkirmishObserver: Teleported SkirmishObserver to 0.499000, -56.900000, 48.901000]
+[06:32:20] [Server thread/INFO] (Minecraft) [SkirmishObserver: Teleported SkirmishObserver to 0.499000, -56.900000, 48.901000]
+[06:32:20] [Server thread/INFO] (Minecraft) [SkirmishObserver: Teleported SkirmishObserver to 0.499000, -56.900000, 48.901000]
+[06:32:20] [Server thread/INFO] (Minecraft) [SkirmishObserver: Teleported SkirmishObserver to 0.499000, -56.900000, 48.901000]
+[06:32:21] [Server thread/INFO] (Minecraft) [SkirmishObserver: Teleported SkirmishObserver to 0.499000, -56.900000, 48.901000]
+[06:32:21] [Server thread/INFO] (Minecraft) [SkirmishObserver: Teleported SkirmishObserver to 0.499000, -56.900000, 48.901000]
+[06:32:21] [Server thread/INFO] (Minecraft) [SkirmishObserver: Teleported SkirmishObserver to 0.499000, -56.900000, 48.901000]
+[06:32:21] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2111ms or 42 ticks behind
+[06:32:21] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v1764 for ship#1 (engine ship 4) was not replaced for 501 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 6 more steps; the maneuver it carried was not applied.
+[06:32:21] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v1740 for ship#2 (engine ship 5) was not replaced for 502 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 6 more steps; the maneuver it carried was not applied.
+[06:32:21] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v1725 for ship#3 (engine ship 6) was not replaced for 502 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 6 more steps; the maneuver it carried was not applied.
+[06:32:21] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v1712 for ship#4 (engine ship 7) was not replaced for 502 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 6 more steps; the maneuver it carried was not applied.
+[06:32:22] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v1765 for ship#1 (engine ship 4) was not replaced for 404 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 1 more steps; the maneuver it carried was not applied.
+[06:32:22] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v1741 for ship#2 (engine ship 5) was not replaced for 404 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 1 more steps; the maneuver it carried was not applied.
+[06:32:22] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v1726 for ship#3 (engine ship 6) was not replaced for 404 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 1 more steps; the maneuver it carried was not applied.
+[06:32:22] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v1713 for ship#4 (engine ship 7) was not replaced for 404 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 1 more steps; the maneuver it carried was not applied.
+[06:32:43] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 7380ms or 147 ticks behind
+[06:33:57] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2021ms or 40 ticks behind
+[06:34:15] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2649ms or 52 ticks behind
+[06:34:32] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2756ms or 55 ticks behind
+[06:34:50] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2002ms or 40 ticks behind
+[06:35:10] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2004ms or 40 ticks behind
+[06:35:23] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step stands: the Halcyon is yours; /voidcraftdev ship despawn 1 takes her away
+[06:35:24] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step stands: the Halcyon is yours; /voidcraftdev ship despawn 2 takes her away
+[06:35:25] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step stands: the Halcyon is yours; /voidcraftdev ship despawn 3 takes her away
+[06:35:26] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step stands: the Halcyon is yours; /voidcraftdev ship despawn 4 takes her away
+[06:35:52] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v5588 for ship#1 (engine ship 4) was not replaced for 924 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 38 more steps; the maneuver it carried was not applied.
+[06:35:52] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v5564 for ship#2 (engine ship 5) was not replaced for 924 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 38 more steps; the maneuver it carried was not applied.
+[06:35:52] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v5549 for ship#3 (engine ship 6) was not replaced for 924 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 38 more steps; the maneuver it carried was not applied.
+[06:35:52] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v5536 for ship#4 (engine ship 7) was not replaced for 924 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 38 more steps; the maneuver it carried was not applied.
+[06:36:04] [Server thread/INFO] (Minecraft) SkirmishObserver stopped riding entity.voidcraft.seat
+[06:36:04] [Server thread/INFO] (Minecraft) Set SkirmishObserver's game mode to Spectator Mode
+[06:36:04] [Server thread/INFO] (Minecraft) Teleported SkirmishObserver to 40.500000, -40.000000, 90.500000
+[06:36:48] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=idle ticks=6681 meanms=43.163 p50ms=36.497 p95ms=64.381 p99ms=79.940 maxms=897.451 over1000ms=0
+[06:36:48] [Server thread/INFO] (Minecraft) [Not Secure] [Server] MARKER-idle
+[06:36:48] [Server thread/INFO] (Minecraft) components of voidcraft:weapon/phaser_array: live=2 shown=2 truncated=false
+[06:36:48] [Server thread/INFO] (Minecraft) component#39 voidcraft:weapon/phaser_array class=LIGHT health=ComponentHealth[current=60, maximum=60] state=OPERATIONAL rev=rev#6 at=(-28669954,128,12290058) forward=(0.0,0.0,1.0) from=voidcraft:phaser_array_light@(-28669954,128,12290058) topics=[POWER_TOPOLOGY, COMPONENT_INDEX] queued=0 weapon:kind=PHASER_ARRAY freq=505 charge=480 heat=0 cooldown=0
+[06:36:48] [Server thread/INFO] (Minecraft) component#112 voidcraft:weapon/phaser_array class=LIGHT health=ComponentHealth[current=60, maximum=60] state=OPERATIONAL rev=rev#6 at=(-28669950,128,12290058) forward=(0.0,0.0,1.0) from=voidcraft:phaser_array_light@(-28669950,128,12290058) topics=[POWER_TOPOLOGY, COMPONENT_INDEX] queued=0 weapon:kind=PHASER_ARRAY freq=505 charge=480 heat=0 cooldown=0
+[06:36:49] [Server thread/INFO] (Minecraft) components of voidcraft:weapon/phaser_array: live=2 shown=2 truncated=false
+[06:36:49] [Server thread/INFO] (Minecraft) component#197 voidcraft:weapon/phaser_array class=LIGHT health=ComponentHealth[current=60, maximum=60] state=OPERATIONAL rev=rev#6 at=(-28665858,128,12290058) forward=(0.0,0.0,1.0) from=voidcraft:phaser_array_light@(-28665858,128,12290058) topics=[POWER_TOPOLOGY, COMPONENT_INDEX] queued=0 weapon:kind=PHASER_ARRAY freq=505 charge=480 heat=0 cooldown=0
+[06:36:49] [Server thread/INFO] (Minecraft) component#270 voidcraft:weapon/phaser_array class=LIGHT health=ComponentHealth[current=60, maximum=60] state=OPERATIONAL rev=rev#6 at=(-28665854,128,12290058) forward=(0.0,0.0,1.0) from=voidcraft:phaser_array_light@(-28665854,128,12290058) topics=[POWER_TOPOLOGY, COMPONENT_INDEX] queued=0 weapon:kind=PHASER_ARRAY freq=505 charge=480 heat=0 cooldown=0
+[06:36:50] [Server thread/INFO] (Minecraft) components of voidcraft:weapon/phaser_array: live=2 shown=2 truncated=false
+[06:36:50] [Server thread/INFO] (Minecraft) component#355 voidcraft:weapon/phaser_array class=LIGHT health=ComponentHealth[current=60, maximum=60] state=OPERATIONAL rev=rev#6 at=(-28661762,128,12290058) forward=(0.0,0.0,1.0) from=voidcraft:phaser_array_light@(-28661762,128,12290058) topics=[POWER_TOPOLOGY, COMPONENT_INDEX] queued=0 weapon:kind=PHASER_ARRAY freq=505 charge=480 heat=0 cooldown=0
+[06:36:50] [Server thread/INFO] (Minecraft) component#428 voidcraft:weapon/phaser_array class=LIGHT health=ComponentHealth[current=60, maximum=60] state=OPERATIONAL rev=rev#6 at=(-28661758,128,12290058) forward=(0.0,0.0,1.0) from=voidcraft:phaser_array_light@(-28661758,128,12290058) topics=[POWER_TOPOLOGY, COMPONENT_INDEX] queued=0 weapon:kind=PHASER_ARRAY freq=505 charge=480 heat=0 cooldown=0
+[06:36:51] [Server thread/INFO] (Minecraft) components of voidcraft:weapon/phaser_array: live=2 shown=2 truncated=false
+[06:36:51] [Server thread/INFO] (Minecraft) component#513 voidcraft:weapon/phaser_array class=LIGHT health=ComponentHealth[current=60, maximum=60] state=OPERATIONAL rev=rev#6 at=(-28657666,128,12290058) forward=(0.0,0.0,1.0) from=voidcraft:phaser_array_light@(-28657666,128,12290058) topics=[POWER_TOPOLOGY, COMPONENT_INDEX] queued=0 weapon:kind=PHASER_ARRAY freq=505 charge=480 heat=0 cooldown=0
+[06:36:51] [Server thread/INFO] (Minecraft) component#586 voidcraft:weapon/phaser_array class=LIGHT health=ComponentHealth[current=60, maximum=60] state=OPERATIONAL rev=rev#6 at=(-28657662,128,12290058) forward=(0.0,0.0,1.0) from=voidcraft:phaser_array_light@(-28657662,128,12290058) topics=[POWER_TOPOLOGY, COMPONENT_INDEX] queued=0 weapon:kind=PHASER_ARRAY freq=505 charge=480 heat=0 cooldown=0
+[06:36:53] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=inspect ticks=86 meanms=28.332 p50ms=27.302 p95ms=30.480 p99ms=80.601 maxms=80.601 over1000ms=0
+[06:36:53] [Server thread/INFO] (Minecraft) [Not Secure] [Server] MARKER-inspect
+[06:36:53] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:53] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7237
+[06:36:53] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:53] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7238
+[06:36:53] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:53] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7239
+[06:36:53] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:53] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7240
+[06:36:53] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:53] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7242
+[06:36:53] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:53] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7244
+[06:36:53] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:53] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7247
+[06:36:53] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:53] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7250
+[06:36:53] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:53] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7252
+[06:36:53] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:54] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7255
+[06:36:54] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:54] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7257
+[06:36:54] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:54] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7259
+[06:36:54] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:54] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7262
+[06:36:54] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:54] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7264
+[06:36:54] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:54] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7266
+[06:36:54] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:54] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7268
+[06:36:54] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:54] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7270
+[06:36:54] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:54] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7272
+[06:36:54] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:54] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7274
+[06:36:55] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:55] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7276
+[06:36:55] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:55] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7278
+[06:36:55] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:55] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7280
+[06:36:55] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:55] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7282
+[06:36:55] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:55] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7284
+[06:36:55] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:55] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7286
+[06:36:55] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:55] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7289
+[06:36:55] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:55] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7291
+[06:36:55] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:55] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7293
+[06:36:55] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:56] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7295
+[06:36:56] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:56] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7297
+[06:36:56] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:56] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7299
+[06:36:56] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:56] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7301
+[06:36:56] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:56] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7303
+[06:36:56] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:56] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7305
+[06:36:56] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:56] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7307
+[06:36:56] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:56] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7309
+[06:36:56] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:56] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7311
+[06:36:56] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:56] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7313
+[06:36:57] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:57] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7315
+[06:36:57] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:57] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7317
+[06:36:57] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:57] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7319
+[06:36:57] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:57] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7322
+[06:36:57] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:57] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7324
+[06:36:57] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:57] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7326
+[06:36:57] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:57] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7328
+[06:36:57] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:57] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7330
+[06:36:57] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:57] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7332
+[06:36:57] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:57] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7334
+[06:36:58] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:58] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7336
+[06:36:58] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:58] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7338
+[06:36:58] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:58] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7340
+[06:36:58] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:58] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7342
+[06:36:58] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:58] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7344
+[06:36:58] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:58] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7345
+[06:36:58] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:58] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7347
+[06:36:58] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:58] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7349
+[06:36:58] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:58] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7352
+[06:36:58] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:58] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7354
+[06:36:59] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:59] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7357
+[06:36:59] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:59] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7359
+[06:36:59] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:59] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7361
+[06:36:59] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:59] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7364
+[06:36:59] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:59] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7366
+[06:36:59] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:59] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7368
+[06:36:59] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:59] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7370
+[06:36:59] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:59] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7372
+[06:36:59] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:36:59] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7374
+[06:37:00] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:00] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7376
+[06:37:00] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:00] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7378
+[06:37:00] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:00] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7380
+[06:37:00] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:00] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7382
+[06:37:00] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:00] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7384
+[06:37:00] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:00] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7387
+[06:37:00] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:00] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7389
+[06:37:00] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:00] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7391
+[06:37:00] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:00] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7393
+[06:37:00] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:01] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7395
+[06:37:01] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:01] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7397
+[06:37:01] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:01] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7399
+[06:37:01] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:01] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7401
+[06:37:01] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:01] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7403
+[06:37:01] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:01] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7405
+[06:37:01] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:01] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7407
+[06:37:01] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:01] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7409
+[06:37:01] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:01] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7411
+[06:37:01] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:01] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7413
+[06:37:02] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:02] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7416
+[06:37:02] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:02] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7418
+[06:37:02] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:02] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7420
+[06:37:02] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:02] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7422
+[06:37:02] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:02] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7424
+[06:37:02] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:02] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7426
+[06:37:02] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:02] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7428
+[06:37:02] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:02] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7430
+[06:37:02] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:02] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7432
+[06:37:02] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:02] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7434
+[06:37:03] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:03] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7436
+[06:37:03] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:03] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7439
+[06:37:03] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:03] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7441
+[06:37:03] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:03] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7443
+[06:37:03] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:03] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7445
+[06:37:03] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:03] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7447
+[06:37:03] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:03] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7449
+[06:37:03] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:03] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7451
+[06:37:03] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:03] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7453
+[06:37:03] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:04] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7455
+[06:37:04] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:04] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7457
+[06:37:04] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:04] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7459
+[06:37:04] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:04] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7461
+[06:37:04] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:04] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7463
+[06:37:04] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:04] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7466
+[06:37:04] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:04] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7468
+[06:37:04] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:04] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7470
+[06:37:04] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:04] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7472
+[06:37:04] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:04] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7474
+[06:37:05] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:05] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7476
+[06:37:05] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:05] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7478
+[06:37:05] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:05] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7480
+[06:37:05] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:05] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7482
+[06:37:05] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:05] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7484
+[06:37:05] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:05] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7486
+[06:37:05] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:05] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7488
+[06:37:05] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:05] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7491
+[06:37:05] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:05] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7493
+[06:37:05] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:06] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7495
+[06:37:06] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:06] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7497
+[06:37:06] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:06] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7499
+[06:37:06] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:06] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7501
+[06:37:06] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:06] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7503
+[06:37:06] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:06] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7505
+[06:37:06] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:06] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7507
+[06:37:06] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:06] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7509
+[06:37:06] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:06] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7511
+[06:37:06] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:06] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7513
+[06:37:07] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:07] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7516
+[06:37:07] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:07] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7518
+[06:37:07] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:07] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7520
+[06:37:07] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:07] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7522
+[06:37:07] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:07] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7524
+[06:37:07] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:07] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7526
+[06:37:07] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:07] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7528
+[06:37:07] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:07] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7530
+[06:37:07] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:07] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7532
+[06:37:07] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:07] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7534
+[06:37:08] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:08] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7536
+[06:37:08] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:08] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7539
+[06:37:08] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:08] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7541
+[06:37:08] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:08] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7543
+[06:37:08] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:08] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7545
+[06:37:08] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:08] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7547
+[06:37:08] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:08] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7549
+[06:37:08] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:08] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7551
+[06:37:08] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:08] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7553
+[06:37:08] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:09] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7555
+[06:37:09] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:09] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7557
+[06:37:09] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:09] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7559
+[06:37:09] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:09] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7562
+[06:37:09] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:09] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7564
+[06:37:09] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:09] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7566
+[06:37:09] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:09] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7568
+[06:37:09] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:09] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7570
+[06:37:09] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:09] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7572
+[06:37:09] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:09] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7574
+[06:37:10] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:10] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7576
+[06:37:10] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:10] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7578
+[06:37:10] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:10] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7580
+[06:37:10] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:10] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7582
+[06:37:10] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:10] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7584
+[06:37:10] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:10] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7586
+[06:37:10] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:10] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7589
+[06:37:10] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:10] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7591
+[06:37:10] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:10] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7593
+[06:37:10] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:11] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7595
+[06:37:11] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:11] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7597
+[06:37:11] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:11] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7599
+[06:37:11] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:11] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7601
+[06:37:11] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:11] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7603
+[06:37:11] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:11] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7605
+[06:37:11] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:11] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7607
+[06:37:11] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:11] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7609
+[06:37:11] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:11] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7611
+[06:37:11] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:11] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7613
+[06:37:12] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:12] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7616
+[06:37:12] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:12] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7618
+[06:37:12] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:12] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7620
+[06:37:12] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:12] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7622
+[06:37:12] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:12] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7624
+[06:37:12] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:12] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7626
+[06:37:12] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:12] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7628
+[06:37:12] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:12] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7630
+[06:37:12] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:12] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7632
+[06:37:12] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:12] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7634
+[06:37:13] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:13] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7636
+[06:37:13] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:13] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7638
+[06:37:13] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:13] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7641
+[06:37:13] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:13] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was APPLIED by the station command pipeline on tick 7643
+[06:37:13] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:13] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7645
+[06:37:13] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:13] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7647
+[06:37:13] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:13] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7649
+[06:37:13] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:13] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was APPLIED by the station command pipeline on tick 7651
+[06:37:13] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:13] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7653
+[06:37:13] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:14] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7655
+[06:37:14] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:14] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7657
+[06:37:14] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:14] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7659
+[06:37:14] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:14] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7661
+[06:37:14] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:14] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7663
+[06:37:14] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:14] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7665
+[06:37:14] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:14] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7667
+[06:37:14] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:14] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7670
+[06:37:14] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:14] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7672
+[06:37:14] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:14] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7674
+[06:37:15] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:15] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7676
+[06:37:15] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:15] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7678
+[06:37:15] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:15] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7680
+[06:37:15] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:15] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7682
+[06:37:15] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:15] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7684
+[06:37:15] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:15] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7686
+[06:37:15] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:15] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7688
+[06:37:15] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:15] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7691
+[06:37:15] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:15] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7693
+[06:37:15] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:16] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7695
+[06:37:16] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:16] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7697
+[06:37:16] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:16] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7699
+[06:37:16] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:16] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7701
+[06:37:16] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:16] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7702
+[06:37:16] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:16] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:16] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:16] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, LIFECYCLE_INVALIDATED by the station command pipeline on tick 7703 (the developer seat was reopened by a later developer command before this one drained, or the ship was fenced)
+[06:37:16] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7703
+[06:37:16] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:16] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7705
+[06:37:16] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:17] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7706
+[06:37:17] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:17] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was APPLIED by the station command pipeline on tick 7707
+[06:37:17] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:17] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7708
+[06:37:17] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:17] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7711
+[06:37:17] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:17] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7713
+[06:37:17] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:17] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was APPLIED by the station command pipeline on tick 7716
+[06:37:17] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:17] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7718
+[06:37:17] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:17] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7720
+[06:37:17] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:17] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7723
+[06:37:17] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:17] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7726
+[06:37:17] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:17] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7729
+[06:37:18] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:18] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7732
+[06:37:18] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:18] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7735
+[06:37:18] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:18] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7738
+[06:37:18] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:18] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7740
+[06:37:18] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:18] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was APPLIED by the station command pipeline on tick 7743
+[06:37:18] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:18] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7746
+[06:37:18] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:18] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7748
+[06:37:18] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:18] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7751
+[06:37:18] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:18] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7753
+[06:37:18] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:19] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7755
+[06:37:19] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:19] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7757
+[06:37:19] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:19] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7759
+[06:37:19] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:19] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7761
+[06:37:19] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:19] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7764
+[06:37:19] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:19] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7766
+[06:37:19] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:19] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7768
+[06:37:19] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:19] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7770
+[06:37:19] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:19] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7772
+[06:37:19] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:19] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7774
+[06:37:20] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:20] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7776
+[06:37:20] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:20] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7778
+[06:37:20] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:20] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7780
+[06:37:20] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:20] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7782
+[06:37:20] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:20] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7784
+[06:37:20] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:20] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7786
+[06:37:20] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:20] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7788
+[06:37:20] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:20] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7791
+[06:37:20] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:20] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7793
+[06:37:20] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:21] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7795
+[06:37:21] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:21] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7797
+[06:37:21] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:21] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7799
+[06:37:21] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:21] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7801
+[06:37:21] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:21] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was APPLIED by the station command pipeline on tick 7803
+[06:37:21] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:21] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7805
+[06:37:21] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:21] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7807
+[06:37:21] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:21] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7809
+[06:37:21] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:21] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7811
+[06:37:21] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:21] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was APPLIED by the station command pipeline on tick 7813
+[06:37:22] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:22] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7816
+[06:37:22] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:22] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7818
+[06:37:22] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#39 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:22] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#39 on ship#1 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7820
+[06:37:22] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#112 on ship#1 at station#1 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:22] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#112 on ship#1 was APPLIED by the station command pipeline on tick 7822
+[06:37:22] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#197 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:22] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#197 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7824
+[06:37:22] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#270 on ship#2 at station#2 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:22] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#270 on ship#2 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7826
+[06:37:22] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#355 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:22] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#355 on ship#3 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7828
+[06:37:22] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#428 on ship#3 at station#3 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:22] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#428 on ship#3 was REJECTED, INSUFFICIENT_RESOURCE by the station command pipeline on tick 7830
+[06:37:22] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#513 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:22] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#513 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7832
+[06:37:22] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#586 on ship#4 at station#4 (voidcraft:conn); the command bus applies it on the next tick and logs the outcome
+[06:37:22] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#586 on ship#4 was REJECTED, COMPONENT_UNAVAILABLE by the station command pipeline on tick 7834
+[06:37:23] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fire ticks=599 meanms=42.538 p50ms=40.254 p95ms=51.518 p99ms=89.504 maxms=250.631 over1000ms=0
+[06:37:23] [Server thread/INFO] (Minecraft) [Not Secure] [Server] MARKER-fire
+[06:37:23] [Server thread/INFO] (Minecraft) ok, holding forward on ship#1 (took the stick with a server grant); the stick is held until another maneuver replaces it. This bypasses the station lease a console would hold ? see 'inspect flight' for what it does.
+[06:37:23] [Server thread/INFO] (Minecraft) ok, holding forward on ship#2 (took the stick with a server grant); the stick is held until another maneuver replaces it. This bypasses the station lease a console would hold ? see 'inspect flight' for what it does.
+[06:37:23] [Server thread/INFO] (Minecraft) ok, holding forward on ship#3 (took the stick with a server grant); the stick is held until another maneuver replaces it. This bypasses the station lease a console would hold ? see 'inspect flight' for what it does.
+[06:37:23] [Server thread/INFO] (Minecraft) ok, holding forward on ship#4 (took the stick with a server grant); the stick is held until another maneuver replaces it. This bypasses the station lease a console would hold ? see 'inspect flight' for what it does.
+[06:37:31] [Server thread/INFO] (Minecraft) ok, holding estop on ship#1; the stick is held until another maneuver replaces it. This bypasses the station lease a console would hold ? see 'inspect flight' for what it does.
+[06:37:31] [Server thread/INFO] (Minecraft) ok, holding estop on ship#2; the stick is held until another maneuver replaces it. This bypasses the station lease a console would hold ? see 'inspect flight' for what it does.
+[06:37:31] [Server thread/INFO] (Minecraft) ok, holding estop on ship#3; the stick is held until another maneuver replaces it. This bypasses the station lease a console would hold ? see 'inspect flight' for what it does.
+[06:37:31] [Server thread/INFO] (Minecraft) ok, holding estop on ship#4; the stick is held until another maneuver replaces it. This bypasses the station lease a console would hold ? see 'inspect flight' for what it does.
+[06:37:39] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=fly ticks=317 meanms=39.749 p50ms=37.999 p95ms=56.935 p99ms=65.892 maxms=72.703 over1000ms=0
+[06:37:39] [Server thread/INFO] (Minecraft) [Not Secure] [Server] MARKER-fly
+[06:37:39] [Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship 4 delete requested: deleted
+[06:37:39] [Server thread/INFO] (ShipSpawnService) SPAWN spawned ship 1 (Halcyon) despawned; everything its build held was given back
+[06:37:39] [Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship 5 delete requested: deleted
+[06:37:39] [Server thread/INFO] (ShipSpawnService) SPAWN spawned ship 2 (Halcyon) despawned; everything its build held was given back
+[06:37:39] [Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship 6 delete requested: deleted
+[06:37:39] [Server thread/INFO] (ShipSpawnService) SPAWN spawned ship 3 (Halcyon) despawned; everything its build held was given back
+[06:37:39] [Server thread/INFO] (VsTestShipFixture) Voidcraft developer test ship 7 delete requested: deleted
+[06:37:39] [Server thread/INFO] (ShipSpawnService) SPAWN spawned ship 4 (Halcyon) despawned; everything its build held was given back
+[06:37:39] [Server thread/INFO] (Minecraft) spawned ship 1 (Halcyon) despawned; everything its build held was given back
+[06:37:39] [Server thread/INFO] (Minecraft) spawned ship 2 (Halcyon) despawned; everything its build held was given back
+[06:37:39] [Server thread/INFO] (Minecraft) spawned ship 3 (Halcyon) despawned; everything its build held was given back
+[06:37:39] [Server thread/INFO] (Minecraft) spawned ship 4 (Halcyon) despawned; everything its build held was given back
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 5, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 6, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 7, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 4, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 5, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 6, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 7, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 4, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 5, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 6, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 7, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 4, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 5, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 6, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 7, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 4, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 5, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 6, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 7, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 4, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 5, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 6, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 7, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 4, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 5, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 6, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 7, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 4, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 5, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 6, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 7, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 4, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 5, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 6, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 7, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 4, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 5, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 6, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 7, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 4, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 5, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 6, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 7, but a ship with this ShipId does not exist!
+[06:37:39] [Server thread/WARN] (FH) Received physics frame update for ship with ShipId: 4, but a ship with this ShipId does not exist!
+[06:37:40] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK window=despawn ticks=23 meanms=40.304 p50ms=24.245 p95ms=84.499 p99ms=168.482 maxms=168.482 over1000ms=0
+[06:37:40] [Server thread/INFO] (Minecraft) [Not Secure] [Server] MARKER-despawn
+[06:37:43] [Server thread/INFO] (Minecraft) Stopping the server
+[06:37:43] [Server thread/INFO] (voidcraft/combat-tick-probe) COMBATTICK whole-run ticks=8236 meanms=42.713 p50ms=36.783 p95ms=63.840 p99ms=86.790 maxms=1392.354 over1000ms=4
+[06:37:43] [Server thread/INFO] (Minecraft) Stopping server
+[06:37:43] [Server thread/INFO] (Minecraft) Saving players
+[06:37:43] [Physics thread/INFO] ((VS Core) Burger Factory) Deleting VSPhysicsPipelineStage resources!
+[06:37:43] [Server thread/INFO] (Minecraft) Saving worlds
+[06:37:43] [Physics thread/WARN] (FM) Physics pipeline ending
+[06:37:43] [DefaultDispatcher-worker-3/INFO] ((VS Core) Burger Factory) VSPhysicsPipelineStage is fully deleted!
+[06:37:49] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[voidcraft-solo-skirmish]'/minecraft:overworld
+[06:37:49] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[voidcraft-solo-skirmish]'/minecraft:the_nether
+[06:37:49] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[voidcraft-solo-skirmish]'/minecraft:the_end
+[06:37:49] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[voidcraft-solo-skirmish]'/voidcraft:space
+[06:37:49] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (voidcraft-solo-skirmish): All chunks are saved
+[06:37:49] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[06:37:49] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[06:37:49] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (space): All chunks are saved
+[06:37:49] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+
+BUILD SUCCESSFUL in 8m 56s
+22 actionable tasks: 2 executed, 20 up-to-date

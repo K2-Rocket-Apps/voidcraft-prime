@@ -1,0 +1,16 @@
+[00:30:13] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS harness installed
+[00:30:13] [Render thread/INFO] (voidcraft/solo-pilot) SOLOPILOT harness installed
+[00:30:28] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS JOINED name=SkirmishObserver dimension=minecraft:overworld
+[00:31:58] [Render thread/INFO] (voidcraft/solo-pilot) SOLOPILOT 1 done found ship=4 chair=-28669952,130,12290054 facing=south level=minecraft:overworld
+[00:32:21] [Render thread/INFO] (voidcraft/solo-pilot) SOLOPILOT 2 done use SUCCESS riding=true seated=true
+[00:32:51] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS GL seated renderer=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2 vendor=NVIDIA Corporation version=3.2.0 NVIDIA 621.24 fps_limit=260 vsync=false
+[00:32:51] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 1 gl seated -> gl
+[00:32:51] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS REPORT seated pos=(0.499,-57.323,47.501) dimension=minecraft:overworld mode=CREATIVE
+[00:32:51] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 2 report seated -> reported
+[00:32:51] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 3 shot r710-seated -> shot r710-seated.png
+[00:32:51] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS 4 frames seated 120 -> recording 120 s
+[00:32:51] [Render thread/INFO] (voidcraft/solo-pilot) SOLOPILOT 3 done status riding=true seated=true level=minecraft:overworld FORWARD=1000 AFT=1000 PORT=1000 STARBOARD=1000 DORSAL=1000 VENTRAL=1000 generation=1020
+[00:32:51] [IO-Worker-16/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS SHOT r710-seated.png Saved screenshot as r710-seated.png
+[00:34:51] [Render thread/INFO] (voidcraft/renderer-matrix-witness) MATRIX-WITNESS FRAMES seated count=25612 mean_ms=4.685 median_ms=4.391 p95_ms=7.587 p99_ms=9.596 max_ms=36.270 fps=213.4
+[00:35:37] [Render thread/INFO] (voidcraft/solo-pilot) SOLOPILOT 4 done stood=false after 60 ticks seated=true
+[00:36:14] [Render thread/INFO] (voidcraft/solo-pilot) SOLOPILOT 5 done status riding=false seated=false level=minecraft:overworld
