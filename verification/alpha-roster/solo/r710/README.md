@@ -56,10 +56,13 @@ the game's unlimited sentinel), two-minute world-frame samples were:
 | Seated in a Halcyon, four ships idle | 4.391 ms | 7.587 ms | Uncapped; 213.4 fps mean; separate run |
 
 The seated client reported `riding=true seated=true`; `4-seated/seated.png` shows the view. These are whole-frame
-intervals, not an isolated measurement of the hologram renderer's own contribution. Issue #506 identifies the plan's
-1.5 ms p95 budget as the **seated rig's** budget. These whole-frame intervals cannot decide that component's gate;
-the rig-specific measurement is still owed. The earlier capped sample in the client witness is retained as context
-only and is not used for the uncapped results.
+intervals, not an isolated measurement of the hologram renderer's contribution. Issue #506 identifies the plan's
+1.5 ms p95 budget as the **seated rig's** budget. A later one-Halcyon local integrated-world run with mining off
+measured the rig's render-thread world and HUD callbacks at 1.9017 ms p95, exceeding that budget under those
+conditions. It includes scheduling and driver waits and does not isolate asynchronous GPU time. The separate
+0.6 ms CPU budget remains undecided because the Windows CPU timer was too coarse. See [`rig-local/`](rig-local/)
+for the method and limits. The earlier capped sample in the client witness is retained as context only and is not
+used for the uncapped results.
 
 The separate `4-network` run installed temporary witnesses at Fabric's three-argument
 `ServerPlayNetworking.send` boundary and at the server's window markers. They count uncompressed `voidcraft:`
