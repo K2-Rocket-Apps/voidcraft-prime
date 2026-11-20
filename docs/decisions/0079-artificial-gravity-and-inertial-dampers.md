@@ -276,6 +276,15 @@ A held first-person player's render camera and Minecraft's pick use the same int
 The pick scope is thread-local and restored after nested calls. The integrated server never reads a client's
 render pose. Vanilla and Valkyrien Skies retain obstruction selection, reach and authoritative use handling.
 
+Minecraft also has a final block-use gate, `ServerPlayer.distanceToSqr(blockCentre) < 64`. The pinned VS
+adapter transforms the target through the latest ship pose while a movement packet can have restored an
+older player world position. `ServerPlayerHeldUseReachMixin` replaces only that distance calculation for
+held crew on a managed hull. It uses the same fresh validated local feet, rejects unavailable held context,
+and verifies the target record is active in the player's dimension. World targets, unmanaged hulls and
+unheld players use the original engine calculation. The eight-metre server limit, pending-teleport gate,
+hit-point validation, permissions, build height and game-mode use pipeline remain in place. A bytecode
+contract pins this late check and its unchanged limit against Minecraft 1.20.1.
+
 Physical stations measure their existing four-metre range using a fresh validated local player position.
 `CrewInteractionPoses` starts from server-owned boarding or placement, accepts at most 0.8 metres per server
 tick with a two-metre burst, and expires an interaction sample after four ticks. A held player with an invalid,

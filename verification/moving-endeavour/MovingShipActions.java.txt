@@ -148,6 +148,10 @@ public final class MovingShipActions {
                 return;
             }
             if (mode.equals("ROUTE")) prepareWalkingRoute(mc);
+            if (mode.equals("REBOARD")) {
+                if (origin == null) { log(mc, "REBOARD FAIL no_anchor"); finish(mc); return; }
+                stageAt(mc, origin.getX() + .5, origin.getY() + .01, origin.getZ() + .5);
+            }
             if (mode.equals("PLACE")) {
                 var pose = CrewGravityClient.status().orElseThrow();
                 origin = placementDeck(mc, pose);
@@ -158,7 +162,9 @@ public final class MovingShipActions {
                 }
                 fixtureCells.clear();
                 for (BlockPos cell : List.of(origin.offset(3, -1, 0), origin.offset(3, 0, 0),
-                        origin.offset(2, 0, 0))) fixtureCells.put(cell, mc.level.getBlockState(cell));
+                        origin.offset(0, 0, 3), origin.offset(0, 0, 2))) {
+                    fixtureCells.put(cell, mc.level.getBlockState(cell));
+                }
                 stageAt(mc, origin.getX() + .5, origin.getY() + .01, origin.getZ() + .5);
                 command(mc, "clear @s minecraft:gold_block");
                 command(mc, "scoreboard objectives add movingInv dummy");
@@ -190,6 +196,14 @@ public final class MovingShipActions {
         if (mode.equals("PLACE")) placement(mc);
         if (mode.equals("CONSOLES")) console(mc);
         if (mode.equals("ROUTE")) walkingRoute(mc);
+        if (mode.equals("REBOARD")) {
+            if (tick >= 10 && CrewGravityClient.serverHolds()
+                    && CrewGravityClient.status().filter(p -> p.ship() == engineShip).isPresent()) {
+                log(mc, "REBOARD HELD"); finish(mc);
+            } else if (tick > 300) {
+                log(mc, "REBOARD FAIL timeout"); finish(mc);
+            }
+        }
         if (mode.equals("WALKOFF") || mode.equals("FLOOR")) releaseControl(mc);
     }
 
@@ -197,8 +211,8 @@ public final class MovingShipActions {
         release(mc);
         if (tick == 1) {
             boolean top = index < 5;
-            target = origin.offset(3, top ? -1 : 0, 0);
-            destination = top ? target.above() : target.west();
+            target = top ? origin.offset(3, -1, 0) : origin.offset(0, 0, 3);
+            destination = top ? target.above() : target.north();
             originalTarget = fixtureCells.get(target);
             originalDestination = fixtureCells.get(destination);
             if (!top) command(mc, "setblock " + coords(target) + " minecraft:stone");
@@ -209,16 +223,16 @@ public final class MovingShipActions {
                 BlockPos neighbor = destination.relative(face);
                 neighbors.put(neighbor, mc.level.getBlockState(neighbor));
             }
-            aim(mc, target.getX() + (index < 5 ? .5 : 0.0),
-                    target.getY() + (index < 5 ? 1.0 : .5), target.getZ() + .5);
+            aim(mc, target.getX() + .5,
+                    target.getY() + (index < 5 ? 1.0 : .5), target.getZ() + (index < 5 ? .5 : 0));
         }
         if (tick > 20 && tick <= 25 && CrewGravityClient.status().isPresent()) {
-            aim(mc, target.getX() + (index < 5 ? .5 : 0.0),
-                    target.getY() + (index < 5 ? 1.0 : .5), target.getZ() + .5);
+            aim(mc, target.getX() + .5,
+                    target.getY() + (index < 5 ? 1.0 : .5), target.getZ() + (index < 5 ? .5 : 0));
         }
         if (tick == 24) {
             inventoryBefore = mc.player.getMainHandItem().getCount();
-            Direction face = index < 5 ? Direction.UP : Direction.WEST;
+            Direction face = index < 5 ? Direction.UP : Direction.NORTH;
             expectedHit = mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
                     && hit.getBlockPos().equals(target) && hit.getDirection() == face;
             log(mc, "PLACE AIM index=" + index + " expectedFace=" + face + " match=" + expectedHit
@@ -775,12 +789,13 @@ public final class MovingShipActions {
                     BlockPos feet = new BlockPos(x, y, z);
                     boolean clear = true;
                     for (int dx = 0; dx <= 3; dx++) {
-                        BlockPos cell = feet.offset(dx, 0, 0);
-                        String floor = BuiltInRegistries.BLOCK.getKey(
-                                mc.level.getBlockState(cell.below()).getBlock()).toString();
-                        clear &= (floor.equals("voidcraft:hull_plating") || floor.equals("voidcraft:hull_plate"))
-                                && mc.level.getBlockState(cell).isAir()
-                                && mc.level.getBlockState(cell.above()).isAir();
+                        for (BlockPos cell : List.of(feet.offset(dx, 0, 0), feet.offset(0, 0, dx))) {
+                            String floor = BuiltInRegistries.BLOCK.getKey(
+                                    mc.level.getBlockState(cell.below()).getBlock()).toString();
+                            clear &= (floor.equals("voidcraft:hull_plating") || floor.equals("voidcraft:hull_plate"))
+                                    && mc.level.getBlockState(cell).isAir()
+                                    && mc.level.getBlockState(cell.above()).isAir();
+                        }
                     }
                     double distance = feet.distToCenterSqr(pose.feetX(), pose.feetY(), pose.feetZ());
                     if (clear && distance < best) { nearest = feet; best = distance; }

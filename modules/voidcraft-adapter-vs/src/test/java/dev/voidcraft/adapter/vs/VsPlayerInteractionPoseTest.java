@@ -42,4 +42,28 @@ class VsPlayerInteractionPoseTest {
         ModelPoint worldDerived = new ModelPoint(5, 6, 7);
         assertEquals(worldDerived, VsPlayerInteractionPose.WORLD.resolve(() -> worldDerived).orElseThrow());
     }
+
+    @Test
+    void nativeUseCheckMeasuresTheDeckEvenWhenTheWorldMetricApproachesItsEightMetreLimit() {
+        var pose = new VsPlayerInteractionPose(true, Optional.of(new ModelPoint(0, 1, 0)));
+        assertEquals(9.25, pose.useDistanceSquared(new ModelPoint(3, .5, 0), () -> 55.674293));
+    }
+
+    @Test
+    void nativeUseCheckRetainsTheEightMetreBoundaryInsteadOfBypassingDistance() {
+        var pose = new VsPlayerInteractionPose(true, Optional.of(new ModelPoint(0, 1, 0)));
+        assertEquals(64, pose.useDistanceSquared(new ModelPoint(8, 1, 0), () -> 0));
+    }
+
+    @Test
+    void nativeUseCheckFailsClosedForMissingOrMismatchedHeldPose() {
+        assertEquals(Double.POSITIVE_INFINITY, VsPlayerInteractionPose.UNAVAILABLE
+                .useDistanceSquared(new ModelPoint(0, 0, 0), () -> 0));
+    }
+
+    @Test
+    void nativeUseCheckPreservesOrdinaryUnheldAndSeatedDistances() {
+        assertEquals(37, VsPlayerInteractionPose.WORLD
+                .useDistanceSquared(new ModelPoint(0, 0, 0), () -> 37));
+    }
 }

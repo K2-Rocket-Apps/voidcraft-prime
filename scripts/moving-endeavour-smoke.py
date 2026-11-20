@@ -1,6 +1,7 @@
 """Real-client crew baseline on Windows or Linux. Uses an isolated disposable run directory."""
 import argparse
 import hashlib
+import json
 import math
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ parser.add_argument('--placement-only', action='store_true', help='Run aimed pla
 parser.add_argument('--integrated', action='store_true', help='Host the fixture inside the real client')
 parser.add_argument('--route-only', action='store_true', help='Compare an identical measured walking loop at each speed')
 parser.add_argument('--with-route', action='store_true', help='Also measure the walking loop before each placement phase')
+parser.add_argument('--trace-use', action='store_true', help='Observe server packet gates and actual use results')
 parser.add_argument('--speeds', default='35 50 100 0')
 args = parser.parse_args()
 args.actions = args.actions or args.placement_only or args.route_only
@@ -51,6 +53,15 @@ walker = source.read_text(encoding='utf-8').replace('"tp @s %.2f %.2f %.2f"',
 harness.write_text(walker, encoding='utf-8')
 server_bootstrap = root / 'modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/VoidcraftBootstrap.java'
 server_original = server_bootstrap.read_bytes()
+trace_config = root / 'modules/voidcraft-bootstrap/src/main/resources/voidcraft.gravity.mixins.json'
+trace_original = trace_config.read_bytes()
+trace_java = root / 'modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/gravity/mixin/MovingUseTraceMixin.java'
+if args.trace_use:
+    trace_java.write_bytes((Path(__file__).resolve().parents[1]
+        / 'verification/moving-endeavour/MovingUseTraceMixin.java.txt').read_bytes())
+    config = json.loads(trace_original)
+    config['mixins'].append('MovingUseTraceMixin')
+    trace_config.write_text(json.dumps(config, indent=2) + '\n', encoding='utf-8')
 stage_source = Path(__file__).resolve().parents[1] / 'verification/moving-endeavour/MovingShipStage.java.txt'
 stage_harness = server_bootstrap.parent / 'gravity/MovingShipStage.java'
 stage_harness.write_bytes(stage_source.read_bytes())
@@ -235,8 +246,8 @@ try:
                     wait_for('MOVING ' + control + ' DONE', 45, since)
                     time.sleep(2)
                     since = server_log.stat().st_size
-                    command('say CREWSPEED DO BOARD')
-                    wait_for('CREWSPEED BOARDED', 90, since)
+                    command('say MOVING DO REBOARD')
+                    wait_for('MOVING REBOARD DONE', 45, since)
                     time.sleep(2)
             command('say CREWSPEED MARK endeavour-control')
             command('say CREWSPEED DO NOFIELD')
@@ -265,6 +276,9 @@ finally:
             client.terminate()
     bootstrap.write_bytes(original)
     server_bootstrap.write_bytes(server_original)
+    if args.trace_use:
+        trace_config.write_bytes(trace_original)
+        trace_java.unlink(missing_ok=True)
     stage_harness.unlink(missing_ok=True)
     harness.unlink(missing_ok=True)
     if args.actions:

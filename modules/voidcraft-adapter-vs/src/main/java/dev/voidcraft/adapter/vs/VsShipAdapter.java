@@ -589,6 +589,34 @@ public final class VsShipAdapter {
         interactionPoses = Objects.requireNonNull(source, "source");
     }
 
+    /**
+     * Minecraft's final block-use distance check, in the frame of the target ship for validated held crew.
+     * Ordinary world, unmanaged ship and unheld-player checks retain the engine's original distance.
+     */
+    public static double useItemDistanceSquared(ServerPlayer player, double x, double y, double z,
+            java.util.function.DoubleSupplier ordinaryDistance) {
+        ServerLevel level = player.serverLevel();
+        if (!level.getServer().isSameThread()) {
+            return ordinaryDistance.getAsDouble();
+        }
+        VsShipAdapter adapter = ACTIVE_BY_SERVER.get(level.getServer());
+        Ship managed = ValkyrienSkies.api().getShipManagingBlock(level, BlockPos.containing(x, y, z));
+        if (adapter == null || managed == null) {
+            return ordinaryDistance.getAsDouble();
+        }
+        VsShipRecord record = adapter.byEngineId.get(managed.getId());
+        if (record == null) {
+            return ordinaryDistance.getAsDouble();
+        }
+        VsPlayerInteractionPose pose = adapter.interactionPoses.apply(player, record.handle());
+        ResourceLocation dimension = level.dimension().location();
+        if (pose.held() && (record.state() != ShipLifecycleState.ACTIVE
+                || !record.dimension().equals(new DimensionKey(dimension.getNamespace(), dimension.getPath())))) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return pose.useDistanceSquared(new ModelPoint(x, y, z), ordinaryDistance);
+    }
+
     /** Server entity access for Issue #30, still behind the Voidcraft-owned Ship API boundary. */
     public DecompressionEntityPort entityEffects() {
         return entityEffects;

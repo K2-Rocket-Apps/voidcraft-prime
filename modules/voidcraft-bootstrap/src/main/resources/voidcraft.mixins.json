@@ -11,7 +11,8 @@
     "ServerPlayerVsIdentityMixin",
     "VsShipDeltaFanOutMixin",
     "AssemblerAttributionMixin",
-    "VsTransferReloadMixin"
+    "VsTransferReloadMixin",
+    "ServerPlayerHeldUseReachMixin"
   ],
   "injectors": {
     "defaultRequire": 1

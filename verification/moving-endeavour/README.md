@@ -58,12 +58,12 @@ That candidate's full tour failed, as the record states. It led to further fixes
 | Fixed-build test | Measured speed | Exact placements / inventory | Consoles | Verdict |
 | --- | ---: | --- | --- | --- |
 | Dedicated, nominal 50 | 53.540 m/s | 10/10 and 10/10 | 13/13 | Action phase passed |
-| Dedicated, nominal 100 | 104.355 m/s | 10/10 and 10/10 | 13/13 | Action phase passed |
+| Dedicated, nominal 100 | 104.355 m/s | 10/10 and 10/10 | 12/13 | Computer station refusal under investigation |
 | Dedicated, stationary | pending | pending | pending | Running |
 | Dedicated, nominal 35 | pending | pending | pending | Running |
 | Singleplayer, nominal 35 | 39.156 m/s | 10/10 and 10/10 | 13/13 | PASS |
 
-The first dedicated launch completed its 50 and 100 action phases, then hit the harness's 120-second
+The first dedicated launch recorded its 50 and 100 action phases, then hit the harness's 120-second
 braking deadline before reaching 35 m/s. Its completed phases remain evidence; that launch is not reported
 as a complete passing matrix. The deadline is now 900 seconds. The remaining cases run in `final-low`.
 The first connection of `final-low` timed out before any action started; an ordinary client reconnect worked.
