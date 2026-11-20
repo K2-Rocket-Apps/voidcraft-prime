@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "speeds": [
+    {
+      "target": 35,
+      "measured": 39.15600287312279,
+      "placements": 10,
+      "inventory": 10,
+      "consoles": 13,
+      "discovered": 13
+    }
+  ],
+  "findings": []
+}

@@ -15,6 +15,12 @@ def judge(server, client, speeds, placement_only=False, route_only=False):
     travel = server[:control] if control >= 0 else server
     if 'gravity released' in travel:
         findings.append('Unexpected gravity release during travel')
+    client_control = client.find('CREWSPEED MARK endeavour-exit-controls')
+    if client_control < 0:
+        client_control = client.find('CREWSPEED MARK endeavour-control')
+    client_travel = client[:client_control] if client_control >= 0 else client
+    if 'the local player was let go:' in client_travel:
+        findings.append('Unexpected client release during travel')
     if control < 0 or 'NO_FIELD' not in server[control:]:
         findings.append('Missing verified gravity-generator removal control')
     for target in speeds:
@@ -71,6 +77,9 @@ def judge(server, client, speeds, placement_only=False, route_only=False):
         for action in ['WALKOFF', 'FLOOR']:
             if 'MOVING ' + action + ' PASS' not in client:
                 findings.append('Missing verified ' + action.lower() + ' control')
+        for last, edge in re.findall(r'MOVING WALKOFF PASS lastX=([-+\d.eE]+) edge=([-+\d.eE]+)', client):
+            if float(last) < float(edge) - .05:
+                findings.append('Walk-off release preceded the footprint clearing the edge')
     if route_only:
         legs = re.findall(r'\(moving-endeavour\) MOVING ROUTE LEG index=(\d+) dx=([-\d.]+) dz=([-\d.]+)', client)
         loops = re.findall(r'\(moving-endeavour\) MOVING ROUTE PASS drift=([\d.eE+-]+)', client)

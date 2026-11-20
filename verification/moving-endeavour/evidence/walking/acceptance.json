@@ -1,0 +1,46 @@
+{
+  "passed": true,
+  "speeds": [
+    {
+      "target": 0,
+      "measured": 0.012,
+      "placements": 0,
+      "inventory": 0,
+      "consoles": 0,
+      "discovered": null,
+      "route_error": 0.0,
+      "return_drift": 0.00018079206347465515
+    },
+    {
+      "target": 35,
+      "measured": 38.95600463343232,
+      "placements": 0,
+      "inventory": 0,
+      "consoles": 0,
+      "discovered": null,
+      "route_error": 0.0,
+      "return_drift": 0.00018079206347465515
+    },
+    {
+      "target": 50,
+      "measured": 52.18511206273299,
+      "placements": 0,
+      "inventory": 0,
+      "consoles": 0,
+      "discovered": null,
+      "route_error": 0.0,
+      "return_drift": 0.00018079206347465515
+    },
+    {
+      "target": 100,
+      "measured": 103.31054808682411,
+      "placements": 0,
+      "inventory": 0,
+      "consoles": 0,
+      "discovered": null,
+      "route_error": 0.0,
+      "return_drift": 0.00018079206347465515
+    }
+  ],
+  "findings": []
+}
