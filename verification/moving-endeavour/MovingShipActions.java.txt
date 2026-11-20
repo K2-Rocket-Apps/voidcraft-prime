@@ -355,12 +355,22 @@ public final class MovingShipActions {
             }
             case "CONTEXT_WAIT" -> {
                 if (tick < 30) return;
-                boolean closed = mc.screen == null && mc.player.containerMenu == mc.player.inventoryMenu;
-                log(mc, "CONSOLES CONTEXT_EXPIRED index=" + index + " closed=" + closed);
-                if (!closed) {
-                    log(mc, "CONSOLES FAIL OUT_OF_RANGE_CONTEXT_RETAINED index=" + index);
-                    mc.player.closeContainer();
+                if (mc.player.containerMenu instanceof EngineeringConsoleMenu menu) {
+                    reactorBefore = menu.status(BridgeStationBlockEntity.ENG_IDX_TARGET);
+                    clickLabel(mc, "voidcraft.engineering.target_up");
+                    change("CONTEXT_RESULT");
+                    return;
                 }
+                log(mc, "CONSOLES CONTEXT_REVOKED index=" + index + " menu_closed=true");
+                change("DISTANT");
+            }
+            case "CONTEXT_RESULT" -> {
+                if (tick < 25) return;
+                boolean unchanged = !(mc.player.containerMenu instanceof EngineeringConsoleMenu menu)
+                        || menu.status(BridgeStationBlockEntity.ENG_IDX_TARGET) == reactorBefore;
+                log(mc, "CONSOLES CONTEXT_REVOKED index=" + index + " unchanged=" + unchanged);
+                if (!unchanged) log(mc, "CONSOLES FAIL OUT_OF_RANGE_COMMAND_APPLIED index=" + index);
+                mc.player.closeContainer();
                 change("DISTANT");
             }
             case "LEAVE" -> {
@@ -589,14 +599,17 @@ public final class MovingShipActions {
         AABBic box = ValkyrienSkies.getShipById(mc.level, pose.ship()).getShipAABB();
         BlockPos floor = null;
         double nearest = Double.POSITIVE_INFINITY;
-        for (int y = box.minY(); y <= box.maxY(); y++) {
-            for (int z = box.minZ(); z <= box.maxZ(); z++) {
-                BlockPos candidate = new BlockPos(box.maxX(), y, z);
-                if (mc.level.getBlockState(candidate).isCollisionShapeFullBlock(mc.level, candidate)
-                        && mc.level.getBlockState(candidate.above()).isAir()
-                        && mc.level.getBlockState(candidate.above(2)).isAir()) {
-                    double distance = Math.pow(y + 1 - pose.feetY(), 2) + Math.pow(z + .5 - pose.feetZ(), 2);
-                    if (distance < nearest) { floor = candidate; nearest = distance; }
+        for (int x = box.maxX(); x >= box.minX() && floor == null; x--) {
+            for (int y = box.minY(); y <= box.maxY(); y++) {
+                for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                    BlockPos candidate = new BlockPos(x, y, z);
+                    if (mc.level.getBlockState(candidate).isCollisionShapeFullBlock(mc.level, candidate)
+                            && mc.level.getBlockState(candidate.above()).isAir()
+                            && mc.level.getBlockState(candidate.above(2)).isAir()
+                            && clearToEdge(mc, candidate, box.maxX())) {
+                        double distance = Math.pow(y + 1 - pose.feetY(), 2) + Math.pow(z + .5 - pose.feetZ(), 2);
+                        if (distance < nearest) { floor = candidate; nearest = distance; }
+                    }
                 }
             }
         }
@@ -651,5 +664,13 @@ public final class MovingShipActions {
 
     private static void stageAt(Minecraft mc, double x, double y, double z) {
         command(mc, String.format(Locale.ROOT, "movingtest stage %d %.2f %.2f %.2f", engineShip, x, y, z));
+    }
+
+    private static boolean clearToEdge(Minecraft mc, BlockPos floor, int maxX) {
+        for (int x = floor.getX() + 1; x <= maxX + 1; x++) {
+            if (!mc.level.getBlockState(new BlockPos(x, floor.getY() + 1, floor.getZ())).isAir()
+                    || !mc.level.getBlockState(new BlockPos(x, floor.getY() + 2, floor.getZ())).isAir()) return false;
+        }
+        return true;
     }
 }
