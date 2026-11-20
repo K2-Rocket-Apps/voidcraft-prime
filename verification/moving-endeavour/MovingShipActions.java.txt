@@ -142,6 +142,11 @@ public final class MovingShipActions {
             runTag = Long.toString(System.currentTimeMillis());
             CrewGravityClient.status().ifPresent(pose -> engineShip = pose.ship());
             release(mc);
+            if ((mode.equals("PLACE") || mode.equals("CONSOLES")) && CrewGravityClient.status().isEmpty()) {
+                log(mc, mode + " FAIL no_hold_before_action");
+                finish(mc);
+                return;
+            }
             if (mode.equals("ROUTE")) prepareWalkingRoute(mc);
             if (mode.equals("PLACE")) {
                 var pose = CrewGravityClient.status().orElseThrow();
