@@ -1,0 +1,36 @@
+{
+  "passed": false,
+  "speeds": [
+    {
+      "target": 50,
+      "measured": 53.00700377308644,
+      "placements": 6,
+      "inventory": 10,
+      "consoles": 7,
+      "discovered": 13
+    },
+    {
+      "target": 100,
+      "measured": 102.32400145615887,
+      "placements": 1,
+      "inventory": 1,
+      "consoles": 1,
+      "discovered": 13
+    }
+  ],
+  "turn": null,
+  "findings": [
+    "Missing verified gravity-generator removal control",
+    "50 m/s incomplete exact-cell placement or inventory proof",
+    "50 m/s missing an installed Endeavour console",
+    "50 m/s incomplete console renewal, control or departure proof",
+    "100 m/s incomplete exact-cell placement or inventory proof",
+    "100 m/s missing an installed Endeavour console",
+    "100 m/s incomplete console renewal, control or departure proof",
+    "Action trace contains an explicit failure or unverified UI/path gap",
+    "Client aim, neighbors or single-item consumption not verified for every placement",
+    "Missing verified walkoff control",
+    "Missing verified floor control"
+  ],
+  "scope": "Completed speed phases; high-speed launch later timed out braking for 35"
+}
