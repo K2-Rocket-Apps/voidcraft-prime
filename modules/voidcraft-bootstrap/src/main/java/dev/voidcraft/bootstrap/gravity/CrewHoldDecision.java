@@ -65,6 +65,11 @@ final class CrewHoldDecision {
             return new Evaluation(Optional.of(ship), Optional.of(verdict), Release.NOT_ABOARD);
         }
 
+        /** Missing client pose is unknown, while live power and floor failures remain decisive. */
+        static Evaluation awaitingPose(long ship, CrewGravityService.Verdict atLastFeet) {
+            return judged(ship, atLastFeet.held() ? CrewGravityService.Verdict.FRAME_UNAVAILABLE : atLastFeet);
+        }
+
         static Evaluation none(Release why) {
             return new Evaluation(Optional.empty(), Optional.empty(), why);
         }

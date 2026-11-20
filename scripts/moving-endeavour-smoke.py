@@ -184,6 +184,10 @@ try:
                 if args.actions:
                     command('say CREWSPEED DO STILL')
                     time.sleep(2)
+                    since = server_log.stat().st_size
+                    command('say CREWSPEED DO BOARD')
+                    wait_for('CREWSPEED BOARDED', 90, since)
+                    time.sleep(2)
                     command('gamemode survival CrewWalker')
                     since = server_log.stat().st_size
                     command('say MOVING DO PLACE')
@@ -202,6 +206,19 @@ try:
                     command('voidcraftdev helm ' + ship + ' idle')
                     time.sleep(8)
                     command('voidcraftdev inspect flight ' + ship)
+            if args.actions and not args.placement_only:
+                command('say CREWSPEED DO STILL')
+                time.sleep(1)
+                command('say CREWSPEED MARK endeavour-exit-controls')
+                for control in ['WALKOFF', 'FLOOR']:
+                    since = server_log.stat().st_size
+                    command('say MOVING DO ' + control)
+                    wait_for('MOVING ' + control + ' DONE', 45, since)
+                    time.sleep(2)
+                    since = server_log.stat().st_size
+                    command('say CREWSPEED DO BOARD')
+                    wait_for('CREWSPEED BOARDED', 90, since)
+                    time.sleep(2)
             command('say CREWSPEED MARK endeavour-control')
             command('say CREWSPEED DO NOFIELD')
             time.sleep(6)

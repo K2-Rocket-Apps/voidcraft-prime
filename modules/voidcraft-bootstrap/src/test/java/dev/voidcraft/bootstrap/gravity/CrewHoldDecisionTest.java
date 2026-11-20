@@ -22,6 +22,38 @@ class CrewHoldDecisionTest {
     private final CrewHoldDecision decision = new CrewHoldDecision();
 
     @Test
+    void aMissingLocalReportWaitsWithoutTreatingOldWorldCoordinatesAsDeparture() {
+        for (int i = 0; i < CrewHoldDecision.UNKNOWN_GRACE_EVALUATIONS; i++) {
+            Outcome held = decision.decide(PLAYER, Optional.of(SHIP), Evaluation.awaitingPose(SHIP, Verdict.HELD));
+            assertEquals(Optional.of(SHIP), held.holding());
+            assertTrue(held.graced());
+        }
+        Outcome expired = decision.decide(PLAYER, Optional.of(SHIP), Evaluation.awaitingPose(SHIP, Verdict.HELD));
+        assertEquals(Optional.of(Release.UNREADABLE), expired.release());
+    }
+
+    @Test
+    void missingReportsStillHonorDestroyedFloorAndLostPowerImmediately() {
+        assertEquals(Optional.of(Release.NO_DECK), decision.decide(PLAYER, Optional.of(SHIP),
+                Evaluation.awaitingPose(SHIP, Verdict.NO_DECK)).release());
+        assertEquals(Optional.of(Release.NO_FIELD), decision.decide(PLAYER, Optional.of(SHIP),
+                Evaluation.awaitingPose(SHIP, Verdict.NO_FIELD)).release());
+        assertTrue(decision.decide(PLAYER, Optional.empty(),
+                Evaluation.awaitingPose(SHIP, Verdict.HELD)).holding().isEmpty());
+    }
+
+    @Test
+    void aNewLocalReportEndsTheTransientStreak() {
+        for (int i = 0; i < CrewHoldDecision.UNKNOWN_GRACE_EVALUATIONS; i++) {
+            decision.decide(PLAYER, Optional.of(SHIP), Evaluation.awaitingPose(SHIP, Verdict.HELD));
+        }
+        assertFalse(decision.decide(PLAYER, Optional.of(SHIP),
+                Evaluation.judged(SHIP, Verdict.HELD)).graced());
+        assertTrue(decision.decide(PLAYER, Optional.of(SHIP),
+                Evaluation.awaitingPose(SHIP, Verdict.HELD)).graced());
+    }
+
+    @Test
     void aHeldVerdictHoldsHer() {
         Outcome outcome = decision.decide(PLAYER, Optional.empty(), Evaluation.judged(SHIP, Verdict.HELD));
         assertEquals(Optional.of(SHIP), outcome.holding());

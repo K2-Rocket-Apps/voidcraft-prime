@@ -59,6 +59,9 @@ public final class MovingShipActions {
     private static String uiKind;
     private static int uiBefore;
     private static long fixtureShip;
+    private static double edgeLimit;
+    private static double lastControlX;
+    private static final Map<BlockPos, BlockState> controlFloor = new LinkedHashMap<>();
 
     public static void register() {
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> heard(message.getString()));
@@ -156,6 +159,7 @@ public final class MovingShipActions {
                 }
                 log(mc, "CONSOLES discovered=" + consoles.size());
             }
+            if (mode.equals("WALKOFF") || mode.equals("FLOOR")) prepareReleaseControl(mc);
         }
         if (mode.isEmpty()) return;
         tick++;
@@ -163,13 +167,14 @@ public final class MovingShipActions {
                 "%s test %d  |  measured speed %.1f m/s", mode, index + 1, speed(mc))), false);
         if (mode.equals("PLACE")) placement(mc);
         if (mode.equals("CONSOLES")) console(mc);
+        if (mode.equals("WALKOFF") || mode.equals("FLOOR")) releaseControl(mc);
     }
 
     private static void placement(Minecraft mc) {
         release(mc);
         if (tick == 1) {
             boolean top = index < 5;
-            target = origin.offset(2, top ? -1 : 0, 0);
+            target = origin.offset(3, top ? -1 : 0, 0);
             destination = top ? target.above() : target.west();
             originalTarget = mc.level.getBlockState(target);
             originalDestination = mc.level.getBlockState(destination);
@@ -406,7 +411,9 @@ public final class MovingShipActions {
                 int next = uiBefore == 2 ? 1 : 2;
                 uiClicked = clickText(mc, Component.translatable("screen.voidcraft.defense.level", next).getString());
             }
-            case "HelmConsoleScreen" -> uiClicked = clickLabel(mc, "voidcraft.helm.page.nav");
+            case "HelmConsoleScreen" -> uiClicked = clickText(mc,
+                    Component.translatable("voidcraft.helm.page.nav").getString())
+                    || clickText(mc, Component.translatable("voidcraft.helm.page.flight").getString());
             case "CaptainConsoleScreen" -> uiClicked = mc.screen.keyPressed(262, 0, 0);
             case "TacticalConsoleScreen", "TransporterConsoleScreen" ->
                     uiClicked = mc.screen.keyPressed(50, 0, 0);
@@ -546,5 +553,71 @@ public final class MovingShipActions {
         if (pose.isEmpty()) return Double.NaN;
         var ship = ValkyrienSkies.getShipById(mc.level, pose.get().ship());
         return ship == null ? Double.NaN : ship.getVelocity().length();
+    }
+
+    private static void prepareReleaseControl(Minecraft mc) {
+        var pose = CrewGravityClient.status().orElseThrow();
+        AABBic box = ValkyrienSkies.getShipById(mc.level, pose.ship()).getShipAABB();
+        BlockPos floor = null;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (int y = box.minY(); y <= box.maxY(); y++) {
+            for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                BlockPos candidate = new BlockPos(box.maxX(), y, z);
+                if (mc.level.getBlockState(candidate).isCollisionShapeFullBlock(mc.level, candidate)
+                        && mc.level.getBlockState(candidate.above()).isAir()
+                        && mc.level.getBlockState(candidate.above(2)).isAir()) {
+                    double distance = Math.pow(y + 1 - pose.feetY(), 2) + Math.pow(z + .5 - pose.feetZ(), 2);
+                    if (distance < nearest) { floor = candidate; nearest = distance; }
+                }
+            }
+        }
+        if (floor == null) {
+            log(mc, mode + " FAIL no_outer_edge_surface");
+            finish(mc);
+            return;
+        }
+        target = floor;
+        edgeLimit = floor.getX() + 1.3;
+        controlFloor.clear();
+        for (int below = 0; below < 4; below++) {
+            BlockPos cell = floor.below(below);
+            controlFloor.put(cell, mc.level.getBlockState(cell));
+        }
+        command(mc, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f",
+                floor.getX() + .5, floor.getY() + 1.01, floor.getZ() + .5));
+        log(mc, mode + " SETUP surface=" + coords(floor) + " edge=" + edgeLimit);
+    }
+
+    private static void releaseControl(Minecraft mc) {
+        if (tick < 30) return;
+        var pose = CrewGravityClient.status();
+        if (tick == 30 && pose.isEmpty()) {
+            log(mc, mode + " FAIL staging_not_held");
+            finish(mc);
+            return;
+        }
+        if (pose.isPresent()) lastControlX = pose.get().feetX();
+        if (mode.equals("WALKOFF") && pose.isPresent()) {
+            aim(mc, pose.get().feetX() + 4, pose.get().feetY() + mc.player.getEyeHeight(), pose.get().feetZ());
+            mc.options.keyUp.setDown(true);
+        }
+        if (mode.equals("FLOOR") && tick == 30) {
+            for (BlockPos cell : controlFloor.keySet()) command(mc, "setblock " + coords(cell) + " minecraft:air");
+        }
+        if (tick > 30 && pose.isEmpty() && !CrewGravityClient.serverHolds()) {
+            release(mc);
+            boolean expected = mode.equals("FLOOR") || lastControlX >= edgeLimit - .5;
+            log(mc, mode + (expected ? " PASS" : " FAIL early_release") + " lastX=" + lastControlX
+                    + " edge=" + edgeLimit + " cause=" + CrewGravityClient.lastRelease());
+            if (mode.equals("FLOOR")) controlFloor.forEach((cell, state) -> restore(mc, cell, state));
+            finish(mc);
+            return;
+        }
+        if (tick >= 150) {
+            release(mc);
+            log(mc, mode + " FAIL release_timeout");
+            if (mode.equals("FLOOR")) controlFloor.forEach((cell, state) -> restore(mc, cell, state));
+            finish(mc);
+        }
     }
 }

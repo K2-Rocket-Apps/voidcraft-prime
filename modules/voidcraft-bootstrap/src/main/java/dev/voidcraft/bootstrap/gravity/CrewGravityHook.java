@@ -441,6 +441,22 @@ public final class CrewGravityHook {
             return new Evaluated(CrewHoldDecision.Evaluation.judged(report.get().ship(), verdict),
                     Optional.of(report.get().feet()), "report");
         }
+        Optional<Long> heldShip = poses ? ledger.told(player.getUUID()) : Optional.empty();
+        if (heldShip.isPresent()) {
+            Optional<ShipHandle> handle = activeHandle(heldShip.get());
+            if (handle.isEmpty()) {
+                return new Evaluated(CrewHoldDecision.Evaluation.none(CrewHoldDecision.Release.SHIP_GONE),
+                        Optional.empty(), "waiting for report");
+            }
+            Optional<ModelPoint> lastFeet = interactionPoses.anchor(player.getUUID(), handle.get());
+            if (lastFeet.isPresent()) {
+                // Catch-up ticks after a stall can outpace client reports. A world position from the older
+                // client transform cannot establish departure from the newer ship frame. Keep only the
+                // existing bounded unknown-data grace, without placing the player or granting stale reach.
+                return new Evaluated(CrewHoldDecision.Evaluation.awaitingPose(heldShip.get(),
+                        service.judgeAt(handle.get(), lastFeet.get())), lastFeet, "waiting for report");
+            }
+        }
         Optional<ShipKey> aboard = ships.shipCarrying(player);
         if (aboard.isEmpty()) {
             return new Evaluated(CrewHoldDecision.Evaluation.none(CrewHoldDecision.Release.NOT_ABOARD),

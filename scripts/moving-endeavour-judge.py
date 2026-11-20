@@ -9,7 +9,9 @@ import sys
 def judge(server, client, speeds):
     findings = []
     rows = []
-    control = server.find('CREWSPEED MARK endeavour-control')
+    control = server.find('CREWSPEED MARK endeavour-exit-controls')
+    if control < 0:
+        control = server.find('CREWSPEED MARK endeavour-control')
     travel = server[:control] if control >= 0 else server
     if 'gravity released' in travel:
         findings.append('Unexpected gravity release during travel')
