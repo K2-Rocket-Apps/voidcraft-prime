@@ -310,7 +310,8 @@ final class HoloViewPage {
                 return;
             }
             HoloReticle.draw(pen, x, y, radius, f.lock, f.lockProgress, f.motion, f.nowMs, false, f.config);
-            pen.text(f.lockWord(), x, y + radius * 1.45 + 6, f.lockRgb(), HoloPen.CENTRE);
+            // Under the reticle, but never down into the hint line at the foot of the view.
+            pen.text(f.lockWord(), x, Math.min(y + radius * 1.45 + 6, bottom - 34), f.lockRgb(), HoloPen.CENTRE);
             pip(f, mark, HoloPen.AMBER, 1.0);
         } else if (mark.kind() == OverlayMark.Kind.CHEVRON) {
             arrow(f, mark, f.lockRgb() == HoloPen.DIM ? HoloPen.CYAN : f.lockRgb(), 1.0, true);
