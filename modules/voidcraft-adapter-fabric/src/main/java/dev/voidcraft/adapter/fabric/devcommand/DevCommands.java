@@ -180,6 +180,7 @@ public final class DevCommands {
                 .then(spawnCommand())
                 .then(selectCommand())
                 .then(copyCommand())
+                .then(spaceCommand())
                 .then(Commands.literal("spawned").executes(ctx -> runLines(ctx,
                         () -> requireGateway().shipSpawned())))
                 .then(Commands.literal("despawn").then(Commands.argument("which", StringArgumentType.word())
@@ -230,6 +231,36 @@ public final class DevCommands {
                                     "ship")), yawOf(ctx), Optional.ofNullable(ctx.getSource().getPlayer())
                                     .map(ServerPlayer::getUUID));
                         })));
+    }
+
+    /**
+     * {@code ship space <here|id> [<x> <y> <z>]} (Issue #745): sends the ship, and every player standing aboard her,
+     * to {@code voidcraft:space}, by default in front of the Cradle, or with her world anchor at the named point.
+     * {@code ship space status} says how the last one went. A developer fixture, not a gameplay path.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> spaceCommand() {
+        return Commands.literal("space")
+                .then(Commands.literal("status").executes(ctx -> runLines(ctx,
+                        () -> requireGateway().shipSpaceStatus())))
+                .then(Commands.argument("ship", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            builder.suggest("here");
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> runLines(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            return gateway.shipSpace(resolveShipArgument(ctx, gateway, "ship"), Optional.empty());
+                        }))
+                        .then(Commands.argument("at", net.minecraft.commands.arguments.coordinates.Vec3Argument
+                                .vec3(false))
+                                .executes(ctx -> runLines(ctx, () -> {
+                                    DevCommandGateway gateway = requireGateway();
+                                    // Relative coordinates read from where the command is run, as vanilla's /tp.
+                                    Vec3 at = net.minecraft.commands.arguments.coordinates.Vec3Argument
+                                            .getVec3(ctx, "at");
+                                    return gateway.shipSpace(resolveShipArgument(ctx, gateway, "ship"),
+                                            Optional.of(new WorldPoint(at.x, at.y, at.z)));
+                                }))));
     }
 
     /** Which way the command's player faces, or south from the console. */

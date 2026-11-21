@@ -624,6 +624,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`SPACE_VISUALS_PROPS`, `SPACE_VISUALS_TAG`), and `python3 scripts/space-visual-scale.py` checks every visual radius
   against the approved apparent sizes. See [`docs/space-visuals-plan.md`](docs/space-visuals-plan.md) and
   [ADR-0126](docs/decisions/0126-space-visuals-presentation-and-cube-celestials.md).
+- `/voidcraftdev ship space <here|id> [x y z]` (Issue #745) sends a ship and every player standing aboard her to
+  `voidcraft:space` through the planet transfer's fenced native move and crew placement (`DevSpaceRelocation`,
+  `VsShipAdapter.beginDeveloperRelocation`); `ship space status` says how it went. No journal, so no crash recovery. See
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Sending a ship to space"). `scripts/ship-space-smoke.sh` is its live
+  check with one real client under Xvfb (`:83`), judged by `scripts/ship-space-judge.py`; same Gradle rule.
 - `/voidcraftdev space go [x y z]` puts the player who runs it in `voidcraft:space` (the default arrival is in front of the
   default pack's Cradle), and vanilla's `/execute in minecraft:overworld run tp @s ...` brings them back.
 - `/voidcraftdev space content status|reload` and `/voidcraftdev space objects near|inspect` (Issue #38,

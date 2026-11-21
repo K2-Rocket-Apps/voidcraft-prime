@@ -465,6 +465,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private RuntimeState runtime;
     private volatile DevCommandContext devContext;
     private dev.voidcraft.bootstrap.collision.CollisionRange collisionRange;
+    /** Issue #745: {@code /voidcraftdev ship space}; composed only with the developer commands. */
+    private dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation spaceRelocation;
     /** Issue #660: the one collision configuration every collision issue reads. Server-only, never replicated. */
     private volatile dev.voidcraft.bootstrap.collision.CollisionConfigHolder collisionConfig;
     private volatile ScenarioManager scenarioManager;
@@ -3451,6 +3453,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 devGateway.attachCollisionConfig(collisionConfig);
             }
             devGateway.attachPlanet(() -> planet);
+            spaceRelocation = new dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation(server, ships,
+                    ship -> matchSides.sideOf(ship).isPresent());
+            devGateway.attachSpaceRelocation(spaceRelocation);
             DevCommandBridge.install(devGateway);
         }
     }
@@ -3702,6 +3707,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         try {
             runEndTick(server);
             if (collisionRange != null) { collisionRange.tick(); }
+            if (spaceRelocation != null) { spaceRelocation.tick(); }
         } finally {
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
             long wholeTick = tickStartedNanos == 0L ? -1L : System.nanoTime() - tickStartedNanos;
@@ -4108,6 +4114,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     private void stopRuntime(MinecraftServer server) {
         if (collisionRange != null) { collisionRange.shutdown(); collisionRange = null; }
+        if (spaceRelocation != null) { spaceRelocation.shutdown(); spaceRelocation = null; }
         collisionWitnesses = null;
         adminControl = null;
         dev.voidcraft.bootstrap.bugreport.BugRecorderService stoppingRecorder = bugRecorder;

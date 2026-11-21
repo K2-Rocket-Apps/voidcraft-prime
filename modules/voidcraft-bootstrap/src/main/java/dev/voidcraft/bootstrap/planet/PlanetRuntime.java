@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.planet;
 
 import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.planet.PlanetApproach;
 import dev.voidcraft.domain.planet.PlanetTransferCoordinator;
@@ -124,7 +125,6 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     private final PlanetTransferCoordinator coordinator;
     private final Map<UUID, Arrival> arrivals = new LinkedHashMap<>();
     private final List<String> events = new ArrayList<>();
-    private static final int SETTLE_TICKS = 3;
     /** The hull census before admission has the same bound as every coordinator stage. */
     private static final int SURVEY_TICKS = 1_200;
     /**
@@ -132,7 +132,8 @@ public final class PlanetRuntime implements PlanetTransferPorts {
      * the destination chunk a few ticks after its blocks, so the first census can read the hull without its cargo.
      */
     private static final int DIGEST_SETTLE_OBSERVATIONS = 40;
-    private final Map<UUID, Integer> settling = new HashMap<>();
+    /** ADR-0163's crew placement and drag settling, shared with Issue #745's developer relocation. */
+    private final ShipCrewCarrier crew = new ShipCrewCarrier();
 
     private Watch watch;
     private Transfer transfer;
@@ -731,9 +732,7 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     }
 
     private static boolean inside(BlockRegion extent, ModelPoint local) {
-        return local.x() >= extent.min().x() - 1 && local.x() <= extent.max().x() + 2
-                && local.y() >= extent.min().y() - 1 && local.y() <= extent.max().y() + 4
-                && local.z() >= extent.min().z() - 1 && local.z() <= extent.max().z() + 2;
+        return ShipCrewCarrier.inside(extent, local);
     }
 
     private static AABB worldBox(ShipFrame frame, BlockRegion extent) {
@@ -1091,29 +1090,12 @@ public final class PlanetRuntime implements PlanetTransferPorts {
     }
 
     private void place(ServerPlayer player, ShipFrame frame, ModelPoint local) {
-        ServerLevel level = levelOf(frame.dimension()).orElseThrow();
-        WorldPoint at = frame.toWorld(local);
-        dev.voidcraft.adapter.vs.VsEntityDragging.forget(player);
-        player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
-        player.setDeltaMovement(0, 0, 0);
-        dev.voidcraft.adapter.vs.VsEntityDragging.forget(player);
-        settling.put(player.getUUID(), SETTLE_TICKS);
+        crew.place(player, levelOf(frame.dimension()).orElseThrow(), frame, local);
     }
 
     /** A placed player's drag state is forgotten for a few more ticks, until the hull's teleport is behind her. */
     private void settle() {
-        if (settling.isEmpty()) { return; }
-        var entries = settling.entrySet().iterator();
-        while (entries.hasNext()) {
-            var entry = entries.next();
-            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-            if (player != null) { dev.voidcraft.adapter.vs.VsEntityDragging.forget(player); }
-            if (player == null || entry.getValue() <= 1) {
-                entries.remove();
-            } else {
-                entry.setValue(entry.getValue() - 1);
-            }
-        }
+        crew.settle(server);
     }
 
     /**
@@ -1353,16 +1335,11 @@ public final class PlanetRuntime implements PlanetTransferPorts {
                 + frame.dimension() + " at " + frame.toWorld(local));
     }
 
-    private List<Map.Entry<ServerPlayer, ModelPoint>> crewAboard(ShipHandle handle, ShipFrame frame) {
+    private List<ShipCrewCarrier.Aboard> crewAboard(ShipHandle handle, ShipFrame frame) {
         Optional<BlockRegion> extent = ships.blocks().extentOf(handle).value();
         Optional<ServerLevel> level = levelOf(frame.dimension());
         if (extent.isEmpty() || level.isEmpty()) { return List.of(); }
-        List<Map.Entry<ServerPlayer, ModelPoint>> aboard = new ArrayList<>();
-        for (ServerPlayer player : level.orElseThrow().players()) {
-            ModelPoint local = frame.toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
-            if (inside(extent.orElseThrow(), local)) { aboard.add(Map.entry(player, local)); }
-        }
-        return aboard;
+        return ShipCrewCarrier.aboard(level.orElseThrow(), frame, extent.orElseThrow());
     }
 
     private List<String> approach(String[] words) {

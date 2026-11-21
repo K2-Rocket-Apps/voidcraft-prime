@@ -559,6 +559,75 @@ public final class VsShipAdapter {
                 VsTransferCommand.encode(record.engineId(), target));
     }
 
+    /** The journal half of the transfer ids Issue #745's developer relocations fence a ship under. */
+    private static final UUID DEVELOPER_RELOCATION = UUID.nameUUIDFromBytes(
+            "voidcraft/dev-relocation".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    /** The fence each developer relocation holds, by ship; server thread only. */
+    private final Map<ShipKey, dev.voidcraft.model.planet.PlanetTransfer.Id> developerRelocations = new HashMap<>();
+    private long developerRelocationSequence;
+
+    /**
+     * Developer fixture only (Issue #745's {@code ship space}): fences a ship as a planet transfer does (RECONCILING,
+     * a new epoch, held from the ordinary lifecycle) and moves her to a pose in any loaded dimension by the same
+     * qualified native route, the command run with the destination level as its source. Not a gameplay movement
+     * path: there is no journal, so a crash mid-move is not recovered. The momentum repair a transfer arms is not
+     * armed: the engine rebuilds the body at rest, which is what a caller asking for zero velocity wants. The caller
+     * calls {@link #settleDeveloperRelocation} each tick until it answers, and re-places any crew itself.
+     *
+     * @return the fenced incarnation, which {@link #settleDeveloperRelocation} takes
+     * @throws IllegalStateException when the handle is stale, the ship is not available, she is held by a transfer, or
+     *     the destination level is not loaded; nothing is fenced then
+     */
+    public ShipHandle beginDeveloperRelocation(ShipHandle handle, Motion target) {
+        VsShipRecord record = byKey.get(handle.ship());
+        if (record == null || !record.handle().equals(handle) || record.transferOwned()
+                || developerRelocations.containsKey(record.key())) {
+            throw new IllegalStateException("developer relocation needs the current incarnation, not a fenced one");
+        }
+        ServerLevel level = levelOf(target.frame().dimension());
+        if (level == null) { throw new IllegalStateException("destination dimension is not loaded"); }
+        var id = new dev.voidcraft.model.planet.PlanetTransfer.Id(DEVELOPER_RELOCATION, ++developerRelocationSequence);
+        // Throws, fencing nothing, unless she is ACTIVE or DISCOVERED.
+        publish(record.fenceTransfer(id, handle, handle.epoch(), tick));
+        developerRelocations.put(record.key(), id);
+        DimensionKey from = record.dimension();
+        long started = System.nanoTime();
+        // Whether or not the command throws, the fence stands until settle resumes her where the engine has her.
+        server.getCommands().performPrefixedCommand(
+                server.createCommandSourceStack().withLevel(level).withPermission(4).withSuppressedOutput(),
+                VsTransferCommand.encode(record.engineId(), target));
+        LOGGER.info("dev relocation ship={} from={} to={} anchor={} elapsedNanos={}", record.key(), from,
+                target.frame().dimension(), target.frame().worldAnchor(), System.nanoTime() - started);
+        return record.handle();
+    }
+
+    /**
+     * Resumes a ship {@link #beginDeveloperRelocation} fenced, once the engine holds her in {@code expected} (or, when
+     * {@code anyDimension}, wherever it holds her) and her indexes are ready, exactly as a transfer's resume does.
+     *
+     * @return her frame once she is ACTIVE again; empty while she is still on her way or her indexes are not ready
+     * @throws IllegalStateException when {@code fenced} is not a developer relocation's current fence
+     */
+    public Optional<ShipFrame> settleDeveloperRelocation(ShipHandle fenced, DimensionKey expected,
+            boolean anyDimension) {
+        VsShipRecord record = byKey.get(fenced.ship());
+        var id = developerRelocations.get(fenced.ship());
+        if (record == null || id == null || !record.handle().equals(fenced)) {
+            throw new IllegalStateException("no developer relocation holds " + fenced);
+        }
+        LoadedServerShip ship = engineShipOf(record);
+        if (ship == null) { return Optional.empty(); }
+        DimensionKey actual = dimensionKeyOf(ship.getChunkClaimDimension());
+        if (!anyDimension && !actual.equals(expected)) { return Optional.empty(); }
+        record.observeDimension(actual, tick).ifPresent(this::publish);
+        var resumed = record.resumeTransfer(id, fenced, actual, transferIndexPublicationGate.test(fenced), tick);
+        if (resumed.isEmpty()) { return Optional.empty(); }
+        publish(resumed.orElseThrow());
+        developerRelocations.remove(record.key());
+        LOGGER.info("dev relocation ship={} resumed in {} as {}", record.key(), actual, record.handle());
+        return VsConversions.frameOf(record.handle(), actual, ship.getTransform()).value();
+    }
+
     /** Transfer indexes require explicit rebuilt-epoch evidence; the normal no-discovery-job gate is insufficient. */
     public void setTransferIndexPublicationGate(Predicate<ShipHandle> gate) {
         transferIndexPublicationGate = Objects.requireNonNull(gate, "gate");

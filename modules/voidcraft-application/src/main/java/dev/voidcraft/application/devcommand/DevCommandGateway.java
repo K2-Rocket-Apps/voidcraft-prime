@@ -833,6 +833,25 @@ public interface DevCommandGateway {
     default String transporter(ShipHandle ship, ActorKey actor, String verb, String arguments) {
         throw new DevCommandGatewayException("transporters are not composed on this server");
     }
+    /**
+     * Sends a ship, and every player standing aboard her, to {@code voidcraft:space} ({@code /voidcraftdev ship space},
+     * Issue #745): she keeps her rotation, comes to rest, and each player is put back where they stood on her deck once
+     * she arrives. A developer fixture with no crash recovery.
+     *
+     * @param ship the ship
+     * @param anchor her world anchor in space, or empty for the default arrival in front of the Cradle
+     * @return what was started
+     * @throws DevCommandGatewayException when she may not be sent, with the reason
+     */
+    default List<String> shipSpace(ShipHandle ship, Optional<WorldPoint> anchor) {
+        throw new DevCommandGatewayException("ship relocation is not composed on this server");
+    }
+
+    /** How the last {@link #shipSpace} went, or the one in flight. */
+    default List<String> shipSpaceStatus() {
+        throw new DevCommandGatewayException("ship relocation is not composed on this server");
+    }
+
     /** Permission-4, developer-only Issue #39 planet transfer prototype commands. */
     default List<String> planet(String request) {
         throw new DevCommandGatewayException("planet transfers are not composed");
