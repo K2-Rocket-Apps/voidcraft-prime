@@ -47,3 +47,6 @@ ffmpeg, and Gradle's build outputs to itself: run nothing else under Gradle mean
 | 2026-11-21 (run 4) | flow passed; frames dark | the dim fill was batched and drawn over the holograms; fixed |
 | 2026-11-21 (run 6) | 42 stills | every page drawn black: the pen drew its batches with whatever shader the last words left; fixed by setting blend and shader at each draw. View never left the operator's eyes: the camera was asked for after the frame's viewscreen pass had run; fixed by placing it inside the world render |
 | 2026-11-21 (run 7) | 44 stills | chase camera and TRACK CAM live, drag swings round her and over her; hull cameras fell back to own eyes (sector matched by raw steps, not `ViewerSector.of`); fixed with four layout collisions |
+| 2026-11-21 (run 8) | 43 stills | hull cameras refused as BLOCKED: the chase camera's clearance test was applied to a camera flush with her plating; fixed |
+| 2026-11-21 (run 9) | 43 stills | every source live (`camera=CHASE`, `FWD` ... `DOWN`), the bow camera turned to 45° of its gimbal, the glide onto a new target; then four independent reviews |
+| 2026-11-21 (run 10) | 43 stills | the reviews' fixes: vanilla HUD hidden on View, shields fitted to hulls, point-defense MAN, Weapons headings, words at their own scale (found too small at 720p by the re-review; three steps since) |

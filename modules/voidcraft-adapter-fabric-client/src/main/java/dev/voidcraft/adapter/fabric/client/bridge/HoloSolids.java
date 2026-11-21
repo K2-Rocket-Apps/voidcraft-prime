@@ -276,6 +276,26 @@ final class HoloSolids {
      * @return {@code {cx, cy, cz, rx, ry, rz}}: the shell's centre from the hull's origin, and its three radii
      */
     static double[] enclosing(BoxMesh mesh, double[] rot, double scale, double margin) {
+        // The answer only changes with the hull, its turn and its scale: kept for the last one asked.
+        if (mesh == fitMesh && java.util.Arrays.equals(rot, fitRot) && scale == fitScale && margin == fitMargin) {
+            return fitShell;
+        }
+        double[] shell = enclose(mesh, rot, scale, margin);
+        fitMesh = mesh;
+        fitRot = rot.clone();
+        fitScale = scale;
+        fitMargin = margin;
+        fitShell = shell;
+        return shell;
+    }
+
+    private static BoxMesh fitMesh;
+    private static double[] fitRot;
+    private static double fitScale;
+    private static double fitMargin;
+    private static double[] fitShell;
+
+    private static double[] enclose(BoxMesh mesh, double[] rot, double scale, double margin) {
         double[] low = {Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE};
         double[] high = {-Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
         double[] at = new double[3];

@@ -42,9 +42,10 @@ final class HoloReticle {
         double cx = x;
         double cy = y;
         if (degraded && !still) {
-            // A degraded lock will not sit still: the same few pixels of wander every frame it is drawn.
-            cx += Math.sin(nowMs * 0.047) * 1.6;
-            cy += Math.cos(nowMs * 0.061) * 1.6;
+            // A degraded lock will not sit still: it shakes, as the mock's does, a fresh few units every 30 ms.
+            long hash = (nowMs / 30) * 0x9E3779B97F4A7C15L;
+            cx += (((hash >>> 20) & 0xFF) / 255.0 - 0.5) * 2.6;
+            cy += (((hash >>> 36) & 0xFF) / 255.0 - 0.5) * 2.6;
         }
         double r = radius;
         double slam = still ? 1.0 : motion.slam(nowMs);

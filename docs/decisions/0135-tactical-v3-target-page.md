@@ -652,8 +652,9 @@ Voidcraft's rules.
   not given the panels' demand path, which is keyed by ship and would let a console preview borrow it. It refreshes
   at the viewscreen pass's own rate as below.
 - While the View page shows, the game's hotbar, experience bar, held item's name, crosshair and action-bar line are
-  not drawn (`GuiTacticalViewMixin`) and nor is the chat log (`ChatComponentTacticalViewMixin`); nothing is discarded,
-  and they return as the page closes.
+  not drawn (`GuiTacticalViewMixin`) and nor is the chat log (`ChatComponentTacticalViewMixin`). They are hidden, not
+  cleared: the action-bar line runs out on its own timer as ever, and one still due when the page closes is shown;
+  the chat log is whole when the page closes. Health and air are still drawn.
 - **The exterior picture refreshes at the viewscreen pass's own rate** (ADR-0083 D1, ADR-0092: up to 20 a second
   near, slowed only to keep the passes under a tenth of the frame). The marks, the reticle and the glide are drawn
   every frame over it, projected through the pose the last picture was taken from, so they never disagree with it.
@@ -663,14 +664,19 @@ Voidcraft's rules.
 
 ### B7. Words, sounds and keys after the review
 
-- **Words have their own scale.** The geometry is laid out in `HoloLayout`'s units, which follow the GUI scale, but
-  the words are drawn at one real pixel per font pixel up to 720 real pixels tall, two up to 1,440 and three beyond
-  (`HoloPen.textScale`), so a caption reads smaller than a value, as in the mock, and the pixel font stays crisp.
+- **Words have their own sizes, in three steps.** The geometry is laid out in `HoloLayout`'s units, which follow the
+  GUI scale; the words are not. Captions take one real pixel a font pixel up to 1,079 real pixels tall and two from
+  1,080; key labels and values two up to 539, then one more each 360 (two at 720, three at 1,080); the page's large
+  figures (LOCKED, a range) four at 720 and six at 1,080 (`HoloPen.textScale`, `labelScale`, `heroScale`). Every step
+  is a whole number of real pixels, so the game's pixel font stays crisp, and a caption reads smaller than its value,
+  as in the mock. The key hints and the own-ship ring's face names fall back to caption size where half of it would
+  not be a whole pixel.
 - **Sounds**, from the game's own set and heard only by the operator: the acquisition beep quickening from every
   0.34 s to every 0.07 s and rising as the lock fills (the mock's ramp), the console booting, a contact first told of,
   a refused press, a camera swinging; with Amendment 3's designate, lock, degrade and lose tones. Samples for them are
   the owner's to choose by ear.
-- **Keys the classic console has**: point defense OFF, AUTO and MANUAL (the mode the report gives every mount lit),
+- **Keys the classic console has**: point defense OFF and AUTO for every mount (lit when every mount agrees) and
+  MANUAL for the primary mount, as the classic console's key (lit from that mount's own mode),
   ALL PHASERS (109), and the mount list paged by the wheel, so every listed mount is reached; a mount beyond W64 or L16
   is fired with its bank, as on the classic console (`TacticalBanksControls.mountKey`).
 
@@ -683,8 +689,9 @@ are fixed here: among them a crash on capital hulls (a mount slot above 64 reach
 glide that did nothing for a crew member held by artificial gravity (now through `Entity.turn` in the camera's frame),
 H swapping consoles at key-repeat rate, the Defense trend state carried across pages, point-defense MANUAL missing,
 shields not round their hulls, the vanilla HUD over the View, the type scale, the missing sounds, the new mixins
-missing from the obfuscation inventory, and untested pose maths. The fixes are re-verified by
-`verification/tactical-holo/capture.sh` and the build.
+missing from the obfuscation inventory, and untested pose maths. Each reviewer was then asked whether its findings
+were fixed right and what else it saw, and those answers were worked through in turn. The re-verification by
+`verification/tactical-holo/capture.sh` and `./gradlew build` is recorded in `verification/tactical-holo/README.md`.
 
 ### Tests
 

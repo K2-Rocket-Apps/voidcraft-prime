@@ -59,6 +59,12 @@ final class HoloSounds {
         ui(minecraft, SoundEvents.NOTE_BLOCK_CHIME, 1.2f, 0.35f);
     }
 
+    /** One of her own shield faces has collapsed. */
+    static void alarm(Minecraft minecraft) {
+        ui(minecraft, SoundEvents.NOTE_BLOCK_DIDGERIDOO, 1.2f, 0.6f);
+        ui(minecraft, SoundEvents.NOTE_BLOCK_BIT, 0.5f, 0.5f);
+    }
+
     /** The server refused a press. */
     static void deny(Minecraft minecraft) {
         ui(minecraft, SoundEvents.NOTE_BLOCK_BASS, 0.6f, 0.5f);

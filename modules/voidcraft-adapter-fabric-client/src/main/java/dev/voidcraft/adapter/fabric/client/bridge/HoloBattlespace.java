@@ -381,6 +381,20 @@ final class HoloBattlespace {
                 pen.additive();
                 HoloSolids.glyph(pen, sx, sy, mini ? 3 : 5, TacticalHoloFrame.relationShape(relation), rgb, strength);
             }
+            long struck = f.nowMs - screen.targetStruckAt;
+            if (target && struck >= 0 && struck < 700 && !still) {
+                // The fire result says the hull was struck: a burst where the contact is, sparks flying out.
+                double k = struck / 700.0;
+                pen.additive();
+                pen.bloom(sx, sy, 6 + 30 * k, HoloPen.AMBER, 0.8 * (1 - k));
+                pen.ring(sx, sy, 4 + 26 * k, HoloPen.WHITE, 0.9 * (1 - k), 1.2);
+                for (int i = 0; i < 12; i++) {
+                    double angle = i * 0.52 + screen.targetStruckAt % 5;
+                    double out = 4 + 34 * k * (0.6 + (i % 3) * 0.2);
+                    pen.line(sx + Math.cos(angle) * out * 0.7, sy + Math.sin(angle) * out * 0.7,
+                            sx + Math.cos(angle) * out, sy + Math.sin(angle) * out, HoloPen.AMBER, 1 - k, 0.8);
+                }
+            }
             if (target && !screen.targetRipples.isEmpty()) {
                 BoxMesh hull = shell.isPresent() ? ContactMeshes.of(shell.get(), false) : ContactMeshes.GLYPH;
                 double[] fit = HoloSolids.enclosing(hull, HoloSolids.rotation(yaw, 0, 0), icon, icon * 0.1);
@@ -664,8 +678,9 @@ final class HoloBattlespace {
             pen.text(Component.translatable("voidcraft.tactical.holo.none"), left, y, HoloPen.DIM, HoloPen.LEFT);
             pen.text(Component.translatable("voidcraft.tactical.holo.none"), left + half, y, HoloPen.DIM, HoloPen.LEFT);
         } else {
-            pen.fitted(f.brief(readings.range()), left, y, half - 4, f.briefRgb(readings.range()), HoloPen.LEFT);
-            pen.fitted(f.brief(readings.closing()), left + half, y, half - 4, f.briefRgb(readings.closing()),
+            pen.labelFitted(f.brief(readings.range()), left, y, half - 4, f.briefRgb(readings.range()),
+                    HoloPen.LEFT);
+            pen.labelFitted(f.brief(readings.closing()), left + half, y, half - 4, f.briefRgb(readings.closing()),
                     HoloPen.LEFT);
         }
         y += 13;

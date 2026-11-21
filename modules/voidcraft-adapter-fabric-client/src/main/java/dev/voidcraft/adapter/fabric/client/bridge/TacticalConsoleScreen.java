@@ -1300,6 +1300,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 return true;
             }
             TacticalHoloScreen.swapKeyDown = true;
+            TacticalHoloScreen.swapping = true;
             dev.voidcraft.client.tactical.holo.TacticalLayoutMode.choose(
                     dev.voidcraft.client.tactical.holo.TacticalLayoutMode.HOLO);
             PlayerViewFov.zoom(ViewZoom.minimum());

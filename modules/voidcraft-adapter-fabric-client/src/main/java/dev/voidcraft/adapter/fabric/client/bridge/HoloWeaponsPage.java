@@ -216,7 +216,8 @@ final class HoloWeaponsPage {
         double cx = box.x() + box.w() / 2.0;
         double cy = box.y() + box.h() / 2.0;
         // Room each side for a side key wide enough to say NOT BEARING whole.
-        double radius = Math.max(40, Math.min(box.w() / 2.0 - 84, box.h() / 2.0 - 44));
+        // As large as the board allows: the port and starboard keys may stand over the ring's sides, as in the mock.
+        double radius = Math.max(40, Math.min(box.w() / 2.0 - 46, box.h() / 2.0 - 44));
         pen.clip(box.x() + 1, box.y() + 1, box.w() - 2, box.h() - 2);
         pen.additive();
         for (int x = box.x() + 10; x < box.right(); x += 10) {
@@ -303,7 +304,7 @@ final class HoloWeaponsPage {
         // Six keys round her, one a side: that side's bank of the chosen family, and its FIRE key.
         if (chosen.bank().isPresent()) {
             int wide = Math.min(96, box.w() / 3 - 6);
-            int narrow = Math.max(44, Math.min(90, (int) (box.w() / 2.0 - radius) - 10));
+            int narrow = Math.max(70, Math.min(96, (int) (box.w() / 2.0 - radius) + 26));
             HoloLayout.Box[] slots = {
                 new HoloLayout.Box((int) cx - wide / 2, box.y() + 5, wide, 22),
                 new HoloLayout.Box((int) cx - wide / 2, box.bottom() - 40, wide, 22),
@@ -349,13 +350,13 @@ final class HoloWeaponsPage {
         pen.outline(shape, 6, rgb, bank.isPresent() ? (live ? 1.0 : 0.55) : 0.22, live ? 1.0 : 0.6);
         Component name = Component.translatable("voidcraft.tactical.holo.side."
                 + side.sector().name().toLowerCase(Locale.ROOT));
-        pen.fitted(name, box.x() + box.w() / 2.0, box.y() + 3, box.w() - 4,
+        pen.labelFitted(name, box.x() + box.w() / 2.0, box.y() + 2, box.w() - 4,
                 bank.isPresent() ? (live ? HoloPen.WHITE : HoloPen.TEXT) : HoloPen.DIM, HoloPen.CENTRE);
         Component state = bank.map(row -> live
                 ? (Component) Component.translatable("voidcraft.tactical.holo.side.fire", f.words(row.ready()))
                 : f.words(row.status()))
                 .orElse(Component.translatable("voidcraft.tactical.holo.side.none"));
-        pen.fitted(state, box.x() + box.w() / 2.0, box.y() + 12, box.w() - 4,
+        pen.fitted(state, box.x() + box.w() / 2.0, box.y() + 3 + pen.labelHeight(), box.w() - 4,
                 live ? HoloPen.AMBER : bank.map(row -> f.rgbOf(row.status())).orElse(HoloPen.DIM), HoloPen.CENTRE);
         bank.ifPresent(row -> f.keys.add(new TacticalHoloFrame.Key(box,
                 live ? () -> f.send.accept(TacticalBankButtons.bank(row.bank())) : null,
@@ -410,6 +411,12 @@ final class HoloWeaponsPage {
             int rgb = chosen == WeaponFamily.NULLSTAR ? HoloPen.VIOLET : bears ? HoloPen.AMBER : HoloPen.INK;
             pen.bloom(x, y, 6, rgb, 0.45);
             pen.ring(x, y, 3, rgb, 1.0, 0.8);
+            // Its side's bank's charge, as an arc round it: the report counts ready mounts per bank, not per block.
+            double charge = bankCharge(f, chosen, sectorOf(mount.facing()));
+            if (charge >= 0.0) {
+                pen.ring(x, y, 5.5, HoloPen.DIM, 0.25, 0.5);
+                pen.arc(x, y, 5.5, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * charge, rgb, 0.9, 0.9);
+            }
             double dx = -mount.facing().stepX();
             double dy = -mount.facing().stepZ();
             if (bears && !Double.isNaN(markX)) {
@@ -435,6 +442,19 @@ final class HoloWeaponsPage {
                 pen.bloom(x, y, 14 * k + 3, HoloPen.WHITE, 0.9 * k);
             }
         }
+    }
+
+    /** @return the share of a side's bank of a family that is ready, or negative with no such bank reported */
+    private static double bankCharge(TacticalHoloFrame f, WeaponFamily family, BankSector sector) {
+        if (family.bank().isEmpty() || f.readiness.isEmpty()) {
+            return -1.0;
+        }
+        for (BankReadiness bank : f.readiness.get().banks()) {
+            if (bank.bank().family() == family.bank().get() && bank.bank().sector() == sector && bank.mounts() > 0) {
+                return bank.ready() / (double) bank.mounts();
+            }
+        }
+        return -1.0;
     }
 
     /** @return the mode the report gives every point-defense mount, or empty with none or with mixed modes */
@@ -525,11 +545,14 @@ final class HoloWeaponsPage {
                 Component.translatable("voidcraft.tactical.holo.key.pd_auto"), HoloPen.GREEN, pd,
                 mode.filter(PointDefenseMode.AUTO::equals).isPresent(), TacticalBankButtons.POINT_DEFENSE_AUTO_ALL,
                 TacticalConsolePanel.componentOf(banks.pointDefense().tooltip()));
+        // MANUAL is the classic console's key: it sets the primary mount only, so it says so, and is lit from that
+        // mount's own mode, while OFF and AUTO are lit when every mount agrees.
+        boolean primaryManual = f.readiness.isPresent() && !f.readiness.get().pointDefense().isEmpty()
+                && f.readiness.get().pointDefense().get(0).mode() == PointDefenseMode.MANUAL;
         f.command(new HoloLayout.Box(pdX + 2 * (third + 3), y, third, 16),
-                Component.translatable("voidcraft.tactical.holo.key.pd_manual"), HoloPen.AMBER, pd,
-                mode.filter(PointDefenseMode.MANUAL::equals).isPresent(),
+                Component.translatable("voidcraft.tactical.holo.key.pd_manual"), HoloPen.AMBER, pd, primaryManual,
                 BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_MANUAL,
-                Component.translatable("voidcraft.tactical.point_defense.set.tooltip"));
+                Component.translatable("voidcraft.tactical.holo.key.pd_manual.tooltip"));
         y += 19;
         boolean auto = screen.nullstarAuto();
         String autoKey = auto ? "voidcraft.tactical.holo.key.nullstar_auto.on"
@@ -547,7 +570,8 @@ final class HoloWeaponsPage {
         }
         y += 11;
         // The server's answer to this seat's newest press, counted by reason for a bank fire (ADR-0071).
-        pen.fitted(f.words(banks.salvo()), x0, y, box.w() - 12, f.rgbOf(banks.salvo()), HoloPen.LEFT);
+        pen.fitted(TacticalHoloScreen.upper(f.words(banks.salvo())), x0, y, box.w() - 12, f.rgbOf(banks.salvo()),
+                HoloPen.LEFT);
     }
 
     private static void mounts(TacticalHoloFrame f, HoloLayout.Box box) {
@@ -604,7 +628,13 @@ final class HoloWeaponsPage {
                     .orElse(Component.translatable(mount.engaging() ? "voidcraft.tactical.holo.mount.engaging"
                             : mount.ready() ? "voidcraft.tactical.holo.mount.ready"
                             : "voidcraft.tactical.holo.mount.blocked"));
-            pen.fitted(state, stateX, y + 1, box.x() + 8 + textWidth - stateX,
+            double charge = mount.sector() == null ? -1.0 : bankCharge(f, board.selected(), mount.sector());
+            int barWidth = Math.min(40, Math.max(0, (box.x() + 8 + textWidth) - stateX - 60));
+            if (charge >= 0.0 && barWidth >= 16) {
+                pen.bar(box.x() + 8 + textWidth - barWidth, y + 3, barWidth, 3, charge,
+                        mount.ready() ? HoloPen.CYAN : HoloPen.DIM, 8);
+            }
+            pen.fitted(state, stateX, y + 1, box.x() + 8 + textWidth - stateX - (barWidth >= 16 ? barWidth + 4 : 0),
                     row.map(found -> f.rgbOf(found.status())).orElse(mount.ready() ? HoloPen.GREEN : HoloPen.DIM),
                     HoloPen.LEFT);
             // A mount beyond the keys' reach (W64, L16) is fired with its bank, as on the classic console.
@@ -625,10 +655,17 @@ final class HoloWeaponsPage {
         if (board.mounts().isEmpty()) {
             pen.fitted(Component.translatable("voidcraft.tactical.holo.mounts.none"), box.x() + 8, y, box.w() - 16,
                     HoloPen.DIM, HoloPen.LEFT);
-        } else if (unseen > 0 || board.omittedMounts() > 0) {
-            pen.text(Component.translatable("voidcraft.tactical.holo.mounts.paged", mountOffset + 1,
-                    mountOffset + shown, board.mounts().size() + board.omittedMounts()), box.right() - 8, box.y() + 5,
-                    HoloPen.DIM, HoloPen.RIGHT);
+        } else if (unseen > 0 || mountOffset > 0 || board.omittedMounts() > 0) {
+            Component paged = board.mounts().size() > shown
+                    ? Component.translatable("voidcraft.tactical.holo.mounts.paged", mountOffset + 1,
+                            mountOffset + shown, board.mounts().size())
+                    : Component.empty();
+            if (board.omittedMounts() > 0) {
+                // Mounts the report did not carry cannot be paged to; they fire with their bank.
+                paged = paged.copy().append(paged.getString().isEmpty() ? "" : "  ").append(Component.translatable(
+                        "voidcraft.tactical.holo.mounts.omitted", board.omittedMounts()));
+            }
+            pen.text(paged, box.right() - 8, box.y() + 5, HoloPen.DIM, HoloPen.RIGHT);
         }
     }
 }

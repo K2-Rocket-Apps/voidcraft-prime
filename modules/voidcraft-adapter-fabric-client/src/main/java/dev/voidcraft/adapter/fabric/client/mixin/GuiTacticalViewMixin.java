@@ -6,6 +6,7 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -13,8 +14,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * Issue #505 (ADR-0135 Amendment 3, B6): while the holographic Tactical console shows its View page, the view out is
  * the console's own glass, so the game's hotbar, experience bar, held item's name, crosshair and action-bar line are
- * not drawn, as for the command seat's HUD (GuiSeatMixin). Nothing is discarded: the action-bar message keeps its
- * time and shows again when the page closes. Health and air are left alone. The other pages cover the window.
+ * not drawn, as for the command seat's HUD (GuiSeatMixin). The action-bar message is hidden, not cleared: it runs
+ * out on its own timer as ever, and one still due when the page closes is shown. Health and air are left alone. The
+ * other pages cover the window.
  */
 @Mixin(Gui.class)
 public abstract class GuiTacticalViewMixin {
@@ -22,7 +24,8 @@ public abstract class GuiTacticalViewMixin {
     @Shadow
     private int overlayMessageTime;
 
-    /** The action-bar message's time left, held aside while the View page draws so it is hidden, not lost. */
+    /** The action-bar message's time left, held aside while the View page draws so it is hidden, not cleared. */
+    @Unique
     private int voidcraft$heldOverlayTime = -1;
 
     private static boolean voidcraft$tacticalView() {
@@ -33,7 +36,7 @@ public abstract class GuiTacticalViewMixin {
     private void voidcraft$noActionBarOverTheView(GuiGraphics graphics, float partialTick, CallbackInfo callback) {
         if (voidcraft$tacticalView() && overlayMessageTime > 0) {
             // The line a mod or the server writes over the action bar would land across the reticle. It is not drawn
-            // this frame, and given back as it was when the frame is done: closing the page shows it again.
+            // this frame, and its timer is given back when the frame is done.
             voidcraft$heldOverlayTime = overlayMessageTime;
             overlayMessageTime = 0;
         }

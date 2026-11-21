@@ -56,11 +56,11 @@ final class HoloTargetPage {
         pen.text(Component.translatable("voidcraft.tactical.target_view.label.lock"), left, y, HoloPen.DIM,
                 HoloPen.LEFT);
         readings.lockDetail().ifPresent(detail ->
-                pen.fitted(f.words(detail), readout.right() - 10, readout.y() + 9, width - 40, f.rgbOf(detail),
-                        HoloPen.RIGHT));
+                pen.fitted(TacticalHoloScreen.upper(f.words(detail)), readout.right() - 10, readout.y() + 9,
+                        width - 40, f.rgbOf(detail), HoloPen.RIGHT));
         y += 11;
         big(f, f.lockWord(), left, y, width, f.lockRgb());
-        y += 19;
+        y += (int) Math.ceil(pen.heroScale * 8) + 4;
         pen.bar(left, y, width, 4, f.designated == null ? 0 : f.lock == LockState.ACQUIRING ? f.lockProgress
                 : f.lock == LockState.LOCKED || f.lock == LockState.DEGRADED ? 1.0 : 0.0, f.lockRgb(), 28);
         y += 10;
@@ -71,7 +71,7 @@ final class HoloTargetPage {
         y += 10;
         big(f, f.words(readings.range()), left, y, half, f.rgbOf(readings.range()));
         big(f, f.words(readings.closing()), left + half + 4, y, half - 4, f.rgbOf(readings.closing()));
-        y += 22;
+        y += (int) Math.ceil(pen.heroScale * 8) + 6;
         TargetPageModel.Shield shield = readings.shield();
         line(f, "voidcraft.tactical.target_view.label.shields", shield.reading(), left, y, width);
         if (!(shield.reading() instanceof TacticalReading.Unknown)) {
@@ -128,19 +128,25 @@ final class HoloTargetPage {
         HoloPen pen = f.pen;
         pen.panel(box.x(), box.y(), box.w(), box.h(), Component.translatable("voidcraft.tactical.holo.track_cam"),
                 HoloPen.CYAN);
-        int pictureW = box.w() - 12;
-        int pictureH = Math.min(box.h() - 22, pictureW * 9 / 16);
-        pictureW = pictureH * 16 / 9;
-        HoloLayout.Box picture = new HoloLayout.Box(box.x() + (box.w() - pictureW) / 2, box.y() + 17, pictureW,
-                pictureH);
+        // The panel is filled: the picture is drawn over the smallest 16:9 frame that covers it, and cut to it.
+        HoloLayout.Box picture = new HoloLayout.Box(box.x() + 6, box.y() + 17, box.w() - 12, box.h() - 22);
+        int frameW = picture.w();
+        int frameH = (int) Math.ceil(frameW * 9 / 16.0);
+        if (frameH < picture.h()) {
+            frameH = picture.h();
+            frameW = (int) Math.ceil(frameH * 16 / 9.0);
+        }
+        HoloLayout.Box frame = new HoloLayout.Box(picture.x() + (picture.w() - frameW) / 2,
+                picture.y() + (picture.h() - frameH) / 2, frameW, frameH);
         HoloExteriorView.Shown shown = HoloExteriorView.prepareTrack(minecraft, f, screen.getMenu()::status,
-                picture);
+                frame);
         pen.normal();
         pen.rect(picture.x(), picture.y(), picture.right(), picture.bottom(), 0x01050A, 1.0);
         if (shown.picture().isPresent() && shown.pose().isPresent()) {
-            pen.flush();
-            ViewscreenRenderer.drawPicture(pen.graphics, picture.x(), picture.y(), picture.w(), picture.h(),
+            pen.clip(picture.x(), picture.y(), picture.w(), picture.h());
+            ViewscreenRenderer.drawPicture(pen.graphics, frame.x(), frame.y(), frame.w(), frame.h(),
                     shown.picture().get());
+            pen.unclip();
             pen.normal();
             // A camera's picture: a scanline on every other row and a slow bright band rolling down it.
             for (double row = picture.y(); row < picture.bottom(); row += 2 * pen.px) {
@@ -161,8 +167,8 @@ final class HoloTargetPage {
                         f.relationRgb(f.designated.relation().orElse(null)), HoloPen.RIGHT);
                 if (HoloExteriorView.project(shown.pose().get(), f.designated.positionX(), f.designated.positionY(),
                         f.designated.positionZ(), A)) {
-                    double x = picture.x() + A[0];
-                    double y = picture.y() + A[1];
+                    double x = frame.x() + A[0];
+                    double y = frame.y() + A[1];
                     if (picture.holds((int) x, (int) y)) {
                         double r = 11;
                         pen.ring(x, y, r, f.lockRgb() == HoloPen.DIM ? HoloPen.CYAN : f.lockRgb(), 0.8, 0.7);
@@ -189,10 +195,11 @@ final class HoloTargetPage {
 
     /** Words at twice the font's size, or at its own size when they would not fit. */
     private static void big(TacticalHoloFrame f, Component text, int x, int y, int width, int rgb) {
-        if (f.pen.width(text) * 2 <= width) {
-            f.pen.text(text, x, y, rgb, HoloPen.LEFT, 2);
+        Component upper = TacticalHoloScreen.upper(text);
+        if (f.pen.heroWidth(upper) <= width) {
+            f.pen.hero(upper, x, y, rgb, HoloPen.LEFT);
         } else {
-            f.pen.fitted(text, x, y + 4, width, rgb, HoloPen.LEFT);
+            f.pen.labelFitted(upper, x, y + 4, width, rgb, HoloPen.LEFT);
         }
     }
 

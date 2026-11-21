@@ -263,6 +263,7 @@ final class HoloDefensePage {
                             + request.region().name().toLowerCase(Locale.ROOT)),
                     (request.ticksLeft() + 19) / 20, found.requests().size());
         }).orElse(Component.translatable("voidcraft.tactical.window.no_request"));
-        pen.fitted(waiting, left, box.bottom() - 14, width, asked ? HoloPen.AMBER : HoloPen.DIM, HoloPen.LEFT);
+        pen.fitted(TacticalHoloScreen.upper(waiting), left, box.bottom() - 14, width, asked ? HoloPen.AMBER
+                : HoloPen.DIM, HoloPen.LEFT);
     }
 }

@@ -148,6 +148,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         super.init();
         if (!initialised) {
             initialised = true;
+            if (!swapping) {
+                // Opened afresh, not by a swap: an H released while no console was open is not still down.
+                swapKeyDown = false;
+            }
+            swapping = false;
             HoloWeaponsPage.reset();
             long ship = minecraft == null || minecraft.player == null ? Long.MIN_VALUE
                     : VsClientShipTransforms.shipCarrying(minecraft.player).orElse(Long.MIN_VALUE);
@@ -168,6 +173,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     private static long lastShip = Long.MIN_VALUE;
     /** Whether H is down: a held key swaps the consoles once, not at the key's repeat rate. */
     static boolean swapKeyDown;
+    /** Set by a swap from the classic console, so the screen it opens knows H is genuinely still down. */
+    static boolean swapping;
     private boolean initialised;
     /** When each of her own faces' charge last fell and last rose, kept on every page. */
     final long[] faceFellAt = new long[6];
@@ -367,7 +374,12 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     double[] axis = HoloDefensePage.AXES[face];
                     ownRipples.add(new HoloSolids.Ripple(axis[0], axis[1], axis[2], f.nowMs, 1.3));
                 }
-                if (chargesKnown && charge < chargeHeld[face]) {
+                if (chargesKnown && chargeHeld[face] > 0 && charge <= 0 && minecraft != null) {
+                    // A face has gone: the mock's alarm.
+                    HoloSounds.alarm(minecraft);
+                }
+                if (chargesKnown && charge < chargeHeld[face] - 5) {
+                    // A fall of more than half a percent: a hit, not a face settling back from an overcharge.
                     faceFellAt[face] = f.nowMs;
                 } else if (chargesKnown && charge > chargeHeld[face]) {
                     faceRoseAt[face] = f.nowMs;
@@ -558,6 +570,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 lastBeepMs = f.nowMs;
             }
         }
+        if (contactsSeen.size() > 512) {
+            // Bounded: one console's opening never holds more than a few hundred tokens.
+            contactsSeen.clear();
+            contactsSeeded = false;
+        }
         boolean first = contactsSeen.isEmpty() && !contactsSeeded;
         boolean fresh = false;
         for (OverlayContact contact : f.contacts.contacts()) {
@@ -654,7 +671,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         }
         // The server's answer to this seat's newest press on the left (ADR-0067, ADR-0071); the newest of her alerts
         // this seat is told on the right, in its own colour, as every console's alert strip words it.
-        Component answer = Component.translatable("voidcraft.tactical.holo.answer", f.words(f.banks.salvo()));
+        Component answer = Component.translatable("voidcraft.tactical.holo.answer", upper(f.words(f.banks.salvo())));
         int half = (row.w() - 16) / 2;
         pen.fitted(answer, row.x() + 8, row.y() + 30, half - 6, f.rgbOf(f.banks.salvo()), HoloPen.LEFT);
         ShipAlertPresentation.Row newest = newestAlert(f);

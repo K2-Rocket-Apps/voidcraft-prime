@@ -177,7 +177,6 @@ final class HoloExteriorView {
         return showing;
     }
 
-    /** The page is closed or left: the local observer is given back. */
     /** Another ship: the chase camera's swing, the gimbal, the follow and the choice of camera start afresh. */
     static void reset() {
         leave();
@@ -200,6 +199,7 @@ final class HoloExteriorView {
         return refused;
     }
 
+    /** The page is closed or left: the local observer is given back. */
     static void leave() {
         showing = Source.EYES;
         request = null;
@@ -381,6 +381,7 @@ final class HoloExteriorView {
                 || !allowed(status, Source.CHASE)) {
             if (trackRequest) {
                 request = null;
+                refused = false;
                 ViewscreenRenderer.clearSeatView();
             }
             return none;
