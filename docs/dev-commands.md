@@ -166,6 +166,9 @@ each `component#N`.
 | `/voidcraftdev ship select <here\|id>` | Remembers a ship, any ship, as *your* ship to copy next (the selection is per operator, kept until the server stops). Bare `ship select` says what you have selected. |
 | `/voidcraftdev ship copy` | Builds a second, independent ship from the blocks your selected ship holds *now*, beside her: every block you added, removed or changed since she was spawned or assembled, with its type, facing and built state. Nothing of her runtime state comes with it, and her components are discovered afresh. See "Copying a ship" below. |
 | `/voidcraftdev ship copy <here\|id>` | The same, naming the ship directly and leaving your selection alone. Works from the server console with an id. |
+| `/voidcraftdev ship space <here\|id> [<x> <y> <z>]` | Sends the ship (the one you stand on, or by id) and every player standing aboard her to `voidcraft:space`: by default in front of the Cradle, where `space go` arrives, each later send this run past the one before; with a point, her world anchor goes there. She keeps her rotation and comes to rest, keeps her ship id, and each player is put back where they stood on her deck. A developer fixture with no crash recovery. See "Sending a ship to space" below (Issue #745). |
+| `/voidcraftdev ship overworld <here\|id> [<x> <y> <z>]` | Brings the ship and every player standing aboard her back to the Overworld by the same move: with no point, to where `ship space` took her from this run; with a point, her world anchor goes there. |
+| `/voidcraftdev ship space status` | How the last `ship space` or `ship overworld` went: arrived (where, after how many ticks, how many players were put back), still on her way, or why she did not reach space. |
 | `/voidcraftdev fixture cascade <ship>` | Builds Issue #31's canonical multi-deck cascade hull, as real blocks, on the untouched 7×7 plate `ship spawnfixture` made: six decks, a layered starboard flank, a Deck 6 centreline bulkhead with a powered blast door, two power trunks off a four-reactor plant, Deck 6 starboard fed through one critical conduit, and Helm, Engineering, and Damage Control consoles on Deck 1. Committed through `ShipBlockPort.commit`; **no component is registered** — discovery authors all of them. The reply names the shipyard cells of the aim point, critical conduit, thrusters, door, and Deck 6 samples, and the world point a shooter aims at. Refuses (`NOT_A_FRESH_PLATE`) anything but the bare plate, and (`REGION_NOT_RESIDENT`) a plate whose shipyard chunks are not loaded — `forceload` them. See "Firing at a hull on a live server" below. |
 | `/voidcraftdev fixture install <ship>` | Registers a deterministic 12-component, 2-station rig on the ship (see below). Refuses if one is already installed. |
 | `/voidcraftdev fixture remove <ship>` | Removes exactly the components and stations `fixture install` created. Refuses if none is installed. |
@@ -1433,6 +1436,59 @@ a 20,000-block hull read within the per-tick bound, chunks that go missing mid-s
 room to build, a copy of a copy, and the refusals. `CopiedHullTest`, `CopiedBlockStateTest`, `BlockPropertiesTest`,
 `VsBlockPropertiesTest` (against real Minecraft block states) and `DevCommandsShipCopyTest` (the commands and their
 permission gate) cover the pieces.
+
+## Sending a ship to space and back (`ship space`, `ship overworld`)
+
+Issue #745. For testing in `voidcraft:space` something you built or changed on a ship somewhere else: stand on her and
+type `/voidcraftdev ship space here`, or from the console `/voidcraftdev ship space <id> [<x> <y> <z>]`.
+
+**What happens.**
+
+1. The ship is checked and the players aboard are counted. A player counts as aboard inside her block extent, within a
+   block's margin to each side and below, and up to four blocks above her top, as for a planet transfer.
+2. The adapter fences her, exactly as a planet transfer does (`RECONCILING`, a new epoch, held from the ordinary
+   lifecycle). It then moves her with the transfer's own native route: `vs teleport`, run with the space level as its
+   source, which changes her dimension. She keeps her rotation and arrives at rest. Her chunks in space are held loaded
+   while she is on her way, up to 1,024 chunks.
+3. Once the engine holds her in space and her indexes are ready, she is `ACTIVE` again with the same ship id. Each
+   player still online is then put back at the point of her deck they stood on, by the planet transfer's placement
+   (`ShipCrewCarrier`): their drag state is forgotten and they are put down at rest. Until then they are left where
+   they were, so expect a tick or two of falling.
+4. If she has not reached space after 200 ticks, she is resumed `ACTIVE` wherever the engine holds her, and her crew are
+   left where they are. `ship space status` says which of these happened. The server log says it too, on
+   `voidcraft/dev-relocation`, which also logs every send.
+
+**Where.** By default her hull's box starts at (150,000.5, 128.5, 3,000.5), in front of the Cradle. Each later default
+send this run starts 64 m past the last one along +x, so ships sent one after another do not land in each other. With
+`<x> <y> <z>`, her world anchor goes exactly there (relative `~` coordinates read from where you stand, as for `/tp`).
+
+**Bringing her back.** `/voidcraftdev ship overworld here` (standing on her in space) or `ship overworld <id>` brings
+her, with the players aboard, to the Overworld by the same move. With no point she returns to the world anchor she had
+when `ship space` took her from the Overworld this run; that is remembered only until the server stops, so after a
+restart, or for a ship that reached space some other way, name the point: `ship overworld <id> <x> <y> <z>`. The place
+she left was clear when she left it; nothing checks that it still is.
+
+**Refused, by name, before anything moves:**
+- `here` from the console;
+- a ship that is not `ACTIVE`, is held by a planet transfer or another relocation, or is already in the destination;
+- `ship overworld` with no point for a ship `ship space` did not send this run;
+- a match ship;
+- a hull that would leave the destination's height band (space: y -384 to 639) or cross its world border;
+- more than 16 players aboard, or a player aboard who is seated (stand up first);
+- a hull covering more than 1,024 chunks at the destination;
+- a second send while one is still on its way.
+
+Other entities aboard (mobs, item frames, a seat entity) stay behind, and the reply says how many.
+
+Space is vacuum: a survival player on an open deck, or in a hull with no air, suffocates there as anywhere else in
+`voidcraft:space` (`death.attack.voidcraft.vacuum`). Test in creative, wear a suit, or send a pressurised hull. While she
+crosses, Valkyrien Skies logs a burst of `Received physics frame update for ship with ShipId: N, but a ship with this
+ShipId does not exist!` warnings for her old body; they stop once she is rebuilt in space.
+
+**What it does not do.** It is not a gameplay movement path. It keeps no journal, so a move a crash or a stop interrupts
+is not recovered: the fence is held in memory only, and on the next boot she is found wherever the engine saved her. It does not clear the destination: the default arrival is open space,
+but a named point inside the build band can put her in a rock or a station. Within a dimension, fly her or `/vs teleport`
+her.
 
 ## Soaking a capital hull's block-change queue (`CAPITAL_SOAK_CYCLES`)
 

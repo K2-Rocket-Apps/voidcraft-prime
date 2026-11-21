@@ -1,0 +1,97 @@
+package dev.voidcraft.bootstrap.shipmove;
+
+import dev.voidcraft.adapter.vs.VsEntityDragging;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+
+/**
+ * Who stands aboard a ship, and how they are put back on her deck after a native move (ADR-0163's crew placement,
+ * shared by Issue #39's planet transfer and Issue #745's {@code ship space}). Seen live: a client standing aboard
+ * while her hull is teleported drags its own player by the hull's whole move. Each placed player's drag state is
+ * therefore forgotten before and after the teleport, and for {@link #SETTLE_TICKS} ticks more.
+ *
+ * <p>Server thread only.
+ */
+public final class ShipCrewCarrier {
+
+    /** Ticks after a placement for which a player's drag state is still forgotten. */
+    public static final int SETTLE_TICKS = 3;
+
+    /** A player aboard and where she stands in the ship's own frame. */
+    public record Aboard(ServerPlayer player, ModelPoint local) {
+        public Aboard {
+            Objects.requireNonNull(player, "player");
+            Objects.requireNonNull(local, "local");
+        }
+    }
+
+    private final Map<UUID, Integer> settling = new HashMap<>();
+
+    /**
+     * Whether a ship-local point is aboard: inside the hull's block extent, a block's margin to each side and below,
+     * and four blocks above it, so a player standing on her top deck counts.
+     */
+    public static boolean inside(BlockRegion extent, ModelPoint local) {
+        return local.x() >= extent.min().x() - 1 && local.x() <= extent.max().x() + 2
+                && local.y() >= extent.min().y() - 1 && local.y() <= extent.max().y() + 4
+                && local.z() >= extent.min().z() - 1 && local.z() <= extent.max().z() + 2;
+    }
+
+    /** The players of {@code level} aboard a ship of that level, in the level's player order. */
+    public static List<Aboard> aboard(ServerLevel level, ShipFrame frame, BlockRegion extent) {
+        List<Aboard> aboard = new ArrayList<>();
+        for (ServerPlayer player : level.players()) {
+            ModelPoint local = frame.toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
+            if (inside(extent, local)) { aboard.add(new Aboard(player, local)); }
+        }
+        return aboard;
+    }
+
+    /** Forgets a player's drag state and stops her, before her ship is moved under her. */
+    public static void release(ServerPlayer player) {
+        VsEntityDragging.forget(player);
+        player.setDeltaMovement(0, 0, 0);
+    }
+
+    /** Puts a player at a ship-local point of a ship's frame in {@code level}, at rest, keeping her facing. */
+    public void place(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local) {
+        WorldPoint at = frame.toWorld(local);
+        VsEntityDragging.forget(player);
+        player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
+        player.setDeltaMovement(0, 0, 0);
+        VsEntityDragging.forget(player);
+        settling.put(player.getUUID(), SETTLE_TICKS);
+    }
+
+    /** Once a tick: a placed player's drag state is forgotten until the hull's teleport is behind her. */
+    public void settle(MinecraftServer server) {
+        if (settling.isEmpty()) { return; }
+        var entries = settling.entrySet().iterator();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+            if (player != null) { VsEntityDragging.forget(player); }
+            if (player == null || entry.getValue() <= 1) {
+                entries.remove();
+            } else {
+                entry.setValue(entry.getValue() - 1);
+            }
+        }
+    }
+
+    /** Whether any player is still settling. */
+    public boolean settling() {
+        return !settling.isEmpty();
+    }
+}

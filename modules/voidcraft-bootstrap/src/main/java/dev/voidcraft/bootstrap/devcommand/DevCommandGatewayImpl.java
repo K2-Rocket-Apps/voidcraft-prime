@@ -92,6 +92,37 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         return runtime.execute(request);
     }
 
+    private dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation spaceRelocation;
+
+    /** Issue #745: {@code ship space}. */
+    public void attachSpaceRelocation(dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation relocation) {
+        spaceRelocation = Objects.requireNonNull(relocation, "relocation");
+    }
+
+    @Override
+    public List<String> shipSpace(ShipHandle ship, Optional<WorldPoint> anchor) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(anchor, "anchor");
+        if (spaceRelocation == null) { throw new DevCommandGatewayException("ship relocation is not composed"); }
+        try { return spaceRelocation.send(ship.ship(), anchor); }
+        catch (IllegalStateException refused) { throw new DevCommandGatewayException(refused.getMessage()); }
+    }
+
+    @Override
+    public List<String> shipOverworld(ShipHandle ship, Optional<WorldPoint> anchor) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(anchor, "anchor");
+        if (spaceRelocation == null) { throw new DevCommandGatewayException("ship relocation is not composed"); }
+        try { return spaceRelocation.bringBack(ship.ship(), anchor); }
+        catch (IllegalStateException refused) { throw new DevCommandGatewayException(refused.getMessage()); }
+    }
+
+    @Override
+    public List<String> shipSpaceStatus() {
+        if (spaceRelocation == null) { throw new DevCommandGatewayException("ship relocation is not composed"); }
+        return spaceRelocation.status();
+    }
+
     private dev.voidcraft.bootstrap.collision.CollisionConfigHolder collisionConfig;
 
     public void attachCollisionConfig(dev.voidcraft.bootstrap.collision.CollisionConfigHolder holder) {
