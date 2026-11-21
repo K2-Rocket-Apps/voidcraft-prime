@@ -127,7 +127,12 @@ PR #734/#735 have since moved crew reach, gravity holds and block use into the s
 recorded in `verification/moving-endeavour/` re-checked at full-power vertical speed.
 
 - **A1. Two vertical modes, kept by the Helm.** `HoverVertical` is Helm state for the ship, like the throttle lever
-  (a relieving pilot finds it where the last one left it): **FULL** (every Helm starts here) and **FINE**.
+  (a relieving pilot finds it where the last one left it): **FULL** and **FINE**. Every Helm starts FINE, so the
+  Halcyon (whose owner contract this work does not touch), the Strake, the capital hulls and every player-built hull
+  fly exactly as before; the three Endeavours' fit-out (`SandboxScenario.fullPowerVertical`, shared by the sandbox,
+  `ship spawn endeavour|endeavour2|endeavour3` and every scenario that casts an Endeavour) has her setup pilot set
+  FULL through the station pipeline. Like the throttle lever, the mode is not saved: after a server restart her Helm
+  is FINE until a pilot presses Fine Hover.
   `voidcraft:helm.set_vertical_mode` (FLIGHT, an action; `CommandPayload.HelmVerticalPayload`, empty toggles) sets
   it under the Helm lease, from the FLIGHT page's **Fine Hover** key (id 123, beside Balance). The throttle readout
   says `FINE` while it is on (bit `0x80` of the Helm's assists word); `inspect flight`'s `1a nav:` line carries
