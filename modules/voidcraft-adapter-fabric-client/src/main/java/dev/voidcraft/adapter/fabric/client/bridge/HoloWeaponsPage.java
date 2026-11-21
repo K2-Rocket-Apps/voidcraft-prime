@@ -558,12 +558,16 @@ final class HoloWeaponsPage {
         int y = box.y() + 18;
         int shown = 0;
         int fireWidth = 30;
-        // The columns' headings, as the mock's board has them.
-        pen.text(Component.translatable("voidcraft.tactical.holo.mounts.head.mount"), box.x() + 8, y, HoloPen.DIM,
-                HoloPen.LEFT);
-        pen.text(Component.translatable("voidcraft.tactical.holo.mounts.head.side"), box.x() + 34, y, HoloPen.DIM,
-                HoloPen.LEFT);
-        pen.text(Component.translatable("voidcraft.tactical.holo.mounts.head.state"), box.x() + 76, y, HoloPen.DIM,
+        // The columns' headings, as the mock's board has them, each column as wide as its widest word.
+        Component headMount = Component.translatable("voidcraft.tactical.holo.mounts.head.mount");
+        Component headSide = Component.translatable("voidcraft.tactical.holo.mounts.head.side");
+        int sideX = box.x() + 8 + Math.max(pen.width(headMount),
+                pen.width(Component.translatable("voidcraft.tactical.holo.mount.short.weapon", 64))) + 8;
+        int stateX = sideX + Math.max(pen.width(headSide),
+                pen.width(Component.translatable("voidcraft.tactical.holo.side.ventral"))) + 8;
+        pen.text(headMount, box.x() + 8, y, HoloPen.DIM, HoloPen.LEFT);
+        pen.text(headSide, sideX, y, HoloPen.DIM, HoloPen.LEFT);
+        pen.text(Component.translatable("voidcraft.tactical.holo.mounts.head.state"), stateX, y, HoloPen.DIM,
                 HoloPen.LEFT);
         y += 12;
         // The wheel pages the list when it is longer than the panel: every listed mount can be reached.
@@ -588,15 +592,14 @@ final class HoloWeaponsPage {
             int textWidth = box.w() - 16 - fireWidth - 4;
             pen.text(slotLabel(mount), box.x() + 8, y + 1, live ? HoloPen.AMBER : HoloPen.TEXT,
                     HoloPen.LEFT);
-            int sideX = box.x() + 8 + 26;
             if (mount.sector() != null) {
                 pen.alpha *= 0.8;
                 pen.fitted(Component.translatable("voidcraft.tactical.holo.side."
-                        + mount.sector().name().toLowerCase(Locale.ROOT)), sideX, y + 1, 40, HoloPen.DIM,
+                        + mount.sector().name().toLowerCase(Locale.ROOT)), sideX, y + 1, stateX - sideX - 4,
+                        HoloPen.DIM,
                         HoloPen.LEFT);
                 pen.alpha /= 0.8;
             }
-            int stateX = sideX + 42;
             Component state = row.map(found -> f.words(found.status()))
                     .orElse(Component.translatable(mount.engaging() ? "voidcraft.tactical.holo.mount.engaging"
                             : mount.ready() ? "voidcraft.tactical.holo.mount.ready"
