@@ -148,8 +148,8 @@ public final class NavigationSaveCodec {
             if (schema < 1) {
                 throw new IllegalArgumentException("schema " + schema + " is not one any build wrote");
             }
-            long catalogRevision = in.readLong();
-            long catalogFingerprint = in.readLong();
+            long savedRevision = in.readLong();
+            long savedFingerprint = in.readLong();
             int charts = bounded(in.readInt(), NavigationKnowledge.MAX_ENTRIES, "chart entries");
             List<NavigationKnowledge.Entry> entries = new ArrayList<>(charts);
             for (int i = 0; i < charts; i++) {
@@ -179,7 +179,7 @@ public final class NavigationSaveCodec {
             if (in.available() > 0) {
                 throw new IllegalArgumentException("trailing bytes");
             }
-            return new Saved(catalogRevision, catalogFingerprint, entries, plans);
+            return new Saved(savedRevision, savedFingerprint, entries, plans);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("navigation.dat is truncated: " + truncated.getMessage());
         }
