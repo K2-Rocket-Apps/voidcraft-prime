@@ -39,6 +39,9 @@ final class HoloBattlespace {
     private static final double[] B = new double[4];
     private static final double[] V = new double[3];
     private static final double[] FAN = new double[2 * 16];
+    /** When each contact was first drawn, so a new one rings out as the mock's do. */
+    private static final java.util.Map<Long, Long> FIRST_SEEN = new java.util.HashMap<>();
+    private static final long PING_MS = 1_100;
 
     private HoloBattlespace() {
     }
@@ -288,6 +291,18 @@ final class HoloBattlespace {
             double sx = A[0];
             double sy = A[1];
             double pixels = A[3];
+            long firstSeen = FIRST_SEEN.computeIfAbsent(contact.token().value(), token -> f.nowMs);
+            long sinceSeen = f.nowMs - firstSeen;
+            if (sinceSeen < PING_MS && !still && !mini) {
+                // A new contact rings out from where it is: two rings, the second a beat behind.
+                double k = sinceSeen / (double) PING_MS;
+                pen.additive();
+                pen.ring(sx, sy, 6 + k * 34, f.relationRgb(contact.relation().orElse(null)), 0.9 * (1 - k), 1.0);
+                if (k > 0.25) {
+                    double k2 = (k - 0.25) / 0.75;
+                    pen.ring(sx, sy, 6 + k2 * 34, HoloPen.WHITE, 0.5 * (1 - k2), 0.6);
+                }
+            }
             IffRelation relation = contact.relation().orElse(null);
             int rgb = f.relationRgb(relation);
             boolean target = contact == f.designated;
@@ -385,6 +400,10 @@ final class HoloBattlespace {
                 pen.text(far, labelX + pen.width(token) + 4, labelY, HoloPen.DIM, HoloPen.LEFT);
                 pen.alpha /= strength;
             }
+        }
+        if (FIRST_SEEN.size() > 256) {
+            // Forget contacts long gone, so the book never grows past a few hundred.
+            FIRST_SEEN.entrySet().removeIf(entry -> f.nowMs - entry.getValue() > 600_000L);
         }
         lock(screen, f, cam, mini, view);
     }
@@ -610,8 +629,8 @@ final class HoloBattlespace {
         y += 10;
         if (f.designated == null) {
             // Nothing designated: nothing to measure, which is not the same as not knowing.
-            pen.text(Component.literal("\u2014"), left, y, HoloPen.DIM, HoloPen.LEFT);
-            pen.text(Component.literal("\u2014"), left + half, y, HoloPen.DIM, HoloPen.LEFT);
+            pen.text(Component.translatable("voidcraft.tactical.holo.none"), left, y, HoloPen.DIM, HoloPen.LEFT);
+            pen.text(Component.translatable("voidcraft.tactical.holo.none"), left + half, y, HoloPen.DIM, HoloPen.LEFT);
         } else {
             pen.fitted(f.brief(readings.range()), left, y, half - 4, f.briefRgb(readings.range()), HoloPen.LEFT);
             pen.fitted(f.brief(readings.closing()), left + half, y, half - 4, f.briefRgb(readings.closing()),
@@ -641,7 +660,8 @@ final class HoloBattlespace {
         int barWidth = width - 30 - (share < 0 ? 10 : 0);
         pen.bar(barX, y + 2, barWidth, 4, Math.max(0.0, share), share < 0 ? HoloPen.DIM : rgb, 16);
         if (share < 0) {
-            pen.text(Component.literal("?"), x + width, y, HoloPen.DIM, HoloPen.RIGHT);
+            pen.text(Component.translatable("voidcraft.tactical.holo.band_unknown"), x + width, y, HoloPen.DIM,
+                    HoloPen.RIGHT);
         }
     }
 

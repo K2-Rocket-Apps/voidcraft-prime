@@ -38,7 +38,7 @@ class TacticalHoloWordsTest {
     private static final List<String> PAGES = List.of(BRIDGE + "HoloBattlespace.java", BRIDGE + "HoloTargetPage.java",
             BRIDGE + "HoloWeaponsPage.java", BRIDGE + "HoloDefensePage.java", BRIDGE + "HoloViewPage.java",
             BRIDGE + "HoloReticle.java", BRIDGE + "HoloPen.java", BRIDGE + "TacticalHoloFrame.java",
-            MODEL + "HoloPage.java");
+            BRIDGE + "HoloExteriorView.java", MODEL + "HoloPage.java");
 
     /** The screen itself, whose keys are checked; its harness line is not a player's to read. */
     private static final String SCREEN = BRIDGE + "TacticalHoloScreen.java";

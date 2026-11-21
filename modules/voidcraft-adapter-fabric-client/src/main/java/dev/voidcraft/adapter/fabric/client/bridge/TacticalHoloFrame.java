@@ -132,10 +132,10 @@ final class TacticalHoloFrame {
      * The key's own keyboard key, small in its top right corner, as the console's keys are labelled.
      *
      * @param box the key
-     * @param hint what to press, already worded
+     * @param hint the keyboard key's name, a suffix of {@code voidcraft.tactical.holo.hint.}
      */
     void hint(HoloLayout.Box box, String hint) {
-        Component text = Component.literal(hint);
+        Component text = Component.translatable("voidcraft.tactical.holo.hint." + hint);
         double height = pen.fineHeight();
         if (height <= 0.0) {
             return;
@@ -186,10 +186,9 @@ final class TacticalHoloFrame {
         return TacticalConsolePanel.valueOf(reading, config);
     }
 
-    /** @return a reading's colour */
     /**
-     * A reading as a short word: an unknown one is "NOT RESOLVED", its reason left to the classic console's longer
-     * line, so a list of unknowns reads as one fact and not as a column of codes.
+     * A reading as a short word: an unknown one is the word NOT RESOLVED, its reason left to the classic console's
+     * longer line, so a list of unknowns reads as one fact and not as a column of codes.
      */
     Component brief(TacticalReading reading) {
         if (reading instanceof TacticalReading.Unknown) {
@@ -203,6 +202,7 @@ final class TacticalHoloFrame {
         return reading instanceof TacticalReading.Unknown ? HoloPen.DIM : rgbOf(reading);
     }
 
+    /** @return a reading's colour */
     int rgbOf(TacticalReading reading) {
         return ConsolePalette.stateArgb(reading.state(), config) & 0xFFFFFF;
     }

@@ -347,6 +347,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.OperationsConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.ScienceConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.TacticalConsoleScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bugreport.BugRecorderScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.computer.ComputerStationScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.computer.LumenOverlayScreen

@@ -410,7 +410,7 @@ final class HoloWeaponsPage {
             }
             BankSector side = sectorOf(mount.facing());
             if (blocks.getOrDefault(side, 0) == 1 && rows.getOrDefault(side, 0) == 1) {
-                pen.text(Component.literal(slotLabel(rowOf.get(side))), x + (dx > 0 ? -5 : 5), y - 4,
+                pen.text(slotLabel(rowOf.get(side)), x + (dx > 0 ? -5 : 5), y - 4,
                         rgb, dx > 0 ? HoloPen.RIGHT : HoloPen.LEFT);
             }
             if (bears && sinceFired >= 0 && sinceFired < 450 && !Double.isNaN(markX) && !f.config.motionReduced()) {
@@ -424,12 +424,14 @@ final class HoloWeaponsPage {
     }
 
     /** @return a mount's short name: W and its slot for a weapon, L for a launcher tube, PD for point defense */
-    private static String slotLabel(WeaponsBoard.Mount mount) {
+    private static Component slotLabel(WeaponsBoard.Mount mount) {
         if (mount == null) {
-            return "";
+            return Component.empty();
         }
-        return mount.numbering() == null ? "PD" + mount.slot()
-                : (mount.numbering() == FireMount.LAUNCHER ? "L" : "W") + mount.slot();
+        String key = mount.numbering() == null ? "voidcraft.tactical.holo.mount.short.pd"
+                : mount.numbering() == FireMount.LAUNCHER ? "voidcraft.tactical.holo.mount.short.launcher"
+                : "voidcraft.tactical.holo.mount.short.weapon";
+        return Component.translatable(key, mount.slot());
     }
 
     private static void wholeShip(TacticalHoloScreen screen, TacticalHoloFrame f, HoloLayout.Box box) {
@@ -514,7 +516,7 @@ final class HoloWeaponsPage {
             boolean live = row.isPresent() && row.get().fire().enabled();
             // Mount, side, state: three columns, as the artifact's board has them.
             int textWidth = box.w() - 16 - fireWidth - 4;
-            pen.text(Component.literal(slotLabel(mount)), box.x() + 8, y + 1, live ? HoloPen.AMBER : HoloPen.TEXT,
+            pen.text(slotLabel(mount), box.x() + 8, y + 1, live ? HoloPen.AMBER : HoloPen.TEXT,
                     HoloPen.LEFT);
             int sideX = box.x() + 8 + 26;
             if (mount.sector() != null) {

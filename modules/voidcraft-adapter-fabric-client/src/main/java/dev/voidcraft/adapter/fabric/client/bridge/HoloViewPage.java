@@ -45,6 +45,10 @@ final class HoloViewPage {
         int height = f.layout.height();
         // Her own exterior cameras when the viewer's rules give one; the operator's own eyes when they do not.
         HoloExteriorView.Shown outside = HoloExteriorView.prepare(minecraft, f, screen.getMenu()::status);
+        if (outside.source() == HoloExteriorView.Source.EYES) {
+            // The operator's own eyes glide onto a new target as the mock's view does.
+            HoloExteriorView.followWithEyes(minecraft, f, HoloExteriorView.followShare(f));
+        }
         boolean exterior = outside.picture().isPresent() && outside.pose().isPresent();
         int[] box = HoloExteriorView.pictureBox(f);
         Optional<ViewPose> view = exterior ? outside.pose() : CameraViewPose.of(minecraft, width, height);

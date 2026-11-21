@@ -164,6 +164,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             }
             page = shown;
             pageAt = Util.getMillis();
+            if (page == HoloPage.VIEW) {
+                HoloExteriorView.startFollow();
+            }
         }
         PlayerViewFov.zoom(page == HoloPage.VIEW ? zoom : ViewZoom.minimum());
     }
@@ -384,7 +387,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         graphics.pose().pushPose();
         graphics.pose().scale((float) scale, (float) scale, 1.0f);
         try {
-            f.pen.alpha = Math.min(1.0, f.boot * 2.4);
+            f.pen.alpha = Math.min(1.0, f.boot * 2.2);
+            if (f.boot < 0.35 && !f.config.motionReduced() && !f.config.flashReduced() && (f.nowMs / 33) % 3 == 0) {
+                // The glass flickers as it comes up.
+                f.pen.alpha *= 0.5;
+            }
             if (page != HoloPage.VIEW) {
                 backdrop(f);
             }
@@ -494,7 +501,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     each == page, () -> show(each),
                     Component.translatable("voidcraft.tactical.holo.page.tooltip",
                             Component.translatable(each.nameKey()), index + 1));
-            f.hint(tab, Integer.toString(index + 1));
+            f.hint(tab, "page_" + (index + 1));
         }
     }
 
@@ -557,7 +564,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         f.key(at[7], Component.translatable("voidcraft.tactical.holo.key.leave"),
                 HoloPen.DIM, true, false, this::onClose,
                 Component.translatable("voidcraft.tactical.holo.key.leave.tooltip"));
-        String[] hints = {"T", "R", "SPC", "G", "", "C", "H", "ESC"};
+        String[] hints = {"t", "r", "space", "g", "", "c", "h", "escape"};
         for (int index = 0; index < count; index++) {
             if (!hints[index].isEmpty()) {
                 f.hint(at[index], hints[index]);
@@ -570,7 +577,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         pen.fitted(answer, row.x() + 8, row.y() + 30, half - 6, f.rgbOf(f.banks.salvo()), HoloPen.LEFT);
         ShipAlertPresentation.Row newest = newestAlert(f);
         if (newest != null) {
-            Component text = Component.literal("\u00bb ").append(ShipAlertDrawing.rowText(newest));
+            Component text = Component.translatable("voidcraft.tactical.holo.alert", ShipAlertDrawing.rowText(newest));
             pen.fitted(text, row.right() - 8, row.y() + 30, half - 6, newest.colorArgb() & 0xFFFFFF, HoloPen.RIGHT);
         }
     }
@@ -626,8 +633,20 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         long sincePage = f.nowMs - pageAt;
         if (sincePage < 220 && !f.config.motionReduced() && f.boot >= 1.0) {
             double k = sincePage / 220.0;
+            // A page change washes the glass with light and a line runs down it.
+            pen.rect(0, HoloLayout.BAR, w, h, HoloPen.CYAN, 0.12 * (1 - k));
             double y = HoloLayout.BAR + k * (h - HoloLayout.BAR - HoloLayout.COMMANDS);
             pen.line(0, y, w, y, HoloPen.INK, 1 - k, 1.0);
+        }
+        if (page == HoloPage.VIEW && !f.config.flashReduced()) {
+            // She is hit: the view flashes red for half a second, as a face's charge falls.
+            for (HoloSolids.Ripple ripple : f.ownRipples) {
+                long age = f.nowMs - ripple.atMs();
+                if (age >= 0 && age < 500) {
+                    pen.rect(0, 0, w, h, HoloPen.RED, 0.18 * (1 - age / 500.0));
+                    break;
+                }
+            }
         }
         if (menu.status(BridgeStationBlockEntity.TAC_IDX_SHIP_ALERT) >= 2) {
             double pulse = f.config.flashReduced() ? 0.5 : 0.5 + 0.5 * Math.sin(f.nowMs / 160.0);
@@ -712,6 +731,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 if (HoloExteriorView.drag(HoloExteriorView.showing(), dragX * scale, dragY * scale)) {
                     return true;
                 }
+                HoloExteriorView.stopFollow();
                 if (minecraft.player != null) {
                     // The player's own head, on the curve the game applies to a captured mouse (Issue #216).
                     double sensitivity = minecraft.options.sensitivity().get() * 0.6 + 0.2;

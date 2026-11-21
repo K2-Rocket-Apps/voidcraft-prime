@@ -97,6 +97,8 @@ final class HoloExteriorView {
     /** Whether the request is the Target page's track camera rather than the View page's chosen source. */
     private static volatile boolean trackRequest;
     private static volatile long requestedAtMs;
+    /** This frame's share of the glide for a hull camera, set by the page and spent in the world render. */
+    private static volatile double pendingShare;
     /** Whether the last placing of the camera was refused (out of the loaded world, inside a block, no camera). */
     private static volatile boolean refused;
     /** What the last frame showed: the wanted source, or the operator's own eyes when it could not be taken. */
@@ -118,6 +120,14 @@ final class HoloExteriorView {
     /** How far the chase camera has turned from looking at the ship to looking at the contact, 0 to 1. */
     private static double aim;
     private static long easedAtMs;
+    /**
+     * Until when the view glides onto the designated contact, as the mock does: for 1.6 s after a new designation or
+     * after the page opens, the view turns toward it with {@code 1 - exp(-3.2 dt)} a frame; a drag ends it.
+     */
+    private static long followUntilMs;
+    private static long followToken = Long.MIN_VALUE;
+    private static long followEasedAtMs;
+    static final long FOLLOW_MS = 1_600;
 
     private HoloExteriorView() {
     }
@@ -152,6 +162,7 @@ final class HoloExteriorView {
                 wanted = candidate;
                 gimbalYaw = 0.0;
                 gimbalPitch = 0.0;
+                pendingShare = 0.0;
                 refused = false;
                 return;
             }
@@ -189,6 +200,7 @@ final class HoloExteriorView {
      * @return whether an exterior camera took it; false leaves it to the player's own head
      */
     static boolean drag(Source showing, double dx, double dy) {
+        stopFollow();
         if (showing == Source.EYES) {
             return false;
         }
@@ -212,6 +224,73 @@ final class HoloExteriorView {
     /** The wheel moves the chase camera in and out, between the hull filling the picture and twice as far. */
     static void scroll(double delta) {
         orbitRange = Math.max(0.6, Math.min(2.5, orbitRange * (delta > 0 ? 0.88 : 1.14)));
+    }
+
+    /** The view glides onto the designated contact for the next 1.6 s. */
+    static void startFollow() {
+        followUntilMs = Util.getMillis() + FOLLOW_MS;
+    }
+
+    /** The operator took the view: it stops gliding. */
+    static void stopFollow() {
+        followUntilMs = 0L;
+    }
+
+    /** @return whether the view is gliding onto the designated contact now */
+    static boolean following() {
+        return Util.getMillis() < followUntilMs;
+    }
+
+    /**
+     * Notes the designation each frame: a new one starts the glide.
+     *
+     * @return this frame's share of the remaining turn, {@code 1 - exp(-3.2 dt)}, or zero when not gliding
+     */
+    static double followShare(TacticalHoloFrame f) {
+        long token = f.designated == null ? Long.MIN_VALUE : f.designated.token().value();
+        if (token != followToken) {
+            followToken = token;
+            if (f.designated != null) {
+                startFollow();
+            }
+        }
+        long now = Util.getMillis();
+        double seconds = Math.max(0.0, Math.min(0.1, (now - followEasedAtMs) / 1000.0));
+        followEasedAtMs = now;
+        if (!following() || f.designated == null || !f.designated.positioned()) {
+            return 0.0;
+        }
+        return f.config.motionReduced() ? 1.0 : 1.0 - Math.exp(-seconds * 3.2);
+    }
+
+    /**
+     * The operator's own eyes glide onto the designated contact while following: the player's own head, turned
+     * on this client as a mouse turns it, toward where the seat believes the contact is.
+     */
+    static void followWithEyes(Minecraft minecraft, TacticalHoloFrame f, double share) {
+        if (share <= 0.0 || minecraft.player == null || f.designated == null) {
+            return;
+        }
+        Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
+        double dx = f.designated.positionX() - eye.x;
+        double dy = f.designated.positionY() - eye.y;
+        double dz = f.designated.positionZ() - eye.z;
+        double flat = Math.hypot(dx, dz);
+        if (flat < 1.0e-6 && Math.abs(dy) < 1.0e-6) {
+            return;
+        }
+        float goalYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float goalPitch = (float) -Math.toDegrees(Math.atan2(dy, flat));
+        var player = minecraft.player;
+        float yaw = player.getYRot();
+        float turn = net.minecraft.util.Mth.wrapDegrees(goalYaw - yaw);
+        float newYaw = yaw + (float) (turn * share);
+        float newPitch = player.getXRot() + (float) ((goalPitch - player.getXRot()) * share);
+        player.setYRot(newYaw);
+        player.setXRot(newPitch);
+        player.yRotO = newYaw;
+        player.xRotO = newPitch;
+        player.setYHeadRot(newYaw);
     }
 
     /** @return whether the chase camera is following the designated contact */
@@ -250,6 +329,7 @@ final class HoloExteriorView {
         }
         // The camera itself is placed inside the next world render (submit), where the viewscreen pass collects
         // its requests: a request made here, after this frame's pass has run, would always be a frame too late.
+        pendingShare = Math.min(1.0, pendingShare + followShare(f));
         trackRequest = false;
         request = f;
         requestedAtMs = Util.getMillis();
@@ -367,9 +447,12 @@ final class HoloExteriorView {
         }
         WorldPoint at = pose.get().eye();
         Vec3 eye = new Vec3(at.x(), at.y(), at.z());
-        // The seat feed's own bounds: inside what this client has loaded, and not inside a block.
+        // The seat feed's own bounds: inside what this client has loaded, and, for a camera that stands off her, not
+        // inside a block. A hull camera looks out from its own block's face, as the main viewer's does, so it is not
+        // tested for clearance: its eye is flush with her plating by design.
         double limit = minecraft.options.getEffectiveRenderDistance() * 16.0 * 0.75;
-        double clear = VsChaseCameraCollision.clearFraction(level, eye, eye, 0.2);
+        boolean standsOff = trackRequest || wanted == Source.CHASE;
+        double clear = standsOff ? VsChaseCameraCollision.clearFraction(level, eye, eye, 0.2) : 1.0;
         if (eye.distanceToSqr(minecraft.player.position()) > limit * limit || !Double.isFinite(clear)
                 || clear != 1.0) {
             refuse();
@@ -463,6 +546,31 @@ final class HoloExteriorView {
                 new WorldVector(forward.x, forward.y, forward.z), new WorldVector(up.x, up.y, up.z));
     }
 
+    /** Turns a hull camera's gimbal toward the designated contact, by a share, no further than the gimbal allows. */
+    private static void aimGimbal(ViewscreenPose straight, TacticalHoloFrame f, double share) {
+        if (share <= 0.0 || f.designated == null || !f.designated.positioned()) {
+            return;
+        }
+        Vector3d forward = new Vector3d(straight.forward().x(), straight.forward().y(), straight.forward().z());
+        Vector3d up = new Vector3d(straight.up().x(), straight.up().y(), straight.up().z());
+        Vector3d left = new Vector3d(up).cross(forward).normalize();
+        Vector3d to = new Vector3d(f.designated.positionX() - straight.eye().x(),
+                f.designated.positionY() - straight.eye().y(), f.designated.positionZ() - straight.eye().z());
+        double ahead = to.dot(forward);
+        double right = -to.dot(left);
+        double above = to.dot(up);
+        // SeatExteriorCamera.look: a positive yaw turns right, a positive pitch looks down.
+        double goalYaw = Math.toDegrees(Math.atan2(right, ahead));
+        double goalPitch = -Math.toDegrees(Math.atan2(above, Math.hypot(right, ahead)));
+        double off = Math.hypot(goalYaw, goalPitch);
+        if (off > ViewscreenPose.TRACK_GIMBAL_DEGREES) {
+            goalYaw *= ViewscreenPose.TRACK_GIMBAL_DEGREES / off;
+            goalPitch *= ViewscreenPose.TRACK_GIMBAL_DEGREES / off;
+        }
+        gimbalYaw += (goalYaw - gimbalYaw) * share;
+        gimbalPitch += (goalPitch - gimbalPitch) * share;
+    }
+
     /** A camera block of the ship's own that looks into the sector, turned as the operator has turned it. */
     private static Optional<ViewscreenPose> hullCamera(TacticalHoloFrame f, Matrix4dc shipToWorld,
             ViewerSector sector) {
@@ -473,8 +581,10 @@ final class HoloExteriorView {
             BlockFacing facing = camera.facing();
             // The sector a camera serves is the one the viewer itself files it under.
             if (ViewerSector.of(facing) == sector) {
-                return Optional.of(SeatExteriorCamera.look(ViewscreenPose.from(shipToWorld, camera.cell(), facing),
-                        gimbalYaw, gimbalPitch));
+                ViewscreenPose straight = ViewscreenPose.from(shipToWorld, camera.cell(), facing);
+                aimGimbal(straight, f, pendingShare);
+                pendingShare = 0.0;
+                return Optional.of(SeatExteriorCamera.look(straight, gimbalYaw, gimbalPitch));
             }
         }
         return Optional.empty();
