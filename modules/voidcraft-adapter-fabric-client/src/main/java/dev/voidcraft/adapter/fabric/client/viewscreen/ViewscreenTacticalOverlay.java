@@ -87,6 +87,7 @@ final class ViewscreenTacticalOverlay {
      *
      * @param target the image
      * @param overlay the slot's own overlay state, kept between frames
+     * @param reticle the slot's own target reticle, the Tactical console's, drawn on the selected contact
      * @param pose where the image was taken from
      * @param fovDegrees the vertical field of view the image was projected with
      * @param zoom the magnification that field of view carries, shown when it is not 1x
@@ -95,7 +96,9 @@ final class ViewscreenTacticalOverlay {
      * @param track what tracking is doing, for the header
      * @param image the picture's size and the overlay's layout in it
      */
-    static void draw(RenderTarget target, TacticalOverlayView overlay, ViewscreenPose pose, double fovDegrees,
+    static void draw(RenderTarget target, TacticalOverlayView overlay,
+            dev.voidcraft.adapter.fabric.client.bridge.HoloTargetReticle reticle, ViewscreenPose pose,
+            double fovDegrees,
             int zoom, long shipId, ViewerView viewerView, ViewerHeader.Track track, ViewscreenImage image) {
         Optional<TacticalPictureProjection> picture = TacticalPictureClientState.pictureFor(shipId);
         Minecraft minecraft = Minecraft.getInstance();
@@ -136,9 +139,14 @@ final class ViewscreenTacticalOverlay {
             RenderSystem.applyModelViewMatrix();
             GuiGraphics graphics = new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());
             if (report.isPresent()) {
+                overlay.reticleElsewhere(true);
                 overlay.render(graphics, minecraft.font, 0, 0, view, report, locks,
                         TacticalPictureClientState.tick(), accessibility, roundSpeed,
                         TacticalPictureClientState.ticksSincePicture(), TacticalOverlay.LineOfSight.CLEAR, STRIP);
+                graphics.flush();
+                // The selected contact wears the Tactical console's own reticle (Issue #505), in the picture.
+                reticle.draw(graphics, minecraft.font, image.scale(), image.scale(), overlay.frame(), width, height,
+                        accessibility, 1.0, true);
             }
             drawStrip(graphics, minecraft, status, zoom, accessibility, viewerView, track, width);
             graphics.flush();

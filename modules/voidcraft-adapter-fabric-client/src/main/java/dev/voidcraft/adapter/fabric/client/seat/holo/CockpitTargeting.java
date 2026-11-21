@@ -39,6 +39,9 @@ final class CockpitTargeting {
     private static final OverlayFrame FRAME = new OverlayFrame();
     private static ScienceProjection decoded;
     private static OverlayContacts contacts = OverlayContacts.EMPTY;
+    /** The Tactical console's own target reticle, on the selected contact (Issue #505). */
+    private static final dev.voidcraft.adapter.fabric.client.bridge.HoloTargetReticle RETICLE =
+            new dev.voidcraft.adapter.fabric.client.bridge.HoloTargetReticle();
 
     private CockpitTargeting() {
     }
@@ -78,6 +81,10 @@ final class CockpitTargeting {
         nose.ifPresent(forward -> nose(ink, pose, forward));
         flightPath(ink, pose);
         ink.end();
+        // The selected contact wears the console's reticle: the same sequence on every surface that marks it.
+        double guiScale = minecraft.getWindow().getGuiScale();
+        RETICLE.draw(graphics, minecraft.font, guiScale, guiScale, FRAME, pose.width(), pose.height(), accessibility,
+                alpha, false);
         for (int i = 0; i < FRAME.size(); i++) {
             tag(ink, FRAME.mark(i));
         }
@@ -121,6 +128,10 @@ final class CockpitTargeting {
      * carries a designator and its lock.
      */
     private static void bracket(HudInk ink, OverlayMark mark, int rgb, double s, long nowMs, boolean still) {
+        if (mark.emphasis() == OverlayMark.Emphasis.SELECTED) {
+            // Drawn by the console's reticle instead: its brackets, rings, lock and shards.
+            return;
+        }
         double x = mark.x();
         double y = mark.y();
         double size = Math.max(5.0, mark.halfSize());

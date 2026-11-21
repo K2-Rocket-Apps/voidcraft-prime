@@ -42,7 +42,7 @@ final class HoloTargetPage {
         HoloLayout.Box hero = f.layout.hero();
         HoloLayout.Box beside = f.layout.beside();
         pen.panel(hero.x(), hero.y(), hero.w(), hero.h(), null, HoloPen.CYAN);
-        hologram(screen, f, hero.inset(2), true);
+        hologram(screen.tank, screen.targetYaw, f, hero.inset(2), true);
         int camHeight = Math.min(beside.h() / 2 - 10, (beside.w() - 12) * 9 / 16 + 22);
         HoloLayout.Box camera = new HoloLayout.Box(beside.x(), beside.y(), beside.w(), camHeight);
         trackCamera(screen, f, minecraft, camera);
@@ -216,13 +216,13 @@ final class HoloTargetPage {
      *
      * @param big the Target page's own, with its caption and sparks; small on the target card
      */
-    static void hologram(TacticalHoloScreen screen, TacticalHoloFrame f, HoloLayout.Box box, boolean big) {
+    static void hologram(HoloTank tank, double dragYaw, TacticalHoloFrame f, HoloLayout.Box box, boolean big) {
         HoloPen pen = f.pen;
         boolean still = f.config.motionReduced();
         pen.clip(box.x(), box.y(), box.w(), box.h());
         pen.additive();
         pen.bloom(box.x() + box.w() / 2.0, box.y() + box.h() * 0.92, box.w() * 0.5, HoloPen.CYAN, 0.12);
-        double turn = (still ? 0.6 : f.nowMs / 1000.0 * 0.28) + (big ? screen.targetYaw : 0.0);
+        double turn = (still ? 0.6 : f.nowMs / 1000.0 * 0.28) + (big ? dragYaw : 0.0);
         HoloCam cam = HoloCam.orbit(box.x(), box.y(), box.w(), box.h(), turn, 0.32, 5.4, 0, -0.05, 0, 0.7);
         Optional<ScienceProjection> report = f.science;
         Optional<HullSilhouetteClientState.Shell> shell = f.designated == null ? Optional.empty()
@@ -254,7 +254,7 @@ final class HoloTargetPage {
             int rgb = f.relationRgb(f.designated.relation().orElse(null));
             BoxMesh mesh = shell.map(found -> ContactMeshes.of(found, big)).orElse(ContactMeshes.GLYPH);
             double strength = f.reportHeldTicks > 40 ? 0.55 : 1.0;
-            double flash = Math.max(0.0, 1.0 - (f.nowMs - screen.targetStruckAt) / 300.0);
+            double flash = Math.max(0.0, 1.0 - (f.nowMs - tank.targetStruckAt) / 300.0);
             HoloSolids.Look look = HoloSolids.Look.holo(shell.isPresent() ? 0.2 : 0.05, strength, big ? 1.0 : 0.6)
                     .flash(flash);
             double assembled = (f.nowMs - shapeAt) / 700.0;
@@ -282,13 +282,13 @@ final class HoloTargetPage {
                 double[] fit = HoloSolids.enclosing(mesh, rotation, scale, 0.12);
                 HoloSolids.shell(pen, cam, fit[0], fit[1], fit[2], fit[3], fit[4], fit[5], HoloSolids.IDENTITY,
                         HexShell.cells(big ? 2 : 1), new HoloSolids.ShellLook(HoloPen.CYAN,
-                                (0.16 + 0.5 * band) * strength, null, -1, screen.targetRipples, f.nowMs,
+                                (0.16 + 0.5 * band) * strength, null, -1, tank.targetRipples, f.nowMs,
                                 big ? 0.7 : 0.5));
             }
             if (flash > 0 && big && !still && cam.project(0, 0, 0, A)) {
                 pen.additive();
                 for (int i = 0; i < 12; i++) {
-                    double angle = i * 2.1 + screen.targetStruckAt % 7;
+                    double angle = i * 2.1 + tank.targetStruckAt % 7;
                     double out = (1 - flash) * 80 + 6;
                     pen.line(A[0] + Math.cos(angle) * out * 0.6, A[1] + Math.sin(angle) * out * 0.6,
                             A[0] + Math.cos(angle) * out, A[1] + Math.sin(angle) * out, HoloPen.AMBER, flash, 1.0);

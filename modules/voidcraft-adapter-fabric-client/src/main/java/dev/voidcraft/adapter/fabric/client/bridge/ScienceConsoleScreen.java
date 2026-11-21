@@ -211,9 +211,16 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
                 Component.translatable("voidcraft.console.label_value_plain",
                         Component.translatable("voidcraft.science.contacts"), contacts.size()),
                 left, topPos + CONTACTS_LABEL_OFFSET);
-        List<List<Component>> contactEntries = contacts.stream().map(this::contactLines).toList();
-        drawFlowedRows(graphics, contactEntries, Component.translatable("voidcraft.science.no_contacts"),
-                MAX_CONTACT_ROWS, left, topPos + CONTACTS_START_OFFSET);
+        // The rows on the left, each led by its contact's mark in its relation's colour, as every holographic
+        // Tactical surface marks it; the target card on the right (Issue #505).
+        int rowsWidth = TEXT_WIDTH - ScienceTargetCard.WIDTH - CARD_GAP - GLYPH_WIDTH;
+        List<List<Component>> contactEntries = contacts.stream().map(row -> contactLines(row, rowsWidth)).toList();
+        drawContactRows(graphics, contacts, contactEntries, ownReport.orElse(null), accessibility, left,
+                topPos + CONTACTS_START_OFFSET, rowsWidth);
+        if (minecraft != null) {
+            ScienceTargetCard.draw(graphics, minecraft, left + TEXT_WIDTH - ScienceTargetCard.WIDTH + 4,
+                    topPos + CONTACTS_LABEL_OFFSET - 3, CONTACTS_END_OFFSET - CONTACTS_LABEL_OFFSET + 1, accessibility);
+        }
 
         Optional<ScienceHudPresentation.SolutionRow> solution =
                 ownReport.flatMap(ScienceHudPresentation::solutionRowOf);
@@ -274,6 +281,88 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
         }
     }
 
+    /** The room between the contact rows and the target card. */
+    private static final int CARD_GAP = 6;
+    /** The room each contact row keeps on its left for its contact's mark. */
+    private static final int GLYPH_WIDTH = 9;
+
+    private ScienceProjection marksDecoded;
+    private dev.voidcraft.client.hud.OverlayContacts marks = dev.voidcraft.client.hud.OverlayContacts.EMPTY;
+
+    /**
+     * The contact rows, flowed as before into the section's rows, each contact's headline led by its mark: the
+     * console's triangle, square, diamond or circle for its disclosed relation, in that relation's colour, the
+     * designated one ringed. The relation is the report's own, decoded as every Tactical surface decodes it.
+     */
+    private void drawContactRows(GuiGraphics graphics, List<ScienceHudPresentation.ContactRow> contacts,
+            List<List<Component>> entries, ScienceProjection report, AccessibilityConfig config, int x, int y,
+            int width) {
+        if (entries.isEmpty()) {
+            ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
+                    Component.translatable("voidcraft.science.no_contacts"), x, y);
+            return;
+        }
+        if (report != marksDecoded) {
+            marksDecoded = report;
+            marks = report == null ? dev.voidcraft.client.hud.OverlayContacts.EMPTY
+                    : dev.voidcraft.client.hud.OverlayContacts.of(report);
+        }
+        List<List<String>> text = entries.stream()
+                .map(entry -> entry.stream().map(Component::getString).toList())
+                .toList();
+        List<String> rows = ConsoleRowFlow.flow(text, MAX_CONTACT_ROWS, width, measure(),
+                left -> Component.translatable("voidcraft.console.more_rows", left).getString());
+        double unit = minecraft == null ? 1.0 : minecraft.getWindow().getGuiScale();
+        HoloPen pen = new HoloPen(graphics, font, unit, unit);
+        try {
+            for (int i = 0; i < rows.size(); i++) {
+                String row = rows.get(i);
+                int rowY = y + i * ConsoleSpacing.ROW_HEIGHT;
+                int owner = headlineOf(row, text);
+                int colour = ConsolePalette.TEXT_PRIMARY;
+                if (owner >= 0) {
+                    dev.voidcraft.client.hud.OverlayContact mark = markOf(contacts.get(owner));
+                    dev.voidcraft.model.sensor.IffRelation relation = mark == null ? null
+                            : mark.relation().orElse(null);
+                    int rgb = ConsolePalette.stateArgb(relation == null ? ConsoleState.UNKNOWN_AFFILIATION
+                            : dev.voidcraft.client.hud.TacticalOverlay.colourStateOf(relation), config) & 0xFFFFFF;
+                    colour = 0xFF000000 | rgb;
+                    pen.additive();
+                    HoloSolids.glyph(pen, x + 3, rowY + 3.5, 3.2, TacticalHoloFrame.relationShape(relation), rgb, 1.0);
+                    if (mark != null && mark.selected()) {
+                        pen.ring(x + 3, rowY + 3.5, 5.2, HoloPen.VIOLET, 0.9, 0.8);
+                    }
+                }
+                pen.flush();
+                ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, Component.literal(row), x + GLYPH_WIDTH,
+                        rowY, owner >= 0 ? colour : ConsolePalette.TEXT_INFO);
+            }
+        } finally {
+            pen.reset();
+        }
+    }
+
+    /** @return which contact a flowed row is the headline of, or -1 for a fact row or the count of the rest */
+    private static int headlineOf(String row, List<List<String>> entries) {
+        String stem = row.endsWith("\u2026") ? row.substring(0, row.length() - 1) : row;
+        for (int index = 0; index < entries.size(); index++) {
+            String headline = entries.get(index).get(0);
+            if (!stem.isEmpty() && (row.equals(headline) || headline.startsWith(stem))) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    private dev.voidcraft.client.hud.OverlayContact markOf(ScienceHudPresentation.ContactRow row) {
+        for (dev.voidcraft.client.hud.OverlayContact contact : marks.contacts()) {
+            if (contact.token().equals(row.token())) {
+                return contact;
+            }
+        }
+        return null;
+    }
+
     private Component fitted(Component line) {
         return Component.literal(ConsoleRowFlow.fit(line.getString(), TEXT_WIDTH, measure()));
     }
@@ -298,7 +387,7 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
      * width allows and cut with an ellipsis past {@link #MAX_DETAIL_ROWS}. {@link
      * ScienceHudPresentation} hands back rows, not formatted text, for each surface to word for itself.
      */
-    private List<Component> contactLines(ScienceHudPresentation.ContactRow row) {
+    private List<Component> contactLines(ScienceHudPresentation.ContactRow row, int textWidth) {
         Component fix = row.uncertaintyBandCount() == ScanProgressProjection.DEFAULT_UNCERTAINTY_BANDS
                 ? Component.translatable(
                         keyOf("voidcraft.tactical.uncertainty", Integer.toString(row.uncertaintyBand())))
@@ -327,7 +416,7 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
             MutableComponent candidate = line.copy()
                     .append(Component.translatable(ContactPlotPanel.FACT_SEPARATOR_KEY))
                     .append(part);
-            if (font.width(Component.translatable("voidcraft.science.contact.facts", candidate)) <= TEXT_WIDTH) {
+            if (font.width(Component.translatable("voidcraft.science.contact.facts", candidate)) <= textWidth) {
                 line = candidate;
             } else {
                 detail.add(line);

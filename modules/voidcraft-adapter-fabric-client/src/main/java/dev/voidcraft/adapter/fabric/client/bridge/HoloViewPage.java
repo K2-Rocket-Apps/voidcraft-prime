@@ -95,7 +95,7 @@ final class HoloViewPage {
         HoloLayout.Box mini = new HoloLayout.Box(width - corner - HoloLayout.GAP, bottom - corner + 12, corner,
                 corner - 16);
         pen.panel(mini.x(), mini.y(), mini.w(), mini.h(), null, HoloPen.CYAN);
-        HoloBattlespace.tank(screen, f, mini.inset(2), true, 0.0);
+        HoloBattlespace.tank(screen.tank, f, mini.inset(2), true, 0.0);
         // The marks are placed in the picture's own box, which covers the window and may overhang it.
         int offsetX = exterior ? box[0] : 0;
         int offsetY = exterior ? box[1] : 0;

@@ -92,7 +92,11 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
                     geometry.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
                     began = true;
                     rect(geometry, matrix, 0, 0, 180, 136, 0, BACK);
-                    rect(geometry, matrix, 2, 2, 178, 134, 0.002f, PANEL);
+                    boolean holo = station.role().equals(StationRoles.TACTICAL);
+                    rect(geometry, matrix, 2, 2, 178, 134, 0.002f, holo ? HOLO_GLASS : PANEL);
+                    if (holo) {
+                        holoGlass(geometry, matrix, level.getGameTime() + partialTick);
+                    }
                     rect(geometry, matrix, 3, 3, 177, 16, 0.003f, BACK);
                     rect(geometry, matrix, 3, 3, 22, 6, 0.004f, profile.accent());
                     rect(geometry, matrix, 158, 3, 177, 6, 0.004f, CYAN);
@@ -101,11 +105,20 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
                     line(geometry, matrix, 107, 75, 173, 75, 0.7f, 0.004f, MUTED);
                     line(geometry, matrix, 106, 20, 106, 74, 0.7f, 0.004f, MUTED);
                     line(geometry, matrix, 174, 20, 174, 74, 0.7f, 0.004f, MUTED);
+                    if (holo) {
+                        holoTank(geometry, matrix, level.getGameTime() + partialTick);
+                    }
                     drawHull(geometry, matrix, hull, level.getGameTime() + partialTick, profile.accent());
                     line(geometry, matrix, 4, 76, 176, 76, 0.8f, 0.004f, MUTED);
-                    bar(geometry, matrix, 4, 90, 172, 7, present ? barValue(station, words, false) : 0,
-                            profile.accent());
-                    bar(geometry, matrix, 4, 108, 172, 7, present ? barValue(station, words, true) : 0, CYAN);
+                    if (holo) {
+                        cells(geometry, matrix, 4, 90, 172, 7, present ? barValue(station, words, false) : 0,
+                                profile.accent());
+                        cells(geometry, matrix, 4, 108, 172, 7, present ? barValue(station, words, true) : 0, CYAN);
+                    } else {
+                        bar(geometry, matrix, 4, 90, 172, 7, present ? barValue(station, words, false) : 0,
+                                profile.accent());
+                        bar(geometry, matrix, 4, 108, 172, 7, present ? barValue(station, words, true) : 0, CYAN);
+                    }
                     rect(geometry, matrix, 4, 121, 176, 132, 0.003f, BACK);
                 } finally {
                     if (began) {
@@ -418,6 +431,65 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
     static boolean fresh(boolean linked, long clientTick, long serverSnapshotTick) {
         long age = clientTick - serverSnapshotTick;
         return linked && age >= -40 && age <= 140;
+    }
+
+    /** The Tactical face's glass: darker, as the holographic console's is. */
+    private static final int HOLO_GLASS = 0xFF061019;
+    // Opaque tones: the face is drawn without blending.
+    private static final int HOLO_GRID = 0xFF0C2029;
+    private static final int HOLO_RING = 0xFF2C5E6A;
+
+    /**
+     * The Tactical monitor's face in the holographic console's style (Issue #505, ADR-0135 Amendment 3): a faint grid
+     * on dark glass and the console's corner ticks. A restyle only: every word and number on it is unchanged.
+     */
+    private static void holoGlass(BufferBuilder geometry, Matrix4f matrix, float tick) {
+        for (int x = 12; x < 178; x += 12) {
+            line(geometry, matrix, x, 3, x, 133, 0.25f, 0.0025f, HOLO_GRID);
+        }
+        for (int y = 12; y < 134; y += 12) {
+            line(geometry, matrix, 3, y, 177, y, 0.25f, 0.0025f, HOLO_GRID);
+        }
+        float t = 9;
+        float[][] corners = {{3, 3, 1, 1}, {177, 3, -1, 1}, {3, 133, 1, -1}, {177, 133, -1, -1}};
+        for (float[] c : corners) {
+            line(geometry, matrix, c[0], c[1], c[0] + c[2] * t, c[1], 0.8f, 0.006f, CYAN);
+            line(geometry, matrix, c[0], c[1], c[0], c[1] + c[3] * t, 0.8f, 0.006f, CYAN);
+        }
+    }
+
+    /** The holotank's level plane under the hull: its range rings, seen from above at an angle, and a sweep. */
+    private static void holoTank(BufferBuilder geometry, Matrix4f matrix, float tick) {
+        float cx = 140;
+        float cy = 52;
+        for (int ring = 1; ring <= 3; ring++) {
+            float rx = 10.5f * ring;
+            float ry = 3.6f * ring;
+            for (int step = 0; step < 32; step++) {
+                double a0 = step * Math.PI / 16;
+                double a1 = (step + 1) * Math.PI / 16;
+                line(geometry, matrix, (float) (cx + Math.cos(a0) * rx), (float) (cy + Math.sin(a0) * ry),
+                        (float) (cx + Math.cos(a1) * rx), (float) (cy + Math.sin(a1) * ry), 0.35f, 0.0045f,
+                        HOLO_RING);
+            }
+        }
+        double sweep = tick * 0.05;
+        line(geometry, matrix, cx, cy, (float) (cx + Math.cos(sweep) * 31.5f), (float) (cy + Math.sin(sweep) * 10.8f),
+                0.5f, 0.0046f, CYAN);
+    }
+
+    /** A bar in cells, as every holographic Tactical bar is: the same value, the same colour. */
+    private static void cells(BufferBuilder geometry, Matrix4f matrix, float x, float y, float width, float height,
+            int permille, int color) {
+        rect(geometry, matrix, x, y, x + width, y + height, 0.004f, BACK);
+        int count = 24;
+        float cell = (width - 2 - (count - 1)) / count;
+        int lit = Math.round(Math.max(0, Math.min(1000, permille)) * count / 1000.0f);
+        for (int index = 0; index < count; index++) {
+            float left = x + 1 + index * (cell + 1);
+            rect(geometry, matrix, left, y + 1, left + cell, y + height - 1, 0.005f,
+                    index < lit ? color : 0xFF16303C);
+        }
     }
 
     private static void bar(BufferBuilder geometry, Matrix4f matrix, float x, float y, float width,
