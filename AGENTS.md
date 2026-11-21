@@ -984,6 +984,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [reload]` prints the effective values and their origins; `scripts/collision-config-smoke.sh` boots a dedicated server
   with a missing, corrupt, newer-version and premature-gate file and the kill switch. An implementing issue adds its
   gate to `CollisionGate.IMPLEMENTED`; nothing may convert joules to EU except `MechanicalToGameEnergy`.
+- **Contact mathematics** (Issue #646, A3, [`docs/collisions.md`](docs/collisions.md)): `ContactMath` is the pure
+  kernel for one contact patch (point velocities, effective mass, ideal impulse, joule ledger, authorized crush work)
+  and `ContactWorkBudget` the shared A+B ceiling. Model-axes inertia, B-to-A normal, fixed bodies at inverse mass zero.
+  `python3 scripts/collision-contact-golden.py` recomputes its golden values in exact rationals.
 - **Planet transitions** (Issue #39, [ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)):
   `/voidcraftdev planet bind-earth|park|board|approach|where|status|cancel` drives the staged space-to-surface prototype
   (`PlanetRuntime` over `PlanetTransferCoordinator`); `-Dvoidcraft.planet.faultPause=<stage>` holds a transfer at a

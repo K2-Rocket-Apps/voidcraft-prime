@@ -193,3 +193,127 @@ builds no whole-hull contact list, and the world queries take no chunk tickets.
 
 The [verification record](../verification/collision-witness/README.md) contains the measured speed matrix,
 raw traces and local-query costs for the named hulls.
+
+## Contact mathematics (Issue #646, A3)
+
+`ContactMath` (module `voidcraft-model`, package `dev.voidcraft.model.collision`) is the pure, deterministic kernel
+later collision issues use to turn one contact patch into physics: point velocities, closing and slip speed, effective
+mass, the ideal normal impulse and a joule ledger. It reads no engine type, no world and no block, mutates nothing,
+holds no state, and nothing in the game calls it yet. It computes physics; it deals no damage.
+
+### Inputs and conventions
+
+`ContactInput` is two `ContactBody` values, the world contact point, the unit normal **from B toward A**, a candidate
+restitution `e` in [0, 1], and the physics step. `ContactMath.solve(CollisionWitness, e)` builds the input from an A2
+witness's own pre-contact samples, placed by its frame at first contact.
+
+* `ContactBody.Free`: mass (kg), world centre of mass, linear velocity (m/s) and angular velocity (rad/s) on world
+  axes, the model-to-world rotation, and `ShipKinematics`' inertia tensor: about the centre of mass, on **model** axes,
+  row-major.
+* `ContactBody.Fixed`: terrain, or a hull the engine holds static (a witness body with no derived impulse). Inverse mass
+  and inverse inertia are exactly zero; it is never a pretend heavy ship.
+* `ContactBody.Absent`: no physics view. Refused, never treated as zero velocity.
+
+**The inertia convention.** Every lever-arm product is taken in model space: `c = r × n` is rotated onto model axes
+and `c_m · I_m⁻¹ c_m` is evaluated by the adjugate. That equals the plan's `c · I_w⁻¹ c` for `I_w = R I_m Rᵀ`;
+`ContactMathRotationTest` checks it against an independently rotated world tensor (Gaussian elimination) over 2,000
+random bodies and against hand cases for quarter turns about two axes.
+
+### Formulas (master plan sections 3.1 to 3.3, Appendix A)
+
+```text
+r_X = p - c_X                      v_X,contact = v_X + ω_X × r_X
+v_rel = v_A,contact - v_B,contact  u = max(0, -v_rel · n)   (zero at or below the resting noise floor)
+slip = |v_rel - (v_rel · n) n|     kept for shear (C9 #676), never normal crush
+μ = mA mB / (mA + mB)              translational; mA against a fixed B
+1/m_eff = 1/mA + 1/mB + (rA × n)·IA⁻¹(rA × n) + (rB × n)·IB⁻¹(rB × n)
+J_n = (1 + e) m_eff u              +J n on A, -J n on B; estimated, never applied
+E_n = ½ m_eff u²                   available, NOT a damage budget
+rebound = e² E_n                   dissipated = ½ m_eff u² (1 - e²)
+```
+
+The restitution is a candidate tuning, not the engine's response. A measured impulse (from a witness, the whole step's
+net response shared across patches) is compared with the ideal one and reported as an implied restitution; it never
+replaces the model and never changes what is authorized.
+
+### The joule ledger and what it authorizes
+
+`ContactTrace.Ledger` holds `priorNormalEnergy`, `idealRebound`, `idealDissipated`, `tangentialAvailable` (the slip's
+energy, for shear), an optional measured side, the `basis`, and `authorizedDissipated`: the ceiling on crush work any
+later solver may assign to the patch, **A and B together**.
+
+| Situation | `basis` | Authorized |
+|---|---|---|
+| closing at or below the noise floor, separating, resting support | `NOT_CLOSING` | 0, whatever was measured |
+| no measurement | `IDEAL_ONLY` | the ideal loss |
+| measured loss within tolerance of the ideal | `CONSISTENT` | the smaller |
+| measured loss below the ideal (a stiffer rebound, a shield storing energy) | `MEASURED_BELOW_IDEAL` | the measured loss |
+| measured loss above the ideal | `IDEAL_BELOW_MEASURED` | the ideal loss; the excess is `unattributed` (friction, damping, other patches) |
+| the pair gained energy no known force supplied | `ENERGY_GAINED` | 0 |
+
+A measurement is `ContactObservation`: both bodies after the response (each with its own mass, so a body that lost
+blocks is valued as it now is; B8 #666) and the known external work (thrust, gravity, tractors) in the window. The
+measured identity `pre + external = post + observedDissipated` is exact by construction, and
+`authorized + unattributed = max(0, observedDissipated)` whenever energy was not gained. The tolerance is
+`1e-6 × max(pre + |external|, post) + 1 J`.
+
+`authorizedJoules` floors the authorization to whole `Joules` (toward less damage) and saturates at `Long.MAX_VALUE`
+with `saturated` set. `ContactWorkBudget` (from `ledger.budget()`) grants work to A and B all or nothing, only when
+the sum fits: the same joule cannot go to both ships. How the work divides between them is C2/C4's (plan section 5.3),
+not a mass ratio. Joules become EU only through `MechanicalToGameEnergy` (#660), which refuses until calibrated.
+
+**Simultaneous patches.** Each solve is one isolated patch. Two patches of the same bodies each report their own ideal
+energy, and their sum can approach twice what the bodies have (`ContactLedgerTest` shows it). Dividing one body's loss
+between patches is C4 #671's constrained solver: never sum traces.
+
+### Refusals
+
+`ContactSolution.Refused` with a `Refusal`: `PHYSICS_VIEW_ABSENT`, `NO_FREE_BODY`, `NON_FINITE_INPUT`,
+`NON_POSITIVE_MASS`, `OUT_OF_RANGE`, `DEGENERATE_NORMAL` (zero, or more than 1e-8 from unit length: never normalised),
+`INVALID_INERTIA` (asymmetric beyond 1e-9 of the trace, singular at its own scale, or not positive definite by
+Sylvester's criterion), `RESTITUTION_OUT_OF_RANGE`, `INVALID_STEP`, `OBSERVATION_INCONSISTENT`, and
+`WITNESS_INCONSISTENT` (a witness whose point velocity or closing speed does not follow from its own bodies). The
+kernel never throws for bad numbers and never returns a NaN, an infinity or a negative energy (`ContactMathRefusalTest`
+fuzzes 20,000 hostile inputs).
+
+### Numeric policy
+
+| Bound | Value | Why |
+|---|---|---|
+| Resting noise floor | 6.0e-5 m/s | A1's measurement, not a choice: a hull resting 1,200 ticks on the pad showed at most 0.00006 m/s on Krunch Classic (ADR-0166, "Resting"). A2 admits a witness only above 0.35 m/s, so validated witnesses are far above it |
+| Mass | ≤ 1e12 kg | about 800 times a damaged Cosco (1.2e9 kg) |
+| Centre-of-mass speed | ≤ 1e4 m/s | ten times the fastest A6 launch |
+| Spin | ≤ 100 rad/s | |
+| Lever arm | ≤ 1e5 m | |
+| Coordinates | ≤ 1e8 m | |
+
+Within those bounds every intermediate is finite: point speed at most about 1e7 m/s, energy about 1e26 J, impulse about
+2e19 N·s. A damaged Cosco at 1,000 m/s onto rock is 6e14 J, exact to 1e-15 relative in doubles. At 3e7 m from the
+origin a lever arm carries about 4e-9 m of rounding, under 1e-6 m/s of point speed even at 100 rad/s;
+`ContactMathRefusalTest` solves 500 random contacts near the origin and again at x = z = 2.9e7 m and finds the same
+answers.
+
+### Cost
+
+O(1) per patch, no scene, voxel or block read: about 300 floating-point operations, and the only allocation is the
+immutable trace. `ContactMathBenchmarkTest` measures the worst case (two free bodies with full tensors, slip, a
+measurement and an impulse) over 1,000,000 solves; on the development container (Linux, JDK 17) it ran at 0.44 to
+0.74 µs and allocated 992 to 1,072 bytes per solve.
+
+### Verification
+
+* `ContactMathGoldenTest`: Issue #646's golden table (reduced mass 2,474,658.904 kg; head-on energies at 10 to
+  1,000 m/s; the 9.8592 m/s inelastic common speed; the Endeavour onto rigid ground; 0/30/60/90 degree fractions;
+  500 and 866 m/s at 60 degrees; 10x speed is 100x energy; a stationary centre with a spinning tip).
+* `ContactMathRotationTest`: hand-calculated off-axis, turned-axis, opposed-spin and nacelle cases; A/B swap symmetry;
+  the model-space product against an independent world tensor; and, over 2,000 random pairs, that applying the ideal
+  impulse conserves momentum, leaves `v_rel · n = e u`, and loses exactly the ideal energy.
+* `ContactLedgerTest`: e = 1 and e = 0, the identities over 10,000 random contacts, zero work when not closing, every
+  measured basis, authorized never above the ideal or measured loss, the budget over 20,000 random requests, the EU
+  boundary, simultaneous patches and the impulse report.
+* `ContactMathRefusalTest`: every refusal, saturation, large coordinates and the fuzz.
+* `CollisionWitnessTrackerTest.aValidatedWitnessIsWhatTheContactMathReads` (adapter-fake): a witness the A2 tracker
+  produced is solved, agrees with its own closing speed and point velocity, reads its 1,020 N·s derived impulse, and a
+  tampered witness is refused.
+* `python3 scripts/collision-contact-golden.py`: the same golden table and hand cases in exact rational arithmetic,
+  independent of the kernel.
