@@ -664,10 +664,11 @@ Voidcraft's rules.
 
 ### B7. Words, sounds and keys after the review
 
-- **Words have their own sizes, in three steps.** The geometry is laid out in `HoloLayout`'s units, which follow the
-  GUI scale; the words are not. Captions take one real pixel a font pixel up to 1,079 real pixels tall and two from
-  1,080; key labels and values two up to 539, then one more each 360 (two at 720, three at 1,080); the page's large
-  figures (LOCKED, a range) four at 720 and six at 1,080 (`HoloPen.textScale`, `labelScale`, `heroScale`). Every step
+- **Words have their own sizes.** The geometry is laid out in `HoloLayout`'s units, which follow the GUI scale; the
+  words are not. Captions take one real pixel a font pixel up to 1,079 real pixels tall and two from 1,080; a key's
+  label two at 720 and at 1,080, three from 1,440, so it fits its key; a value beside its caption two at 720 and three
+  at 1,080; the page's large figures (LOCKED, a range) four at 720 and six at 1,080 (`HoloPen.textScale`,
+  `keyScale`, `labelScale`, `heroScale`). Every step
   is a whole number of real pixels, so the game's pixel font stays crisp, and a caption reads smaller than its value,
   as in the mock. The key hints and the own-ship ring's face names fall back to caption size where half of it would
   not be a whole pixel.

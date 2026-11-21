@@ -354,13 +354,13 @@ final class HoloWeaponsPage {
         pen.outline(shape, 6, rgb, bank.isPresent() ? (live ? 1.0 : 0.55) : 0.22, live ? 1.0 : 0.6);
         Component name = Component.translatable("voidcraft.tactical.holo.side."
                 + side.sector().name().toLowerCase(Locale.ROOT));
-        pen.labelFitted(name, box.x() + box.w() / 2.0, box.y() + 2, box.w() - 4,
+        pen.keyFitted(name, box.x() + box.w() / 2.0, box.y() + 2, box.w() - 4,
                 bank.isPresent() ? (live ? HoloPen.WHITE : HoloPen.TEXT) : HoloPen.DIM, HoloPen.CENTRE);
         Component state = bank.map(row -> live
                 ? (Component) Component.translatable("voidcraft.tactical.holo.side.fire", f.words(row.ready()))
                 : f.words(row.status()))
                 .orElse(Component.translatable("voidcraft.tactical.holo.side.none"));
-        pen.fitted(state, box.x() + box.w() / 2.0, box.y() + 3 + pen.labelHeight(), box.w() - 4,
+        pen.fitted(state, box.x() + box.w() / 2.0, box.y() + 3 + pen.keyHeight(), box.w() - 4,
                 live ? HoloPen.AMBER : bank.map(row -> f.rgbOf(row.status())).orElse(HoloPen.DIM), HoloPen.CENTRE);
         bank.ifPresent(row -> f.keys.add(new TacticalHoloFrame.Key(box,
                 live ? () -> f.send.accept(TacticalBankButtons.bank(row.bank())) : null,

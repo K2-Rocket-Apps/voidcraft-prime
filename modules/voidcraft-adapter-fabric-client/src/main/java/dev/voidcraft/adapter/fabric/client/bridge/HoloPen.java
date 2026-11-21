@@ -72,9 +72,28 @@ final class HoloPen {
         long caption = Math.max(1, Math.round(realHeight / 720.0));
         long label = Math.max(2, Math.round(realHeight / 360.0));
         long hero = Math.max(4, Math.round(realHeight / 180.0));
+        long key = Math.max(2, Math.round(realHeight / 480.0));
         this.textScale = Math.min(1.0, caption * px);
         this.labelScale = Math.max(textScale, Math.min(1.5, label * px));
+        this.keyScale = Math.max(textScale, Math.min(labelScale, key * px));
         this.heroScale = Math.max(labelScale, hero * px);
+    }
+
+    /**
+     * A key's label: two real pixels a font pixel at 720 and at 1080 real pixels tall, three from 1,440, so a key's
+     * word fits the key at every size while a value beside a caption can still step up past it.
+     */
+    final double keyScale;
+
+    /** Words at a key's size, cut short with an ellipsis when they would run past a width. */
+    void keyFitted(Component text, double x, double y, int width, int rgb, int align) {
+        text(ConsoleChrome.fit(font, text, Math.max(8, (int) Math.floor(width / keyScale))), x, y, rgb, align,
+                (float) keyScale);
+    }
+
+    /** @return how tall a line of words is at a key's size, units */
+    double keyHeight() {
+        return 8.0 * keyScale;
     }
 
     /**

@@ -123,7 +123,7 @@ final class TacticalHoloFrame {
             pen.polygon(shape, 6, rgb, lit ? 0.3 : 0.2);
         }
         pen.outline(shape, 6, enabled ? rgb : HoloPen.DIM, enabled ? (hot ? 1.0 : 0.7) : 0.25, hot ? 1.0 : 0.7);
-        pen.labelFitted(label, x + w / 2.0, y + (h - pen.labelHeight()) / 2.0 + 0.5, (int) w - 4,
+        pen.keyFitted(label, x + w / 2.0, y + (h - pen.keyHeight()) / 2.0 + 0.5, (int) w - 4,
                 enabled ? (hot || lit ? HoloPen.WHITE : HoloPen.TEXT) : HoloPen.DIM, HoloPen.CENTRE);
         keys.add(new Key(box, enabled ? press : null, tooltip));
     }
