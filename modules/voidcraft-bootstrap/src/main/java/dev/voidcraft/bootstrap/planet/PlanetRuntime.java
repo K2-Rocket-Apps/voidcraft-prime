@@ -1027,7 +1027,12 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         AABB yard = new AABB(extent.min().x(), extent.min().y(), extent.min().z(), extent.max().x() + 1,
                 extent.max().y() + 1, extent.max().z() + 1);
         for (AABB box : List.of(world, yard)) {
-            for (Entity entity : level.getEntities((Entity) null, box, e -> !e.isRemoved())) {
+            // Both overloads: seen live, the first missed a living entity floating beside a turning hull that the
+            // type-tested one (a different path through the entity sections) returns. Kept by UUID either way.
+            List<Entity> candidates = new ArrayList<>(level.getEntities((Entity) null, box, e -> !e.isRemoved()));
+            candidates.addAll(level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(Entity.class),
+                    box, e -> !e.isRemoved()));
+            for (Entity entity : candidates) {
                 ModelPoint local = frame.toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ()));
                 if (inside(extent, local) || inYard(extent, entity)) { found.putIfAbsent(entity.getUUID(), entity); }
             }

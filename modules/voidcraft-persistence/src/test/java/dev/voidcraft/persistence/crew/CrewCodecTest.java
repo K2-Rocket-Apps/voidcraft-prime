@@ -67,7 +67,8 @@ class CrewCodecTest {
             // same way. Amendment 21 adds the space-deployment payload variant, Amendment 22 the station payload
             // variant, and Amendment 23 the beacon payload variant, each additive in the same way.
             // Issue #727 adds EngageAllNullstarTogglePayload, also an additive, name-encoded sealed variant.
-            "e052b46214d1349f3529f0eaabaffc5be7d693354c4004bcc8b029e41f03db45";
+            // Issue #41 (ADR-0169) adds PlanetTransitionPayload, additive in the same way.
+            "9bd6741f191ae6af6dca23b94105c1223ae85c06e7a06252b0723b96c84378d2";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
