@@ -289,7 +289,12 @@ final class HoloBattlespace {
         double[] at = new double[3];
         java.util.List<double[]> labels = new java.util.ArrayList<>();
         if (!mini) {
-            // Every contact's own mark is kept clear of the labels first, so no number is written over a hull.
+            // Every hull is kept clear of the labels first, so no number is written over one: her own, drawn at the
+            // middle of the tank, and every contact's.
+            if (cam.project(0, 0, 0, A)) {
+                double reach = Math.max(10, range * 0.14 * A[3] * 0.6);
+                labels.add(new double[] {A[0] - reach, A[1] - reach, reach * 2, reach * 2});
+            }
             for (OverlayContact contact : f.contacts.contacts()) {
                 if (contact.positioned() && contact.drawable()) {
                     place(f, contact, at);
