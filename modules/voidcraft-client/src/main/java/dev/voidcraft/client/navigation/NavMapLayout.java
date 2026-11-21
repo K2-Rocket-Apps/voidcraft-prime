@@ -138,7 +138,7 @@ public final class NavMapLayout {
             reach = Math.max(reach, Math.max(Math.abs(node.at().x()), Math.abs(node.at().z())));
         }
         int cell = (int) Math.max(8, Math.min(width / 3.0, height / 2.0) * zoom);
-        double pixelsPerMetre = cell / 2.0 * 0.85 / reach;
+        double pixelsPerMetre = cell / 2.0 * 0.7 / reach;
         int left = x + (width - 3 * cell) / 2 + panX;
         int top = y + (height - 2 * cell) / 2 + panY;
         List<int[]> cells = new ArrayList<>(6);

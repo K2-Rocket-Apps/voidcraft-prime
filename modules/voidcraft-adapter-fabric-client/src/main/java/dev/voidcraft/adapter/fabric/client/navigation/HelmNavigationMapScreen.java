@@ -75,12 +75,17 @@ public final class HelmNavigationMapScreen extends Screen {
     private int mapHeight;
     private int sideX;
     private final List<Card> cards = new ArrayList<>();
+    /** Whether a system or body is drawn on a tilted plane (T), and how far it is tilted: 1 is flat. */
+    private boolean threeD = true;
+    private double tilt = 1.0;
+    /** The focus last drawn, so a new level flies in. */
+    private Optional<CelestialKey> drawnFocus = Optional.empty();
 
     /** One card of the side panel, laid out once a view so its keys and its drawing agree. */
     private record Card(Kind kind, int y, int height, Optional<NavMapView.RouteOption> option) {
     }
 
-    private enum Kind { SELECTION, ROUTE, CONFIRMED, HINT }
+    private enum Kind { SELECTION, ROUTES, CONFIRMED, HINT }
 
     /**
      * @param console the Helm console screen to return to
@@ -141,17 +146,21 @@ public final class HelmNavigationMapScreen extends Screen {
                                 this::openSelection));
                     }
                 }
-                case ROUTE -> {
-                    NavMapView.RouteOption option = card.option().orElseThrow();
-                    if (option.fault().isEmpty()) {
-                        long revision = view.get().catalogRevision();
-                        CelestialKey destination = view.get().selection().orElseThrow().place().key();
-                        addRenderableWidget(ConsoleButton.command(Component.translatable(
-                                "screen.voidcraft.nav_map.confirm", option.preference().name()), b ->
-                                NavMapClient.order(new CommandPayload.RoutePayload(Optional.of(destination),
-                                        option.preference(), revision, option.digest())))
-                                .accent(option.preference() == RoutePreference.FASTEST ? AMBER : GREEN)
-                                .bounds(sideX + 6, bottom, SIDE - 12, 14).build());
+                case ROUTES -> {
+                    List<NavMapView.RouteOption> options = view.get().selection().orElseThrow().options();
+                    int half = (SIDE - 4) / 2;
+                    for (int i = 0; i < options.size() && i < 2; i++) {
+                        NavMapView.RouteOption option = options.get(i);
+                        if (option.fault().isEmpty()) {
+                            long revision = view.get().catalogRevision();
+                            CelestialKey destination = view.get().selection().orElseThrow().place().key();
+                            addRenderableWidget(ConsoleButton.command(Component.translatable(
+                                    "screen.voidcraft.nav_map.confirm", option.preference().name()), b ->
+                                    NavMapClient.order(new CommandPayload.RoutePayload(Optional.of(destination),
+                                            option.preference(), revision, option.digest())))
+                                    .accent(option.preference() == RoutePreference.FASTEST ? AMBER : GREEN)
+                                    .bounds(sideX + i * (half + 4) + 4, bottom, half - 8, 14).build());
+                        }
                     }
                 }
                 case CONFIRMED -> addRenderableWidget(key("screen.voidcraft.nav_map.clear_route", sideX + 6, bottom,
@@ -167,38 +176,28 @@ public final class HelmNavigationMapScreen extends Screen {
         if (view.isEmpty()) {
             return;
         }
-        // Full route cards with their leg strips when they fit above the active route; compact ones otherwise.
-        if (!placeCards(view.get(), false)) {
-            placeCards(view.get(), true);
-        }
-    }
-
-    private boolean placeCards(NavMapView view, boolean compact) {
-        cards.clear();
         int y = TOP;
-        Optional<NavMapView.Selection> selected = view.selection();
+        Optional<NavMapView.Selection> selected = view.get().selection();
         if (selected.isPresent()) {
             int rows = Math.max(1, selected.get().features().size());
             int height = 62 + rows * 11;
             cards.add(new Card(Kind.SELECTION, y, height, Optional.empty()));
             y += height + 4;
-            for (NavMapView.RouteOption option : selected.get().options()) {
-                int height2 = option.fault().isPresent() ? 34 : compact ? 52 : 84;
-                cards.add(new Card(Kind.ROUTE, y, height2, Optional.of(option)));
-                y += height2 + 4;
+            if (!selected.get().options().isEmpty()) {
+                // FASTEST and SAFEST side by side: compared at a glance, and short enough to leave the active route
+                // its full card.
+                cards.add(new Card(Kind.ROUTES, y, 92, Optional.empty()));
+                y += 96;
             }
         } else {
             cards.add(new Card(Kind.HINT, y, 56, Optional.empty()));
             y += 60;
         }
-        int floor = height() - BOTTOM - 4;
-        if (view.confirmed().isPresent()) {
-            int height = compact ? 46 : 74;
-            int at = Math.max(y, floor - height);
+        if (view.get().confirmed().isPresent()) {
+            int height = 74;
+            int at = Math.max(y, height() - BOTTOM - 4 - height);
             cards.add(new Card(Kind.CONFIRMED, at, height, Optional.empty()));
-            y = at + height;
         }
-        return y <= floor;
     }
 
     private int height() {
@@ -320,7 +319,7 @@ public final class HelmNavigationMapScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        StarMapGfx.fill(graphics, 0, 0, width, height, 0xF4020810, 0xF4040F1C);
+        StarMapGfx.fill(graphics, 0, 0, width, height, 0xFF020810, 0xFF040F1C);
         double t = (System.currentTimeMillis() % 600_000L) / 1000.0;
         Optional<NavMapView> maybe = NavMapClient.view();
         if (maybe.isEmpty()) {
@@ -364,9 +363,14 @@ public final class HelmNavigationMapScreen extends Screen {
             graphics.fill(mapX + 5 + bar, y + 2, mapX + 6 + bar, y + 9, 0xFFFFFFFF);
             graphics.drawString(font, frame.scaleBarLabel(), mapX + 12 + bar, y + 1, 0xFFFFFFFF);
         }
-        String right = NavText.frame(view.frame(), view.worldScale())
+        String frameWords = switch (view.frame()) {
+            case CELESTIAL -> "light-years from " + view.focus().name();
+            case SPACE -> String.format(Locale.ROOT, "world metres, 1 : %,d", view.worldScale());
+            case SURFACE_CHART -> "surface charts, metres from each face's centre";
+        };
+        String right = frameWords
                 + (view.pages() > 1 ? "  •  page " + (view.page() + 1) + "/" + view.pages() : "")
-                + String.format(Locale.ROOT, "  •  x%.2f", shownZoom);
+                + "  •  T: " + (threeD ? "3D" : "2D");
         graphics.drawString(font, font.plainSubstrByWidth(right, mapWidth - 120),
                 mapX + mapWidth - Math.min(font.width(right), mapWidth - 120), y + 1, 0xFF7FB8D0);
     }
@@ -377,10 +381,16 @@ public final class HelmNavigationMapScreen extends Screen {
         if (Math.abs(zoom - shownZoom) < 1e-3 * zoom) {
             shownZoom = zoom;
         }
-        frame = NavMapLayout.layout(view, mapX, mapY, mapWidth, mapHeight, shownZoom, panX, panY);
-        frameView = view;
+        if (!drawnFocus.equals(Optional.of(view.focus().key()))) {
+            // A new level flies in from far out, as a viewscreen zooming to it.
+            drawnFocus = Optional.of(view.focus().key());
+            shownZoom = zoom * 0.3;
+        }
+        tilt = threeD && view.frame() == NavMapView.Frame.SPACE ? 0.55 : 1.0;
         int cx = mapX + mapWidth / 2 + panX;
         int cy = mapY + mapHeight / 2 + panY;
+        frame = tilted(NavMapLayout.layout(view, mapX, mapY, mapWidth, mapHeight, shownZoom, panX, panY), cy);
+        frameView = view;
         graphics.enableScissor(mapX, mapY, mapX + mapWidth, mapY + mapHeight);
         backdrop(graphics, t);
         if (view.frame() == NavMapView.Frame.SURFACE_CHART) {
@@ -402,8 +412,89 @@ public final class HelmNavigationMapScreen extends Screen {
             body(graphics, view, node, placed, cx, cy, selected, hovered, t);
         }
         ship(graphics, view, t);
+        reticle(graphics, view, t);
+        overlay(graphics, view, t);
         graphics.disableScissor();
         hover.ifPresent(index -> tooltip(graphics, view.children().get(index), mouseX, mouseY));
+    }
+
+    /** The flat layout seen on a plane tilted away from the viewer: depth by height on the screen. */
+    private NavMapLayout.Frame tilted(NavMapLayout.Frame flat, int cy) {
+        if (tilt >= 1.0) {
+            return flat;
+        }
+        List<NavMapLayout.Placed> placed = new ArrayList<>(flat.placed().size());
+        for (NavMapLayout.Placed each : flat.placed()) {
+            placed.add(new NavMapLayout.Placed(each.index(), each.x(), (int) Math.round(cy + (each.y() - cy) * tilt),
+                    each.ringPixels()));
+        }
+        return new NavMapLayout.Frame(placed, flat.ship().map(ship -> new int[] {ship[0],
+                (int) Math.round(cy + (ship[1] - cy) * tilt)}), flat.metresPerPixel(), flat.scaleBarPixels(),
+                flat.scaleBarLabel(), flat.faceCells());
+    }
+
+    /** Nearer the viewer is lower on a tilted plane, and drawn a little larger. */
+    private double depth(double y) {
+        if (tilt >= 1.0) {
+            return 1.0;
+        }
+        return 0.8 + 0.45 * Math.max(0, Math.min(1, (y - mapY) / (double) mapHeight));
+    }
+
+    /** A targeting reticle on the selection: closing corner brackets and its range from the ship. */
+    private void reticle(GuiGraphics graphics, NavMapView view, double t) {
+        if (view.selection().isEmpty()) {
+            return;
+        }
+        NavMapView.Selection selected = view.selection().get();
+        for (NavMapLayout.Placed placed : frame.placed()) {
+            if (!view.children().get(placed.index()).place().key().equals(selected.place().key())) {
+                continue;
+            }
+            double x = placed.x();
+            double y = view.children().get(placed.index()).place().tier() == DestinationTier.ORBIT
+                    ? placed.y() - placed.ringPixels() * tilt : placed.y();
+            double close = 22 - 6 * Math.min(1, (t * 2) % 3);
+            for (int corner = 0; corner < 4; corner++) {
+                double sx = corner % 2 == 0 ? -1 : 1;
+                double sy = corner < 2 ? -1 : 1;
+                double bx = x + sx * close;
+                double by = y + sy * close;
+                StarMapGfx.softLine(graphics, bx, by, bx - sx * 6, by, 1.4, GOLD, 1, 1);
+                StarMapGfx.softLine(graphics, bx, by, bx, by - sy * 6, 1.4, GOLD, 1, 1);
+            }
+            Optional<NavMapView.RouteOption> first = selected.options().stream()
+                    .filter(option -> option.fault().isEmpty()).findFirst();
+            String readout = first.map(option -> {
+                NavMapView.Leg last = option.legs().get(option.legs().size() - 1);
+                return "LOCK  " + NavText.distance(last.distanceMetres(), last.frame());
+            }).orElse("LOCK");
+            int lx = (int) Math.max(mapX + 4, Math.min(mapX + mapWidth - font.width(readout) - 4, x - font.width(
+                    readout) / 2.0));
+            graphics.drawString(font, readout, lx, (int) Math.max(mapY + 16, y - close - 12), 0xFF000000 | GOLD);
+        }
+    }
+
+    /** The glass over the map: a vignette, faint scanlines, the corner readouts and a compass rose. */
+    private void overlay(GuiGraphics graphics, NavMapView view, double t) {
+        int edge = 40;
+        StarMapGfx.fill(graphics, mapX, mapY, mapX + mapWidth, mapY + edge, 0x90000000, 0x00000000);
+        StarMapGfx.fill(graphics, mapX, mapY + mapHeight - edge, mapX + mapWidth, mapY + mapHeight, 0x00000000,
+                0x90000000);
+        for (int y = mapY + (int) (t * 8) % 3; y < mapY + mapHeight; y += 3) {
+            graphics.fill(mapX, y, mapX + mapWidth, y + 1, 0x0A8FE8FF);
+        }
+        String left = "CHARTS REV " + view.chartsRevision() + "   CATALOG " + view.catalogRevision();
+        graphics.drawString(font, left, mapX + 6, mapY + 5, 0xFF5FB8D0);
+        String right = String.format(Locale.ROOT, "x%.2f  %s", shownZoom, tilt < 1 ? "3D" : "2D");
+        graphics.drawString(font, right, mapX + mapWidth - font.width(right) - 34, mapY + 5, 0xFF5FB8D0);
+        double rx = mapX + mapWidth - 16;
+        double ry = mapY + 22;
+        double squash = Math.max(tilt, 0.55);
+        StarMapGfx.ellipse(graphics, rx, ry, 9, squash, 1.0, 0, 2 * Math.PI, CYAN, 0.6);
+        StarMapGfx.triangle(graphics, rx, ry - 9 * squash - 4, rx - 3, ry - 9 * squash + 2, rx + 3,
+                ry - 9 * squash + 2, 0xFFFF6050);
+        graphics.drawString(font, "N", (int) rx + 5, (int) (ry - 9 * squash - 6), 0xFFFF9080);
     }
 
     /** Deep space: two soft nebulae drifting with the pan, and stars of several sizes that twinkle. */
@@ -443,13 +534,17 @@ public final class HelmNavigationMapScreen extends Screen {
         int step = Math.max(14, frame.scaleBarPixels());
         int reach = (int) Math.hypot(mapWidth, mapHeight);
         int count = 0;
+        if (tilt < 1) {
+            // The plane itself: a faint disc the system lies on.
+            StarMapGfx.glow(graphics, cx, cy, Math.min(mapWidth, mapHeight) * 0.9, 0x1F6FA8, 0.18);
+        }
         for (int r = step; r < reach && count < 30; r += step, count++) {
-            StarMapGfx.arc(graphics, cx, cy, r, 0.8, 0, 2 * Math.PI, CYAN, count % 2 == 0 ? 0.16 : 0.07);
+            StarMapGfx.ellipse(graphics, cx, cy, r, tilt, 0.8, 0, 2 * Math.PI, CYAN, count % 2 == 0 ? 0.16 : 0.07);
         }
         for (int spoke = 0; spoke < 12; spoke++) {
             double a = spoke * Math.PI / 6;
-            StarMapGfx.softLine(graphics, cx, cy, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach, 0.6, CYAN,
-                    0.10, 0.0);
+            StarMapGfx.softLine(graphics, cx, cy, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach * tilt, 0.6,
+                    CYAN, 0.10, 0.0);
         }
     }
 
@@ -478,13 +573,13 @@ public final class HelmNavigationMapScreen extends Screen {
             NavMapView.MapNode node = view.children().get(placed.index());
             boolean selected = selection.filter(node.place().key()::equals).isPresent();
             if (node.ringMetres() > 0) {
-                StarMapGfx.arc(graphics, placed.x(), placed.y(), placed.ringPixels(), selected ? 1.6 : 1.0, 0,
-                        2 * Math.PI, selected ? GOLD : CYAN, selected ? 0.8 : 0.45);
+                StarMapGfx.ellipse(graphics, placed.x(), placed.y(), placed.ringPixels(), tilt, selected ? 1.6 : 1.0,
+                        0, 2 * Math.PI, selected ? GOLD : CYAN, selected ? 0.8 : 0.45);
                 continue;
             }
-            double radius = Math.hypot(placed.x() - cx, placed.y() - cy);
+            double radius = Math.hypot(placed.x() - cx, (placed.y() - cy) / tilt);
             if (radius > 6 && radius < 6_000) {
-                StarMapGfx.arc(graphics, cx, cy, radius, selected ? 1.4 : 0.9, 0, 2 * Math.PI,
+                StarMapGfx.ellipse(graphics, cx, cy, radius, tilt, selected ? 1.4 : 0.9, 0, 2 * Math.PI,
                         selected ? GOLD : CYAN, selected ? 0.45 : 0.22);
             }
         }
@@ -536,7 +631,7 @@ public final class HelmNavigationMapScreen extends Screen {
             }
             case ORBIT -> {
                 radius = 4;
-                double my = y - placed.ringPixels();
+                double my = y - placed.ringPixels() * tilt;
                 StarMapGfx.glow(graphics, x, my, 9, CYAN, 0.6);
                 StarMapGfx.disc(graphics, x, my, 3, 0xE0FFFF, 0x38A8D0, 0, 0, 0);
                 y = my;
@@ -548,8 +643,13 @@ public final class HelmNavigationMapScreen extends Screen {
                 StarMapGfx.disc(graphics, x, y - 4, 3, 0xEFFFF4, 0x40C070, 0, 0, 0);
             }
             default -> {
-                radius = view.focus().tier() == DestinationTier.BODY ? 5 : 7;
+                radius = (view.focus().tier() == DestinationTier.BODY ? 5 : 7) * depth(y);
                 int[] palette = palette(node);
+                if (tilt < 1) {
+                    // Its shadow on the plane, and a stem down to it: where it is, read in depth.
+                    StarMapGfx.ellipse(graphics, x, y + 9, radius * 0.9, 0.35, 1.0, 0, 2 * Math.PI, palette[2], 0.35);
+                    StarMapGfx.softLine(graphics, x, y + radius, x, y + 9, 1.0, palette[2], 0.5, 0.1);
+                }
                 StarMapGfx.glow(graphics, x, y, radius * 2.6, palette[2], surveyed ? 0.35 : 0.18);
                 StarMapGfx.disc(graphics, x, y, radius, palette[0], palette[1], cx - x, cy - y, palette[2]);
             }
@@ -629,6 +729,9 @@ public final class HelmNavigationMapScreen extends Screen {
     }
 
     private void label(GuiGraphics graphics, String text, int x, int y, int rgb) {
+        // Kept inside the map, so a place at its edge still says what it is.
+        x = Math.max(mapX + 3, Math.min(mapX + mapWidth - font.width(text) - 3, x));
+        y = Math.max(mapY + 16, Math.min(mapY + mapHeight - 11, y));
         graphics.fill(x - 2, y - 1, x + font.width(text) + 2, y + 9, 0x90000610);
         graphics.drawString(font, text, x, y, 0xFF000000 | rgb);
     }
@@ -771,7 +874,13 @@ public final class HelmNavigationMapScreen extends Screen {
         for (Card card : cards) {
             switch (card.kind()) {
                 case SELECTION -> selectionCard(graphics, view.selection().orElseThrow(), card);
-                case ROUTE -> routeCard(graphics, card.option().orElseThrow(), card, t);
+                case ROUTES -> {
+                    List<NavMapView.RouteOption> options = view.selection().orElseThrow().options();
+                    int half = (SIDE - 4) / 2;
+                    for (int i = 0; i < options.size() && i < 2; i++) {
+                        routeCard(graphics, options.get(i), sideX + i * (half + 4), card.y(), half, card.height(), t);
+                    }
+                }
                 case CONFIRMED -> confirmedCard(graphics, view.confirmed().orElseThrow(), card);
                 case HINT -> {
                     HoloChrome.panel(graphics, sideX, card.y(), SIDE, card.height(), 0xFF000000 | CYAN, true);
@@ -825,43 +934,80 @@ public final class HelmNavigationMapScreen extends Screen {
         }
     }
 
-    private void routeCard(GuiGraphics graphics, NavMapView.RouteOption option, Card card, double t) {
+    private void routeCard(GuiGraphics graphics, NavMapView.RouteOption option, int x, int y, int w, int h,
+            double t) {
         int colour = option.preference() == RoutePreference.FASTEST ? AMBER : GREEN;
-        int x = sideX;
-        int y = card.y();
-        HoloChrome.panel(graphics, x, y, SIDE, card.height(), 0xFF000000 | colour, true);
-        StarMapGfx.fill(graphics, x + 2, y + 2, x + SIDE - 2, y + 14, StarMapGfx.argb(colour, 0.35),
-                StarMapGfx.argb(colour, 0.05));
-        graphics.drawString(font, option.preference().name(), x + 8, y + 4, 0xFFFFFFFF);
+        HoloChrome.panel(graphics, x, y, w, h, 0xFF000000 | colour, true);
+        StarMapGfx.fill(graphics, x + 2, y + 2, x + w - 2, y + 14, StarMapGfx.argb(colour, 0.40),
+                StarMapGfx.argb(colour, 0.04));
+        graphics.drawString(font, option.preference().name(), x + 6, y + 4, 0xFFFFFFFF);
         if (option.fault().isPresent()) {
-            drawLines(graphics, List.of(NavText.fault(option.fault().get())), x + 8, y + 18, SIDE - 16, 14, 0,
+            drawLines(graphics, List.of(NavText.fault(option.fault().get())), x + 6, y + 18, w - 12, h - 22, 0,
                     0xFFFF9080);
             return;
         }
         String eta = NavText.duration(option.seconds());
         graphics.pose().pushPose();
-        graphics.pose().translate(x + SIDE - 8 - font.width(eta) * 1.3f, y + 3, 0);
-        graphics.pose().scale(1.3f, 1.3f, 1f);
-        graphics.drawString(font, eta, 0, 0, 0xFF000000 | colour);
+        graphics.pose().translate(x + 6, y + 18, 0);
+        graphics.pose().scale(1.35f, 1.35f, 1f);
+        graphics.drawString(font, font.plainSubstrByWidth(eta, (int) ((w - 12) / 1.35)), 0, 0,
+                0xFF000000 | colour);
         graphics.pose().popPose();
-        int chipX = x + 8;
+        int chipX = x + 6;
         if (option.warpRequired()) {
-            chip(graphics, chipX, y + 18, "WARP", 0xFF7AD0);
-            chipX += chipWidth("WARP") + 4;
+            chip(graphics, chipX, y + 33, "WARP", 0xFF7AD0);
+            chipX += chipWidth("WARP") + 3;
         }
         if (option.energyJoules().isPresent()) {
-            String energy = String.format(Locale.ROOT, "%.1f GJ", option.energyJoules().getAsDouble() / 1e9);
-            chip(graphics, chipX, y + 18, energy, 0x9FB8FF);
-            chipX += chipWidth(energy) + 4;
+            String energy = String.format(Locale.ROOT, "%.1fGJ", option.energyJoules().getAsDouble() / 1e9);
+            if (chipX + chipWidth(energy) < x + w - 4) {
+                chip(graphics, chipX, y + 33, energy, 0x9FB8FF);
+                chipX += chipWidth(energy) + 3;
+            }
         }
         int known = option.legs().stream().mapToInt(NavMapView.Leg::knownFeatures).sum();
         int suspected = option.legs().stream().mapToInt(NavMapView.Leg::suspectedFeatures).sum();
-        if (known + suspected > 0) {
-            chip(graphics, chipX, y + 18, known + "! " + suspected + "?", known > 0 ? RED : AMBER);
+        String risk = known + "!" + (suspected > 0 ? " " + suspected + "?" : "");
+        if (known + suspected > 0 && chipX + chipWidth(risk) < x + w - 4) {
+            chip(graphics, chipX, y + 33, risk, known > 0 ? RED : AMBER);
         }
-        if (card.height() >= 84) {
-            legStrip(graphics, option.legs(), x + 8, y + 36, SIDE - 16, colour, t);
+        legGlyphs(graphics, option.legs(), x + 6, y + 50, w - 12, colour, t);
+    }
+
+    /** A route's legs as linked glyphs, with no names: the compact strip a half-width card has room for. */
+    private void legGlyphs(GuiGraphics graphics, List<NavMapView.Leg> legs, int x, int y, int w, int colour,
+            double t) {
+        int shown = Math.min(legs.size(), 8);
+        if (shown == 0) {
+            return;
         }
+        double step = shown <= 1 ? 0 : (w - 12) / (double) (shown - 1);
+        double cy = y + 7;
+        StarMapGfx.softLine(graphics, x + 6, cy, x + 6 + step * (shown - 1), cy, 1.4, colour, 0.6, 0.6);
+        double pulse = (t * 0.5) % 1.0;
+        StarMapGfx.glow(graphics, x + 6 + step * (shown - 1) * pulse, cy, 6, colour, 0.8);
+        for (int i = 0; i < shown; i++) {
+            NavMapView.Leg leg = legs.get(i);
+            double cx = x + 6 + step * i;
+            int legColour = legColour(leg.mode());
+            StarMapGfx.disc(graphics, cx, cy, 5, legColour, StarMapGfx.mix(legColour, 0x000000, 0.6), 0, 0, 0);
+            graphics.drawString(font, glyph(leg.mode()), (int) cx - font.width(glyph(leg.mode())) / 2, (int) cy - 4,
+                    0xFF081018, false);
+            if (leg.knownFeatures() > 0) {
+                StarMapGfx.glow(graphics, cx + 4, cy - 5, 4, RED, 1.0);
+            }
+        }
+        String end = font.plainSubstrByWidth("\u2192 " + legs.get(legs.size() - 1).to().name(), w);
+        graphics.drawString(font, end, x, y + 16, 0xFFB0D8E8);
+    }
+
+    private static int legColour(LegMode mode) {
+        return switch (mode) {
+            case WARP -> 0xFF7AD0;
+            case ASCENT, DESCENT -> GREEN;
+            case SUBLIGHT -> CYAN;
+            default -> 0x9FB8FF;
+        };
     }
 
     private void confirmedCard(GuiGraphics graphics, NavMapView.Confirmed confirmed, Card card) {
@@ -896,12 +1042,7 @@ public final class HelmNavigationMapScreen extends Screen {
         for (int i = 0; i < shown; i++) {
             NavMapView.Leg leg = legs.get(i);
             double cx = x + 6 + step * i;
-            int legColour = switch (leg.mode()) {
-                case WARP -> 0xFF7AD0;
-                case ASCENT, DESCENT -> GREEN;
-                case SUBLIGHT -> CYAN;
-                default -> 0x9FB8FF;
-            };
+            int legColour = legColour(leg.mode());
             StarMapGfx.glow(graphics, cx, cy, 9, legColour, 0.45);
             StarMapGfx.disc(graphics, cx, cy, 5, legColour, StarMapGfx.mix(legColour, 0x000000, 0.6), 0, 0, 0);
             graphics.drawString(font, glyph(leg.mode()), (int) cx - font.width(glyph(leg.mode())) / 2, (int) cy - 4,
@@ -1042,6 +1183,10 @@ public final class HelmNavigationMapScreen extends Screen {
             }
             case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
                 openSelection();
+                return true;
+            }
+            case GLFW.GLFW_KEY_T -> {
+                threeD = !threeD;
                 return true;
             }
             case GLFW.GLFW_KEY_L -> {

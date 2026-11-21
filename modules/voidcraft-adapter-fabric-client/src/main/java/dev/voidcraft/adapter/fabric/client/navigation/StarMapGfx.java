@@ -139,6 +139,12 @@ final class StarMapGfx {
     /** A ring or arc of real width, from {@code from} to {@code to} radians, soft at both edges. */
     static void arc(GuiGraphics graphics, double cx, double cy, double radius, double width, double from, double to,
             int rgb, double alpha) {
+        ellipse(graphics, cx, cy, radius, 1.0, width, from, to, rgb, alpha);
+    }
+
+    /** {@link #arc} squashed vertically by {@code yScale}: a ring on a tilted plane. */
+    static void ellipse(GuiGraphics graphics, double cx, double cy, double radius, double yScale, double width,
+            double from, double to, int rgb, double alpha) {
         if (radius <= 0.5) {
             return;
         }
@@ -153,18 +159,18 @@ final class StarMapGfx {
             double a0 = from + (to - from) * i / segments;
             double a1 = from + (to - from) * (i + 1) / segments;
             // Two bands, out from the middle each way, so the ring fades at both edges.
-            band(buffer, pose, cx, cy, a0, a1, inner - 0.8, radius, clear, solid);
-            band(buffer, pose, cx, cy, a0, a1, radius, outer + 0.8, solid, clear);
+            band(buffer, pose, cx, cy, a0, a1, inner - 0.8, radius, clear, solid, yScale);
+            band(buffer, pose, cx, cy, a0, a1, radius, outer + 0.8, solid, clear, yScale);
         }
         end();
     }
 
     private static void band(BufferBuilder buffer, Matrix4f pose, double cx, double cy, double a0, double a1,
-            double r0, double r1, int c0, int c1) {
-        v(buffer, pose, cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0, c0);
-        v(buffer, pose, cx + Math.cos(a1) * r0, cy + Math.sin(a1) * r0, c0);
-        v(buffer, pose, cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1, c1);
-        v(buffer, pose, cx + Math.cos(a0) * r1, cy + Math.sin(a0) * r1, c1);
+            double r0, double r1, int c0, int c1, double yScale) {
+        v(buffer, pose, cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0 * yScale, c0);
+        v(buffer, pose, cx + Math.cos(a1) * r0, cy + Math.sin(a1) * r0 * yScale, c0);
+        v(buffer, pose, cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1 * yScale, c1);
+        v(buffer, pose, cx + Math.cos(a0) * r1, cy + Math.sin(a0) * r1 * yScale, c1);
     }
 
     /** A line of real width with soft edges, its alpha going from {@code alpha0} to {@code alpha1}. */
