@@ -1040,6 +1040,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         NavTargetRegistry navTargets = new NavTargetRegistry();
         NavigableContacts navigableContacts = new NavigableContacts(knowledge, navTargets);
         HelmSystem helm = new HelmSystem(propulsion, propulsionCommands, Optional.empty(), navigableContacts);
+        // ADR-0170 Amendment 1: hover climbs and sinks faster in clear air, above each level's build height and a
+        // margin, where no block can stand. The levels are fixed for the run, so the floors are read once.
+        java.util.Map<DimensionKey, Double> clearAirFloors = new java.util.HashMap<>();
+        for (ServerLevel level : server.getAllLevels()) {
+            clearAirFloors.put(dimensionKeyOf(level),
+                    dev.voidcraft.model.helm.ClearAirCorridor.floorAbove(level.getMaxBuildHeight()));
+        }
+        java.util.Map<DimensionKey, Double> floors = java.util.Map.copyOf(clearAirFloors);
+        helm.useClearAirFloors(dimension -> floors.getOrDefault(dimension,
+                dev.voidcraft.model.helm.ClearAirCorridor.NONE));
         PhysicsResultIngestor ingest = new PhysicsResultIngestor(propulsion);
         FlightTickDriver flight = new FlightTickDriver(helm, propulsion, ingest);
         // ADR-0069: each ship is solved under the smallest ADR-0003 tier its graph fits, so a patrol

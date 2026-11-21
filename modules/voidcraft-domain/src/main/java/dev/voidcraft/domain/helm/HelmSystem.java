@@ -16,9 +16,11 @@ import dev.voidcraft.model.helm.AutopilotOrder;
 import dev.voidcraft.model.helm.AutopilotRelease;
 import dev.voidcraft.model.helm.AutopilotTarget;
 import dev.voidcraft.model.helm.AutopilotView;
+import dev.voidcraft.model.helm.ClearAirCorridor;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.FlightController;
+import dev.voidcraft.model.helm.FlightEnvironment;
 import dev.voidcraft.model.helm.HelmFault;
 import dev.voidcraft.model.helm.HelmFaultCode;
 import dev.voidcraft.model.helm.HelmIntent;
@@ -41,7 +43,9 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
@@ -96,6 +100,8 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
     private final Map<ShipKey, ShipLifecycleState> lifecycle = new LinkedHashMap<>();
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
     private final Map<ShipKey, Session> sessions = new LinkedHashMap<>();
+    /** Where each dimension's clear air begins (ADR-0170 Amendment 1); nowhere until the world says. */
+    private java.util.function.ToDoubleFunction<DimensionKey> clearAirFloor = dimension -> ClearAirCorridor.NONE;
 
     /**
      * @param propulsion the allocator this Helm feeds
@@ -132,6 +138,35 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         this.propulsionCommands = Objects.requireNonNull(propulsionCommands, "propulsionCommands");
         this.journal = Objects.requireNonNull(journal, "journal");
         this.fixes = Objects.requireNonNull(fixes, "fixes");
+    }
+
+    /**
+     * Where each dimension's clear air begins, the world y above which hover's Up and Down fly
+     * {@link ClearAirCorridor}'s faster climb rate (ADR-0170 Amendment 1). The composition root supplies it from
+     * each level's build height; it must be cheap and answer {@link ClearAirCorridor#NONE} for a dimension it
+     * does not know.
+     *
+     * @param floors the clear-air floor of a dimension
+     */
+    public void useClearAirFloors(java.util.function.ToDoubleFunction<DimensionKey> floors) {
+        this.clearAirFloor = Objects.requireNonNull(floors, "floors");
+    }
+
+    /**
+     * @param ship a ship the Helm has a bound view of
+     * @return the most hover climbs or sinks where she is now, m/s; empty without a view
+     */
+    public Optional<Double> verticalLimitOf(ShipKey ship) {
+        BoundView bound = views.get(Objects.requireNonNull(ship, "ship"));
+        if (bound == null) {
+            return Optional.empty();
+        }
+        ShipFrame frame = bound.kinematics().frame();
+        if (FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE) {
+            return Optional.of(FlightController.HOVER_CLIMB_METRES_PER_SECOND);
+        }
+        return Optional.of(ClearAirCorridor.verticalLimit(frame.worldAnchor().y(),
+                clearAirFloor.applyAsDouble(frame.dimension())));
     }
 
     /**
@@ -643,7 +678,8 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
                 && !session.intent.assists().weightSupport()
                 ? AccelerationRequest.ZERO
                 : FlightController.demand(session.intent, bound.kinematics(), session.gains,
-                        session.lockedHeading, stickOf(session).fraction());
+                        session.lockedHeading, stickOf(session).fraction(),
+                        clearAirFloor.applyAsDouble(bound.kinematics().frame().dimension()));
         var submitted = propulsionCommands.requestAcceleration(
                 PropulsionCommandOrigin.SERVER, ship, demand);
         if (!submitted.isAvailable()) {

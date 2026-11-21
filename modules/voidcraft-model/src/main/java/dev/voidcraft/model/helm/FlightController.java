@@ -79,6 +79,29 @@ public final class FlightController {
             AssistGains gains,
             Optional<WorldVector> lockedHeading,
             double stickScale) {
+        return demand(intent, kinematics, gains, lockedHeading, stickScale, ClearAirCorridor.NONE);
+    }
+
+    /**
+     * As {@link #demand(HelmIntent, ShipKinematics, AssistGains, Optional, double)}, with hover's Up and Down
+     * flying {@link ClearAirCorridor}'s faster climb rate above her dimension's clear-air floor (ADR-0170
+     * Amendment 1). Under gravity only: in a weightless dimension the floor is ignored.
+     *
+     * @param intent the last admitted intent; idle when none
+     * @param kinematics the tick's bound physics view
+     * @param gains configurable scales
+     * @param lockedHeading world heading captured when heading-hold armed without a target
+     * @param stickScale the Helm's throttle as a fraction, {@code [0, 1]}
+     * @param clearAirFloorY the world y her dimension's clear air begins at, or {@link ClearAirCorridor#NONE}
+     * @return the demand fed to {@code PropulsionCommands}
+     */
+    public static AccelerationRequest demand(
+            HelmIntent intent,
+            ShipKinematics kinematics,
+            AssistGains gains,
+            Optional<WorldVector> lockedHeading,
+            double stickScale,
+            double clearAirFloorY) {
         Objects.requireNonNull(intent, "intent");
         Objects.requireNonNull(kinematics, "kinematics");
         Objects.requireNonNull(gains, "gains");
@@ -147,9 +170,12 @@ public final class FlightController {
                 // It rides with the weight support, not the maneuver: it is not a direction the
                 // pilot asked to go, and in the maneuver it tipped a Forward press out of the main
                 // engines' alignment cone whenever she was climbing or sinking (ADR-0064 D10).
-                ModelVector climb = climb(
-                        frame, linearVelocity, intent.translation().y() * intent.throttle() * stickScale, gains);
-                if (FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE) {
+                boolean weightless = FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE;
+                double limit = weightless ? HOVER_CLIMB_METRES_PER_SECOND
+                        : ClearAirCorridor.verticalLimit(frame.worldAnchor().y(), clearAirFloorY);
+                ModelVector climb = climb(frame, linearVelocity,
+                        intent.translation().y() * intent.throttle() * stickScale, gains, limit);
+                if (weightless) {
                     // Weightless (Issue #37): there is no weight to carry and no gravity to let a
                     // rising hull fall back, so the hold pushes either way, on whatever thrusters
                     // point that way. It still rides as support rather than maneuver, for the reason
@@ -287,9 +313,17 @@ public final class FlightController {
      * @return the linear acceleration on ship axes
      */
     static ModelVector climb(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains) {
+        return climb(frame, linearVelocity, stick, gains, HOVER_CLIMB_METRES_PER_SECOND);
+    }
+
+    /**
+     * As {@link #climb(ShipFrame, ModelVector, double, AssistGains)}, with a full stick commanding {@code limit}
+     * rather than the terrain-layer rate ({@link ClearAirCorridor}).
+     */
+    static ModelVector climb(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains,
+            double limit) {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
-        return up.scaled(gains.dampingLinearPerSecond()
-                * (stick * HOVER_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity)));
+        return up.scaled(gains.dampingLinearPerSecond() * (stick * limit - up.dot(linearVelocity)));
     }
 
     /**

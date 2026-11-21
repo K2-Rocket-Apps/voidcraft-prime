@@ -34,6 +34,14 @@ public final class HelmInspector {
     }
 
     /**
+     * @param ship the ship
+     * @return the most hover climbs or sinks where she is now ({@code ClearAirCorridor}), m/s; empty without a view
+     */
+    public Optional<Double> verticalLimitOf(ShipKey ship) {
+        return system.verticalLimitOf(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
      * Inspects one ship's Helm session.
      *
      * @param ship the ship
