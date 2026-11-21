@@ -73,6 +73,11 @@ public final class HoloTour {
     private static volatile boolean staged;
     private static volatile String failed = "";
     private static boolean started;
+    /** The Tactical console put away with setScreen(null), whose keys still reach its seat. */
+    private static TacticalHoloScreen hidden;
+    private static dev.voidcraft.contract.sensor.ScienceProjection kept;
+    /** For still 37b only: the Tactical seat's last report, handed to the client as the ship's Tactical picture. */
+    private static dev.voidcraft.contract.sensor.ScienceProjection shipPicture;
 
     private HoloTour() {
     }
@@ -101,6 +106,10 @@ public final class HoloTour {
     }
 
     private static void tick(Minecraft client) {
+        if (shipPicture != null) {
+            dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState.accept(endeavourId,
+                    Optional.of(dev.voidcraft.contract.sensor.TacticalPictureProjection.of(shipPicture)));
+        }
         if (waitTicks > 0) {
             waitTicks--;
             return;
@@ -402,11 +411,31 @@ public final class HoloTour {
                 new double[] {2.5, 2.5, 16.5}));
         add("screen-open", 60, () -> use(client, new int[] {2, 2, 16}, Direction.NORTH));
         add("screen-designate", 60, () -> key(client, GLFW.GLFW_KEY_T));
-        add("screen-hide", 10, () -> client.setScreen(null));
+        add("screen-hide", 10, () -> {
+            hidden = client.screen instanceof TacticalHoloScreen holo ? holo : null;
+            client.setScreen(null);
+        });
         add("screen-look", 60, () -> stand(client, new double[] {2.5, 2.0, 14.6},
                 new double[] {0.5, 3.8, 19.0}));
+        // The HUD hidden (F1) so nothing lies over the picture; the designation stepped from the put-away console, so
+        // at least one still has the selected contact inside the picture, where it wears the reticle (one off its edge
+        // keeps the overlay's edge arrow).
+        add("screen-gui-off", 10, () -> client.options.hideGui = true);
         add("screen-shot", 40, () -> grab(client, "35-viewscreen-reticle"));
-        add("screen-shot-2", 80, () -> grab(client, "35b-viewscreen-reticle-later"));
+        for (int next = 0; next < 3; next++) {
+            final int n = next;
+            add("screen-next-" + n, 70, () -> {
+                if (hidden != null) {
+                    hidden.keyPressed(GLFW.GLFW_KEY_T, 0, 0);
+                    hidden.keyReleased(GLFW.GLFW_KEY_T, 0, 0);
+                }
+            });
+            add("screen-next-shot-" + n, 4, () -> grab(client, "35" + (char) ('b' + n) + "-viewscreen-reticle"));
+        }
+        add("screen-gui-on", 4, () -> {
+            client.options.hideGui = false;
+            kept = dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState.current().orElse(null);
+        });
         add("screen-close", 10, () -> client.player.closeContainer());
         // The Tactical console's own monitor face, from where its operator would walk up to it.
         add("monitor-stand", 40, () -> stand(client, new double[] {2.5, 2.0, 14.2},
@@ -418,6 +447,16 @@ public final class HoloTour {
         add("science-open", 80, () -> use(client, new int[] {-5, 2, 14}, Direction.EAST));
         add("science-shot", 40, () -> grab(client, "37-science-console"));
         add("science-close", 10, () -> client.player.closeContainer());
+        // 37b, a harness substitution named in the README: a Science officer sees the ship's Tactical target when
+        // somebody is seated at Tactical, which one player cannot be while at Science. The Tactical seat's report,
+        // kept as it left the console, is handed to the client as the ship's picture, as the server sends it.
+        add("science-ship-picture", 2, () -> shipPicture = kept);
+        add("science-open-2", 80, () -> use(client, new int[] {-5, 2, 14}, Direction.EAST));
+        add("science-shot-2", 40, () -> grab(client, "37b-science-tactical-target"));
+        add("science-close-2", 10, () -> {
+            shipPicture = null;
+            client.player.closeContainer();
+        });
     }
 
     /** Turns the player's head to the designated contact's believed position, as a drag on the view would. */

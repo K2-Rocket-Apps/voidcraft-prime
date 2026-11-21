@@ -20,9 +20,14 @@ the harness goes aboard, and puts both source files back exactly as they were, w
 5. sets a second Tactical console on her roof with `/setblock`, in the open, and works the View from it;
 6. photographs Issue #505's other surfaces (ADR-0135 Amendment 3 B8) with live reports: the combat HUD's miniature
    holotank (`34`), the main viewscreen with the console's reticle in its picture (`35`, `35b`), the Tactical
-   console's monitor face (`36`) and the Science console's rows and target card (`37`). For `34` and `35` the console's
+   console's monitor face (`36`) and the Science console's rows (`37`) and its TACTICAL TARGET card (`37b`). For `34` and `35` the console's
    screen is put away with `setScreen(null)`, which tells the server nothing: the seat stays at Tactical and keeps
    being sent its picture, as when a player looks up from the console (as `verification/hud-cleanup/` does).
+
+**One harness substitution, still `37b` only.** A Science officer's target card shows the ship's Tactical target
+while somebody is seated at Tactical, and one player cannot be at both consoles. For that still the harness keeps the
+Tactical seat's last live report as it leaves the console and hands it to the client as the ship's Tactical picture
+(`TacticalPictureProjection.of`, the server's own construction). Every value in it is one the server sent.
 
 The seated pilot's canopy is not in this tour: `verification/command-cockpit/capture.sh` flies the Halcyon against the
 drone from her own seat, and its stills show the reticle there.

@@ -213,16 +213,19 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
                 left, topPos + CONTACTS_LABEL_OFFSET);
         // The rows on the left, each led by its contact's mark in its relation's colour, as every holographic
         // Tactical surface marks it; the target card on the right (Issue #505).
-        // The card only while a contact is designated: otherwise the rows keep the section's whole width.
+        // The card only while there is a target to show (this seat's, or the ship's Tactical target): otherwise the
+        // rows keep the section's whole width.
         decodeMarks(ownReport.orElse(null));
-        boolean card = marks.contacts().stream().anyMatch(dev.voidcraft.client.hud.OverlayContact::selected);
-        int rowsWidth = TEXT_WIDTH - GLYPH_WIDTH - (card ? ScienceTargetCard.WIDTH + CARD_GAP : 0);
+        Optional<ClientHoloFrame.Source> card = minecraft == null ? Optional.empty()
+                : ScienceTargetCard.source(minecraft);
+        int rowsWidth = TEXT_WIDTH - GLYPH_WIDTH - (card.isPresent() ? ScienceTargetCard.WIDTH + CARD_GAP : 0);
         List<List<Component>> contactEntries = contacts.stream().map(row -> contactLines(row, rowsWidth)).toList();
         drawContactRows(graphics, contacts, contactEntries, accessibility, left, topPos + CONTACTS_START_OFFSET,
                 rowsWidth);
-        if (card && minecraft != null) {
+        if (card.isPresent() && minecraft != null) {
             ScienceTargetCard.draw(graphics, minecraft, left + TEXT_WIDTH - ScienceTargetCard.WIDTH + 4,
-                    topPos + CONTACTS_LABEL_OFFSET - 3, CONTACTS_END_OFFSET - CONTACTS_LABEL_OFFSET + 1, accessibility);
+                    topPos + CONTACTS_LABEL_OFFSET - 3, CONTACTS_END_OFFSET - CONTACTS_LABEL_OFFSET + 1, accessibility,
+                    card.get());
         }
 
         Optional<ScienceHudPresentation.SolutionRow> solution =

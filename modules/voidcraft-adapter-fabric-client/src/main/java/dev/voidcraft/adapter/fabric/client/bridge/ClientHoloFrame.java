@@ -46,6 +46,16 @@ final class ClientHoloFrame {
      */
     TacticalHoloFrame gather(GuiGraphics graphics, Minecraft minecraft, double unit, AccessibilityConfig config,
             HoloTank tank, Uses uses) {
+        return gather(graphics, minecraft, unit, config, tank, uses, Source.SEAT);
+    }
+
+    /**
+     * @param source whose picture: this player's own seat's, or their ship's Tactical seat's as it is sent to the crew
+     *     aboard (ADR-0066)
+     * @return the frame
+     */
+    TacticalHoloFrame gather(GuiGraphics graphics, Minecraft minecraft, double unit, AccessibilityConfig config,
+            HoloTank tank, Uses uses, Source source) {
         TacticalHoloFrame f = new TacticalHoloFrame();
         f.pen = new HoloPen(graphics, minecraft.font, unit, minecraft.getWindow().getGuiScale());
         f.nowMs = Util.getMillis();
@@ -53,7 +63,9 @@ final class ClientHoloFrame {
         f.boot = 1.0;
         f.motion = tank.motion;
         f.trails = tank.trails;
-        f.science = ScienceClientState.current();
+        Optional<Long> carrying = minecraft.player == null ? Optional.empty()
+                : VsClientShipTransforms.shipCarrying(minecraft.player);
+        f.science = source == Source.SEAT ? ScienceClientState.current() : shipPicture(carrying);
         ScienceProjection current = f.science.orElse(null);
         if (current != decoded) {
             decoded = current;
@@ -61,14 +73,16 @@ final class ClientHoloFrame {
             tank.trails.observe(contacts);
         }
         f.contacts = contacts;
-        f.locks = ScienceClientState.locks();
+        f.locks = source == Source.SEAT ? ScienceClientState.locks()
+                : dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState.locks();
         List<Readout> readouts = new ArrayList<>(f.locks.size());
         for (int index = 0; index < f.locks.size(); index++) {
             readouts.add(f.locks.track(index).readout());
         }
         f.readouts = readouts;
-        f.reportHeldTicks = ScienceClientState.ticksSinceReport();
-        f.ship = minecraft.player == null ? Optional.empty() : VsClientShipTransforms.shipCarrying(minecraft.player);
+        f.reportHeldTicks = source == Source.SEAT ? ScienceClientState.ticksSinceReport()
+                : dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState.ticksSincePicture();
+        f.ship = carrying;
         f.readiness = f.ship.flatMap(TacticalReadinessClientState::report);
         f.latest = f.ship.flatMap(FireResultClientState::latest);
         if (uses == Uses.TARGET_CARD) {
@@ -107,6 +121,21 @@ final class ClientHoloFrame {
         // that swings with every designation would be read as the contacts moving.
         tank.observe(f);
         return f;
+    }
+
+    /** @return the ship's Tactical seat's picture as this client was sent it, while somebody is seated there */
+    static Optional<ScienceProjection> shipPicture(Optional<Long> ship) {
+        return ship.flatMap(dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState::pictureFor)
+                .filter(dev.voidcraft.contract.sensor.TacticalPictureProjection::manned)
+                .map(dev.voidcraft.contract.sensor.TacticalPictureProjection::picture);
+    }
+
+    /** Whose picture a frame is gathered from. */
+    enum Source {
+        /** This player's own seat's report. */
+        SEAT,
+        /** The ship's Tactical seat's picture, as it is sent to the crew aboard (ADR-0066). */
+        SHIP_TACTICAL
     }
 
     /** What a surface draws from the frame. */

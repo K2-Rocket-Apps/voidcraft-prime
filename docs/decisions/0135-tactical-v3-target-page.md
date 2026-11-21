@@ -724,10 +724,12 @@ code:
   lowest rates a brief flash may be held for a pass or missed between passes.
 - **The Science console** keeps its keys where they were. Its contact rows are led by the console's relation mark in
   the relation's colour, the designated one ringed, from the same report decoded as every Tactical surface decodes
-  it. While a contact is designated, a target card beside them (`ScienceTargetCard`) draws it as the Target page does,
-  small: its disclosed hull or the class glyph turning in its shield shell, who it is, the lock, and its range and
-  closing rate, from the Target page's own fold (`TargetPageModel`); the rows then give the card its width. With
-  nothing designated the rows keep the whole section.
+  it. A target card beside them (`ScienceTargetCard`) draws a target as the Target page does, small: its disclosed hull
+  or the class glyph turning in its shield shell, who it is, the lock, and its range and closing rate, from the Target
+  page's own fold (`TargetPageModel`). Designations are kept per seat and a Science seat has no designate key, so the
+  card shows this seat's own designation when it holds one and otherwise **the ship's Tactical target** (titled so),
+  from the ship's Tactical picture as the crew aboard are sent it (ADR-0066): nothing a viewscreen does not already
+  show them. While it shows, the rows give it their width; with no target to show they keep the whole section.
 - **The Tactical monitor face** (`BridgeMonitorRenderer`) is restyled only: holo glass with a faint grid and the
   console's corner ticks, the holotank's rings and a sweep under the hull (still when motion is reduced), and bars in
   cells. Every word and number on it is unchanged, and the other roles' faces are unchanged.

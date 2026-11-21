@@ -42,7 +42,8 @@ each run showed.
 - **A seated pilot's canopy and the main viewscreen** mark the selected contact with the console's own reticle
   (`HoloTargetReticle`): the same fly-in, bracket slam, closing rings, lock flash, degraded shake and shatter.
 - **The Science console** leads each contact row with the console's relation mark and shows a target card: the
-  designated contact's hologram, lock, range and closing rate (`ScienceTargetCard`).
+  seat's own designation, or otherwise the ship's Tactical target, with its hologram, lock, range and closing rate
+  (`ScienceTargetCard`).
 - **The Tactical console's monitor face** wears the holographic style; its words are unchanged.
 
 ## Layout (classic console)
