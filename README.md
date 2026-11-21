@@ -33,17 +33,17 @@ support. Its real Minecraft qualification is recorded in
 
 Source snapshot at `671846992` on **2026-11-20**, including PR #735 based on
 `develop` at `11c92ade3`. Commit and file counts come from `git rev-list --count`
-and `git ls-tree -r` (8,856 tracked files). Annotation-based test-class and payload-channel counts are
+and `git ls-tree -r` (8,856 tracked files; the file counts below were refreshed on Issue #42's branch, 9,071 tracked files). Annotation-based test-class and payload-channel counts are
 omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
 | Commits in the source snapshot | **1,344**, through `671846992` |
-| ADR Markdown files in `docs/decisions/` | **171** |
-| Java files under `modules/` | **3,140 production** (`src/main`) and **1,513 test-source** (`src/test`) |
+| ADR Markdown files in `docs/decisions/` | **173** |
+| Java files under `modules/` | **3,198 production** (`src/main`) and **1,532 test-source** (`src/test`) |
 | Blockstate JSON definitions | **138**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **147** |
-| Tracked files under `scripts/` | **157**, including nested files |
+| Top-level directories under `verification/` | **149** |
+| Tracked files under `scripts/` | **167**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|

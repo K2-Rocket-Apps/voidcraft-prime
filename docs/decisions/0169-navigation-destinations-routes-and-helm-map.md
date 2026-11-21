@@ -121,6 +121,10 @@ entries; a raise past either is refused and counted.
   in the system the route ends in, a body's orbits only under the destination's body: neither prune removes a best
   route, because a warp leg's length is the same from any body of its system. The heuristic is the straight-line warp
   time between systems, which never overstates.
+- **No stopovers.** A body reached by sublight is never a waypoint for more sublight: the first real-client run showed
+  FASTEST to Mars "stopping" at Mercury because skimming its 50 km approach saved about that much, which is no route
+  a pilot would fly. A ship already on a planet of the system asked for is `ALREADY_THERE`, as one in its space is; a
+  ship inside an uncharted body's approach starts from her position, not from that body.
 - **Bounded**: 65,536 expansions and 2,000,000 edge evaluations a query; past either, `SEARCH_LIMIT`. Faults are
   `NO_ORIGIN`, `UNKNOWN_DESTINATION` (no such place *and* not charted are one code, so a refusal never says whether an
   uncharted place exists), `NO_ROUTE`, `SEARCH_LIMIT` and `ALREADY_THERE`.
@@ -172,13 +176,40 @@ the console's screen on the client only, so the server keeps the menu, the seat 
   Sent in answer to each request, two ticks after an order, and every 2 s while the map is open (the client keeps it
   open every 1.5 s; the server forgets a silent map after 7 s). Capped at 14,336 bytes, under ADR-0003 D5's 16 KiB hard
   per-tick ceiling; a view over it is sent with each option cut to its last leg.
+- Each charted system or body child carries its admitted look's surface category and atmosphere colour (ADR-0126,
+  ADR-0168): presentation only, the same data the sky already sends, so a planet is drawn as what it is.
 - The client draws it (`NavMapLayout`: fit, zoom 0.25 to 64, pan, a round-number scale bar in the frame's unit, the
-  3-by-2 atlas for surface charts) or lists it (`NavText`, the **text alternative**: every place with its tier, chart
+  3-by-2 atlas for surface charts) with `StarMapGfx`'s GPU geometry (radial glows, lit discs with a terminator,
+  soft-edged lines, rings and ellipses): nebulae and a layered starfield, range rings and orbit tracks, a system or
+  body on a tilted plane with depth-scaled planets, shadows and stems (T flattens it), stars with coronas, lanes with
+  travelling light and a red cross where blocked, course lines per option with flowing chevrons and their ETA, a
+  pulsing ship, a closing reticle with the selection's range, and a fly-in when a level opens. The side panel is
+  cards: the selection (security and faction chips, a row a feature with severity pips), FASTEST and SAFEST side by
+  side (ETA, warp, energy and risk chips, a glyph a leg), and the active route. Every figure on it is the view's; or
+  it lists it (`NavText`, the **text alternative**: every place with its tier, chart
   level, distance, hazards and security, every lane, the selection's fields with "unknown" and "suspected" said as
   such, both routes leg by leg, and the confirmed route with its status). LIST (L) shows the list; the screen narrates
   the same lines. Click selects; OPEN, Enter or a double click looks inside; UP or Backspace goes up; the wheel zooms;
   a drag pans; Tab and the arrow keys move the selection. The client caches nothing between sessions: a join or a
   disconnect forgets the last view.
+
+### D7a. What the independent review found, and what changed
+
+A separate reviewer read the whole diff with a brief on disclosure, planner correctness, staleness and networking.
+Its confirmed findings, each fixed and pinned by a test (`ReviewRegressionTest`, `DefaultChartsTest`,
+`NavigationStoreTest`):
+
+- a charted, childless system under an uncharted region made the projector recurse until the server crashed: it now
+  climbs at most once, and only to a charted parent;
+- the breadcrumb and the ship's place could name an uncharted region or body: both are charted-only now;
+- every survey stored entries the public charts already gave, and a retired ship's charts were kept forever: surveys
+  store only what is new, and `RETIRED` forgets her charts and route;
+- the catalog revision restarted at 1 on every boot: the save records it and its fingerprint, so it never goes back;
+- an oversized save could be written and then refused at the next boot: encode refuses it and the last file stands;
+- a close that timed out could write beside the writer thread: writes are serialised;
+- a click resolved against a newer view than the one drawn could crash the client: clicks use the drawn view;
+- smaller ones: a surface origin asking for its own system, an uncharted body as an origin, a request queued after
+  a disconnect, the lane-blocked test's category check, and the systems list rebuilt on every call.
 
 ### D8. Budgets, measured
 
@@ -241,3 +272,8 @@ Exact commands and results are on the pull request. The tests:
 - `NavMapCodecTest`, `NavMapLayoutTest`, `DefaultChartsTest`: bytes at the caps, strictness, 10,000-case fuzz, the
   hidden truth absent from a projected view's bytes, layout, scale and the text alternative.
 - `NavigationLargeCatalogTest`: D8's figures.
+- `ReviewRegressionTest`: the review's findings (D7a).
+- `CrewCodecTest`: the crew save's pinned shape moves for the new payload variant, additively, and a crew order
+  carrying a route round-trips.
+- `verification/issue-42-star-map/capture.sh`: the star map in a real development client under Xvfb, judged from the
+  client's own view lines and the server's `nav plan here` reply: 19 of 19, three runs (frames in `captures/`).

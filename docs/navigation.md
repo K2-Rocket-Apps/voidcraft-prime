@@ -24,6 +24,11 @@ the seat and the Helm lease are kept while the map is up, and **CLOSE** (or Esca
   changed since you looked, it says the route was superseded: look again and confirm. **CLEAR ROUTE** clears it.
 - **The confirmed route** is shown at the bottom of the panel. *STALE* means a place or lane it names has gone, or a
   known obstacle now blocks it: plan again.
+- **The look.** A star system is drawn on a tilted plane, with its orbits as ellipses and nearer planets larger; **T**
+  flattens it. Planets are lit from their star and coloured by what they are (terran, oceanic, desert, barren...).
+  A **!** is a known hazard and a **?** a suspected one; a dashed amber collar marks a place charted but not
+  surveyed. The selection carries a reticle with its range, and FASTEST (amber) and SAFEST (green) are drawn as
+  course lines with their times. The breadcrumb chips under the title jump to any level above.
 - **LIST** (or L) shows the same map as text: every place with its tier, what is known of it and its distance from
   the centre, every lane, and both routes leg by leg. It is the accessible alternative to the drawn map, and the
   screen narrates the same lines.

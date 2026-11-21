@@ -996,6 +996,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   #43 reads it through `RoutePlanBook.check`. The Helm's NAV page opens the star map (`HelmNavigationMapScreen`,
   channels `voidcraft:nav_map_request`, `nav_route`, `nav_map`). `/voidcraftdev nav status|reload|where|route|plan|chart`
   reads and drives it ([`docs/dev-commands.md`](docs/dev-commands.md), "Navigation").
+  `verification/issue-42-star-map/capture.sh` is the real-client check of the star map (Xvfb; run nothing else under
+  Gradle meanwhile), judged by its `judge.py`.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).

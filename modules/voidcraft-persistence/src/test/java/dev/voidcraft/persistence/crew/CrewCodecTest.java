@@ -67,7 +67,8 @@ class CrewCodecTest {
             // same way. Amendment 21 adds the space-deployment payload variant, Amendment 22 the station payload
             // variant, and Amendment 23 the beacon payload variant, each additive in the same way.
             // Issue #727 adds EngageAllNullstarTogglePayload, also an additive, name-encoded sealed variant.
-            "e052b46214d1349f3529f0eaabaffc5be7d693354c4004bcc8b029e41f03db45";
+            // Issue #42 (ADR-0169 D6) adds RoutePayload, additive in the same way: no old file names it.
+            "51f2cdedbc60781b702138e32a7ae4a866e1afc5a4563455ff5c855f707cee4c";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -101,6 +102,20 @@ class CrewCodecTest {
                         new CommandPayload.EngageAllNullstarTogglePayload()),
                 CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
                 "order:nullstar-toggle", 1L, 10L);
+        CrewShipSnapshot snapshot = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        assertEquals(snapshot, codec.decode(codec.encode(snapshot)));
+    }
+
+    @Test
+    @DisplayName("Issue #42: a crew order to confirm a route survives a crew snapshot round trip")
+    void routeOrderRoundTrips() {
+        CrewTask task = CrewTask.posted(new CrewTaskId(2L), CrewSamples.SHIP, StationRoles.HELM,
+                new CrewWork.StationOrder(StationCommandKinds.NAV_SET_ROUTE, CommandTarget.NONE,
+                        new CommandPayload.RoutePayload(java.util.Optional.of(
+                                new dev.voidcraft.model.celestial.CelestialKey("voidcraft", "barnard")),
+                                dev.voidcraft.model.navigation.RoutePreference.SAFEST, 4L, -7L)),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:route", 1L, 10L);
         CrewShipSnapshot snapshot = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
         assertEquals(snapshot, codec.decode(codec.encode(snapshot)));
     }
