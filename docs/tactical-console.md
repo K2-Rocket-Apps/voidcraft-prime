@@ -35,6 +35,16 @@ timings now time the holographic screen's frames.
 `verification/tactical-holo/capture.sh` is the real-client tour of the holographic console; its README records what
 each run showed.
 
+### The same look everywhere else (Issue #505, ADR-0135 Amendment 3 B8)
+
+- **The combat HUD** draws the console's holotank, small, in place of the flat plot, with the plot's contact list
+  beside it (`HudHoloTank`). It is still ADR-0094's compact HUD, at most GUI scale 2, cycled with H.
+- **A seated pilot's canopy and the main viewscreen** mark the selected contact with the console's own reticle
+  (`HoloTargetReticle`): the same fly-in, bracket slam, closing rings, lock flash, degraded shake and shatter.
+- **The Science console** leads each contact row with the console's relation mark and shows a target card: the
+  designated contact's hologram, lock, range and closing rate (`ScienceTargetCard`).
+- **The Tactical console's monitor face** wears the holographic style; its words are unchanged.
+
 ## Layout (classic console)
 
 The panel is 476×266 scaled pixels. At the GUI scale a 1080p display picks automatically, that fits

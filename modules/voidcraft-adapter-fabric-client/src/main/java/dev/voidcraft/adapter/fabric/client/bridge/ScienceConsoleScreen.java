@@ -344,7 +344,8 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
 
     /** @return which contact a flowed row is the headline of, or -1 for a fact row or the count of the rest */
     private static int headlineOf(String row, List<List<String>> entries) {
-        String stem = row.endsWith("\u2026") ? row.substring(0, row.length() - 1) : row;
+        String stem = row.endsWith(ConsoleRowFlow.ELLIPSIS)
+                ? row.substring(0, row.length() - ConsoleRowFlow.ELLIPSIS.length()) : row;
         for (int index = 0; index < entries.size(); index++) {
             String headline = entries.get(index).get(0);
             if (!stem.isEmpty() && (row.equals(headline) || headline.startsWith(stem))) {

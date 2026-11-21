@@ -606,8 +606,9 @@ what the new console draws from.
 - **The own hull is read through the Master Systems Display's scan** (`ShipHologram`): its bounded meshing and
   upload run while the console is open, though the console reads only its voxels and aims. A scan-only mode would
   save that work; it is bounded (ADR-0061) and was left as it is.
-- **Not built here** (Issue #505 stays open for them): the same reticle on the seat HUD and the main viewscreen, the
-  standing combat HUD's miniature holotank, the Science console's rows, and the Tactical monitor's face.
+- **Built in B8, after this amendment's first PR:** the same reticle on the seat HUD and the main viewscreen, the
+  standing combat HUD's miniature holotank, the Science console's rows and target card, and the Tactical monitor's
+  face.
 
 ### B6. Looking out through her own cameras (the owner's direction, 2026-11-21)
 
@@ -695,6 +696,38 @@ Voidcraft's rules.
   MANUAL for the primary mount, as the classic console's key (lit from that mount's own mode),
   ALL PHASERS (109), and the mount list paged by the wheel, so every listed mount is reached; a mount beyond W64 or L16
   is fired with its bank, as on the classic console (`TacticalBanksControls.mountKey`).
+
+### B8. The remaining surfaces (Issue #505, second PR)
+
+Every other surface that shows a target now reads it the console's way, from the same reports and through the same
+code, so none of them can disagree with the console:
+
+- **The standing combat HUD** (`ScienceHud`) draws the console's own holotank, small, in the plot's square
+  (`HudHoloTank`), with the plot's legend beside it unchanged (`ContactPlotPanel.render(..., plotElsewhere)`). It is
+  ADR-0094's HUD still: compact by default, never drawn larger than at GUI scale 2, cycled by H, and off while a
+  console is open or a seat's rig is lit. A contact with a range and no bearing has no place in a tank, so it is listed
+  and not drawn, as on the console; the flat plot drew it as a ring. The lock rows (`LockIndicator`, the one lock
+  component) keep their words and layout; their quality meter is drawn in cells.
+- **The seated pilot's canopy** (`CockpitTargeting`) and **the main viewscreen** (`ViewscreenTacticalOverlay`) draw the
+  console's target reticle on the selected contact (`HoloTargetReticle`): it flies from the last target, its brackets
+  slam shut, its rings close as the lock fills, it flashes when made, turns amber and shakes when degraded and shatters
+  when lost. It is drawn at the place and size the surface's own `TacticalOverlay.compute` decided, with that mark's
+  own lock state, and each surface keeps its own motion. The viewscreen's overlay leaves only that mark's bracket and
+  ring to it (`TacticalOverlayView.reticleElsewhere`); its pip, tags, card and strip are unchanged, and ADR-0066 D4's
+  status strip is untouched. The classic console's overlay is unchanged.
+- **The Science console** keeps its layout and keys. Its contact rows are led by the console's relation mark in the
+  relation's colour, the designated one ringed, from the same report decoded as every Tactical surface decodes it, and
+  a target card beside them (`ScienceTargetCard`) draws the designated contact as the Target page does, small: its
+  disclosed hull or the class glyph turning in its shield shell, who it is, the lock, and its range and closing rate,
+  all from the Target page's own fold (`TargetPageModel`).
+- **The Tactical monitor face** (`BridgeMonitorRenderer`) is restyled only: holo glass with a faint grid and the
+  console's corner ticks, the holotank's rings and a sweep under the hull, and bars in cells. Every word and number on
+  it is unchanged, and the other roles' faces are unchanged.
+
+To share the code, the holotank's camera, the reticle's motion, the trails and the fire results' effects are one
+object (`HoloTank`) that the console, the HUD's tank and the Science card each keep, and `ClientHoloFrame` gathers a
+frame outside a console from the same client states the console reads. The issue's Tactical Tractor page is the
+Operations console's since ADR-0073 and was not in scope.
 
 ### Review
 
