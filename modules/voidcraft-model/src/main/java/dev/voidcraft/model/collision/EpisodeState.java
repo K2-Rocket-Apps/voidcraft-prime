@@ -40,9 +40,10 @@ public enum EpisodeState {
     private Set<EpisodeState> allowed() {
         return switch (this) {
             case OBSERVED -> EnumSet.of(VALIDATED, DEFERRED, CANCELLED, CLOSED);
-            case VALIDATED -> EnumSet.of(PLANNED, DEFERRED, CANCELLED, CLOSED);
+            // Straight to PARTIALLY_PENDING or COMMITTED: a commit the ledger never saw, credited at boot (ADR-0169).
+            case VALIDATED -> EnumSet.of(PLANNED, PARTIALLY_PENDING, COMMITTED, DEFERRED, CANCELLED, CLOSED);
             case PLANNED -> EnumSet.of(PARTIALLY_PENDING, COMMITTED, VALIDATED, DEFERRED, CANCELLED);
-            case PARTIALLY_PENDING -> EnumSet.of(PLANNED, DEFERRED, CANCELLED, CLOSED, VALIDATED);
+            case PARTIALLY_PENDING -> EnumSet.of(PLANNED, COMMITTED, DEFERRED, CANCELLED, CLOSED, VALIDATED);
             case COMMITTED -> EnumSet.of(PLANNED, DEFERRED, CANCELLED, CLOSED, VALIDATED);
             case DEFERRED -> EnumSet.of(OBSERVED, VALIDATED, PLANNED, PARTIALLY_PENDING, COMMITTED, CANCELLED, CLOSED);
             case CANCELLED, CLOSED -> EnumSet.noneOf(EpisodeState.class);

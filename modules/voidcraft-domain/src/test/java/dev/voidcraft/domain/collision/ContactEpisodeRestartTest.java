@@ -43,6 +43,8 @@ class ContactEpisodeRestartTest {
 
     private static final ShipHandle A = ship(7);
     private static final ShipHandle B = ship(9);
+    private static final dev.voidcraft.model.collision.CollisionConfig GATED =
+            dev.voidcraft.model.collision.CollisionConfig.DEFAULTS;
 
     /** What a store would hold: each shard's bytes, written and deleted as the book says. */
     private static final class Disk {
@@ -243,5 +245,138 @@ class ContactEpisodeRestartTest {
                 () -> ContactEpisodeCodec.decode(A.ship(), new byte[ContactEpisodeCodec.MAX_BYTES + 1]));
         // What one shard costs: the bound the persistence caps are written against.
         assertTrue(bytes.length < 4_096, "two episodes took " + bytes.length + " bytes");
+    }
+
+    @Test
+    void shipEpochsRestartAtEveryBootAndTheRehydratedEpisodeStillSeparates() throws Exception {
+        // Review finding B1: an epoch reached in one boot (5) is above what the next boot reaches (1).
+        Disk disk = new Disk();
+        ContactEpisodeBook book = new ContactEpisodeBook(1, Set.of());
+        book.observe(report(impact(ontoGround(ship(7, 5), 1, 2.0))), 100, GATED, ship -> true);
+        disk.flush(book);
+        ContactEpisodeBook after = disk.restart(2, CommitProbe.NOTHING_COMMITS, 1);
+        after.observe(resting(ship(7, 1), 1, 5), 2, GATED, ship -> true);
+        assertEquals(0, after.snapshot().counts().getOrDefault(ContactEpisodeBook.EventKind.STALE_EPOCH, 0L));
+        assertEquals(1, after.snapshot().open().get(0).a().epoch().value(), "this boot's epoch is bound");
+        after.observe(lifted(ship(7, 1), 6, 8, 1.0), 3, GATED, ship -> true);
+        assertEquals(EpisodeState.CLOSED, after.snapshot().recent().get(0).state(), "it separates");
+        after.observe(report(impact(ontoGround(ship(7, 1), 9, 3.0))), 4, GATED, ship -> true);
+        assertEquals(4_500, after.snapshot().open().get(0).ledger().generated(), "and a new crash is a new episode");
+        // Within one boot an older epoch is still stale.
+        after.observe(report(EpisodeFixtures.touching(ship(7, 0 + 1), Optional.empty(), 11)), 5, GATED, s -> true);
+        after.observe(report(EpisodeFixtures.touching(ship(7, 3), Optional.empty(), 12)), 6, GATED, s -> true);
+        after.observe(report(EpisodeFixtures.touching(ship(7, 2), Optional.empty(), 13)), 7, GATED, s -> true);
+        assertEquals(1, after.snapshot().counts().get(ContactEpisodeBook.EventKind.STALE_EPOCH));
+    }
+
+    @Test
+    void everyDurableChangeReachesTheShard() throws Exception {
+        // Review finding S1: a change that moves no state must still be written.
+        Disk disk = new Disk();
+        ContactEpisodeBook book = landed(disk);
+        EpisodeRecord episode = book.snapshot().open().get(0);
+        Reserved first = assertInstanceOf(Reserved.class, book.reserve(episode.id(), 100, 0, 101));
+        disk.flush(book);
+        // A second slice while PLANNED, settled while the first is still outstanding: no state changes.
+        Reserved second = assertInstanceOf(Reserved.class, book.reserve(episode.id(), 200, 0, 102));
+        book.acknowledge(new Receipt(second.slice(), Receipt.Outcome.COMMITTED, 200, 0, 0, 2, 0, 1), 102);
+        assertEquals(EpisodeState.PLANNED, book.snapshot().open().get(0).state());
+        disk.flush(book);
+        EpisodeRecord saved = disk.read().get(0);
+        assertEquals(3, saved.nextSlice(), "slice 2 reached the disk, so its cause is never reused");
+        assertEquals(200, saved.ledger().consumed());
+        book.acknowledge(new Receipt(first.slice(), Receipt.Outcome.ROLLED_BACK, 0, 0, 0, 0, 0, 0), 103);
+        disk.flush(book);
+        // An expiry moves no state either.
+        book.observe(report(), 104 + ContactEpisodeBook.PENDING_HORIZON_TICKS, OPEN, ship -> true);
+        disk.flush(book);
+        assertEquals(1_800, disk.read().get(0).ledger().released(ReleaseReason.EXPIRED));
+        ContactEpisodeBook after = disk.restart(2, CommitProbe.NOTHING_COMMITS, 1);
+        assertEquals(0, after.snapshot().open().get(0).ledger().pending(), "released work stays released");
+    }
+
+    @Test
+    void separationWithWorkOutstandingIsSaved() throws Exception {
+        Disk disk = new Disk();
+        ContactEpisodeBook book = landed(disk);
+        disk.flush(book);
+        book.observe(lifted(A, 3, 5, 1.0), 101, OPEN, ship -> true);
+        disk.flush(book);
+        assertTrue(disk.read().get(0).separated());
+    }
+
+    @Test
+    void aSliceTheLedgerNeverSavedIsCreditedOnceFromTheDamageSide() throws Exception {
+        // Review finding S2: reserved and committed between two shard writes.
+        Disk disk = new Disk();
+        ContactEpisodeBook book = landed(disk);
+        disk.flush(book);
+        EpisodeRecord episode = book.snapshot().open().get(0);
+        Reserved slice = assertInstanceOf(Reserved.class, book.reserve(episode.id(), 900, 0, 101));
+        Receipt receipt = new Receipt(slice.slice(), Receipt.Outcome.COMMITTED, 900, 0, 0, 9, 0, 1);
+        book.acknowledge(receipt, 101);
+        // Crash before the next write; the damage side's cause log has the commit.
+        CommitProbe probe = new CommitProbe() {
+            @Override
+            public Optional<Receipt> settled(ContactEpisodeBook.SliceRef ref) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<Receipt> unseen(dev.voidcraft.model.collision.EpisodeId id, long fromSlice) {
+                return fromSlice <= 1 ? List.of(receipt, receipt) : List.of();
+            }
+        };
+        ContactEpisodeBook after = disk.restart(2, probe, 1);
+        EpisodeRecord back = after.snapshot().open().get(0);
+        assertEquals(900, back.ledger().consumed(), "credited exactly once");
+        assertEquals(1_100, back.ledger().pending());
+        assertEquals(EpisodeState.PARTIALLY_PENDING, back.state());
+        Reserved next = assertInstanceOf(Reserved.class, after.reserve(back.id(), 100, 0, 2));
+        assertEquals(2, next.slice().slice(), "the damage side's sequence is never reused");
+    }
+
+    @Test
+    void aReceiptThatDoesNotFitIsRolledBackByName() throws Exception {
+        // Review finding S6.
+        Disk disk = new Disk();
+        ContactEpisodeBook book = landed(disk);
+        EpisodeRecord episode = book.snapshot().open().get(0);
+        Reserved slice = assertInstanceOf(Reserved.class, book.reserve(episode.id(), 100, 0, 101));
+        disk.flush(book);
+        Receipt oversized = new Receipt(slice.slice(), Receipt.Outcome.COMMITTED, 500, 0, 0, 0, 0, 0);
+        ContactEpisodeBook after = disk.restart(2, ref -> Optional.of(oversized), 1);
+        EpisodeRecord back = after.snapshot().open().get(0);
+        assertEquals(0, back.ledger().reserved());
+        assertEquals(2_000, back.ledger().pending());
+        assertEquals(1, after.snapshot().counts().get(ContactEpisodeBook.EventKind.RECONCILE_REJECTED));
+    }
+
+    @Test
+    void anEpisodeOfAFencedShipIsKeptInItsShard() throws Exception {
+        // Review finding S3: A's shard holds an episode with a fenced B; it must be written back, not dropped.
+        Disk disk = new Disk();
+        ContactEpisodeBook book = new ContactEpisodeBook(1, Set.of());
+        book.observe(report(impact(shipOnShip(A, B, 1, 2.0, 80, new BlockCell(0, 0, 0))),
+                impact(ontoGround(A, 1, 2.0))), 1, OPEN, ship -> true);
+        disk.flush(book);
+        List<EpisodeRecord> before = disk.read();
+        ContactEpisodeBook after = new ContactEpisodeBook(2, Set.of(B.ship()));
+        after.rehydrate(disk.read(), CommitProbe.NOTHING_COMMITS, 1);
+        assertEquals(1, after.snapshot().open().size());
+        after.retire(A.ship(), 2);
+        disk.flush(after);
+        List<EpisodeRecord> kept = disk.read();
+        assertEquals(1, kept.size());
+        assertEquals(before.stream().filter(e -> !e.id().terrain()).findFirst().orElseThrow(), kept.get(0));
+    }
+
+    @Test
+    void anAcknowledgmentForAnEndedEpisodesUnknownSliceIsRejected() throws Exception {
+        ContactEpisodeBook book = landed(new Disk());
+        EpisodeRecord episode = book.snapshot().open().get(0);
+        book.retire(A.ship(), 101);
+        assertEquals(Ack.Outcome.REJECTED, book.acknowledge(new Receipt(new ContactEpisodeBook.SliceRef(
+                episode.id(), 1), Receipt.Outcome.ROLLED_BACK, 0, 0, 0, 0, 0, 0), 102).outcome());
     }
 }

@@ -3673,8 +3673,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 for (var ship : active.ships().directory().activeShips()) {
                     resident.add(ship.ship());
                 }
-                episodeBook.observe(collisionWitnesses.latest(), active.ships().tick().tick(), collisionSettings,
-                        resident::contains);
+                try {
+                    episodeBook.observe(collisionWitnesses.latest(), active.ships().tick().tick(), collisionSettings,
+                            resident::contains);
+                } catch (RuntimeException failure) {
+                    // Fail closed, as when the store cannot open: no book for the rest of the run, and nothing dealt.
+                    LOGGER.error("Voidcraft contact episodes failed and are off for this run", failure);
+                    contactEpisodes = null;
+                }
             }
         }
         dev.voidcraft.domain.hullfield.HullFieldSystem demandingFields = hullFields;
@@ -4090,8 +4096,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime savedEpisodes = contactEpisodes;
         if (savedEpisodes != null) {
-            // Issue #647: changed contact episode shards, at most once a second.
-            savedEpisodes.persist(active.ships().tick().tick());
+            // Issue #647: changed contact episode shards, at most once every 20 simulation ticks.
+            try {
+                savedEpisodes.persist(active.ships().tick().tick());
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft contact episodes could not be saved; tried again next write", failure);
+            }
         }
         dev.voidcraft.persistence.automation.AutomationPersister automationSaves = automationPersister;
         dev.voidcraft.domain.automation.ShipAutomationBook automationBook = automationBooks;

@@ -373,14 +373,18 @@ type: `IMPACT` now, `SLIDE` reserved for C9 #676.
 
 * `generation`: the boot generation, incremented on storage before use. Episode identities are `ce-<generation>-<n>`.
 * `ship-<key>.episodes`: the live episodes whose participant A is that ship (at most 64, 256 KiB), written atomically
-  at most once a second and at shutdown, **deleted when empty**: a despawn, a match reset or a closed contact leaves no
-  file.
+  every 20 simulation ticks (once a second at full speed) and at shutdown, **deleted when empty**: a despawn, a match
+  reset or a closed contact leaves no file.
 * A corrupt, truncated, oversized or misnamed shard is renamed `.unreadable`; a newer schema is left byte for byte and
-  its ship is fenced for the boot (no episode involving it). Neither stops any other ship. An unreadable `generation`
+  its ship is fenced for the boot (no episode involving it); an episode naming a fenced ship that sits in another ship's
+  shard is kept and written back unchanged. Neither stops any other ship. An unreadable `generation`
   leaves the run without a book, logged on `voidcraft/collision`.
 * At boot every reserved slice is reconciled through a `CommitProbe` (the damage side's durable record of the slice's
-  cause, `collision:<episode>:<slice>`); with no damage consumer yet it answers "not committed", and the slice's work
-  returns to pending. The match crash sweep's ships end their episodes at boot.
+  cause, `collision:<episode>:<slice>`), and the probe is asked for causes at or above the saved `nextSlice` that the
+  ledger never saw; each is credited once and its sequence never reused. With no damage consumer yet it answers "not
+  committed", and the slice's work returns to pending. A damage consumer must make the cause durable no later than its
+  blocks (ADR-0169 D6). The match crash sweep's ships end their episodes at boot.
+* Ship epochs restart every boot, so a rehydrated episode compares epochs only after this boot has bound them.
 
 ### Bounds
 

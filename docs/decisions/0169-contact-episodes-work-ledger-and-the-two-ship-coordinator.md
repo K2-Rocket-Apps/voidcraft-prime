@@ -55,8 +55,9 @@ the first fact's physics callback, and A's ship-local anchor cell. The generatio
 `<world>/voidcraft/collision/generation` and incremented (to storage) before anything uses it, so identities never
 collide across boots and a physics callback number that restarts at a new boot cannot be mistaken for an earlier one.
 Every fact and pose is applied only if its `Mark(generation, callback)` is later than the episode's watermark; a fact
-with an older ship epoch than the episode has bound is stale; a late fact of a closed pair is held off by the pair's
-floor. Same frame twice, out of order, after a restart or with a stale epoch therefore changes nothing (tested by
+with an older ship epoch than the episode has bound is stale, compared only within the generation that bound it
+(Voidcraft's ship epochs restart at `INITIAL` every boot, so an episode read back from an earlier boot binds this
+boot's epochs at its first fact or pose); a late fact of a closed pair is held off by the pair's floor. Same frame twice, out of order, after a restart or with a stale epoch therefore changes nothing (tested by
 replay and by 200 shuffled, duplicated streams that must end in identical state).
 
 ### D4. One integer joule ledger per episode, with an exact identity
@@ -80,19 +81,32 @@ never rewrites a stored conversion.
 (all of it back to pending) or `REFUSED` (released by name). A repeated receipt is `DUPLICATE`, one that exceeds its
 reservation or names a slice never reserved is `REJECTED`, both with no change. Work is marked consumed **only** by a
 receipt. A slice's cause string, `collision:<episode>:<slice>`, is what a damage request will carry as its `causeRef`.
+A receipt for an episode that ended is `DUPLICATE` only while the book still remembers it (the last 64 ended) and
+only for a slice it had reserved; otherwise it is `REJECTED`. Either way nothing changes. An episode whose first
+witness A3 refuses stays `OBSERVED` and disarmed: it admits no pulse until the pair separates and meets again.
 
 ### D6. Durability: per-ship shards, saved more often than the world, reconciled through the damage side
 
 Each live episode is stored in its participant A's shard, `<world>/voidcraft/collision/ship-<key>.episodes`
 (`ContactEpisodeCodec`: magic, schema version, CRC32, at most 64 episodes and 256 KiB, doubles written bit for bit),
-written atomically at most once a second and at shutdown, deleted when empty. At boot every episode still holding a
-`RESERVED` slice is reconciled through a `CommitProbe`: what the damage side durably recorded under that slice's
-cause. A receipt settles it; no receipt returns it to pending. Because the ledger is written at least once a second
-and Minecraft's chunks less often, the window that remains after a crash is the safe one: the ledger may say
-*consumed* for damage the world lost (less damage, never more). Until a damage consumer exists the probe is
-`NOTHING_COMMITS`, which is true in this build. A corrupt, truncated, oversized or misnamed shard is renamed
+written atomically (temporary file, atomic move, then the directory forced where the platform allows) every 20
+simulation ticks (once a second at full speed; slower under `timescale`) and at shutdown, and deleted when empty.
+Every change to the ledger, a slice, a deferral, a separation or a state marks the shard for the next write.
+
+At boot the book reconciles through a `CommitProbe`, which answers from the damage side's own durable cause log.
+Every `RESERVED` slice the ledger saved is asked about: a receipt settles it, no receipt returns its work to pending,
+and a receipt that does not fit its reservation is not believed (rolled back, `RECONCILE_REJECTED`). The probe is also
+asked for every cause of the episode at or above the saved `nextSlice` (`unseen`): a slice reserved and committed
+between two shard writes never reached the ledger's file, and is credited from the damage side once and its sequence
+never reused. **The remaining window is the damage side's**: a commit whose cause the damage side had not made
+durable when the server died, while its blocks did survive (a chunk saved on unload), would be pending again. A damage
+consumer must therefore record the slice's cause durably no later than its blocks can be saved (B5 #663 and C1 #668
+inherit this requirement). The other direction, a ledger that says consumed for damage the world lost, deals less,
+never more. Until a damage consumer exists the probe is `NOTHING_COMMITS`, which is true in this build. A corrupt, truncated, oversized or misnamed shard is renamed
 `.unreadable` and skipped; a newer schema is left byte for byte and its ship **fenced** for the boot (no episode
-involving it is opened or written). Neither blocks any other ship. An unreadable `generation` leaves the server
+involving it is opened or written); an episode in another ship's shard that names a fenced ship, or comes from a
+later generation than this boot's, is kept and written back unchanged with that shard (`REHYDRATE_SKIPPED`), never
+dropped. Neither blocks any other ship. An unreadable `generation` leaves the server
 without a contact book for the run rather than risk reusing identities.
 
 ### D7. Cancellation, residency and the match lifecycle
@@ -109,8 +123,19 @@ cancelled with accounting. A participant seen in another dimension cancels the e
 At most 1,024 live episodes on the server and 16 per ship; 8 anchors, 8 entries, 16 slices (4 outstanding) and 16
 transitions per episode; 4,096 pair floors; 256 trace events. A new episode beyond a cap is refused by name and no
 work is created for it (the trace keeps the refusal). The book watches only participants of live episodes, so A2's
-pose output is proportional to open contacts, not to every body; A2 caps it at 4,096 poses a report. Nothing is
-keyed by a touching block, so a Tempest's 243,709 blocks cost what their 8 anchors cost.
+pose output is proportional to open contacts, not to every body. A2's cap of 4,096 poses a report is every body (128)
+of every step (32) a drain can hold, so it never truncates a watched ship. Nothing is keyed by a touching block, so a
+Tempest's 243,709 blocks cost what their 8 anchors cost.
+
+A settled episode of a pair that never separates (a ship parked on the ground) stays live while the ship is loaded:
+closing it on a timer would let the next jolt of the resting pair open a new episode and mint a pulse, which is the
+failure this record exists to prevent. Such episodes cost their share of the measured per-tick time and count toward
+the caps; a server with more than 1,024 ships simultaneously resting in contact refuses new episodes by name
+(`REFUSED_SERVER_CAP`), dealing no damage rather than double damage. Unloading the ship (the dormant horizon) or
+retiring it ends them. If a server needs more, the cap is the number to raise, with a measurement.
+
+A failure inside the book on the server thread turns the book off for the rest of the run, logged, as an unopenable
+store does; it never deals damage.
 
 ### D9. The two-ship coordinator (D-05): one coordinator, one slice, both sides or neither
 
@@ -147,6 +172,16 @@ reuse the class, because the units differ (Nullstar counts EU; this ledger count
 variable shared between the two), a Nullstar ledger lives for one detonation in memory while an episode survives
 restart, and a slice settles two targets at once. D-16's answer ("share infra, own geometry") is B2 #649's crush front;
 nothing here is crush geometry.
+
+## Review
+
+An independent review (a separate agent context, same model family) found one blocker and several should-fix
+defects in the first version, all fixed and re-verified by tests before merge: ship epochs restart every boot, so a
+rehydrated episode treated every new fact as stale and could never separate (D3); changes that moved no state
+(a second slice, an expiry, a separation with work outstanding) were not written (D6); slices committed between two
+writes were invisible to reconciliation (D6, `unseen`); an episode naming a fenced ship was dropped from its shard
+(D6); a reconciliation receipt that did not fit left a reservation outstanding; and the snapshot was not published
+safely across threads. The regression tests are in `ContactEpisodeRestartTest`.
 
 ## Consequences
 

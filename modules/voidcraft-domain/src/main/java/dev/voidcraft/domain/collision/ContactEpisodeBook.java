@@ -92,7 +92,8 @@ public final class ContactEpisodeBook {
         OPENED, PULSE_PENDING, PULSE_GATED, PULSE_CAPPED, PULSE_BACKPRESSURE, PULSE_SUPPRESSED, MATH_REFUSED,
         REFUSED_SHIP_CAP, REFUSED_SERVER_CAP, REFUSED_FENCED, RESERVED, RESERVE_REFUSED, COMMITTED, ROLLED_BACK,
         REFUSED_COMMIT, DEFERRED, RESUMED, SEPARATED, CLOSED, CANCELLED, EXPIRED, DUPLICATE_FACT, STALE_EPOCH,
-        DUPLICATE_ACK, ACK_REJECTED, REHYDRATED, RECONCILED_COMMITTED, RECONCILED_ROLLED_BACK
+        DUPLICATE_ACK, ACK_REJECTED, REHYDRATED, RECONCILED_COMMITTED, RECONCILED_ROLLED_BACK, RECONCILED_UNSEEN,
+        RECONCILE_REJECTED, REHYDRATE_SKIPPED
     }
 
     /** One line of the backpressure trace. */
@@ -175,6 +176,19 @@ public final class ContactEpisodeBook {
 
         /** @param slice the slice @return the receipt the damage side recorded, if it committed */
         Optional<Receipt> settled(SliceRef slice);
+
+        /**
+         * Slices of an episode the ledger never saved: reserved and committed between two shard writes (ADR-0169
+         * D6). The damage side answers from its own durable cause log, every cause {@code collision:<id>:<n>} with
+         * {@code n >= fromSlice}; the book applies each once and never reuses its sequence.
+         *
+         * @param episode the episode
+         * @param fromSlice the first slice number the ledger does not know
+         * @return the receipts, any order
+         */
+        default List<Receipt> unseen(EpisodeId episode, long fromSlice) {
+            return List.of();
+        }
     }
 
     /** One shard to write: every live episode whose participant A is {@code ship}; empty means delete the file. */
@@ -219,11 +233,16 @@ public final class ContactEpisodeBook {
     private final Map<EventKind, Long> counts = new EnumMap<>(EventKind.class);
     private final Set<ShipKey> fenced;
     private final Set<ShipKey> dirty = new TreeSet<>(Comparator.comparingLong(ShipKey::value));
+    /** Records read at boot this book may not own (a fenced participant, a later generation): written back as is. */
+    private final Map<ShipKey, List<EpisodeRecord>> passThrough = new TreeMap<>(
+            Comparator.comparingLong(ShipKey::value));
+    private long stateVersion;
+    private long publishedVersion = -1;
     private long nextOrdinal = 1;
     private long tick;
     private long lastObserveNanos;
     private long maxObserveNanos;
-    private Snapshot snapshot;
+    private volatile Snapshot snapshot;
 
     /**
      * @param generation this boot's generation, one or more, above every generation an earlier boot used
@@ -252,10 +271,13 @@ public final class ContactEpisodeBook {
         for (EpisodeRecord record : loaded) {
             if (record.id().generation() >= generation || episodes.containsKey(record.id())
                     || fenced.contains(record.id().a()) || record.id().b().map(fenced::contains).orElse(false)) {
-                event(EventKind.ACK_REJECTED, record.id(), 0, "rehydrate skipped an episode it cannot own");
+                // Never dropped: written back unchanged with the rest of its shard (a fenced A's shard is not written).
+                passThrough.computeIfAbsent(record.id().a(), key -> new ArrayList<>()).add(record);
+                event(EventKind.REHYDRATE_SKIPPED, record.id(), record.ledger().pending(),
+                        "kept as it is: a participant is fenced or the record is from a later generation");
                 continue;
             }
-            Live episode = Live.of(record);
+            Live episode = new Live(record);
             // The server's tick count restarts at every boot: every clock an earlier boot started starts again now.
             episode.progressTick = Math.min(episode.progressTick, now);
             episode.openedTick = Math.min(episode.openedTick, episode.progressTick);
@@ -270,25 +292,75 @@ public final class ContactEpisodeBook {
                 }
                 SliceRef ref = new SliceRef(record.id(), slice.sequence());
                 Optional<Receipt> receipt = probe.settled(ref);
-                Receipt settlement = receipt.orElse(new Receipt(ref, Receipt.Outcome.ROLLED_BACK, 0, 0, 0, 0, 0, 0));
-                Ack ack = settle(episode, slice, settlement, EpisodeReason.REHYDRATED);
-                event(receipt.isPresent() && ack.outcome() == Ack.Outcome.APPLIED
-                        ? EventKind.RECONCILED_COMMITTED : EventKind.RECONCILED_ROLLED_BACK, record.id(),
-                        slice.reserved(), ack.detail());
+                Receipt rollback = new Receipt(ref, Receipt.Outcome.ROLLED_BACK, 0, 0, 0, 0, 0, 0);
+                Ack ack = settle(episode, slice, receipt.orElse(rollback), EpisodeReason.REHYDRATED);
+                if (ack.outcome() != Ack.Outcome.APPLIED) {
+                    // A receipt that does not fit its reservation is not believed; the slice is rolled back, by name.
+                    event(EventKind.RECONCILE_REJECTED, record.id(), slice.reserved(), ack.detail());
+                    settle(episode, slice, rollback, EpisodeReason.REHYDRATED);
+                } else {
+                    event(receipt.isPresent() ? EventKind.RECONCILED_COMMITTED : EventKind.RECONCILED_ROLLED_BACK,
+                            record.id(), slice.reserved(), ack.detail());
+                }
             }
+            applyUnseen(episode, probe);
             if (!episode.state.terminal() && !episode.separated) {
                 PairKey pair = new PairKey(record.id().a(), record.id().b());
                 Live other = live.put(pair, episode);
                 if (other != null) {
                     // Two unseparated episodes of one pair cannot both hold it: the later keeps it (loaded in order).
                     other.separated = true;
+                    durable(other);
                     finishIfDone(other, EpisodeReason.REHYDRATED, Mark.NONE);
                 }
             }
             finishIfDone(episode, EpisodeReason.REHYDRATED, Mark.NONE);
             dirty.add(record.id().a());
         }
+        dirty.addAll(passThrough.keySet());
         publish();
+    }
+
+    /** Settle, once each and in order, slices the damage side committed that the saved ledger never saw. */
+    private void applyUnseen(Live episode, CommitProbe probe) {
+        List<Receipt> receipts = new ArrayList<>(probe.unseen(episode.id, episode.nextSlice));
+        receipts.sort(Comparator.comparingLong(receipt -> receipt.slice().slice()));
+        for (Receipt receipt : receipts) {
+            long sequence = receipt.slice().slice();
+            if (!receipt.slice().episode().equals(episode.id) || sequence < episode.nextSlice) {
+                continue;
+            }
+            // Whatever happens, the sequence is spent: no later reservation may reuse a cause the damage side holds.
+            episode.nextSlice = sequence + 1;
+            if (receipt.outcome() == Receipt.Outcome.ROLLED_BACK) {
+                durable(episode);
+                continue;
+            }
+            long consumed = receipt.consumedA() + receipt.consumedB();
+            long refused = receipt.outcome() == Receipt.Outcome.REFUSED ? 0 : receipt.refused();
+            long total = consumed + refused;
+            WorkLedger reserved = episode.ledger.reserve(total).orElse(null);
+            WorkLedger next = reserved == null ? null : reserved.settle(total, consumed, refused).orElse(null);
+            if (next == null || episode.state.terminal() && consumed > 0) {
+                event(EventKind.RECONCILE_REJECTED, episode.id, total, "an unseen receipt exceeds the pending work");
+                durable(episode);
+                continue;
+            }
+            episode.ledger = next;
+            episode.slices.add(new Slice(sequence, receipt.consumedA(), receipt.consumedB() + refused,
+                    receipt.outcome() == Receipt.Outcome.COMMITTED ? SliceState.COMMITTED : SliceState.REFUSED,
+                    receipt.consumedA(), receipt.consumedB(), refused, receipt.euA(), receipt.euB(),
+                    receipt.calibrationVersion(), tick));
+            trimSlices(episode);
+            event(EventKind.RECONCILED_UNSEEN, episode.id, consumed, receipt.slice().causeRef());
+            if (!episode.state.terminal() && episode.state != EpisodeState.DEFERRED && consumed > 0) {
+                EpisodeState target = settledTarget(episode, Receipt.Outcome.COMMITTED);
+                if (episode.state != target && episode.state.canMoveTo(target)) {
+                    move(episode, target, EpisodeReason.REHYDRATED, Mark.NONE);
+                }
+            }
+            durable(episode);
+        }
     }
 
     /** @return the participants of every live episode, for the tracker's {@code watch} */
@@ -390,8 +462,10 @@ public final class ContactEpisodeBook {
                 event(EventKind.DUPLICATE_FACT, episode.id, 0, "step " + at.callback() + " already applied");
                 return false;
             }
-            if (head.a.epoch().value() < episode.a.epoch().value() || head.b.isPresent() && episode.b.isPresent()
-                    && head.b.get().epoch().value() < episode.b.get().epoch().value()) {
+            // Ship epochs restart at every boot: they are compared only within the generation that bound them.
+            if (episode.epochGeneration == generation && (head.a.epoch().value() < episode.a.epoch().value()
+                    || head.b.isPresent() && episode.b.isPresent()
+                    && head.b.get().epoch().value() < episode.b.get().epoch().value())) {
                 event(EventKind.STALE_EPOCH, episode.id, 0, "fact from an older ship epoch");
                 return false;
             }
@@ -405,6 +479,7 @@ public final class ContactEpisodeBook {
                 if (head.b.isPresent()) {
                     episode.b = head.b;
                 }
+                episode.epochGeneration = generation;
                 episode.watermark = at;
                 episode.last = at;
                 episode.apart = 0;
@@ -414,8 +489,10 @@ public final class ContactEpisodeBook {
                     episode.continuing += impacts.size();
                     event(EventKind.PULSE_SUPPRESSED, episode.id, 0,
                             impacts.size() + " validated witness(es) while the pair has not separated");
+                    durable(episode);
+                } else {
+                    episode.touch();
                 }
-                episode.touch();
                 return true;
             }
         }
@@ -458,6 +535,7 @@ public final class ContactEpisodeBook {
         EpisodeId id = new EpisodeId(opening.dimension(), pair.a, pair.b, generation, nextOrdinal++,
                 at.callback(), opening.bodyA().cell());
         Live opened = new Live(id, head.a, head.b, patches, at, tick);
+        opened.epochGeneration = generation;
         episodes.put(id, opened);
         live.put(pair, opened);
         dirty.add(id.a());
@@ -465,7 +543,7 @@ public final class ContactEpisodeBook {
         if (best < 0) {
             opened.armed = false;
             event(EventKind.MATH_REFUSED, id, 0, "no patch's contact mathematics authorized work");
-            opened.touch();
+            durable(opened);
             return true;
         }
         admitPulse(opened, best, basis, impacts.size(), at, config);
@@ -545,7 +623,7 @@ public final class ContactEpisodeBook {
         } else {
             event(EventKind.PULSE_PENDING, episode.id, pending, "pulse " + episode.pulses + " pending");
         }
-        episode.touch();
+        durable(episode);
     }
 
     private void judgeSeparation(Live episode, Map<ShipKey, CollisionWitnessTracker.Pose> poses, Mark at) {
@@ -562,9 +640,17 @@ public final class ContactEpisodeBook {
             cancel(episode, EpisodeReason.DIMENSION_CHANGED, at);
             return;
         }
-        if (poseA.ship().epoch().value() < episode.a.epoch().value()
-                || poseB != null && poseB.ship().epoch().value() < episode.b.orElseThrow().epoch().value()) {
+        if (episode.epochGeneration == generation && (poseA.ship().epoch().value() < episode.a.epoch().value()
+                || poseB != null && poseB.ship().epoch().value() < episode.b.orElseThrow().epoch().value())) {
             return;
+        }
+        if (episode.epochGeneration != generation) {
+            // An episode read back from an earlier boot binds this boot's epochs at its first pose.
+            episode.a = poseA.ship();
+            if (poseB != null) {
+                episode.b = Optional.of(poseB.ship());
+            }
+            episode.epochGeneration = generation;
         }
         double gap = Double.POSITIVE_INFINITY;
         for (EpisodeRecord.Patch patch : episode.patches) {
@@ -588,8 +674,10 @@ public final class ContactEpisodeBook {
             event(EventKind.SEPARATED, episode.id, episode.ledger.pending(),
                     String.format(java.util.Locale.ROOT, "anchors %.3f m apart", gap));
             finishIfDone(episode, EpisodeReason.SEPARATED, at);
+            durable(episode);
+        } else {
+            episode.touch();
         }
-        episode.touch();
     }
 
     private void housekeep(Live episode, Predicate<ShipKey> resident) {
@@ -600,7 +688,10 @@ public final class ContactEpisodeBook {
         if (!present) {
             if (episode.dormantSince < 0) {
                 episode.dormantSince = tick;
-                defer(episode, EpisodeReason.NONRESIDENT, Mark.NONE);
+                if (episode.state != EpisodeState.DEFERRED) {
+                    defer(episode, EpisodeReason.NONRESIDENT, Mark.NONE);
+                }
+                durable(episode);
             } else if (tick - episode.dormantSince > DORMANT_HORIZON_TICKS) {
                 cancel(episode, EpisodeReason.DORMANT_EXPIRED, Mark.NONE);
             }
@@ -614,7 +705,7 @@ public final class ContactEpisodeBook {
             if (episode.state == EpisodeState.DEFERRED && episode.deferReason == EpisodeReason.NONRESIDENT) {
                 resume(episode);
             }
-            episode.touch();
+            durable(episode);
         }
         if (episode.ledger.pending() > 0 && episode.ledger.reserved() == 0
                 && tick - episode.progressTick > PENDING_HORIZON_TICKS) {
@@ -622,7 +713,7 @@ public final class ContactEpisodeBook {
             episode.ledger = episode.ledger.release(expired, ReleaseReason.EXPIRED).orElseThrow();
             event(EventKind.EXPIRED, episode.id, expired, "no planner within " + PENDING_HORIZON_TICKS + " ticks");
             finishIfDone(episode, EpisodeReason.EXPIRED, Mark.NONE);
-            episode.touch();
+            durable(episode);
         }
     }
 
@@ -637,7 +728,7 @@ public final class ContactEpisodeBook {
      */
     public Reservation reserve(EpisodeId id, long toA, long toB, long now) {
         tick = now;
-        Live episode = episodes.get(id);
+        Live episode = find(id);
         String refusal = null;
         if (episode == null || episode.state.terminal()) {
             refusal = "no live episode " + id;
@@ -664,7 +755,7 @@ public final class ContactEpisodeBook {
         }
         SliceRef ref = new SliceRef(id, sequence);
         event(EventKind.RESERVED, id, toA + toB, ref.causeRef());
-        episode.touch();
+        durable(episode);
         publish();
         return new Reserved(ref, toA, toB);
     }
@@ -680,12 +771,14 @@ public final class ContactEpisodeBook {
     public Ack acknowledge(Receipt receipt, long now) {
         Objects.requireNonNull(receipt, "receipt");
         tick = now;
-        Live episode = episodes.get(receipt.slice().episode());
+        Live episode = find(receipt.slice().episode());
         Ack ack;
         if (episode == null) {
-            boolean seen = recent.stream().anyMatch(record -> record.id().equals(receipt.slice().episode()));
-            ack = seen ? new Ack(Ack.Outcome.DUPLICATE, "episode already ended", 0)
-                    : new Ack(Ack.Outcome.REJECTED, "unknown episode", 0);
+            Optional<EpisodeRecord> ended = recent.stream()
+                    .filter(record -> record.id().equals(receipt.slice().episode())).findFirst();
+            ack = ended.isPresent() && receipt.slice().slice() < ended.get().nextSlice()
+                    ? new Ack(Ack.Outcome.DUPLICATE, "episode already ended", 0)
+                    : new Ack(Ack.Outcome.REJECTED, "unknown episode or slice", 0);
         } else {
             Optional<Slice> slice = episode.slices.stream()
                     .filter(candidate -> candidate.sequence() == receipt.slice().slice()).findFirst();
@@ -742,24 +835,15 @@ public final class ContactEpisodeBook {
                 case ROLLED_BACK -> EpisodeReason.ROLLED_BACK;
                 case REFUSED -> EpisodeReason.REFUSED;
             };
-            EpisodeState target;
-            if (episode.ledger.reserved() > 0) {
-                target = EpisodeState.PLANNED;
-            } else if (receipt.outcome() == Receipt.Outcome.COMMITTED) {
-                target = episode.ledger.pending() > 0 ? EpisodeState.PARTIALLY_PENDING : EpisodeState.COMMITTED;
-            } else {
-                target = episode.pulses > 0 && episode.ledger.consumed() > 0 && episode.ledger.pending() > 0
-                        ? EpisodeState.PARTIALLY_PENDING : EpisodeState.VALIDATED;
-            }
+            EpisodeState target = settledTarget(episode, receipt.outcome());
             if (episode.state != target) {
                 move(episode, target, reason, Mark.NONE);
             }
-        } else if (episode.state == EpisodeState.DEFERRED && episode.ledger.reserved() == 0
-                && episode.held == EpisodeState.PLANNED) {
-            episode.held = episode.ledger.pending() > 0 ? EpisodeState.VALIDATED : EpisodeState.COMMITTED;
+        } else if (episode.state == EpisodeState.DEFERRED) {
+            episode.held = settledTarget(episode, receipt.outcome());
         }
         finishIfDone(episode, override != null ? override : EpisodeReason.COMMITTED, Mark.NONE);
-        episode.touch();
+        durable(episode);
         return new Ack(Ack.Outcome.APPLIED, receipt.outcome().name().toLowerCase(java.util.Locale.ROOT),
                 episode.version);
     }
@@ -768,15 +852,18 @@ public final class ContactEpisodeBook {
      * P7 or P8 could not proceed safely: hold the episode and its work until {@link #resumeDeferred}.
      *
      * @param id the episode
-     * @param reason {@link EpisodeReason#BUDGET}, {@link EpisodeReason#REVISION} or {@link EpisodeReason#NONRESIDENT}
+     * @param reason {@link EpisodeReason#BUDGET} or {@link EpisodeReason#REVISION}
      * @param now the simulation tick
      */
     public void defer(EpisodeId id, EpisodeReason reason, long now) {
+        if (reason != EpisodeReason.BUDGET && reason != EpisodeReason.REVISION) {
+            throw new IllegalArgumentException("a planner defers for BUDGET or REVISION; residency is the book's");
+        }
         tick = now;
-        Live episode = episodes.get(id);
+        Live episode = find(id);
         if (episode != null && !episode.state.terminal()) {
             defer(episode, reason, Mark.NONE);
-            episode.touch();
+            durable(episode);
             publish();
         }
     }
@@ -789,11 +876,11 @@ public final class ContactEpisodeBook {
      */
     public void resumeDeferred(EpisodeId id, long now) {
         tick = now;
-        Live episode = episodes.get(id);
+        Live episode = find(id);
         if (episode != null && episode.state == EpisodeState.DEFERRED
                 && episode.deferReason != EpisodeReason.NONRESIDENT) {
             resume(episode);
-            episode.touch();
+            durable(episode);
             publish();
         }
     }
@@ -846,7 +933,7 @@ public final class ContactEpisodeBook {
             if (fenced.contains(shard)) {
                 continue;
             }
-            List<EpisodeRecord> records = new ArrayList<>();
+            List<EpisodeRecord> records = new ArrayList<>(passThrough.getOrDefault(shard, List.of()));
             Map<EpisodeId, Long> versions = new HashMap<>();
             for (Live episode : episodes.values()) {
                 if (episode.id.a().equals(shard)) {
@@ -888,7 +975,7 @@ public final class ContactEpisodeBook {
      * @return the latest version of it that is on storage, {@code -1} when none is
      */
     public long durableVersion(EpisodeId id) {
-        Live episode = episodes.get(id);
+        Live episode = find(id);
         return episode == null ? -1 : episode.persisted;
     }
 
@@ -903,6 +990,29 @@ public final class ContactEpisodeBook {
     }
 
     // --- internals -----------------------------------------------------------------------------------------------
+
+    /** The live episode with exactly this identity (the map orders by generation and ordinal only). */
+    private Live find(EpisodeId id) {
+        Live episode = episodes.get(id);
+        return episode != null && episode.id.equals(id) ? episode : null;
+    }
+
+    /** A change that must reach storage: the episode's shard is written at the next write. */
+    private void durable(Live episode) {
+        episode.touch();
+        dirty.add(episode.id.a());
+    }
+
+    /** The state a settlement leaves, from the ledger alone. */
+    private static EpisodeState settledTarget(Live episode, Receipt.Outcome outcome) {
+        if (episode.ledger.reserved() > 0) {
+            return EpisodeState.PLANNED;
+        }
+        if (episode.ledger.pending() == 0) {
+            return episode.ledger.consumed() > 0 ? EpisodeState.COMMITTED : EpisodeState.VALIDATED;
+        }
+        return episode.ledger.consumed() > 0 ? EpisodeState.PARTIALLY_PENDING : EpisodeState.VALIDATED;
+    }
 
     private void cancel(Live episode, EpisodeReason reason, Mark at) {
         long pending = episode.ledger.pending();
@@ -919,7 +1029,7 @@ public final class ContactEpisodeBook {
             floor(pair, episode.watermark);
         }
         event(EventKind.CANCELLED, episode.id, pending, reason.name());
-        episode.touch();
+        durable(episode);
         retireIfFinished(episode);
     }
 
@@ -935,7 +1045,7 @@ public final class ContactEpisodeBook {
             move(episode, EpisodeState.CLOSED, reason == EpisodeReason.SEPARATED ? reason : EpisodeReason.SEPARATED,
                     at);
             event(EventKind.CLOSED, episode.id, episode.ledger.consumed(), "every joule accounted for");
-            episode.touch();
+            durable(episode);
             retireIfFinished(episode);
         }
     }
@@ -1071,6 +1181,7 @@ public final class ContactEpisodeBook {
     }
 
     private void event(EventKind kind, EpisodeId id, long joules, String detail) {
+        stateVersion++;
         counts.merge(kind, 1L, Long::sum);
         events.addLast(new Event(tick, kind, Optional.ofNullable(id), joules, detail));
         while (events.size() > MAX_EVENTS) {
@@ -1079,6 +1190,14 @@ public final class ContactEpisodeBook {
     }
 
     private void publish() {
+        Snapshot previous = snapshot;
+        if (stateVersion == publishedVersion && previous != null) {
+            // Nothing changed since the last snapshot: its immutable lists are reused, not copied.
+            snapshot = new Snapshot(generation, tick, previous.open(), previous.recent(), previous.counts(),
+                    previous.events(), fenced, lastObserveNanos, maxObserveNanos, previous.unsettledEpisodes());
+            return;
+        }
+        publishedVersion = stateVersion;
         List<EpisodeRecord> open = new ArrayList<>(episodes.size());
         int unsettled = 0;
         for (Live episode : episodes.values()) {
@@ -1092,7 +1211,7 @@ public final class ContactEpisodeBook {
     }
 
     /** One episode's mutable working state; {@link #record()} is its immutable, validated value. */
-    private static final class Live {
+    private final class Live {
         final EpisodeId id;
         ShipHandle a;
         Optional<ShipHandle> b;
@@ -1120,6 +1239,8 @@ public final class ContactEpisodeBook {
         long dormantSince = -1;
         long version;
         long persisted = -1;
+        /** The generation whose ship epochs {@link #a} and {@link #b} hold; 0 until this boot binds them. */
+        long epochGeneration;
 
         Live(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, List<EpisodeRecord.Patch> patches, Mark at,
                 long tick) {
@@ -1139,7 +1260,7 @@ public final class ContactEpisodeBook {
                     EpisodeReason.OPENED, tick, at));
         }
 
-        private Live(EpisodeRecord record) {
+        Live(EpisodeRecord record) {
             this.id = record.id();
             this.a = record.a();
             this.b = record.b();
@@ -1169,12 +1290,9 @@ public final class ContactEpisodeBook {
             }
         }
 
-        static Live of(EpisodeRecord record) {
-            return new Live(record);
-        }
-
         void touch() {
             version++;
+            stateVersion++;
         }
 
         /** Built afresh every time, so no view of the episode can be stale; its constructor checks every identity. */

@@ -294,7 +294,8 @@ class ContactEpisodeBookTest {
         ledger = book.snapshot().open().get(0).ledger();
         assertEquals(1_300, ledger.released(ReleaseReason.REFUSED));
         assertEquals(0, ledger.pending());
-        assertEquals(EpisodeState.VALIDATED, book.snapshot().open().get(0).state());
+        assertEquals(EpisodeState.COMMITTED, book.snapshot().open().get(0).state(),
+                "nothing pending or reserved, and some of it was committed");
         // Separating with nothing outstanding closes it.
         observe(book, lifted(A, 3, 5, 1.0), 9, OPEN);
         assertEquals(EpisodeState.CLOSED, book.snapshot().recent().get(0).state());

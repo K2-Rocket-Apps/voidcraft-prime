@@ -155,6 +155,10 @@ public final class FileContactEpisodeStore {
             Files.deleteIfExists(file);
             return 0;
         }
+        if (write.episodes().size() > ContactEpisodeCodec.MAX_EPISODES) {
+            throw new IOException("shard of " + write.ship() + " holds " + write.episodes().size() + " episodes, above "
+                    + ContactEpisodeCodec.MAX_EPISODES);
+        }
         byte[] bytes = ContactEpisodeCodec.encode(write.ship(), write.episodes());
         writeAtomically(file, bytes);
         return bytes.length;
@@ -171,5 +175,12 @@ public final class FileContactEpisodeStore {
         Files.write(temporary, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
                 StandardOpenOption.WRITE, StandardOpenOption.SYNC);
         Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        // The rename itself must survive a power loss: force the directory where the platform allows it.
+        try (java.nio.channels.FileChannel directory = java.nio.channels.FileChannel.open(file.getParent(),
+                StandardOpenOption.READ)) {
+            directory.force(true);
+        } catch (IOException | UnsupportedOperationException notSupported) {
+            // Windows cannot open a directory as a channel; its rename is already durable on NTFS.
+        }
     }
 }
