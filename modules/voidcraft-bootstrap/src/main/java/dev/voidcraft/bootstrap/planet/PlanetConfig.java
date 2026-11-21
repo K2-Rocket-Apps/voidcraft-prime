@@ -8,7 +8,7 @@ import java.util.Locale;
 import java.util.Properties;
 
 /**
- * Issue #41, ADR-0169 D8: the server operator's switches for planet transitions, from
+ * Issue #41, ADR-0170 D8: the server operator's switches for planet transitions, from
  * {@code config/voidcraft-planets.properties}. {@code enabled} (default true) admits production requests;
  * {@code autobind} (default true) binds Earth to the Overworld on the first tick its body frame is known, exactly as
  * {@code /voidcraftdev planet bind-earth} does, once (ADR-0163 D1: a binding is frozen when made). The system property

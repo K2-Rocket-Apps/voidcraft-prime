@@ -4,10 +4,12 @@ import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.projectile.ProjectileKey;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -52,4 +54,43 @@ public interface NullstarContactHook {
             Optional<ShipHandle> struck,
             Optional<DamageProvenance> provenance,
             TickStamp tick);
+
+    /**
+     * What the fuse knew about a contact that the detonation needs (ADR-0064 Amendment 3, ADR-0090 D4 as
+     * amended 2026-11-21).
+     *
+     * @param fromInsideField the round met the struck hull without crossing a holding shield face (it was
+     *     fired from inside her bubble, or crossed it while its face was down), so none of its detonation is
+     *     charged to her field
+     * @param sparedLauncher the ship that fired a round which detonated before it armed: its own wave must not
+     *     strike her, since the arming delay exists to protect her
+     */
+    record Context(boolean fromInsideField, Optional<ShipKey> sparedLauncher) {
+        /** A contact with nothing special about it. */
+        public static final Context ORDINARY = new Context(false, Optional.empty());
+
+        public Context {
+            Objects.requireNonNull(sparedLauncher, "sparedLauncher");
+        }
+    }
+
+    /**
+     * One Nullstar contact with what the fuse knew about it. The default ignores the context, for hooks that
+     * do not spend through a shield or a wave.
+     *
+     * @param context the fuse's facts about this contact
+     */
+    default void onContact(
+            ProjectileKey key,
+            ComponentGrade grade,
+            int budget,
+            DimensionKey dimension,
+            WorldPoint impact,
+            WorldVector velocity,
+            Optional<ShipHandle> struck,
+            Optional<DamageProvenance> provenance,
+            TickStamp tick,
+            Context context) {
+        onContact(key, grade, budget, dimension, impact, velocity, struck, provenance, tick);
+    }
 }

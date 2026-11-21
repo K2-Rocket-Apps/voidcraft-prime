@@ -13,7 +13,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
 /**
- * {@code /vcadmin planet status} and {@code /vcadmin planet compat <ship>} (Issue #41, ADR-0169 D9): the operator's
+ * {@code /vcadmin planet status} and {@code /vcadmin planet compat <ship>} (Issue #41, ADR-0170 D9): the operator's
  * read-only view of the planet runtime, under the same permission node and level as the rest of {@code /vcadmin}.
  * Nothing here admits, cancels or resolves a transfer; a quarantine is still resolved by hand (ADR-0163).
  */

@@ -8,7 +8,7 @@ assertion is decided from the server's own replies and log lines and from each c
   planet-transition-judge.py round-trip [dir]
   planet-transition-judge.py fault-matrix [dir]
   planet-transition-judge.py boot-guard [dir]
-  planet-transition-judge.py production [dir]     (Issue #41, ADR-0169)
+  planet-transition-judge.py production [dir]     (Issue #41, ADR-0170)
 
 Exit status is non-zero when any assertion fails or any evidence file is missing.
 """

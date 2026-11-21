@@ -193,3 +193,234 @@ builds no whole-hull contact list, and the world queries take no chunk tickets.
 
 The [verification record](../verification/collision-witness/README.md) contains the measured speed matrix,
 raw traces and local-query costs for the named hulls.
+
+## Contact mathematics (Issue #646, A3)
+
+`ContactMath` (module `voidcraft-model`, package `dev.voidcraft.model.collision`) is the pure, deterministic kernel
+later collision issues use to turn one contact patch into physics: point velocities, closing and slip speed, effective
+mass, the ideal normal impulse and a joule ledger. It reads no engine type, no world and no block, mutates nothing,
+holds no state, and nothing in the game calls it yet. It computes physics; it deals no damage.
+
+### Inputs and conventions
+
+`ContactInput` is two `ContactBody` values, the world contact point, the unit normal **from B toward A**, a candidate
+restitution `e` in [0, 1], and the physics step. `ContactMath.solve(CollisionWitness, e)` builds the input from an A2
+witness's own pre-contact samples, placed by its frame at first contact.
+
+* `ContactBody.Free`: mass (kg), world centre of mass, linear velocity (m/s) and angular velocity (rad/s) on world
+  axes, the model-to-world rotation, and `ShipKinematics`' inertia tensor: about the centre of mass, on **model** axes,
+  row-major.
+* `ContactBody.Fixed`: terrain, or a hull the engine holds static (a witness body with no derived impulse). Inverse mass
+  and inverse inertia are exactly zero; it is never a pretend heavy ship.
+* `ContactBody.Absent`: no physics view. Refused, never treated as zero velocity.
+
+**The inertia convention.** Every lever-arm product is taken in model space: `c = r × n` is rotated onto model axes
+and `c_m · I_m⁻¹ c_m` is evaluated by the adjugate. That equals the plan's `c · I_w⁻¹ c` for `I_w = R I_m Rᵀ`;
+`ContactMathRotationTest` checks it against an independently rotated world tensor (Gaussian elimination) over 2,000
+random bodies and against hand cases for quarter turns about two axes.
+
+### Formulas (master plan sections 3.1 to 3.3, Appendix A)
+
+```text
+r_X = p - c_X                      v_X,contact = v_X + ω_X × r_X
+v_rel = v_A,contact - v_B,contact  u = max(0, -v_rel · n)   (zero at or below the resting noise floor)
+slip = |v_rel - (v_rel · n) n|     kept for shear (C9 #676), never normal crush
+μ = mA mB / (mA + mB)              translational; mA against a fixed B
+1/m_eff = 1/mA + 1/mB + (rA × n)·IA⁻¹(rA × n) + (rB × n)·IB⁻¹(rB × n)
+J_n = (1 + e) m_eff u              +J n on A, -J n on B; estimated, never applied
+E_n = ½ m_eff u²                   available, NOT a damage budget
+rebound = e² E_n                   dissipated = ½ m_eff u² (1 - e²)
+```
+
+The restitution is a candidate tuning, not the engine's response. A measured impulse (from a witness, the whole step's
+net response shared across patches) is compared with the ideal one and reported as an implied restitution; it never
+replaces the model and never changes what is authorized.
+
+### The joule ledger and what it authorizes
+
+`ContactTrace.Ledger` holds `priorNormalEnergy`, `idealRebound`, `idealDissipated`, `tangentialAvailable` (the slip's
+energy, for shear), an optional measured side, the `basis`, and `authorizedDissipated`: the ceiling on crush work any
+later solver may assign to the patch, **A and B together**.
+
+| Situation | `basis` | Authorized |
+|---|---|---|
+| closing at or below the noise floor, separating, resting support | `NOT_CLOSING` | 0, whatever was measured |
+| no measurement | `IDEAL_ONLY` | the ideal loss |
+| measured loss within tolerance of the ideal | `CONSISTENT` | the smaller |
+| measured loss below the ideal (a stiffer rebound, a shield storing energy) | `MEASURED_BELOW_IDEAL` | the measured loss |
+| measured loss above the ideal | `IDEAL_BELOW_MEASURED` | the ideal loss; the excess is `unattributed` (friction, damping, other patches) |
+| the pair gained energy no known force supplied | `ENERGY_GAINED` | 0 |
+
+A measurement is `ContactObservation`: both bodies after the response (each with its own mass, so a body that lost
+blocks is valued as it now is; B8 #666) and the known external work (thrust, gravity, tractors) in the window. The
+measured identity `pre + external = post + observedDissipated` is exact by construction, and
+`authorized + unattributed = max(0, observedDissipated)` whenever energy was not gained. The tolerance is
+`1e-6 × max(pre + |external|, post) + 1 J`.
+
+`authorizedJoules` floors the authorization to whole `Joules` (toward less damage) and saturates at `Long.MAX_VALUE`
+with `saturated` set. `ContactWorkBudget` (from `ledger.budget()`) grants work to A and B all or nothing, only when
+the sum fits: the same joule cannot go to both ships. How the work divides between them is C2/C4's (plan section 5.3),
+not a mass ratio. Joules become EU only through `MechanicalToGameEnergy` (#660), which refuses until calibrated.
+
+**Simultaneous patches.** Each solve is one isolated patch. Two patches of the same bodies each report their own ideal
+energy, and their sum can approach twice what the bodies have (`ContactLedgerTest` shows it). Dividing one body's loss
+between patches is C4 #671's constrained solver: never sum traces.
+
+### Refusals
+
+`ContactSolution.Refused` with a `Refusal`: `PHYSICS_VIEW_ABSENT`, `NO_FREE_BODY`, `NON_FINITE_INPUT`,
+`NON_POSITIVE_MASS`, `OUT_OF_RANGE`, `DEGENERATE_NORMAL` (zero, or more than 1e-8 from unit length: never normalised),
+`INVALID_INERTIA` (asymmetric beyond 1e-9 of the trace, singular at its own scale, its symmetric part not positive
+definite by Sylvester's criterion, or a negative normal or tangential compliance), `RESTITUTION_OUT_OF_RANGE`, `INVALID_STEP`, `OBSERVATION_INCONSISTENT`, and
+`WITNESS_INCONSISTENT` (a witness whose point velocity or closing speed does not follow from its own bodies). The
+kernel never throws for bad numbers and never returns a NaN, an infinity or a negative energy (`ContactMathRefusalTest`
+fuzzes 20,000 hostile inputs, nearly-symmetric indefinite tensors among them, and checks every double in the trace). An
+implied restitution that is not finite (an enormous measured impulse on a tiny effective mass) is reported as outside
+the range with no implied value.
+
+**One known approximation.** When A2's response arrives a physics step after first contact, the witness's derived
+impulse was taken with the response sample's mass, while the kernel reads the first-contact sample. A mass change in
+that one step makes the impulse comparison slightly off; it changes nothing authorized, because the impulse is
+reported, never used.
+
+### Numeric policy
+
+| Bound | Value | Why |
+|---|---|---|
+| Resting noise floor | 6.0e-5 m/s | A1's measurement, not a choice: a hull resting 1,200 ticks on the pad showed at most 0.00006 m/s on Krunch Classic (ADR-0166, "Resting"). A2 admits a witness only above 0.35 m/s, so validated witnesses are far above it |
+| Mass | 1e-4 to 1e12 kg | the top is about 800 times a damaged Cosco (1.2e9 kg); the bottom keeps 1/m finite |
+| Centre-of-mass speed | ≤ 1e4 m/s | ten times the fastest A6 launch |
+| Spin | ≤ 100 rad/s | |
+| Lever arm | ≤ 1e5 m | |
+| Coordinates | ≤ 1e8 m | |
+
+Within those bounds every intermediate is finite: point speed at most about 1e7 m/s, energy about 1e26 J, impulse about
+2e19 N·s. A damaged Cosco at 1,000 m/s onto rock is 6e14 J, exact to 1e-15 relative in doubles. At 3e7 m from the
+origin a lever arm carries about 4e-9 m of rounding, under 1e-6 m/s of point speed even at 100 rad/s;
+`ContactMathRefusalTest` solves 500 random contacts near the origin and again at x = z = 2.9e7 m and finds the same
+answers.
+
+### Cost
+
+O(1) per patch, no scene, voxel or block read: about 300 floating-point operations, and the only allocation is the
+immutable trace. `ContactMathBenchmarkTest` measures the worst case (two free bodies with full tensors, slip, a
+measurement and an impulse) over 1,000,000 solves; on the development container (Linux, JDK 17) it ran at 0.44 to
+0.74 µs and allocated 992 to 1,072 bytes per solve.
+
+### Verification
+
+* `ContactMathGoldenTest`: Issue #646's golden table (reduced mass 2,474,658.904 kg; head-on energies at 10 to
+  1,000 m/s; the 9.8592 m/s inelastic common speed; the Endeavour onto rigid ground; 0/30/60/90 degree fractions;
+  500 and 866 m/s at 60 degrees; 10x speed is 100x energy; a stationary centre with a spinning tip).
+* `ContactMathRotationTest`: hand-calculated off-axis, turned-axis, opposed-spin and nacelle cases; A/B swap symmetry;
+  the model-space product against an independent world tensor; and, over 2,000 random pairs, that applying the ideal
+  impulse conserves momentum, leaves `v_rel · n = e u`, and loses exactly the ideal energy.
+* `ContactLedgerTest`: e = 1 and e = 0, the identities over 10,000 random contacts, zero work when not closing, every
+  measured basis, authorized never above the ideal or measured loss, the budget over 20,000 random requests, the EU
+  boundary, simultaneous patches and the impulse report.
+* `ContactMathRefusalTest`: every refusal, saturation, large coordinates and the fuzz.
+* `CollisionWitnessTrackerTest.aValidatedWitnessIsWhatTheContactMathReads` (adapter-fake): a witness the A2 tracker
+  produced is solved, agrees with its own closing speed and point velocity, reads its 1,020 N·s derived impulse, and a
+  tampered witness is refused.
+* `python3 scripts/collision-contact-golden.py`: the issue's golden table and the hand cases recomputed from their
+  closed forms in exact rational arithmetic, independent of the kernel (some rows, such as the cos² fractions and the
+  e-identity, check the formulas themselves rather than the kernel).
+
+## Contact episodes and the work ledger (Issue #647, A4)
+
+[ADR-0169](decisions/0169-contact-episodes-work-ledger-and-the-two-ship-coordinator.md) records the decisions. The
+book is `ContactEpisodeBook` (module `voidcraft-domain`, package `dev.voidcraft.domain.collision`); its values are in
+`voidcraft-model` (`EpisodeId`, `EpisodeState`, `EpisodeRecord`, `WorkLedger`, `ContactEpisodeCodec`). It runs on the
+server thread in P3, right after A2's tracker, and publishes an immutable `Snapshot` other threads may read. **It deals
+no damage:** every damage gate is off, so every pulse's joules are released `GATE_OFF` the moment they are admitted.
+
+### Episodes, pulses and separation
+
+* One **live episode** per ordered pair (A the smaller ship key, terrain always B). A validated witness for a pair with
+  no live episode opens one and admits **one impact pulse**: the joules A3 authorizes (`ContactMath.solve(witness, 0)`,
+  floored), fixed at admission and never recalculated. Two patches of one step are one pulse of the larger patch's
+  work, never the sum.
+* Everything else the pair reports while it has not separated (touching, rest, uncertain, further validated witnesses)
+  continues the episode and mints nothing; validated ones are counted as `continuing`.
+* **Separation needs evidence:** on 3 consecutive dimension steps, the poses A2 reports for the watched ships put every
+  anchor more than 0.10 m apart along the first contact's normal. A step without a pose (an overrun, a skipped tick,
+  an unloaded body) neither separates nor touches. The next validated witness after separation is a new episode.
+* States are the plan's Appendix B.1 names: `OBSERVED` (opened, no work yet or A3 refused), `VALIDATED`, `PLANNED`,
+  `PARTIALLY_PENDING`, `COMMITTED`, `DEFERRED`, `CANCELLED`, `CLOSED`. Each transition has a monotonic sequence, a
+  reason, a tick and the physics step that caused it.
+
+### The ledger
+
+`generated == pending + reserved + consumed + released` holds for every value, in whole joules (`long`, checked).
+P7 `reserve(episode, toA, toB)` makes a numbered slice for both participants; P8 `acknowledge(Receipt)` settles it
+once (`COMMITTED`, `ROLLED_BACK` or `REFUSED`); a repeat is `DUPLICATE`, a misfit `REJECTED`. Work leaves without
+being consumed only by name:
+
+| Release | When |
+|---|---|
+| `GATE_OFF` | the target's collision gate is off (all of them in this build) |
+| `EPISODE_CAP` | above `caps.max_joules_per_episode` |
+| `BACKPRESSURE` | `caps.max_pending_per_ship` or `caps.max_pending_server` full: refused, not queued |
+| `REFUSED` | a protection refused the commit |
+| `CANCELLED` | a participant retired, was forgotten, or changed dimension |
+| `EXPIRED` | nobody planned it within 1,200 simulation ticks |
+| `DORMANT_EXPIRED` | a participant stayed nonresident beyond 72,000 simulation ticks |
+
+Every slice stores the EU it was granted and the `calibration.version` that converted it. Ledger entries carry their
+type: `IMPACT` now, `SLIDE` reserved for C9 #676.
+
+### Files: `<world>/voidcraft/collision/`
+
+* `generation`: the boot generation, incremented on storage before use. Episode identities are `ce-<generation>-<n>`.
+* `ship-<key>.episodes`: the live episodes whose participant A is that ship (at most 64, 256 KiB), written atomically
+  every 20 simulation ticks (once a second at full speed) and at shutdown, **deleted when empty**: a despawn, a match
+  reset or a closed contact leaves no file.
+* A corrupt, truncated, oversized or misnamed shard is renamed `.unreadable`; a newer schema is left byte for byte and
+  its ship is fenced for the boot (no episode involving it); an episode naming a fenced ship that sits in another ship's
+  shard is kept and written back unchanged. Neither stops any other ship. An unreadable `generation`
+  leaves the run without a book, logged on `voidcraft/collision`.
+* At boot every reserved slice is reconciled through a `CommitProbe` (the damage side's durable record of the slice's
+  cause, `collision:<episode>:<slice>`), and the probe is asked for causes at or above the saved `nextSlice` that the
+  ledger never saw; each is credited once and its sequence never reused. With no damage consumer yet it answers "not
+  committed", and the slice's work returns to pending. A damage consumer must make the cause durable no later than its
+  blocks (ADR-0169 D6). The match crash sweep's ships end their episodes at boot.
+* Ship epochs restart every boot, so a rehydrated episode compares epochs only after this boot has bound them.
+
+### Bounds
+
+1,024 live episodes on the server, 16 per ship; per episode 8 anchors, 8 entries, 16 slices (4 outstanding) and 16
+transitions; 4,096 pair floors; 256 trace events; A2 reports at most 4,096 poses, only of ships in live episodes.
+
+`ContactEpisodeBookCostTest` measured, on the development container (Linux, JDK 17), 64 resting contacts each
+reported on three physics steps a tick: p50 0.235 ms, p95 0.502 ms a tick; 1,024 (the cap): p50 1.9 ms, p95 3.3 ms
+(about 3 µs an episode). One episode's shard is 525 bytes; the heap is about 1.7 KB an episode with 1,024 open.
+
+### Inspecting it
+
+`/voidcraftdev collision episodes` prints the generation, the counts of every event kind, each open and recently ended
+episode (state, pulses, continuing witnesses, the ledger) and what the boot read; `... episodes trace` prints the last
+256 events (opened, pulse pending/gated/capped/backpressure/suppressed, refusals by cap, reserved, committed, rolled
+back, deferred, separated, closed, cancelled, expired, duplicates, stale epochs, reconciliations). Neither prints a
+cell, block or component of either hull. With `-Dvoidcraft.bridgeDiagnostics=true` every event is logged at INFO on
+`voidcraft/collision`.
+
+### Verification
+
+* `ContactEpisodeBookTest`: one resting contact over 10,000 steps (with "validated" jitter) mints one pulse; release
+  and reimpact opens a new episode while jitter and a two-step lift do not; a step without poses breaks the run;
+  `timescale`-style skipped and overrun ticks over 2,000 ticks mint nothing; duplicates, older steps, stale epochs and
+  a closed pair's late fact change nothing; 200 shuffled, duplicated streams end in identical state; three bodies and
+  two patches are separate bounded episodes; reservations settle once and the ledger balances; caps and backpressure
+  refuse by name; retirement cancels with accounting and leaves no shard; nonresidency holds then expires; fenced
+  ships get nothing.
+* `ContactEpisodeRestartTest`: saved before P8, around a commit (power lost before or after the ledger write), after a
+  partial commit, while nonresident, after close, and cancelled with a reservation outstanding, each restarted in the
+  next generation; and the codec's round trip, every single-bit flip and every truncation refused.
+* `WorkLedgerTest`: the identity over 200,000 random operations against a `BigInteger` count, overflow and negative
+  refusals, the cap, and the state machine's table. `FileContactEpisodeStoreTest`: generations, deletes, corrupt,
+  newer and oversized shards. `CollisionWitnessTrackerTest.theContactEpisodeBookReadsTheTrackersWitnessAndPoses`: a
+  real A2 report opens an episode with A3's joules and A2's poses close it.
+* `scripts/collision-range-smoke.sh a4-ground a4-ships` (`COLLISION_REPEATS=1`): on a dedicated server with the real
+  backend, a hull dropped on stone and rested 600 ticks, and a hull rammed into another at 10 m/s, each read back
+  through `collision episodes` and judged PASS/FAIL: one pulse per impact, none from the rest, the ledger balances,
+  every joule `GATE_OFF`, the range's reset ends it, and no file is left.

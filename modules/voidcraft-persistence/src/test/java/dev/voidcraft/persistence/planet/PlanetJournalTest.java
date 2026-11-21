@@ -74,7 +74,7 @@ class PlanetJournalTest {
     }
 
     /**
-     * Issue #41, ADR-0169 D4: a production manifest carries up to 64 passengers, SHIPYARD entities among them, and
+     * Issue #41, ADR-0170 D4: a production manifest carries up to 64 passengers, SHIPYARD entities among them, and
      * the schema-1 codec round-trips it (SHIPYARD is appended, so ADR-0163's journals still read).
      */
     @Test

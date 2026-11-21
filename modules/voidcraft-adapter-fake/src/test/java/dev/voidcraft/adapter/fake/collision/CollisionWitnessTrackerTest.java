@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fake.collision;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
@@ -9,9 +10,14 @@ import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.collision.CollisionWitnessTracker;
 import dev.voidcraft.domain.collision.CollisionWitnessTracker.Classification;
 import dev.voidcraft.domain.collision.CollisionWitnessTracker.Reason;
+import dev.voidcraft.domain.collision.ContactEpisodeBook;
 import dev.voidcraft.domain.surface.HullSurfaceIndex;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.collision.CollisionConfig;
+import dev.voidcraft.model.collision.ContactBody;
+import dev.voidcraft.model.collision.ContactMath;
+import dev.voidcraft.model.collision.ContactSolution;
+import dev.voidcraft.model.collision.ContactTrace;
 import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipResult;
@@ -71,6 +77,76 @@ final class CollisionWitnessTrackerTest {
         assertEquals(1, witness.bodyA().beforeResponse().kinematics().physTickIndex());
         assertEquals(2, witness.bodyA().after().kinematics().physTickIndex());
         assertEquals(new CollisionWitness.Terrain(WALL, 1), witness.bodyB());
+    }
+
+    @Test
+    void aValidatedWitnessIsWhatTheContactMathReads() {
+        // Issue #646: A3's kernel solves A2's witness from the witness's own samples and agrees with it.
+        offer(1, 0.8, 10);
+        offer(2, 0.99, -0.2);
+        run();
+        var witness = onlyWitness();
+        var trace = assertInstanceOf(ContactSolution.Solved.class, ContactMath.solve(witness, 0)).trace();
+        assertEquals(witness.closingSpeed(), trace.closingSpeed(), 1e-12);
+        assertEquals(10, trace.closingSpeed(), 1e-9);
+        assertEquals(witness.bodyA().preContactPointVelocity(), trace.bodyA().pointVelocity());
+        assertEquals(ContactBody.Kind.FIXED, trace.bodyB().kind());
+        assertEquals(0, trace.bodyB().inverseMass());
+        assertEquals(witness.normal(), trace.normalBToA());
+        assertEquals(witness.bodyA().before().callback(), trace.contactStep());
+        assertEquals(100, trace.bodyA().massKg().getAsDouble());
+        assertTrue(trace.effectiveNormalMassKg() <= 100);
+        // The witness's derived impulse, -10.2 m/s on 100 kg along x, is 1,020 N s on A along the west normal.
+        assertEquals(1020, trace.impulseCheck().measuredNormalImpulse().getAsDouble(), 1e-9);
+        assertEquals(ContactTrace.ImpulseAgreement.WITHIN_RESTITUTION_RANGE, trace.impulseCheck().agreement());
+        double ideal = 0.5 * trace.effectiveNormalMassKg() * 100;
+        assertEquals(ideal, trace.ledger().authorizedDissipated(), 1e-9);
+        // A witness whose point velocity or closing speed does not follow from its own bodies is refused.
+        var body = witness.bodyA();
+        var tampered = new CollisionWitness.Body(body.before(), body.beforeResponse(), body.after(),
+                body.contactFrame(), body.cell(), body.point(), body.normal(),
+                body.preContactPointVelocity().plus(new WorldVector(0, 1, 0)), body.derivedImpulse());
+        var wrongVelocity = new CollisionWitness(witness.dimension(), tampered, witness.bodyB(), witness.point(),
+                witness.normal(), witness.stepFraction(), witness.closingSpeed(), witness.engineImpulse(),
+                witness.confidence(), witness.engine(), witness.provenance(), witness.separationMetres());
+        assertEquals(ContactSolution.Refusal.WITNESS_INCONSISTENT, assertInstanceOf(ContactSolution.Refused.class,
+                ContactMath.solve(wrongVelocity, 0)).refusal());
+        var wrongClosing = new CollisionWitness(witness.dimension(), body, witness.bodyB(), witness.point(),
+                witness.normal(), witness.stepFraction(), witness.closingSpeed() + 1, witness.engineImpulse(),
+                witness.confidence(), witness.engine(), witness.provenance(), witness.separationMetres());
+        assertEquals(ContactSolution.Refusal.WITNESS_INCONSISTENT, assertInstanceOf(ContactSolution.Refused.class,
+                ContactMath.solve(wrongClosing, 0)).refusal());
+    }
+
+    @Test
+    void theContactEpisodeBookReadsTheTrackersWitnessAndPoses() {
+        // Issue #647: a real A2 report feeds the A4 book. One pulse of A3's authorized work, then the hull bounces
+        // off the wall and the tracker's poses of the watched ship separate the episode.
+        var book = new ContactEpisodeBook(1, java.util.Set.of());
+        offer(1, 0.8, 10);
+        offer(2, 0.99, -0.2);
+        run();
+        var witness = onlyWitness();
+        book.observe(tracker.latest(), 2, CollisionConfig.DEFAULTS, key -> true);
+        var episode = book.snapshot().open().get(0);
+        var trace = assertInstanceOf(ContactSolution.Solved.class, ContactMath.solve(witness, 0)).trace();
+        assertEquals(trace.ledger().authorizedJoules().value(), episode.ledger().generated());
+        assertTrue(episode.ledger().generated() > 0);
+        assertEquals(episode.ledger().generated(),
+                episode.ledger().released(dev.voidcraft.model.collision.WorkLedger.ReleaseReason.GATE_OFF),
+                "every gate is off in this build: released by name, never pending");
+        assertEquals(java.util.Set.of(ship.ship()), book.watched());
+        tracker.watch(book.watched());
+        offer(3, 0.98, -2);
+        offer(4, 0.88, -2);
+        offer(5, 0.78, -2);
+        offer(6, 0.68, -2);
+        run();
+        assertEquals(4, tracker.latest().poses().size(), tracker.latest()::toString);
+        book.observe(tracker.latest(), 3, CollisionConfig.DEFAULTS, key -> true);
+        assertTrue(book.snapshot().open().isEmpty(), book.snapshot()::toString);
+        assertEquals(dev.voidcraft.model.collision.EpisodeState.CLOSED, book.snapshot().recent().get(0).state());
+        assertEquals(1, book.snapshot().recent().get(0).pulses());
     }
 
     @Test

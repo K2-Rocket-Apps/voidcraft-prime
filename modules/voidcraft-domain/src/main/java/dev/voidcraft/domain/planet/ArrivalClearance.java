@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Issue #41, ADR-0169 D5: the arrival obstruction walk. A crossing never clears, generates or overwrites terrain or
+ * Issue #41, ADR-0170 D5: the arrival obstruction walk. A crossing never clears, generates or overwrites terrain or
  * content. Blocks stand only inside a dimension's build band, so an arrival box that overlaps the band is walked out
  * of it vertically, to the nearer side, with a margin; then upward (away from the band) in steps until no other hull
  * occupies it. The caller tests each candidate against the live ships; this class only orders the candidates. Pure.

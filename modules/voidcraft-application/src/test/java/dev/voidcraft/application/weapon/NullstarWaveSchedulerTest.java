@@ -216,6 +216,18 @@ class NullstarWaveSchedulerTest {
         assertTrue(ledger.balanced());
     }
 
+    @Test void aWaveSparesTheLauncherOfARoundThatWentOffBeforeItArmed() {
+        world.override = c -> c.x() >= 3
+                ? Optional.of(new TerrainProbe.Cell(TerrainProbe.Kind.SHIP, DIRT, Optional.of(SHIP)))
+                : Optional.empty();
+        ledger = NullstarLedger.open(250_000);
+        sched.accept(new NullstarWaveRequest(new ProjectileKey(nextKey++), CAPITAL, DIM, new BlockCell(0, 64, 0),
+                250_000, ledger, Optional.empty(), Optional.empty(), Optional.of(SHIP)));
+        run(6);
+        assertTrue(splashes.isEmpty(), "the ship that fired it is never splashed by its own early wave");
+        assertTrue(ledger.balanced());
+    }
+
     @Test void endEventCarriesBalancedLedgerAndCloseMovesInFlightToLate() {
         sched.accept(wave(CAPITAL, 1_000));
         ledger.submit(100); // a pulse still unanswered by the engine

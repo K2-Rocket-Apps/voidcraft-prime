@@ -15,7 +15,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Applies {@code voidcraft:nav.planet_transition} (Issue #41, ADR-0169 D1): the Helm asks the planet runtime to
+ * Applies {@code voidcraft:nav.planet_transition} (Issue #41, ADR-0170 D1): the Helm asks the planet runtime to
  * insert her into a body's orbit, release her from it, or cancel. The pipeline has already decided identity, crew,
  * role, lease, replay and lifecycle; the runtime decides the route stage, condition, policy, crew aboard, state
  * compatibility and backpressure from committed state, and answers every refusal by name to the crew on its own

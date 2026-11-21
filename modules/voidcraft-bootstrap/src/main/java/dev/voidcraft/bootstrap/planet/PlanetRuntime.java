@@ -164,7 +164,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     private final List<Long> transferTicks = new ArrayList<>();
     private final Metrics metrics = new Metrics();
 
-    // ---- Issue #41, ADR-0169: production requests ----------------------------------------------------------------
+    // ---- Issue #41, ADR-0170: production requests ----------------------------------------------------------------
     private final PlanetTransitionDesk desk = new PlanetTransitionDesk();
     private final TransferCompatibility compatibility = new TransferCompatibility();
     /** The region each ship on a bound surface world was last classified in (D3), for feedback and release. */
@@ -290,7 +290,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         this.journal = new AsyncPlanetJournal(new FilePlanetJournal(directory.resolve("journal.dat")), id);
         this.coordinator = new PlanetTransferCoordinator(journal, this);
         loadArrivals();
-        // ADR-0169 D6: a block's appearance (ADR-0146) lives in its chunk's attachment, which the engine's move does
+        // ADR-0170 D6: a block's appearance (ADR-0146) lives in its chunk's attachment, which the engine's move does
         // not carry; a hull wearing any is refused by name rather than arriving without it.
         compatibility.register(TransferCompatibility.Participant.blocksWhile("appearance",
                 "looks are kept in shipyard chunk attachments the move does not copy", this::appearanceBlocker));
@@ -943,7 +943,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     }
 
     /**
-     * Every passenger, by UUID and ship-local (model) position (Issue #41, ADR-0169 D4): the players standing in the
+     * Every passenger, by UUID and ship-local (model) position (Issue #41, ADR-0170 D4): the players standing in the
      * hull's envelope, every other entity standing there (MOB, ITEM), and every entity standing in her shipyard cells
      * (SHIPYARD: an item frame, an armour stand, a seat). A seated player is stood up first: a command seat's
      * STAND is a lifecycle request nothing refuses, and her seat entity crosses as a SHIPYARD passenger beside her.
@@ -1099,7 +1099,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     }
 
     /**
-     * Never clears a landing site (ADR-0169 D5): the destination must still have a clear arrival, walked out of the
+     * Never clears a landing site (ADR-0170 D5): the destination must still have a clear arrival, walked out of the
      * build band and away from other hulls, or the transfer is refused before any mutation.
      */
     private Fault destinationClear(Request request, Motion destination) {
@@ -1433,7 +1433,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     }
 
     /**
-     * Places every non-player passenger aboard the arrived hull, each exactly once, by UUID (ADR-0169 D4). One found
+     * Places every non-player passenger aboard the arrived hull, each exactly once, by UUID (ADR-0170 D4). One found
      * only in the source world is moved (Minecraft's own cross-dimension teleport, which keeps the UUID and removes
      * the old entity); one found in the destination is already placed; one found in both (a world killed between the
      * two levels' saves) keeps the destination's and the source copy is discarded. One found in neither is waited
@@ -1641,7 +1641,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
 
 
     // ------------------------------------------------------------------------------------------------------------
-    // Issue #41, ADR-0169: production requests
+    // Issue #41, ADR-0170: production requests
     // ------------------------------------------------------------------------------------------------------------
 
     /** Supplied by the composition root once the systems the production path reads are composed. */
@@ -2030,6 +2030,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 + binding.chartCentre(CubeFace.values()[2]) + " in " + binding.surface());
     }
 
+    /** @return every frozen planet binding, for navigation to tell a surface world from the rest (ADR-0169 D5) */
+    public List<PlanetBinding> bindings() {
+        return bindings.bindings();
+    }
+
     private PlanetBinding earthBinding() {
         return bindings.bindings().stream().filter(b -> b.body().equals(EARTH)).findFirst()
                 .orElseThrow(() -> new IllegalStateException("run planet bind-earth first"));
@@ -2155,7 +2160,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         return out;
     }
 
-    /** {@code planet compat <ship>}: how every registered system's state crosses for this ship (ADR-0169 D6). */
+    /** {@code planet compat <ship>}: how every registered system's state crosses for this ship (ADR-0170 D6). */
     private List<String> compat(String[] words) {
         ShipKey ship = new ShipKey(Long.parseLong(words[1]));
         List<String> out = new ArrayList<>();

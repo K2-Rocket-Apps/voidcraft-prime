@@ -276,7 +276,7 @@ public final class StationCommandKinds {
             "voidcraft", "nav.set_autopilot", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
 
     /**
-     * A planet transition the Helm asks for (Issue #41, ADR-0169): enter orbit, leave orbit or cancel. NAVIGATION,
+     * A planet transition the Helm asks for (Issue #41, ADR-0170): enter orbit, leave orbit or cancel. NAVIGATION,
      * beside the autopilot, and an action: each press is one request, judged and answered by the planet runtime,
      * and a repeat of one already in hand is answered as a duplicate rather than queued twice.
      */
@@ -294,6 +294,14 @@ public final class StationCommandKinds {
      */
     public static final StationCommandKind NAV_SET_TARGET = new StationCommandKind(
             "voidcraft", "nav.set_target", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * The ship's confirmed route: confirm one to a charted destination, or clear it (Issue #42, ADR-0169 D6).
+     * NAVIGATION, so the Helm's seat holds it as it holds the autopilot. Desired state: the last of two orders
+     * drained in one tick is the route that stands.
+     */
+    public static final StationCommandKind NAV_SET_ROUTE = new StationCommandKind(
+            "voidcraft", "nav.set_route", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
 
     /**
      * ENGAGE ALL on or off (ADR-0087): hand the ship's Helm and Tactical to the engagement automation,
@@ -598,6 +606,7 @@ public final class StationCommandKinds {
                 TRANSPORTER_SELECT_BEACON,
                 TRANSPORTER_EXTRACT_BEACON,
                 WEAPON_REQUEST_BARRAGE,
-                NAV_PLANET_TRANSITION);
+                NAV_PLANET_TRANSITION,
+                NAV_SET_ROUTE);
     }
 }

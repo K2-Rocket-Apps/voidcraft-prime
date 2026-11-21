@@ -1,0 +1,35 @@
+[05:45:58] [Server thread/INFO] (voidcraft/collision) Voidcraft contact episodes: generation 1, 0 open after reconciliation, 0 fenced ship(s)
+[05:46:00] [Server thread/INFO] (Minecraft) contact episodes: generation 1, tick 3, 0 open (0 holding work), 0 recent; observe 0.006 ms (max 0.174); 0 bytes written, 0 failed writes, last write 0.014 ms; dir ./voidcraft-collision-1795239931534176294/./voidcraft/collision
+counts:
+boot: contact episodes: generation 1, 0 open after reconciliation, 0 fenced ship(s)
+[05:46:19] [Server thread/INFO] (Minecraft) contact episodes: generation 1, tick 421, 1 open (0 holding work), 0 recent; observe 0.094 ms (max 10.984); 529 bytes written, 0 failed writes, last write 0.007 ms; dir ./voidcraft-collision-1795239931534176294/./voidcraft/collision
+counts: opened=1 pulse_gated=1 pulse_suppressed=2
+open ce-1-1 overworld ship#1@3 vs terrain state=VALIDATED first=2398 last=4594 pulses=1 continuing=2 patches=1 separated=false J generated=2840 pending=0 reserved=0 consumed=0 released{gate_off=2840} slices=0 seq=2
+boot: contact episodes: generation 1, 0 open after reconciliation, 0 fenced ship(s)
+[05:46:50] [Server thread/INFO] (Minecraft) contact episodes: generation 1, tick 1045, 1 open (0 holding work), 0 recent; observe 0.094 ms (max 10.984); 529 bytes written, 0 failed writes, last write 0.006 ms; dir ./voidcraft-collision-1795239931534176294/./voidcraft/collision
+counts: opened=1 pulse_gated=1 pulse_suppressed=2
+open ce-1-1 overworld ship#1@3 vs terrain state=VALIDATED first=2398 last=12074 pulses=1 continuing=2 patches=1 separated=false J generated=2840 pending=0 reserved=0 consumed=0 released{gate_off=2840} slices=0 seq=2
+boot: contact episodes: generation 1, 0 open after reconciliation, 0 fenced ship(s)
+[05:46:56] [Server thread/INFO] (Minecraft) contact episodes: generation 1, tick 1169, 0 open (0 holding work), 1 recent; observe 0.008 ms (max 10.984); 529 bytes written, 0 failed writes, last write 0.006 ms; dir ./voidcraft-collision-1795239931534176294/./voidcraft/collision
+counts: opened=1 pulse_gated=1 pulse_suppressed=2 deferred=1 cancelled=1
+ended ce-1-1 overworld ship#1@3 vs terrain state=CANCELLED first=2398 last=12818 pulses=1 continuing=2 patches=1 separated=false J generated=2840 pending=0 reserved=0 consumed=0 released{gate_off=2840} slices=0 seq=4
+boot: contact episodes: generation 1, 0 open after reconciliation, 0 fenced ship(s)
+[05:46:57] [Server thread/INFO] (Minecraft) contact episodes: generation 1, tick 1193, 0 open (0 holding work), 1 recent; observe 0.007 ms (max 10.984); 529 bytes written, 0 failed writes, last write 0.007 ms; dir ./voidcraft-collision-1795239931534176294/./voidcraft/collision
+counts: opened=1 pulse_gated=1 pulse_suppressed=2 deferred=1 cancelled=1
+ended ce-1-1 overworld ship#1@3 vs terrain state=CANCELLED first=2398 last=12818 pulses=1 continuing=2 patches=1 separated=false J generated=2840 pending=0 reserved=0 consumed=0 released{gate_off=2840} slices=0 seq=4
+boot: contact episodes: generation 1, 0 open after reconciliation, 0 fenced ship(s)
+[05:47:15] [Server thread/INFO] (Minecraft) contact episodes: generation 1, tick 1549, 0 open (0 holding work), 2 recent; observe 0.005 ms (max 10.984); 1804 bytes written, 0 failed writes, last write 0.008 ms; dir ./voidcraft-collision-1795239931534176294/./voidcraft/collision
+counts: opened=2 pulse_gated=2 pulse_suppressed=3 deferred=1 separated=1 closed=1 cancelled=1
+ended ce-1-1 overworld ship#1@3 vs terrain state=CANCELLED first=2398 last=12818 pulses=1 continuing=2 patches=1 separated=false J generated=2840 pending=0 reserved=0 consumed=0 released{gate_off=2840} slices=0 seq=4
+ended ce-1-2 space ship#2@3 vs ship#3@3 state=CLOSED first=16735 last=16739 pulses=1 continuing=13 patches=7 separated=true J generated=1224999 pending=0 reserved=0 consumed=0 released{gate_off=1224999} slices=0 seq=3
+boot: contact episodes: generation 1, 0 open after reconciliation, 0 fenced ship(s)
+[05:47:16] [Server thread/INFO] (Minecraft) contact episodes: generation 1, tick 1571, 0 open (0 holding work), 2 recent; observe 0.004 ms (max 10.984); 1804 bytes written, 0 failed writes, last write 0.009 ms; dir ./voidcraft-collision-1795239931534176294/./voidcraft/collision
+counts: opened=2 pulse_gated=2 pulse_suppressed=3 deferred=1 separated=1 closed=1 cancelled=1
+ended ce-1-1 overworld ship#1@3 vs terrain state=CANCELLED first=2398 last=12818 pulses=1 continuing=2 patches=1 separated=false J generated=2840 pending=0 reserved=0 consumed=0 released{gate_off=2840} slices=0 seq=4
+ended ce-1-2 space ship#2@3 vs ship#3@3 state=CLOSED first=16735 last=16739 pulses=1 continuing=13 patches=7 separated=true J generated=1224999 pending=0 reserved=0 consumed=0 released{gate_off=1224999} slices=0 seq=3
+boot: contact episodes: generation 1, 0 open after reconciliation, 0 fenced ship(s)
+[05:47:23] [Server thread/INFO] (Minecraft) contact episodes: generation 1, tick 1695, 0 open (0 holding work), 2 recent; observe 0.003 ms (max 10.984); 1804 bytes written, 0 failed writes, last write 0.007 ms; dir ./voidcraft-collision-1795239931534176294/./voidcraft/collision
+counts: opened=2 pulse_gated=2 pulse_suppressed=3 deferred=1 separated=1 closed=1 cancelled=1
+ended ce-1-1 overworld ship#1@3 vs terrain state=CANCELLED first=2398 last=12818 pulses=1 continuing=2 patches=1 separated=false J generated=2840 pending=0 reserved=0 consumed=0 released{gate_off=2840} slices=0 seq=4
+ended ce-1-2 space ship#2@3 vs ship#3@3 state=CLOSED first=16735 last=16739 pulses=1 continuing=13 patches=7 separated=true J generated=1224999 pending=0 reserved=0 consumed=0 released{gate_off=1224999} slices=0 seq=3
+boot: contact episodes: generation 1, 0 open after reconciliation, 0 fenced ship(s)

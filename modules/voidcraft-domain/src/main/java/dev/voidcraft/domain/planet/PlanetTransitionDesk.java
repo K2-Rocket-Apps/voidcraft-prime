@@ -14,7 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Issue #41, ADR-0169 D3: the queue of accepted requests behind the one transfer in flight, and replay detection.
+ * Issue #41, ADR-0170 D3: the queue of accepted requests behind the one transfer in flight, and replay detection.
  * At most one request a ship and {@link PlanetTransition#MAX_QUEUED} in all; a request key already answered is
  * answered again the same way, so a replayed press can never queue a second crossing. Not durable: a request that
  * has not begun a transfer is withdrawn by a restart, and its crew is told so on their next sight of the ship.

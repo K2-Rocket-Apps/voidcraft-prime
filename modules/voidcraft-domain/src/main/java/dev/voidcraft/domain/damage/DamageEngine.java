@@ -784,9 +784,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                     origin,
                     impact,
                     ShieldHitCause.AUTHORITATIVE_IMPACT,
-                    queued.request().causeRef(),
-                    queued.request().ingress() == DamageIngress.PRIMED_TNT
-                            || queued.request().ingress() == DamageIngress.PRIMED_TNT_SHIELD_CONTACT);
+                    queued.request().causeRef());
             if (!boundary.isAvailable()) {
                 return DamageResult.unavailable(mapShield(
                         boundary.fault().orElseThrow().code(), bound.ship()));

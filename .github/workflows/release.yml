@@ -21,6 +21,11 @@ on:
     branches: [main, develop, qa]
   workflow_dispatch:
     inputs:
+      force_full_build:
+        description: >-
+          Force re-running the full CI test suite (./gradlew build) during release even if CI has already passed for this tree.
+        type: boolean
+        default: false
       skip_protected_jar:
         description: >-
           Emergency escape hatch only. Every release (push or manual) builds BOTH the unprotected jar and the
@@ -75,6 +80,7 @@ jobs:
     runs-on: [self-hosted, Linux, X64, voidcraft-prime]
     permissions:
       contents: write
+      actions: read
     timeout-minutes: 90
 
     steps:
@@ -119,22 +125,47 @@ jobs:
           echo "JAVA_HOME=${JAVA_HOME}"
           ./gradlew --version
 
-      - name: Build the mod jar and run every gate
+      - name: Check CI verification status
+        id: ci_status
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # The release is green by construction: `build` runs the format gate,
-          # both architecture gates, the dependency pin check, and every module's
-          # tests. A jar is only ever published from a tree that passed them.
+          python3 scripts/check-ci-verification.py --commit "${GITHUB_SHA}"
+
+      - name: Build and verify the mod jar
+        shell: bash
+        env:
+          CI_VERIFIED: ${{ steps.ci_status.outputs.ci_verified }}
+          CI_RUN_URL: ${{ steps.ci_status.outputs.ci_run_url }}
+          FORCE_FULL_BUILD: ${{ inputs.force_full_build }}
+        run: |
+          set -euo pipefail
+          # Three verification layers (see docs/RUNNERS.md):
+          #   1. Complete required CI (ci.yml): all six mandatory jobs on the exact
+          #      git tree, proven by the run's ci-checkout-provenance artifact.
+          #   2. Full Gradle build (./gradlew build): unit tests + format/architecture/
+          #      evidence gates. Used as the release fallback. Does NOT re-run
+          #      dedicated-server smoke, client evidence, shield-boundary TNT, or
+          #      protected-jar live phases.
+          #   3. Release-specific artifact checks: always run below (assemble /
+          #      packaging / pins on the fast path; verifyProtectedJar +
+          #      check-player-download always).
           #
-          # --build-cache reuses the outputs CI's identical build of this commit
-          # already produced in the runner's own ~/.gradle (task inputs are hashed, so
-          # a hit means the very same inputs already passed the same gate), which
-          # turns this into a near-instant step after CI instead of a second full
-          # build. No --write-locks and no --refresh-dependencies, for the same
-          # reason CI passes neither: a lock or checksum that no longer matches must
-          # fail this job rather than be rewritten by it.
-          ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
+          # Fast path requires (1). Fallback to (2) preserves existing release
+          # behaviour for direct pushes / unverified merges / missing provenance,
+          # with the reduced guarantee that integration jobs were not re-proven here.
+          if [ "${CI_VERIFIED}" = "true" ] && [ "${FORCE_FULL_BUILD:-false}" != "true" ]; then
+            echo "Complete CI verification confirmed from ${CI_RUN_URL}."
+            echo "Skipping duplicate Gradle unit-test/gate execution; assembling artifacts..."
+            ./gradlew assemble verifyClientOnlyPackaging verifySelectedPins \
+              --build-cache --no-daemon --console=plain --stacktrace
+          else
+            echo "No trustworthy complete-CI match for this tree (or force_full_build requested)."
+            echo "Fallback: ./gradlew build (Gradle gates only — not a substitute for full ci.yml)."
+            ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
+          fi
 
       - name: Build and verify the protected jar
         # ON by default for every release (push or manual), by the owner's 2026-11-15 approval of ADR-0162.
@@ -281,7 +312,9 @@ jobs:
 
           ## Provenance
 
-          Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above, with the full \`./gradlew build\` gate set — formatting, both ADR-0002 architecture gates, the dependency pin check, and every module's tests — passing, on a runner with no Gradle cache, so every dependency was re-resolved against \`gradle/verification-metadata.xml\`.
+          Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above. Dependencies were resolved against strictly pinned, locked dependencies (\`gradle/verification-metadata.xml\`). Artifact and packaging integrity (including client-only entry separation and dependency pins) passed before publishing.
+
+          When a prior \`ci.yml\` run left immutable checkout provenance for this exact git tree and every mandatory CI job succeeded, this release skips re-running Gradle's unit-test gates and assembles artifacts only. Otherwise it falls back to \`./gradlew build\` (Gradle gates only — that fallback does **not** re-run dedicated-server smoke, client evidence, shield-boundary TNT, or protected-jar live phases; those remain CI-only).
           NOTES
 
           echo "file=${notes_file}" >> "${GITHUB_OUTPUT}"

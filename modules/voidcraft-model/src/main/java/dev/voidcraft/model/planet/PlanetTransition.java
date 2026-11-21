@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Issue #41, ADR-0169: the vocabulary of a production planet transition request and of what its crew is told about
+ * Issue #41, ADR-0170: the vocabulary of a production planet transition request and of what its crew is told about
  * it. A request names an intent and a body; the server decides the rest from committed state, never from coordinates
  * or a dimension a client supplies.
  */

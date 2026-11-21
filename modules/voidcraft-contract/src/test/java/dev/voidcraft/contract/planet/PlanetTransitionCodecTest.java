@@ -13,7 +13,7 @@ import dev.voidcraft.model.planet.PlanetTransition.Refusal;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
-/** Issue #41, ADR-0169 D7: the crew progress record's strict wire form. */
+/** Issue #41, ADR-0170 D7: the crew progress record's strict wire form. */
 class PlanetTransitionCodecTest {
     private static final CelestialKey EARTH = new CelestialKey("voidcraft", "sol/earth");
     private final PlanetTransitionCodec codec = new PlanetTransitionCodec();

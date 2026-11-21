@@ -419,7 +419,7 @@ public final class DevStationCommands {
     }
 
     /**
-     * Asks for a planet transition (Issue #41, ADR-0169 D1) through the Helm station path, from a server seat: the
+     * Asks for a planet transition (Issue #41, ADR-0170 D1) through the Helm station path, from a server seat: the
      * same {@code nav.planet_transition} a seated pilot presses, decided by the shipped handler and the planet runtime
      * on the next drain. Automation and any later navigation or warp system use exactly this path.
      *

@@ -16,7 +16,7 @@ public final class PlanetTransfer {
     public static final int MAX_BUNDLE_BYTES = 1 << 20;
     public static final int MAX_RECEIPTS = 4_096;
     public static final long RECEIPT_AGE_MILLIS = 7L * 86_400_000;
-    /** Every passenger a crossing carries: players and other entities aboard (Issue #41, ADR-0169 D4). */
+    /** Every passenger a crossing carries: players and other entities aboard (Issue #41, ADR-0170 D4). */
     public static final int MAX_PASSENGERS = 64;
     /** Of those, players. */
     public static final int MAX_PLAYERS = 16;

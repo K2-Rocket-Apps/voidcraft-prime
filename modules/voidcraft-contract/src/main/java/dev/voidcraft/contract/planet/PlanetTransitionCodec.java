@@ -20,7 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 /**
- * Issue #41, ADR-0169 D7: the versioned, strict wire form of one crew-facing planet transition progress record. It
+ * Issue #41, ADR-0170 D7: the versioned, strict wire form of one crew-facing planet transition progress record. It
  * names the body by its stable key and the stage by name; it carries no coordinate, dimension, ship identity or
  * other crew, so a record reaching the wrong player would disclose only that a crossing exists.
  */

@@ -76,7 +76,7 @@ public final class HelmChatCommands {
 
     /**
      * {@code /helm orbit enter [<face> <u> <v>]}, {@code /helm orbit leave} and {@code /helm orbit cancel}
-     * (Issue #41, ADR-0169 D1): the Helm's {@code nav.planet_transition}. The server decides the route stage and the
+     * (Issue #41, ADR-0170 D1): the Helm's {@code nav.planet_transition}. The server decides the route stage and the
      * destination; a refusal is answered by name on the crew's planet channel and in chat.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> orbit() {

@@ -16,7 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Issue #41, ADR-0169 D7: the crew's presentation of a planet crossing. A panel at the top of the HUD shows the
+ * Issue #41, ADR-0170 D7: the crew's presentation of a planet crossing. A panel at the top of the HUD shows the
  * stage, its bounded work and any refusal by name; while the client is on Minecraft's level-loading screen during the
  * crossing, the same lines are drawn on it, so the wait says what it is waiting for. Every line comes from the
  * server's own progress record ({@code voidcraft:planet_transition}); nothing here predicts an outcome.

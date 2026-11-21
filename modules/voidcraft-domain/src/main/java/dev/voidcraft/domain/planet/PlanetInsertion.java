@@ -12,7 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Issue #41, ADR-0169 D2: orbital insertion from a body's rendezvous range. A body moves through
+ * Issue #41, ADR-0170 D2: orbital insertion from a body's rendezvous range. A body moves through
  * {@code voidcraft:space} far faster than any hull can fly (Earth about 7.8 km/s), so a production approach does not
  * ask a pilot to match it: a hull inside the rendezvous range asks to enter orbit and is inserted into upper orbit
  * above the chart point beneath her (or an explicit target), with ADR-0163 D4's assistance policy unchanged: her own

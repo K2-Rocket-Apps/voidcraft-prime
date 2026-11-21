@@ -24,6 +24,8 @@ A1_CASES = ["a1-ground", "a1-slide", "a1-wall", "a1-thin", "a1-overworld-wall", 
 
 
 A2_CASES = ["a2-wall", "a2-ships", "a2-thin", "a2-ground", "a2-timescale"]
+# Issue #647 (A4): the real backend's witnesses feeding the contact episode book, no production damage.
+A4_CASES = ["a4-ground", "a4-ships"]
 
 
 class Server:
@@ -102,8 +104,8 @@ class Server:
 
 def main():
     cases = sys.argv[1:] or CASES
-    if any(case not in CASES + A1_CASES + A2_CASES for case in cases):
-        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES))
+    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES for case in cases):
+        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
     if not 1 <= repeats <= 3:
         raise ValueError("COLLISION_REPEATS must be 1..3")
@@ -142,7 +144,7 @@ def main():
         world = f"voidcraft-collision-{tag}"
         (RUN / "eula.txt").write_text("eula=true\n")
         (RUN / "config").mkdir(exist_ok=True)
-        if any(case in A2_CASES for case in cases):
+        if any(case in A2_CASES + A4_CASES for case in cases):
             collision_config.write_text("version=1\ncaps.max_impact_speed=300\n")
         # #644: COLLISION_WORLD_RESIDENCY=false turns off Voidcraft's own world-chunk tickets (ADR-0030), so a hull can
         # reach terrain nobody holds loaded. Default: as shipped.
@@ -198,6 +200,8 @@ def main():
                     feasibility(server, case, evidence)
                 elif case in A2_CASES:
                     a2_witness_cases(server, case, evidence)
+                elif case in A4_CASES:
+                    a4_episode_cases(server, case, evidence, RUN / world / "voidcraft" / "collision")
                 elif case in ("drop", "rest"):
                     server.collide("fixture stone 0 80 0", dimension, r"collision fixture=stone")
                     ship = server.hull(dimension=dimension, y=100)
@@ -234,6 +238,9 @@ def main():
             print("FEASIBILITY-MANIFEST " + str(manifest), flush=True)
         a2 = [row for row in evidence if row["label"].startswith("a2-")]
         witnesses_passed = judge_witnesses(a2) if a2 else True
+        a4 = [row for row in evidence if row["label"] in A4_CASES]
+        if a4:
+            witnesses_passed = judge_episodes(a4) and witnesses_passed
         if reports:
             command = [sys.executable, "scripts/collision-range-judge.py", "--repetitions", str(repeats),
                        *map(str, reports)]
@@ -329,6 +336,96 @@ def a2_witness_cases(server, case, evidence):
             target = "0 80 48"
         time.sleep(6)
         a1_record(server, evidence, f"{case}-{speed}", f"ram {ship} {target} {speed}", int(1300 / speed) + 40)
+
+
+EPISODE = re.compile(r"(open|ended) (ce-\d+-\d+) (\w+) (ship#\d+)@\d+ vs (\S+) state=(\w+) first=\d+ last=\d+"
+                     r" pulses=(\d+) continuing=(\d+) patches=(\d+) separated=(\w+) J generated=(\d+)"
+                     r" pending=(\d+) reserved=(\d+) consumed=(\d+) released\{([^}]*)\}")
+
+
+def episodes(server):
+    """`voidcraftdev collision episodes`, parsed: every open and recently ended episode by identity."""
+    offset = server.command("voidcraftdev collision episodes")
+    server.wait(r"contact episodes: generation \d+", offset, timeout=30)
+    time.sleep(1)
+    rows = {}
+    for line in server.lines[offset:]:
+        found = EPISODE.search(line)
+        if found:
+            released = dict(item.split("=") for item in found[15].split(",") if item)
+            rows[found[2]] = {"where": found[1], "dimension": found[3], "a": found[4],
+                              "b": found[5].split("@")[0],
+                              "state": found[6], "pulses": int(found[7]), "continuing": int(found[8]),
+                              "patches": int(found[9]), "separated": found[10] == "true",
+                              "generated": int(found[11]), "pending": int(found[12]), "reserved": int(found[13]),
+                              "consumed": int(found[14]), "released": {k: int(v) for k, v in released.items()}}
+    return rows
+
+
+def a4_episode_cases(server, case, evidence, directory):
+    """One real impact, then (for the ground) a long rest: one pulse, however often the backend repeats the contact."""
+    before = episodes(server)
+    ground = "minecraft:overworld"
+    if case == "a4-ground":
+        server.collide("fixture stone 0 80 0", ground, r"collision fixture=stone")
+        ship = server.hull(dimension=ground, y=100)
+        time.sleep(6)
+        a1_record(server, evidence, "a4-ground-drop", f"drop {ship} 10", 220, ground)
+        landed = episodes(server)
+        a1_record(server, evidence, "a4-ground-rest", f"rest {ship}", 600, ground)
+    else:
+        ship = server.hull()
+        target = server.hull(z=40)
+        time.sleep(6)
+        a1_record(server, evidence, "a4-ships-ram", f"ram {ship} {target} 10", 170)
+        landed = episodes(server)
+    rested = episodes(server)
+    time.sleep(2)  # at least one shard write (once a second)
+    files_open = sorted(p.name for p in directory.glob("ship-*.episodes"))
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+    time.sleep(3)
+    after_reset = episodes(server)
+    files_after = sorted(p.name for p in directory.glob("ship-*.episodes"))
+    new = {key: row for key, row in rested.items() if key not in before}
+    row = {"label": case, "ship": "ship#" + str(ship), "landed": {k: v for k, v in landed.items() if k not in before},
+           "rested": new, "afterReset": {k: v for k, v in after_reset.items() if k in new},
+           "filesWhileOpen": files_open, "filesAfterReset": files_after}
+    evidence.append(row)
+    print("A4 " + json.dumps(row), flush=True)
+    if MANIFEST:
+        MANIFEST["path"].write_text(json.dumps(dict(MANIFEST["head"], cases=evidence), indent=2) + "\n")
+
+
+def judge_episodes(rows):
+    """Issue #647's live acceptance: one pulse per real impact, none from rest, accounted, and no file left."""
+    passed = True
+
+    def check(ok, text):
+        nonlocal passed
+        passed &= bool(ok)
+        print(("PASS " if ok else "FAIL ") + text, flush=True)
+
+    for row in rows:
+        mine = {k: v for k, v in row["rested"].items() if v["a"] == row["ship"] or v["b"] == row["ship"]}
+        wanted = "terrain" if row["label"] == "a4-ground" else "ship#"
+        pairs = {k: v for k, v in mine.items() if v["b"].startswith(wanted)}
+        check(pairs, f"{row['label']}: the real impact opened an episode ({sorted(pairs)})")
+        for key, episode in pairs.items():
+            check(episode["pulses"] == 1, f"{row['label']} {key}: exactly one impact pulse ({episode['pulses']})")
+            check(episode["generated"] > 0, f"{row['label']} {key}: A3 authorized work ({episode['generated']} J)")
+            landed = row["landed"].get(key)
+            check(landed and landed["generated"] == episode["generated"],
+                  f"{row['label']} {key}: rest after the impact minted nothing")
+            accounted = episode["pending"] + episode["reserved"] + episode["consumed"] + sum(
+                episode["released"].values())
+            check(accounted == episode["generated"], f"{row['label']} {key}: the ledger balances")
+            check(episode["released"].get("gate_off", 0) == episode["generated"] and episode["consumed"] == 0,
+                  f"{row['label']} {key}: no damage gate is on, so every joule is released GATE_OFF")
+            ended = row["afterReset"].get(key)
+            check(ended is None or ended["where"] == "ended" and ended["state"] in ("CANCELLED", "CLOSED"),
+                  f"{row['label']} {key}: the reset ended it ({ended and ended['state']})")
+        check(not row["filesAfterReset"], f"{row['label']}: no collision file is left ({row['filesAfterReset']})")
+    return passed
 
 
 def judge_witnesses(evidence):

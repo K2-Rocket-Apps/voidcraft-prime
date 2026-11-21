@@ -98,7 +98,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
 
     /**
      * {@code planet request <ship> enter-orbit [<face> <u> <v>] | leave-orbit | cancel}, for Earth: Issue #41's
-     * production request, submitted through the ship's own Helm station from a server seat (ADR-0169 D1), so the
+     * production request, submitted through the ship's own Helm station from a server seat (ADR-0170 D1), so the
      * station pipeline, the handler and the planet runtime decide it exactly as they decide a seated pilot's press.
      */
     private String planetRequest(String[] words) {
@@ -121,6 +121,23 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         var payload = new dev.voidcraft.model.station.CommandPayload.PlanetTransitionPayload(intent,
                 dev.voidcraft.bootstrap.planet.PlanetRuntime.EARTH, target);
         return translating(() -> ctx.stationCommands().planetTransition(ctx, ship, new ActorKey(1L), payload));
+    }
+
+    private java.util.function.Supplier<dev.voidcraft.bootstrap.navigation.NavigationRuntime> navigations = () -> null;
+
+    /** Issue #42: {@code nav}. */
+    public void attachNavigation(java.util.function.Supplier<dev.voidcraft.bootstrap.navigation.NavigationRuntime>
+            runtime) {
+        navigations = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    @Override
+    public List<String> nav(String request) {
+        dev.voidcraft.bootstrap.navigation.NavigationRuntime runtime = navigations.get();
+        if (runtime == null) {
+            throw new DevCommandGatewayException("navigation is not composed");
+        }
+        return runtime.command(request.trim().isEmpty() ? new String[0] : request.trim().split("\\s+"));
     }
 
     private dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation spaceRelocation;
@@ -170,6 +187,23 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             collisionConfig.logBootLine();
         }
         return collisionConfig.current().describe();
+    }
+
+    private java.util.function.Supplier<dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime> contactEpisodes =
+            () -> null;
+
+    public void attachContactEpisodes(
+            java.util.function.Supplier<dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime> episodes) {
+        contactEpisodes = Objects.requireNonNull(episodes, "episodes");
+    }
+
+    @Override
+    public List<String> collisionEpisodes(boolean trace) {
+        dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime episodes = contactEpisodes.get();
+        if (episodes == null) {
+            throw new DevCommandGatewayException("contact episodes are not composed (their store did not open)");
+        }
+        return trace ? episodes.trace() : episodes.describe();
     }
 
     public void attachCollision(dev.voidcraft.bootstrap.collision.CollisionRange range) {

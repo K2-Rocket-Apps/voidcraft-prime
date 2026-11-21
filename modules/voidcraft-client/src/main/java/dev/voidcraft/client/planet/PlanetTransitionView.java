@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Issue #41, ADR-0169 D7: what the crew's client shows of a planet crossing, from the server's progress records only.
+ * Issue #41, ADR-0170 D7: what the crew's client shows of a planet crossing, from the server's progress records only.
  * Read-only presentation: it never decides that a crossing succeeded, and shows ARRIVED or RETURNED only when the
  * server said so. Bounded: one record held, a terminal one for {@link #TERMINAL_NANOS}, a live one dropped when
  * nothing has been heard for {@link #STALE_NANOS}, and everything forgotten on disconnect, join or reload.

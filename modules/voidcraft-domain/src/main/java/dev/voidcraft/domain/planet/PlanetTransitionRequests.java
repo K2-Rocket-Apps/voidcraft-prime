@@ -12,7 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Issue #41, ADR-0169 D1: the one entry to a planet transition. The Helm's station command reaches it through
+ * Issue #41, ADR-0170 D1: the one entry to a planet transition. The Helm's station command reaches it through
  * {@code PlanetTransitionHandler}; any later navigation or warp system (#42, #43), automation or AI crew submits the
  * same {@link Ask} through the same station command from a server seat, never a parallel path. The server alone
  * resolves the destination; a refusal is always named.

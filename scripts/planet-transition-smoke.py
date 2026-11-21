@@ -12,7 +12,7 @@ Modes (each in a fresh world under run/, judged afterwards by scripts/planet-tra
   --fault-matrix  headless: at every named fault point the server is killed with SIGKILL mid-transfer and booted
                   again; recovery must settle one owner, or quarantine, with one hull and the cargo exactly once.
   --boot-guard    headless: corrupt and newer-schema journals keep the world closed and byte-for-byte intact.
-  --production    Issue #41 (ADR-0169): a dedicated server and TWO real clients. Earth binds itself; every crossing is
+  --production    Issue #41 (ADR-0170): a dedicated server and TWO real clients. Earth binds itself; every crossing is
                   asked for through the hull's own Helm station (`planet request`, a server seat submitting the same
                   nav.planet_transition a seated pilot presses): refusals by name (out of range, autopilot engaged,
                   wrong region, a duplicate press), an orbital insertion from 150 km out carrying a pig, a world

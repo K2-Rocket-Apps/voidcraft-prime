@@ -250,6 +250,7 @@ class WeaponFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.COMMAND_CLAIM_CONSOLE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_AUTOPILOT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_TARGET));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_ROUTE));
         // ADR-0119: tractor designations exist globally, but this suite does not exercise them.
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SELECT_TARGET));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_RELEASE_TARGET));

@@ -37,7 +37,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** Issue #41, ADR-0169: request validation, insertion geometry, arrival clearance, compatibility and the desk. */
+/** Issue #41, ADR-0170: request validation, insertion geometry, arrival clearance, compatibility and the desk. */
 class PlanetProductionTest {
     private static final ShipHandle SHIP = new ShipHandle(new ShipKey(41), new ShipEpoch(3));
 

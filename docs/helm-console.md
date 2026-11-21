@@ -211,7 +211,7 @@ it, and returns to it when sent:
 /helm orbit cancel                  # withdraw the request, or cancel the crossing before it moves her
 ```
 
-`/helm orbit` submits `voidcraft:nav.planet_transition` ([ADR-0169](decisions/0169-production-planet-handoff.md)).
+`/helm orbit` submits `voidcraft:nav.planet_transition` ([ADR-0170](decisions/0170-production-planet-handoff.md)).
 The server decides where she goes; a refusal (out of range, wrong region, an engaged autopilot or a tractor link, a
 transport in flight, restyled blocks, too many aboard, another crossing in hand) is named in a panel at the top of
 the screen, which also shows each stage of the crossing and its progress, and on the loading screen while the world
@@ -227,6 +227,15 @@ plotted with a position — and **CLEAR TARGET** drops it. It is the Helm's own 
 Tactical's designation: the Helm holds FLIGHT and NAVIGATION, not fire control. The Target row reads
 its token and believed range, or `LOST` once the seat can no longer navigate by it. APPROACH and FOLLOW
 steer on what the seat believes about the contact, not on where it really is.
+
+## Star map
+
+**STAR MAP**, under the keypad on the NAV page, opens the ship's navigation charts over the console (Issue #42,
+[ADR-0169](decisions/0169-navigation-destinations-routes-and-helm-map.md)): the galaxy down to a planet's orbits and
+surface targets, what the ship knows of each, and the FASTEST and SAFEST routes to any charted place, leg by leg, with
+distance, time, warp and energy. The seat and its lease are kept while the map is up. Only the seat holding the Helm can
+**CONFIRM** a route, which the server plans again from the ship's own charts; the route is the ship's, so every Helm
+sees it. **LIST** shows the whole map as text. See [`navigation.md`](navigation.md).
 
 ## Weight support: lifting off and holding altitude
 

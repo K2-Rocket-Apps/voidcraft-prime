@@ -12,7 +12,7 @@ import dev.voidcraft.model.planet.PlanetTransition.Progress;
 import dev.voidcraft.model.planet.PlanetTransition.Refusal;
 import org.junit.jupiter.api.Test;
 
-/** Issue #41, ADR-0169 D7: the client's presentation is bounded, read only and never ahead of the server. */
+/** Issue #41, ADR-0170 D7: the client's presentation is bounded, read only and never ahead of the server. */
 class PlanetTransitionViewTest {
     private static final CelestialKey EARTH = new CelestialKey("voidcraft", "sol/earth");
     private static final long S = 1_000_000_000L;

@@ -32,12 +32,14 @@ import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.weapon.FlakTuning;
 import dev.voidcraft.model.weapon.NullstarTuning;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
@@ -445,8 +447,15 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         double hullEntry = contact.map(SweptContact::entry).orElse(Double.POSITIVE_INFINITY);
         if (worldHit.isPresent() && worldHit.orElseThrow().entry() < Math.min(fieldEntry, hullEntry)) {
             WorldBlockImpactPort.Hit hit = worldHit.orElseThrow();
-            if (!armedAtContact(warhead, elapsedTicks, previousTravelledMetres,
-                    segmentLength, hit.entry()) || hit.blockType().isEmpty()) {
+            // The arming delay exists so a round cannot blow up on its own launcher, not to make it a ghost:
+            // an unarmed round that meets terrain or a structure ten metres out still detonates there. What
+            // stays a dud is an unreadable block (an unloaded chunk), and an unarmed torpedo or flak shell whose
+            // blast would reach its own hull. An unarmed Nullstar goes off, and its wave spares its launcher.
+            boolean armedAtWorld = armedAtContact(warhead, elapsedTicks, previousTravelledMetres,
+                    segmentLength, hit.entry());
+            boolean nullstarRound = ProjectileTuning.nullstarGrade(movedState.tuning()).isPresent();
+            if (hit.blockType().isEmpty() || (!armedAtWorld && !nullstarRound
+                    && !launcherClearOf(dimension, movedState, hit.point(), warhead.blastRadiusCells()))) {
                 projectiles.remove(movedState.key());
                 notifyWorldDud(new ProjectileWorldDudEvent(movedState.key(), dimension,
                         hit.point(), tick));
@@ -460,7 +469,9 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             }
             Optional<ComponentGrade> nullstar = ProjectileTuning.nullstarGrade(movedState.tuning());
             if (nullstar.isPresent()) {
-                handNullstar(dimension, tick, movedState, nullstar.orElseThrow(), hit.point(), Optional.empty());
+                handNullstar(dimension, tick, movedState, nullstar.orElseThrow(), hit.point(), Optional.empty(),
+                        new NullstarContactHook.Context(false,
+                                armedAtWorld ? Optional.empty() : Optional.of(owner)));
                 notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, hit.point(), tick, true));
                 return true;
             }
@@ -470,41 +481,20 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, hit.point(), tick, true));
             return true;
         }
-        double shipEntry = Math.min(fieldEntry, hullEntry);
-        boolean armed = armedAtContact(warhead, elapsedTicks, previousTravelledMetres,
-                segmentLength, Double.isFinite(shipEntry) ? shipEntry : 1.0);
-        if (!armed) {
-            // armDelayTicks's own contract ("ticks after launch before the fuse may trigger at
-            // all") is not contact-specific — it exists so a just-launched round cannot detonate
-            // against its own launching ship, and a proximity fuse is if anything the more
-            // dangerous case for that (its trigger radius does not require the round to have gone
-            // anywhere). Both fuse kinds are therefore gated on the same arming check; only the
-            // per-munition armDelayTicks value differs (a CONTACT torpedo arms slowly because it
-            // starts touching its own hull, a PROXIMITY missile arms quickly because it starts
-            // clear of it). Either arms sooner once it has flown WarheadSpec.CLEAR_ARM_METRES.
-            //
-            // What the arming delay never meant is that a round is a ghost until then. An unarmed
-            // round that meets any hull but its own launcher's stops there, as a dud: no warhead,
-            // no damage request (ADR-0067). Its own hull is still not tested, so a round leaving its
-            // tube cannot dud against the ship that fired it.
-            if (field.isEmpty() && contact.isEmpty()) {
-                return false;
-            }
-            ShipKey struck;
-            WorldPoint point;
-            if (fieldEntry <= hullEntry) {
-                ShipSegmentSweep.FieldContact entered = field.orElseThrow();
-                struck = entered.ship().ship();
-                point = entered.strikePoint(previousPosition, movedState.position());
-            } else {
-                SweptContact met = contact.orElseThrow();
-                struck = met.ship().ship();
-                point = met.point();
-            }
-            projectiles.remove(movedState.key());
-            notifyDud(new ProjectileDudEvent(movedState.key(), dimension, point, struck, tick));
-            return true;
+        // Every field and hull contact above is already another ship's, or the round's own ship once
+        // it has armed (consideredShips and the own-ship merge enforce that), so whatever it met it
+        // detonates on, however near the launch. The arming delay guards the launcher's own hull and
+        // nothing else; an unarmed round that met a foreign ship at point blank used to end as a dud
+        // with no warhead, which read in play as every weapon passing harmlessly into thin air.
+        // A proximity fuse still waits to arm: its trigger needs no contact, so near its own hull it
+        // could otherwise fire as it leaves the tube.
+        boolean armed = armedAtContact(warhead, elapsedTicks, previousTravelledMetres, segmentLength, 1.0);
+        if (field.isEmpty() && contact.isEmpty() && !armed) {
+            return false;
         }
+        double shipEntry = Math.min(fieldEntry, hullEntry);
+        boolean armedAtShip = armedAtContact(warhead, elapsedTicks, previousTravelledMetres, segmentLength,
+                Double.isFinite(shipEntry) ? shipEntry : 1.0);
         Optional<ComponentGrade> flakGrade = ProjectileTuning.flakGrade(movedState.tuning());
         if (flakGrade.isPresent()) {
             return tryFlakBurst(dimension, tick, previousPosition, movedState, flakGrade.orElseThrow(),
@@ -538,7 +528,11 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             // ADR-0151: a Nullstar never submits its own BLAST request. The detonation system
             // behind the hook spends the locked budget through shield, polarization, crew, armour
             // and the radial wave, binding frames itself.
-            handNullstar(dimension, tick, movedState, nullstar.orElseThrow(), impact, Optional.of(handle));
+            // A hull met with no holding face crossed first: the round was already inside her bubble.
+            boolean fromInsideField = !(field.isPresent() && fieldEntry <= hullEntry);
+            handNullstar(dimension, tick, movedState, nullstar.orElseThrow(), impact, Optional.of(handle),
+                    new NullstarContactHook.Context(fromInsideField,
+                            armedAtShip ? Optional.empty() : Optional.of(owner)));
             notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, impact, tick));
             return true;
         }
@@ -608,7 +602,10 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         }
         if (hull.isPresent()) {
             SweptContact met = hull.orElseThrow();
-            handNullstar(dimension, tick, state, nullstar.orElseThrow(), met.point(), Optional.of(met.ship()));
+            // A round that runs out of range already inside her bubble never met her field, so none of its
+            // detonation is charged to it (ADR-0064 Amendment 3). One still outside it is charged as usual.
+            handNullstar(dimension, tick, state, nullstar.orElseThrow(), met.point(), Optional.of(met.ship()),
+                    new NullstarContactHook.Context(insideBubbleOf(met.ship(), state.position()), Optional.empty()));
             notifyImpact(new ProjectileImpactEvent(state.key(), dimension, met.point(), tick));
             return true;
         }
@@ -768,8 +765,13 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             Optional<FlakBurstResolver.Struck> struck, Optional<WorldBlockImpactPort.Hit> terrain,
             FlakFuseTrigger trigger, List<DamageResult<QueuedDamage>> results) {
         projectiles.remove(shell.key());
+        // Its own ship is splashed only by a shell that has armed: since 2026-11-21 an unarmed shell bursts on
+        // whatever it meets, and the arming delay is what keeps a point-blank burst off its launcher. Judged from
+        // the start of this tick's flight, so a shell that armed partway through it is still counted unarmed.
+        long flownBefore = Math.max(0L, shell.travelledMetres() - (long) Math.ceil(shell.velocity().length()));
+        boolean ownerEligible = shell.tuning().warhead().armed(tick.tick() - shell.spawnedAt().tick(), flownBefore);
         FlakBurstResolver.Resolution resolution = flakBursts.resolve(dimension, shell, grade, centre, struck,
-                terrain.isPresent(), true, causeRef(shell.key()));
+                terrain.isPresent(), ownerEligible, causeRef(shell.key()));
         results.addAll(resolution.results());
         if (terrain.isPresent() && resolution.terrainEnergy() > 0) {
             worldBlocks.explode(dimension, terrain.orElseThrow(), shell.tuning().warhead().blastRadiusCells(),
@@ -801,15 +803,74 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     private void handNullstar(
             DimensionKey dimension, TickStamp tick, ProjectileState state, ComponentGrade grade,
             WorldPoint impact, Optional<ShipHandle> struck) {
+        handNullstar(dimension, tick, state, grade, impact, struck, NullstarContactHook.Context.ORDINARY);
+    }
+
+    private void handNullstar(
+            DimensionKey dimension, TickStamp tick, ProjectileState state, ComponentGrade grade,
+            WorldPoint impact, Optional<ShipHandle> struck, NullstarContactHook.Context context) {
         projectiles.remove(state.key());
         try {
             nullstarHook.onContact(state.key(), grade, state.tuning().warhead().energy(), dimension, impact,
-                    state.velocity(), struck, state.provenance(), tick);
+                    state.velocity(), struck, state.provenance(), tick, context);
         } catch (RuntimeException failed) {
             if (nullstarHookFailures < Long.MAX_VALUE) {
                 nullstarHookFailures++;
             }
         }
+    }
+
+    /** Whether a world point lies inside a ship's shield bubble; false when she has no field or no readable frame. */
+    private boolean insideBubbleOf(ShipHandle ship, WorldPoint point) {
+        Optional<ShieldFieldLookup.Field> field = fields.fieldOf(ship.ship());
+        ShipResult<ShipFrame> frame = shipState.frameOf(ship);
+        return field.isPresent() && frame.isAvailable() && frame.orElseThrow().isUnitScale()
+                && ShieldBubbleShape.around(field.orElseThrow().geometry())
+                        .contains(frame.orElseThrow().toModel(point));
+    }
+
+    /**
+     * Whether a blast of {@code radiusCells} at {@code point} stays clear of the round's own ship and her crew. A
+     * world warhead is a vanilla explosion, which hurts bodies out to twice its radius, and its shield ingress
+     * charges any bubble whose skin lies within the radius, so the point must be farther than twice the radius,
+     * plus a cell, from her block extent, and, when she carries a field and the point is outside her bubble, from
+     * the bubble's skin too. The extent bounds every block she has, so this errs toward a dud. A launcher whose
+     * frame or extent cannot be read is not known to be clear.
+     */
+    private boolean launcherClearOf(DimensionKey dimension, ProjectileState state, WorldPoint point, int radiusCells) {
+        ShipResult<ShipHandle> handle = ships.resolve(state.ownerShip());
+        if (!handle.isAvailable()) {
+            // A launcher that is gone cannot be struck.
+            return true;
+        }
+        ShipResult<ShipFrame> frame = shipState.frameOf(handle.orElseThrow());
+        if (frame.isAvailable() && !frame.orElseThrow().dimension().equals(dimension)) {
+            return true;
+        }
+        ShipResult<BlockRegion> extent = blocks.extentOf(handle.orElseThrow());
+        if (!frame.isAvailable() || !extent.isAvailable() || !frame.orElseThrow().isUnitScale()) {
+            return false;
+        }
+        ModelPoint local = frame.orElseThrow().toModel(point);
+        BlockRegion box = extent.orElseThrow();
+        double dx = Math.max(0.0, Math.max(box.min().x() - local.x(), local.x() - (box.max().x() + 1)));
+        double dy = Math.max(0.0, Math.max(box.min().y() - local.y(), local.y() - (box.max().y() + 1)));
+        double dz = Math.max(0.0, Math.max(box.min().z() - local.z(), local.z() - (box.max().z() + 1)));
+        double reach = 2.0 * radiusCells + 1.0;
+        if (dx * dx + dy * dy + dz * dz <= reach * reach) {
+            return false;
+        }
+        Optional<ShieldFieldLookup.Field> field = fields.fieldOf(state.ownerShip());
+        if (field.isEmpty()) {
+            return true;
+        }
+        ShieldBubbleShape bubble = ShieldBubbleShape.around(field.orElseThrow().geometry());
+        if (bubble.contains(local)) {
+            return true;
+        }
+        return bubble.nearestSurfaceFromExterior(local)
+                .map(skin -> skin.minus(local).length() > reach)
+                .orElse(false);
     }
 
     private static boolean armedAtContact(
@@ -878,17 +939,6 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         effectHook.ifPresent(hook -> {
             try {
                 hook.onImpact(event);
-            } catch (RuntimeException failed) {
-                recordHookFailure();
-            }
-        });
-    }
-
-    /** Tells the registered presentation hook, if any, about one round that stopped as a dud. */
-    private void notifyDud(ProjectileDudEvent event) {
-        effectHook.ifPresent(hook -> {
-            try {
-                hook.onDud(event);
             } catch (RuntimeException failed) {
                 recordHookFailure();
             }

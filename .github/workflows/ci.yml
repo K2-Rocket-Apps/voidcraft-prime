@@ -69,6 +69,34 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
+      # Immutable evidence of the commit/tree this CI run actually checked out.
+      # Release uses scripts/check-ci-verification.py to match this tree — never
+      # mutable pull-request merge_commit_sha / pull_requests[] metadata.
+      - name: Record checkout provenance
+        shell: bash
+        env:
+          # PR head for pull_request events; GITHUB_SHA otherwise. The recorder
+          # also captures git rev-parse HEAD / HEAD^{tree} after checkout
+          # (GITHUB_SHA is the merge commit for pull_request events).
+          PROVENANCE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 scripts/record-ci-checkout-provenance.py \
+            --output "${RUNNER_TEMP}/ci-checkout-provenance.json"
+          cat "${RUNNER_TEMP}/ci-checkout-provenance.json"
+
+      - name: Upload checkout provenance
+        # Small JSON only. continue-on-error matches other CI artifact uploads:
+        # quota/upload failure must not fail the gate; missing provenance simply
+        # disables the release fast path (safe fallback to ./gradlew build).
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ci-checkout-provenance
+          path: ${{ runner.temp }}/ci-checkout-provenance.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Verify the planning baseline
         shell: bash
         run: |

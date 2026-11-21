@@ -142,9 +142,10 @@ public record EngagementDoctrine(
     }
 
     /**
-     * How far a standard torpedo flies before its warhead arms, plus a margin: nearer than this a
-     * launch is a dud, so ENGAGE ALL does not launch. A round arms after its delay or once it has flown
-     * {@link WarheadSpec#CLEAR_ARM_METRES}, whichever comes first (ADR-0090).
+     * How far a standard torpedo flies before its warhead arms, plus a margin. A round arms after its delay or
+     * once it has flown {@link WarheadSpec#CLEAR_ARM_METRES}, whichever comes first (ADR-0090). Since
+     * 2026-11-21 a nearer target is no longer a dud, but a torpedo launched this close goes off near her own
+     * hull, so ENGAGE ALL still waits for this range: a launch margin, not a fuse.
      *
      * @return metres
      */

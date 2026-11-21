@@ -177,6 +177,15 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
             ProjectileKey key, ComponentGrade grade, int budget, DimensionKey dimension, WorldPoint impact,
             WorldVector velocity, Optional<ShipHandle> struck, Optional<DamageProvenance> provenance,
             TickStamp tick) {
+        onContact(key, grade, budget, dimension, impact, velocity, struck, provenance, tick,
+                NullstarContactHook.Context.ORDINARY);
+    }
+
+    @Override
+    public void onContact(
+            ProjectileKey key, ComponentGrade grade, int budget, DimensionKey dimension, WorldPoint impact,
+            WorldVector velocity, Optional<ShipHandle> struck, Optional<DamageProvenance> provenance,
+            TickStamp tick, NullstarContactHook.Context context) {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(dimension, "dimension");
@@ -185,6 +194,7 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
         Objects.requireNonNull(struck, "struck");
         Objects.requireNonNull(provenance, "provenance");
         Objects.requireNonNull(tick, "tick");
+        Objects.requireNonNull(context, "context");
         String cause = CAUSE_PREFIX + key;
         if (active.containsKey(cause) || closed.containsKey(key)) {
             return; // a round detonates once
@@ -200,6 +210,8 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
                 key, grade, locked, dimension, impact, forward, struck, provenance,
                 bound.orElseGet(() -> worldFrame(dimension)));
         d.worldAnchored = struck.isPresent() && bound.isEmpty();
+        d.fromInsideField = struck.isPresent() && context.fromInsideField();
+        d.sparedLauncher = context.sparedLauncher();
         active.put(cause, d);
         notifyDetonate(new NullstarDetonateEvent(key, grade, dimension, impact, forward, tick));
         if (struck.isEmpty()) {
@@ -469,7 +481,7 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
         int energy = NullstarCorridor.pulseEnergy(d.tuning, d.punch, i);
         int[] o = d.offsets.get(i);
         ModelPoint line = d.contactLocal.plus(d.uLocal.scaled(o[0])).plus(d.vLocal.scaled(o[1]));
-        double[] along = lineThroughField(ship, line, d.forwardLocal, -0.5, -2.5);
+        double[] along = lineThroughField(d, ship, line, d.forwardLocal, -0.5, -2.5);
         ModelPoint impact = line.plus(d.forwardLocal.scaled(along[0]));
         ModelPoint origin = line.plus(d.forwardLocal.scaled(along[1]));
         if (submit(d, ship, version.orElseThrow(), frame.toWorld(impact), frame.toWorld(origin),
@@ -528,7 +540,7 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
         ModelPoint centre = cellCentre(d.contactLocal.plus(d.forwardLocal.scaled(along)).containingCell());
         ModelPoint entry = d.contactLocal.plus(d.forwardLocal.scaled(struck ? Math.max(0.0, d.spanNear) : 1.0));
         ModelPoint origin = d.contactLocal.plus(d.forwardLocal.scaled(
-                lineThroughField(d.struck.orElseThrow(), d.contactLocal, d.forwardLocal, -0.5, -2.5)[1]));
+                lineThroughField(d, d.struck.orElseThrow(), d.contactLocal, d.forwardLocal, -0.5, -2.5)[1]));
         int radius = splashRadius(d);
         return new NullstarDetonation.ShipSplash(d.struck.orElseThrow(), frame, centre, entry, origin,
                 d.forwardLocal, radius, shells(radius));
@@ -561,11 +573,15 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
      * pulse comes from at least a metre outside it. The projectile's own strike point is only half a metre inside
      * the bubble, so a line offset sideways on a curved bubble would otherwise start outside it, and the engine's
      * boundary, finding no crossing, would let a fully charged face be bypassed.
+     *
+     * <p>A round that reached her hull from inside her bubble never met the field, so its lines keep their
+     * default start and origin, both inside the bubble on the round's own path, and the shield boundary lets
+     * them through to the hull (ADR-0064 Amendment 3).
      */
-    private double[] lineThroughField(
+    private double[] lineThroughField(NullstarDetonation d,
             ShipHandle ship, ModelPoint line, ModelVector forward, double start, double origin) {
         Optional<ShieldFieldLookup.Field> field = fields.fieldOf(ship.ship());
-        if (field.isEmpty()) {
+        if (field.isEmpty() || d.fromInsideField) {
             return new double[] {start, origin};
         }
         ModelPoint from = line.plus(forward.scaled(-FIELD_SEARCH_METRES));
@@ -693,7 +709,8 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
             Optional<ShipKey> conduit = d.struck.map(ShipHandle::ship)
                     .filter(ship -> damage.boundFrameVersion(d.struck.orElseThrow()).isPresent());
             sink.accept(new NullstarWaveRequest(
-                    d.key, d.grade, d.dimension, origin, d.ledger.pool(), d.ledger, d.provenance, conduit));
+                    d.key, d.grade, d.dimension, origin, d.ledger.pool(), d.ledger, d.provenance, conduit,
+                    d.sparedLauncher));
         } catch (RuntimeException failed) {
             countListenerFailure();
             // The wave never started: nothing will spend the pool.

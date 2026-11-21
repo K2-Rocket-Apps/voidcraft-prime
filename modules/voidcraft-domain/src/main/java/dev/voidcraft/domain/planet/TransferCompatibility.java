@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Issue #41, ADR-0169 D6: which ship state crosses a planet transition, and how. Every system that keeps state about
+ * Issue #41, ADR-0170 D6: which ship state crosses a planet transition, and how. Every system that keeps state about
  * a ship registers here and says one of three things: its state is keyed by the stable {@link ShipKey} and crosses
  * untouched ({@link Mode#KEYED}); it is rebuilt from the moved blocks ({@link Mode#DERIVED}); or, while it holds
  * something only one dimension can hold, it blocks the crossing by name ({@link Mode#BLOCKS_WHILE}). A ship whose

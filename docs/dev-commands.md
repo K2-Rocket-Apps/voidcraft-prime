@@ -1656,10 +1656,29 @@ target), `ram` (stern impacts), and `owner` (the Tempest pitches down before an 
 `scripts/ship-launch-judge.py` reads the server output. See
 [`verification/issue-599-ship-launch/`](../verification/issue-599-ship-launch/README.md) for the measured runs.
 
+## Navigation (`nav`)
+
+Issue #42's destinations, charts and routes ([ADR-0169](decisions/0169-navigation-destinations-routes-and-helm-map.md)),
+on the same `NavigationService` the Helm's star map and `nav.set_route` use. Behind the developer flag and permission
+level 4.
+
+| Command | What it does |
+|---|---|
+| `nav status` | catalog revision, destination, lane and system counts, refusals, charts and plans held, whether saving is on |
+| `nav reload` | reads `data/voidcraft/navigation/charts.json` and `<world>/voidcraft/navigation-charts.json` again |
+| `nav where <ship>` | the route origin the server holds for her: system and position, the body she is at, or a surface world |
+| `nav route <ship> <destination> [fastest\|safest]` | plans both routes (or one) and prints every leg and the search's expansions |
+| `nav plan <ship>` | her confirmed route, `CURRENT` or `STALE` with its reason, and what `RoutePlanBook.check` answers |
+| `nav plan <ship> confirm <destination> [preference]` | confirms a route **without** the Helm lease (tests and live checks only) |
+| `nav plan <ship> clear` | clears her route |
+| `nav chart <ship> <key> <charted\|surveyed>` | raises her charts of one destination or lane |
+
+A key without a namespace is read as `voidcraft:`; `here` as the ship is the ship you stand on. What each answer means is in [`navigation.md`](navigation.md).
+
 ## Planet transitions (`planet`)
 
 Issue #39's staged space-to-surface transfer ([ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md)) and
-Issue #41's production requests ([ADR-0169](decisions/0169-production-planet-handoff.md)). These commands are behind
+Issue #41's production requests ([ADR-0170](decisions/0170-production-planet-handoff.md)). These commands are behind
 the developer flag and permission level 4; a player asks with `/helm orbit` at a Helm console, and recovery of a
 transfer a previous run left unresolved always runs.
 
@@ -1672,10 +1691,10 @@ transfer a previous run left unresolved always runs.
 | `/voidcraftdev planet where <ship>` | The hull's dimension, epoch and position, with its chart address (Overworld) or body-frame address and height (space). |
 | `/voidcraftdev planet status` | The journal (generation, allocations, receipts, any active stage), the watch, the transfer in flight, the last measured costs, owed crew placements and the last dozen events. |
 | `/voidcraftdev planet cancel` | Asks to cancel the transfer in flight; honoured only before the native move. |
-| `/voidcraftdev planet request <ship> enter-orbit [<face> <u> <v>]` | Issue #41 ([ADR-0169](decisions/0169-production-planet-handoff.md) D1): the production request, for Earth. Opens a server seat at the ship's own Helm (the lowest-numbered station whose role may issue NAVIGATION; `NO_HELM_STATION` without one) and submits `voidcraft:nav.planet_transition`, so the pipeline, `PlanetTransitionHandler` and the runtime decide it as they decide a seated pilot's `/helm orbit enter`. Valid within the rendezvous range (290 km above Earth's face); inserts her at 44 km above the point beneath her, or the given chart point. |
+| `/voidcraftdev planet request <ship> enter-orbit [<face> <u> <v>]` | Issue #41 ([ADR-0170](decisions/0170-production-planet-handoff.md) D1): the production request, for Earth. Opens a server seat at the ship's own Helm (the lowest-numbered station whose role may issue NAVIGATION; `NO_HELM_STATION` without one) and submits `voidcraft:nav.planet_transition`, so the pipeline, `PlanetTransitionHandler` and the runtime decide it as they decide a seated pilot's `/helm orbit enter`. Valid within the rendezvous range (290 km above Earth's face); inserts her at 44 km above the point beneath her, or the given chart point. |
 | `/voidcraftdev planet request <ship> leave-orbit` | The same, to be released into space from upper orbit (chart height at least 23,200 m). |
 | `/voidcraftdev planet request <ship> cancel` | Withdraws her queued request, or cancels her transfer before its native move (`TOO_LATE` after it). |
-| `/voidcraftdev planet compat <ship>` | Every `TransferCompatibility` participant (ADR-0169 D6) and how its state crosses for this ship: `KEYED`, `DERIVED`, or `BLOCKS_WHILE` with the reason it blocks now. The same as `/vcadmin planet compat <ship>`. |
+| `/voidcraftdev planet compat <ship>` | Every `TransferCompatibility` participant (ADR-0170 D6) and how its state crosses for this ship: `KEYED`, `DERIVED`, or `BLOCKS_WHILE` with the reason it blocks now. The same as `/vcadmin planet compat <ship>`. |
 
 Since Issue #41 a request is refused by name (`PlanetTransition.Refusal`: out of range, wrong region, stale epoch,
 busy, destroyed, a match ship, crew limits, incompatible state, queue full, hull limit, obstructed and the rest), and
@@ -1698,6 +1717,16 @@ point so a harness can kill the server there. `scripts/planet-transition-smoke.p
 
 See [`collisions.md`](collisions.md) for the file format, the gates, the ceilings and the joule-to-EU boundary, and
 `scripts/collision-config-smoke.sh` for the dedicated-server boot check.
+
+## Contact episodes (`collision episodes`)
+
+| Command | What it does |
+|---|---|
+| `/voidcraftdev collision episodes` | Prints Issue #647's contact episode book: the boot generation, how long the last observation took, the bytes written, the count of every event kind, each open and recently ended episode (identity, pair, state, pulses, continuing witnesses, anchors, separated, the joule ledger with each release by reason) and what the boot read from `<world>/voidcraft/collision/`. |
+| `/voidcraftdev collision episodes trace` | Prints the last 256 events of the book's trace, each with its tick, episode and joules: what was queued, gated, capped, refused by backpressure or a cap, reserved, committed, rolled back, deferred, separated, closed, cancelled or expired, and every duplicate fact, stale epoch and duplicate acknowledgment. |
+
+Neither prints a cell, block or component of either hull. `-Dvoidcraft.bridgeDiagnostics=true` logs every event at
+INFO on `voidcraft/collision`. See [`collisions.md`](collisions.md) ("Contact episodes and the work ledger").
 
 ## Manual test walkthrough
 

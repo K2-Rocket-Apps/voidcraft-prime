@@ -110,7 +110,7 @@ effective values and where each came from, and `... config reload` re-reads the 
 
 ## Planet transitions
 
-Issue #41 ([ADR-0169](decisions/0169-production-planet-handoff.md)): a pilot asks to enter or leave Earth's orbit from
+Issue #41 ([ADR-0170](decisions/0170-production-planet-handoff.md)): a pilot asks to enter or leave Earth's orbit from
 a Helm console (`/helm orbit`), and the server decides. `config/voidcraft-planets.properties` is optional:
 
 | Key | Default | Meaning |

@@ -11,7 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Issue #41, ADR-0169 D1: decides whether one request may start, from facts the runtime gathered from committed
+ * Issue #41, ADR-0170 D1: decides whether one request may start, from facts the runtime gathered from committed
  * state. Pure and ordered: availability, body, ship lifecycle and epoch, duplicate in hand, condition and policy,
  * route stage, crew, cross-transfer compatibility, then backpressure. The first failing check names the refusal.
  */

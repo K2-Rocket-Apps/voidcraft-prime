@@ -53,9 +53,9 @@ public final class TransportPath {
     }
 
     /**
-     * The region a beam leaves a ship's field through. The source must be inside the field box (a pad aboard her);
-     * a source outside it, in the band between the box and the bubble or beyond, is outside her field by
-     * {@link ShieldBoundary}'s rule, and the beam leaves nothing.
+     * The region a beam leaves a ship's field through. The source must be inside her visible bubble (a pad aboard
+     * her, or a passenger standing in the band between her hull and the bubble's skin); a source outside the bubble
+     * is outside her field by {@link ShieldBoundary}'s rule, and the beam leaves nothing.
      *
      * @param geometry the ship's active field, ship-local
      * @param frame the ship's frame at the evaluation tick
@@ -69,7 +69,7 @@ public final class TransportPath {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(from, "from");
         Objects.requireNonNull(to, "to");
-        if (frame.isUnitScale() && geometry.distanceFromBox(frame.toModel(from)) > geometry.surfaceEpsilonMetres()) {
+        if (frame.isUnitScale() && !ShieldBubbleShape.around(geometry).contains(frame.toModel(from))) {
             return ShieldResult.of(Optional.empty());
         }
         return entry(geometry, frame, to, from);

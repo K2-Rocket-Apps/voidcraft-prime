@@ -238,13 +238,30 @@ class FlakProjectileTest {
     }
 
     @Test
-    void anUnarmedShellThatMeetsAHullIsADud() {
+    void aPointBlankBurstBesideItsOwnHullDoesNotSplashItsLauncher() {
+        // Another ship's hull 2 m off her own: the unarmed shell bursts on it, and its splash leaves her alone.
+        ShipKey near = new ShipKey(3L);
+        world.addSolidShip(OWNER, 1);
+        world.registerShip(near, new WorldPoint(-995, 0, 0), WorldVector.ZERO);
+        world.addSolidShip(near, 1);
+        spawn(ProjectileTuning.flak(ComponentGrade.STANDARD, 200), new WorldPoint(-997.5, 0.5, 0.5), 0, 0L);
+
+        tick(1L);
+
+        assertEquals(1, bursts.size(), "it burst on the hull it met");
+        assertTrue(bursts.get(0).hits().stream().anyMatch(hit -> hit.ship().equals(Optional.of(near))));
+        assertTrue(bursts.get(0).hits().stream().noneMatch(hit -> hit.ship().equals(Optional.of(OWNER))),
+                "and none of it struck the ship that fired it");
+    }
+
+    @Test
+    void anUnarmedShellThatMeetsAHullBurstsOnIt() {
         spawn(ProjectileTuning.flak(ComponentGrade.LIGHT, 150), new WorldPoint(95.5, 0.5, 0.5), 0, 0L);
 
-        assertTrue(tick(1L).isEmpty());
+        tick(1L);
 
-        assertTrue(bursts.isEmpty());
-        assertEquals(1, duds.size());
+        assertEquals(1, bursts.size(), "point blank on another ship's hull still bursts");
+        assertTrue(duds.isEmpty());
         assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable());
     }
 

@@ -9,7 +9,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * Issue #41, ADR-0169 D6: what each system that keeps ship state says about a planet crossing. Systems whose state is
+ * Issue #41, ADR-0170 D6: what each system that keeps ship state says about a planet crossing. Systems whose state is
  * keyed by the stable {@link ShipKey} cross untouched (the move changes neither key nor record, and ADR-0163's digests
  * prove components, power and cargo unchanged); systems that rebuild from blocks rebuild; systems holding something
  * that belongs to one dimension block the crossing by name while they hold it. The runtime adds the block-appearance

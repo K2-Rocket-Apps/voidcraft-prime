@@ -14,7 +14,7 @@ import dev.voidcraft.model.station.StationCommandKinds;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** Issue #41, ADR-0169 D1: the Helm's planet transition command and its fault vocabulary. */
+/** Issue #41, ADR-0170 D1: the Helm's planet transition command and its fault vocabulary. */
 class PlanetTransitionHandlerTest {
     @Test
     void itTakesOnlyItsOwnPayloadAndFoldsEveryRefusalOntoAStationFault() {

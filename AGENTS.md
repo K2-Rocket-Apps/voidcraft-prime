@@ -984,17 +984,37 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [reload]` prints the effective values and their origins; `scripts/collision-config-smoke.sh` boots a dedicated server
   with a missing, corrupt, newer-version and premature-gate file and the kill switch. An implementing issue adds its
   gate to `CollisionGate.IMPLEMENTED`; nothing may convert joules to EU except `MechanicalToGameEnergy`.
+- **Contact mathematics** (Issue #646, A3, [`docs/collisions.md`](docs/collisions.md)): `ContactMath` is the pure
+  kernel for one contact patch (point velocities, effective mass, ideal impulse, joule ledger, authorized crush work)
+  and `ContactWorkBudget` the shared A+B ceiling. Model-axes inertia, B-to-A normal, fixed bodies at inverse mass zero.
+  `python3 scripts/collision-contact-golden.py` recomputes its golden values in exact rationals.
+- **Contact episodes** (Issue #647, A4, [ADR-0169](docs/decisions/0169-contact-episodes-work-ledger-and-the-two-ship-coordinator.md),
+  [`docs/collisions.md`](docs/collisions.md)): `ContactEpisodeBook` turns A2's witnesses into one impact pulse per real
+  crash (separation only on measured poses), keeps each episode's integer joule ledger, and saves live episodes in
+  `<world>/voidcraft/collision/ship-<key>.episodes`. P7 `reserve` and P8 `acknowledge` are the only way work is consumed;
+  a later damage issue must use them, not a contact cache of its own. `/voidcraftdev collision episodes [trace]` prints
+  it; `scripts/collision-range-smoke.sh a4-ground a4-ships` is its live check (same Gradle rule as the range).
 - **Planet transitions** (Issue #39, [ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)):
   `/voidcraftdev planet bind-earth|park|board|approach|where|status|cancel` drives the staged space-to-surface prototype
   (`PlanetRuntime` over `PlanetTransferCoordinator`); `-Dvoidcraft.planet.faultPause=<stage>` holds a transfer at a
   durable point for a crash test. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Planet transitions").
-- **Production planet handoff** (Issue #41, [ADR-0169](docs/decisions/0169-production-planet-handoff.md)): a pilot asks
+- **Production planet handoff** (Issue #41, [ADR-0170](docs/decisions/0170-production-planet-handoff.md)): a pilot asks
   with `/helm orbit enter [<face> <u> <v>]|leave|cancel` (`voidcraft:nav.planet_transition`; automation and #42/#43
   submit the same command from a server seat, `/voidcraftdev planet request <ship> ...`); `PlanetTransitionValidator`
   refuses by name. Insertion from 290 km, every surface-world ship classified and released by climbing, non-player
   passengers by UUID, the arrival walk, `TransferCompatibility` participants (`planet compat`, `/vcadmin planet
   compat`), crew-only progress on `voidcraft:planet_transition`, `config/voidcraft-planets.properties`.
   `python3 scripts/planet-transition-smoke.py --production` judged by `... judge.py production`; same Gradle rule.
+- **Navigation** (Issue #42, [ADR-0169](docs/decisions/0169-navigation-destinations-routes-and-helm-map.md),
+  [`docs/navigation.md`](docs/navigation.md)): `data/voidcraft/navigation/charts.json` (and an operator's
+  `<world>/voidcraft/navigation-charts.json`) is the Galaxy-to-Surface hierarchy over the celestial registry;
+  `NavigationService` holds the catalog, every ship's charts and her confirmed route (`navigation.dat`). Routes are
+  planned only on the server from the ship's own charts; `nav.set_route` confirms one under the Helm lease, and
+  #43 reads it through `RoutePlanBook.check`. The Helm's NAV page opens the star map (`HelmNavigationMapScreen`,
+  channels `voidcraft:nav_map_request`, `nav_route`, `nav_map`). `/voidcraftdev nav status|reload|where|route|plan|chart`
+  reads and drives it ([`docs/dev-commands.md`](docs/dev-commands.md), "Navigation").
+  `verification/issue-42-star-map/capture.sh` is the real-client check of the star map (Xvfb; run nothing else under
+  Gradle meanwhile), judged by its `judge.py`.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).

@@ -876,6 +876,12 @@ final class ScenarioHarness {
         stationBus.register(new AutopilotHandler(
                 helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));
+        // Issue #42: the route handler over no charts; no scenario confirms a route.
+        stationBus.register(new dev.voidcraft.domain.station.RouteHandler(
+                new dev.voidcraft.domain.navigation.NavigationService(
+                        dev.voidcraft.domain.navigation.NavigationSpace.NONE,
+                        dev.voidcraft.domain.navigation.RouteCostModel.standard(),
+                        (ship, tick) -> java.util.Optional.empty(), () -> 0L)));
         stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
         world.lifecycle().addLifecycleListener(automationBook);
         stationBus.register(new dev.voidcraft.domain.station.AutomationEditHandler(automationBook));

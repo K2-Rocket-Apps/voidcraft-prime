@@ -1,6 +1,6 @@
 # Issue #41: live evidence for the production planet handoff
 
-[ADR-0169](../../docs/decisions/0169-production-planet-handoff.md) is the decision; this directory is its live
+[ADR-0170](../../docs/decisions/0170-production-planet-handoff.md) is the decision; this directory is its live
 evidence. It reuses #39's rig (`scripts/planet-transition-smoke.py`, judged by `scripts/planet-transition-judge.py`,
 evidence in `build/reports/runtime/planet-transition/`); [#39's README](../issue-39-planets/runtime/README.md)
 describes the fixture hull (two decks, 119 blocks, a powered network, two chests) and the round-trip, fault-matrix and
@@ -96,7 +96,7 @@ receipt 11 to 21 ticks; whole-server tick p50 6 to 42 ms and max 0.4 to 4.5 s du
 198 to 602 bytes over five receipts. As in #39, the native move and the saves are opaque blocking calls: they are
 measured, not called bounded, and they are why hulls over 512 blocks are refused.
 
-## Known limits (ADR-0169 D10 and D7)
+## Known limits (ADR-0170 D10 and D7)
 
 - The engine's cross-dimension move and the scoped save are opaque blocking calls: hulls over 512 blocks or four
   occupied shipyard columns are refused `HULL_LIMIT` by name. Capital and mega hulls cannot cross.

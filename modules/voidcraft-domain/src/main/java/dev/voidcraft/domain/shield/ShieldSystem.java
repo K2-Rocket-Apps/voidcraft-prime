@@ -262,7 +262,7 @@ public final class ShieldSystem
      * <p>Unlike {@link #resolve}, this accepts the interaction's origin as well as its damaging
      * point. The model boundary decides whether the segment actually entered the envelope and,
      * when it did, returns the exact face-entry classification. A missing bank or an origin inside
-     * the field (inside both its bubble and its box, {@link ShieldBoundary}) is an ordinary
+     * the field (inside its visible bubble, {@link ShieldBoundary}) is an ordinary
      * no-intercept answer, not a shield fault.</p>
      *
      * @param ship target incarnation
@@ -281,18 +281,6 @@ public final class ShieldSystem
             WorldPoint impact,
             ShieldHitCause cause,
             String causeRef) {
-        return resolveBoundary(ship, expectedFrameVersion, origin, impact, cause, causeRef, false);
-    }
-
-    /** Allows a physical explosion inside the visible bubble to bypass its collision surface. */
-    public ShieldResult<Optional<ShieldHitPlan>> resolveBoundary(
-            ShipHandle ship,
-            long expectedFrameVersion,
-            WorldPoint origin,
-            WorldPoint impact,
-            ShieldHitCause cause,
-            String causeRef,
-            boolean visibleBubbleInteriorBypasses) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(impact, "impact");
@@ -308,7 +296,7 @@ public final class ShieldSystem
         }
         BoundView view = bound.orElseThrow();
         ShieldResult<Optional<ShieldClassification>> crossing = ShieldBoundary.externalCrossing(
-                bank.geometry(), view.frame(), origin, impact, visibleBubbleInteriorBypasses);
+                bank.geometry(), view.frame(), origin, impact);
         if (!crossing.isAvailable()) {
             return ShieldResult.unavailable(crossing.fault().orElseThrow());
         }

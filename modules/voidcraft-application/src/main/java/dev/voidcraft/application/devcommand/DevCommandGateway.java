@@ -869,6 +869,17 @@ public interface DevCommandGateway {
     default List<String> planet(String request) {
         throw new DevCommandGatewayException("planet transfers are not composed");
     }
+
+    /**
+     * Permission-4, developer-only: Issue #42's navigation, read and driven for one ship through the service the Helm
+     * uses ({@code status}, {@code reload}, {@code where}, {@code route}, {@code plan}, {@code chart}; ADR-0169 D9).
+     *
+     * @param request the words after {@code nav}
+     * @return the reply lines
+     */
+    default List<String> nav(String request) {
+        throw new DevCommandGatewayException("navigation is not composed on this server");
+    }
     /**
      * Permission-4, developer-only: the effective collision configuration and where each value came from (Issue #660).
      *
@@ -878,6 +889,16 @@ public interface DevCommandGateway {
     default List<String> collisionConfig(boolean reload) {
         throw new DevCommandGatewayException("collision configuration is not composed");
     }
+    /**
+     * Permission-4, developer-only: the contact episode book (Issue #647).
+     *
+     * @param trace whether to print the backpressure trace instead of the episodes
+     * @return the lines
+     */
+    default List<String> collisionEpisodes(boolean trace) {
+        throw new DevCommandGatewayException("contact episodes are not composed");
+    }
+
     /** Permission-4, developer-only collision measurements. */
     default List<String> collide(String request, DimensionKey dimension) {
         throw new DevCommandGatewayException("collision range is not composed");

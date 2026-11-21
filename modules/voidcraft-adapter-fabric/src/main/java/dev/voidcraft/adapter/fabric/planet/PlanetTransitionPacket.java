@@ -9,7 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * {@code voidcraft:planet_transition} (Issue #41, ADR-0169 D7): one crew-facing progress record, server to client,
+ * {@code voidcraft:planet_transition} (Issue #41, ADR-0170 D7): one crew-facing progress record, server to client,
  * sent only to the crossing ship's own crew. A client that has not registered the channel is simply not sent it.
  */
 public final class PlanetTransitionPacket {
