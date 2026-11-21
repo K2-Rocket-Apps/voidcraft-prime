@@ -125,7 +125,8 @@ refused by itself and named in the log and in `nav status`.
 | `nav plan <ship> clear` | clears it |
 | `nav chart <ship> <key> <charted\|surveyed>` | raises her charts of one destination or lane |
 
-A destination without a namespace is read as `voidcraft:`, so `nav route 12 sol/earth/site/home` works.
+A destination without a namespace is read as `voidcraft:`, and `here` as the ship is the ship you stand on, so
+`nav route here sol/earth/site/home` works.
 
 ## For Issue #43 and other consumers
 

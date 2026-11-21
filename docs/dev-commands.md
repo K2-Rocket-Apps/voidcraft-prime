@@ -1673,7 +1673,7 @@ level 4.
 | `nav plan <ship> clear` | clears her route |
 | `nav chart <ship> <key> <charted\|surveyed>` | raises her charts of one destination or lane |
 
-A key without a namespace is read as `voidcraft:`. What each answer means is in [`navigation.md`](navigation.md).
+A key without a namespace is read as `voidcraft:`; `here` as the ship is the ship you stand on. What each answer means is in [`navigation.md`](navigation.md).
 
 ## Planet transitions (`planet`)
 

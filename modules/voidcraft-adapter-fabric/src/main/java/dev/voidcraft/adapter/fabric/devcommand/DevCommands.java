@@ -135,8 +135,15 @@ public final class DevCommands {
         return Commands.literal("nav")
                 .executes(ctx -> runReporting(ctx, () -> String.join("\n", requireGateway().nav(""))))
                 .then(Commands.argument("request", StringArgumentType.greedyString()).executes(ctx ->
-                        runReporting(ctx, () -> String.join("\n", requireGateway().nav(
-                                StringArgumentType.getString(ctx, "request"))))));
+                        runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            // "here" as the ship is the ship the player stands on, as every other ship argument.
+                            String[] words = StringArgumentType.getString(ctx, "request").trim().split("\\s+");
+                            if (words.length > 1 && "here".equals(words[1])) {
+                                words[1] = Long.toString(resolveHere(ctx, gateway).ship().value());
+                            }
+                            return String.join("\n", gateway.nav(String.join(" ", words)));
+                        })));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> collisionConfigCommands() {
