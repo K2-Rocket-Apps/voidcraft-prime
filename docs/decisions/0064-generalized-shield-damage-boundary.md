@@ -103,10 +103,9 @@ Standing off outside the bubble is now the way to be stopped by it. Transporters
 band and her pad crosses no face, and one from the band outward leaves through her bubble. `ShieldBoundaryTest` and
 `TransportPathTest` pin the inside and outside cases.
 
-Known gaps: a Nullstar fired from inside the bubble that runs out of range just short of her hull detonates through
-the expiry fuse, which does not test fields, so its pulses are still charged to her shield; and a corridor line
-offset sideways near the bubble's skin can start outside it. An origin within the surface epsilon of the skin now
-counts as inside.
+A Nullstar that runs out of range already inside her bubble and detonates on her hull through the expiry fuse is
+treated the same way. Known gaps: a corridor line offset sideways near the bubble's skin can start outside it and
+be charged; an origin within the surface epsilon of the skin now counts as inside.
 
 ## Amendment (2026-10-03): an explosion's energy is its own, and it scales with its volume
 

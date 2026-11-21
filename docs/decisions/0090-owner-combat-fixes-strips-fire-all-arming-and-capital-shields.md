@@ -94,9 +94,11 @@ A segment the skin or another fitting refuses shortens its strip.
   that meets another ship's hull or field, or a world block, detonates there instead of ending as a dud. Before, a
   torpedo, flak shell or Nullstar fired at anything nearer than 24 m (a block 10 m ahead, a ship spawned beside you)
   vanished with no blast. The launcher keeps the protection the delay gave her: an unarmed torpedo or flak shell
-  whose blast would reach her own block extent (blast radius plus a cell) is still a dud, an unarmed flak burst
+  whose world blast would reach her (within twice its radius plus a cell of her block extent, the reach of a vanilla
+  explosion on bodies, or of her own bubble's skin, which its shield ingress would charge) is still a dud, an unarmed flak burst
   never splashes her, and an unarmed Nullstar's wave spares her (`NullstarContactHook.Context.sparedLauncher`). A
-  proximity fuse still waits to arm, since it triggers without contact. ENGAGE ALL's 34 m torpedo gate below is
+  proximity fuse still waits to arm, since it triggers without contact. An unarmed Nullstar's wave still sweeps
+  living bodies in its radius, her own crew included: sparing them is an open question for the owner. ENGAGE ALL's 34 m torpedo gate below is
   unchanged: it is a launch margin, not a fuse.
 - **The planner's tube arc:** after 24 m straight out of a tube, a round is clear of the hull round the tube. The
   planner fires a tube only at a target within 45° of its facing.

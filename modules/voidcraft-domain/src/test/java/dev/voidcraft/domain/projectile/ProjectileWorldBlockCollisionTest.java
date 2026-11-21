@@ -160,6 +160,26 @@ class ProjectileWorldBlockCollisionTest {
     }
 
     @Test
+    void anUnarmedTorpedoBesideItsOwnShieldBubbleIsStillADud() {
+        // Her hull is far behind, but the rock is 2 m outside her own bubble: the blast's shield ingress would
+        // charge her own face, so the unarmed round stops as a dud rather than drain her.
+        makeSystem(ship -> ship.equals(OWNER)
+                ? Optional.of(new ShieldFieldLookup.Field(
+                        ShieldFieldGeometry.standard(), Set.of(ShieldRegion.values())))
+                : Optional.empty());
+        double skin = -1000.0 + dev.voidcraft.model.shield.ShieldBubbleShape.around(ShieldFieldGeometry.standard())
+                .radii().x();
+        assertTrue(skin + 2.0 > -1000.0 + 10.0, "the rock is well clear of her blocks");
+        terrain.solidAt(Math.floor(skin + 2.0));
+        spawn(skin + 0.5, 8, 20, Optional.empty());
+
+        assertTrue(tick(1L).isEmpty());
+
+        assertEquals(1, worldDuds.size());
+        assertTrue(terrain.explosions.isEmpty(), "no blast against her own shield");
+    }
+
+    @Test
     void anUnarmedTorpedoTakesTheNearerOfAWorldBlockAndAHullAtPointBlank() {
         terrain.solidAt(10.0);
         // This tick flies 30 m; the obstruction is only 10 m from launch, nearer than the hull.

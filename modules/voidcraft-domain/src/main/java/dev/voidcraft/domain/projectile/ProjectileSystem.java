@@ -32,6 +32,7 @@ import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.weapon.FlakTuning;
 import dev.voidcraft.model.weapon.NullstarTuning;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
@@ -601,9 +602,10 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         }
         if (hull.isPresent()) {
             SweptContact met = hull.orElseThrow();
-            // The expiry fuse looks ahead past the round's end: whether that look crosses a field is not
-            // tested, so the detonation keeps its default (charged at her field when it is up).
-            handNullstar(dimension, tick, state, nullstar.orElseThrow(), met.point(), Optional.of(met.ship()));
+            // A round that runs out of range already inside her bubble never met her field, so none of its
+            // detonation is charged to it (ADR-0064 Amendment 3). One still outside it is charged as usual.
+            handNullstar(dimension, tick, state, nullstar.orElseThrow(), met.point(), Optional.of(met.ship()),
+                    new NullstarContactHook.Context(insideBubbleOf(met.ship(), state.position()), Optional.empty()));
             notifyImpact(new ProjectileImpactEvent(state.key(), dimension, met.point(), tick));
             return true;
         }
@@ -818,10 +820,22 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         }
     }
 
+    /** Whether a world point lies inside a ship's shield bubble; false when she has no field or no readable frame. */
+    private boolean insideBubbleOf(ShipHandle ship, WorldPoint point) {
+        Optional<ShieldFieldLookup.Field> field = fields.fieldOf(ship.ship());
+        ShipResult<ShipFrame> frame = shipState.frameOf(ship);
+        return field.isPresent() && frame.isAvailable() && frame.orElseThrow().isUnitScale()
+                && ShieldBubbleShape.around(field.orElseThrow().geometry())
+                        .contains(frame.orElseThrow().toModel(point));
+    }
+
     /**
-     * Whether a blast of {@code radiusCells} at {@code point} stays clear of the round's own ship: the point is
-     * farther than the radius, plus a cell, from her block extent. The extent bounds every block she has, so this
-     * errs toward a dud. A launcher whose frame or extent cannot be read is not known to be clear.
+     * Whether a blast of {@code radiusCells} at {@code point} stays clear of the round's own ship and her crew. A
+     * world warhead is a vanilla explosion, which hurts bodies out to twice its radius, and its shield ingress
+     * charges any bubble whose skin lies within the radius, so the point must be farther than twice the radius,
+     * plus a cell, from her block extent, and, when she carries a field and the point is outside her bubble, from
+     * the bubble's skin too. The extent bounds every block she has, so this errs toward a dud. A launcher whose
+     * frame or extent cannot be read is not known to be clear.
      */
     private boolean launcherClearOf(DimensionKey dimension, ProjectileState state, WorldPoint point, int radiusCells) {
         ShipResult<ShipHandle> handle = ships.resolve(state.ownerShip());
@@ -842,8 +856,21 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         double dx = Math.max(0.0, Math.max(box.min().x() - local.x(), local.x() - (box.max().x() + 1)));
         double dy = Math.max(0.0, Math.max(box.min().y() - local.y(), local.y() - (box.max().y() + 1)));
         double dz = Math.max(0.0, Math.max(box.min().z() - local.z(), local.z() - (box.max().z() + 1)));
-        double reach = radiusCells + 1.0;
-        return dx * dx + dy * dy + dz * dz > reach * reach;
+        double reach = 2.0 * radiusCells + 1.0;
+        if (dx * dx + dy * dy + dz * dz <= reach * reach) {
+            return false;
+        }
+        Optional<ShieldFieldLookup.Field> field = fields.fieldOf(state.ownerShip());
+        if (field.isEmpty()) {
+            return true;
+        }
+        ShieldBubbleShape bubble = ShieldBubbleShape.around(field.orElseThrow().geometry());
+        if (bubble.contains(local)) {
+            return true;
+        }
+        return bubble.nearestSurfaceFromExterior(local)
+                .map(skin -> skin.minus(local).length() > reach)
+                .orElse(false);
     }
 
     private static boolean armedAtContact(
