@@ -94,6 +94,28 @@ across. B is then killed and started again from nothing and rejoins: it agrees w
 which stayed (81.3 and 81.6 px, A off by 0.0005). Both clients log no space-sky warning or error; the rejoined client's
 first sky held ten entries, the nine bodies and the default pack's `belt_a` dust field in the next sector.
 
+## Review polish, on Linux with a software renderer (2026-11-21)
+
+The owner asked for every visual weakness of the frames above to be fixed (ADR-0168 D9) and for new frames.
+[`live/linux-llvmpipe-polish/`](live/linux-llvmpipe-polish/) is the same scripted run of the code with those fixes,
+in a Linux container with **no GPU**: Mesa's `llvmpipe` under Xvfb, 1600 x 900.
+
+```
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -n 77 -s "-screen 0 1600x900x24" \
+    python3 scripts/planet-visuals-live.py --tag linux-llvmpipe-polish --keep
+```
+
+**37 of 39 assertions pass.** The two that fail are the two a software renderer must fail: "the renderer is a real GPU"
+and "the home view holds a playable frame rate" (24.3 fps on the CPU). Every other check passed as on the RTX 4070:
+every category named, the level-of-detail ladder, both kinds of culling, the server's `space bodies`, the reload with
+a wrong-size map, the third-person view, and no space-sky warning or shader failure, so both new shaders compile and
+run on Mesa. The celestial pass took a median of 0.23 ms on the render thread.
+
+These frames are **not a GPU's** and are not compared pixel for pixel with the RTX 4070's (another machine, another
+game time). They show what changed; whether it looks better is the owner's to judge on a real GPU. The first polish run
+also found that the black dots on planets were not unlit discs but stars, planets and moons the sky did not present,
+drawn after every cube; they are now drawn behind the presented bodies (`SpaceVisualsTest.unpresentedBehind`).
+
 ## What the live runs and the reviews found
 
 Each of these was a wrong assumption or a defect that something other than the author's expectation showed, and each is
