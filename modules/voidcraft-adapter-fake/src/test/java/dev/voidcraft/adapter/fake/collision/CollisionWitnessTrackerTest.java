@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fake.collision;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
@@ -12,6 +13,10 @@ import dev.voidcraft.domain.collision.CollisionWitnessTracker.Reason;
 import dev.voidcraft.domain.surface.HullSurfaceIndex;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.collision.CollisionConfig;
+import dev.voidcraft.model.collision.ContactBody;
+import dev.voidcraft.model.collision.ContactMath;
+import dev.voidcraft.model.collision.ContactSolution;
+import dev.voidcraft.model.collision.ContactTrace;
 import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipResult;
@@ -71,6 +76,45 @@ final class CollisionWitnessTrackerTest {
         assertEquals(1, witness.bodyA().beforeResponse().kinematics().physTickIndex());
         assertEquals(2, witness.bodyA().after().kinematics().physTickIndex());
         assertEquals(new CollisionWitness.Terrain(WALL, 1), witness.bodyB());
+    }
+
+    @Test
+    void aValidatedWitnessIsWhatTheContactMathReads() {
+        // Issue #646: A3's kernel solves A2's witness from the witness's own samples and agrees with it.
+        offer(1, 0.8, 10);
+        offer(2, 0.99, -0.2);
+        run();
+        var witness = onlyWitness();
+        var trace = assertInstanceOf(ContactSolution.Solved.class, ContactMath.solve(witness, 0)).trace();
+        assertEquals(witness.closingSpeed(), trace.closingSpeed(), 1e-12);
+        assertEquals(10, trace.closingSpeed(), 1e-9);
+        assertEquals(witness.bodyA().preContactPointVelocity(), trace.bodyA().pointVelocity());
+        assertEquals(ContactBody.Kind.FIXED, trace.bodyB().kind());
+        assertEquals(0, trace.bodyB().inverseMass());
+        assertEquals(witness.normal(), trace.normalBToA());
+        assertEquals(witness.bodyA().before().callback(), trace.contactStep());
+        assertEquals(100, trace.bodyA().massKg().getAsDouble());
+        assertTrue(trace.effectiveNormalMassKg() <= 100);
+        // The witness's derived impulse, -10.2 m/s on 100 kg along x, is 1,020 N s on A along the west normal.
+        assertEquals(1020, trace.impulseCheck().measuredNormalImpulse().getAsDouble(), 1e-9);
+        assertEquals(ContactTrace.ImpulseAgreement.WITHIN_RESTITUTION_RANGE, trace.impulseCheck().agreement());
+        double ideal = 0.5 * trace.effectiveNormalMassKg() * 100;
+        assertEquals(ideal, trace.ledger().authorizedDissipated(), 1e-9);
+        // A witness whose point velocity or closing speed does not follow from its own bodies is refused.
+        var body = witness.bodyA();
+        var tampered = new CollisionWitness.Body(body.before(), body.beforeResponse(), body.after(),
+                body.contactFrame(), body.cell(), body.point(), body.normal(),
+                body.preContactPointVelocity().plus(new WorldVector(0, 1, 0)), body.derivedImpulse());
+        var wrongVelocity = new CollisionWitness(witness.dimension(), tampered, witness.bodyB(), witness.point(),
+                witness.normal(), witness.stepFraction(), witness.closingSpeed(), witness.engineImpulse(),
+                witness.confidence(), witness.engine(), witness.provenance(), witness.separationMetres());
+        assertEquals(ContactSolution.Refusal.WITNESS_INCONSISTENT, assertInstanceOf(ContactSolution.Refused.class,
+                ContactMath.solve(wrongVelocity, 0)).refusal());
+        var wrongClosing = new CollisionWitness(witness.dimension(), body, witness.bodyB(), witness.point(),
+                witness.normal(), witness.stepFraction(), witness.closingSpeed() + 1, witness.engineImpulse(),
+                witness.confidence(), witness.engine(), witness.provenance(), witness.separationMetres());
+        assertEquals(ContactSolution.Refusal.WITNESS_INCONSISTENT, assertInstanceOf(ContactSolution.Refused.class,
+                ContactMath.solve(wrongClosing, 0)).refusal());
     }
 
     @Test
