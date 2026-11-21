@@ -1658,9 +1658,10 @@ target), `ram` (stern impacts), and `owner` (the Tempest pitches down before an 
 
 ## Planet transitions (`planet`)
 
-Issue #39's staged space-to-surface prototype ([ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md)).
-Admission is behind the developer flag and permission level 4; recovery of a transfer a previous run left unresolved
-always runs.
+Issue #39's staged space-to-surface transfer ([ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md)) and
+Issue #41's production requests ([ADR-0169](decisions/0169-production-planet-handoff.md)). These commands are behind
+the developer flag and permission level 4; a player asks with `/helm orbit` at a Helm console, and recovery of a
+transfer a previous run left unresolved always runs.
 
 | Command | What it does |
 |---|---|
@@ -1671,10 +1672,19 @@ always runs.
 | `/voidcraftdev planet where <ship>` | The hull's dimension, epoch and position, with its chart address (Overworld) or body-frame address and height (space). |
 | `/voidcraftdev planet status` | The journal (generation, allocations, receipts, any active stage), the watch, the transfer in flight, the last measured costs, owed crew placements and the last dozen events. |
 | `/voidcraftdev planet cancel` | Asks to cancel the transfer in flight; honoured only before the native move. |
+| `/voidcraftdev planet request <ship> enter-orbit [<face> <u> <v>]` | Issue #41 ([ADR-0169](decisions/0169-production-planet-handoff.md) D1): the production request, for Earth. Opens a server seat at the ship's own Helm (the lowest-numbered station whose role may issue NAVIGATION; `NO_HELM_STATION` without one) and submits `voidcraft:nav.planet_transition`, so the pipeline, `PlanetTransitionHandler` and the runtime decide it as they decide a seated pilot's `/helm orbit enter`. Valid within the rendezvous range (290 km above Earth's face); inserts her at 44 km above the point beneath her, or the given chart point. |
+| `/voidcraftdev planet request <ship> leave-orbit` | The same, to be released into space from upper orbit (chart height at least 23,200 m). |
+| `/voidcraftdev planet request <ship> cancel` | Withdraws her queued request, or cancels her transfer before its native move (`TOO_LATE` after it). |
+| `/voidcraftdev planet compat <ship>` | Every `TransferCompatibility` participant (ADR-0169 D6) and how its state crosses for this ship: `KEYED`, `DERIVED`, or `BLOCKS_WHILE` with the reason it blocks now. The same as `/vcadmin planet compat <ship>`. |
 
-A hull over 512 blocks or four occupied shipyard columns, a seated player or any other entity aboard, or a
-destination the prototype cannot prove clear is refused by name before any engine call. Each transfer logs
-`PLANET-MOTION`, `PLANET-EVIDENCE`, `PLANET-COST` and `PLANET-TICKS` lines on `voidcraft/planet`.
+Since Issue #41 a request is refused by name (`PlanetTransition.Refusal`: out of range, wrong region, stale epoch,
+busy, destroyed, a match ship, crew limits, incompatible state, queue full, hull limit, obstructed and the rest), and
+the crew's clients are told on `voidcraft:planet_transition`. Every answer is logged as `PLANET-REQUEST`, every record
+sent as `PLANET-PROGRESS` (with its recipient count), and every non-player passenger placed as `PLANET-PASSENGER`.
+`planet status` adds the switches (`config/voidcraft-planets.properties`), the queue and the last answers. A hull over
+512 blocks or four occupied shipyard columns, a mounted non-player entity, or an arrival with no clear candidate is
+refused before any engine call; a seated player is stood up, and other entities aboard cross with her. Each transfer
+logs `PLANET-MOTION`, `PLANET-EVIDENCE`, `PLANET-COST` and `PLANET-TICKS` lines on `voidcraft/planet`.
 `-Dvoidcraft.planet.faultPause=<STAGE|SAVE_PARTIAL|SAVED>` (developer flag only) holds a transfer at that durable
 point so a harness can kill the server there. `scripts/planet-transition-smoke.py` is the live acceptance, judged by
 `scripts/planet-transition-judge.py`; see `verification/issue-39-planets/runtime/README.md`.

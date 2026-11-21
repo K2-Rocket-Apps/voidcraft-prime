@@ -276,6 +276,14 @@ public final class StationCommandKinds {
             "voidcraft", "nav.set_autopilot", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
 
     /**
+     * A planet transition the Helm asks for (Issue #41, ADR-0169): enter orbit, leave orbit or cancel. NAVIGATION,
+     * beside the autopilot, and an action: each press is one request, judged and answered by the planet runtime,
+     * and a repeat of one already in hand is answered as a duplicate rather than queued twice.
+     */
+    public static final StationCommandKind NAV_PLANET_TRANSITION = new StationCommandKind(
+            "voidcraft", "nav.planet_transition", CommandDomain.NAVIGATION, CommandDisposition.ACTION);
+
+    /**
      * The Helm seat's own navigation target: a contact it holds, or none (Issue #283, ADR-0077).
      *
      * <p>A NAVIGATION kind of its own rather than Tactical's {@link #TARGETING_SELECT}, which is in
@@ -589,6 +597,7 @@ public final class StationCommandKinds {
                 TRANSPORTER_SELECT_STATION,
                 TRANSPORTER_SELECT_BEACON,
                 TRANSPORTER_EXTRACT_BEACON,
-                WEAPON_REQUEST_BARRAGE);
+                WEAPON_REQUEST_BARRAGE,
+                NAV_PLANET_TRANSITION);
     }
 }

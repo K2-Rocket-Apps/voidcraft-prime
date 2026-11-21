@@ -819,6 +819,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 ServerAdminCommands.register(dispatcher, serverConfig.adminLevel(),
                         () -> Optional.ofNullable(adminControl)));
+        // Issue #41, ADR-0169 D9: /vcadmin planet status|compat <ship>, the operator's read-only view.
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                dev.voidcraft.adapter.fabric.planet.PlanetAdminCommands.register(dispatcher, serverConfig.adminLevel(),
+                        () -> {
+                            dev.voidcraft.bootstrap.planet.PlanetRuntime running = planet;
+                            return running == null ? Optional.empty() : Optional.of(
+                                    new dev.voidcraft.adapter.fabric.planet.PlanetAdminCommands.Admin() {
+                                        @Override public List<String> status() { return running.adminStatus(); }
+                                        @Override public List<String> compat(ShipKey ship) {
+                                            return running.adminCompat(ship);
+                                        }
+                                    });
+                        }));
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dev.voidcraft.adapter.fabric.ownership.ShipCrewCommands.register(dispatcher,
                         () -> survivalOwnership));
@@ -2402,6 +2415,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new AutopilotHandler(
                 helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));
+        // Issue #41 (ADR-0169): the Helm asks the planet runtime to enter or leave a body's orbit. Composed later in
+        // start-up, so read when the command drains; empty (and refused) while it is not running.
+        stationBus.register(new dev.voidcraft.domain.station.PlanetTransitionHandler(() -> {
+            dev.voidcraft.bootstrap.planet.PlanetRuntime running = planet;
+            return java.util.Optional.ofNullable(running);
+        }));
         // ADR-0087: Tactical's ENGAGE ALL key. The handler only records the seat's order; the automation
         // composed below seats itself at the Helm and Tactical and acts on it after the drain.
         dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
@@ -2597,6 +2616,29 @@ public final class VoidcraftBootstrap implements ModInitializer {
             planet = null;
             LOGGER.error("Issue #39 planet transfers could not start; none will be admitted"
                     + (planetHeld == null ? "" : " and " + planetHeld + " stays fenced"), failure);
+        }
+        dev.voidcraft.bootstrap.planet.PlanetRuntime composedPlanets = planet;
+        if (composedPlanets != null) {
+            // Issue #41, ADR-0169: the production request path. Its switches, what it reads of a ship's condition and
+            // engagement, where crew progress goes, and how every system that keeps ship state says it crosses.
+            composedPlanets.useConfig(dev.voidcraft.bootstrap.planet.PlanetConfig.load(
+                    net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
+            composedPlanets.useHooks(new dev.voidcraft.bootstrap.planet.PlanetRuntime.Hooks(
+                    ship -> combatStatus.status(ship) == dev.voidcraft.model.combat.ShipCombatStatus.DESTROYED,
+                    ship -> matchSides.sideOf(ship).isPresent()
+                            ? Optional.of("she is fighting a match") : Optional.empty(),
+                    dev.voidcraft.adapter.fabric.planet.PlanetTransitionPacket::send));
+            dev.voidcraft.bootstrap.planet.PlanetCompatibility.register(composedPlanets.compatibility(),
+                    new dev.voidcraft.bootstrap.planet.PlanetCompatibility.Sources(
+                            ship -> helm.autopilotOrderOf(ship).filter(order -> order.mode()
+                                    != dev.voidcraft.model.helm.AutopilotMode.OFF).map(order -> order.mode().name()),
+                            tractors::towing,
+                            ship -> !tractors.heldBy(ship).isEmpty(),
+                            ship -> {
+                                dev.voidcraft.domain.transporter.TransportOperations ops = transportOperations;
+                                return ops != null && ops.viewsOf(ship).stream()
+                                        .anyMatch(view -> view.stage().isPresent());
+                            }));
         }
         // Issue #37, ADR-0025: voidcraft:space's registry, residency and sky. A space.dat that will
         // not load leaves space off for this run and the file untouched, as every store below does.

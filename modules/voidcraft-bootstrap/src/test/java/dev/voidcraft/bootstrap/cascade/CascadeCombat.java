@@ -293,6 +293,7 @@ final class CascadeCombat {
         ReactorCommands reactorCommands =
                 new ReactorCommands(harness.reactors, new StationSwitchAuthority(protocol));
         bus = new StationCommandBus(protocol, StationCommandKinds.registered());
+        bus.register(new dev.voidcraft.domain.station.PlanetTransitionHandler(java.util.Optional::empty));
         bus.register(new HelmIntentHandler(harness.helmCommands));
         bus.register(new PowerPriorityHandler(harness.registry, allocationCommands));
         bus.register(new PowerBreakerHandler(harness.registry, powerCommands));

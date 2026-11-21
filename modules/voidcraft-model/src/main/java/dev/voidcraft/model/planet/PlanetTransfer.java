@@ -16,7 +16,10 @@ public final class PlanetTransfer {
     public static final int MAX_BUNDLE_BYTES = 1 << 20;
     public static final int MAX_RECEIPTS = 4_096;
     public static final long RECEIPT_AGE_MILLIS = 7L * 86_400_000;
-    public static final int MAX_PASSENGERS = 16;
+    /** Every passenger a crossing carries: players and other entities aboard (Issue #41, ADR-0169 D4). */
+    public static final int MAX_PASSENGERS = 64;
+    /** Of those, players. */
+    public static final int MAX_PLAYERS = 16;
     public static final int MAX_CHECKPOINTS = 32;
     public static final int MAX_HULL_BLOCKS = 512;
     public static final int MAX_COLUMNS = 4;
@@ -33,7 +36,12 @@ public final class PlanetTransfer {
         ADMITTED, PREPARING, FENCED, CHECKPOINTING, INTENT_DURABLE, INVOKING,
         RECONCILING, DESTINATION_READY, TERMINAL, QUARANTINED
     }
-    public enum PassengerKind { PLAYER, MOB, ITEM }
+    /**
+     * PLAYER, MOB and ITEM stand in the world aboard the hull; SHIPYARD stands in her shipyard cells (an item frame,
+     * an armour stand, a command seat's seat entity) and keeps those coordinates in the destination dimension.
+     * Ordinals are journal order (append only).
+     */
+    public enum PassengerKind { PLAYER, MOB, ITEM, SHIPYARD }
 
     /** Journal identity prevents a sequence from another world's journal being mistaken for a local retry. */
     public record Id(UUID journal, long sequence) {
@@ -129,6 +137,9 @@ public final class PlanetTransfer {
             HashSet<UUID> ids = new HashSet<>();
             for (Passenger passenger : passengers) {
                 if (!ids.add(passenger.id())) { throw new IllegalArgumentException("duplicate passenger UUID"); }
+            }
+            if (passengers.stream().filter(p -> p.kind() == PassengerKind.PLAYER).count() > MAX_PLAYERS) {
+                throw new IllegalArgumentException("more than " + MAX_PLAYERS + " players in one manifest");
             }
             HashSet<String> participants = new HashSet<>();
             long bytes = 0;

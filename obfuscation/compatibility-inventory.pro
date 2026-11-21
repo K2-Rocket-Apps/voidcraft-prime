@@ -121,6 +121,7 @@
 -keep class dev.voidcraft.model.automation.AutomationTrigger { *; }
 -keep class dev.voidcraft.model.automation.AutomationTriggerKind { *; }
 -keep class dev.voidcraft.model.automation.EngagementRules { *; }
+-keep class dev.voidcraft.model.celestial.CelestialKey { *; }
 -keep class dev.voidcraft.model.component.ComponentKey { *; }
 -keep class dev.voidcraft.model.crew.CrewActor { *; }
 -keep class dev.voidcraft.model.crew.CrewActorState { *; }
@@ -154,6 +155,9 @@
 -keep class dev.voidcraft.model.helm.HelmIntent$Handling { *; }
 -keep class dev.voidcraft.model.hullfield.StealthMode { *; }
 -keep class dev.voidcraft.model.lock.TargetRef { *; }
+-keep class dev.voidcraft.model.planet.CubeFace { *; }
+-keep class dev.voidcraft.model.planet.PlanetTransition$Intent { *; }
+-keep class dev.voidcraft.model.planet.PlanetTransition$Target { *; }
 -keep class dev.voidcraft.model.pointdefense.PointDefenseMode { *; }
 -keep class dev.voidcraft.model.power.PowerFamily { *; }
 -keep class dev.voidcraft.model.power.PowerPriority { *; }
@@ -188,6 +192,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$InvoluntaryAuthorizationPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$LauncherFireRequestPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$NavTargetPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$PlanetTransitionPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$PointDefenseModeRequestPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$PowerDistributionPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$PowerPriorityPayload { *; }

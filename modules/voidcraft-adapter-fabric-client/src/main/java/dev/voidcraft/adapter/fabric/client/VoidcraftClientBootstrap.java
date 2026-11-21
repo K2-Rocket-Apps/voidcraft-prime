@@ -152,6 +152,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #716: the flak turret, laid and recoiled from the server's shots.
         dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClient.registerAll();
         dev.voidcraft.adapter.fabric.client.match.MatchResultsClientNetworking.registerAll();
+        // Issue #41, ADR-0169 D7: a planet crossing's stage, work and any refusal, from the server's records.
+        dev.voidcraft.adapter.fabric.client.planet.PlanetTransitionClient.registerAll();
         // The whole-ship systems display (ADR-0061): a Captain seat's own hull, stored here and
         // drawn by the Captain's console; the receiver decides nothing.
         ShipSystemsClientNetworking.registerAll();

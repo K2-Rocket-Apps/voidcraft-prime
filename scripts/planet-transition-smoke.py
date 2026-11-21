@@ -12,6 +12,12 @@ Modes (each in a fresh world under run/, judged afterwards by scripts/planet-tra
   --fault-matrix  headless: at every named fault point the server is killed with SIGKILL mid-transfer and booted
                   again; recovery must settle one owner, or quarantine, with one hull and the cargo exactly once.
   --boot-guard    headless: corrupt and newer-schema journals keep the world closed and byte-for-byte intact.
+  --production    Issue #41 (ADR-0169): a dedicated server and TWO real clients. Earth binds itself; every crossing is
+                  asked for through the hull's own Helm station (`planet request`, a server seat submitting the same
+                  nav.planet_transition a seated pilot presses): refusals by name (out of range, autopilot engaged,
+                  wrong region, a duplicate press), an orbital insertion from 150 km out carrying a pig, a world
+                  armour stand and a shipyard armour stand, the surface leg, a leave-orbit release, a cancel, and an
+                  automatic release by climbing. PlanetA is the crew; PlanetB stays out of it as an observer.
 
 Every server, client and witness line goes to build/reports/runtime/planet-transition/. Do not run other Gradle work
 meanwhile: the client witness is copied into the source tree for the run and removed on exit.
@@ -418,6 +424,230 @@ def round_trip() -> int:
     return 0
 
 
+PROD_ENTITIES = {
+    # name: (uuid int array, entity, deck offset dx, dz, shipyard?)
+    "pig": ("[I;41,0,0,1]", "minecraft:pig", 2.5, -2.5, False),
+    "stand": ("[I;41,0,0,2]", "minecraft:armor_stand", -2.5, -2.5, False),
+    "yard": ("[I;41,0,0,3]", "minecraft:armor_stand", -2.5, 2.5, True),
+}
+PROD_UUIDS = {"pig": "00000029-0000-0000-0000-000000000001", "stand": "00000029-0000-0000-0000-000000000002",
+              "yard": "00000029-0000-0000-0000-000000000003"}
+REQUEST = r"PLANET-REQUEST request (\S+) \S+ ship \d+ by (\S+): (.*)"
+
+
+def production() -> int:
+    port = free_port()
+    server = Server("voidcraft-planet-production", REPORT / "server.log", port)
+    server.write_properties(fresh=True)
+    for name in ("PlanetA", "PlanetB"):
+        shutil.rmtree(RUN / f"planet-{name}", ignore_errors=True)
+    rig = Rig(server)
+    a, b = Client("PlanetA", ":86", port), Client("PlanetB", ":85", port)
+    with Witness():
+        try:
+            rig.boot()
+            time.sleep(5)
+            rig.status("autobind")
+            rig.build_hull()
+            ax, ay, az = rig.anchor
+            # The hull's own Helm: the station every request is pressed at (a server seat, as automation presses).
+            server.send(SPACE + f"setblock {ax - 2} {ay + 1} {az + 1} voidcraft:helm_console")
+            time.sleep(8)
+            for client in (a, b):
+                client.start()
+                if not joined(server, client.name, 900):
+                    record(f"FAIL client {client.name} did not join")
+                    return 2
+            time.sleep(20)
+            gifts = {"PlanetA": "minecraft:emerald 7", "PlanetB": "minecraft:gold_ingot 5"}
+            for name, gift in gifts.items():
+                server.send(f"gamemode creative {name}")
+                server.send(f"clear {name}")
+                server.send(f"give {name} {gift}")
+            time.sleep(3)
+            for name in gifts:
+                rig.inventory("before", name)
+            rig.census("before", "voidcraft:space")
+
+            def request(intent: str, label: str, pattern: str = REQUEST, timeout: float = 30) -> str:
+                mark = server.mark()
+                reply = rig.reply(f"voidcraftdev planet request {rig.ship} {intent}", r"ACCEPTED .*|refused.*|planet: .*",
+                                  20)
+                answered = server.wait(pattern, timeout, mark)
+                text = answered.group(0) if answered else "no answer"
+                record(f"REQUEST {label} submit={reply.group(0)[:160] if reply else 'no reply'} answer={text[:300]}")
+                return text
+
+            def anchor_now() -> tuple[float, float, float] | None:
+                found = rig.reply("voidcraftdev planet where " + rig.ship,
+                                  r"at WorldPoint\[x=([-0-9.E]+), y=([-0-9.E]+), z=([-0-9.E]+)\]", 20)
+                return tuple(float(found.group(i)) for i in (1, 2, 3)) if found else None
+
+            def deck(dx: float, dz: float, at: tuple[float, float, float]) -> tuple[float, float, float]:
+                mx, my, mz = rig.model
+                return (at[0] + (ax + dx + 0.5) - mx, at[1] + (ay + 5) - my, at[2] + (az + dz + 0.5) - mz)
+
+            def board_a(dimension: str) -> None:
+                record("BOARD " + (rig.reply(f"voidcraftdev planet board {rig.ship} PlanetA 1 4.5 -1",
+                                             r"boarded .*|planet: .*", 20) or re.match("x", "x")).group(0))
+
+            def entities(label: str) -> None:
+                for name, uuid in PROD_UUIDS.items():
+                    for dim in ("voidcraft:space", "minecraft:overworld"):
+                        found = rig.reply(f"execute in {dim} run data get entity {uuid} Pos",
+                                          r"has the following entity data: (.*)|No entity was found", 10)
+                        # A UUID selector finds an entity in any loaded world; ask its dimension too.
+                        where = rig.reply(f"execute as {uuid} run data get entity @s Dimension",
+                                          r'has the following entity data: "([a-z_:]+)"|No entity was found', 10)
+                        record(f"ENTITY {label} {name} asked={dim} pos={found.group(0)[:120] if found else 'none'} "
+                               f"dimension={where.group(1) if where and where.group(1) else 'none'}")
+                        break
+
+            def observer_near(dimension: str, at: tuple[float, float, float]) -> None:
+                server.send(f"execute in {dimension} run tp PlanetB {at[0] + 60} {at[1]} {at[2]}")
+                time.sleep(3)
+
+            def off(dimension: str, at: tuple[float, float, float]) -> None:
+                server.send(f"execute in {dimension} run tp PlanetA {at[0] + 40} {at[1]} {at[2]}")
+                time.sleep(4)
+
+            server.send(SPACE + "tp PlanetA 0 140 40")
+            server.send(SPACE + "tp PlanetB 6 140 40")
+            time.sleep(4)
+            rig.say("prod-admin")
+            mark = server.mark()
+            server.send("vcadmin planet status")
+            server.send(f"vcadmin planet compat {rig.ship}")
+            time.sleep(4)
+            for line in server.lines[mark:mark + 30]:
+                if "requests " in line or "compatibility for ship" in line or " KEYED" in line or "BLOCKS" in line \
+                        or "DERIVED" in line or "BLOCKS_WHILE" in line:
+                    record("ADMIN " + line.split("] ", 2)[-1])
+
+            # ---- refusals by name ----------------------------------------------------------------------------------
+            rig.say("prod-out-of-range")
+            rig.park("POS_Y", 1000, -2000, 400_000)
+            time.sleep(3)
+            request("enter-orbit", "out-of-range")
+            rig.say("prod-autopilot")
+            rig.park("POS_Y", 1000, -2000, 150_000)
+            time.sleep(3)
+            rig.reply(f"voidcraftdev helm {rig.ship} autopilot hold", r"ok.*|refused.*", 20)
+            time.sleep(2)
+            request("enter-orbit", "autopilot-engaged")
+            rig.reply(f"voidcraftdev helm {rig.ship} autopilot off", r"ok.*|refused.*", 20)
+            time.sleep(2)
+
+            # ---- orbital insertion with passengers -----------------------------------------------------------------
+            rig.say("prod-insertion")
+            rig.park("POS_Y", 1000, -2000, 150_000, "0 -25 0 0 0.01 0")
+            time.sleep(3)
+            at = anchor_now()
+            for name, (uuid, kind, dx, dz, yard) in PROD_ENTITIES.items():
+                if yard:
+                    x, y, z = ax + dx + 0.5 - 0.5, ay + 5, az + dz + 0.5 - 0.5
+                else:
+                    x, y, z = deck(dx, dz, at)
+                server.send(SPACE + f"summon {kind} {x} {y} {z} {{UUID:{uuid},NoAI:1b,NoGravity:1b,"
+                            f"Invulnerable:1b,PersistenceRequired:1b}}")
+            time.sleep(2)
+            board_a("voidcraft:space")
+            observer_near("voidcraft:space", at)
+            time.sleep(2)
+            entities("before-insertion")
+            rig.inventory("before-insertion", "PlanetA")
+            mark = server.mark()
+            first = request("enter-orbit", "insertion")
+            # A second press while the first is in hand: answered by name, never a second crossing.
+            request("enter-orbit", "second-press")
+            ended = server.wait(ENDED + r"|QUARANTINE|could not be contained", 240, mark)
+            record(f"TRANSFER insertion {ended.group(0) if ended else 'TIMEOUT'}")
+            if not ended or "ended DESTINATION" not in ended.group(0):
+                raise SystemExit("FAIL insertion did not cross")
+            time.sleep(12)
+            dim = rig.where("inserted")
+            found = rig.reply("voidcraftdev planet where " + rig.ship, r"surface address .* height=([-0-9.E]+)", 20)
+            record(f"HEIGHT inserted {found.group(1) if found else 'unreadable'}")
+            rig.census("inserted", dim)
+            entities("inserted")
+            rig.inventory("inserted", "PlanetA")
+            rig.power("inserted")
+            rig.status("inserted")
+
+            # ---- the surface leg, by ordinary flight after the fixture parks her lower -----------------------------
+            rig.say("prod-surface")
+            at = anchor_now()
+            off("minecraft:overworld", (at[0], -59, at[2]))
+            rig.park("POS_Y", 1400, -2300, 3_000)
+            time.sleep(6)
+            rig.park("POS_Y", 1400, -2300, 80)
+            touchdown(rig)
+            rig.where("landed")
+            request("leave-orbit", "wrong-region")
+
+            # ---- leave orbit from upper orbit ----------------------------------------------------------------------
+            rig.say("prod-leave")
+            rig.park("POS_Y", 1400, -2300, 30_000, "0 0 0")
+            time.sleep(3)
+            board_a("minecraft:overworld")
+            time.sleep(2)
+            mark = server.mark()
+            request("leave-orbit", "leave")
+            ended = server.wait(ENDED + r"|QUARANTINE|could not be contained", 240, mark)
+            record(f"TRANSFER leave {ended.group(0) if ended else 'TIMEOUT'}")
+            if not ended or "ended DESTINATION" not in ended.group(0):
+                raise SystemExit("FAIL leave did not cross")
+            time.sleep(12)
+            dim = rig.where("left")
+            rig.census("left", dim)
+            entities("left")
+            rig.inventory("left", "PlanetA")
+
+            # ---- cancel before the native move ---------------------------------------------------------------------
+            rig.say("prod-cancel")
+            at = anchor_now()
+            off("voidcraft:space", at)
+            rig.park("POS_Y", -3000, 500, 120_000)
+            time.sleep(3)
+            mark = server.mark()
+            rig.reply(f"voidcraftdev planet request {rig.ship} enter-orbit", r"ACCEPTED .*|refused.*", 20)
+            rig.reply(f"voidcraftdev planet request {rig.ship} cancel", r"ACCEPTED .*|refused.*", 20)
+            ended = server.wait(ENDED + r"|cancelled by .* during the survey|withdrawn before it began", 120, mark)
+            record(f"TRANSFER cancel {ended.group(0) if ended else 'TIMEOUT'}")
+            time.sleep(5)
+            rig.where("cancelled")
+
+            # ---- an automatic release by climbing past the release height ------------------------------------------
+            rig.say("prod-climb")
+            rig.park("POS_Y", -3000, 500, 120_000)
+            time.sleep(3)
+            mark = server.mark()
+            request("enter-orbit", "climb-insertion")
+            ended = server.wait(ENDED + r"|QUARANTINE", 240, mark)
+            record(f"TRANSFER climb-insertion {ended.group(0) if ended else 'TIMEOUT'}")
+            time.sleep(10)
+            mark = server.mark()
+            rig.park("POS_Y", -3000, 500, 46_480, "0 50 0")
+            ended = server.wait(ENDED + r"|QUARANTINE", 240, mark)
+            record(f"TRANSFER climb-release {ended.group(0) if ended else 'TIMEOUT'}")
+            auto = server.wait(r"PLANET-REQUEST request leave-orbit \S+ ship \d+ by release-height: (.*)", 1, mark)
+            record(f"AUTO climb {auto.group(0) if auto else 'none'}")
+            time.sleep(10)
+            dim = rig.where("end")
+            rig.census("end", dim)
+            entities("end")
+            for name in gifts:
+                rig.inventory("end", name)
+            rig.status("end")
+            rig.say("done")
+            time.sleep(5)
+        finally:
+            for client in (a, b):
+                client.stop()
+            record(f"server exit {server.stop()}")
+    return 0
+
+
 def fault_matrix(points: list[str]) -> int:
     world = "voidcraft-planet-faults"
     log = REPORT / "faults.log"
@@ -530,6 +760,7 @@ def main() -> int:
     parser.add_argument("--round-trip", action="store_true")
     parser.add_argument("--fault-matrix", nargs="*", metavar="POINT")
     parser.add_argument("--boot-guard", action="store_true")
+    parser.add_argument("--production", action="store_true")
     args = parser.parse_args()
     REPORT.mkdir(parents=True, exist_ok=True)
     status = 0
@@ -539,6 +770,8 @@ def main() -> int:
         status |= fault_matrix(args.fault_matrix or FAULT_POINTS)
     if args.boot_guard:
         status |= boot_guard()
+    if args.production:
+        status |= production()
     return status
 
 

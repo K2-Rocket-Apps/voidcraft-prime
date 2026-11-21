@@ -418,6 +418,27 @@ public final class DevStationCommands {
                 String.format(java.util.Locale.ROOT, " (tow length %.1f m)", metres));
     }
 
+    /**
+     * Asks for a planet transition (Issue #41, ADR-0169 D1) through the Helm station path, from a server seat: the
+     * same {@code nav.planet_transition} a seated pilot presses, decided by the shipped handler and the planet runtime
+     * on the next drain. Automation and any later navigation or warp system use exactly this path.
+     *
+     * @param ctx the dev command context
+     * @param ship the ship asking
+     * @param actor the actor the seat is opened for
+     * @param payload what is asked
+     * @return the submission-stage outcome
+     * @throws DevCommandException when no station on the ship may issue navigation commands
+     */
+    public String planetTransition(DevCommandContext ctx, ShipHandle ship, ActorKey actor,
+            CommandPayload.PlanetTransitionPayload payload) {
+        Objects.requireNonNull(ctx, "ctx");
+        return submit(ctx.stationGateway(), ctx.stations(), ctx.stationProtocol().permissions(), ctx.tick(),
+                ship, actor, StationCommandKinds.NAV_PLANET_TRANSITION, null, payload,
+                "refused, NO_HELM_STATION", "voidcraft:helm_console",
+                " (" + payload.intent().word() + " " + payload.body().path() + ")");
+    }
+
     private static void requireEmitter(ComponentRegistry registry, ShipHandle ship, ComponentKey emitter) {
         ComponentResult<ComponentRecord> found = registry.get(emitter, ship.ship());
         if (!found.isAvailable()) {
@@ -483,7 +504,7 @@ public final class DevStationCommands {
         }
         CommandAcknowledgement submitted = gateway.submit(
                 new CommandEnvelope(session, nextSequence++, kind, ship, station.id(),
-                        new CommandTarget.OnComponent(component), payload),
+                        component == null ? CommandTarget.NONE : new CommandTarget.OnComponent(component), payload),
                 now);
         if (submitted.status() != CommandStatus.ACCEPTED) {
             gateway.closeSession(session, now);
@@ -491,7 +512,7 @@ public final class DevStationCommands {
                     + " (at submission)";
         }
         pending.put(session, new Pending(ship, component, kind, station));
-        return "ACCEPTED " + kind.id() + " for component#" + component.value() + " on ship#"
+        return "ACCEPTED " + kind.id() + (component == null ? "" : " for component#" + component.value()) + " on ship#"
                 + ship.ship().value() + " at " + station.id() + " (" + station.role() + ")" + detail
                 + "; the command bus applies it on the next tick and logs the outcome";
     }
@@ -515,8 +536,9 @@ public final class DevStationCommands {
             if (fired == null) {
                 continue;
             }
-            String outcome = "voidcraftdev station command: " + fired.kind().id() + " for component#"
-                    + fired.mount().value() + " on ship#" + fired.ship().ship().value()
+            String outcome = "voidcraftdev station command: " + fired.kind().id()
+                    + (fired.mount() == null ? "" : " for component#" + fired.mount().value())
+                    + " on ship#" + fired.ship().ship().value()
                     + " was " + acknowledgement.status()
                     + acknowledgement.reason().map(code -> ", " + code.name()).orElse("")
                     + " by the station command pipeline on tick " + tick.tick()

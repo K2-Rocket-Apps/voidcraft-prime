@@ -988,6 +988,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `/voidcraftdev planet bind-earth|park|board|approach|where|status|cancel` drives the staged space-to-surface prototype
   (`PlanetRuntime` over `PlanetTransferCoordinator`); `-Dvoidcraft.planet.faultPause=<stage>` holds a transfer at a
   durable point for a crash test. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Planet transitions").
+- **Production planet handoff** (Issue #41, [ADR-0169](docs/decisions/0169-production-planet-handoff.md)): a pilot asks
+  with `/helm orbit enter [<face> <u> <v>]|leave|cancel` (`voidcraft:nav.planet_transition`; automation and #42/#43
+  submit the same command from a server seat, `/voidcraftdev planet request <ship> ...`); `PlanetTransitionValidator`
+  refuses by name. Insertion from 290 km, every surface-world ship classified and released by climbing, non-player
+  passengers by UUID, the arrival walk, `TransferCompatibility` participants (`planet compat`, `/vcadmin planet
+  compat`), crew-only progress on `voidcraft:planet_transition`, `config/voidcraft-planets.properties`.
+  `python3 scripts/planet-transition-smoke.py --production` judged by `... judge.py production`; same Gradle rule.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).

@@ -1,0 +1,75 @@
+package dev.voidcraft.domain.planet;
+
+import dev.voidcraft.model.planet.PlanetAddress;
+import dev.voidcraft.model.planet.PlanetBinding;
+import dev.voidcraft.model.planet.PlanetFrames.BodyFrame;
+import dev.voidcraft.model.planet.PlanetFrames.Motion;
+import dev.voidcraft.model.planet.PlanetFrames.SurfaceMotion;
+import dev.voidcraft.model.planet.PlanetFrames.VelocityPolicy;
+import dev.voidcraft.model.planet.PlanetTransition.Target;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Issue #41, ADR-0169 D2: orbital insertion from a body's rendezvous range. A body moves through
+ * {@code voidcraft:space} far faster than any hull can fly (Earth about 7.8 km/s), so a production approach does not
+ * ask a pilot to match it: a hull inside the rendezvous range asks to enter orbit and is inserted into upper orbit
+ * above the chart point beneath her (or an explicit target), with ADR-0163 D4's assistance policy unchanged: her own
+ * velocity rotated into the chart, none of the body's orbital or spin carry, her attitude to the local vertical kept.
+ * Pure; it loads nothing and moves nothing.
+ */
+public final class PlanetInsertion {
+    /** The chart height a hull is inserted at: inside upper orbit, 2.4 km under the capture line. */
+    public static final double INSERTION_HEIGHT = 44_000;
+    /** The least rendezvous range, for a small body. */
+    public static final double MIN_RENDEZVOUS_HEIGHT = 100_000;
+
+    private PlanetInsertion() { }
+
+    /** How far above a body's face (Chebyshev height) a hull may ask to be inserted: at least 100 km, else 2R. */
+    public static double rendezvousHeight(PlanetBinding binding) {
+        Objects.requireNonNull(binding, "binding");
+        return Math.max(MIN_RENDEZVOUS_HEIGHT, 2 * binding.radiusMetres());
+    }
+
+    /** A body-relative point's height above the nominal cube face. */
+    public static double heightOf(PlanetBinding binding, WorldVector bodyPoint) {
+        return Math.max(Math.abs(bodyPoint.x()), Math.max(Math.abs(bodyPoint.y()), Math.abs(bodyPoint.z())))
+                - binding.radiusMetres();
+    }
+
+    /** True when the target lies on the binding's closed chart. */
+    public static boolean onChart(PlanetBinding binding, Target target) {
+        return Math.abs(target.u()) <= binding.radiusMetres() && Math.abs(target.v()) <= binding.radiusMetres();
+    }
+
+    /**
+     * The insertion pose: the capture projection of the pilot's motion at this body tick, then placed at
+     * {@link #INSERTION_HEIGHT} (or lower, when she is already deeper) above the point beneath her or the target.
+     *
+     * @throws IllegalArgumentException when the hull is outside the rendezvous range or the target is off the chart
+     */
+    public static SurfaceMotion insert(PlanetBinding binding, BodyFrame body, Motion pilot, Optional<Target> target) {
+        Objects.requireNonNull(target, "target");
+        SurfaceMotion captured = PlanetTransforms.captureAssisted(binding, body, pilot, false);
+        if (captured.height() > rendezvousHeight(binding)) {
+            throw new IllegalArgumentException("hull is outside the rendezvous range");
+        }
+        PlanetAddress address = captured.address();
+        if (target.isPresent()) {
+            Target chart = target.orElseThrow();
+            if (!onChart(binding, chart)) {
+                throw new IllegalArgumentException("target is outside the chart");
+            }
+            address = new PlanetAddress(binding.body(), binding.revision(), chart.face(), chart.u(), chart.v());
+        }
+        double height = Math.min(captured.height(), INSERTION_HEIGHT);
+        if (height <= PlanetApproach.LOW_ORBIT_HEIGHT + PlanetApproach.HYSTERESIS) {
+            // A hull already deep in the body's bands is still inserted into upper orbit: the surface leg is flown.
+            height = INSERTION_HEIGHT;
+        }
+        return new SurfaceMotion(address, height, captured.modelAnchor(), captured.rotation(),
+                captured.linearVelocity(), captured.angularVelocity(), VelocityPolicy.ASSISTED_PILOT);
+    }
+}
