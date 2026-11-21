@@ -92,6 +92,23 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         return runtime.execute(request);
     }
 
+    private java.util.function.Supplier<dev.voidcraft.bootstrap.navigation.NavigationRuntime> navigations = () -> null;
+
+    /** Issue #42: {@code nav}. */
+    public void attachNavigation(java.util.function.Supplier<dev.voidcraft.bootstrap.navigation.NavigationRuntime>
+            runtime) {
+        navigations = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    @Override
+    public List<String> nav(String request) {
+        dev.voidcraft.bootstrap.navigation.NavigationRuntime runtime = navigations.get();
+        if (runtime == null) {
+            throw new DevCommandGatewayException("navigation is not composed");
+        }
+        return runtime.command(request.trim().isEmpty() ? new String[0] : request.trim().split("\\s+"));
+    }
+
     private dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation spaceRelocation;
 
     /** Issue #745: {@code ship space}. */

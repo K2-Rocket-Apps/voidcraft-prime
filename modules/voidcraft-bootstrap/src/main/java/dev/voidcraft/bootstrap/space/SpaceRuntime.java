@@ -1129,6 +1129,21 @@ public final class SpaceRuntime {
         return new TickStamp(server.overworld().getGameTime());
     }
 
+    /** @return the celestial registry, for navigation to read (ADR-0169 D2) */
+    public dev.voidcraft.domain.space.CelestialRegistry registry() {
+        return service.registry();
+    }
+
+    /** @return where bodies are, as navigation reads them (ADR-0169 D5) */
+    public dev.voidcraft.domain.navigation.NavigationSpace navigationSpace() {
+        return dev.voidcraft.domain.navigation.NavigationSpace.of(service.registry(), service.layout());
+    }
+
+    /** @return the celestial tick now: the overworld's game time, as the sky and the registry read it */
+    public long celestialTickNow() {
+        return celestialTick(server).tick();
+    }
+
     /**
      * Stop for the run: save the registry if it changed, then write the object state synchronously, so that a
      * clean shutdown loses nothing the debounced writer had not got to (ADR-0109 D8).

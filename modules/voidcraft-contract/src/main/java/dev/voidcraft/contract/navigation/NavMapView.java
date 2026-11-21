@@ -1,0 +1,313 @@
+package dev.voidcraft.contract.navigation;
+
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.navigation.ChartLevel;
+import dev.voidcraft.model.navigation.DestinationTier;
+import dev.voidcraft.model.navigation.DisclosedFeature;
+import dev.voidcraft.model.navigation.DistanceFrame;
+import dev.voidcraft.model.navigation.KnowledgeState;
+import dev.voidcraft.model.navigation.LegMode;
+import dev.voidcraft.model.navigation.PlanStatus;
+import dev.voidcraft.model.navigation.RouteFault;
+import dev.voidcraft.model.navigation.RoutePreference;
+import dev.voidcraft.model.navigation.SecurityLevel;
+import dev.voidcraft.model.navigation.StaleReason;
+import dev.voidcraft.model.planet.CubeFace;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalDouble;
+
+/**
+ * One seat's Helm map (ADR-0169 D7): one level of the hierarchy as the ship's charts know it, and nothing else.
+ *
+ * <p><b>A projection, never truth.</b> Every place in it is one the ship has charted; positions are in the named
+ * {@link Frame}; every hazard, obstacle, anomaly, security level and faction is what the charts disclose, so an
+ * unsurveyed place carries {@link KnowledgeState#UNKNOWN} and no value, and a suspected feature carries no label.
+ * Route options are the server's own plans, and a confirmation names one by digest; the client draws, it never
+ * routes.
+ *
+ * <p><b>One level at a time.</b> Children are one page of one focus: the map loads lazily as it is browsed, and no
+ * level costs more than {@link #MAX_CHILDREN} entries, however large the catalog.
+ *
+ * @param catalogRevision the catalog revision every route here was planned under
+ * @param chartsRevision the ship's charts revision this was projected from
+ * @param focus the level shown
+ * @param frame the frame of every position here
+ * @param worldScale for {@link Frame#SPACE}, the system's {@code metres_per_world_metre}; zero otherwise
+ * @param breadcrumb the focus's ancestors, root first
+ * @param children this page of the focus's charted children
+ * @param page which page this is
+ * @param pages how many pages there are
+ * @param shipAt where the ship is in this frame, when she is in it
+ * @param shipPlace the destination the ship is at or in, when there is one
+ * @param lanes the charted lanes among this page's systems
+ * @param selection the selected destination, when it is charted
+ * @param confirmed the ship's confirmed route, when she has one
+ */
+public record NavMapView(
+        long catalogRevision,
+        long chartsRevision,
+        Place focus,
+        Frame frame,
+        long worldScale,
+        List<Place> breadcrumb,
+        List<MapNode> children,
+        int page,
+        int pages,
+        Optional<MapPoint> shipAt,
+        Optional<Place> shipPlace,
+        List<MapLane> lanes,
+        Optional<Selection> selection,
+        Optional<Confirmed> confirmed) {
+
+    /** The most children one page holds. */
+    public static final int MAX_CHILDREN = 40;
+    /** The most ancestors. */
+    public static final int MAX_BREADCRUMB = 12;
+    /** The most lanes one page draws. */
+    public static final int MAX_LANES = 64;
+    /** The most features a selection lists. */
+    public static final int MAX_FEATURES = 16;
+    /** The most legs a route lists. */
+    public static final int MAX_LEGS = 24;
+
+    /** What the positions of a view are measured in. <b>Append-only.</b> */
+    public enum Frame {
+        /** Celestial registry metres from the focus's centre; the map shows light-years. */
+        CELESTIAL,
+        /** {@code voidcraft:space} world metres from the focus body or system root at the projected tick. */
+        SPACE,
+        /** Surface chart metres (u, v) on each face of the focus's body. */
+        SURFACE_CHART
+    }
+
+    /**
+     * A place, by key, tier and name, at the level the ship knows it.
+     *
+     * @param key its key
+     * @param tier its tier
+     * @param name its name
+     * @param level what the ship knows of it; never uncharted
+     */
+    public record Place(CelestialKey key, DestinationTier tier, String name, ChartLevel level) {
+        public Place {
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(tier, "tier");
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(level, "level");
+            if (level == ChartLevel.UNCHARTED) {
+                throw new IllegalArgumentException("an uncharted place is never in a view");
+            }
+        }
+    }
+
+    /**
+     * A point in the view's frame, top-down: x and z.
+     *
+     * @param x the x coordinate, in the frame's metres
+     * @param z the z coordinate
+     */
+    public record MapPoint(double x, double z) {
+        public MapPoint {
+            if (!Double.isFinite(x) || !Double.isFinite(z)) {
+                throw new IllegalArgumentException("a map point is finite");
+            }
+        }
+    }
+
+    /**
+     * One child on the map.
+     *
+     * @param place what it is
+     * @param at where, in the view's frame
+     * @param ringMetres an orbit's radius from its body's centre, in world metres; zero otherwise
+     * @param face a surface target's face
+     * @param browsable whether it has charted children to look at
+     * @param knownFeatures how many features of it are known
+     * @param suspectedFeatures how many are suspected
+     * @param security its security, when surveyed and charted
+     */
+    public record MapNode(Place place, MapPoint at, double ringMetres, Optional<CubeFace> face, boolean browsable,
+            int knownFeatures, int suspectedFeatures, Optional<SecurityLevel> security) {
+        public MapNode {
+            Objects.requireNonNull(place, "place");
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(face, "face");
+            Objects.requireNonNull(security, "security");
+            if (!Double.isFinite(ringMetres) || ringMetres < 0 || knownFeatures < 0 || suspectedFeatures < 0) {
+                throw new IllegalArgumentException("bad map node figures");
+            }
+        }
+    }
+
+    /**
+     * A charted lane between two of this page's children.
+     *
+     * @param from the index of one end in {@link #children}
+     * @param to the index of the other
+     * @param level what the ship knows of the lane
+     * @param blocked whether a known obstacle blocks it
+     */
+    public record MapLane(int from, int to, ChartLevel level, boolean blocked) {
+        public MapLane {
+            Objects.requireNonNull(level, "level");
+            if (from < 0 || to < 0 || from == to || level == ChartLevel.UNCHARTED) {
+                throw new IllegalArgumentException("bad map lane");
+            }
+        }
+    }
+
+    /**
+     * What the Helm is told about the selected destination.
+     *
+     * @param place what it is
+     * @param features what the charts disclose of it, at most {@link #MAX_FEATURES}
+     * @param securityState whether its security is known
+     * @param security its security, present exactly when known
+     * @param factionState whether the power that holds it is known
+     * @param faction that power, present exactly when known
+     * @param routable whether a route may end there
+     * @param options one route option a preference, when routable
+     */
+    public record Selection(Place place, List<DisclosedFeature> features, KnowledgeState securityState,
+            Optional<SecurityLevel> security, KnowledgeState factionState, Optional<String> faction,
+            boolean routable, List<RouteOption> options) {
+        public Selection {
+            Objects.requireNonNull(place, "place");
+            features = List.copyOf(Objects.requireNonNull(features, "features"));
+            Objects.requireNonNull(securityState, "securityState");
+            Objects.requireNonNull(security, "security");
+            Objects.requireNonNull(factionState, "factionState");
+            Objects.requireNonNull(faction, "faction");
+            options = List.copyOf(Objects.requireNonNull(options, "options"));
+            if ((securityState == KnowledgeState.KNOWN) != security.isPresent()
+                    || (factionState == KnowledgeState.KNOWN) != faction.isPresent()) {
+                throw new IllegalArgumentException("a field carries a value exactly when it is known");
+            }
+            if (securityState == KnowledgeState.UNCERTAIN || factionState == KnowledgeState.UNCERTAIN) {
+                throw new IllegalArgumentException("security and faction are known or unknown");
+            }
+            if (features.size() > MAX_FEATURES || options.size() > RoutePreference.values().length) {
+                throw new IllegalArgumentException("too many features or options");
+            }
+        }
+    }
+
+    /**
+     * One route the server would fly, or why there is none.
+     *
+     * @param preference what it was chosen for
+     * @param fault why there is no route
+     * @param legs its legs
+     * @param seconds its estimated time
+     * @param energyJoules its estimated energy beyond ordinary flight, when estimated
+     * @param warpRequired whether it needs warp
+     * @param digest its {@code RoutePlan.digestOf}, which a confirmation names
+     */
+    public record RouteOption(RoutePreference preference, Optional<RouteFault> fault, List<Leg> legs, long seconds,
+            OptionalDouble energyJoules, boolean warpRequired, long digest) {
+        public RouteOption {
+            Objects.requireNonNull(preference, "preference");
+            Objects.requireNonNull(fault, "fault");
+            legs = List.copyOf(Objects.requireNonNull(legs, "legs"));
+            Objects.requireNonNull(energyJoules, "energyJoules");
+            if (fault.isPresent() != legs.isEmpty() || legs.size() > MAX_LEGS || seconds < 0) {
+                throw new IllegalArgumentException("an option has legs exactly when it has no fault");
+            }
+        }
+    }
+
+    /**
+     * One leg as the Helm reads it.
+     *
+     * @param to where it ends
+     * @param mode how it is flown
+     * @param frame its distance's frame
+     * @param distanceMetres its distance
+     * @param seconds its estimated time
+     * @param warpRequired whether it needs warp
+     * @param knownFeatures how many known features lie at its end
+     * @param suspectedFeatures how many suspected ones
+     */
+    public record Leg(Place to, LegMode mode, DistanceFrame frame, double distanceMetres, long seconds,
+            boolean warpRequired, int knownFeatures, int suspectedFeatures) {
+        public Leg {
+            Objects.requireNonNull(to, "to");
+            Objects.requireNonNull(mode, "mode");
+            Objects.requireNonNull(frame, "frame");
+            if (!Double.isFinite(distanceMetres) || distanceMetres < 0 || seconds < 0 || knownFeatures < 0
+                    || suspectedFeatures < 0) {
+                throw new IllegalArgumentException("bad leg figures");
+            }
+        }
+    }
+
+    /**
+     * The ship's confirmed route.
+     *
+     * @param destination where it ends
+     * @param preference what it was chosen for
+     * @param status whether it may still be flown
+     * @param reason why not
+     * @param legs its legs
+     * @param seconds its estimated time when it was planned
+     * @param digest its digest
+     */
+    public record Confirmed(Place destination, RoutePreference preference, PlanStatus status, StaleReason reason,
+            List<Leg> legs, long seconds, long digest) {
+        public Confirmed {
+            Objects.requireNonNull(destination, "destination");
+            Objects.requireNonNull(preference, "preference");
+            Objects.requireNonNull(status, "status");
+            Objects.requireNonNull(reason, "reason");
+            legs = List.copyOf(Objects.requireNonNull(legs, "legs"));
+            if (legs.size() > MAX_LEGS || seconds < 0) {
+                throw new IllegalArgumentException("bad confirmed route");
+            }
+        }
+    }
+
+    public NavMapView {
+        Objects.requireNonNull(focus, "focus");
+        Objects.requireNonNull(frame, "frame");
+        breadcrumb = List.copyOf(Objects.requireNonNull(breadcrumb, "breadcrumb"));
+        children = List.copyOf(Objects.requireNonNull(children, "children"));
+        Objects.requireNonNull(shipAt, "shipAt");
+        Objects.requireNonNull(shipPlace, "shipPlace");
+        lanes = List.copyOf(Objects.requireNonNull(lanes, "lanes"));
+        Objects.requireNonNull(selection, "selection");
+        Objects.requireNonNull(confirmed, "confirmed");
+        if (breadcrumb.size() > MAX_BREADCRUMB || children.size() > MAX_CHILDREN || lanes.size() > MAX_LANES) {
+            throw new IllegalArgumentException("a view is bounded");
+        }
+        if (page < 0 || pages < 1 || page >= pages || worldScale < 0) {
+            throw new IllegalArgumentException("bad page " + page + " of " + pages);
+        }
+        for (MapLane lane : lanes) {
+            if (lane.from() >= children.size() || lane.to() >= children.size()) {
+                throw new IllegalArgumentException("a lane joins two of this page's children");
+            }
+        }
+    }
+
+    /**
+     * This view with each route option cut to its last leg and the confirmed route to none: what is sent when the
+     * whole view would not fit the per-seat byte budget. The options keep their figures and digests, so a route
+     * can still be compared and confirmed.
+     *
+     * @return the trimmed view
+     */
+    public NavMapView withoutLegs() {
+        Optional<Selection> trimmed = selection.map(s -> new Selection(s.place(), s.features(), s.securityState(),
+                s.security(), s.factionState(), s.faction(), s.routable(), s.options().stream()
+                        .map(o -> new RouteOption(o.preference(), o.fault(), o.legs().isEmpty() ? List.of()
+                                : List.of(o.legs().get(o.legs().size() - 1)), o.seconds(), o.energyJoules(),
+                                o.warpRequired(), o.digest()))
+                        .toList()));
+        Optional<Confirmed> lighter = confirmed.map(c -> new Confirmed(c.destination(), c.preference(), c.status(),
+                c.reason(), List.of(), c.seconds(), c.digest()));
+        return new NavMapView(catalogRevision, chartsRevision, focus, frame, worldScale, breadcrumb, children, page,
+                pages, shipAt, shipPlace, lanes, trimmed, lighter);
+    }
+}

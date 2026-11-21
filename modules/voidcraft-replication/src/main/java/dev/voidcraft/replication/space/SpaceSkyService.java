@@ -1240,6 +1240,17 @@ public final class SpaceSkyService {
                 : "", record, Optional.of(audit));
     }
 
+    /**
+     * The celestial registry, for navigation to read (ADR-0169 D2): its catalog is built from it and its routes are
+     * planned over its pure ephemeris. Read only, on the server thread; nothing but this service writes it.
+     *
+     * @return the registry
+     */
+    public CelestialRegistry registry() {
+        requireBooted();
+        return registry;
+    }
+
     /** @return what a world save should hold now */
     public SpaceContents contents() {
         requireBooted();
