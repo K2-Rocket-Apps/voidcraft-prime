@@ -243,6 +243,9 @@ def judge_faults(directory: Path) -> None:
             counts = cargo_counts(rig, after, item)
             check(sum(counts.values()) == expected and sum(1 for c in counts.values() if c) == 1,
                   f"{point}: {expected} {item} exactly once after recovery", f"{counts}")
+        stand = next((l for l in rig if l.startswith(f"PASSENGER {after} ")), "")
+        counts = [int(n) for n in re.findall(r"=(\d+)", stand)]
+        check(sum(counts) == 1, f"{point}: the shipyard passenger exactly once after recovery (Issue #41)", stand)
     check(not any("could not be contained" in l for l in log), "no fault left ownership uncontained")
 
 
@@ -278,12 +281,12 @@ def judge_production(directory: Path) -> None:
     def answer(label: str) -> str:
         return next((l for l in rig if l.startswith(f"REQUEST {label} ")), "")
 
-    for label, refusal in (("out-of-range", "OUT_OF_RANGE"), ("autopilot-engaged", "INCOMPATIBLE_STATE"),
-                           ("wrong-region", "WRONG_REGION")):
+    for label, refusal in (("out-of-range", "OUT_OF_RANGE"), ("crowd", "CREW"), ("wrong-region", "WRONG_REGION")):
         line = answer(label)
         check(f"refused {refusal}" in line and "submit=ACCEPTED voidcraft:nav.planet_transition" in line,
               f"{label}: pressed through the Helm station and refused by name ({refusal})", line[-200:])
-    check("autopilot" in answer("autopilot-engaged"), "the incompatible-state refusal names the autopilot")
+    check("65 other entities" in answer("crowd"), "the crew refusal counts the 65 entities aboard",
+          answer("crowd")[-160:])
     check("accepted" in answer("insertion") and "submit=ACCEPTED voidcraft:nav.planet_transition" in answer(
         "insertion"), "the insertion request was accepted at the Helm", answer("insertion")[-200:])
     second = answer("second-press")
@@ -322,16 +325,24 @@ def judge_production(directory: Path) -> None:
               "Earth's 7.8 km/s", f"{linear}")
 
     # ---- passengers: exactly once, in the hull's world --------------------------------------------------------
-    for label, dimension in (("inserted", "minecraft:overworld"), ("left", "voidcraft:space")):
-        for name in ("pig", "stand", "yard"):
+    # The rig's fixture parks (the surface leg) move the hull without anyone standing in the world aboard, so only
+    # the shipyard stand is still aboard for the later crossings; all three are aboard for the insertion.
+    for label, dimension, names in (("inserted", "minecraft:overworld", ("item", "stand", "yard")),
+                                    ("left", "voidcraft:space", ("yard",))):
+        for name in names:
             line = next((l for l in rig if l.startswith(f"ENTITY {label} {name} ")), "")
-            check(f"dimension={dimension}" in line, f"{label}: the {name} crossed with the hull, into {dimension}",
-                  line[-160:])
+            check(f" in={dimension}x1 " in line, f"{label}: the {name} crossed with the hull, exactly once, into "
+                  f"{dimension}", line[-160:])
     moved = [l for l in server if "PLANET-PASSENGER" in l]
-    check(len(moved) >= 6, "every non-player passenger was placed by UUID on both crossings", f"{len(moved)}")
+    first = [l for l in moved if "transfer=1 " in l]
+    check(len(first) == 3, "the insertion placed all three non-player passengers by UUID", f"{len(first)}")
+    yard = [l for l in moved if " SHIPYARD " in l]
+    check(len(yard) == 4, "the shipyard stand was placed on each of the four crossings", f"{len(yard)}")
+    roster = [l for l in server if "PLANET-ROSTER" in l]
+    print("INFO " + (roster[0].split("PLANET-ROSTER ", 1)[1] if roster else "no roster line"))
     check(any(" SHIPYARD " in l for l in moved), "a shipyard entity crossed as a SHIPYARD passenger")
     end_yard = next((l for l in rig if l.startswith("ENTITY end yard ")), "")
-    check("dimension=voidcraft:space" in end_yard, "the shipyard stand is back in space after the climb release",
+    check(" in=voidcraft:space" in end_yard and "," not in end_yard.split(" in=")[1].split()[0], "the shipyard stand is back in space after the climb release",
           end_yard[-160:])
 
     # ---- cargo and identity -----------------------------------------------------------------------------------

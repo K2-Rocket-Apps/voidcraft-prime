@@ -426,11 +426,11 @@ def round_trip() -> int:
 
 PROD_ENTITIES = {
     # name: (uuid int array, entity, deck offset dx, dz, shipyard?)
-    "pig": ("[I;41,0,0,1]", "minecraft:pig", 2.5, -2.5, False),
+    "item": ("[I;41,0,0,1]", "minecraft:item", -1.5, -2.5, False),
     "stand": ("[I;41,0,0,2]", "minecraft:armor_stand", -2.5, -2.5, False),
     "yard": ("[I;41,0,0,3]", "minecraft:armor_stand", -2.5, 2.5, True),
 }
-PROD_UUIDS = {"pig": "00000029-0000-0000-0000-000000000001", "stand": "00000029-0000-0000-0000-000000000002",
+PROD_UUIDS = {"item": "00000029-0000-0000-0000-000000000001", "stand": "00000029-0000-0000-0000-000000000002",
               "yard": "00000029-0000-0000-0000-000000000003"}
 REQUEST = r"PLANET-REQUEST request (\S+) \S+ ship \d+ by (\S+): (.*)"
 
@@ -488,26 +488,34 @@ def production() -> int:
                 return (at[0] + (ax + dx + 0.5) - mx, at[1] + (ay + 5) - my, at[2] + (az + dz + 0.5) - mz)
 
             def board_a(dimension: str) -> None:
+                # Survival first: spectator to creative keeps her flying, and a flying player does not fall with the hull.
+                server.send("gamemode survival PlanetA")
+                server.send("gamemode creative PlanetA")
                 record("BOARD " + (rig.reply(f"voidcraftdev planet board {rig.ship} PlanetA 1 4.5 -1",
                                              r"boarded .*|planet: .*", 20) or re.match("x", "x")).group(0))
 
             def entities(label: str) -> None:
-                for name, uuid in PROD_UUIDS.items():
+                # A UUID selector searches every world; `distance=0..` keeps the test to the dimension it runs in.
+                for name, (uuid_array, _, _, _, _) in PROD_ENTITIES.items():
+                    found = []
                     for dim in ("voidcraft:space", "minecraft:overworld"):
-                        found = rig.reply(f"execute in {dim} run data get entity {uuid} Pos",
-                                          r"has the following entity data: (.*)|No entity was found", 10)
-                        # A UUID selector finds an entity in any loaded world; ask its dimension too.
-                        where = rig.reply(f"execute as {uuid} run data get entity @s Dimension",
-                                          r'has the following entity data: "([a-z_:]+)"|No entity was found', 10)
-                        record(f"ENTITY {label} {name} asked={dim} pos={found.group(0)[:120] if found else 'none'} "
-                               f"dimension={where.group(1) if where and where.group(1) else 'none'}")
-                        break
+                        test = rig.reply(f"execute in {dim} positioned 0 0 0 if entity @e[nbt={{UUID:{uuid_array}}},"
+                                         f"distance=0..]", r"Test passed, count: (\d+)|Test failed", 10)
+                        if test and test.group(1):
+                            found.append(f"{dim}x{test.group(1)}")
+                    pos = rig.reply(f"data get entity {PROD_UUIDS[name]} Pos",
+                                    r"has the following entity data: (.*)|No entity", 6)
+                    record(f"ENTITY {label} {name} in={','.join(found) or 'none'} "
+                           f"pos={pos.group(0)[:120] if pos else 'none'}")
 
             def observer_near(dimension: str, at: tuple[float, float, float]) -> None:
                 server.send(f"execute in {dimension} run tp PlanetB {at[0] + 60} {at[1]} {at[2]}")
                 time.sleep(3)
 
             def off(dimension: str, at: tuple[float, float, float]) -> None:
+                # Spectator while stepped off: a player leaving a falling hull keeps her speed, and creative falls
+                # through a chunk that has not loaded yet.
+                server.send("gamemode spectator PlanetA")
                 server.send(f"execute in {dimension} run tp PlanetA {at[0] + 40} {at[1]} {at[2]}")
                 time.sleep(4)
 
@@ -528,19 +536,28 @@ def production() -> int:
             rig.say("prod-out-of-range")
             rig.park("POS_Y", 1000, -2000, 400_000)
             time.sleep(3)
+            board_a("voidcraft:space")
             request("enter-orbit", "out-of-range")
-            rig.say("prod-autopilot")
+            off("voidcraft:space", anchor_now())
+            # More passengers than a crossing carries: 65 armour stands in her shipyard cells. (An engaged autopilot
+            # cannot be probed from here: the server seat that presses the request takes the Helm lease, and a lease
+            # handover disengages the autopilot by design; the autopilot participant is unit-tested.)
+            rig.say("prod-crowd")
             rig.park("POS_Y", 1000, -2000, 150_000)
             time.sleep(3)
-            rig.reply(f"voidcraftdev helm {rig.ship} autopilot hold", r"ok.*|refused.*", 20)
-            time.sleep(2)
-            request("enter-orbit", "autopilot-engaged")
-            rig.reply(f"voidcraftdev helm {rig.ship} autopilot off", r"ok.*|refused.*", 20)
-            time.sleep(2)
+            for i in range(65):
+                server.send(SPACE + f"summon minecraft:armor_stand {ax - 2 + (i % 5) * 0.9} {ay + 5} "
+                            f"{az - 2 + (i // 5) * 0.3} {{Tags:[\"crowd\"],NoGravity:1b,Invisible:1b}}")
+            time.sleep(3)
+            request("enter-orbit", "crowd")
+            server.send(SPACE + "kill @e[tag=crowd]")
+            time.sleep(3)
 
             # ---- orbital insertion with passengers -----------------------------------------------------------------
             rig.say("prod-insertion")
-            rig.park("POS_Y", 1000, -2000, 150_000, "0 -25 0 0 0.01 0")
+            # Turning at 0.01 rad/s but not translating: floating passengers stay in her envelope while the rig
+            # samples them, and the turn still has to survive the crossing.
+            rig.park("POS_Y", 1000, -2000, 150_000, "0 0 0 0 0.01 0")
             time.sleep(3)
             at = anchor_now()
             for name, (uuid, kind, dx, dz, yard) in PROD_ENTITIES.items():
@@ -548,14 +565,15 @@ def production() -> int:
                     x, y, z = ax + dx + 0.5 - 0.5, ay + 5, az + dz + 0.5 - 0.5
                 else:
                     x, y, z = deck(dx, dz, at)
-                server.send(SPACE + f"summon {kind} {x} {y} {z} {{UUID:{uuid},NoAI:1b,NoGravity:1b,"
-                            f"Invulnerable:1b,PersistenceRequired:1b}}")
+                extra = (',Item:{id:"minecraft:stone",Count:1b},PickupDelay:32767,Age:-32768'
+                         if kind == "minecraft:item" else ",NoAI:1b,PersistenceRequired:1b")
+                server.send(SPACE + f"summon {kind} {x} {y} {z} {{UUID:{uuid},NoGravity:1b,Invulnerable:1b{extra}}}")
             time.sleep(2)
-            board_a("voidcraft:space")
             observer_near("voidcraft:space", at)
-            time.sleep(2)
             entities("before-insertion")
             rig.inventory("before-insertion", "PlanetA")
+            # Boarded last: a player standing aboard a hull in space is not held to it for long.
+            board_a("voidcraft:space")
             mark = server.mark()
             first = request("enter-orbit", "insertion")
             # A second press while the first is in hand: answered by name, never a second crossing.
@@ -576,8 +594,7 @@ def production() -> int:
 
             # ---- the surface leg, by ordinary flight after the fixture parks her lower -----------------------------
             rig.say("prod-surface")
-            at = anchor_now()
-            off("minecraft:overworld", (at[0], -59, at[2]))
+            off("minecraft:overworld", (0, -59, 0))
             rig.park("POS_Y", 1400, -2300, 3_000)
             time.sleep(6)
             rig.park("POS_Y", 1400, -2300, 80)
@@ -588,10 +605,10 @@ def production() -> int:
             # ---- leave orbit from upper orbit ----------------------------------------------------------------------
             rig.say("prod-leave")
             rig.park("POS_Y", 1400, -2300, 30_000, "0 0 0")
-            time.sleep(3)
-            board_a("minecraft:overworld")
-            time.sleep(2)
+            # Boarded the moment before the press: on the Overworld leg she free-falls, and a player is not held to a
+            # falling hull for long (ADR-0163's rig boards 0.2 s before its ascent for the same reason).
             mark = server.mark()
+            board_a("minecraft:overworld")
             request("leave-orbit", "leave")
             ended = server.wait(ENDED + r"|QUARANTINE|could not be contained", 240, mark)
             record(f"TRANSFER leave {ended.group(0) if ended else 'TIMEOUT'}")
@@ -657,7 +674,13 @@ def fault_matrix(points: list[str]) -> int:
     rig.boot()
     rig.build_hull()
     rig.reply("voidcraftdev planet bind-earth", r"Earth bound.*", 20)
+    # Issue #41: a passenger in her shipyard cells, which every crossing carries and every recovery must leave once.
+    ax, ay, az = rig.anchor
+    server.send(SPACE + f"summon minecraft:armor_stand {ax - 2} {ay + 5} {az + 3} "
+                "{UUID:[I;41,0,0,9],NoGravity:1b,Invulnerable:1b}")
+    time.sleep(2)
     rig.census("baseline", "voidcraft:space")
+    passenger(rig, "baseline")
     rig_state.update(ship=rig.ship, anchor=rig.anchor, model=rig.model)
     server.ask("save-all flush", r"Saved the game", 60)
     record(f"server exit {server.stop()}")
@@ -701,6 +724,7 @@ def fault_matrix(points: list[str]) -> int:
             time.sleep(10)
             dim = rig.where(f"{point}-after")
             rig.census(f"{point}-after", dim)
+            passenger(rig, f"{point}-after")
             rig.status(f"{point}-after")
             if dim == "minecraft:overworld":
                 # A hull proved in the Overworld arrives ~40 km up; land her before the next point's boot.
@@ -722,6 +746,16 @@ def fault_matrix(points: list[str]) -> int:
 
 
 rig_state: dict = {}
+
+
+def passenger(rig: Rig, label: str) -> None:
+    """Counts the shipyard passenger in each dimension (a UUID test limited to that dimension)."""
+    found = []
+    for dim in ("voidcraft:space", "minecraft:overworld"):
+        test = rig.reply(f"execute in {dim} positioned 0 0 0 if entity @e[nbt={{UUID:[I;41,0,0,9]}},distance=0..]",
+                         r"Test passed, count: (\d+)|Test failed", 10)
+        found.append(f"{dim}={test.group(1) if test and test.group(1) else 0}")
+    record(f"PASSENGER {label} " + " ".join(found))
 
 
 def boot_guard() -> int:

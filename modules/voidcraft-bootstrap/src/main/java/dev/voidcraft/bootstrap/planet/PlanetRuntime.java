@@ -973,6 +973,17 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             return Optional.empty();
         }
         passengers.sort(Comparator.comparing(Passenger::id));
+        LOGGER.info("PLANET-ROSTER ship={} players={} passengers={} {}", transfer.ship.value(), players,
+                passengers.size(), passengers.stream().map(p -> p.kind() + ":" + p.seat().orElse("player") + ":"
+                        + p.id()).toList());
+        for (ServerPlayer nearby : level.players()) {
+            WorldPoint at = new WorldPoint(nearby.getX(), nearby.getY(), nearby.getZ());
+            if (at.minus(frame.worldAnchor()).length() > 64) { continue; }
+            ModelPoint local = frame.toModel(at);
+            LOGGER.info("PLANET-ROSTER-NEAR ship={} player={} world={} local={} extent={}..{} inside={} box={}",
+                    transfer.ship.value(), nearby.getGameProfile().getName(), at, local, extent.min(), extent.max(),
+                    inside(extent, local), worldBox(frame, extent));
+        }
         return Optional.of(List.copyOf(passengers));
     }
 
@@ -983,7 +994,9 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
      */
     private static List<Entity> aboard(ServerLevel level, ShipFrame frame, BlockRegion extent) {
         Map<UUID, Entity> found = new LinkedHashMap<>();
-        AABB world = worldBox(frame, extent).inflate(2);
+        // The whole envelope ShipCrewCarrier.inside accepts (a block's margin round her and four above her top),
+        // with a block to spare: found live, a player standing high on her top deck was outside a 2-block box.
+        AABB world = worldBox(frame, extent, 2, 6);
         AABB yard = new AABB(extent.min().x(), extent.min().y(), extent.min().z(), extent.max().x() + 1,
                 extent.max().y() + 1, extent.max().z() + 1);
         for (AABB box : List.of(world, yard)) {
@@ -1007,13 +1020,18 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     }
 
     private static AABB worldBox(ShipFrame frame, BlockRegion extent) {
+        return worldBox(frame, extent, 0, 0);
+    }
+
+    /** The world box of her extent grown by {@code margin} on every side and {@code above} more on top. */
+    private static AABB worldBox(ShipFrame frame, BlockRegion extent, double margin, double above) {
         double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, minZ = Double.MAX_VALUE;
         double maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
         for (int corner = 0; corner < 8; corner++) {
             WorldPoint p = frame.toWorld(new ModelPoint(
-                    (corner & 1) == 0 ? extent.min().x() : extent.max().x() + 1,
-                    (corner & 2) == 0 ? extent.min().y() : extent.max().y() + 1,
-                    (corner & 4) == 0 ? extent.min().z() : extent.max().z() + 1));
+                    (corner & 1) == 0 ? extent.min().x() - margin : extent.max().x() + 1 + margin,
+                    (corner & 2) == 0 ? extent.min().y() - margin : extent.max().y() + 1 + margin + above,
+                    (corner & 4) == 0 ? extent.min().z() - margin : extent.max().z() + 1 + margin));
             minX = Math.min(minX, p.x()); minY = Math.min(minY, p.y()); minZ = Math.min(minZ, p.z());
             maxX = Math.max(maxX, p.x()); maxY = Math.max(maxY, p.y()); maxZ = Math.max(maxZ, p.z());
         }
@@ -1165,6 +1183,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         Fault clear = destinationClear(manifest.request(), manifest.request().destination());
         if (clear != Fault.NONE) { return new Completion(id, handle, Progress.REFUSED, Usage.none(), clear); }
         for (Passenger passenger : manifest.passengers()) {
+            if (passenger.kind() != PassengerKind.PLAYER) { continue; } // Entities are found by UUID at placement.
             ServerPlayer player = server.getPlayerList().getPlayer(passenger.id());
             if (player == null && arrivals.containsKey(passenger.id())) { continue; } // Offline crew: placed on join.
             if (player == null || player.isPassenger() || !levelKey(player.level()).equals(
@@ -1320,6 +1339,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         DimensionKey from = manifest.request().source().frame().dimension();
         DimensionKey to = manifest.request().destination().frame().dimension();
         for (Passenger passenger : manifest.passengers()) {
+            if (passenger.kind() != PassengerKind.PLAYER) { continue; }
             ServerPlayer player = server.getPlayerList().getPlayer(passenger.id());
             if (player == null) { continue; } // Offline: one saved entity; placeCrew owes her a placement aboard.
             DimensionKey at = levelKey(player.level());
