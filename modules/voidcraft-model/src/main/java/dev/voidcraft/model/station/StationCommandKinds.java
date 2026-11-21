@@ -284,6 +284,26 @@ public final class StationCommandKinds {
             "voidcraft", "nav.planet_transition", CommandDomain.NAVIGATION, CommandDisposition.ACTION);
 
     /**
+     * The Helm's warp orders (Issue #43, ADR-0171 D4): arm the confirmed route's warp leg, engage, abort, and after a
+     * drop-out resume or return along the same lane. NAVIGATION, an action: each press is one order the warp runtime
+     * judges and answers by name, and a repeat of one already in hand is answered, not queued twice. On a ship where
+     * nobody sits at Engineering or in the Captain's chair, the Helm also confirms through this kind.
+     */
+    public static final StationCommandKind WARP_HELM = new StationCommandKind(
+            "voidcraft", "warp.helm", CommandDomain.NAVIGATION, CommandDisposition.ACTION);
+
+    /**
+     * Engineering's warp orders (ADR-0171 D4): confirm the drive may engage, or abort (in transit, an emergency
+     * drop-out). POWER, beside the reactors whose output the field is.
+     */
+    public static final StationCommandKind WARP_ENGINEERING = new StationCommandKind(
+            "voidcraft", "warp.engineering", CommandDomain.POWER, CommandDisposition.ACTION);
+
+    /** The Captain's warp orders (ADR-0171 D4): confirm, or abort. COMMAND. */
+    public static final StationCommandKind WARP_COMMAND = new StationCommandKind(
+            "voidcraft", "warp.command", CommandDomain.COMMAND, CommandDisposition.ACTION);
+
+    /**
      * The Helm seat's own navigation target: a contact it holds, or none (Issue #283, ADR-0077).
      *
      * <p>A NAVIGATION kind of its own rather than Tactical's {@link #TARGETING_SELECT}, which is in
@@ -607,6 +627,9 @@ public final class StationCommandKinds {
                 TRANSPORTER_EXTRACT_BEACON,
                 WEAPON_REQUEST_BARRAGE,
                 NAV_PLANET_TRANSITION,
-                NAV_SET_ROUTE);
+                NAV_SET_ROUTE,
+                WARP_HELM,
+                WARP_ENGINEERING,
+                WARP_COMMAND);
     }
 }

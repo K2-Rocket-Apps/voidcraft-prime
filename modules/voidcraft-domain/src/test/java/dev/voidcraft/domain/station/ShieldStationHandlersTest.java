@@ -236,6 +236,9 @@ class ShieldStationHandlersTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_EXTRACT_BEACON));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_REQUEST_BARRAGE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_PLANET_TRANSITION));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WARP_HELM));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WARP_ENGINEERING));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WARP_COMMAND));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_ROUTE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         // This suite never submits a launcher or point-defense command either; both real handlers

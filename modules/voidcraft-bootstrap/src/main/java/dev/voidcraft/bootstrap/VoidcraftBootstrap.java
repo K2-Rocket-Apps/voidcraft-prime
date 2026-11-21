@@ -2494,6 +2494,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             return computer != null && computer.computers().statusOf(ship).availability()
                                     .operational();
                         });
+        // Issue #43, ADR-0171 D4: the Helm's, Engineering's and the Captain's warp orders, judged by the warp runtime
+        // composed later in start-up (read when the order drains; refused while it is not running).
+        for (dev.voidcraft.domain.station.WarpCommandHandler handler : dev.voidcraft.domain.station.WarpCommandHandler
+                .all(() -> Optional.ofNullable(warp))) {
+            stationBus.register(handler);
+        }
         // Issue #43, ADR-0171 D3: a ship in warp takes no flight, weapons, tractor or transporter command. Read when a
         // command is dispatched, so the runtime composed later in start-up is the one asked.
         stationBus.useDomainHold((ship, domain) -> {
@@ -3617,6 +3623,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
             devGateway.attachPlanet(() -> planet);
             devGateway.attachNavigation(() -> navigation);
+            devGateway.attachWarp(() -> warp);
             spaceRelocation = new dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation(server, ships,
                     ship -> matchSides.sideOf(ship).isPresent());
             devGateway.attachSpaceRelocation(spaceRelocation);

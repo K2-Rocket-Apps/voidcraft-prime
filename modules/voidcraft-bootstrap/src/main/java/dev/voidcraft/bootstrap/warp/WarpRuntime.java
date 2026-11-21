@@ -95,7 +95,7 @@ import org.slf4j.LoggerFactory;
  * Each move is entered only once the journal entry naming it is acknowledged on disk, so a crash is resolved by
  * observing where the engine holds her ({@link WarpRecovery}), never by moving her a second time blindly.
  */
-public final class WarpRuntime {
+public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp");
     private static final TicketType<ChunkPos> TICKET = TicketType.create("voidcraft_warp",
@@ -393,6 +393,7 @@ public final class WarpRuntime {
      * @param tick the tick
      * @return why it was refused, or {@link Refusal#NONE}
      */
+    @Override
     public Refusal command(ShipHandle ship, Intent intent, WarpMachine.Actor actor, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         if (recovering.containsKey(ship.ship())) {
@@ -756,9 +757,9 @@ public final class WarpRuntime {
                 ShipCrewCarrier.release(player);
                 player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
                 player.setDeltaMovement(0, 0, 0);
-                player.sendSystemMessage(net.minecraft.network.chat.Component.literal(String.format(Locale.ROOT,
+                dev.voidcraft.adapter.fabric.warp.WarpChat.tell(player, String.format(Locale.ROOT,
                         "You fell out of the warp bubble %d%% of the way from %s to %s. You are alone between the"
-                                + " stars.", reached / 10, leg.fromName(), leg.toName())));
+                                + " stars.", reached / 10, leg.fromName(), leg.toName()));
             } else {
                 entity.teleportTo(at.x(), at.y(), at.z());
                 entity.setDeltaMovement(0, 0, 0);

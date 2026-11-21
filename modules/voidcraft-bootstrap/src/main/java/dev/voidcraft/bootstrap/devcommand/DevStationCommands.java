@@ -439,6 +439,30 @@ public final class DevStationCommands {
                 " (" + payload.intent().word() + " " + payload.body().path() + ")");
     }
 
+    /**
+     * Gives a warp order (Issue #43, ADR-0171 D4) through the ship's own Helm or Engineering station from a server
+     * seat: the same {@code warp.helm} or {@code warp.engineering} a seated crew presses, judged by the shipped handler
+     * and the warp runtime on the next drain.
+     *
+     * @param ctx the dev command context
+     * @param ship the ship
+     * @param actor the actor the seat is opened for
+     * @param kind {@code warp.helm} or {@code warp.engineering}
+     * @param payload the order
+     * @return the submission-stage outcome
+     * @throws DevCommandException when no station on the ship may issue the kind's domain
+     */
+    public String warp(DevCommandContext ctx, ShipHandle ship, ActorKey actor, StationCommandKind kind,
+            CommandPayload.WarpPayload payload) {
+        Objects.requireNonNull(ctx, "ctx");
+        boolean engineering = kind.equals(StationCommandKinds.WARP_ENGINEERING);
+        return submit(ctx.stationGateway(), ctx.stations(), ctx.stationProtocol().permissions(), ctx.tick(),
+                ship, actor, kind, null, payload, engineering ? "refused, NO_ENGINEERING_STATION"
+                        : "refused, NO_HELM_STATION",
+                engineering ? "voidcraft:engineering_console" : "voidcraft:helm_console",
+                " (warp " + payload.intent().word() + ")");
+    }
+
     private static void requireEmitter(ComponentRegistry registry, ShipHandle ship, ComponentKey emitter) {
         ComponentResult<ComponentRecord> found = registry.get(emitter, ship.ship());
         if (!found.isAvailable()) {

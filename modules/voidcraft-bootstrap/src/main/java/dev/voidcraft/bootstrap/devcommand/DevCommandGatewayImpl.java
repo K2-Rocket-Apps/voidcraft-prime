@@ -123,6 +123,54 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         return translating(() -> ctx.stationCommands().planetTransition(ctx, ship, new ActorKey(1L), payload));
     }
 
+    private java.util.function.Supplier<dev.voidcraft.bootstrap.warp.WarpRuntime> warps = () -> null;
+
+    /** Issue #43: {@code warp}. */
+    public void attachWarp(java.util.function.Supplier<dev.voidcraft.bootstrap.warp.WarpRuntime> runtime) {
+        warps = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    @Override
+    public List<String> warp(String request) {
+        dev.voidcraft.bootstrap.warp.WarpRuntime runtime = warps.get();
+        if (runtime == null) {
+            throw new DevCommandGatewayException("warp is not composed");
+        }
+        String[] words = request.trim().isEmpty() ? new String[0] : request.trim().split("\\s+");
+        if (words.length == 0 || words[0].equals("status")) {
+            return runtime.status();
+        }
+        if (words.length < 2) {
+            throw new DevCommandGatewayException("expected: warp status | <ship> inspect|arm|confirm|engage|abort|"
+                    + "resume|return");
+        }
+        dev.voidcraft.model.ship.ShipKey key = new dev.voidcraft.model.ship.ShipKey(Long.parseLong(words[0]));
+        ShipHandle ship = ctx.shipDirectory().resolve(key).value().orElseThrow(
+                () -> new DevCommandGatewayException("no active ship " + key.value()));
+        String word = words[1].toLowerCase(java.util.Locale.ROOT);
+        if (word.equals("inspect")) {
+            return dev.voidcraft.bootstrap.warp.WarpInspection.lines(runtime, key);
+        }
+        dev.voidcraft.model.warp.Warp.Intent intent = switch (word) {
+            case "arm" -> dev.voidcraft.model.warp.Warp.Intent.ARM;
+            case "confirm" -> dev.voidcraft.model.warp.Warp.Intent.CONFIRM;
+            case "engage" -> dev.voidcraft.model.warp.Warp.Intent.ENGAGE;
+            case "abort" -> dev.voidcraft.model.warp.Warp.Intent.ABORT;
+            case "resume" -> dev.voidcraft.model.warp.Warp.Intent.RESUME;
+            case "return" -> dev.voidcraft.model.warp.Warp.Intent.RETURN;
+            default -> throw new DevCommandGatewayException("expected inspect, arm, confirm, engage, abort, resume or"
+                    + " return");
+        };
+        // Confirm is Engineering's when the ship has an Engineering console, else the Helm's (a one-seat ship).
+        boolean engineering = intent == dev.voidcraft.model.warp.Warp.Intent.CONFIRM
+                && ctx.stations().stationsOf(key).stream().anyMatch(station -> station.role().equals(
+                        dev.voidcraft.model.station.StationRoles.ENGINEERING));
+        var kind = engineering ? dev.voidcraft.model.station.StationCommandKinds.WARP_ENGINEERING
+                : dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
+        var payload = new dev.voidcraft.model.station.CommandPayload.WarpPayload(intent);
+        return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L), kind, payload)));
+    }
+
     private java.util.function.Supplier<dev.voidcraft.bootstrap.navigation.NavigationRuntime> navigations = () -> null;
 
     /** Issue #42: {@code nav}. */

@@ -95,6 +95,7 @@ public final class DevCommands {
                 .then(collisionConfigCommands())
                 .then(planetCommands())
                 .then(navCommands())
+                .then(warpCommands())
                 .then(fixtureCommands())
                 .then(inspectCommands())
                 .then(lintCommands())
@@ -129,6 +130,21 @@ public final class DevCommands {
                 .then(Commands.argument("request", StringArgumentType.greedyString()).executes(ctx ->
                         runReporting(ctx, () -> String.join("\n", requireGateway().planet(
                                 StringArgumentType.getString(ctx, "request"))))));
+    }
+
+    /** {@code warp status | <here|ship> inspect|arm|confirm|engage|abort|resume|return} (Issue #43, ADR-0171). */
+    private static LiteralArgumentBuilder<CommandSourceStack> warpCommands() {
+        return Commands.literal("warp")
+                .executes(ctx -> runReporting(ctx, () -> String.join("\n", requireGateway().warp("status"))))
+                .then(Commands.argument("request", StringArgumentType.greedyString()).executes(ctx ->
+                        runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            String[] words = StringArgumentType.getString(ctx, "request").trim().split("\\s+");
+                            if (words.length > 0 && "here".equals(words[0])) {
+                                words[0] = Long.toString(resolveHere(ctx, gateway).ship().value());
+                            }
+                            return String.join("\n", gateway.warp(String.join(" ", words)));
+                        })));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> navCommands() {

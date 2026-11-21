@@ -67,7 +67,8 @@ public final class HelmChatCommands {
                         .then(Commands.literal("cruise").executes(ctx -> order(ctx, AutopilotOrder.CRUISE)))
                         .then(standoffOrder("approach", true))
                         .then(standoffOrder("follow", false)))
-                .then(orbit());
+                .then(orbit())
+                .then(warp());
     }
 
     /** Earth, the one bound body today; the payload names a body so a later binding needs no new command. */
@@ -95,6 +96,21 @@ public final class HelmChatCommands {
                         dev.voidcraft.model.planet.PlanetTransition.Intent.LEAVE_ORBIT, Optional.empty())))
                 .then(Commands.literal("cancel").executes(ctx -> planet(ctx,
                         dev.voidcraft.model.planet.PlanetTransition.Intent.CANCEL, Optional.empty())));
+    }
+
+    /**
+     * {@code /helm warp arm|confirm|engage|abort|resume|return} (Issue #43, ADR-0171 D4): the Helm's
+     * {@code warp.helm}. The server decides the leg, the drive and every guard from committed state; a refusal is
+     * answered by name in chat and on the crew's warp line. {@code confirm} is the Helm's only on a ship where nobody
+     * sits at Engineering or in the Captain's chair.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> warp() {
+        LiteralArgumentBuilder<CommandSourceStack> warp = Commands.literal("warp");
+        for (dev.voidcraft.model.warp.Warp.Intent intent : dev.voidcraft.model.warp.Warp.Intent.values()) {
+            warp.then(Commands.literal(intent.word()).executes(ctx -> submit(ctx, StationCommandKinds.WARP_HELM,
+                    new CommandPayload.WarpPayload(intent), Component.literal("warp: " + intent.word()))));
+        }
+        return warp;
     }
 
     private static int enterAt(CommandContext<CommandSourceStack> ctx) {

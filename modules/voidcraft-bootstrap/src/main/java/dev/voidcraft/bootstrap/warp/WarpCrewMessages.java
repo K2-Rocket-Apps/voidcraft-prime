@@ -3,8 +3,6 @@ package dev.voidcraft.bootstrap.warp;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.Optional;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -25,12 +23,10 @@ public final class WarpCrewMessages {
      * @param text the line
      */
     public static void send(MinecraftServer server, VsShipAdapter ships, ShipKey ship, String text) {
-        Component line = Component.literal("[WARP] ").withStyle(ChatFormatting.AQUA)
-                .append(Component.literal(text).withStyle(ChatFormatting.WHITE));
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             Optional<ShipKey> aboard = ships.shipCarrying(player);
             if (aboard.isPresent() && aboard.get().equals(ship)) {
-                player.sendSystemMessage(line);
+                dev.voidcraft.adapter.fabric.warp.WarpChat.tell(player, text);
             }
         }
     }

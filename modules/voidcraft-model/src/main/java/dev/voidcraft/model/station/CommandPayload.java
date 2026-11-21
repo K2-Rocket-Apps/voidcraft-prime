@@ -786,6 +786,18 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A warp order (Issue #43, ADR-0171 D4): only the intent. The server resolves the leg, the drive, the corridor and
+     * every point from committed state; nothing here names a place.
+     *
+     * @param intent what is asked
+     */
+    record WarpPayload(dev.voidcraft.model.warp.Warp.Intent intent) implements CommandPayload {
+        public WarpPayload {
+            Objects.requireNonNull(intent, "intent");
+        }
+    }
+
+    /**
      * A planet transition the Helm asks for (Issue #41, ADR-0170): enter a body's orbit from its rendezvous range,
      * leave it from upper orbit, or cancel. The body is named by its stable key and an optional chart target; the
      * server resolves every coordinate and dimension itself, so nothing here can choose where the hull goes.
