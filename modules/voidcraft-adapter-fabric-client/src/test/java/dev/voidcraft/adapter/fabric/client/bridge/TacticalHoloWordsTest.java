@@ -78,6 +78,19 @@ class TacticalHoloWordsTest {
     }
 
     @Test
+    @DisplayName("every holo console string's placeholders are the game's own, never an upper-cased %S")
+    void placeholdersIntact() throws IOException {
+        for (var entry : lang().entrySet()) {
+            if (!entry.getKey().startsWith("voidcraft.tactical.holo.")) {
+                continue;
+            }
+            String value = entry.getValue().getAsString();
+            assertTrue(!Pattern.compile("%(\\d+\\$)?S").matcher(value).find(),
+                    entry.getKey() + " has an upper-cased placeholder: " + value);
+        }
+    }
+
+    @Test
     @DisplayName("no page of the holo console carries a raw player-visible literal")
     void noLiterals() throws IOException {
         for (String page : PAGES) {

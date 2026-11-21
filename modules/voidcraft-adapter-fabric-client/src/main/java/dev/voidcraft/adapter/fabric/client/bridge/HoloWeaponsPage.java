@@ -282,7 +282,6 @@ final class HoloWeaponsPage {
                 pen.additive();
                 pen.dashed(cx, cy, markX, markY, HoloPen.VIOLET, 0.55, 5, f.config.motionReduced() ? 0
                         : f.nowMs / 35.0);
-                HoloReticle.draw(pen, markX, markY, 7, f.lock, f.lockProgress, f.motion, f.nowMs, true, f.config);
                 // Only its number beside the mark; where it is goes in the corner, where nothing else stands.
                 pen.text(TacticalHoloFrame.tokenLabel(f.designated), markX + (markX < cx ? 9 : -9), markY - 13,
                         rgb, markX < cx ? HoloPen.LEFT : HoloPen.RIGHT);
@@ -319,6 +318,11 @@ final class HoloWeaponsPage {
         } else {
             pen.fitted(Component.translatable(chosen.noteKey()), cx, box.y() + 9, box.w() - 16,
                     chosen == WeaponFamily.NULLSTAR ? HoloPen.VIOLET : HoloPen.AMBER, HoloPen.CENTRE);
+        }
+        if (!Double.isNaN(markX)) {
+            // The target over the keys: where it stands matters more than the key beside it.
+            pen.additive();
+            HoloReticle.draw(pen, markX, markY, 7, f.lock, f.lockProgress, f.motion, f.nowMs, true, f.config);
         }
         // The foot of the board: where the target is, or, with none, what the chosen family is.
         if (targetLine != null) {
