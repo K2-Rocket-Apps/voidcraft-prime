@@ -171,7 +171,7 @@ final class HoloTargetPage {
             pen.caption(Component.translatable("voidcraft.tactical.holo.track_cam.live"), picture.x() + 11,
                     picture.y() + 2, HoloPen.RED, HoloPen.LEFT);
             if (f.designated != null) {
-                pen.text(TacticalHoloFrame.tokenLabel(f.designated), picture.right() - 4, picture.y() + 2,
+                pen.text(f.designatedLabel(), picture.right() - 4, picture.y() + 2,
                         f.relationRgb(f.designated.relation().orElse(null)), HoloPen.RIGHT);
                 if (HoloExteriorView.project(shown.pose().get(), f.designated.positionX(), f.designated.positionY(),
                         f.designated.positionZ(), A)) {
@@ -217,7 +217,7 @@ final class HoloTargetPage {
      * @param big the Target page's own, with its caption and sparks; small on the target card
      */
     static void hologram(HoloTank tank, double dragYaw, TacticalHoloFrame f, HoloLayout.Box box, boolean big) {
-        hologram(tank, dragYaw, f, box, big, true);
+        hologram(tank, dragYaw, f, box, big, !f.foreignTarget);
     }
 
     /**
@@ -237,7 +237,7 @@ final class HoloTargetPage {
         Optional<ScienceProjection> report = f.science;
         Optional<HullSilhouetteClientState.Shell> shell = f.designated == null || !shells ? Optional.empty()
                 : HullSilhouetteClientState.shown(f.designated.token(), report);
-        TargetViewportCaption caption = TargetViewportCaption.of(report.isPresent(),
+        TargetViewportCaption caption = TargetViewportCaption.of(report.isPresent() || f.shipTarget,
                 report.flatMap(ScienceProjection::solution).isPresent(), f.designated != null, shell.isPresent());
         TargetPageModel.Readings readings = f.target.readings();
         // The ring she stands on: the disclosed hull integrity band, a plain ring when none was disclosed.
@@ -312,9 +312,7 @@ final class HoloTargetPage {
                 pen.text(words, box.x() + 8, box.y() + 7, caption == TargetViewportCaption.SHAPE ? HoloPen.CYAN
                         : HoloPen.AMBER, HoloPen.LEFT);
                 if (f.designated != null) {
-                    pen.text(Component.empty().append(TacticalHoloFrame.tokenLabel(f.designated)).append(" ")
-                            .append(Component.translatable(OverlayKeys.relationKey(
-                                    f.designated.relation().orElse(null)))), box.right() - 8, box.y() + 7,
+                    pen.text(f.designatedLabel(), box.right() - 8, box.y() + 7,
                             f.relationRgb(f.designated.relation().orElse(null)), HoloPen.RIGHT);
                 }
                 pen.caption(Component.translatable("voidcraft.tactical.holo.target.hint"), box.x() + 8,

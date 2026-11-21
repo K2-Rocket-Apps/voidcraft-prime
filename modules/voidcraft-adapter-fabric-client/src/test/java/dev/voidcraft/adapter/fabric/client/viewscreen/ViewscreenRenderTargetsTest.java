@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.viewscreen;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.voidcraft.client.viewscreen.ViewscreenImage;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -159,7 +160,7 @@ class ViewscreenRenderTargetsTest {
         targets.submit(1, 1, 1, ViewscreenSignalState.LIVE, POSE);
         targets.submit(2, 2, 2, ViewscreenSignalState.LIVE, POSE);
         targets.submit(3, 3, 0, ViewscreenSignalState.NO_SIGNAL, POSE);
-        targets.submitVisual(POSE);
+        targets.submitVisual(POSE, 0.0);
         targets.finishFrame(0);
         assertEquals(3, targets.eligiblePanelCount(), "two physical panels and one local visual, no fake LIVE signal");
         assertEquals(2, targets.activeTargetCount(), "the chair shares the existing two-target pool");
@@ -168,5 +169,26 @@ class ViewscreenRenderTargetsTest {
         targets.finishFrame(0);
         assertEquals(2, targets.eligiblePanelCount());
         assertEquals(2, targets.activeTargetCount(), "ordinary panels remain eligible after leaving the chair");
+    }
+
+    @Test
+    void theSeatViewIsAsSharpAsItsBoxWithinThePlayersCap() {
+        ViewscreenRenderTargets targets = new ViewscreenRenderTargets();
+        targets.passesEnabled(false);
+        targets.beginFrame();
+        targets.submitVisual(POSE, 0.0);
+        assertEquals(ViewscreenImage.SMALLEST, targets.visualImage(), "no box asked for: the smallest picture");
+        // A whole window's demand: guiCoverage's width-equivalent, here a 1920-wide window at full coverage.
+        targets.submitVisual(POSE, ViewscreenImage.guiCoverage(960, 540, 2.0, 100));
+        var cap = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
+        ViewscreenImage wide = targets.visualImage();
+        org.junit.jupiter.api.Assertions.assertTrue(wide.width() > ViewscreenImage.SMALLEST.width(),
+                "a whole window's box is sharper than the smallest picture");
+        org.junit.jupiter.api.Assertions.assertTrue(wide.width() <= cap.viewscreenWidth()
+                && wide.height() <= cap.viewscreenHeight(), "never above the player's viewscreen cap");
+        targets.submitVisual(POSE, 100.0);
+        assertEquals(wide, targets.visualImage(), "a smaller box in the same view does not drop the picture");
+        targets.clearVisual();
+        targets.finishFrame(0);
     }
 }

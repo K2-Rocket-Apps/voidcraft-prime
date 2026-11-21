@@ -162,10 +162,35 @@ public final class ViewscreenRenderTargets {
         passesThisFrame = 0;
     }
 
-    /** Offers the occupant's one local exterior image to the same bounded pool. */
-    public void submitVisual(ViewscreenPose pose) {
+    /**
+     * Offers the occupant's one local exterior image to the same bounded pool.
+     *
+     * @param pixels the real pixels it covers on screen, as {@link ViewscreenImage#guiCoverage} measures them; 0 keeps
+     *     the smallest preset
+     */
+    public void submitVisual(ViewscreenPose pose, double pixels) {
         submit(Long.MAX_VALUE, 0L, 0.0, ViewscreenSignalState.NO_SIGNAL, Objects.requireNonNull(pose, "pose"));
-        findCandidate(Long.MAX_VALUE).visual = true;
+        Candidate candidate = findCandidate(Long.MAX_VALUE);
+        candidate.visual = true;
+        if (Double.isFinite(pixels) && pixels > 0) {
+            // As sharp as the screen it covers needs, within the player's viewscreen cap, as a demanded view is.
+            var cap = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
+            ViewscreenImage wanted = ViewscreenImage.forCoverage(1, 1, cap.viewscreenWidth(), cap.viewscreenHeight(),
+                    pixels);
+            if (wanted.width() > candidate.seenImage.width()) {
+                candidate.seenImage = wanted;
+            }
+        }
+    }
+
+    /** @return the picture the local seat view is drawn at, while it has one; tests only */
+    ViewscreenImage visualImage() {
+        for (Candidate candidate : candidates) {
+            if (candidate.panelId == Long.MAX_VALUE) {
+                return candidate.seenImage;
+            }
+        }
+        return null;
     }
 
     /** Invalidates the local image at angle, chair and connection boundaries. */
