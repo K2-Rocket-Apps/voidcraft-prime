@@ -1700,6 +1700,43 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
+     * Submits a warp order (Issue #43, ADR-0171 D4) as this console's own seat: the Helm's {@code warp.helm},
+     * Engineering's {@code warp.engineering}, the Captain's {@code warp.command}. Stages 0 to 10 decide it against this
+     * seat's role, claims and lease, exactly as a key press.
+     *
+     * @param player the seated operator
+     * @param payload the order
+     * @return the submission's answer, empty when this console gives no warp orders or the player holds no session here
+     */
+    public Optional<CommandAcknowledgement> submitWarp(Player player, CommandPayload.WarpPayload payload) {
+        StationCommandKind kind;
+        if (role.equals(StationRoles.HELM)) {
+            kind = dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
+        } else if (role.equals(StationRoles.ENGINEERING)) {
+            kind = dev.voidcraft.model.station.StationCommandKinds.WARP_ENGINEERING;
+        } else if (role.equals(StationRoles.CAPTAIN)) {
+            kind = dev.voidcraft.model.station.StationCommandKinds.WARP_COMMAND;
+        } else {
+            return Optional.empty();
+        }
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        CommandAcknowledgement ack = submit(gateway, session.get(), handle.get(), tick(serverLevel), kind, payload);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        return Optional.of(ack);
+    }
+
+    /**
      * Submits one command the ship computer asks for on this seat's operator's behalf (ADR-0136 D4): the same
      * envelope a console key builds, under this seat's own session, station and sequence counter, and it takes the
      * controls first exactly as a key press does, so ENGAGE ALL or a kept course stands down for it as for a key.
@@ -2069,7 +2106,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @param code the pipeline's refusal
      * @return the text shown to the operator
      */
-    static Component refusalText(dev.voidcraft.model.station.StationFaultCode code) {
+    public static Component refusalText(dev.voidcraft.model.station.StationFaultCode code) {
         String name = code.name().toLowerCase(java.util.Locale.ROOT);
         return Component.translatableWithFallback("message.voidcraft.console.refusal." + name, name.replace('_', ' '));
     }

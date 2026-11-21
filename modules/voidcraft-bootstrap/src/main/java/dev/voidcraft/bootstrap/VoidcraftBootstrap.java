@@ -828,6 +828,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // lease. Not a developer command: the station pipeline gates it exactly as it gates a key.
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dev.voidcraft.adapter.fabric.bridge.HelmChatCommands.register(dispatcher));
+        // Issue #43, ADR-0171 D4: /warp, a warp order from whichever console the player sits at; the warp panel's keys.
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                dev.voidcraft.adapter.fabric.warp.WarpChatCommands.register(dispatcher));
         // Issue #313, ADR-0122: /vcmatch start|abort|status. Not a developer command: its own permission node, no dev
         // flag. It reaches whichever runtime the running server composed.
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->

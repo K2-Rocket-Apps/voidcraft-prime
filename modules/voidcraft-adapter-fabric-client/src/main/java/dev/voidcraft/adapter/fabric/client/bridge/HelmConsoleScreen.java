@@ -145,6 +145,19 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                     .bounds(leftPos + map.x(), topPos + map.y(), map.width(), map.height())
                     .tooltip(Tooltip.create(Component.translatable("voidcraft.helm.star_map.tooltip")))
                     .build());
+            // Issue #43 (ADR-0171 D9): the warp drive's panel, under the star map key, over the console as it is.
+            addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.warp.panel.key"),
+                    b -> openWarp())
+                    .bounds(leftPos + map.x(), topPos + map.y() + map.height() + 2, map.width(), map.height())
+                    .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.key.tooltip")))
+                    .build());
+        }
+    }
+
+    private void openWarp() {
+        if (minecraft != null) {
+            minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen(this,
+                    dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen.From.HELM));
         }
     }
 
