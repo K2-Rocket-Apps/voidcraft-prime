@@ -61,6 +61,8 @@ final class HoloWeaponsPage {
 
     private static final double[] V = new double[3];
     private static long nullstarArmedAt = Long.MIN_VALUE / 2;
+    /** The side keys as last laid out, so the target mark can stand clear of their words. */
+    private static HoloLayout.Box[] sideBoxes = new HoloLayout.Box[0];
     /** The first mount the list shows, moved by the wheel. */
     private static int mountOffset;
 
@@ -235,9 +237,9 @@ final class HoloWeaponsPage {
                     cx + Math.sin(angle) * (radius - length), cy - Math.cos(angle) * (radius - length), HoloPen.CYAN,
                     0.6);
             if (degrees % 30 == 0 && degrees % 90 != 0 && radius > 70) {
-                pen.text(Component.translatable("voidcraft.tactical.holo.bearing",
-                        String.format(Locale.ROOT, "%03d", degrees)), cx + Math.sin(angle) * (radius - 14),
-                        cy - Math.cos(angle) * (radius - 14) - 4, HoloPen.DIM, HoloPen.CENTRE);
+                pen.caption(Component.translatable("voidcraft.tactical.holo.bearing",
+                        String.format(Locale.ROOT, "%03d", degrees)), cx + Math.sin(angle) * (radius + 11),
+                        cy - Math.cos(angle) * (radius + 11) - 3, HoloPen.DIM, HoloPen.CENTRE);
             }
         }
         // An arc on the compass over every side whose bank of this family bears on the target now, by the report.
@@ -268,6 +270,7 @@ final class HoloWeaponsPage {
         // The designated contact, at its bearing from the bow.
         double markX = Double.NaN;
         double markY = 0;
+        sideBoxes = new HoloLayout.Box[0];
         Component targetLine = null;
         int targetRgb = HoloPen.DIM;
         if (f.designated != null && f.designated.positioned()) {
@@ -315,20 +318,34 @@ final class HoloWeaponsPage {
             for (WeaponsBoard.SideKey side : board.sides()) {
                 sideKey(f, slots[side.sector().ordinal()], side);
             }
+            sideBoxes = slots;
         } else {
             pen.fitted(Component.translatable(chosen.noteKey()), cx, box.y() + 9, box.w() - 16,
                     chosen == WeaponFamily.NULLSTAR ? HoloPen.VIOLET : HoloPen.AMBER, HoloPen.CENTRE);
         }
         if (!Double.isNaN(markX)) {
-            // The target over the keys: where it stands matters more than the key beside it.
+            // Over the keys, but never on a key's words: a mark that would land on a side key stands just above or
+            // below it, with a leader to its true bearing on the ring.
+            double drawX = markX;
+            double drawY = markY;
+            for (HoloLayout.Box key : sideBoxes) {
+                if (key != null && markX > key.x() - 9 && markX < key.right() + 9 && markY > key.y() - 9
+                        && markY < key.bottom() + 9) {
+                    drawY = markY < key.y() + key.h() / 2.0 ? key.y() - 12 : key.bottom() + 12;
+                }
+            }
             pen.additive();
-            HoloReticle.draw(pen, markX, markY, 7, f.lock, f.lockProgress, f.motion, f.nowMs, true, f.config);
+            if (drawY != markY) {
+                pen.line(markX, markY, drawX, drawY, HoloPen.VIOLET, 0.7, 0.6);
+                pen.ring(markX, markY, 2, HoloPen.VIOLET, 1.0, 0.8);
+            }
+            HoloReticle.draw(pen, drawX, drawY, 7, f.lock, f.lockProgress, f.motion, f.nowMs, true, f.config);
         }
         // The foot of the board: where the target is, or, with none, what the chosen family is.
         if (targetLine != null) {
             pen.fitted(targetLine, box.x() + 7, box.bottom() - 12, box.w() - 14, targetRgb, HoloPen.LEFT);
         } else {
-            pen.fitted(Component.translatable(chosen.noteKey()), box.x() + 7, box.bottom() - 12, box.w() - 14,
+            pen.captionFitted(Component.translatable(chosen.noteKey()), box.x() + 7, box.bottom() - 12, box.w() - 14,
                     HoloPen.DIM, HoloPen.LEFT);
         }
     }
@@ -435,7 +452,7 @@ final class HoloWeaponsPage {
             }
             BankSector side = sectorOf(mount.facing());
             if (blocks.getOrDefault(side, 0) == 1 && rows.getOrDefault(side, 0) == 1) {
-                pen.text(slotLabel(rowOf.get(side)), x + (dx > 0 ? -5 : 5), y - 4,
+                pen.caption(slotLabel(rowOf.get(side)), x + (dx > 0 ? -9 : 9), y - 10,
                         rgb, dx > 0 ? HoloPen.RIGHT : HoloPen.LEFT);
             }
             if (bears && sinceFired >= 0 && sinceFired < 450 && !Double.isNaN(markX) && !f.config.motionReduced()) {
@@ -535,8 +552,8 @@ final class HoloWeaponsPage {
         y += 21;
         // Point defense: OFF and AUTO set every mount (ADR-0071); MANUAL is the classic console's own key. The mode
         // the report gives every mount is lit; mounts in different modes light none.
-        pen.text(Component.translatable("voidcraft.tactical.holo.pd"), x0, y + 4, HoloPen.DIM, HoloPen.LEFT);
-        int labelWidth = pen.width(Component.translatable("voidcraft.tactical.holo.pd")) + 6;
+        pen.caption(Component.translatable("voidcraft.tactical.holo.pd"), x0, y + 4, HoloPen.DIM, HoloPen.LEFT);
+        int labelWidth = pen.captionWidth(Component.translatable("voidcraft.tactical.holo.pd")) + 6;
         int third = (box.w() - 12 - labelWidth - 6) / 3;
         int pdX = x0 + labelWidth;
         Optional<PointDefenseMode> mode = pointDefenseMode(f);
@@ -589,13 +606,15 @@ final class HoloWeaponsPage {
         // The columns' headings, as the mock's board has them, each column as wide as its widest word.
         Component headMount = Component.translatable("voidcraft.tactical.holo.mounts.head.mount");
         Component headSide = Component.translatable("voidcraft.tactical.holo.mounts.head.side");
-        int sideX = box.x() + 8 + Math.max(pen.width(headMount),
+        int sideX = box.x() + 8 + Math.max(pen.captionWidth(headMount),
                 pen.width(Component.translatable("voidcraft.tactical.holo.mount.short.weapon", 64))) + 8;
-        int stateX = sideX + Math.max(pen.width(headSide),
+        int stateX = sideX + Math.max(pen.captionWidth(headSide),
                 pen.width(Component.translatable("voidcraft.tactical.holo.side.ventral"))) + 8;
-        pen.text(headMount, box.x() + 8, y, HoloPen.DIM, HoloPen.LEFT);
-        pen.text(headSide, sideX, y, HoloPen.DIM, HoloPen.LEFT);
-        pen.text(Component.translatable("voidcraft.tactical.holo.mounts.head.state"), stateX, y, HoloPen.DIM,
+        pen.caption(headMount, box.x() + 8, y, HoloPen.DIM, HoloPen.LEFT);
+        pen.caption(headSide, sideX, y, HoloPen.DIM, HoloPen.LEFT);
+        pen.caption(Component.translatable("voidcraft.tactical.holo.mounts.head.bank"), box.right() - 6 - 30 - 4,
+                y, HoloPen.DIM, HoloPen.RIGHT);
+        pen.caption(Component.translatable("voidcraft.tactical.holo.mounts.head.state"), stateX, y, HoloPen.DIM,
                 HoloPen.LEFT);
         y += 12;
         // The wheel pages the list when it is longer than the panel: every listed mount can be reached.

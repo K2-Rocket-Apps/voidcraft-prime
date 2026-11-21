@@ -56,10 +56,10 @@ final class HoloBattlespace {
         pen.additive();
         corners(pen, centre);
         double range = rangeOf(f);
-        pen.text(Component.translatable("voidcraft.tactical.holo.tank.caption", TacticalHoloFrame.range(range),
+        pen.caption(Component.translatable("voidcraft.tactical.holo.tank.caption", TacticalHoloFrame.range(range),
                 Component.translatable("voidcraft.tactical.holo.key.camera." + screen.tankMode)), centre.x() + 6,
                 centre.bottom() - 11, HoloPen.DIM, HoloPen.LEFT);
-        pen.text(Component.translatable("voidcraft.tactical.holo.tank.hint"), centre.right() - 6,
+        pen.caption(Component.translatable("voidcraft.tactical.holo.tank.hint"), centre.right() - 6,
                 centre.bottom() - 11, HoloPen.DIM, HoloPen.RIGHT);
         InterferenceBand band = f.contacts.jamming().band();
         if (band != InterferenceBand.NONE) {
@@ -185,13 +185,13 @@ final class HoloBattlespace {
                     }
                 }
                 if (best < Double.MAX_VALUE) {
-                    pen.text(TacticalHoloFrame.range(range * i / 4), labelX + 4, labelY + 1, HoloPen.DIM,
+                    pen.caption(TacticalHoloFrame.range(range * i / 4), labelX + 4, labelY + 1, HoloPen.DIM,
                             HoloPen.LEFT);
                 }
             }
             // North is -Z: the compass bearings every Tactical surface words are measured from it.
             if (cam.project(0, 0, -range * 1.09, A)) {
-                pen.text(Component.translatable("voidcraft.tactical.holo.north"), A[0], A[1] - 4, HoloPen.AMBER,
+                pen.caption(Component.translatable("voidcraft.tactical.holo.north"), A[0], A[1] - 4, HoloPen.AMBER,
                         HoloPen.CENTRE);
             }
         }
@@ -608,10 +608,10 @@ final class HoloBattlespace {
         int left = box.x() + 8;
         int barLeft = box.x() + 52;
         int barWidth = box.w() - 60;
-        pen.text(Component.translatable("voidcraft.tactical.holo.face.dorsal"), left, y, HoloPen.DIM, HoloPen.LEFT);
+        pen.caption(Component.translatable("voidcraft.tactical.holo.face.dorsal"), left, y, HoloPen.DIM, HoloPen.LEFT);
         pen.bar(barLeft, y + 1, barWidth, 5, charge == null ? 0 : charge[4], shield, 10);
         y += 11;
-        pen.text(Component.translatable("voidcraft.tactical.holo.face.ventral"), left, y, HoloPen.DIM, HoloPen.LEFT);
+        pen.caption(Component.translatable("voidcraft.tactical.holo.face.ventral"), left, y, HoloPen.DIM, HoloPen.LEFT);
         pen.bar(barLeft, y + 1, barWidth, 5, charge == null ? 0 : charge[5], shield, 10);
         y += 13;
         HoloSolids.apply(f.ownRotation, 0, 0, 1, V);
@@ -619,7 +619,7 @@ final class HoloBattlespace {
         pen.text(Component.translatable("voidcraft.tactical.holo.heading",
                 String.format(java.util.Locale.ROOT, "%03d", heading)), left, y, HoloPen.TEXT, HoloPen.LEFT);
         y += 15;
-        pen.text(Component.translatable("voidcraft.tactical.holo.banks"), left, y, HoloPen.AMBER, HoloPen.LEFT);
+        pen.caption(Component.translatable("voidcraft.tactical.holo.banks"), left, y, HoloPen.AMBER, HoloPen.LEFT);
         y += 12;
         int shown = 0;
         for (TacticalBanksView.BankRow row : f.banks.banks()) {
@@ -669,9 +669,9 @@ final class HoloBattlespace {
         y += 8;
         // Range and its rate side by side, large enough to read at a glance, as the artifact's card has them.
         int half = (box.w() - 16) / 2;
-        pen.text(Component.translatable("voidcraft.tactical.target_view.label.range"), left, y, HoloPen.DIM,
+        pen.caption(Component.translatable("voidcraft.tactical.target_view.label.range"), left, y, HoloPen.DIM,
                 HoloPen.LEFT);
-        pen.text(Component.translatable(readings.closingLabelKey()), left + half, y, HoloPen.DIM, HoloPen.LEFT);
+        pen.caption(Component.translatable(readings.closingLabelKey()), left + half, y, HoloPen.DIM, HoloPen.LEFT);
         y += 10;
         if (f.designated == null) {
             // Nothing designated: nothing to measure, which is not the same as not knowing.
@@ -702,7 +702,7 @@ final class HoloBattlespace {
      */
     static void bandRow(TacticalHoloFrame f, Component label, double share, int rgb, int x, int y, int width) {
         HoloPen pen = f.pen;
-        pen.text(label, x, y, HoloPen.DIM, HoloPen.LEFT);
+        pen.caption(label, x, y + 1, HoloPen.DIM, HoloPen.LEFT);
         int barX = x + 30;
         int barWidth = width - 30 - (share < 0 ? 10 : 0);
         pen.bar(barX, y + 2, barWidth, 4, Math.max(0.0, share), share < 0 ? HoloPen.DIM : rgb, 16);
@@ -714,8 +714,8 @@ final class HoloBattlespace {
 
     /** A label on the left and its value on the right of one line, the value cut short before it meets the label. */
     static void row(TacticalHoloFrame f, Component label, Component value, int rgb, int x, int y, int width) {
-        f.pen.text(label, x, y, HoloPen.DIM, HoloPen.LEFT);
-        int room = width - f.pen.width(label) - 6;
+        f.pen.caption(label, x, y + 1, HoloPen.DIM, HoloPen.LEFT);
+        int room = width - f.pen.captionWidth(label) - 6;
         f.pen.fitted(value, x + width, y, room, rgb, HoloPen.RIGHT);
     }
 

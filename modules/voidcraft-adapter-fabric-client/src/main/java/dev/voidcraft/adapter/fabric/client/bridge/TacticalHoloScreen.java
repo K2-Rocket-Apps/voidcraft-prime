@@ -178,6 +178,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     private boolean initialised;
     /** When each of her own faces' charge last fell and last rose, kept on every page. */
     final long[] faceFellAt = new long[6];
+    private final boolean[] collapsedHeld = new boolean[6];
+    private boolean collapsedNow;
     final long[] faceRoseAt = new long[6];
 
     /** @return the page showing */
@@ -366,6 +368,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     private void effects(TacticalHoloFrame f) {
         ownRipples.removeIf(ripple -> f.nowMs - ripple.atMs() > HoloSolids.Ripple.LIFE_MS);
         targetRipples.removeIf(ripple -> f.nowMs - ripple.atMs() > HoloSolids.Ripple.LIFE_MS);
+        collapsedNow = false;
         f.readout.ifPresent(readout -> {
             for (var row : readout.tactical().regions()) {
                 int face = row.region().ordinal();
@@ -374,10 +377,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     double[] axis = HoloDefensePage.AXES[face];
                     ownRipples.add(new HoloSolids.Ripple(axis[0], axis[1], axis[2], f.nowMs, 1.3));
                 }
-                if (chargesKnown && chargeHeld[face] > 0 && charge <= 0 && minecraft != null) {
-                    // A face has gone: the mock's alarm.
-                    HoloSounds.alarm(minecraft);
+                if (chargesKnown && row.collapsed() && !collapsedHeld[face]) {
+                    // A face has collapsed (the readout's own word, not shields switched off): the mock's alarm.
+                    collapsedNow = true;
                 }
+                collapsedHeld[face] = row.collapsed();
                 if (chargesKnown && charge < chargeHeld[face] - 5) {
                     // A fall of more than half a percent: a hit, not a face settling back from an overcharge.
                     faceFellAt[face] = f.nowMs;
@@ -388,6 +392,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             }
             chargesKnown = true;
         });
+        if (collapsedNow && minecraft != null) {
+            // Once a frame however many faces went together.
+            HoloSounds.alarm(minecraft);
+        }
         f.latest.ifPresent(result -> {
             if (result.sequence() == resultSeen) {
                 return;
@@ -526,7 +534,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         double lift = (bar.h() - pen.lineHeight() * 2) / 2.0;
         pen.text(wordmark, 8, lift, HoloPen.INK, HoloPen.LEFT, 2);
         int x = 8 + pen.width(wordmark) * 2 + 14;
-        double textY = (bar.h() - pen.lineHeight()) / 2.0;
+        double textY = (bar.h() - pen.captionHeight()) / 2.0;
         int limit = f.layout.tab(0, HoloPage.values().length).x() - 8;
         for (TacticalSection section : f.combat.sections()) {
             if (section.id() != TacticalSection.Id.ALERTS) {
@@ -535,12 +543,12 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             for (TacticalSection.Cell cell : section.cells()) {
                 Component label = upper(TacticalConsolePanel.componentOf(cell.label()));
                 Component value = upper(f.words(cell.value()));
-                int width = pen.width(label) + 6 + pen.width(value);
+                int width = pen.captionWidth(label) + 6 + pen.captionWidth(value);
                 if (x + width > limit) {
                     break;
                 }
-                pen.text(label, x, textY, HoloPen.DIM, HoloPen.LEFT);
-                pen.text(value, x + pen.width(label) + 6, textY, f.rgbOf(cell.value()), HoloPen.LEFT);
+                pen.caption(label, x, textY, HoloPen.DIM, HoloPen.LEFT);
+                pen.caption(value, x + pen.captionWidth(label) + 6, textY, f.rgbOf(cell.value()), HoloPen.LEFT);
                 x += width + 14;
             }
         }
@@ -673,11 +681,12 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         // this seat is told on the right, in its own colour, as every console's alert strip words it.
         Component answer = Component.translatable("voidcraft.tactical.holo.answer", upper(f.words(f.banks.salvo())));
         int half = (row.w() - 16) / 2;
-        pen.fitted(answer, row.x() + 8, row.y() + 30, half - 6, f.rgbOf(f.banks.salvo()), HoloPen.LEFT);
+        pen.captionFitted(answer, row.x() + 8, row.y() + 31, half - 6, f.rgbOf(f.banks.salvo()), HoloPen.LEFT);
         ShipAlertPresentation.Row newest = newestAlert(f);
         if (newest != null) {
             Component text = Component.translatable("voidcraft.tactical.holo.alert", ShipAlertDrawing.rowText(newest));
-            pen.fitted(text, row.right() - 8, row.y() + 30, half - 6, newest.colorArgb() & 0xFFFFFF, HoloPen.RIGHT);
+            pen.captionFitted(text, row.right() - 8, row.y() + 31, half - 6, newest.colorArgb() & 0xFFFFFF,
+                    HoloPen.RIGHT);
         }
     }
 

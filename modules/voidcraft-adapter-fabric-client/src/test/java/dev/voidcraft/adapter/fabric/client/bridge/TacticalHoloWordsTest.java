@@ -85,8 +85,18 @@ class TacticalHoloWordsTest {
                 continue;
             }
             String value = entry.getValue().getAsString();
-            assertTrue(!Pattern.compile("%(\\d+\\$)?S").matcher(value).find(),
-                    entry.getKey() + " has an upper-cased placeholder: " + value);
+            // Every % is the game's own placeholder (%s, %1$s) or a literal %%: nothing upper-cased or mangled.
+            int at = 0;
+            while (at < value.length()) {
+                int next = value.indexOf('%', at);
+                if (next < 0) {
+                    break;
+                }
+                Matcher token = Pattern.compile("%(\\d+\\$)?s|%%").matcher(value);
+                assertTrue(token.find(next) && token.start() == next,
+                        entry.getKey() + " has a placeholder the game does not read: " + value);
+                at = token.end();
+            }
         }
     }
 

@@ -316,6 +316,11 @@ public final class HoloTour {
             page(client, HoloPage.WEAPONS);
         });
         add("big-weapons-shot", 4, () -> grab(client, "22-weapons-1920x1080"));
+        add("mid", 40, () -> GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1600, 900));
+        add("mid-shot", 4, () -> grab(client, "22b-weapons-1600x900"));
+        add("mid-battle", 30, () -> page(client, HoloPage.BATTLESPACE));
+        add("mid-battle-shot", 4, () -> grab(client, "22c-battlespace-1600x900"));
+        add("mid-weapons", 20, () -> page(client, HoloPage.WEAPONS));
         add("small", 40, () -> GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 960, 540));
         add("small-shot", 4, () -> grab(client, "23-weapons-960x540"));
         add("small-battle", 40, () -> page(client, HoloPage.BATTLESPACE));

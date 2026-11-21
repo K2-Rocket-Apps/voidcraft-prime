@@ -46,6 +46,10 @@ public final class ShieldImpactHud {
         if (client.player == null || client.options.hideGui || ShieldImpactClientState.idle()) {
             return;
         }
+        if (dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen.showsView(client.screen)) {
+            // The holographic Tactical console's View page draws its own hit flash and alert line (Issue #505).
+            return;
+        }
         Optional<Long> aboard = ShieldImpactClientState.aboard(client.player);
         if (aboard.isEmpty()) {
             return;

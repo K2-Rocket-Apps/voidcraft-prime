@@ -140,13 +140,13 @@ final class HoloViewPage {
                 pen.rect(x, y, x + 1.2, y + 0.8, HoloPen.INK, 0.3);
             }
         }
-        pen.text(Component.translatable(switch (HoloExteriorView.showing()) {
+        pen.caption(Component.translatable(switch (HoloExteriorView.showing()) {
             case EYES -> "voidcraft.tactical.holo.view.hint";
             case CHASE -> "voidcraft.tactical.holo.view.hint.chase";
             default -> "voidcraft.tactical.holo.view.hint.camera";
         }), width / 2.0, bottom - 10, HoloPen.DIM, HoloPen.CENTRE);
         if (hasGhost()) {
-            pen.text(Component.translatable(OverlayKeys.THROUGH_HULL), width / 2.0, bottom - 21, HoloPen.DIM,
+            pen.caption(Component.translatable(OverlayKeys.THROUGH_HULL), width / 2.0, bottom - 21, HoloPen.DIM,
                     HoloPen.CENTRE);
         }
     }
@@ -167,17 +167,17 @@ final class HoloViewPage {
         pen.rect(x + 4, y + 4, x + 9, y + 9, live ? HoloPen.RED : HoloPen.DIM, live ? blink : 0.8);
         pen.text(name, x + 14, y + 3, live ? HoloPen.INK : HoloPen.DIM, HoloPen.LEFT);
         if (live && showing != HoloExteriorView.Source.CHASE) {
-            pen.text(Component.translatable("voidcraft.tactical.holo.view.gimbal",
+            pen.caption(Component.translatable("voidcraft.tactical.holo.view.gimbal",
                     (int) Math.round(HoloExteriorView.offAxis()),
                     (int) dev.voidcraft.client.viewscreen.ViewscreenPose.TRACK_GIMBAL_DEGREES), x + width + 6, y + 3,
                     HoloPen.DIM, HoloPen.LEFT);
         }
         if (live && HoloExteriorView.tracking() && f.designated != null) {
-            pen.text(Component.translatable("voidcraft.tactical.holo.view.tracking"), x + width + 6, y + 3,
+            pen.caption(Component.translatable("voidcraft.tactical.holo.view.tracking"), x + width + 6, y + 4,
                     HoloPen.VIOLET, HoloPen.LEFT);
         }
         if (!exterior && HoloExteriorView.wanted() != HoloExteriorView.Source.EYES) {
-            pen.text(Component.translatable(HoloExteriorView.blocked() ? "voidcraft.tactical.holo.view.blocked"
+            pen.caption(Component.translatable(HoloExteriorView.blocked() ? "voidcraft.tactical.holo.view.blocked"
                     : "voidcraft.tactical.holo.view.no_camera", Component.translatable(
                             HoloExteriorView.wanted().nameKey())), x + width + 6, y + 3, HoloPen.AMBER, HoloPen.LEFT);
         }
@@ -386,13 +386,13 @@ final class HoloViewPage {
                 .append(f.words(readings.closing())), textX, textY + 11, cardWidth - 14, HoloPen.TEXT, HoloPen.LEFT);
         pen.text(f.lockWord(), textX, textY + 22, f.lockRgb(), HoloPen.LEFT);
         TargetPageModel.Shield shield = readings.shield();
-        pen.text(Component.translatable("voidcraft.tactical.holo.view.shield"), textX, textY + 34, HoloPen.DIM,
+        pen.caption(Component.translatable("voidcraft.tactical.holo.view.shield"), textX, textY + 34, HoloPen.DIM,
                 HoloPen.LEFT);
         pen.bar(textX + 28, textY + 35, cardWidth - 42, 4, shield.bandCount() > 0 && shield.bandIndex().isPresent()
                 ? (shield.bandIndex().getAsInt() + 1) / (double) shield.bandCount() : 0, HoloPen.CYAN, 12);
         TargetPageModel.Band hull = readings.hull();
         double hullShare = hull.count() > 0 ? hull.lit() / (double) hull.count() : 0;
-        pen.text(Component.translatable("voidcraft.tactical.holo.view.hull"), textX, textY + 44, HoloPen.DIM,
+        pen.caption(Component.translatable("voidcraft.tactical.holo.view.hull"), textX, textY + 44, HoloPen.DIM,
                 HoloPen.LEFT);
         pen.bar(textX + 28, textY + 45, cardWidth - 42, 4, hullShare, hullShare > 0.5 ? HoloPen.GREEN
                 : hullShare > 0.25 ? HoloPen.AMBER : HoloPen.RED, 12);
@@ -407,8 +407,9 @@ final class HoloViewPage {
         for (int metres : new int[] {100, 300, 1_000, 3_000, 10_000}) {
             double y = ladderY(metres, top, bottom);
             pen.line(x, y, x + 5, y, HoloPen.CYAN, 0.7, 0.6);
-            pen.text(Component.translatable(metres >= 1_000 ? OverlayKeys.LADDER_KILOMETRES : OverlayKeys.LADDER_METRES,
-                    metres >= 1_000 ? metres / 1_000 : metres), x - 3, y - 4, HoloPen.DIM, HoloPen.RIGHT);
+            String ladder = metres >= 1_000 ? OverlayKeys.LADDER_KILOMETRES : OverlayKeys.LADDER_METRES;
+            pen.caption(Component.translatable(ladder, metres >= 1_000 ? metres / 1_000 : metres), x - 3, y - 4,
+                    HoloPen.DIM, HoloPen.RIGHT);
         }
         for (int index = 0; index < MARKS.size(); index++) {
             OverlayMark mark = MARKS.mark(index);
@@ -440,7 +441,7 @@ final class HoloViewPage {
             }
             pen.line(x, top + 4, x, top + (value % 15 == 0 ? 10 : 7), HoloPen.CYAN, 0.6, 0.6);
             if (value % 15 == 0) {
-                pen.text(Component.translatable("voidcraft.tactical.holo.bearing",
+                pen.caption(Component.translatable("voidcraft.tactical.holo.bearing",
                         String.format(Locale.ROOT, "%03d", ((value % 360) + 360) % 360)), x, top + 13, HoloPen.DIM,
                         HoloPen.CENTRE);
             }

@@ -144,7 +144,7 @@ final class HoloDefensePage {
             }
         }
         pen.unclip();
-        pen.text(Component.translatable("voidcraft.tactical.holo.defense.hint"), hero.x() + 7, hero.bottom() - 12,
+        pen.caption(Component.translatable("voidcraft.tactical.holo.defense.hint"), hero.x() + 7, hero.bottom() - 12,
                 HoloPen.DIM, HoloPen.LEFT);
         panel(screen, f, beside, charge, shield, status);
     }
@@ -239,8 +239,8 @@ final class HoloDefensePage {
                     Component.translatable("voidcraft.tactical.holo.key.window.tooltip", name));
             y += rowHeight;
         }
-        pen.fitted(Component.translatable("voidcraft.tactical.holo.defense.legend"), left, y + 2, width, HoloPen.DIM,
-                HoloPen.LEFT);
+        pen.captionFitted(Component.translatable("voidcraft.tactical.holo.defense.legend"), left, y + 2, width,
+                HoloPen.DIM, HoloPen.LEFT);
         int third = (width - 6) / 3;
         int keyY = box.bottom() - 34;
         boolean auto = status.map(TransporterShipStatus::autoApprove).orElse(false);

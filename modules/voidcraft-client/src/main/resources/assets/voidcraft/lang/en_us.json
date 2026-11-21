@@ -3389,5 +3389,6 @@
   "voidcraft.tactical.holo.mounts.head.side": "SIDE",
   "voidcraft.tactical.holo.mounts.head.state": "STATE",
   "voidcraft.tactical.holo.key.pd_manual.tooltip": "Set the primary point-defense mount to MANUAL, as the classic console's MANUAL key does. OFF and AUTO set every mount.",
-  "voidcraft.tactical.holo.mounts.omitted": "+%s BY BANK"
+  "voidcraft.tactical.holo.mounts.omitted": "+%s BY BANK",
+  "voidcraft.tactical.holo.mounts.head.bank": "BANK"
 }

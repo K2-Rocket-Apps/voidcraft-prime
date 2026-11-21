@@ -664,17 +664,18 @@ Voidcraft's rules.
 
 ### B7. Words, sounds and keys after the review
 
-- **Words have their own sizes.** The geometry is laid out in `HoloLayout`'s units, which follow the GUI scale; the
-  words are not. Captions take one real pixel a font pixel up to 1,079 real pixels tall and two from 1,080; a key's
-  label two at 720 and at 1,080, three from 1,440, so it fits its key; a value beside its caption two at 720 and three
-  at 1,080; the page's large figures (LOCKED, a range) four at 720 and six at 1,080 (`HoloPen.textScale`,
-  `keyScale`, `labelScale`, `heroScale`). Every step
-  is a whole number of real pixels, so the game's pixel font stays crisp, and a caption reads smaller than its value,
-  as in the mock. The key hints and the own-ship ring's face names fall back to caption size where half of it would
-  not be a whole pixel.
+- **Words have their own sizes, all from the layout's own unit**, so no word can outgrow the boxes laid out for it and
+  every size is a whole number of real pixels a font pixel (`HoloPen`): data and values one unit, the size the layout
+  was drawn for; a key's label three quarters of a unit, rounded; captions, headings and hints half a unit, rounded,
+  never under one real pixel; the page's large figures (LOCKED, a range) two units. At 1280 by 720 with the automatic
+  GUI scale that is 16, 16, 8 and 32 pixels; at 1920 by 1080, 24, 16, 16 and 48; at 960 by 540, 8, 8, 8 and 16. The
+  key hints and the own-ship ring's face names are half a caption where that is a whole pixel, else a caption.
+- **The Weapons board's charge arcs and bars are per bank**: the report counts ready mounts per bank, not per block,
+  so every mount on a side shows its bank's share, under a BANK heading.
 - **Sounds**, from the game's own set and heard only by the operator: the acquisition beep quickening from every
   0.34 s to every 0.07 s and rising as the lock fills (the mock's ramp), the console booting, a contact first told of,
-  a refused press, a camera swinging; with Amendment 3's designate, lock, degrade and lose tones. Samples for them are
+  a refused press, a camera swinging, and an alarm once when one of her own faces collapses (the readout's own
+  collapsed flag, not shields switched off); with Amendment 3's designate, lock, degrade and lose tones. Samples for them are
   the owner's to choose by ear.
 - **Keys the classic console has**: point defense OFF and AUTO for every mount (lit when every mount agrees) and
   MANUAL for the primary mount, as the classic console's key (lit from that mount's own mode),

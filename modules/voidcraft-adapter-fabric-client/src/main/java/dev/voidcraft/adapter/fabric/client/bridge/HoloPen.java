@@ -44,12 +44,22 @@ final class HoloPen {
     /** How much of everything is drawn, 0 to 1. */
     double alpha = 1.0;
     /**
-     * How many units one of the font's pixels covers. The geometry scales with the window; the words do not grow with
-     * it as fast, so a caption reads as a caption beside a value, as in the mock: one real pixel per font pixel up to
-     * 720 real pixels tall, two up to 1440, three beyond, always whole real pixels so the game's pixel font stays
-     * crisp.
+     * The words' sizes, each a whole number of real pixels a font pixel and each derived from the layout's own unit, so
+     * no word outgrows the boxes laid out for it (ADR-0135 Amendment 3, B7). In units a font pixel:
+     *
+     * <ul>
+     *   <li>{@link #textScale}, data and values: one unit, the size the layout was drawn for;</li>
+     *   <li>{@link #captionScale}, captions and headings: half a unit where that is a whole real pixel, rounded to
+     *       one, so 8 px at 720 and 16 px at 1080 with the automatic GUI scale;</li>
+     *   <li>{@link #keyScale}, a key's label: three quarters of a unit, rounded, so a key's word fits its key;</li>
+     *   <li>{@link #heroScale}, the page's large figures: two units.</li>
+     * </ul>
      */
     final double textScale;
+    final double captionScale;
+    final double keyScale;
+    final double labelScale;
+    final double heroScale;
 
     private BufferBuilder buffer;
     private Matrix4f pose;
@@ -68,22 +78,15 @@ final class HoloPen {
         this.font = font;
         this.px = 1.0 / unit;
         this.toGui = unit / guiScale;
-        double realHeight = graphics.guiHeight() * guiScale;
-        long caption = Math.max(1, Math.round(realHeight / 720.0));
-        long label = Math.max(2, Math.round(realHeight / 360.0));
-        long hero = Math.max(4, Math.round(realHeight / 180.0));
-        long key = Math.max(2, Math.round(realHeight / 480.0));
-        this.textScale = Math.min(1.0, caption * px);
-        this.labelScale = Math.max(textScale, Math.min(1.5, label * px));
-        this.keyScale = Math.max(textScale, Math.min(labelScale, key * px));
-        this.heroScale = Math.max(labelScale, hero * px);
+        int realPerUnit = (int) Math.max(1, Math.round(unit));
+        long caption = Math.max(1, Math.round(realPerUnit * 0.5));
+        long key = Math.max(caption, Math.round(realPerUnit * 0.75));
+        this.textScale = 1.0;
+        this.captionScale = caption * px;
+        this.keyScale = key * px;
+        this.labelScale = textScale;
+        this.heroScale = 2.0;
     }
-
-    /**
-     * A key's label: two real pixels a font pixel at 720 and at 1080 real pixels tall, three from 1,440, so a key's
-     * word fits the key at every size while a value beside a caption can still step up past it.
-     */
-    final double keyScale;
 
     /** Words at a key's size, cut short with an ellipsis when they would run past a width. */
     void keyFitted(Component text, double x, double y, int width, int rgb, int align) {
@@ -96,13 +99,26 @@ final class HoloPen {
         return 8.0 * keyScale;
     }
 
-    /**
-     * Words a player reads at a glance, a key's label or a value beside its caption: one step up from the captions,
-     * two real pixels a font pixel up to 540 real pixels tall, three up to 900 and so on, never smaller than a caption.
-     */
-    final double labelScale;
-    /** The page's own large figures (LOCKED, a range): four real pixels a font pixel at 720 tall, six at 1080. */
-    final double heroScale;
+    /** Words at the caption size: a heading, a hint, a footer. */
+    void caption(Component text, double x, double y, int rgb, int align) {
+        text(text, x, y, rgb, align, (float) captionScale);
+    }
+
+    /** Words at the caption size, cut short with an ellipsis when they would run past a width. */
+    void captionFitted(Component text, double x, double y, int width, int rgb, int align) {
+        text(ConsoleChrome.fit(font, text, Math.max(8, (int) Math.floor(width / captionScale))), x, y, rgb, align,
+                (float) captionScale);
+    }
+
+    /** @return how wide words are at the caption size, units */
+    int captionWidth(Component text) {
+        return (int) Math.ceil(font.width(text) * captionScale);
+    }
+
+    /** @return how tall a line of words is at the caption size, units */
+    double captionHeight() {
+        return 8.0 * captionScale;
+    }
 
     /** Words at the label size. */
     void label(Component text, double x, double y, int rgb, int align) {
@@ -377,10 +393,10 @@ final class HoloPen {
         return 8.0 * fineScale();
     }
 
-    /** @return the fine words' scale: half the words' own where that is still a whole real pixel, else theirs */
+    /** @return the fine words' scale: half a caption where that is still a whole real pixel, else a caption */
     private double fineScale() {
-        long realPerFontPixel = Math.round(textScale / px);
-        return realPerFontPixel >= 2 ? (realPerFontPixel / 2) * px : textScale;
+        long realPerFontPixel = Math.round(captionScale / px);
+        return realPerFontPixel >= 2 ? (realPerFontPixel / 2) * px : captionScale;
     }
 
     /** @return how tall a line of words is, units */
@@ -464,7 +480,7 @@ final class HoloPen {
         line(x, y + h, x + t, y + h, rgb, 1.0);
         line(x, y + h, x, y + h - t, rgb, 1.0);
         if (title != null) {
-            text(title, x + 10, y + 5, rgb, LEFT);
+            caption(title, x + 10, y + 5, rgb, LEFT);
         }
     }
 

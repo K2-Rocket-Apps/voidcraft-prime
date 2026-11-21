@@ -53,25 +53,25 @@ final class HoloTargetPage {
         int left = readout.x() + 10;
         int width = readout.w() - 20;
         int y = readout.y() + 9;
-        pen.text(Component.translatable("voidcraft.tactical.target_view.label.lock"), left, y, HoloPen.DIM,
+        pen.caption(Component.translatable("voidcraft.tactical.target_view.label.lock"), left, y, HoloPen.DIM,
                 HoloPen.LEFT);
         readings.lockDetail().ifPresent(detail ->
                 pen.fitted(TacticalHoloScreen.upper(f.words(detail)), readout.right() - 10, readout.y() + 9,
                         width - 40, f.rgbOf(detail), HoloPen.RIGHT));
         y += 11;
         big(f, f.lockWord(), left, y, width, f.lockRgb());
-        y += (int) Math.ceil(pen.heroScale * 8) + 4;
+        y += 20;
         pen.bar(left, y, width, 4, f.designated == null ? 0 : f.lock == LockState.ACQUIRING ? f.lockProgress
                 : f.lock == LockState.LOCKED || f.lock == LockState.DEGRADED ? 1.0 : 0.0, f.lockRgb(), 28);
         y += 10;
         int half = width / 2;
-        pen.text(Component.translatable("voidcraft.tactical.target_view.label.range"), left, y, HoloPen.DIM,
+        pen.caption(Component.translatable("voidcraft.tactical.target_view.label.range"), left, y, HoloPen.DIM,
                 HoloPen.LEFT);
-        pen.text(Component.translatable(readings.closingLabelKey()), left + half + 4, y, HoloPen.DIM, HoloPen.LEFT);
+        pen.caption(Component.translatable(readings.closingLabelKey()), left + half + 4, y, HoloPen.DIM, HoloPen.LEFT);
         y += 10;
         big(f, f.words(readings.range()), left, y, half, f.rgbOf(readings.range()));
         big(f, f.words(readings.closing()), left + half + 4, y, half - 4, f.rgbOf(readings.closing()));
-        y += (int) Math.ceil(pen.heroScale * 8) + 6;
+        y += 22;
         TargetPageModel.Shield shield = readings.shield();
         line(f, "voidcraft.tactical.target_view.label.shields", shield.reading(), left, y, width);
         if (!(shield.reading() instanceof TacticalReading.Unknown)) {
@@ -108,7 +108,7 @@ final class HoloTargetPage {
 
     /** A label, then its value as a short word, before a bar drawn beside it. */
     private static void line(TacticalHoloFrame f, String label, TacticalReading reading, int x, int y, int width) {
-        f.pen.text(Component.translatable(label), x, y, HoloPen.DIM, HoloPen.LEFT);
+        f.pen.caption(Component.translatable(label), x, y + 1, HoloPen.DIM, HoloPen.LEFT);
         // The bar beside it carries a known value; an unknown one is said in words, with no bar.
         if (reading instanceof TacticalReading.Unknown) {
             f.pen.text(f.brief(reading), x + width, y, HoloPen.DIM, HoloPen.RIGHT);
@@ -160,7 +160,7 @@ final class HoloTargetPage {
             }
             double blink = f.config.flashReduced() ? 1.0 : 0.6 + 0.4 * Math.sin(f.nowMs / 300.0);
             pen.rect(picture.x() + 4, picture.y() + 4, picture.x() + 8, picture.y() + 8, HoloPen.RED, blink);
-            pen.text(Component.translatable("voidcraft.tactical.holo.track_cam.live"), picture.x() + 11,
+            pen.caption(Component.translatable("voidcraft.tactical.holo.track_cam.live"), picture.x() + 11,
                     picture.y() + 2, HoloPen.RED, HoloPen.LEFT);
             if (f.designated != null) {
                 pen.text(TacticalHoloFrame.tokenLabel(f.designated), picture.right() - 4, picture.y() + 2,
@@ -299,7 +299,7 @@ final class HoloTargetPage {
                                     f.designated.relation().orElse(null)))), box.right() - 8, box.y() + 7,
                             f.relationRgb(f.designated.relation().orElse(null)), HoloPen.RIGHT);
                 }
-                pen.text(Component.translatable("voidcraft.tactical.holo.target.hint"), box.x() + 8,
+                pen.caption(Component.translatable("voidcraft.tactical.holo.target.hint"), box.x() + 8,
                         box.bottom() - 12, HoloPen.DIM, HoloPen.LEFT);
             } else {
                 pen.fitted(words, box.x() + box.w() / 2.0, box.y() + box.h() / 2.0 - 4, box.w() - 8, HoloPen.DIM,
