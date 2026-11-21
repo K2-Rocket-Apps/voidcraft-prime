@@ -161,3 +161,54 @@ Unit: `PlanetProductionTest` (validator, insertion, clearance, compatibility, de
 `python3 scripts/planet-transition-judge.py production`, and ADR-0163's `--round-trip`, `--fault-matrix` and
 `--boot-guard` re-run on this code; results in
 [`verification/issue-41-planet-handoff/README.md`](../../verification/issue-41-planet-handoff/README.md).
+
+## Amendment 1 (2026-11-21): Endeavour-class crossings and the clear-air corridor
+
+The owner asked for all three Endeavours (the Endeavour, Endeavour 2 and Endeavour 3) to fly from the Overworld to
+space and back through this production path, keeping their ships, crew and systems. Live runs on the code above found
+two blockers; this amendment decides both and keeps every other decision (one owner, one native move, observe before
+deciding, never a blind retry, quarantine on doubt) unchanged. Evidence:
+[`verification/endeavour-planet/README.md`](../../verification/endeavour-planet/README.md).
+
+### A1. The hull limit is an Endeavour-class hull (supersedes D10's numbers)
+
+All three Endeavours share one layout: 2,374 blueprint blocks (2,422 as `ship spawn` builds them) in a 27 by 48 by
+10 box that straddles at most 3 by 4 shipyard columns. D10 refused them `HULL_LIMIT` (512 blocks in four columns).
+The native move and the scoped save were then measured live on an Endeavour, which D10 asked for before any raise:
+both stay opaque blocking calls in one tick, and their cost is recorded in the evidence, not called bounded. The limit
+is now **4,096 blocks in 16 occupied columns** (`PlanetTransfer.MAX_HULL_BLOCKS`, `MAX_COLUMNS`): an Endeavour with
+room for her crew to build on her. The Strake (about 10,000 blocks) and every capital hull are still refused by name
+before any mutation; incremental engine moves remain their one blocker. Raising the constants only widens what a
+journal may hold, so every earlier journal still reads; a journal written by this build with a hull over 512 blocks is
+refused as unreadable by an older build, which keeps its world closed (ADR-0163 D5) rather than guessing.
+
+The census budget is raised with it, from 128 to **1,024 cells a tick** (`WorkBudget.MAX_CELLS`, for the survey and
+each destination census), so an Endeavour's ~13,000-cell box is walked in 13 ticks a census rather than about a
+hundred; it remains a fixed per-tick slice. Tickets keep their 64: an Endeavour wants at most 60 at any yaw (the world
+chunks under her source box and her shipyard columns in both worlds). `EndeavourPlanetLimitsTest` decides each of
+these numbers from the three blueprints.
+
+### A2. Hover's clear-air corridor (the ascent and descent themselves)
+
+Every hull flies the surface leg under hover, whose Up and Down command a climb rate capped at 10 m/s (ADR-0064 D9).
+That cap is right among terrain; on a planet it made a crossing unflyable: an Endeavour climbed to the release height
+(46,528 m above the surface datum) in about 77 minutes, and the descent from an orbital insertion at 44 km took as
+long. The autopilot flies through the same stick and the same cap. No block can stand above a dimension's build height
+(D5), so above it and a 256 m margin, the **clear-air floor** (y 576 in the Overworld), hover's Up and Down fly
+`ClearAirCorridor`'s braking curve: `min(200, sqrt(10² + 2·B·h))` m/s at `h` metres above the floor, with
+`B = 1 m/s²`. Sinking with Down held, the curve itself slows her at `B` and she arrives at the floor at the terrain
+layer's rate (plus the proportional hold's lag, `B` over its gain), then sinks at 10 m/s to the ground as before. `B`
+is well inside every hovering hull's lift margin (the Endeavours carry about 2.4 g) and half the autopilot's planned
+vertical braking; the throttle still scales the stick, so a weak hull can be flown down on a fraction of the curve.
+200 m/s is inside the speeds crew gravity holds a walker at (Issue #513). Each level's floor is read once at boot from
+its build height (`HelmSystem.useClearAirFloors`); a dimension without gravity, and every height below the floor, is
+exactly as before. `inspect flight` line `1a nav:` ends `climbLimit=`.
+
+### A3. What else the live runs settled
+
+- An engaged autopilot still refuses a crossing by name (D6), and the corridor raises its vertical speed with the
+  stick's: a GOTO waypoint above the release height is refused at the release height while the autopilot holds the
+  course. The runs fly the ascent and descent on the Helm's keys, which nothing refuses; a release for an autopilot
+  course is not built.
+- Nothing else in D1 to D9 changed for a hull this size: the roster, insertion, obstruction walk, compatibility and
+  progress all ran unchanged on all three ships with two crew aboard.

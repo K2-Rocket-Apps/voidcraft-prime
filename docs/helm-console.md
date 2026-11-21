@@ -244,6 +244,13 @@ one gravity straight up in the world, on top of whatever the key asks for, so:
 
 - **Up and Down climb and sink at a steady 10 m/s** while held (live: without a limit Up reached
   51 m/s, and Down fell at 50 m/s until her pilot was out of the Helm's reach and she hit the ground).
+  **In clear air the limit rises** ([ADR-0170](decisions/0170-production-planet-handoff.md) Amendment 1,
+  `ClearAirCorridor`): above the world's build height and 256 m (y 576 in the Overworld), where no block can
+  stand, a held Up or Down flies `min(200, sqrt(10² + 2·1·h))` m/s at `h` metres above that floor, a braking
+  curve that brings a descending hull back to 10 m/s exactly at the floor. Earth's release height (46.5 km)
+  is about six and a half minutes' climb from the ground on it instead of 77, and a descent from an orbital
+  insertion as long. The throttle still scales it; space is unchanged. `inspect flight` line `1a nav:` ends
+  `climbLimit=` with the limit where she is.
 - **Up** from rest on a pad lifts her straight off — no forward speed needed — as long as she has
   something that pushes up (the Endeavour has twenty-four ventral lift engines in her keel,
   `voidcraft:lift_engine`, 60 MN against about 24.5 MN of weight).

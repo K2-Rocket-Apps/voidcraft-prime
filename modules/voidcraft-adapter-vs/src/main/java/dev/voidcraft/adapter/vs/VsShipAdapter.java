@@ -564,6 +564,8 @@ public final class VsShipAdapter {
             "voidcraft/dev-relocation".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     /** The fence each developer relocation holds, by ship; server thread only. */
     private final Map<ShipKey, dev.voidcraft.model.planet.PlanetTransfer.Id> developerRelocations = new HashMap<>();
+    /** ADR-0170 Amendment 1: hulls held still for their crew, and the velocity each had when she was held. */
+    private final Map<ShipKey, Vector3d[]> crewHolds = new HashMap<>();
     private long developerRelocationSequence;
 
     /**
@@ -626,6 +628,57 @@ public final class VsShipAdapter {
         developerRelocations.remove(record.key());
         LOGGER.info("dev relocation ship={} resumed in {} as {}", record.key(), actual, record.handle());
         return VsConversions.frameOf(record.handle(), actual, ship.getTransform()).value();
+    }
+
+    /**
+     * Holds a ship still for her crew, or lets her go (ADR-0170 Amendment 1). A crossing places each player aboard at
+     * the hull's arrived pose, but the player's client then shows a loading screen while it changes dimension and
+     * moves nobody; a hull that arrived at 200 m/s was a kilometre away when her crew's clients came back. While a
+     * player she carries is still changing dimension she is held: {@code setStatic}, on the public
+     * {@code ServerShip} API, stops the engine integrating her, so neither her velocity, gravity nor thrust moves her.
+     * Let go, she is given back the velocity she was held with if the engine did not keep it, through the same
+     * qualified teleport route as the crossing (to her own pose, with that velocity), so the crossing's ADR-0163 D4
+     * velocity still arrives, a few seconds late.
+     *
+     * @param ship the ship, by key: the crossing gives her a new epoch while she is held
+     * @param still whether to hold her
+     * @return whether the engine has her loaded, so the request was applied
+     */
+    public boolean holdForCrew(ShipKey ship, boolean still) {
+        VsShipRecord record = byKey.get(Objects.requireNonNull(ship, "ship"));
+        LoadedServerShip engine = record == null ? null : engineShipOf(record);
+        if (engine == null) { return false; }
+        if (still) {
+            if (!crewHolds.containsKey(ship)) {
+                crewHolds.put(ship, new Vector3d[] {new Vector3d(engine.getVelocity()),
+                        new Vector3d(engine.getAngularVelocity())});
+            }
+            engine.setStatic(true);
+            LOGGER.info("planet crew hold ship={} held velocity={} omega={}", ship, crewHolds.get(ship)[0],
+                    crewHolds.get(ship)[1]);
+            return true;
+        }
+        Vector3d[] held = crewHolds.remove(ship);
+        engine.setStatic(false);
+        Vector3dc kept = engine.getVelocity();
+        boolean restore = held != null && held[0].length() > 0.5 && kept.length() < 0.5 * held[0].length();
+        if (restore) {
+            DimensionKey dimension = dimensionKeyOf(engine.getChunkClaimDimension());
+            ServerLevel level = levelOf(dimension);
+            var frame = VsConversions.frameOf(record.handle(), dimension, engine.getTransform());
+            if (level != null && frame.isAvailable()) {
+                Motion motion = new Motion(frame.orElseThrow(), new WorldVector(held[0].x(), held[0].y(), held[0].z()),
+                        new WorldVector(held[1].x(), held[1].y(), held[1].z()));
+                server.getCommands().performPrefixedCommand(
+                        server.createCommandSourceStack().withLevel(level).withPermission(4).withSuppressedOutput(),
+                        VsTransferCommand.encode(record.engineId(), motion));
+            } else {
+                restore = false;
+            }
+        }
+        LOGGER.info("planet crew hold ship={} let go velocity kept={} held={} restored={}", ship, kept,
+                held == null ? "none" : held[0], restore);
+        return true;
     }
 
     /** Transfer indexes require explicit rebuilt-epoch evidence; the normal no-discovery-job gate is insufficient. */
