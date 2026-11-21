@@ -213,7 +213,9 @@ try:
                     peak = max(peak, speed(ship))
                 command('say CREWSPEED FULLPOWER peak=' + format(peak, '.3f'))
                 command('voidcraftdev gravity')
-                command('voidcraftdev helm ' + ship + ' stop')
+                # All Stop holds her altitude and lets her coast across the world; Emergency Stop damps every
+                # axis, so the run starts each phase from rest.
+                command('voidcraftdev helm ' + ship + ' estop')
                 end = time.monotonic() + 600
                 while speed(ship) > .5:
                     if time.monotonic() > end:
@@ -227,7 +229,7 @@ try:
                     reverser = None
                 if args.vertical and target:
                     # The throttle sets the full-power climb's envelope: 500 m/s times the lever (FlightController).
-                    command('voidcraftdev helm ' + ship + ' stop')
+                    command('voidcraftdev helm ' + ship + ' estop')
                     end = time.monotonic() + 600
                     while speed(ship) > 1.0:
                         if time.monotonic() > end:
@@ -239,7 +241,7 @@ try:
                         if time.monotonic() > end:
                             raise TimeoutError('vertical speed ramp ' + str(target))
                 elif not target:
-                    command('voidcraftdev helm ' + ship + ' stop')
+                    command('voidcraftdev helm ' + ship + (' estop' if args.vertical else ' stop'))
                     end = time.monotonic() + 900
                     while speed(ship) > .1:
                         if time.monotonic() > end:
@@ -290,6 +292,11 @@ try:
                     since = server_log.stat().st_size
                     command('say MOVING DO ' + ('ROUTE' if args.route_only else 'PLACE'))
                     wait_for('MOVING ' + ('ROUTE' if args.route_only else 'PLACE') + ' DONE', 120, since)
+                    if args.vertical and not args.route_only:
+                        # Sit in a command chair on her deck and stand up again while she climbs and sinks.
+                        since = server_log.stat().st_size
+                        command('say MOVING DO SEAT')
+                        wait_for('MOVING SEAT DONE', 120, since)
                     command('gamemode creative CrewWalker')
                     command('item replace entity CrewWalker weapon.mainhand with minecraft:air')
                     if not args.placement_only and not args.route_only:

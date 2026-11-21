@@ -340,7 +340,8 @@ public final class FlightController {
     /**
      * Hover's vertical in {@link HoverVertical#FULL}: a held key asks for up to {@link #FULL_CLIMB_ACCELERATION}
      * (scaled by the stick) toward {@code stick} times {@link #FULL_CLIMB_METRES_PER_SECOND}; a released one is the
-     * same altitude hold as {@link #climb}, braking as hard as {@link #FULL_CLIMB_ACCELERATION} allows. Under gravity
+     * same altitude hold as {@link #climb}, braking as hard as {@link #FULL_CLIMB_ACCELERATION} allows. Tilted past
+     * {@link #FULL_TILT_START_RADIANS} a held key's climb gives way (see {@link #fullPowerAuthority}). Under gravity
      * braking a climb faster than gravity, or sinking faster than a fall, asks for downward support
      * ({@link #carried}), which the hull's downward thrust meets if she has any.
      *
@@ -356,8 +357,39 @@ public final class FlightController {
         }
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
         double error = stick * FULL_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity);
-        return up.scaled(bounded(gains.dampingLinearPerSecond() * error,
+        ModelVector full = up.scaled(bounded(gains.dampingLinearPerSecond() * error,
                 Math.abs(stick) * FULL_CLIMB_ACCELERATION));
+        double authority = fullPowerAuthority(up);
+        if (authority >= 1.0) {
+            return full;
+        }
+        // Envelope protection: tilted past FULL_TILT_START she stops asking for more climb than her weight, which frees
+        // the lift engines a full climb pins near 100 % to push unevenly and level her (live: 22 degrees nose-up). Not
+        // FINE's law: at speed that brakes, cuts every lift engine and leaves no couple at all, and she oscillated.
+        return full.scaled(authority);
+    }
+
+    /**
+     * The tilt, off the world's vertical, at which a full-power climb starts giving way to carrying her weight alone
+     * (ADR-0064 Amendment 1). One-way lift engines all at full can make no couple, so a hull pushed off level by whatever the
+     * solve does not see (the centre-of-mass difference D6 names, drag on her keel at speed) cannot be levelled while
+     * the climb asks for all of them. Live, the Endeavour pitched to 22 degrees in a full-throttle climb.
+     */
+    public static final double FULL_TILT_START_RADIANS = Math.toRadians(3.0);
+
+    /** The tilt at which a full-power climb has given way entirely: she carries her weight and asks no more. */
+    public static final double FULL_TILT_END_RADIANS = Math.toRadians(8.0);
+
+    /**
+     * How much of the full-power climb's authority a hull at this attitude is given.
+     *
+     * @param up the world's up on ship axes
+     * @return 1 up to {@link #FULL_TILT_START_RADIANS}, falling linearly to 0 at {@link #FULL_TILT_END_RADIANS}
+     */
+    static double fullPowerAuthority(ModelVector up) {
+        double tilt = Math.atan2(SHIP_UP.cross(up).length(), SHIP_UP.dot(up));
+        return Math.max(0.0, Math.min(1.0,
+                (FULL_TILT_END_RADIANS - tilt) / (FULL_TILT_END_RADIANS - FULL_TILT_START_RADIANS)));
     }
 
     private static double bounded(double value, double limit) {

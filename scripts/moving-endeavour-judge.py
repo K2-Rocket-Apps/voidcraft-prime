@@ -20,6 +20,15 @@ def judge(server, client, speeds, placement_only=False, route_only=False, vertic
             findings.append('The full-power climb was not braked to rest')
         if not re.search(r'CREWSPEED REVERSED', server):
             findings.append('No Up/Down reversal was flown during a vertical phase')
+        # She must stay a deck crew can stand on: every sampled pose from the full-power climb to the end of travel.
+        start = server.find('CREWSPEED MARK endeavour-fullpower-climb')
+        stop = server.find('CREWSPEED MARK endeavour-control')
+        flown = server[start:stop if stop >= 0 else None] if start >= 0 else ''
+        tilts = [max(abs(float(p)), abs(float(r))) for p, r in
+                 re.findall(r'9 pose: .*? pitch ([-+\d.]+) roll ([-+\d.]+) deg', flown)]
+        fullpower = dict(peak=fullpower, max_tilt_degrees=max(tilts) if tilts else None, samples=len(tilts))
+        if not tilts or max(tilts) > 10.0:
+            findings.append(f"Hull tilted {fullpower['max_tilt_degrees']} degrees in vertical flight, over 10")
     control = server.find('CREWSPEED MARK endeavour-exit-controls')
     if control < 0:
         control = server.find('CREWSPEED MARK endeavour-control')
@@ -45,6 +54,8 @@ def judge(server, client, speeds, placement_only=False, route_only=False, vertic
         placements = set(re.findall(r'MOVING SERVER PLACE PASS (\d+)', segment))
         inventory = set(re.findall(r'MOVING SERVER INVENTORY PASS (\d+)', segment))
         consoles = set(re.findall(r'MOVING CONSOLES RESULT index=(\d+).*opened=true', segment))
+        if vertical and not route_only and 'MOVING SEAT PASS' not in segment:
+            findings.append(f'{target} m/s missing a passed command-chair sit and stand')
         discovered = re.search(r'MOVING CONSOLES discovered=(\d+)', segment)
         row = dict(target=target, measured=float(measured[1]) if measured else None,
                    placements=len(placements), inventory=len(inventory), consoles=len(consoles),

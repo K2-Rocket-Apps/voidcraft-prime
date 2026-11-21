@@ -112,9 +112,31 @@ class FullPowerHoverTest {
     }
 
     @Test
+    @DisplayName("tilted past 3 degrees a full-power climb gives way, to her weight alone by 8 (envelope protection)")
+    void tiltGivesTheClimbBackToFine() {
+        double[] degrees = {0.0, 2.9, 5.5, 8.0, 12.0};
+        double[] expected = new double[degrees.length];
+        for (int i = 0; i < degrees.length; i++) {
+            Rotation pitched = Rotation.ofAxisAngle(1, 0, 0, Math.toRadians(degrees[i]));
+            AccelerationRequest up = ask(vertical(1), at(OVERWORLD, pitched, WorldVector.ZERO), 1.0,
+                    HoverVertical.FULL);
+            expected[i] = at(OVERWORLD, pitched, WorldVector.ZERO).frame()
+                    .toWorld(up.supportMetresPerSecondSquared()).y() - G;
+        }
+        assertEquals(FlightController.FULL_CLIMB_ACCELERATION, expected[0], 1e-9, "level: everything");
+        assertEquals(FlightController.FULL_CLIMB_ACCELERATION, expected[1], 1e-6, "under 3 degrees: everything");
+        assertEquals(FlightController.FULL_CLIMB_ACCELERATION / 2, expected[2], 1e-6, "half way");
+        assertEquals(0.0, expected[3], 1e-6, "at 8 degrees her weight alone: the lift engines keep a couple");
+        assertEquals(0.0, expected[4], 1e-6, "and beyond");
+        AccelerationRequest hold = ask(vertical(0), at(OVERWORLD,
+                Rotation.ofAxisAngle(1, 0, 0, Math.toRadians(12)), new WorldVector(0, 80, 0)), 1.0, HoverVertical.FULL);
+        assertTrue(hold.supportMetresPerSecondSquared().y() < 0.0, "released, the hold still brakes a tilted hull");
+    }
+
+    @Test
     @DisplayName("on a tilted hull the full-power climb stays on the world's vertical")
     void tiltedHullClimbsVertically() {
-        Rotation pitched = Rotation.ofAxisAngle(1, 0, 0, Math.toRadians(15));
+        Rotation pitched = Rotation.ofAxisAngle(1, 0, 0, Math.toRadians(2));
         AccelerationRequest up = ask(vertical(1), at(OVERWORLD, pitched, WorldVector.ZERO), 1.0, HoverVertical.FULL);
         ShipFrame frame = at(OVERWORLD, pitched, WorldVector.ZERO).frame();
         WorldVector world = frame.toWorld(up.supportMetresPerSecondSquared());
