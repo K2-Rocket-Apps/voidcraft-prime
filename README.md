@@ -31,19 +31,18 @@ PR #735 adds consistent first-person picking, validated ship-local console reach
 support. Its real Minecraft qualification is recorded in
 [the moving Endeavour evidence](verification/moving-endeavour/README.md).
 
-Source snapshot at `671846992` on **2026-11-20**, including PR #735 based on
-`develop` at `11c92ade3`. Commit and file counts come from `git rev-list --count`
-and `git ls-tree -r` (8,856 tracked files; the file counts below were refreshed on Issue #42's branch, 9,071 tracked files). Annotation-based test-class and payload-channel counts are
-omitted rather than repeating unverified older numbers.
+File counts refreshed on **2026-11-21** on Issue #505's branch (`claude/kind-davinci-rzmny4`, based on `develop` at
+`45df38b4`) with `git ls-tree -r` (9,145 tracked files); the commit count is the last verified one.
+Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
-| Commits in the source snapshot | **1,344**, through `671846992` |
-| ADR Markdown files in `docs/decisions/` | **173** |
-| Java files under `modules/` | **3,198 production** (`src/main`) and **1,532 test-source** (`src/test`) |
+| Commits in the source snapshot | **1,344** through `671846992` (not recounted on Issue #505's branch, whose checkout is shallow) |
+| ADR Markdown files in `docs/decisions/` | **174** |
+| Java files under `modules/` | **3,238 production** (`src/main`) and **1,554 test-source** (`src/test`) |
 | Blockstate JSON definitions | **138**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **149** |
-| Tracked files under `scripts/` | **167**, including nested files |
+| Top-level directories under `verification/` | **151** |
+| Tracked files under `scripts/` | **171**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|
@@ -56,7 +55,7 @@ omitted rather than repeating unverified older numbers.
 | Power conduits, generation, storage, allocation, breakers | Implemented, block-placed | ADR-0012/0016/0047; `scripts/power-block-flight-smoke.sh` |
 | Reactors, heat, coolant, overload, recoverable cascades | Implemented | ADR-0017 |
 | Six-quadrant shields, frequency warfare, overcharge, collapse | Implemented; a placed emitter helps the face of the hull it is on, and a face's capacity is the sum of its emitters' classes. The full sparks/fire spectacle chain is partial | ADR-0013/0021/0022/0048 (and its Amendment 1); `scripts/shield-emitter-stacking-smoke.py` |
-| Bridge stations: Helm, Engineering, Tactical, Science, Captain, Damage Control | Implemented on a shared session/lease/permission protocol. The Captain's console is an oversight view of alerts and severity with no commands. Damage Control lists tasks, and repairs stay physical | ADR-0018/0019/0050; `scripts/station-binding-smoke.sh` |
+| Bridge stations: Helm, Engineering, Tactical, Science, Captain, Damage Control | Implemented on a shared session/lease/permission protocol. The Captain's console is an oversight view of alerts and severity with no commands. Damage Control lists tasks, and repairs stay physical. Tactical opens a holographic console (Battlespace holotank, Target with a live track camera, a Weapons fire control board, Defense, and a View through the ship's own exterior cameras); the classic panel is kept for one release | ADR-0018/0019/0050, ADR-0135 Amendment 3; `scripts/station-binding-smoke.sh`, `verification/tactical-holo/capture.sh` |
 | Command seats: command chairs, the single-seat Halcyon, seated input, the seat hologram rig | Implemented. Halcyon's fighter profile uses mouse steering, independent assists and real thrusters through Helm/allocator. PR #530 revises turn response, adds F4 exterior FPV and F12 camera angles, and provides six control styles in `scenario halcyon-flight`; PR #541 adds six more in `scenario halcyon-flight-2` and fixes computer handoff. Qualification is tracked in the flight verification record. Capital controls remain separate | ADR-0129 to ADR-0132, ADR-0140; [`docs/halcyon.md`](docs/halcyon.md), [`docs/command-experience.md`](docs/command-experience.md), [`flight verification`](docs/halcyon-flight-verification.md) |
 | Holographic consoles, Tactical target page, hull silhouettes | Implemented client surfaces | ADR-0131/0134/0135; [`docs/holographic-consoles.md`](docs/holographic-consoles.md) |
 | Beam, spinal, phaser-array weapons and the authoritative fire pipeline | Implemented and composed | ADR-0028/0029/0071; `scripts/block-built-weapons-smoke.sh` |

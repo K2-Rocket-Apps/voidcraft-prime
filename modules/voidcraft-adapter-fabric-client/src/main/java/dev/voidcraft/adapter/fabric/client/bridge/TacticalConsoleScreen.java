@@ -1293,7 +1293,29 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             showPage(TacticalPage.values()[tab]);
             return true;
         }
+        // Issue #505: H opens the holographic console in this one's place, on the same menu, for the session.
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_H && minecraft != null && minecraft.player != null) {
+            if (TacticalHoloScreen.swapKeyDown) {
+                // H still held from the swap that opened this screen: one press swaps once.
+                return true;
+            }
+            TacticalHoloScreen.swapKeyDown = true;
+            TacticalHoloScreen.swapping = true;
+            dev.voidcraft.client.tactical.holo.TacticalLayoutMode.choose(
+                    dev.voidcraft.client.tactical.holo.TacticalLayoutMode.HOLO);
+            PlayerViewFov.zoom(ViewZoom.minimum());
+            minecraft.setScreen(new TacticalHoloScreen(menu, minecraft.player.getInventory(), title));
+            return true;
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_H) {
+            TacticalHoloScreen.swapKeyDown = false;
+        }
+        return super.keyReleased(keyCode, scanCode, modifiers);
     }
 
     /** What the Banks page was last derived from, compared by value. */

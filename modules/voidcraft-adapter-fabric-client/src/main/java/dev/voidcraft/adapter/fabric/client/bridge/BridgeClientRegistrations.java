@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
+import dev.voidcraft.client.tactical.holo.TacticalLayoutMode;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenBlockEntityRenderer;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenConsoleScreen;
@@ -8,6 +10,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 
 /**
  * Registers the client-side screen factory for each bridge console menu.
@@ -23,9 +26,15 @@ public final class BridgeClientRegistrations {
 
     /** Registers every bridge console screen factory. Called once from the client entry point. */
     public static void registerAll() {
+        HoloExteriorView.registerAll();
         MenuScreens.register(BridgeRegistrations.helmMenuType(), HelmConsoleScreen::new);
         MenuScreens.register(BridgeRegistrations.engineeringMenuType(), EngineeringConsoleScreen::new);
-        MenuScreens.register(BridgeRegistrations.tacticalMenuType(), TacticalConsoleScreen::new);
+        // Issue #505: the holographic console, or the classic panel it replaces while that is kept (one release).
+        MenuScreens.<TacticalConsoleMenu, AbstractContainerScreen<TacticalConsoleMenu>>register(
+                BridgeRegistrations.tacticalMenuType(), (menu, inventory, title) ->
+                        TacticalLayoutMode.current() == TacticalLayoutMode.CLASSIC
+                                ? new TacticalConsoleScreen(menu, inventory, title)
+                                : new TacticalHoloScreen(menu, inventory, title));
         MenuScreens.register(BridgeRegistrations.scienceMenuType(), ScienceConsoleScreen::new);
         MenuScreens.register(BridgeRegistrations.captainMenuType(), CaptainConsoleScreen::new);
         MenuScreens.register(BridgeRegistrations.damageControlMenuType(), DamageControlConsoleScreen::new);
@@ -60,6 +69,7 @@ public final class BridgeClientRegistrations {
         ClientTickEvents.END_CLIENT_TICK.register(client -> ShipMonitorHull.prune(client.level));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             ShipHologram.release();
+            OwnShipHull.release();
             ShipMonitorHull.release();
         }));
     }

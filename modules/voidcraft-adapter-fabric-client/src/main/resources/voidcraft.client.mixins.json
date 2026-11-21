@@ -28,6 +28,8 @@
     "KeyboardHandlerFighterMixin",
     "KeyboardInputFighterMixin",
     "GuiSeatMixin",
+    "GuiTacticalViewMixin",
+    "ChatComponentTacticalViewMixin",
     "GameRendererSeatHandMixin",
     "CameraAccessor",
     "GameRendererSeatChaseMixin",

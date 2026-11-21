@@ -1,0 +1,242 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.ConsolePalette;
+import dev.voidcraft.client.bridge.ConsoleState;
+import dev.voidcraft.client.hud.OverlayContact;
+import dev.voidcraft.client.hud.OverlayContacts;
+import dev.voidcraft.client.hud.OverlayKeys;
+import dev.voidcraft.client.hud.TacticalOverlay;
+import dev.voidcraft.client.lock.LockIndicatorPresentation.Readout;
+import dev.voidcraft.client.lock.LockTracker;
+import dev.voidcraft.client.tactical.FireFeedbackPresentation;
+import dev.voidcraft.client.tactical.TacticalBanksView;
+import dev.voidcraft.client.tactical.TacticalConsoleView;
+import dev.voidcraft.client.tactical.TacticalReading;
+import dev.voidcraft.client.tactical.TargetPageModel;
+import dev.voidcraft.client.tactical.TargetStatus;
+import dev.voidcraft.client.tactical.holo.ContactTrails;
+import dev.voidcraft.client.tactical.holo.HoloLayout;
+import dev.voidcraft.client.tactical.holo.ReticleMotion;
+import dev.voidcraft.client.tactical.holo.WeaponsBoard;
+import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
+import dev.voidcraft.model.firecontrol.FireResult;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.IffRelation;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
+
+/**
+ * One frame of the Tactical holo console (ADR-0135 Amendment 3): everything its pages draw from, gathered once.
+ *
+ * <p>Every value is this seat's own: its Science report and the contacts decoded from it, its locks, its bridge
+ * readout and readiness report for the ship it stands in, its fire results, and the presentations the classic
+ * console already folds from them ({@link TargetStatus}, {@link TargetPageModel}, {@link TacticalBanksView},
+ * {@link TacticalConsoleView}). The pages decide nothing; they place and animate.
+ */
+final class TacticalHoloFrame {
+
+    /** A key drawn this frame: where it is, what a press does, and what it says when pointed at. */
+    record Key(HoloLayout.Box box, Runnable press, Component tooltip) {
+    }
+
+    HoloPen pen;
+    HoloLayout layout;
+    long nowMs;
+    AccessibilityConfig config;
+    double mouseX;
+    double mouseY;
+    /** How far the console has booted, 0 to 1. */
+    double boot;
+
+    Optional<ScienceProjection> science = Optional.empty();
+    OverlayContacts contacts = OverlayContacts.EMPTY;
+    LockTracker locks;
+    List<Readout> readouts = List.of();
+    int reportHeldTicks;
+    TargetStatus status = TargetStatus.NO_PICTURE;
+    TargetPageModel target;
+    TacticalConsoleView combat;
+    Optional<TacticalReadinessProjection> readiness = Optional.empty();
+    Optional<BridgeReadoutProjection> readout = Optional.empty();
+    TacticalBanksView banks;
+    WeaponsBoard board;
+    FireFeedbackPresentation.Line feedback;
+    Optional<FireResult> latest = Optional.empty();
+
+    /** The seat's own ship, when it stands in one. */
+    Optional<Long> ship = Optional.empty();
+    Optional<OwnShipHull.Model> own = Optional.empty();
+    /** Her rotation, ship to world, row by row; the identity off a ship. */
+    double[] ownRotation = HoloSolids.IDENTITY;
+    /** Where her middle is in the world; the player's eye off a ship. */
+    double ownX;
+    double ownY;
+    double ownZ;
+
+    /** The seat's designated contact, or null. */
+    OverlayContact designated;
+    LockState lock = LockState.UNLOCKED;
+    double lockProgress;
+
+    ReticleMotion motion;
+    ContactTrails trails;
+    final List<Key> keys = new ArrayList<>();
+    /** The waves crossing the seat's own shield shell. */
+    List<HoloSolids.Ripple> ownRipples = List.of();
+    Consumer<Integer> send;
+
+    /** @return whether the pointer is over a box */
+    boolean over(HoloLayout.Box box) {
+        return box.holds(mouseX, mouseY);
+    }
+
+    /**
+     * Draws a key and registers it for the pointer.
+     *
+     * @param box where
+     * @param label what it says
+     * @param rgb its colour
+     * @param enabled whether it can be pressed; a greyed key still says why in its tooltip
+     * @param lit whether it is drawn as on
+     * @param press what a press does
+     * @param tooltip what it says when pointed at, or null
+     */
+    void key(HoloLayout.Box box, Component label, int rgb, boolean enabled, boolean lit, Runnable press,
+            Component tooltip) {
+        boolean hot = enabled && over(box);
+        double c = 4.0;
+        double x = box.x();
+        double y = box.y();
+        double w = box.w();
+        double h = box.h();
+        double[] shape = {x + c, y, x + w, y, x + w, y + h - c, x + w - c, y + h, x, y + h, x, y + c};
+        pen.normal();
+        pen.polygon(shape, 6, HoloPen.GLASS, 0.86);
+        pen.additive();
+        if (lit || hot) {
+            pen.polygon(shape, 6, rgb, lit ? 0.3 : 0.2);
+        }
+        pen.outline(shape, 6, enabled ? rgb : HoloPen.DIM, enabled ? (hot ? 1.0 : 0.7) : 0.25, hot ? 1.0 : 0.7);
+        pen.keyFitted(label, x + w / 2.0, y + (h - pen.keyHeight()) / 2.0 + 0.5, (int) w - 4,
+                enabled ? (hot || lit ? HoloPen.WHITE : HoloPen.TEXT) : HoloPen.DIM, HoloPen.CENTRE);
+        keys.add(new Key(box, enabled ? press : null, tooltip));
+    }
+
+    /**
+     * The key's own keyboard key, small in its top right corner, as the console's keys are labelled.
+     *
+     * @param box the key
+     * @param hint the keyboard key's name, a suffix of {@code voidcraft.tactical.holo.hint.}
+     */
+    void hint(HoloLayout.Box box, String hint) {
+        Component text = Component.translatable("voidcraft.tactical.holo.hint." + hint);
+        double height = pen.fineHeight();
+        if (height <= 0.0) {
+            return;
+        }
+        pen.fine(text, box.right() - 3, box.y() + 1.5, HoloPen.DIM, HoloPen.RIGHT);
+    }
+
+    /** A key that sends one button id through the station pipeline, as every classic Tactical key does. */
+    void command(HoloLayout.Box box, Component label, int rgb, boolean enabled, boolean lit, int buttonId,
+            Component tooltip) {
+        key(box, label, rgb, enabled, lit, () -> send.accept(buttonId), tooltip);
+    }
+
+    /**
+     * @param relation a contact's disclosed relation, or null when none was disclosed
+     * @return its colour, through the viewer's palette: unknown is its own colour, never a side's
+     */
+    int relationRgb(IffRelation relation) {
+        ConsoleState state = relation == null ? ConsoleState.UNKNOWN_AFFILIATION
+                : TacticalOverlay.colourStateOf(relation);
+        return ConsolePalette.stateArgb(state, config) & 0xFFFFFF;
+    }
+
+    /** @return the mark a relation is drawn as: 0 triangle, 1 square, 2 diamond, 3 circle */
+    static int relationShape(IffRelation relation) {
+        if (relation == null) {
+            return 3;
+        }
+        return switch (relation) {
+            case HOSTILE, SUSPECT -> 0;
+            case FRIENDLY -> 1;
+            case NEUTRAL -> 2;
+        };
+    }
+
+    /** @return a contact's number as every Tactical surface prints it */
+    static Component tokenLabel(OverlayContact contact) {
+        return Component.translatable("voidcraft.tactical.holo.token", contact.token().value());
+    }
+
+    /** @return a range in metres or kilometres, as the overlay's tags word it */
+    static Component range(double metres) {
+        return Component.translatable(OverlayKeys.tagRangeKey(metres), OverlayKeys.rangeValue(metres));
+    }
+
+    /** @return a reading as its words, with its state's cue when the viewer asks for one */
+    Component words(TacticalReading reading) {
+        return TacticalConsolePanel.valueOf(reading, config);
+    }
+
+    /**
+     * A reading as a short word: an unknown one is the word NOT RESOLVED, its reason left to the classic console's
+     * longer line, so a list of unknowns reads as one fact and not as a column of codes.
+     */
+    Component brief(TacticalReading reading) {
+        if (reading instanceof TacticalReading.Unknown) {
+            return Component.translatable("voidcraft.tactical.holo.unresolved");
+        }
+        return words(reading);
+    }
+
+    /** @return a reading's colour, an unknown one dim */
+    int briefRgb(TacticalReading reading) {
+        return reading instanceof TacticalReading.Unknown ? HoloPen.DIM : rgbOf(reading);
+    }
+
+    /** @return a reading's colour */
+    int rgbOf(TacticalReading reading) {
+        return ConsolePalette.stateArgb(reading.state(), config) & 0xFFFFFF;
+    }
+
+    /** @return the lock's colour: violet once made, amber when degraded, cyan while acquiring, dim with none */
+    int lockRgb() {
+        return switch (lock) {
+            case LOCKED -> HoloPen.VIOLET;
+            case DEGRADED -> HoloPen.AMBER;
+            case ACQUIRING -> HoloPen.CYAN;
+            default -> HoloPen.DIM;
+        };
+    }
+
+    /** @return the lock in a word or two */
+    Component lockWord() {
+        if (designated == null) {
+            return Component.translatable("voidcraft.tactical.holo.lock.no_target");
+        }
+        if (lock == LockState.ACQUIRING) {
+            return Component.translatable("voidcraft.tactical.holo.lock.acquiring",
+                    (int) Math.round(lockProgress * 100));
+        }
+        return Component.translatable(OverlayKeys.cardLockKey(lock));
+    }
+
+    /**
+     * @param contact a positioned contact
+     * @return its range from the seat's own ship, metres
+     */
+    double rangeOf(OverlayContact contact) {
+        double dx = contact.positionX() - ownX;
+        double dy = contact.positionY() - ownY;
+        double dz = contact.positionZ() - ownZ;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+}

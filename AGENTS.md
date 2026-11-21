@@ -1030,6 +1030,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   through its newer transform. Every release is logged on `voidcraft/gravity` with its cause;
   `/voidcraftdev gravity` and `/voidcraftdev residency` print the holds and each ship's physics residency budget;
   `-Dvoidcraft.gravity.pose=off` is the before half of `scripts/crew-speed-smoke.sh`.
+- **The holographic Tactical console** (Issue #505, [ADR-0135](docs/decisions/0135-tactical-v3-target-page.md)
+  Amendment 3): `TacticalHoloScreen` is what a Tactical console opens: Battlespace, Target, Weapons, Defense and View
+  pages drawn as CPU-projected holograms (`HoloPen`, `HoloSolids`) from the seat's own projections. Its View page and
+  the Target page's TRACK CAM look out through the ship's own exterior cameras under the main viewer's rules
+  (`HoloExteriorView`). `-Dvoidcraft.tactical.layout=classic` (forwarded to `runClient`) opens the classic console,
+  which harnesses that click it by position pass. `verification/tactical-holo/capture.sh` is the real-client tour; run
+  nothing else under Gradle meanwhile. See [`docs/tactical-console.md`](docs/tactical-console.md).
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).

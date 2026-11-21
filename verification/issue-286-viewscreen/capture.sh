@@ -80,7 +80,7 @@ renderDistance:10
 narrator:0
 OPTIONS
 
-launcher=(./gradlew runClient --no-daemon --console=plain -Dvoidcraft.devCommands=true)
+launcher=(./gradlew runClient -Dvoidcraft.tactical.layout=classic --no-daemon --console=plain -Dvoidcraft.devCommands=true)
 if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null 2>&1; then
     echo "==> no DISPLAY: falling back to xvfb-run and software rendering"
     launcher=(xvfb-run -a --server-args="-screen 0 1280x720x24" "${launcher[@]}")
