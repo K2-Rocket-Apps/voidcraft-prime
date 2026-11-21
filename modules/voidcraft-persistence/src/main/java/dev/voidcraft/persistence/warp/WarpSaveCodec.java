@@ -47,11 +47,16 @@ public final class WarpSaveCodec {
     /**
      * What a file held.
      *
+     * @param clock the warp clock: ticks the drive has run, across restarts (the server's tick count starts again at
+     *     zero each boot, and a transit's progress is measured on this)
      * @param ships every ship's drive and journal
      * @param crew every crew record
      */
-    public record Saved(List<ShipEntry> ships, List<WarpJournal.CrewRecord> crew) {
+    public record Saved(long clock, List<ShipEntry> ships, List<WarpJournal.CrewRecord> crew) {
         public Saved {
+            if (clock < 0) {
+                throw new IllegalArgumentException("the warp clock is non-negative");
+            }
             ships = List.copyOf(Objects.requireNonNull(ships, "ships"));
             crew = List.copyOf(Objects.requireNonNull(crew, "crew"));
             if (ships.size() > MAX_SHIPS || crew.size() > MAX_CREW) {
@@ -99,6 +104,7 @@ public final class WarpSaveCodec {
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeInt(MAGIC);
             out.writeInt(SCHEMA);
+            out.writeLong(saved.clock());
             out.writeInt(saved.ships().size());
             for (ShipEntry entry : saved.ships()) {
                 writeRecord(out, entry.record());
@@ -145,6 +151,10 @@ public final class WarpSaveCodec {
             if (schema < 1) {
                 throw new IllegalArgumentException("warp.dat has schema " + schema);
             }
+            long clock = in.readLong();
+            if (clock < 0) {
+                throw new IllegalArgumentException("warp.dat has a negative clock");
+            }
             int ships = bounded(in.readInt(), MAX_SHIPS, "ships");
             List<ShipEntry> entries = new ArrayList<>(ships);
             for (int i = 0; i < ships; i++) {
@@ -161,7 +171,7 @@ public final class WarpSaveCodec {
             if (in.available() != 0) {
                 throw new IllegalArgumentException("warp.dat has " + in.available() + " trailing bytes");
             }
-            return new Saved(entries, crew);
+            return new Saved(clock, entries, crew);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("warp.dat is truncated", truncated);
         }

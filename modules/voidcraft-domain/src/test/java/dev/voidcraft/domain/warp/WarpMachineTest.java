@@ -63,14 +63,13 @@ class WarpMachineTest {
         List<String> blockers = List.of();
         boolean policy = false;
         boolean destination = true;
-        double alignment = 1.0;
         boolean bubbleFull = false;
 
         WarpFacts build() {
             return new WarpFacts(enabled, route, new WarpFacts.DriveFacts(coils, damaged, CHARGE_WATTS, SUSTAIN_WATTS,
                     served, cooling, heatAtRated, REQUIRED, TRANSIT),
                     new WarpFacts.CoreFacts(producing, overheated, coolingFailed, scrammed), nav, critical, destroyed,
-                    speed, inSpace, well, blockers, policy, destination, alignment, bubbleFull);
+                    speed, inSpace, well, blockers, policy, destination, bubbleFull);
         }
     }
 
@@ -279,7 +278,7 @@ class WarpMachineTest {
     }
 
     @Test
-    void engageNeedsTheFieldTheBubbleSpeedAlignmentAndConfirmationInThatOrder() {
+    void engageNeedsTheFieldTheBubbleSpeedAndConfirmationInThatOrder() {
         WarpRecord ready = ready().record();
         assertEquals(Refusal.BUBBLE_FULL, machine.command(ready, Intent.ENGAGE, Actor.HELM, false, facts(f -> {
             f.bubbleFull = true;
@@ -287,14 +286,6 @@ class WarpMachineTest {
         }), 100).refusal());
         assertEquals(Refusal.TOO_FAST, machine.command(ready, Intent.ENGAGE, Actor.HELM, false, facts(f -> {
             f.speed = 41;
-            return f;
-        }), 100).refusal());
-        assertEquals(Refusal.NOT_ALIGNED, machine.command(ready, Intent.ENGAGE, Actor.HELM, false, facts(f -> {
-            f.alignment = 3.5;
-            return f;
-        }), 100).refusal());
-        assertEquals(Refusal.NOT_ALIGNED, machine.command(ready, Intent.ENGAGE, Actor.HELM, false, facts(f -> {
-            f.alignment = Double.NaN;
             return f;
         }), 100).refusal());
         assertEquals(Refusal.NOT_CONFIRMED, machine.command(ready, Intent.ENGAGE, Actor.HELM, false, good(), 100)
@@ -504,10 +495,10 @@ class WarpMachineTest {
     void theChecklistReportsEachGuard() {
         WarpRecord ready = ready().record();
         var checks = machine.checklist(ready, facts(f -> {
-            f.alignment = 10;
+            f.speed = 50;
             return f;
         }));
-        assertTrue(checks.stream().anyMatch(c -> c.check() == Refusal.NOT_ALIGNED && !c.passes()));
+        assertTrue(checks.stream().anyMatch(c -> c.check() == Refusal.TOO_FAST && !c.passes()));
         assertTrue(checks.stream().anyMatch(c -> c.check() == Refusal.NOT_CHARGED && c.passes()));
         assertTrue(checks.stream().anyMatch(c -> c.check() == Refusal.NOT_CONFIRMED && !c.passes()));
         assertTrue(checks.size() <= dev.voidcraft.model.warp.Warp.Progress.MAX_CHECKS);

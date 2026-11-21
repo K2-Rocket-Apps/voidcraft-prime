@@ -235,6 +235,7 @@
   "voidcraft.helm.autopilot.release.emergency_stop": "E-STOP",
   "voidcraft.helm.autopilot.release.control_lost": "control lost",
   "voidcraft.helm.autopilot.release.ship_unloaded": "ship unloaded",
+  "voidcraft.helm.autopilot.release.warp": "warp engaged",
   "voidcraft.helm.autopilot.key.off": "AP OFF",
   "voidcraft.helm.autopilot.key.hold": "HOLD",
   "voidcraft.helm.autopilot.key.goto": "GO TO",

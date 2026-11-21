@@ -26,7 +26,7 @@ public final class Warp {
         VALIDATING,
         /** The coils are drawing power into the field. */
         CHARGING,
-        /** The field is full; waiting for alignment, speed and crew confirmation. */
+        /** The field is full; waiting for the crew's confirmation and a slow enough ship. */
         READY,
         /** Spinning up: the stick is neutral, the hull held, the bubble's roster taken. */
         ENGAGING,
@@ -64,8 +64,6 @@ public final class Warp {
         ARM,
         /** Engineering's (or the Captain's) confirmation that the drive may engage. */
         CONFIRM,
-        /** Ask the autopilot to point her bow down the lane. */
-        ALIGN,
         /** Engage: go to warp. */
         ENGAGE,
         /** Stand down before transit, or drop out of transit where she is. */
@@ -109,7 +107,6 @@ public final class Warp {
         TOO_FAST("the ship is moving too fast to form a bubble", "slow to under 40 m/s"),
         IN_GRAVITY_WELL("the ship is too close to a body", "fly clear of its approach radius"),
         NOT_IN_SPACE("the ship is not in open space", "leave orbit first"),
-        NOT_ALIGNED("the bow is not pointed down the lane", "press ALIGN, or turn her"),
         NOT_CONFIRMED("Engineering has not confirmed", "Engineering or the Captain confirms"),
         NOT_CHARGED("the field is not full", "wait for the charge"),
         BUBBLE_FULL("more people and things are inside the bubble than a warp carries", "fewer aboard"),
@@ -184,12 +181,11 @@ public final class Warp {
      * @param progressPermille how far along the lane, 0 to 1000
      * @param etaTicks ticks to arrival in transit, or to a full field while charging; zero otherwise
      * @param confirmed whether the crew has confirmed
-     * @param alignmentDegrees how far her bow is off the lane, rounded to tenths; negative when unknown
      * @param checks the guards checklist, at most {@link #MAX_CHECKS}
      */
     public record Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
             String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
-            boolean confirmed, double alignmentDegrees, List<Check> checks) {
+            boolean confirmed, List<Check> checks) {
 
         /** The longest system name sent. */
         public static final int MAX_NAME = 40;
@@ -208,15 +204,14 @@ public final class Warp {
             if (request < 0 || fromName.length() > MAX_NAME || toName.length() > MAX_NAME
                     || chargePermille < 0 || chargePermille > 1000 || coilHeatPermille < 0
                     || coilHeatPermille > MAX_HEAT_PERMILLE || progressPermille < 0 || progressPermille > 1000
-                    || etaTicks < 0 || checks.size() > MAX_CHECKS || !Double.isFinite(alignmentDegrees)) {
+                    || etaTicks < 0 || checks.size() > MAX_CHECKS) {
                 throw new IllegalArgumentException("invalid warp progress");
             }
         }
 
         /** @return the record for a ship whose drive has never been armed */
         public static Progress idle() {
-            return new Progress(0, State.IDLE, Refusal.NONE, DropCause.NONE, "", "", 0, 0, 0, 0, false, -1,
-                    List.of());
+            return new Progress(0, State.IDLE, Refusal.NONE, DropCause.NONE, "", "", 0, 0, 0, 0, false, List.of());
         }
     }
 

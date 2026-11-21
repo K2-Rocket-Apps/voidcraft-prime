@@ -110,6 +110,21 @@ public final class StationCommandBus {
         this.claims = Objects.requireNonNull(composed, "composed");
     }
 
+    private volatile java.util.function.BiPredicate<dev.voidcraft.model.ship.ShipKey, CommandDomain> domainHold =
+            (ship, domain) -> false;
+
+    /**
+     * Holds whole command domains on a ship while some state of hers forbids them (Issue #43, ADR-0171 D3: a ship in
+     * warp takes no FLIGHT, WEAPONS, TRACTOR or TRANSPORTER command). A held domain is refused at stage 6 with {@link
+     * StationFaultCode#WRONG_CONTEXT}, after identity and permission and before the lease, so a press that cannot act
+     * now is never queued. Without it nothing is held.
+     *
+     * @param hold whether a domain is held on a ship now
+     */
+    public void useDomainHold(java.util.function.BiPredicate<dev.voidcraft.model.ship.ShipKey, CommandDomain> hold) {
+        this.domainHold = Objects.requireNonNull(hold, "hold");
+    }
+
     /**
      * Registers one handler.
      *
@@ -341,6 +356,9 @@ public final class StationCommandBus {
         }
         if (claims.claimedByOther(envelope.session(), envelope.ship().ship(), domain)) {
             return reject(envelope, tick, StationFaultCode.DOMAIN_CLAIMED, 0L);
+        }
+        if (domainHold.test(envelope.ship().ship(), domain)) {
+            return reject(envelope, tick, StationFaultCode.WRONG_CONTEXT, 0L);
         }
         // A watching Tactical seat may change this one automation setting without taking its lease.
         // All authentication, WEAPONS permission, ownership, claim and context checks still apply.

@@ -22,12 +22,11 @@ import java.util.Optional;
  * @param blockers the names of systems holding state that cannot go to warp
  * @param policyHold whether a match or scenario holds her
  * @param destinationAvailable whether the leg's far end can take her now (registry, arrival clear, corridor slot)
- * @param alignmentDegrees how far her bow is off the leg's lane direction, or NaN when unknown
  * @param bubbleFull whether more is inside her bubble than a warp carries
  */
 public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
         boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
-        List<String> blockers, boolean policyHold, boolean destinationAvailable, double alignmentDegrees,
+        List<String> blockers, boolean policyHold, boolean destinationAvailable,
         boolean bubbleFull) {
 
     public WarpFacts {

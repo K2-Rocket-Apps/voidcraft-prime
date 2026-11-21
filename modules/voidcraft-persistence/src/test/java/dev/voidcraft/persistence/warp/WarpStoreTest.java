@@ -37,7 +37,7 @@ class WarpStoreTest {
         WarpJournal journal = new WarpJournal(SHIP, 3, WarpJournal.Stage.IN_CORRIDOR, 17,
                 Optional.of(new WorldPoint(6_000_000.5, 128, 6_020_000.5)), 5);
         WarpRecord idle = WarpRecord.idle(new ShipKey(12));
-        return new WarpSaveCodec.Saved(List.of(new WarpSaveCodec.ShipEntry(transit, journal),
+        return new WarpSaveCodec.Saved(1_234_567L, List.of(new WarpSaveCodec.ShipEntry(transit, journal),
                 new WarpSaveCodec.ShipEntry(idle, WarpJournal.none(new ShipKey(12)))),
                 List.of(new WarpJournal.CrewRecord(new UUID(1, 2), SHIP, 1.5, 2, -3.25, 5)));
     }

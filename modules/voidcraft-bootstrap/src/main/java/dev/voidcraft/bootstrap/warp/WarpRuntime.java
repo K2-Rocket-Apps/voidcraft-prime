@@ -1,0 +1,1294 @@
+package dev.voidcraft.bootstrap.warp;
+
+import dev.voidcraft.adapter.fabric.space.SpaceDimension;
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
+import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.condition.ShipConditionSystem;
+import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.navigation.NavigationService;
+import dev.voidcraft.domain.navigation.RouteOrigin;
+import dev.voidcraft.domain.navigation.RoutePlanBook;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.warp.WarpCoilTypes;
+import dev.voidcraft.domain.warp.WarpDriveModel;
+import dev.voidcraft.domain.warp.WarpEffect;
+import dev.voidcraft.domain.warp.WarpFacts;
+import dev.voidcraft.domain.warp.WarpJournal;
+import dev.voidcraft.domain.warp.WarpLeg;
+import dev.voidcraft.domain.warp.WarpMachine;
+import dev.voidcraft.domain.warp.WarpRecord;
+import dev.voidcraft.domain.warp.WarpRecovery;
+import dev.voidcraft.domain.warp.WarpTuning;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.combat.ShipCombatStatus;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.bridge.AlertLevel;
+import dev.voidcraft.model.navigation.LegMode;
+import dev.voidcraft.model.navigation.Lane;
+import dev.voidcraft.model.navigation.PlanStatus;
+import dev.voidcraft.model.navigation.RouteLeg;
+import dev.voidcraft.model.navigation.RoutePlan;
+import dev.voidcraft.model.planet.PlanetFrames.Motion;
+import dev.voidcraft.model.power.ReactorMode;
+import dev.voidcraft.model.power.ReactorStatus;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldAabb;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.station.CommandDomain;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.Warp.Intent;
+import dev.voidcraft.model.warp.Warp.Refusal;
+import dev.voidcraft.model.warp.Warp.State;
+import dev.voidcraft.persistence.warp.FileWarpStore;
+import dev.voidcraft.persistence.warp.WarpSaveCodec;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.AABB;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Issue #43's warp drive on a live server (ADR-0171): the {@link WarpMachine} fed from committed state and its effects
+ * carried out against the engine, the power allocator and the players aboard. Server thread only.
+ *
+ * <p>Per tick: P3 {@link #declareDemand} reserves the coils' watts the machine asked for; P6 {@link #step} reads what
+ * P5 served and advances each ship's drive; P8 {@link #p8} enters each move whose journal entry is durable, settles
+ * moves the engine has finished, places the bubble's crew, checks who left the bubble, and recovers what a restart
+ * left; P10 {@link #p10} saves what changed and advances the warp clock.
+ *
+ * <p>The hull is moved twice, both times within {@code voidcraft:space} by one fenced native call
+ * ({@link VsShipAdapter#beginWarpMove}): into her subspace-corridor slot at ENGAGE, and to her lane point at drop-out.
+ * Each move is entered only once the journal entry naming it is acknowledged on disk, so a crash is resolved by
+ * observing where the engine holds her ({@link WarpRecovery}), never by moving her a second time blindly.
+ */
+public final class WarpRuntime {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp");
+    private static final TicketType<ChunkPos> TICKET = TicketType.create("voidcraft_warp",
+            Comparator.comparingLong(ChunkPos::toLong));
+
+    /** The sector whose cells are the subspace corridor (ADR-0171 D2): no content, no charts, no routes. */
+    public static final double CORRIDOR_X = 5_600_000.5;
+    /** The corridor's first slot's z. */
+    public static final double CORRIDOR_Z = 5_600_000.5;
+    /** The corridor's slots' height. */
+    public static final double CORRIDOR_Y = 128.5;
+    /** Metres between corridor slots. */
+    public static final double SLOT_SPACING = 20_000;
+    /** Slots a corridor row holds. */
+    public static final int SLOTS_PER_ROW = 40;
+    /** Corridor slots in all. */
+    public static final int MAX_SLOTS = SLOTS_PER_ROW * SLOTS_PER_ROW;
+    /** The bubble's margin round the hull's block extent, blocks. */
+    public static final int BUBBLE_MARGIN = 4;
+    /** The most players a bubble carries. */
+    public static final int MAX_PLAYERS = 16;
+    /** The most other entities a bubble carries. */
+    public static final int MAX_ENTITIES = 64;
+    /** The speed a drop-out leaves her at, m/s, along the lane. */
+    public static final double DROP_OUT_SPEED = 40;
+    /** Ticks the engine has to finish a move before she is resumed wherever it holds her. */
+    public static final int SETTLE_TICKS = 200;
+    /** Metres within which an observed anchor is "at" a journalled target. */
+    public static final double AT_TARGET_METRES = 2_000;
+    /** Candidate arrival points tried before an arrival goes ahead anyway. */
+    public static final int CLEARANCE_CANDIDATES = 16;
+    /** Metres between candidate arrival points, sideways off the lane. */
+    public static final double CLEARANCE_STEP = 400;
+
+    /** What the runtime reads from the other systems; every one is committed state. */
+    public record Sources(
+            ComponentRegistry registry,
+            PowerAllocationSystem allocation,
+            ReactorThermalSystem reactors,
+            ShipConditionSystem condition,
+            ShipCombatStatusSystem combatStatus,
+            Supplier<Optional<NavigationService>> navigation,
+            HelmSystem helm,
+            Function<ShipKey, List<String>> blockers,
+            Predicate<ShipKey> policyHold,
+            Function<ShipKey, List<dev.voidcraft.model.station.StationSession>> sessions,
+            BiConsumer<ShipKey, String> crewMessage) {
+        public Sources {
+            Objects.requireNonNull(registry, "registry");
+            Objects.requireNonNull(allocation, "allocation");
+            Objects.requireNonNull(reactors, "reactors");
+            Objects.requireNonNull(condition, "condition");
+            Objects.requireNonNull(combatStatus, "combatStatus");
+            Objects.requireNonNull(navigation, "navigation");
+            Objects.requireNonNull(helm, "helm");
+            Objects.requireNonNull(blockers, "blockers");
+            Objects.requireNonNull(policyHold, "policyHold");
+            Objects.requireNonNull(sessions, "sessions");
+            Objects.requireNonNull(crewMessage, "crewMessage");
+        }
+    }
+
+    /** One rider in a bubble: a player, or another entity, and where on her deck they stood. */
+    private record Rider(UUID id, boolean player, String name, ModelPoint local) { }
+
+    /** A move whose journal entry has been queued for saving, waiting for it to be acknowledged. */
+    private record PendingMove(ShipKey ship, long request, long generation, Motion target, boolean corridor,
+            Warp.DropCause cause) { }
+
+    /** A move the engine is carrying out. */
+    private static final class Settling {
+        final ShipKey ship;
+        final long request;
+        final ShipHandle fenced;
+        final boolean corridor;
+        final Motion target;
+        final List<ChunkPos> tickets;
+        int ticks;
+
+        Settling(ShipKey ship, long request, ShipHandle fenced, boolean corridor, Motion target,
+                List<ChunkPos> tickets) {
+            this.ship = ship;
+            this.request = request;
+            this.fenced = fenced;
+            this.corridor = corridor;
+            this.target = target;
+            this.tickets = tickets;
+        }
+    }
+
+    /** Someone who fell out of a bubble: where, and on which ship's lane, for the crew and the star map. */
+    public record Overboard(ShipKey ship, String name, CelestialKey lane, int permille, WorldPoint at, long clock) { }
+
+    private final MinecraftServer server;
+    private final VsShipAdapter ships;
+    private final Sources sources;
+    private final FileWarpStore store;
+    private final WarpMachine machine = new WarpMachine(WarpTuning.standard());
+    private final ShipCrewCarrier crew = new ShipCrewCarrier();
+    private WarpConfig config;
+
+    private final Map<ShipKey, WarpRecord> records = new LinkedHashMap<>();
+    private final Map<ShipKey, WarpJournal> journals = new LinkedHashMap<>();
+    private final Map<UUID, WarpJournal.CrewRecord> crewRecords = new LinkedHashMap<>();
+    private final Map<ShipKey, Long> demands = new HashMap<>();
+    private final Map<ShipKey, List<Rider>> rosters = new HashMap<>();
+    private final Map<ShipKey, PendingMove> pendingMoves = new LinkedHashMap<>();
+    private final Map<ShipKey, Settling> settling = new LinkedHashMap<>();
+    private final Map<ShipKey, Boolean> recovering = new LinkedHashMap<>();
+    private final Map<UUID, ShipKey> placeOnJoin = new LinkedHashMap<>();
+    private final List<Overboard> overboard = new ArrayList<>();
+    private final Map<ShipKey, WarpFacts> lastFacts = new HashMap<>();
+    private long clock;
+    private long saveGeneration;
+    private boolean dirty;
+    private String loadOutcome = "not loaded";
+
+    private WarpRuntime(MinecraftServer server, VsShipAdapter ships, Sources sources, FileWarpStore store,
+            WarpConfig config) {
+        this.server = server;
+        this.ships = ships;
+        this.sources = sources;
+        this.store = store;
+        this.config = config;
+    }
+
+    /**
+     * Loads {@code <world>/voidcraft/warp/warp.dat} and starts the runtime. Every warp the file names is recovered from
+     * observation before it acts again.
+     *
+     * @param server the server
+     * @param ships the engine adapter
+     * @param sources what the drive reads
+     * @param worldDirectory the world's root directory
+     * @param config the operator's switches
+     * @return the runtime
+     */
+    public static WarpRuntime start(MinecraftServer server, VsShipAdapter ships, Sources sources, Path worldDirectory,
+            WarpConfig config) {
+        FileWarpStore store = new FileWarpStore(worldDirectory.resolve("voidcraft").resolve("warp"));
+        WarpRuntime runtime = new WarpRuntime(Objects.requireNonNull(server, "server"),
+                Objects.requireNonNull(ships, "ships"), Objects.requireNonNull(sources, "sources"), store,
+                Objects.requireNonNull(config, "config"));
+        FileWarpStore.Load load = store.load();
+        runtime.loadOutcome = load.outcome() + ": " + load.detail();
+        load.saved().ifPresent(runtime::restore);
+        if (load.outcome() == FileWarpStore.Outcome.SET_ASIDE || load.outcome() == FileWarpStore.Outcome.KEPT_UNREAD
+                || load.outcome() == FileWarpStore.Outcome.NEWER_SCHEMA_KEPT) {
+            runtime.config = new WarpConfig(false, config.secondsPerLightYear(), config.arrivalStandoffMetres(),
+                    config.arrivalSpeed(), config.origin() + "; held: " + load.detail());
+            LOGGER.error("WARP-LOAD {}; warp cannot be armed this run", load.detail());
+        } else {
+            LOGGER.info("WARP-LOAD {} ({} ships, {} crew records, clock {})", load.detail(), runtime.records.size(),
+                    runtime.crewRecords.size(), runtime.clock);
+        }
+        return runtime;
+    }
+
+    private void restore(WarpSaveCodec.Saved saved) {
+        clock = saved.clock();
+        for (WarpSaveCodec.ShipEntry entry : saved.ships()) {
+            records.put(entry.record().ship(), entry.record());
+            journals.put(entry.record().ship(), entry.journal());
+            if (entry.record().state().inWarp() || entry.journal().stage() != WarpJournal.Stage.NONE) {
+                recovering.put(entry.record().ship(), true);
+            }
+        }
+        for (WarpJournal.CrewRecord record : saved.crew()) {
+            crewRecords.put(record.player(), record);
+        }
+    }
+
+    // -------------------------------------------------------------------------------------------------- reading
+
+    /** @return the operator's switches now in force */
+    public WarpConfig config() {
+        return config;
+    }
+
+    /** @return how the save file was found at boot */
+    public String loadOutcome() {
+        return loadOutcome;
+    }
+
+    /** @return the warp clock */
+    public long clock() {
+        return clock;
+    }
+
+    /**
+     * @param ship a ship
+     * @return her drive, never armed when the runtime has never seen her
+     */
+    public WarpRecord recordOf(ShipKey ship) {
+        return records.getOrDefault(ship, WarpRecord.idle(ship));
+    }
+
+    /**
+     * @param ship a ship
+     * @return her move journal
+     */
+    public WarpJournal journalOf(ShipKey ship) {
+        return journals.getOrDefault(ship, WarpJournal.none(ship));
+    }
+
+    /** @return every ship the runtime holds a drive record for */
+    public Set<ShipKey> ships() {
+        return Set.copyOf(records.keySet());
+    }
+
+    /**
+     * @param ship a ship
+     * @return whether she is in warp now (spinning up, in transit, or being placed), so ordinary actions are held
+     */
+    public boolean inWarp(ShipKey ship) {
+        WarpRecord record = records.get(ship);
+        return record != null && (record.state().inWarp() || record.state() == State.RECOVERING
+                || record.state() == State.QUARANTINED);
+    }
+
+    /**
+     * The station bus's domain hold (ADR-0171 D3): a ship in warp takes no FLIGHT, WEAPONS, TRACTOR or TRANSPORTER
+     * command; navigation (the drive's own abort), power, shields, damage control and the rest go on.
+     *
+     * @param ship a ship
+     * @param domain a command's domain
+     * @return whether the domain is held on her now
+     */
+    public boolean holds(ShipKey ship, CommandDomain domain) {
+        if (!inWarp(ship)) {
+            return false;
+        }
+        return domain == CommandDomain.FLIGHT || domain == CommandDomain.WEAPONS || domain == CommandDomain.TRACTOR
+                || domain == CommandDomain.TRANSPORTER;
+    }
+
+    /**
+     * @param ship a ship
+     * @return the facts her drive was last stepped with, for the crew's checklist
+     */
+    public Optional<WarpFacts> lastFacts(ShipKey ship) {
+        return Optional.ofNullable(lastFacts.get(ship));
+    }
+
+    /** @return the warp machine, for its checklist */
+    public WarpMachine machine() {
+        return machine;
+    }
+
+    /** @return everyone who fell out of a bubble this run, oldest first */
+    public List<Overboard> overboard() {
+        return List.copyOf(overboard);
+    }
+
+    /**
+     * @param ship a ship
+     * @return the progress her crew is told
+     */
+    public Warp.Progress progressOf(ShipKey ship) {
+        WarpRecord r = recordOf(ship);
+        if (r.state() == State.IDLE && r.request() == 0) {
+            return Warp.Progress.idle();
+        }
+        WarpFacts facts = lastFacts.get(ship);
+        long required = facts == null ? 0 : Math.max(1, facts.drive().requiredWattTicks());
+        int charge = facts == null ? 0 : (int) Math.min(1000, r.chargeWattTicks() * 1000 / required);
+        long eta = 0;
+        if (r.state() == State.TRANSIT) {
+            eta = WarpMachine.ticksLeft(r, clock);
+        } else if ((r.state() == State.CHARGING || r.state() == State.VALIDATING) && facts != null
+                && facts.drive().servedWatts() > 0) {
+            eta = Math.max(0, required - r.chargeWattTicks()) / facts.drive().servedWatts();
+        }
+        List<Warp.Check> checks = facts == null || !r.state().busy() && r.state() != State.IDLE ? List.of()
+                : machine.checklist(r, facts);
+        int reached = r.state() == State.TRANSIT ? WarpMachine.reachedAt(r, clock) : r.reachedPermille();
+        return new Warp.Progress(r.request(), r.state(), r.refusal(), r.dropCause(),
+                clip(r.leg().map(WarpLeg::fromName).orElse("")), clip(r.leg().map(WarpLeg::toName).orElse("")),
+                charge, (int) Math.min(Warp.Progress.MAX_HEAT_PERMILLE, r.heatMicro() / 1000),
+                Math.min(1000, reached), eta, r.confirmed(), checks);
+    }
+
+    private static String clip(String name) {
+        return name.length() <= Warp.Progress.MAX_NAME ? name : name.substring(0, Warp.Progress.MAX_NAME);
+    }
+
+    // -------------------------------------------------------------------------------------------------- commands
+
+    /**
+     * One crew command, from the station pipeline (it has decided identity, role, lease and replay).
+     *
+     * @param ship the ship's incarnation
+     * @param intent what was asked
+     * @param actor who asked
+     * @param tick the tick
+     * @return why it was refused, or {@link Refusal#NONE}
+     */
+    public Refusal command(ShipHandle ship, Intent intent, WarpMachine.Actor actor, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        if (recovering.containsKey(ship.ship())) {
+            return Refusal.UNAVAILABLE;
+        }
+        WarpRecord record = recordOf(ship.ship());
+        WarpFacts facts = gather(ship, record);
+        boolean helmConfirms = !hasStation(ship.ship());
+        WarpMachine.Step step = machine.command(record, intent, actor, helmConfirms, facts, clock);
+        LOGGER.info("WARP-COMMAND ship={} intent={} actor={} state={} answer={}", ship.ship(), intent, actor,
+                record.state(), step.refusal());
+        if (step.accepted()) {
+            apply(ship, step, tick);
+        }
+        return step.refusal();
+    }
+
+    /**
+     * Whether a crew member sits at an Engineering console or in the Captain's chair: when one does, the confirmation
+     * is theirs; when nobody does (a one-seat ship, a ship flown short-handed), the Helm confirms her own warp.
+     */
+    private boolean hasStation(ShipKey ship) {
+        for (dev.voidcraft.model.station.StationSession session : sources.sessions().apply(ship)) {
+            if (session.state() == dev.voidcraft.model.station.SessionState.OPEN && !session.serverSeat()
+                    && (session.role().equals(dev.voidcraft.model.station.StationRoles.ENGINEERING)
+                    || session.role().equals(dev.voidcraft.model.station.StationRoles.CAPTAIN))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // -------------------------------------------------------------------------------------------------- P3
+
+    /**
+     * P3, before the power solve: reserves the coils' watts the drive asked for on its last step, shared over her
+     * healthy coils by their rated draw.
+     *
+     * @param ship the incarnation
+     */
+    public void declareDemand(ShipHandle ship) {
+        Long demand = demands.get(ship.ship());
+        if (demand == null || demand <= 0) {
+            return;
+        }
+        List<ComponentRecord> coils = healthyCoils(ship.ship());
+        long rated = coils.stream().mapToLong(c -> WarpCoilTypes.tuningOf(c).orElseThrow().chargeWatts()).sum();
+        if (rated == 0) {
+            return;
+        }
+        for (ComponentRecord coil : coils) {
+            long share = demand * WarpCoilTypes.tuningOf(coil).orElseThrow().chargeWatts() / rated;
+            if (share > 0) {
+                sources.allocation().reserveTransient(ship, coil.key(), (int) Math.min(Integer.MAX_VALUE, share));
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------------------------------- P6
+
+    /**
+     * P6, after the power solve: one tick of one ship's drive.
+     *
+     * @param ship the incarnation
+     * @param tick the tick
+     */
+    public void step(ShipHandle ship, TickStamp tick) {
+        ShipKey key = ship.ship();
+        if (recovering.containsKey(key)) {
+            return;
+        }
+        WarpRecord record = records.get(key);
+        if (record == null || (record.state() == State.IDLE && record.chargeWattTicks() == 0
+                && record.heatMicro() == 0)) {
+            demands.remove(key);
+            return;
+        }
+        WarpFacts facts = gather(ship, record);
+        apply(ship, machine.tick(record, facts, clock), tick);
+    }
+
+    private void apply(ShipHandle ship, WarpMachine.Step step, TickStamp tick) {
+        ShipKey key = ship.ship();
+        WarpRecord before = records.get(key);
+        records.put(key, step.record());
+        if (!step.record().equals(before)) {
+            dirty = true;
+        }
+        demands.remove(key);
+        for (WarpEffect effect : step.effects()) {
+            if (effect instanceof WarpEffect.DemandPower demand) {
+                demands.put(key, demand.watts());
+            } else if (effect instanceof WarpEffect.BeginEngage) {
+                beginEngage(ship, step.record(), tick);
+            } else if (effect instanceof WarpEffect.MoveToCorridor) {
+                queueCorridorMove(ship, step.record());
+            } else if (effect instanceof WarpEffect.MoveToLanePoint move) {
+                queueLaneMove(ship, step.record(), move);
+            } else if (effect instanceof WarpEffect.Alert alert) {
+                sources.crewMessage().accept(key, alert.text());
+            }
+        }
+    }
+
+    private void beginEngage(ShipHandle ship, WarpRecord record, TickStamp tick) {
+        sources.helm().releaseForWarp(ship.ship(), tick);
+        ships.holdStill(ship.ship(), true);
+        rosters.put(ship.ship(), takeRoster(ship));
+        LOGGER.info("WARP-ENGAGE ship={} request={} spent={} riders={}", ship.ship(), record.request(),
+                record.spentWattTicks(), rosters.get(ship.ship()).size());
+    }
+
+    private void queueCorridorMove(ShipHandle ship, WarpRecord record) {
+        int slot = freeSlot();
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        WarpLeg leg = record.leg().orElseThrow();
+        if (slot < 0 || frame.isEmpty()) {
+            LOGGER.error("WARP-MOVE ship={} has no corridor slot or pose; the spin-up is aborted", ship.ship());
+            fail(ship, record, "no corridor slot was free");
+            return;
+        }
+        WorldPoint at = slotPoint(slot);
+        Rotation heading = headingAlong(leg).orElse(frame.get().rotation());
+        Motion target = new Motion(new ShipFrame(frame.get().dimension(), frame.get().modelAnchor(), at, heading,
+                frame.get().scale()), WorldVector.ZERO, WorldVector.ZERO);
+        WarpJournal journal = journalOf(ship.ship());
+        journals.put(ship.ship(), new WarpJournal(ship.ship(), record.request(), WarpJournal.Stage.CORRIDOR_INTENT,
+                slot, Optional.of(at), journal.moveGeneration() + 1));
+        long generation = saveNow();
+        pendingMoves.put(ship.ship(), new PendingMove(ship.ship(), record.request(), generation, target, true,
+                Warp.DropCause.NONE));
+    }
+
+    private void queueLaneMove(ShipHandle ship, WarpRecord record, WarpEffect.MoveToLanePoint move) {
+        WarpLeg leg = record.leg().orElseThrow();
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        Optional<WorldPoint> point = lanePoint(leg, move.reachedPermille(), move.arrival());
+        if (frame.isEmpty() || point.isEmpty()) {
+            LOGGER.error("WARP-MOVE ship={} cannot place her: pose={} point={}", ship.ship(), frame.isPresent(),
+                    point.isPresent());
+            return;
+        }
+        Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
+        Rotation heading = headingAlong(leg).orElse(frame.get().rotation());
+        WorldPoint clear = clearArrival(frame.get(), extent, point.get(), heading, leg);
+        WorldVector velocity = direction(leg).map(d -> new WorldVector(d.x() * speedFor(move), d.y() * speedFor(move),
+                d.z() * speedFor(move))).orElse(WorldVector.ZERO);
+        Motion target = new Motion(new ShipFrame(frame.get().dimension(), frame.get().modelAnchor(), clear, heading,
+                frame.get().scale()), velocity, WorldVector.ZERO);
+        WarpJournal journal = journalOf(ship.ship());
+        journals.put(ship.ship(), new WarpJournal(ship.ship(), record.request(), WarpJournal.Stage.PLACE_INTENT,
+                journal.slot(), Optional.of(clear), journal.moveGeneration() + 1));
+        long generation = saveNow();
+        pendingMoves.put(ship.ship(), new PendingMove(ship.ship(), record.request(), generation, target, false,
+                move.cause()));
+    }
+
+    private double speedFor(WarpEffect.MoveToLanePoint move) {
+        return move.arrival() ? config.arrivalSpeed() : DROP_OUT_SPEED;
+    }
+
+    /** The spin-up could not take her into the corridor: she is let go where she is and the field has vented. */
+    private void fail(ShipHandle ship, WarpRecord record, String why) {
+        ships.holdStill(ship.ship(), false);
+        rosters.remove(ship.ship());
+        records.put(ship.ship(), settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
+        sources.crewMessage().accept(ship.ship(), "Warp drive failed to engage: " + why + ". The field vented.");
+        dirty = true;
+    }
+
+    // -------------------------------------------------------------------------------------------------- P8
+
+    /**
+     * P8: recovery, moves whose journal entries are durable, moves the engine has finished, the bubble's riders,
+     * and players placed back aboard on rejoin.
+     *
+     * @param tick the tick
+     */
+    public void p8(TickStamp tick) {
+        recover();
+        long acknowledged = store.acknowledged();
+        for (PendingMove move : List.copyOf(pendingMoves.values())) {
+            if (move.generation() <= acknowledged || store.savesRefused()) {
+                pendingMoves.remove(move.ship());
+                enter(move);
+            }
+        }
+        for (Settling s : List.copyOf(settling.values())) {
+            settle(s, tick);
+        }
+        checkBubbles();
+        placeRejoined();
+        crew.settle(server);
+    }
+
+    private void enter(PendingMove move) {
+        Optional<ShipHandle> handle = ships.directory().resolve(move.ship()).value();
+        if (handle.isEmpty()) {
+            LOGGER.warn("WARP-MOVE ship={} is not active; her move waits for recovery", move.ship());
+            recovering.put(move.ship(), true);
+            return;
+        }
+        for (Rider rider : rosters.getOrDefault(move.ship(), List.of())) {
+            ServerPlayer player = rider.player() ? server.getPlayerList().getPlayer(rider.id()) : null;
+            if (player != null && !player.isPassenger()) {
+                ShipCrewCarrier.release(player);
+            }
+        }
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        List<ChunkPos> tickets = new ArrayList<>();
+        if (level != null) {
+            ChunkPos centre = new ChunkPos(net.minecraft.core.BlockPos.containing(
+                    move.target().frame().worldAnchor().x(), 0, move.target().frame().worldAnchor().z()));
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    ChunkPos pos = new ChunkPos(centre.x + dx, centre.z + dz);
+                    level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
+                    tickets.add(pos);
+                }
+            }
+        }
+        if (!move.corridor()) {
+            // She is let go before the placement, so the engine rebuilds her body moving at the drop-out velocity.
+            ships.holdStill(move.ship(), false);
+        }
+        try {
+            ShipHandle fenced = ships.beginWarpMove(handle.get(), move.target());
+            settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), move.target(),
+                    tickets));
+            LOGGER.info("WARP-MOVE ship={} request={} into={} at={}", move.ship(), move.request(),
+                    move.corridor() ? "corridor" : "lane", move.target().frame().worldAnchor());
+        } catch (RuntimeException refused) {
+            LOGGER.error("WARP-MOVE ship={} was refused by the engine: {}", move.ship(), refused.getMessage());
+            releaseTickets(tickets);
+            recovering.put(move.ship(), true);
+        }
+    }
+
+    private void settle(Settling s, TickStamp tick) {
+        s.ticks++;
+        Optional<ShipFrame> frame;
+        try {
+            frame = ships.settleWarpMove(s.fenced, SpaceDimension.KEY);
+        } catch (IllegalStateException lost) {
+            LOGGER.error("WARP-MOVE ship={} was lost on her way: {}", s.ship, lost.getMessage());
+            settling.remove(s.ship);
+            releaseTickets(s.tickets);
+            recovering.put(s.ship, true);
+            return;
+        }
+        if (frame.isEmpty()) {
+            if (s.ticks == SETTLE_TICKS) {
+                LOGGER.warn("WARP-MOVE ship={} has not settled after {} ticks", s.ship, SETTLE_TICKS);
+            }
+            return;
+        }
+        settling.remove(s.ship);
+        ShipHandle handle = ships.directory().resolve(s.ship).value().orElse(null);
+        if (handle == null) {
+            recovering.put(s.ship, true);
+            releaseTickets(s.tickets);
+            return;
+        }
+        placeRiders(s.ship, frame.get());
+        WarpRecord record = recordOf(s.ship);
+        WarpJournal journal = journalOf(s.ship);
+        if (s.corridor) {
+            ships.holdStill(s.ship, true);
+            journals.put(s.ship, new WarpJournal(s.ship, s.request, WarpJournal.Stage.IN_CORRIDOR, journal.slot(),
+                    journal.target(), journal.moveGeneration()));
+            apply(handle, machine.departed(record, s.request, clock), tick);
+            LOGGER.info("WARP-DEPART ship={} request={} slot={}", s.ship, s.request, journal.slot());
+        } else {
+            ships.holdStill(s.ship, false);
+            journals.put(s.ship, new WarpJournal(s.ship, s.request, WarpJournal.Stage.NONE, -1, Optional.empty(),
+                    journal.moveGeneration()));
+            Warp.State was = record.state();
+            apply(handle, machine.placed(record, s.request, clock), tick);
+            rosters.remove(s.ship);
+            LOGGER.info("WARP-{} ship={} request={} reached={} at={}", was == State.ARRIVING ? "ARRIVE" : "DROPOUT",
+                    s.ship, s.request, record.reachedPermille(), frame.get().worldAnchor());
+        }
+        dirty = true;
+        releaseTickets(s.tickets);
+    }
+
+    private void placeRiders(ShipKey ship, ShipFrame frame) {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        if (level == null) {
+            return;
+        }
+        for (Rider rider : rosters.getOrDefault(ship, List.of())) {
+            WorldPoint at = frame.toWorld(rider.local());
+            if (rider.player()) {
+                ServerPlayer player = server.getPlayerList().getPlayer(rider.id());
+                if (player != null && !player.isPassenger()) {
+                    crew.place(player, level, frame, rider.local());
+                    player.resetFallDistance();
+                }
+            } else {
+                Entity entity = level.getEntity(rider.id());
+                if (entity != null && !entity.isPassenger()) {
+                    entity.teleportTo(at.x(), at.y(), at.z());
+                    entity.setDeltaMovement(0, 0, 0);
+                }
+            }
+        }
+    }
+
+    /** Everyone in a transit bubble who has left it falls out of warp at the lane point the drive has reached. */
+    private void checkBubbles() {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        if (level == null) {
+            return;
+        }
+        for (Map.Entry<ShipKey, List<Rider>> entry : rosters.entrySet()) {
+            ShipKey ship = entry.getKey();
+            WarpRecord record = recordOf(ship);
+            if (record.state() != State.TRANSIT || settling.containsKey(ship)) {
+                continue;
+            }
+            Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+            if (handle.isEmpty()) {
+                continue;
+            }
+            Optional<ShipFrame> frame = ships.state().frameOf(handle.get()).value();
+            Optional<BlockRegion> extent = ships.blocks().extentOf(handle.get()).value();
+            if (frame.isEmpty() || extent.isEmpty()) {
+                continue;
+            }
+            List<Rider> kept = new ArrayList<>();
+            for (Rider rider : entry.getValue()) {
+                Entity entity = rider.player() ? server.getPlayerList().getPlayer(rider.id())
+                        : level.getEntity(rider.id());
+                if (entity == null) {
+                    kept.add(rider);
+                    continue;
+                }
+                boolean outside = entity.level() != level || !inBubble(extent.get(),
+                        frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ())));
+                if (!outside || entity.isPassenger()) {
+                    kept.add(rider);
+                    continue;
+                }
+                fallOut(ship, record, rider, entity, level);
+            }
+            entry.setValue(kept);
+        }
+    }
+
+    private void fallOut(ShipKey ship, WarpRecord record, Rider rider, Entity entity, ServerLevel level) {
+        int reached = WarpMachine.reachedAt(record, clock);
+        WarpLeg leg = record.leg().orElseThrow();
+        Optional<WorldPoint> point = lanePoint(leg, Math.min(999, reached), false);
+        if (point.isEmpty()) {
+            return;
+        }
+        WorldPoint at = point.get();
+        if (entity.level() == level) {
+            if (entity instanceof ServerPlayer player) {
+                ShipCrewCarrier.release(player);
+                player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
+                player.setDeltaMovement(0, 0, 0);
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal(String.format(Locale.ROOT,
+                        "You fell out of the warp bubble %d%% of the way from %s to %s. You are alone between the"
+                                + " stars.", reached / 10, leg.fromName(), leg.toName())));
+            } else {
+                entity.teleportTo(at.x(), at.y(), at.z());
+                entity.setDeltaMovement(0, 0, 0);
+            }
+        }
+        overboard.add(new Overboard(ship, rider.name(), leg.lane(), reached, at, clock));
+        if (overboard.size() > 256) {
+            overboard.remove(0);
+        }
+        sources.crewMessage().accept(ship, String.format(Locale.ROOT, "MAN OVERBOARD: %s fell out of warp %d%% along"
+                + " the lane to %s.", rider.name(), reached / 10, leg.toName()));
+        LOGGER.info("WARP-OVERBOARD ship={} rider={} reached={} at={}", ship, rider.name(), reached, at);
+    }
+
+    private static boolean inBubble(BlockRegion extent, ModelPoint local) {
+        return local.x() >= extent.min().x() - BUBBLE_MARGIN && local.x() <= extent.max().x() + 1 + BUBBLE_MARGIN
+                && local.y() >= extent.min().y() - BUBBLE_MARGIN
+                && local.y() <= extent.max().y() + 1 + 2 * BUBBLE_MARGIN
+                && local.z() >= extent.min().z() - BUBBLE_MARGIN && local.z() <= extent.max().z() + 1 + BUBBLE_MARGIN;
+    }
+
+    private List<Rider> takeRoster(ShipHandle ship) {
+        List<Rider> riders = new ArrayList<>();
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
+        if (level == null || frame.isEmpty() || extent.isEmpty()) {
+            return riders;
+        }
+        for (ServerPlayer player : level.players()) {
+            ModelPoint local = frame.get().toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
+            if (inBubble(extent.get(), local) && riders.size() < MAX_PLAYERS) {
+                riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(), local));
+            }
+        }
+        AABB box = worldBox(frame.get(), extent.get());
+        int others = 0;
+        for (Entity entity : level.getEntities((Entity) null, box, e -> !(e instanceof ServerPlayer))) {
+            ModelPoint local = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ()));
+            if (inBubble(extent.get(), local) && !entity.isPassenger() && entity.shouldBeSaved()
+                    && others < MAX_ENTITIES) {
+                riders.add(new Rider(entity.getUUID(), false, entity.getName().getString(), local));
+                others++;
+            }
+        }
+        return riders;
+    }
+
+    private int bubbleCount(ShipHandle ship, boolean players) {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
+        if (level == null || frame.isEmpty() || extent.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        if (players) {
+            for (ServerPlayer player : level.players()) {
+                if (inBubble(extent.get(), frame.get().toModel(
+                        new WorldPoint(player.getX(), player.getY(), player.getZ())))) {
+                    count++;
+                }
+            }
+            return count;
+        }
+        for (Entity entity : level.getEntities((Entity) null, worldBox(frame.get(), extent.get()),
+                e -> !(e instanceof ServerPlayer) && !e.isPassenger() && e.shouldBeSaved())) {
+            if (inBubble(extent.get(), frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
+                    entity.getZ())))) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static AABB worldBox(ShipFrame frame, BlockRegion extent) {
+        double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, minZ = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
+        for (int corner = 0; corner < 8; corner++) {
+            WorldPoint p = frame.toWorld(new ModelPoint(
+                    (corner & 1) == 0 ? extent.min().x() - BUBBLE_MARGIN : extent.max().x() + 1 + BUBBLE_MARGIN,
+                    (corner & 2) == 0 ? extent.min().y() - BUBBLE_MARGIN : extent.max().y() + 1 + 2 * BUBBLE_MARGIN,
+                    (corner & 4) == 0 ? extent.min().z() - BUBBLE_MARGIN : extent.max().z() + 1 + BUBBLE_MARGIN));
+            minX = Math.min(minX, p.x()); minY = Math.min(minY, p.y()); minZ = Math.min(minZ, p.z());
+            maxX = Math.max(maxX, p.x()); maxY = Math.max(maxY, p.y()); maxZ = Math.max(maxZ, p.z());
+        }
+        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    // -------------------------------------------------------------------------------------------------- recovery
+
+    private void recover() {
+        for (ShipKey ship : List.copyOf(recovering.keySet())) {
+            WarpRecord record = recordOf(ship);
+            WarpJournal journal = journalOf(ship);
+            WarpRecovery.Seen seen = observe(ship, journal);
+            WarpRecovery.Decision decision = WarpRecovery.decide(record, Optional.of(journal), seen);
+            if (decision.action() == WarpRecovery.Action.WAIT) {
+                continue;
+            }
+            recovering.remove(ship);
+            LOGGER.info("WARP-RECOVER ship={} state={} stage={} seen={} action={}: {}", ship, record.state(),
+                    journal.stage(), seen, decision.action(), decision.reason());
+            Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+            switch (decision.action()) {
+                case NOTHING -> { }
+                case RESUME_TRANSIT -> {
+                    handle.ifPresent(h -> ships.holdStill(ship, true));
+                    journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.IN_CORRIDOR,
+                            journal.slot(), journal.target(), journal.moveGeneration()));
+                    if (record.state() == State.ENGAGING) {
+                        handle.ifPresent(h -> records.put(ship, machine.departed(record, record.request(), clock)
+                                .record()));
+                    }
+                }
+                case CANCEL_ENGAGE -> {
+                    ships.holdStill(ship, false);
+                    records.put(ship, settled(record, State.COOLDOWN, decision.cause()));
+                    journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,
+                            Optional.empty(), journal.moveGeneration()));
+                    sources.crewMessage().accept(ship, "The warp drive was restarted before the bubble formed. The"
+                            + " field vented.");
+                }
+                case PLACE_AGAIN -> handle.ifPresent(h -> {
+                    WarpRecord placing = record.state() == State.TRANSIT || record.state() == State.ENGAGING
+                            ? machine.interdict(record, clock).record() : record;
+                    records.put(ship, placing);
+                    queueLaneMove(h, placing, new WarpEffect.MoveToLanePoint(placing.request(),
+                            Math.min(1000, placing.reachedPermille()), placing.state() == State.ARRIVING,
+                            placing.dropCause()));
+                });
+                case COMPLETE -> handle.ifPresent(h -> {
+                    ships.holdStill(ship, false);
+                    journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,
+                            Optional.empty(), journal.moveGeneration()));
+                    records.put(ship, machine.placed(record, record.request(), clock).record());
+                });
+                case SETTLE_WHERE_SHE_IS -> {
+                    ships.holdStill(ship, false);
+                    records.put(ship, settled(record, State.COOLDOWN, decision.cause()));
+                    journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,
+                            Optional.empty(), journal.moveGeneration()));
+                }
+                case QUARANTINE -> records.put(ship, settled(record, State.QUARANTINED, decision.cause()));
+                case WAIT -> { }
+            }
+            dirty = true;
+        }
+    }
+
+    private WarpRecord settled(WarpRecord record, State state, Warp.DropCause cause) {
+        return new WarpRecord(record.ship(), state, record.request(), clock, record.leg(), 0,
+                record.servedWattTicks(), record.spentWattTicks(), record.heatMicro(), false, record.transitStartTick(),
+                record.transitTicks(), record.reachedPermille(), cause, Refusal.NONE, 0, record.interrupted());
+    }
+
+    private WarpRecovery.Seen observe(ShipKey ship, WarpJournal journal) {
+        Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+        if (handle.isEmpty()) {
+            return ships.transfers().handleOf(ship).isPresent() ? WarpRecovery.Seen.UNKNOWN
+                    : server.getTickCount() > 600 ? WarpRecovery.Seen.GONE : WarpRecovery.Seen.UNKNOWN;
+        }
+        Optional<ShipFrame> frame = ships.state().frameOf(handle.get()).value();
+        if (frame.isEmpty()) {
+            return WarpRecovery.Seen.UNKNOWN;
+        }
+        WorldPoint at = frame.get().worldAnchor();
+        if (journal.target().isPresent() && distance(at, journal.target().get()) <= AT_TARGET_METRES) {
+            return journal.stage() == WarpJournal.Stage.PLACE_INTENT ? WarpRecovery.Seen.AT_TARGET
+                    : WarpRecovery.Seen.IN_SLOT;
+        }
+        if (journal.slot() >= 0 && distance(at, slotPoint(journal.slot())) <= AT_TARGET_METRES) {
+            return WarpRecovery.Seen.IN_SLOT;
+        }
+        return WarpRecovery.Seen.ELSEWHERE;
+    }
+
+    // -------------------------------------------------------------------------------------------------- crew
+
+    /**
+     * A player leaving: if they were aboard a ship this runtime knows, remember where on her deck, so a warp she makes
+     * while they are away puts them back aboard when they rejoin.
+     *
+     * @param player the player
+     */
+    public void onDisconnect(ServerPlayer player) {
+        Optional<ShipKey> aboard = ships.shipCarrying(player);
+        if (aboard.isEmpty() || !records.containsKey(aboard.get())) {
+            return;
+        }
+        Optional<ShipHandle> handle = ships.directory().resolve(aboard.get()).value();
+        Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+        if (frame.isEmpty()) {
+            return;
+        }
+        ModelPoint local = frame.get().toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
+        crewRecords.put(player.getUUID(), new WarpJournal.CrewRecord(player.getUUID(), aboard.get(), local.x(),
+                local.y(), local.z(), journalOf(aboard.get()).moveGeneration()));
+        dirty = true;
+    }
+
+    /**
+     * A player joining: if their ship made a warp move while they were away, they are put back aboard her.
+     *
+     * @param player the player
+     */
+    public void onJoin(ServerPlayer player) {
+        WarpJournal.CrewRecord record = crewRecords.get(player.getUUID());
+        if (record != null && journalOf(record.ship()).moveGeneration() != record.moveGeneration()) {
+            placeOnJoin.put(player.getUUID(), record.ship());
+        } else if (record != null) {
+            crewRecords.remove(player.getUUID());
+            dirty = true;
+        }
+    }
+
+    private void placeRejoined() {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        for (Map.Entry<UUID, ShipKey> entry : List.copyOf(placeOnJoin.entrySet())) {
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+            WarpJournal.CrewRecord record = crewRecords.get(entry.getKey());
+            if (player == null || record == null || level == null) {
+                placeOnJoin.remove(entry.getKey());
+                continue;
+            }
+            if (settling.containsKey(record.ship()) || pendingMoves.containsKey(record.ship())) {
+                continue;
+            }
+            Optional<ShipFrame> frame = ships.directory().resolve(record.ship()).value()
+                    .flatMap(h -> ships.state().frameOf(h).value());
+            if (frame.isEmpty()) {
+                continue;
+            }
+            crew.place(player, level, frame.get(), new ModelPoint(record.localX(), record.localY(), record.localZ()));
+            placeOnJoin.remove(entry.getKey());
+            crewRecords.remove(entry.getKey());
+            dirty = true;
+            LOGGER.info("WARP-REJOIN player={} placed aboard ship={}", player.getGameProfile().getName(),
+                    record.ship());
+        }
+    }
+
+    // -------------------------------------------------------------------------------------------------- P10
+
+    /** P10: saves what changed and advances the warp clock. */
+    public void p10() {
+        if (dirty) {
+            saveNow();
+        }
+        clock++;
+    }
+
+    private long saveNow() {
+        dirty = false;
+        List<WarpSaveCodec.ShipEntry> entries = new ArrayList<>();
+        for (Map.Entry<ShipKey, WarpRecord> entry : records.entrySet()) {
+            entries.add(new WarpSaveCodec.ShipEntry(entry.getValue(), journalOf(entry.getKey())));
+        }
+        long generation = ++saveGeneration;
+        try {
+            store.save(WarpSaveCodec.encode(new WarpSaveCodec.Saved(clock, entries,
+                    List.copyOf(crewRecords.values()))), generation);
+        } catch (IllegalArgumentException tooLarge) {
+            LOGGER.error("WARP-SAVE refused: {}", tooLarge.getMessage());
+        }
+        return generation;
+    }
+
+    /** Writes whatever is pending and stops the writer. */
+    public void shutdown() {
+        saveNow();
+        store.close();
+    }
+
+    // -------------------------------------------------------------------------------------------------- facts
+
+    private WarpFacts gather(ShipHandle ship, WarpRecord record) {
+        ShipKey key = ship.ship();
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        Optional<ShipKinematics> kinematics = ships.state().kinematicsOf(ship).value();
+        double mass = kinematics.map(k -> k.mass().massKg()).orElse(WarpDriveModel.REFERENCE_MASS_KILOGRAMS);
+        double speed = kinematics.map(k -> length(k.linearVelocityMetresPerSecond())).orElse(0.0);
+        boolean inSpace = frame.map(f -> f.dimension().equals(SpaceDimension.KEY)).orElse(false);
+        Optional<NavigationService> nav = sources.navigation().get();
+        WarpFacts.RouteFact route = nav.map(n -> routeFact(n, key)).orElse(WarpFacts.RouteFact.none());
+        Optional<WarpLeg> leg = record.leg().or(route::warpLeg);
+        WarpDriveModel drive = driveOf(key, mass);
+        WarpFacts.CoreFacts core = coreOf(key);
+        long served = 0;
+        for (ComponentRecord coil : sources.registry().byCapability(key, WarpCoilTypes.COIL_CAPABILITY)) {
+            served += sources.allocation().last(key).map(view -> view.attached().get(coil.key()))
+                    .map(share -> (long) share.served()).orElse(0L);
+        }
+        double remaining = leg.map(WarpLeg::remainingMetres).orElse(0.0);
+        WarpFacts.DriveFacts driveFacts = new WarpFacts.DriveFacts(drive.coils(), drive.damaged(),
+                drive.chargeWatts(), drive.sustainWatts(), served, drive.coolingMicroPerTick(core.coolingFailed()),
+                WarpDriveModel.HEAT_AT_RATED_MICRO, leg.isPresent() ? drive.requiredWattTicks(remaining) : 0,
+                leg.isPresent() ? drive.transitTicks(remaining) : 0);
+        boolean inWell = nav.flatMap(n -> n.originOf(key)).map(origin -> origin instanceof RouteOrigin.InSpace space
+                && space.atBody().isPresent()).orElse(false);
+        boolean destination = leg.map(l -> systemPoint(l.to()).isPresent()).orElse(false)
+                && (record.state().inWarp() || freeSlot() >= 0);
+        boolean bubbleFull = record.state() == State.READY
+                && (bubbleCount(ship, true) > MAX_PLAYERS || bubbleCount(ship, false) > MAX_ENTITIES);
+        WarpFacts facts = new WarpFacts(config.enabled() || record.state().inWarp(), route, driveFacts, core,
+                navigationOk(key), sources.condition().current(key).level() == AlertLevel.CRITICAL,
+                sources.combatStatus().status(key) != ShipCombatStatus.OPERATIONAL, speed, inSpace, inWell,
+                sources.blockers().apply(key), sources.policyHold().test(key), destination, bubbleFull);
+        lastFacts.put(key, facts);
+        return facts;
+    }
+
+    private WarpFacts.RouteFact routeFact(NavigationService nav, ShipKey ship) {
+        Optional<RoutePlanBook.Confirmed> confirmed = nav.plans().of(ship);
+        if (confirmed.isEmpty()) {
+            return WarpFacts.RouteFact.none();
+        }
+        RoutePlan plan = confirmed.get().plan();
+        if (confirmed.get().status() == PlanStatus.STALE) {
+            return new WarpFacts.RouteFact(WarpFacts.RouteStatus.STALE, Optional.empty(), true);
+        }
+        Optional<CelestialKey> here = nav.originOf(ship).flatMap(origin -> origin instanceof RouteOrigin.InSpace space
+                ? Optional.of(space.system()) : Optional.empty());
+        boolean any = false;
+        for (RouteLeg leg : plan.legs()) {
+            if (leg.mode() != LegMode.WARP || leg.lane().isEmpty()) {
+                continue;
+            }
+            any = true;
+            Optional<Lane> lane = nav.catalog().lane(leg.lane().get());
+            if (lane.isEmpty()) {
+                continue;
+            }
+            CelestialKey from = lane.get().otherEnd(leg.to());
+            if (here.isPresent() && here.get().equals(from)) {
+                return new WarpFacts.RouteFact(WarpFacts.RouteStatus.CURRENT, Optional.of(new WarpLeg(lane.get().key(),
+                        from, leg.to(), plan.digest(), leg.distanceMetres(), 0, name(nav, from), name(nav, leg.to()))),
+                        true);
+            }
+        }
+        return new WarpFacts.RouteFact(WarpFacts.RouteStatus.CURRENT, Optional.empty(), any);
+    }
+
+    private static String name(NavigationService nav, CelestialKey key) {
+        return clip(nav.catalog().destination(key).map(d -> d.name()).orElse(key.path()));
+    }
+
+    /**
+     * A ship's own route costs (ADR-0169 D5's hook): her drive, at her mass, when she has warp coils.
+     *
+     * @param ship a ship
+     * @return her drive model, or null for a ship with no coils (the standard model then)
+     */
+    public dev.voidcraft.domain.navigation.RouteCostModel costsOf(ShipKey ship) {
+        if (sources.registry().byCapability(ship, WarpCoilTypes.COIL_CAPABILITY).isEmpty()) {
+            return null;
+        }
+        double mass = ships.directory().resolve(ship).value()
+                .flatMap(handle -> ships.state().kinematicsOf(handle).value())
+                .map(k -> k.mass().massKg()).orElse(WarpDriveModel.REFERENCE_MASS_KILOGRAMS);
+        WarpDriveModel drive = driveOf(ship, mass);
+        return drive.chargeWatts() == 0 ? null : drive;
+    }
+
+    private WarpDriveModel driveOf(ShipKey ship, double mass) {
+        return WarpDriveModel.of(sources.registry().byCapability(ship, WarpCoilTypes.COIL_CAPABILITY), mass,
+                config.secondsPerLightYear());
+    }
+
+    private List<ComponentRecord> healthyCoils(ShipKey ship) {
+        List<ComponentRecord> coils = new ArrayList<>();
+        for (ComponentRecord coil : sources.registry().byCapability(ship, WarpCoilTypes.COIL_CAPABILITY)) {
+            if (WarpCoilTypes.tuningOf(coil).isPresent() && WarpCoilTypes.healthy(coil)) {
+                coils.add(coil);
+            }
+        }
+        return coils;
+    }
+
+    private WarpFacts.CoreFacts coreOf(ShipKey ship) {
+        boolean producing = false;
+        boolean overheated = false;
+        boolean coolingFailed = false;
+        boolean scrammed = false;
+        var view = sources.reactors().last(ship);
+        if (view.isEmpty()) {
+            return WarpFacts.CoreFacts.offline();
+        }
+        for (ReactorStatus reactor : view.get().reactors().values()) {
+            ReactorMode mode = reactor.state().mode();
+            producing |= mode == ReactorMode.RUNNING && reactor.state().ceilingWatts() > 0;
+            overheated |= reactor.alarmLevel().compareTo(ThermalAlarmLevel.WARNING) >= 0;
+            coolingFailed |= reactor.state().coolingDamagePermille() > 0;
+            scrammed |= mode == ReactorMode.SCRAMMED;
+        }
+        return new WarpFacts.CoreFacts(producing, overheated, coolingFailed, scrammed);
+    }
+
+    /** Navigation needs her sensors: a ship with no intact search or survey array cannot hold a lane. */
+    private boolean navigationOk(ShipKey ship) {
+        for (ComponentRecord array : sources.registry().byCapability(ship, SensorTypes.SENSOR_ARRAY)) {
+            if (array.operatingState() != ComponentOperatingState.DESTROYED
+                    && array.operatingState() != ComponentOperatingState.INOPERATIVE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // -------------------------------------------------------------------------------------------------- geometry
+
+    private Optional<WorldPoint> systemPoint(CelestialKey system) {
+        return sources.navigation().get().flatMap(nav -> nav.space().worldPositionOf(system, nav.tick()));
+    }
+
+    private Optional<WorldVector> direction(WarpLeg leg) {
+        Optional<WorldPoint> from = systemPoint(leg.from());
+        Optional<WorldPoint> to = systemPoint(leg.to());
+        if (from.isEmpty() || to.isEmpty()) {
+            return Optional.empty();
+        }
+        double dx = to.get().x() - from.get().x();
+        double dz = to.get().z() - from.get().z();
+        double length = Math.hypot(dx, dz);
+        return length < 1 ? Optional.empty() : Optional.of(new WorldVector(dx / length, 0, dz / length));
+    }
+
+    private Optional<Rotation> headingAlong(WarpLeg leg) {
+        return direction(leg).map(d -> Rotation.ofAxisAngle(0, 1, 0, Math.atan2(d.x(), d.z())));
+    }
+
+    /**
+     * The world point a permille along a leg's lane names: the two system roots, interpolated, and short of the far
+     * star by the arrival standoff at the lane's end.
+     */
+    Optional<WorldPoint> lanePoint(WarpLeg leg, int permille, boolean arrival) {
+        Optional<WorldPoint> from = systemPoint(leg.from());
+        Optional<WorldPoint> to = systemPoint(leg.to());
+        Optional<WorldVector> dir = direction(leg);
+        if (from.isEmpty() || to.isEmpty() || dir.isEmpty()) {
+            return Optional.empty();
+        }
+        double length = Math.hypot(to.get().x() - from.get().x(), to.get().z() - from.get().z());
+        double along = arrival ? length - config.arrivalStandoffMetres()
+                : Math.min(length - config.arrivalStandoffMetres(),
+                        Math.max(config.arrivalStandoffMetres(), length * permille / 1000.0));
+        return Optional.of(new WorldPoint(from.get().x() + dir.get().x() * along, CORRIDOR_Y,
+                from.get().z() + dir.get().z() * along));
+    }
+
+    /** Steps the arrival sideways off the lane until no other hull's box overlaps hers. */
+    private WorldPoint clearArrival(ShipFrame frame, Optional<BlockRegion> extent, WorldPoint point, Rotation heading,
+            WarpLeg leg) {
+        if (extent.isEmpty()) {
+            return point;
+        }
+        WorldVector side = direction(leg).map(d -> new WorldVector(-d.z(), 0, d.x())).orElse(new WorldVector(1, 0, 0));
+        for (int i = 0; i < CLEARANCE_CANDIDATES; i++) {
+            double offset = (i % 2 == 0 ? 1 : -1) * CLEARANCE_STEP * ((i + 1) / 2);
+            WorldPoint candidate = new WorldPoint(point.x() + side.x() * offset, point.y(),
+                    point.z() + side.z() * offset);
+            ShipFrame there = new ShipFrame(frame.dimension(), frame.modelAnchor(), candidate, heading, frame.scale());
+            AABB box = worldBox(there, extent.get());
+            WorldAabb aabb = new WorldAabb(frame.dimension(), new WorldPoint(box.minX, box.minY, box.minZ),
+                    new WorldPoint(box.maxX, box.maxY, box.maxZ));
+            List<ShipHandle> found = ships.locator().shipsIntersecting(aabb).value().orElse(List.of());
+            if (found.isEmpty()) {
+                return candidate;
+            }
+        }
+        LOGGER.warn("WARP-ARRIVAL no clear point in {} candidates near {}; she arrives there anyway",
+                CLEARANCE_CANDIDATES, point);
+        return point;
+    }
+
+    /** @return the corridor slot's anchor */
+    static WorldPoint slotPoint(int slot) {
+        return new WorldPoint(CORRIDOR_X + (slot % SLOTS_PER_ROW) * SLOT_SPACING, CORRIDOR_Y,
+                CORRIDOR_Z + (slot / SLOTS_PER_ROW) * SLOT_SPACING);
+    }
+
+    private int freeSlot() {
+        boolean[] used = new boolean[MAX_SLOTS];
+        for (WarpJournal journal : journals.values()) {
+            if (journal.slot() >= 0 && journal.slot() < MAX_SLOTS) {
+                used[journal.slot()] = true;
+            }
+        }
+        for (int slot = 0; slot < MAX_SLOTS; slot++) {
+            if (!used[slot]) {
+                return slot;
+            }
+        }
+        return -1;
+    }
+
+    private static double length(WorldVector v) {
+        return Math.sqrt(v.x() * v.x() + v.y() * v.y() + v.z() * v.z());
+    }
+
+    private static double distance(WorldPoint a, WorldPoint b) {
+        return Math.sqrt((a.x() - b.x()) * (a.x() - b.x()) + (a.y() - b.y()) * (a.y() - b.y())
+                + (a.z() - b.z()) * (a.z() - b.z()));
+    }
+
+    private void releaseTickets(List<ChunkPos> tickets) {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        if (level == null) {
+            return;
+        }
+        for (ChunkPos pos : tickets) {
+            level.getChunkSource().removeRegionTicket(TICKET, pos, 1, pos);
+        }
+    }
+
+    /** @return a one-line summary of every ship with a drive record, for the operator */
+    public List<String> status() {
+        List<String> lines = new ArrayList<>();
+        lines.add(String.format(Locale.ROOT, "warp: %s; config %s; clock %d; save %s; %d ships, %d moves pending, %d"
+                        + " settling, %d recovering, %d overboard", config.enabled() ? "enabled" : "disabled",
+                config.origin(), clock, loadOutcome, records.size(), pendingMoves.size(), settling.size(),
+                recovering.size(), overboard.size()));
+        for (WarpRecord r : records.values()) {
+            WarpJournal j = journalOf(r.ship());
+            lines.add(String.format(Locale.ROOT, "  %s %s req=%d leg=%s charge=%d spent=%d heat=%d%% reached=%d"
+                            + " journal=%s slot=%d gen=%d refusal=%s drop=%s", r.ship(), r.state(), r.request(),
+                    r.leg().map(l -> l.fromName() + "->" + l.toName()).orElse("-"), r.chargeWattTicks(),
+                    r.spentWattTicks(), r.heatMicro() / 10_000, r.reachedPermille(), j.stage(), j.slot(),
+                    j.moveGeneration(), r.refusal(), r.dropCause()));
+        }
+        return lines;
+    }
+}

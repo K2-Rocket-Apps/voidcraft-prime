@@ -510,6 +510,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.space.SpaceRuntime space;
     /** Issue #42, ADR-0169: destinations, every ship's charts and route, and the Helm map. */
     private volatile dev.voidcraft.bootstrap.navigation.NavigationRuntime navigation;
+    /** Issue #43's warp drive (ADR-0171); null while it is not running. */
+    private volatile dev.voidcraft.bootstrap.warp.WarpRuntime warp;
     /** Issue #39: the planet transition prototype; recovery always runs, admission is developer-only. */
     private volatile dev.voidcraft.bootstrap.planet.PlanetRuntime planet;
     /** The ship an unresolved planet transfer named at boot, read from the journal alone (fail-closed gate). */
@@ -773,6 +775,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (leavingPlanets != null) {
                 leavingPlanets.onDisconnect(handler.getPlayer());
             }
+            dev.voidcraft.bootstrap.warp.WarpRuntime leavingWarp = warp;
+            if (leavingWarp != null) {
+                leavingWarp.onDisconnect(handler.getPlayer());
+            }
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
             if (spaceRuntime != null) {
                 spaceRuntime.disconnect(handler.getPlayer());
@@ -786,6 +792,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.planet.PlanetRuntime planets = planet;
             if (planets != null) {
                 planets.onJoin(handler.getPlayer());
+            }
+            dev.voidcraft.bootstrap.warp.WarpRuntime joiningWarp = warp;
+            if (joiningWarp != null) {
+                joiningWarp.onJoin(handler.getPlayer());
             }
             RuntimeState active = runtime;
             if (active != null && active.server() == server) {
@@ -2484,6 +2494,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             return computer != null && computer.computers().statusOf(ship).availability()
                                     .operational();
                         });
+        // Issue #43, ADR-0171 D3: a ship in warp takes no flight, weapons, tractor or transporter command. Read when a
+        // command is dispatched, so the runtime composed later in start-up is the one asked.
+        stationBus.useDomainHold((ship, domain) -> {
+            dev.voidcraft.bootstrap.warp.WarpRuntime running = warp;
+            return running != null && running.holds(ship, domain);
+        });
         stationBus.start();
         // Observers are reconciled against open station sessions every tick, and retiring one has
         // to clear every store keyed by it — not only the ledger. Both of these are server-side
@@ -2689,6 +2705,44 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 return ops != null && ops.viewsOf(ship).stream()
                                         .anyMatch(view -> view.stage().isPresent());
                             }));
+        }
+        // Issue #43, ADR-0171: the warp drive. It reads committed state from every system it guards on, and the hull
+        // moves it makes go through the adapter's fenced native move only after its journal entry is on disk.
+        try {
+            warp = dev.voidcraft.bootstrap.warp.WarpRuntime.start(server, ships,
+                    new dev.voidcraft.bootstrap.warp.WarpRuntime.Sources(registry, allocation, reactors,
+                            shipConditions, combatStatus, () -> {
+                                dev.voidcraft.bootstrap.navigation.NavigationRuntime running = navigation;
+                                return running == null ? Optional.empty() : Optional.of(running.service());
+                            }, helm,
+                            ship -> {
+                                List<String> blockers = new java.util.ArrayList<>();
+                                if (tractors.towing(ship) || !tractors.heldBy(ship).isEmpty()) {
+                                    blockers.add("tractor link");
+                                }
+                                dev.voidcraft.domain.transporter.TransportOperations ops = transportOperations;
+                                if (ops != null && ops.viewsOf(ship).stream()
+                                        .anyMatch(view -> view.stage().isPresent())) {
+                                    blockers.add("transport in flight");
+                                }
+                                return blockers;
+                            },
+                            ship -> matchSides.sideOf(ship).isPresent(),
+                            stationProtocol::sessionsOf,
+                            (ship, text) -> dev.voidcraft.bootstrap.warp.WarpCrewMessages.send(server, ships, ship,
+                                    text)),
+                    server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT),
+                    dev.voidcraft.bootstrap.warp.WarpConfig.load(
+                            net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
+            dev.voidcraft.bootstrap.warp.WarpRuntime composedWarp = warp;
+            dev.voidcraft.bootstrap.navigation.NavigationRuntime navigating = navigation;
+            if (navigating != null) {
+                // ADR-0169 D5's hook, as #43 was to supply it: each ship's star map plans with her own drive.
+                navigating.service().useShipCosts(composedWarp::costsOf);
+            }
+        } catch (RuntimeException failure) {
+            warp = null;
+            LOGGER.error("Issue #43 warp could not start; no ship will be armed", failure);
         }
         // Issue #37, ADR-0025: voidcraft:space's registry, residency and sky. A space.dat that will
         // not load leaves space off for this run and the file untouched, as every store below does.
@@ -3798,6 +3852,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     requests.tick(active.ships().tick().tick());
                 }
             }
+            dev.voidcraft.bootstrap.warp.WarpRuntime demandingWarp = warp;
+            if (demandingWarp != null) {
+                // P3, before P5: warp coils reserve the watts the drive asked for (ADR-0171).
+                demandingWarp.declareDemand(ship);
+            }
             if (demandingTransporters != null) {
                 // P3, before P5: transporter cores and pattern buffers reserve the watts their operation needs.
                 long demandStart = System.nanoTime();
@@ -3951,6 +4010,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 // P6, after P5: racks store what the network actually served them (ADR-0149).
                 chargingArmory.solve(ship, active.ships().tick());
             }
+            dev.voidcraft.bootstrap.warp.WarpRuntime steppingWarp = warp;
+            if (steppingWarp != null) {
+                // P6, after P5: each ship's warp drive one tick further, against the watts P5 served (ADR-0171).
+                steppingWarp.step(ship, active.ships().tick());
+            }
             dev.voidcraft.domain.transporter.TransportOperations steppingTransporters = transportOperations;
             if (steppingTransporters != null) {
                 // P6, after P5: each installation OFFLINE or IDLE by what was served, its core cooled, and each
@@ -4090,6 +4154,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (committingPlanets != null) {
             // P8: Issue #39's approach regions, hull census and the one native planet transfer.
             committingPlanets.p8(active.ships().tick());
+        }
+        dev.voidcraft.bootstrap.warp.WarpRuntime committingWarp = warp;
+        if (committingWarp != null) {
+            // P8: warp moves whose journal entries are on disk, settled moves, bubble riders, recovery (ADR-0171).
+            committingWarp.p8(active.ships().tick());
         }
         dev.voidcraft.domain.transporter.TransportOperations committingTransports = transportOperations;
         if (committingTransports != null) {
@@ -4251,6 +4320,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // P10: Issue #39's acknowledged journal writes, completion and quarantine.
             persistingPlanets.p10(active.ships().tick());
         }
+        dev.voidcraft.bootstrap.warp.WarpRuntime persistingWarp = warp;
+        if (persistingWarp != null) {
+            // P10: the warp drive saves what changed and its clock advances (ADR-0171 D5).
+            persistingWarp.p10();
+        }
         // P10, after the P8 commit told it every latch and end: each towing ship's beams, on the
         // tractor cadence (immediate on a transition, a band change at most every 4 ticks, a keep-alive).
         active.tractorBeams().publish(active.ships().tick());
@@ -4390,6 +4464,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             planet = null;
             if (stoppingPlanet != null) {
                 stoppingPlanet.stop();
+            }
+            dev.voidcraft.bootstrap.warp.WarpRuntime stoppingWarp = warp;
+            warp = null;
+            if (stoppingWarp != null) {
+                stoppingWarp.shutdown();
             }
             dev.voidcraft.bootstrap.navigation.NavigationRuntime stoppingNavigation = navigation;
             navigation = null;
@@ -4666,6 +4745,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             planet = null;
             if (stoppingPlanet != null) {
                 stoppingPlanet.stop();
+            }
+            dev.voidcraft.bootstrap.warp.WarpRuntime stoppingWarp = warp;
+            warp = null;
+            if (stoppingWarp != null) {
+                stoppingWarp.shutdown();
             }
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;

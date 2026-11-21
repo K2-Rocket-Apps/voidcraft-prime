@@ -46,13 +46,6 @@ public sealed interface WarpEffect {
         }
     }
 
-    /** Ask the autopilot to point her bow down the leg's lane. */
-    record RequestAlign(WarpLeg leg) implements WarpEffect {
-        public RequestAlign {
-            Objects.requireNonNull(leg, "leg");
-        }
-    }
-
     /** Tell her crew something, by alert, as it happens. */
     record Alert(String text) implements WarpEffect {
         public Alert {

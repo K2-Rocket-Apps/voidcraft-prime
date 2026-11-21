@@ -18,9 +18,9 @@ import java.util.Optional;
  * without a server.
  *
  * <p>The life of a warp: ARM checks the route and the ship (VALIDATING), then the coils draw power into the field
- * (CHARGING) until it is full (READY). ENGAGE needs the field full, the bow down the lane, a slow ship and the
- * crew's confirmation; it spends the field once and spins up (ENGAGING), and then the bubble carries her into the
- * corridor (TRANSIT). Transit runs on the clock; at its end, or when it must stop, she is placed at the lane point
+ * (CHARGING) until it is full (READY). ENGAGE needs the field full, a slow ship and the crew's confirmation (the
+ * bubble turns her down the lane itself); it spends the field once and spins up (ENGAGING), and then the bubble
+ * carries her into the corridor (TRANSIT). Transit runs on the clock; at its end, or when it must stop, she is placed at the lane point
  * reached (ARRIVING or DROPPING_OUT), and the coils vent (COOLDOWN).
  */
 public final class WarpMachine {
@@ -98,7 +98,6 @@ public final class WarpMachine {
             case ARM -> arm(record, facts, tick);
             case RESUME, RETURN -> resume(record, intent == Intent.RETURN, facts, tick);
             case CONFIRM -> confirm(record, facts);
-            case ALIGN -> align(record);
             case ENGAGE -> engage(record, facts, tick);
             case ABORT -> abort(record, tick);
         };
@@ -109,7 +108,7 @@ public final class WarpMachine {
             return true;
         }
         return switch (intent) {
-            case ARM, ALIGN, ENGAGE, RESUME, RETURN -> actor == Actor.HELM;
+            case ARM, ENGAGE, RESUME, RETURN -> actor == Actor.HELM;
             case CONFIRM -> actor == Actor.ENGINEERING || actor == Actor.CAPTAIN
                     || (actor == Actor.HELM && helmConfirms);
             case ABORT -> true;
@@ -174,14 +173,6 @@ public final class WarpMachine {
         b.confirmed = true;
         b.refusal = Refusal.NONE;
         return new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.Alert("Engineering confirms the warp drive.")));
-    }
-
-    private Step align(WarpRecord record) {
-        if (record.leg().isEmpty() || !(record.state() == State.CHARGING || record.state() == State.READY
-                || record.state() == State.VALIDATING)) {
-            return refuse(record, Refusal.NOTHING_ARMED);
-        }
-        return new Step(record, Refusal.NONE, List.of(new WarpEffect.RequestAlign(record.leg().orElseThrow())));
     }
 
     private Step engage(WarpRecord record, WarpFacts facts, long tick) {
@@ -318,7 +309,7 @@ public final class WarpMachine {
         if (b.charge >= required) {
             if (b.state != State.READY) {
                 b.to(State.READY, tick);
-                effects.add(new WarpEffect.Alert("Warp field charged. Awaiting confirmation and alignment."));
+                effects.add(new WarpEffect.Alert("Warp field charged. Awaiting Engineering's confirmation."));
             }
             // A full field is held by the sustain load; short of it, it bleeds.
             effects.add(new WarpEffect.DemandPower(facts.drive().sustainWatts()));
@@ -475,7 +466,6 @@ public final class WarpMachine {
         checks.add(new Check(Refusal.IN_GRAVITY_WELL, facts.inSpace() && !facts.inGravityWell()));
         checks.add(new Check(Refusal.DESTINATION_UNAVAILABLE, facts.destinationAvailable()));
         checks.add(new Check(Refusal.NOT_CHARGED, record.state() == State.READY));
-        checks.add(new Check(Refusal.NOT_ALIGNED, aligned(facts)));
         checks.add(new Check(Refusal.TOO_FAST, facts.speedMetresPerSecond() <= tuning.maxEngageSpeed()));
         checks.add(new Check(Refusal.NOT_CONFIRMED, record.confirmed()));
         return checks;
@@ -563,7 +553,7 @@ public final class WarpMachine {
         return Refusal.NONE;
     }
 
-    /** What stops ENGAGE now, or NONE: the holds, then the field, the bubble, speed, alignment and confirmation. */
+    /** What stops ENGAGE now, or NONE: the holds, then the field, the bubble, speed and confirmation. */
     private Refusal readiness(WarpRecord record, WarpFacts facts) {
         Refusal stop = continuing(record, facts);
         if (stop != Refusal.NONE) {
@@ -582,17 +572,10 @@ public final class WarpMachine {
         if (facts.speedMetresPerSecond() > tuning.maxEngageSpeed()) {
             return Refusal.TOO_FAST;
         }
-        if (!aligned(facts)) {
-            return Refusal.NOT_ALIGNED;
-        }
         if (!record.confirmed()) {
             return Refusal.NOT_CONFIRMED;
         }
         return Refusal.NONE;
-    }
-
-    private boolean aligned(WarpFacts facts) {
-        return !Double.isNaN(facts.alignmentDegrees()) && facts.alignmentDegrees() <= tuning.alignToleranceDegrees();
     }
 
     // ---------------------------------------------------------------------------------------------------------------

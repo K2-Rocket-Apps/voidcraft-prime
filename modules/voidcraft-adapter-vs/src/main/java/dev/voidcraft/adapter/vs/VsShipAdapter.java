@@ -579,6 +579,70 @@ public final class VsShipAdapter {
      *     the destination level is not loaded; nothing is fenced then
      */
     public ShipHandle beginDeveloperRelocation(ShipHandle handle, Motion target) {
+        return beginFencedMove(handle, target, DEVELOPER_RELOCATION, "dev relocation");
+    }
+
+    /** The journal half of the transfer ids Issue #43's warp moves fence a ship under. */
+    private static final UUID WARP_MOVE = UUID.nameUUIDFromBytes(
+            "voidcraft/warp-move".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+    /**
+     * Issue #43, ADR-0171 D2: fences a ship and moves her within {@code voidcraft:space} to a pose, with the given
+     * velocities, by the qualified native route a transfer uses: into her subspace-corridor slot at ENGAGE, or to her
+     * lane point at drop-out. One call is one move; the warp runtime enters it only after the journal entry naming it
+     * is durable, and {@link #settleWarpMove} resumes her once the engine holds her there. The engine rebuilds the body
+     * at the velocities given.
+     *
+     * @return the fenced incarnation, which {@link #settleWarpMove} takes
+     * @throws IllegalStateException when the handle is stale, she is held by a transfer, or the level is not loaded;
+     *     nothing is fenced then
+     */
+    public ShipHandle beginWarpMove(ShipHandle handle, Motion target) {
+        return beginFencedMove(handle, target, WARP_MOVE, "warp move");
+    }
+
+    /**
+     * Resumes a ship {@link #beginWarpMove} fenced, once the engine holds her in {@code expected} and her indexes are
+     * ready.
+     *
+     * @return her frame once she is ACTIVE again; empty while the engine is still placing her
+     */
+    public Optional<ShipFrame> settleWarpMove(ShipHandle fenced, DimensionKey expected) {
+        return settleDeveloperRelocation(fenced, expected, false);
+    }
+
+    /**
+     * @param ship a ship
+     * @return whether a warp move or developer relocation holds her fenced now
+     */
+    public boolean fencedForMove(ShipKey ship) {
+        return developerRelocations.containsKey(ship);
+    }
+
+    /**
+     * Holds a ship still, or lets her go (Issue #43: a hull spinning up and in transit is not integrated). {@code
+     * setStatic} is on the public {@code ServerShip} API: a static body is not moved by gravity, contact or force.
+     *
+     * @param ship the ship
+     * @param still whether to hold her
+     * @return whether the engine has that ship loaded
+     */
+    public boolean holdStill(ShipKey ship, boolean still) {
+        VsShipRecord record = byKey.get(ship);
+        if (record == null) {
+            return false;
+        }
+        LoadedServerShip engine = engineShipOf(record);
+        if (engine == null) {
+            return false;
+        }
+        if (engine.isStatic() != still) {
+            engine.setStatic(still);
+        }
+        return true;
+    }
+
+    private ShipHandle beginFencedMove(ShipHandle handle, Motion target, UUID namespace, String label) {
         VsShipRecord record = byKey.get(handle.ship());
         if (record == null || !record.handle().equals(handle) || record.transferOwned()
                 || developerRelocations.containsKey(record.key())) {
@@ -586,7 +650,7 @@ public final class VsShipAdapter {
         }
         ServerLevel level = levelOf(target.frame().dimension());
         if (level == null) { throw new IllegalStateException("destination dimension is not loaded"); }
-        var id = new dev.voidcraft.model.planet.PlanetTransfer.Id(DEVELOPER_RELOCATION, ++developerRelocationSequence);
+        var id = new dev.voidcraft.model.planet.PlanetTransfer.Id(namespace, ++developerRelocationSequence);
         // Throws, fencing nothing, unless she is ACTIVE or DISCOVERED.
         publish(record.fenceTransfer(id, handle, handle.epoch(), tick));
         developerRelocations.put(record.key(), id);
@@ -596,7 +660,7 @@ public final class VsShipAdapter {
         server.getCommands().performPrefixedCommand(
                 server.createCommandSourceStack().withLevel(level).withPermission(4).withSuppressedOutput(),
                 VsTransferCommand.encode(record.engineId(), target));
-        LOGGER.info("dev relocation ship={} from={} to={} anchor={} elapsedNanos={}", record.key(), from,
+        LOGGER.info("{} ship={} from={} to={} anchor={} elapsedNanos={}", label, record.key(), from,
                 target.frame().dimension(), target.frame().worldAnchor(), System.nanoTime() - started);
         return record.handle();
     }
