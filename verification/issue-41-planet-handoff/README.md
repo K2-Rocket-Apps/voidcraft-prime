@@ -51,6 +51,10 @@ client sent no planet record at all.
 |---|---|
 | Readiness checked every rostered passenger as a player, so an entity aboard cancelled the crossing ("a rostered crew member left") | readiness and the roster check consider players only; entities are found by UUID at placement |
 | The developer seat that presses the request takes the Helm lease, and a lease handover disengages the autopilot, so the autopilot blocker could not be probed from a server seat | the live step uses the crew limit instead; the autopilot participant is unit-tested (`PlanetProductionTest`) |
+| The roster's entity query box was smaller than the aboard envelope, so a player standing high on the top deck was never counted (since ADR-0163's roster) | the query covers the whole envelope plus a block |
+| The plain `Level.getEntities` overload missed a living entity floating beside a turning hull (3 of 7 runs) | the roster queries the type-tested overload too and keeps each entity once by UUID |
+| `teleportTo` answered false for a cross-dimension move that happened, and a destination lookup cannot see an entity added to a chunk not yet loaded | a move is proved by the old entity's `CHANGED_DIMENSION` removal |
+| The new payload changed the crew file's pinned shape (`CrewCodecTest`) | an additive, name-encoded sealed variant: only the pin moved, as its rule says |
 | Rig: a player stepped off a falling hull kept her speed and fell out of the world; a player switched from spectator to creative stayed flying and was left behind | the rig uses spectator while off the hull and resets through survival before boarding |
 
 ## Independent review
@@ -80,8 +84,8 @@ clients on one host. Judged by `scripts/planet-transition-judge.py`:
 | `--fault-matrix` (SIGKILL at 11 points, now with a shipyard passenger aboard) | **75/75**: one owner proved at every point (SOURCE before the move, DESTINATION after), the passenger in exactly one world after every recovery (placed during recovery after the move), the half-saved world quarantined and the next boot refused |
 | `--boot-guard` | **4/4** |
 
-These runs were on the code before the independent review's fixes; the re-runs after them are recorded on the pull
-request.
+The table is the final run of each on the final code (`e82d67ce`), after the independent review's fixes; the earlier
+runs on the pre-review code gave the same scores. Their judged transcripts are in [`judged/`](judged/).
 
 ### Measurements (production run)
 

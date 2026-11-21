@@ -16,11 +16,11 @@ PASS a cancel before the native move left the hull where she was -- TRANSFER can
 PASS climbing past the release height asked for her release through the same request path -- AUTO climb PLANET-REQUEST request leave-orbit sol/earth ship 1 by release-height: accepted #1
 PASS one native engine move per completed crossing, four in all -- 4 native, 4 completed
 PASS nothing was quarantined
-PASS she arrived in upper orbit, under the capture line (inserted at 44 km and falling) -- HEIGHT inserted 43275.94443974711
+PASS she arrived in upper orbit, under the capture line (inserted at 44 km and falling) -- HEIGHT inserted 43289.915756602204
 PASS the insertion's motion was logged
 PASS the insertion carried the pilot's own velocity, none of Earth's 7.8 km/s -- (0.0, 0.0, 0.0)
-PASS inserted: the item crossed with the hull, exactly once, into minecraft:overworld -- ENTITY inserted item in=minecraft:overworldx1 pos=has the following entity data: [-18495.82430954242d, 44067.13460536555d, -47965.17966881239d]
-PASS inserted: the stand crossed with the hull, exactly once, into minecraft:overworld -- ENTITY inserted stand in=minecraft:overworldx1 pos=has the following entity data: [-18495.86320827435d, 44067.134605365434d, -47964.18042565306d]
+PASS inserted: the item crossed with the hull, exactly once, into minecraft:overworld -- ENTITY inserted item in=minecraft:overworldx1 pos=has the following entity data: [4818.91730331751d, 44067.13460536552d, -51473.8979599235d]
+PASS inserted: the stand crossed with the hull, exactly once, into minecraft:overworld -- ENTITY inserted stand in=minecraft:overworldx1 pos=has the following entity data: [4818.46696737838d, 44067.1346053655d, -51473.0051007292d]
 PASS inserted: the yard crossed with the hull, exactly once, into minecraft:overworld -- ENTITY inserted yard in=minecraft:overworldx1 pos=has the following entity data: [-2.86699545E7d, 133.0d, 1.22900495E7d]
 PASS left: the yard crossed with the hull, exactly once, into voidcraft:space -- ENTITY left yard in=voidcraft:spacex1 pos=has the following entity data: [-2.86699545E7d, 133.0d, 1.22900495E7d]
 PASS the insertion placed all three non-player passengers by UUID -- 3
@@ -55,18 +55,18 @@ PASS PlanetB, never aboard, received no planet progress record (no disclosure to
 PASS every progress record logged its recipient count
 PASS PlanetA: no duplicate ship create on the client
 PASS PlanetB: no duplicate ship create on the client
-INFO COST transfer=1 passengerSaveMs=1464.493991
-INFO TICKS transfer=1 samples=39 p50Ms=31.812849 p95Ms=1532.294634 p99Ms=5333.584992 maxMs=5333.584992
-INFO COST transfer=1 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=24 invokeToTerminalTicks=11 nativeMs=520.899166 scopedSaveMs=4755.293547 journalBytes=198 wallMs=9754.42921
-INFO COST transfer=2 passengerSaveMs=1512.920456
-INFO TICKS transfer=2 samples=33 p50Ms=42.575804 p95Ms=1092.239272 p99Ms=1557.979227 maxMs=1557.979227
-INFO COST transfer=2 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=19 invokeToTerminalTicks=11 nativeMs=41.351789 scopedSaveMs=1026.862433 journalBytes=299 wallMs=4290.165793
-INFO TICKS transfer=3 samples=7 p50Ms=15.388879 p95Ms=25.450453 p99Ms=25.450453 maxMs=25.450453
-INFO COST transfer=3 direction=DESCEND outcome=CANCELLED admitToInvokeTicks=19 invokeToTerminalTicks=0 nativeMs=41.351789 scopedSaveMs=1026.862433 journalBytes=400 wallMs=353.979449
-INFO COST transfer=4 passengerSaveMs=645.442198
-INFO TICKS transfer=4 samples=34 p50Ms=37.126566 p95Ms=698.674584 p99Ms=1243.003244 maxMs=1243.003244
-INFO COST transfer=4 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=18 invokeToTerminalTicks=13 nativeMs=1094.390075 scopedSaveMs=136.692624 journalBytes=501 wallMs=3597.090631
-INFO COST transfer=5 passengerSaveMs=450.838458
-INFO TICKS transfer=5 samples=36 p50Ms=9.693824 p95Ms=352.128443 p99Ms=466.907546 maxMs=466.907546
-INFO COST transfer=5 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=16 invokeToTerminalTicks=17 nativeMs=16.603142 scopedSaveMs=326.033256 journalBytes=602 wallMs=2236.1727
+INFO COST transfer=1 passengerSaveMs=1980.068026
+INFO TICKS transfer=1 samples=36 p50Ms=35.53831 p95Ms=2077.04346 p99Ms=3555.735418 maxMs=3555.735418
+INFO COST transfer=1 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=22 invokeToTerminalTicks=11 nativeMs=297.35455 scopedSaveMs=3214.559597 journalBytes=198 wallMs=7873.522676
+INFO COST transfer=2 passengerSaveMs=781.867743
+INFO TICKS transfer=2 samples=35 p50Ms=16.167345 p95Ms=823.65148 p99Ms=1123.751538 maxMs=1123.751538
+INFO COST transfer=2 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=20 invokeToTerminalTicks=12 nativeMs=77.623061 scopedSaveMs=1018.96185 journalBytes=299 wallMs=3447.193239
+INFO TICKS transfer=3 samples=7 p50Ms=10.249675 p95Ms=19.682022 p99Ms=19.682022 maxMs=19.682022
+INFO COST transfer=3 direction=DESCEND outcome=CANCELLED admitToInvokeTicks=20 invokeToTerminalTicks=0 nativeMs=77.623061 scopedSaveMs=1018.96185 journalBytes=400 wallMs=350.298736
+INFO COST transfer=4 passengerSaveMs=413.600228
+INFO TICKS transfer=4 samples=44 p50Ms=16.027054 p95Ms=196.949787 p99Ms=596.517998 maxMs=596.517998
+INFO COST transfer=4 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=19 invokeToTerminalTicks=21 nativeMs=495.404308 scopedSaveMs=60.636263 journalBytes=501 wallMs=2762.030389
+INFO COST transfer=5 passengerSaveMs=214.951497
+INFO TICKS transfer=5 samples=32 p50Ms=12.435485 p95Ms=230.787827 p99Ms=520.355585 maxMs=520.355585
+INFO COST transfer=5 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=16 invokeToTerminalTicks=13 nativeMs=17.165714 scopedSaveMs=494.440584 journalBytes=602 wallMs=1954.46141
 56/56 passed
