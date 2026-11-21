@@ -640,6 +640,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0129/0130: the physical chairs, their seat entity and the seat channel.
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
+        // ADR-0171: the warp coils, the ship's warp drive.
+        dev.voidcraft.adapter.fabric.warp.WarpRegistrations.registerAll();
         // ADR-0136: the ship computer core block and the Lumen channels.
         dev.voidcraft.adapter.fabric.computer.ComputerRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.computer.LumenNetworking.registerAll();
@@ -1023,6 +1025,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         HullCameraTypes.registerInto(componentTypes);
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(componentTypes);
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.warp.WarpCoilTypes.registerInto(componentTypes);
         dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(componentTypes);
         dev.voidcraft.domain.transporter.TransporterTypes.registerInto(componentTypes);
         dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.registerInto(componentTypes);
@@ -1062,6 +1065,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         HullCameraDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(discoveryCatalog);
         dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.registerDiscovery(discoveryCatalog);
         dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(discoveryCatalog);

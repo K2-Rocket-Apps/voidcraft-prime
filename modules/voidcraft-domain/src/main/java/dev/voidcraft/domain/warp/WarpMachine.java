@@ -648,9 +648,10 @@ public final class WarpMachine {
     }
 
     private static void heat(WarpRecord.Builder b, long servedWatts, WarpFacts facts) {
+        long rated = Math.max(1, facts.drive().chargeWatts());
         long added;
         try {
-            added = Math.multiplyExact(servedWatts, facts.drive().heatMicroPerWattTick());
+            added = Math.multiplyExact(servedWatts, facts.drive().heatMicroAtRated()) / rated;
         } catch (ArithmeticException overflow) {
             added = WarpRecord.HEAT_CEILING;
         }

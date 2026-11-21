@@ -236,6 +236,20 @@ public final class EndeavourHull {
      */
     public static final BlockCell COMPUTER_CORE = new BlockCell(6, 2, -4);
 
+    /**
+     * Her warp drive (Issue #43, ADR-0171 D2): eight light warp coils, two on each flank of each nacelle where the blue
+     * grilles glow, so the nacelles are what lights up when she charges. They are fed by a conduit from the {@code z =
+     * -12} branch's wall column, along the wall to {@code z = -10}, out through the pylon and into the nacelle's core.
+     */
+    public static final List<BlockCell> WARP_COILS = List.of(
+            new BlockCell(-11, 6, -11), new BlockCell(-11, 6, -10), new BlockCell(-13, 6, -11),
+            new BlockCell(-13, 6, -10), new BlockCell(11, 6, -11), new BlockCell(11, 6, -10),
+            new BlockCell(13, 6, -11), new BlockCell(13, 6, -10));
+
+    /** The class of block Endeavour 1's coils are built in; Endeavour 2 and 3 refit them. */
+    static final BlockTypeId WARP_COIL = dev.voidcraft.domain.component.GradedBlocks.variant(
+            dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK, dev.voidcraft.model.component.ComponentGrade.LIGHT);
+
     // ------------------------------------------------------------------ outside
 
     public static final BlockCell BEAM = new BlockCell(0, 3, 26);
@@ -379,6 +393,28 @@ public final class EndeavourHull {
         return List.copyOf(cells);
     }
 
+    /**
+     * Fits {@link #WARP_COILS} and their feed after the exterior is laid, so the nacelles' plating cannot cover them.
+     */
+    private static void warpDrive(Blueprint ship) {
+        for (int side : new int[] {-1, 1}) {
+            // Up the wall column of the z = -12 branch, along the wall to the pylon's root row.
+            ship.set(new BlockCell(side * 7, 4, -12), CONDUIT);
+            ship.set(new BlockCell(side * 7, 4, -11), CONDUIT);
+            ship.set(new BlockCell(side * 7, 4, -10), CONDUIT);
+            ship.set(new BlockCell(side * 7, 5, -10), CONDUIT);
+            // Out along the pylon to under the nacelle's inboard flank, and up into its core.
+            for (int x = 8; x <= NACELLE_X; x++) {
+                ship.set(new BlockCell(side * x, NACELLE_Y - 1, -10), CONDUIT);
+            }
+            ship.set(new BlockCell(side * NACELLE_X, NACELLE_Y, -10), CONDUIT);
+            ship.set(new BlockCell(side * NACELLE_X, NACELLE_Y, -11), CONDUIT);
+        }
+        for (BlockCell coil : WARP_COILS) {
+            ship.set(coil, WARP_COIL);
+        }
+    }
+
     /** The main hull's half-width at a row, or -1 where the main hull does not reach. */
     static int halfWidth(int z) {
         if (z < STERN || z > FRONT) {
@@ -420,6 +456,7 @@ public final class EndeavourHull {
         outside(ship);
         exterior(ship);
         flak(ship);
+        warpDrive(ship);
         // Plan section 7.3, step 4: her rooms by name, for the transporter's landing markers.
         ship.name(new BlockCell(0, 2, BRIDGE_BULKHEAD + 2), "BRIDGE");
         ship.name(new BlockCell(0, 2, (ENGINEERING_BULKHEAD + BRIDGE_BULKHEAD) / 2), "MIDSHIPS");

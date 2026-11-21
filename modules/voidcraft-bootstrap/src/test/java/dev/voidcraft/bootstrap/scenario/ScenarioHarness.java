@@ -489,6 +489,7 @@ final class ScenarioHarness {
         // waited for hers, no in-process scenario noticed they were missing.
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(types);
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(types);
+        dev.voidcraft.domain.warp.WarpCoilTypes.registerInto(types);
         // ADR-0136 D2: the ship computer's core, registered beside gravity as VoidcraftBootstrap registers it.
         dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(types);
         dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(types);
@@ -513,6 +514,7 @@ final class ScenarioHarness {
         dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(rules);
         dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(rules);
         ThrusterDiscoveryRules.registerInto(rules);

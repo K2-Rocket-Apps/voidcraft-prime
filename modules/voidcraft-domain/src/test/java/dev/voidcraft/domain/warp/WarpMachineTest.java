@@ -49,7 +49,7 @@ class WarpMachineTest {
         int damaged = 0;
         long served = CHARGE_WATTS;
         long cooling = 600;
-        long heatPerWattTick = 1;
+        long heatAtRated = 1_000;
         boolean producing = true;
         boolean overheated = false;
         boolean coolingFailed = false;
@@ -68,7 +68,7 @@ class WarpMachineTest {
 
         WarpFacts build() {
             return new WarpFacts(enabled, route, new WarpFacts.DriveFacts(coils, damaged, CHARGE_WATTS, SUSTAIN_WATTS,
-                    served, cooling, heatPerWattTick, REQUIRED, TRANSIT),
+                    served, cooling, heatAtRated, REQUIRED, TRANSIT),
                     new WarpFacts.CoreFacts(producing, overheated, coolingFailed, scrammed), nav, critical, destroyed,
                     speed, inSpace, well, blockers, policy, destination, alignment, bubbleFull);
         }
@@ -375,7 +375,7 @@ class WarpMachineTest {
                 new Case(DropCause.CORE_LOST, f -> { f.scrammed = true; return f; }, 1),
                 new Case(DropCause.CORE_LOST, f -> { f.producing = false; return f; }, 1),
                 new Case(DropCause.POWER_LOST, f -> { f.served = 0; return f; }, 60),
-                new Case(DropCause.COIL_OVERHEAT, f -> { f.heatPerWattTick = 1_000_000; return f; }, 1));
+                new Case(DropCause.COIL_OVERHEAT, f -> { f.heatAtRated = 2_000_000; return f; }, 1));
         for (Case c : cases) {
             At transit = inTransit();
             WarpRecord r = transit.record();

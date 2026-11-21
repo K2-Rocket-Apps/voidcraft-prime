@@ -68,15 +68,16 @@ public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, Core
      * @param sustainWatts what they demand in transit
      * @param servedWatts what the allocator served them on the last solve
      * @param coolingMicroPerTick how much coil heat (millionths of the limit) her coolant sheds a tick
-     * @param heatMicroPerWattTick how much coil heat a served watt-tick adds (millionths of the limit)
+     * @param heatMicroAtRated how much coil heat a tick served the full charge watts adds (millionths of the limit);
+     *     a tick served less adds the same share of it
      * @param requiredWattTicks the field a full charge holds for the leg she would fly (her drive model's)
      * @param transitTicks how long the leg's transit lasts (her drive model's)
      */
     public record DriveFacts(int coils, int damaged, long chargeWatts, long sustainWatts, long servedWatts,
-            long coolingMicroPerTick, long heatMicroPerWattTick, long requiredWattTicks, long transitTicks) {
+            long coolingMicroPerTick, long heatMicroAtRated, long requiredWattTicks, long transitTicks) {
         public DriveFacts {
             if (coils < 0 || damaged < 0 || chargeWatts < 0 || sustainWatts < 0 || servedWatts < 0
-                    || coolingMicroPerTick < 0 || heatMicroPerWattTick < 0 || requiredWattTicks < 0
+                    || coolingMicroPerTick < 0 || heatMicroAtRated < 0 || requiredWattTicks < 0
                     || transitTicks < 0) {
                 throw new IllegalArgumentException("drive facts are non-negative");
             }
