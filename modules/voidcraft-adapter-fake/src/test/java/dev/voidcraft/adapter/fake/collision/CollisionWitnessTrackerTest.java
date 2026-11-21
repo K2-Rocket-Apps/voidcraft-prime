@@ -10,6 +10,7 @@ import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.collision.CollisionWitnessTracker;
 import dev.voidcraft.domain.collision.CollisionWitnessTracker.Classification;
 import dev.voidcraft.domain.collision.CollisionWitnessTracker.Reason;
+import dev.voidcraft.domain.collision.ContactEpisodeBook;
 import dev.voidcraft.domain.surface.HullSurfaceIndex;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.collision.CollisionConfig;
@@ -115,6 +116,37 @@ final class CollisionWitnessTrackerTest {
                 witness.confidence(), witness.engine(), witness.provenance(), witness.separationMetres());
         assertEquals(ContactSolution.Refusal.WITNESS_INCONSISTENT, assertInstanceOf(ContactSolution.Refused.class,
                 ContactMath.solve(wrongClosing, 0)).refusal());
+    }
+
+    @Test
+    void theContactEpisodeBookReadsTheTrackersWitnessAndPoses() {
+        // Issue #647: a real A2 report feeds the A4 book. One pulse of A3's authorized work, then the hull bounces
+        // off the wall and the tracker's poses of the watched ship separate the episode.
+        var book = new ContactEpisodeBook(1, java.util.Set.of());
+        offer(1, 0.8, 10);
+        offer(2, 0.99, -0.2);
+        run();
+        var witness = onlyWitness();
+        book.observe(tracker.latest(), 2, CollisionConfig.DEFAULTS, key -> true);
+        var episode = book.snapshot().open().get(0);
+        var trace = assertInstanceOf(ContactSolution.Solved.class, ContactMath.solve(witness, 0)).trace();
+        assertEquals(trace.ledger().authorizedJoules().value(), episode.ledger().generated());
+        assertTrue(episode.ledger().generated() > 0);
+        assertEquals(episode.ledger().generated(),
+                episode.ledger().released(dev.voidcraft.model.collision.WorkLedger.ReleaseReason.GATE_OFF),
+                "every gate is off in this build: released by name, never pending");
+        assertEquals(java.util.Set.of(ship.ship()), book.watched());
+        tracker.watch(book.watched());
+        offer(3, 0.98, -2);
+        offer(4, 0.88, -2);
+        offer(5, 0.78, -2);
+        offer(6, 0.68, -2);
+        run();
+        assertEquals(4, tracker.latest().poses().size(), tracker.latest()::toString);
+        book.observe(tracker.latest(), 3, CollisionConfig.DEFAULTS, key -> true);
+        assertTrue(book.snapshot().open().isEmpty(), book.snapshot()::toString);
+        assertEquals(dev.voidcraft.model.collision.EpisodeState.CLOSED, book.snapshot().recent().get(0).state());
+        assertEquals(1, book.snapshot().recent().get(0).pulses());
     }
 
     @Test

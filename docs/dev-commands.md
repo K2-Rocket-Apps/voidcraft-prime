@@ -1689,6 +1689,16 @@ point so a harness can kill the server there. `scripts/planet-transition-smoke.p
 See [`collisions.md`](collisions.md) for the file format, the gates, the ceilings and the joule-to-EU boundary, and
 `scripts/collision-config-smoke.sh` for the dedicated-server boot check.
 
+## Contact episodes (`collision episodes`)
+
+| Command | What it does |
+|---|---|
+| `/voidcraftdev collision episodes` | Prints Issue #647's contact episode book: the boot generation, how long the last observation took, the bytes written, the count of every event kind, each open and recently ended episode (identity, pair, state, pulses, continuing witnesses, anchors, separated, the joule ledger with each release by reason) and what the boot read from `<world>/voidcraft/collision/`. |
+| `/voidcraftdev collision episodes trace` | Prints the last 256 events of the book's trace, each with its tick, episode and joules: what was queued, gated, capped, refused by backpressure or a cap, reserved, committed, rolled back, deferred, separated, closed, cancelled or expired, and every duplicate fact, stale epoch and duplicate acknowledgment. |
+
+Neither prints a cell, block or component of either hull. `-Dvoidcraft.bridgeDiagnostics=true` logs every event at
+INFO on `voidcraft/collision`. See [`collisions.md`](collisions.md) ("Contact episodes and the work ledger").
+
 ## Manual test walkthrough
 
 1. Start (or restart) a dedicated or integrated server with `-Dvoidcraft.devCommands=true`, as an

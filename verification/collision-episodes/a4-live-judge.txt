@@ -1,0 +1,16 @@
+PASS a4-ground: the real impact opened an episode (['ce-1-1'])
+PASS a4-ground ce-1-1: exactly one impact pulse (1)
+PASS a4-ground ce-1-1: A3 authorized work (2840 J)
+PASS a4-ground ce-1-1: rest after the impact minted nothing
+PASS a4-ground ce-1-1: the ledger balances
+PASS a4-ground ce-1-1: no damage gate is on, so every joule is released GATE_OFF
+PASS a4-ground ce-1-1: the reset ended it (CANCELLED)
+PASS a4-ground: no collision file is left ([])
+PASS a4-ships: the real impact opened an episode (['ce-1-2'])
+PASS a4-ships ce-1-2: exactly one impact pulse (1)
+PASS a4-ships ce-1-2: A3 authorized work (1224999 J)
+PASS a4-ships ce-1-2: rest after the impact minted nothing
+PASS a4-ships ce-1-2: the ledger balances
+PASS a4-ships ce-1-2: no damage gate is on, so every joule is released GATE_OFF
+PASS a4-ships ce-1-2: the reset ended it (CLOSED)
+PASS a4-ships: no collision file is left ([])
