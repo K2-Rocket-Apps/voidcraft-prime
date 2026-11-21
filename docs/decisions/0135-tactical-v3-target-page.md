@@ -679,12 +679,14 @@ Voidcraft's rules.
   tags and the Defense face names are captions, as the mock's are, and what the seat does not know (NOT RESOLVED) is a
   dim caption. The key hints and the own-ship ring's face names are captions.
 - **The Weapons board's charge arcs and bars are per bank**: the report counts ready mounts per bank, not per block,
-  so every mount on a side shows its bank's share, as an arc round its block and a thin bar under its row, at every
-  size. The designated contact stays on its true bearing on the board; a beam key it would land on steps above or
+  so every mount on a side shows its bank's share, as an arc round its block and a segmented bar under its row at
+  every size, under a BANK CHARGE heading. The designated contact stays on its true bearing on the board; a beam key it would land on steps above or
   below it.
 - **The holotank's bank rows are the mock's**: an arc of the bank's charge and one word, from the seat's own
-  readiness report: CHG while any mount charges, RDY with no target, BEAR when the bank bears on the target, a dash
-  when it does not. A LAUNCHED fire result draws a streak from her to the target with a fading trail, the mock's
+  readiness report. A bank that is fully ready reads RDY with no target, BEAR when it bears on the target and a dash
+  when it does not; one that is part ready reads how many of how many, since it can still fire; one with none ready
+  reads why, in the report's own reason (`BankHold`): CHG while it cycles or charges, RELOAD, NO PWR, HOT or OFFLINE.
+  A LAUNCHED fire result for the designated contact draws a streak from her to it with a fading trail, the mock's
   torpedo, as the beam is drawn for a shot fired: the answer, not a track of the round.
 - **No sounds.** The console adds none: the owner asked for the mock's look only and for Voidcraft's sounds to be left
   alone (2026-11-21), so the draft's tones (designate, lock, degrade, lose, the acquisition beep, boot, a new contact,

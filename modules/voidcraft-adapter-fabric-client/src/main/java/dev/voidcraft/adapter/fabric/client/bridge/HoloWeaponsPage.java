@@ -656,6 +656,11 @@ final class HoloWeaponsPage {
         // The state is what a row is read for and has the rest of the row; the bank's charge is a thin bar under it,
         // on every row at every size, as the mock's rows have it.
         int textEnd = box.x() + 8 + (box.w() - 16 - fireWidth - 4);
+        if (board.selected().bank().isPresent()) {
+            // The bars under the rows are the bank's charge, the same on every mount of a side: said once, here.
+            pen.caption(Component.translatable("voidcraft.tactical.holo.mounts.head.bank"), textEnd, y, HoloPen.DIM,
+                    HoloPen.RIGHT);
+        }
         pen.caption(Component.translatable("voidcraft.tactical.holo.mounts.head.state"), stateX, y, HoloPen.DIM,
                 HoloPen.LEFT);
         y += 12;
@@ -692,10 +697,10 @@ final class HoloWeaponsPage {
             double charge = mount.sector() == null ? -1.0 : bankCharge(f, board.selected(), mount.sector());
             if (charge >= 0.0) {
                 pen.additive();
+                // The console's own segmented bar, under the row's right end, two whole units tall.
                 double under = y + 2 + pen.lineHeight();
-                pen.rect(stateX, under, textEnd, under + 1.2, HoloPen.DIM, 0.35);
-                pen.rect(stateX, under, stateX + (textEnd - stateX) * Math.min(1.0, charge), under + 1.2,
-                        mount.ready() ? HoloPen.CYAN : HoloPen.DIM, 0.9);
+                int barWidth = Math.min(48, textEnd - stateX);
+                pen.bar(textEnd - barWidth, under, barWidth, 2, charge, mount.ready() ? HoloPen.CYAN : HoloPen.DIM, 8);
             }
             pen.fitted(state, stateX, y + 1, textEnd - stateX,
                     row.map(found -> f.rgbOf(found.status())).orElse(mount.ready() ? HoloPen.GREEN : HoloPen.DIM),

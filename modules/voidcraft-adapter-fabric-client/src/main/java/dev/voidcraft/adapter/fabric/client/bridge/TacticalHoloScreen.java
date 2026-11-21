@@ -399,11 +399,12 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     || outcome == FireOutcome.HIT_HULL || outcome == FireOutcome.MISS) {
                 firedAt = f.nowMs;
             }
-            if (outcome == FireOutcome.LAUNCHED) {
-                launchedAt = f.nowMs;
-            }
             if (result.relation() != FireTargetRelation.DESIGNATED) {
                 return;
+            }
+            if (outcome == FireOutcome.LAUNCHED) {
+                // Only a launch answered for the designated contact streaks to it.
+                launchedAt = f.nowMs;
             }
             if (outcome == FireOutcome.HIT_SHIELD) {
                 double[] axis = HoloDefensePage.AXES[result.face().map(Enum::ordinal).orElse(0)];

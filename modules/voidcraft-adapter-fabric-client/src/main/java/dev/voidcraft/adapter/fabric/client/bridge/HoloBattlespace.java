@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState;
+import dev.voidcraft.contract.tactical.BankHold;
 import dev.voidcraft.contract.tactical.BankReadiness;
 import dev.voidcraft.client.hud.FireControlMount;
 import dev.voidcraft.client.hud.OverlayContact;
@@ -289,10 +290,12 @@ final class HoloBattlespace {
         boolean still = f.config.motionReduced();
         double[] at = new double[3];
         java.util.List<double[]> labels = new java.util.ArrayList<>();
+        double ownX = Double.NaN;
         if (!mini) {
             // Every hull is kept clear of the labels first, so no number is written over one: her own, drawn at the
             // middle of the tank, and every contact's.
             if (cam.project(0, 0, 0, A)) {
+                ownX = A[0];
                 double reach = Math.max(10, range * 0.14 * A[3]);
                 labels.add(new double[] {A[0] - reach, A[1] - reach, reach * 2, reach * 2});
             }
@@ -429,10 +432,14 @@ final class HoloBattlespace {
                 double gap = pen.captionWidth(Component.literal(" "));
                 double width = pen.captionWidth(token) + gap + pen.captionWidth(far);
                 double height = pen.captionHeight() + 1;
-                double labelX = sx + clear;
+                // On the side away from her own hull, so a tag reads as its contact's and not hers.
+                boolean left = !Double.isNaN(ownX) && ownX > sx;
+                double labelX = left ? sx - clear - width : sx + clear;
                 double labelY = sy - height / 2.0;
                 if (labelX + width > view.right() - 4) {
                     labelX = sx - clear - width;
+                } else if (labelX < view.x() + 4) {
+                    labelX = sx + clear;
                 }
                 double startY = labelY;
                 for (int tries = 0; tries < 8 && overlaps(labels, labelX, labelY, width, height); tries++) {
@@ -656,7 +663,8 @@ final class HoloBattlespace {
             for (HoloSolids.Ripple ripple : HoloDefensePage.ripples(f)) {
                 long age = f.nowMs - ripple.atMs();
                 if (age < 500 && HexShell.faceOf(ripple.dx(), ripple.dy(), ripple.dz()) == face) {
-                    pen.arc(cx, cy, 34 + age / 30.0, middles[face] - 0.5, middles[face] + 0.5, HoloPen.WHITE,
+                    // Out from the ring by a few units only, so the wave never crosses the face's name.
+                    pen.arc(cx, cy, 34 + age / 100.0, middles[face] - 0.5, middles[face] + 0.5, HoloPen.WHITE,
                             1 - age / 500.0, 1.2);
                 }
             }
@@ -712,10 +720,25 @@ final class HoloBattlespace {
                 pen.arc(arcX, arcY, 4, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * share,
                         ready ? (target && bears ? HoloPen.AMBER : HoloPen.CYAN) : HoloPen.DIM, 1.0, 1.4);
             }
-            Component word = Component.translatable(!ready ? "voidcraft.tactical.holo.bank.charging"
-                    : !target ? "voidcraft.tactical.holo.bank.ready" : bears ? "voidcraft.tactical.holo.bank.bearing"
-                    : "voidcraft.tactical.holo.bank.not_bearing");
-            int wordRgb = !ready ? HoloPen.DIM : target && bears ? HoloPen.AMBER : HoloPen.GREEN;
+            // Fully ready: RDY, BEAR or a dash. Part ready: how many of how many, so a bank that can still fire
+            // says so. None ready: why, in the report's own word for it, so a bank with no power never reads as one
+            // that is only charging.
+            Component word;
+            int wordRgb;
+            if (ready) {
+                word = Component.translatable(!target ? "voidcraft.tactical.holo.bank.ready"
+                        : bears ? "voidcraft.tactical.holo.bank.bearing" : "voidcraft.tactical.holo.bank.not_bearing");
+                wordRgb = target && bears ? HoloPen.AMBER : HoloPen.GREEN;
+            } else if (readiness != null && readiness.ready() > 0) {
+                word = f.words(row.ready());
+                wordRgb = target && bears ? HoloPen.AMBER : f.rgbOf(row.ready());
+            } else {
+                BankHold hold = readiness == null ? BankHold.OFFLINE : readiness.hold();
+                word = Component.translatable("voidcraft.tactical.holo.bank.hold."
+                        + hold.name().toLowerCase(java.util.Locale.ROOT));
+                wordRgb = hold == BankHold.COOLING ? HoloPen.DIM : hold == BankHold.RELOADING ? HoloPen.AMBER
+                        : HoloPen.RED;
+            }
             pen.fitted(TacticalConsolePanel.componentOf(row.name()), left + 12, y,
                     box.w() - 32 - pen.width(word), live ? HoloPen.AMBER : HoloPen.TEXT, HoloPen.LEFT);
             pen.text(word, box.right() - 8, y, wordRgb, HoloPen.RIGHT);
