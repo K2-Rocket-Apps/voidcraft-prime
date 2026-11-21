@@ -538,6 +538,16 @@ final class ShipHologram implements AutoCloseable {
         return aims;
     }
 
+    /** @return the hull's cells as last read whole, or null before the first read has finished */
+    HullVoxels voxels() {
+        return voxels;
+    }
+
+    /** @return a count that moves whenever a read found the hull changed */
+    long hullVersion() {
+        return hullVersion;
+    }
+
     /** @return the hull's decks, lowest first; none until surveyed */
     HullDecks decks() {
         return decks;

@@ -151,14 +151,16 @@ try:
     with server_log.open('w') as output:
         launch = ['runClient', '--args=--gameDir "' + str(client_dir)
             + '" --width 1280 --height 720 --username CrewWalker'] if args.integrated else ['runServer']
+        # Its harness clicks the classic Tactical console (Issue #505 keeps it behind this property).
         server = subprocess.Popen([wrapper, *gradle_options, *launch, '-Dvoidcraft.devCommands=true',
-            '-Dvoidcraft.bridgeDiagnostics=true', '--console=plain'], cwd=root,
+            '-Dvoidcraft.bridgeDiagnostics=true', '-Dvoidcraft.tactical.layout=classic', '--console=plain'], cwd=root,
             stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT, text=True)
         if not args.integrated:
             wait_for('For help, type', 900)
         with client_log.open('w') as client_output:
             if not args.integrated:
                 client = subprocess.Popen([wrapper, *gradle_options, 'runClient', '--console=plain',
+                    '-Dvoidcraft.tactical.layout=classic',
                     '--args=--gameDir "' + str(client_dir) + '" --width 1280 --height 720 --username CrewWalker --quickPlayMultiplayer 127.0.0.1:' + str(port)],
                     cwd=root, stdout=client_output, stderr=subprocess.STDOUT)
             wait_for('CrewWalker joined the game', 600)

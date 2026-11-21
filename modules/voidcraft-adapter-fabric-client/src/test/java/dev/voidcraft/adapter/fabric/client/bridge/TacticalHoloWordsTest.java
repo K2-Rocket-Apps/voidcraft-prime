@@ -1,0 +1,148 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.voidcraft.client.tactical.holo.HoloPage;
+import dev.voidcraft.client.tactical.holo.WeaponFamily;
+import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.shield.ShieldRegion;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-0135 Amendment 3: every word the Tactical holo console shows is a translation key that has a string.
+ *
+ * <p>The pages are read from source, as {@link ConsoleScreenLiteralsTest} reads the classic screens: a quoted literal
+ * in them is a whole key, a key prefix an enum's name is appended to, a format conversion, or glue with no letters.
+ * Every whole key must be in {@code en_us.json}, every prefix must begin at least one key there, and every key built
+ * from an enum must be there for each of its constants.
+ */
+class TacticalHoloWordsTest {
+
+    private static final String BRIDGE = "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter"
+            + "/fabric/client/bridge/";
+    private static final String MODEL = "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/holo/";
+
+    /** The files held to the no-literal rule. */
+    private static final List<String> PAGES = List.of(BRIDGE + "HoloBattlespace.java", BRIDGE + "HoloTargetPage.java",
+            BRIDGE + "HoloWeaponsPage.java", BRIDGE + "HoloDefensePage.java", BRIDGE + "HoloViewPage.java",
+            BRIDGE + "HoloReticle.java", BRIDGE + "HoloPen.java", BRIDGE + "TacticalHoloFrame.java",
+            MODEL + "HoloPage.java");
+
+    /** The screen itself, whose keys are checked; its harness line is not a player's to read. */
+    private static final String SCREEN = BRIDGE + "TacticalHoloScreen.java";
+
+    private static final Pattern STRING_LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
+    private static final Pattern KEY = Pattern.compile("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$");
+    private static final Pattern PREFIX = Pattern.compile("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+\\.$");
+    private static final Pattern FORMAT_SPEC = Pattern.compile("^%[-+0-9.]*[a-zA-Z]$");
+    private static final Pattern GLUE = Pattern.compile("^[^A-Za-z0-9]{0,2}$");
+    private static final Pattern NULL_CHECK =
+            Pattern.compile("(requireNonNull\\([^\"\\n]*,\\s*)\"(?:[^\"\\\\]|\\\\.)*\"");
+    private static final Pattern THROWN = Pattern.compile("(Exception\\()\"(?:[^\"\\\\]|\\\\.)*\"");
+
+    private static Path root() {
+        Path at = Path.of("").toAbsolutePath();
+        while (at != null && !Files.exists(at.resolve("settings.gradle"))) {
+            at = at.getParent();
+        }
+        assertTrue(at != null, "the repository root is above the working directory");
+        return at;
+    }
+
+    private static JsonObject lang() throws IOException {
+        return JsonParser.parseString(Files.readString(root().resolve(
+                "modules/voidcraft-client/src/main/resources/assets/voidcraft/lang/en_us.json"))).getAsJsonObject();
+    }
+
+    private static List<String> literals(String relative) throws IOException {
+        String source = Files.readString(root().resolve(relative));
+        source = THROWN.matcher(NULL_CHECK.matcher(source).replaceAll("$1null")).replaceAll("$1null");
+        List<String> found = new ArrayList<>();
+        Matcher matcher = STRING_LITERAL.matcher(source);
+        while (matcher.find()) {
+            found.add(matcher.group(1));
+        }
+        return found;
+    }
+
+    @Test
+    @DisplayName("no page of the holo console carries a raw player-visible literal")
+    void noLiterals() throws IOException {
+        for (String page : PAGES) {
+            List<String> raw = new ArrayList<>();
+            for (String literal : literals(page)) {
+                if (!KEY.matcher(literal).matches() && !PREFIX.matcher(literal).matches()
+                        && !FORMAT_SPEC.matcher(literal).matches() && !GLUE.matcher(literal).matches()) {
+                    raw.add(literal);
+                }
+            }
+            assertTrue(raw.isEmpty(), page + " carries literal(s): " + raw);
+        }
+    }
+
+    @Test
+    @DisplayName("every key the holo console names has a string, and every prefix begins one")
+    void keysHaveStrings() throws IOException {
+        JsonObject lang = lang();
+        List<String> files = new ArrayList<>(PAGES);
+        files.add(SCREEN);
+        // WeaponFamily also names block registry paths, which no player reads; only its keys are checked.
+        files.add(MODEL + "WeaponFamily.java");
+        List<String> missing = new ArrayList<>();
+        for (String file : files) {
+            for (String literal : literals(file)) {
+                if (KEY.matcher(literal).matches() && literal.startsWith("voidcraft.") && !lang.has(literal)) {
+                    missing.add(file.substring(file.lastIndexOf('/') + 1) + ": " + literal);
+                }
+                if (PREFIX.matcher(literal).matches() && literal.startsWith("voidcraft.")
+                        && lang.keySet().stream().noneMatch(key -> key.startsWith(literal))) {
+                    missing.add(file.substring(file.lastIndexOf('/') + 1) + ": prefix " + literal);
+                }
+            }
+        }
+        assertTrue(missing.isEmpty(), "no string for: " + missing);
+    }
+
+    @Test
+    @DisplayName("every key built from an enum has a string for each constant")
+    void enumKeysHaveStrings() throws IOException {
+        JsonObject lang = lang();
+        List<String> keys = new ArrayList<>();
+        for (HoloPage page : HoloPage.values()) {
+            keys.add(page.nameKey());
+        }
+        for (WeaponFamily family : WeaponFamily.values()) {
+            keys.add(family.nameKey());
+            keys.add(family.noteKey());
+        }
+        for (BankSector sector : BankSector.values()) {
+            keys.add("voidcraft.tactical.holo.side." + sector.name().toLowerCase(Locale.ROOT));
+        }
+        for (ShieldRegion region : ShieldRegion.values()) {
+            keys.add("voidcraft.shields.region." + region.name().toLowerCase(Locale.ROOT));
+            keys.add("voidcraft.tactical.holo.face." + region.name().toLowerCase(Locale.ROOT));
+        }
+        for (InterferenceBand band : InterferenceBand.values()) {
+            if (band != InterferenceBand.NONE) {
+                keys.add("voidcraft.tactical.holo.interference." + band.name().toLowerCase(Locale.ROOT));
+            }
+        }
+        for (int mode = 0; mode < 4; mode++) {
+            keys.add("voidcraft.tactical.holo.key.camera." + mode);
+        }
+        List<String> missing = keys.stream().filter(key -> !lang.has(key)).toList();
+        assertTrue(missing.isEmpty(), "no string for: " + missing);
+    }
+}

@@ -1,0 +1,49 @@
+# The holographic Tactical console, in a real client
+
+Issue #505, [ADR-0135](../../docs/decisions/0135-tactical-v3-target-page.md) Amendment 3. Evidence tooling, not a
+gate.
+
+## What it does
+
+`capture.sh` copies `HoloTour.java.txt` into the client source tree, adds its `register()` call to the client
+bootstrap, starts Xvfb (`:76`, 1920x1080), runs `./gradlew runClient`, films the display with ffmpeg from the moment
+the harness goes aboard, and puts both source files back exactly as they were, whatever happened. The harness:
+
+1. creates a superflat world (`holo-tour`, deleted first), runs `/voidcraftdev scenario fleet ship endeavour 3`,
+   waits for `STAGED:`, sends `scenario fleet start` and waits for `OPEN FIRE`;
+2. stands at the Endeavour's own Tactical console and opens it with a right-click;
+3. works every page with the console's own keys while her corvettes shoot at her: NEXT TARGET until locked, FIRE
+   BEARING, the holotank's camera modes, the Target page and its TRACK CAM, the fire control board (phasers, tubes, a
+   torpedo salvo, point defense), Defense, and the View page, where it drags the chase camera all the way round her
+   and over her, steps through her hull cameras, turns one, and ends on the operator's own eyes;
+4. sets the window to 1920x1080 and 960x540, switches to the classic console and back (H);
+5. sets a second Tactical console on her roof with `/setblock`, in the open, and works the View from it.
+
+Each step logs `HOLOTOUR step <name> screen=<class> state=[page designated lock contacts keys own camera cameras]`,
+and every named still is written by Minecraft's own `Screenshot.grab`.
+
+```bash
+verification/tactical-holo/capture.sh
+```
+
+Output: `build/reports/tactical-holo/` (the stills, `tactical-holo.mp4`, `client.log`). Needs JDK 17, Xvfb and
+ffmpeg, and Gradle's build outputs to itself: run nothing else under Gradle meanwhile.
+
+## What it proves, and what it does not
+
+- That the console opens from a real right-click on a real ship, that every key sends the button id the classic
+  console sends (the server answers: the lock goes ACQUIRING then LOCKED, a bank fires and the fire result is shown),
+  and that every page draws from the seat's own projections at three window sizes.
+- That the View page's exterior pictures are real: rendered by the game's own viewscreen pass from the ship's chase
+  camera and hull cameras (`camera=CHASE` in the step line), not a mock-up.
+- **Software rendering.** Xvfb has no GPU, so the frame rate here says nothing about a player's: the film is choppy
+  for that reason only. No frame time is claimed.
+- It does not judge whether it looks right. The owner does, from the stills and the film and from playing it.
+
+## Runs
+
+| Date | Result | Notes |
+|---|---|---|
+| 2026-11-21 (run 4) | flow passed; frames dark | the dim fill was batched and drawn over the holograms; fixed |
+| 2026-11-21 (run 6) | 42 stills | every page drawn black: the pen drew its batches with whatever shader the last words left; fixed by setting blend and shader at each draw. View never left the operator's eyes: the camera was asked for after the frame's viewscreen pass had run; fixed by placing it inside the world render |
+| 2026-11-21 (run 7) | 44 stills | chase camera and TRACK CAM live, drag swings round her and over her; hull cameras fell back to own eyes (sector matched by raw steps, not `ViewerSector.of`); fixed with four layout collisions |
