@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.client.tactical.holo.BoxMesh;
+import dev.voidcraft.client.tactical.holo.HoloRotation;
 import dev.voidcraft.client.tactical.holo.HexShell;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import java.util.Arrays;
@@ -17,7 +18,7 @@ import java.util.List;
 final class HoloSolids {
 
     /** No rotation. */
-    static final double[] IDENTITY = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    static final double[] IDENTITY = HoloRotation.IDENTITY;
 
     /** The light every hull is lit from, a unit vector. */
     private static final double[] LIGHT = {0.3906, 0.7813, -0.4883};
@@ -67,29 +68,16 @@ final class HoloSolids {
      * @return the rotation, row by row
      */
     static double[] rotation(double yaw, double pitch, double roll) {
-        double cy = Math.cos(yaw);
-        double sy = Math.sin(yaw);
-        double cp = Math.cos(pitch);
-        double sp = Math.sin(pitch);
-        double cr = Math.cos(roll);
-        double sr = Math.sin(roll);
-        return new double[] {
-            cy * cr + sy * sp * sr, -cy * sr + sy * sp * cr, sy * cp,
-            cp * sr, cp * cr, -sp,
-            -sy * cr + cy * sp * sr, sy * sr + cy * sp * cr, cy * cp};
+        return HoloRotation.of(yaw, pitch, roll);
     }
 
     static void apply(double[] m, double x, double y, double z, double[] out) {
-        out[0] = m[0] * x + m[1] * y + m[2] * z;
-        out[1] = m[3] * x + m[4] * y + m[5] * z;
-        out[2] = m[6] * x + m[7] * y + m[8] * z;
+        HoloRotation.apply(m, x, y, z, out);
     }
 
     /** The rotation's inverse applied to a vector: world to ship. */
     static void applyInverse(double[] m, double x, double y, double z, double[] out) {
-        out[0] = m[0] * x + m[3] * y + m[6] * z;
-        out[1] = m[1] * x + m[4] * y + m[7] * z;
-        out[2] = m[2] * x + m[5] * y + m[8] * z;
+        HoloRotation.applyInverse(m, x, y, z, out);
     }
 
     /**
@@ -276,6 +264,61 @@ final class HoloSolids {
     }
 
     private static final double[][] FACE_AXES = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+
+    /**
+     * The shell that holds a hull: centred on the hull's own bounds as it is turned, and grown until every corner of
+     * the hull is inside it with a margin, so no part of a tall or long hull ever pokes through its shield.
+     *
+     * @param mesh the hull
+     * @param rot how it is turned, as drawn
+     * @param scale how it is scaled, as drawn
+     * @param margin how far outside the hull the shell stands, in the drawing's units
+     * @return {@code {cx, cy, cz, rx, ry, rz}}: the shell's centre from the hull's origin, and its three radii
+     */
+    static double[] enclosing(BoxMesh mesh, double[] rot, double scale, double margin) {
+        double[] low = {Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE};
+        double[] high = {-Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
+        double[] at = new double[3];
+        int faces = mesh.faces();
+        for (int face = 0; face < faces; face++) {
+            for (int corner = 0; corner < 4; corner++) {
+                apply(rot, mesh.at(face, corner, 0) * scale, mesh.at(face, corner, 1) * scale,
+                        mesh.at(face, corner, 2) * scale, at);
+                for (int axis = 0; axis < 3; axis++) {
+                    low[axis] = Math.min(low[axis], at[axis]);
+                    high[axis] = Math.max(high[axis], at[axis]);
+                }
+            }
+        }
+        if (faces == 0) {
+            return new double[] {0, 0, 0, scale, scale, scale};
+        }
+        double[] shell = new double[6];
+        for (int axis = 0; axis < 3; axis++) {
+            shell[axis] = (low[axis] + high[axis]) / 2.0;
+            shell[3 + axis] = (high[axis] - low[axis]) / 2.0 * 1.2 + margin;
+        }
+        // Grow it, keeping its shape, until the farthest corner is inside.
+        double reach = 0.0;
+        for (int face = 0; face < faces; face++) {
+            for (int corner = 0; corner < 4; corner++) {
+                apply(rot, mesh.at(face, corner, 0) * scale, mesh.at(face, corner, 1) * scale,
+                        mesh.at(face, corner, 2) * scale, at);
+                double sum = 0.0;
+                for (int axis = 0; axis < 3; axis++) {
+                    double d = (at[axis] - shell[axis]) / shell[3 + axis];
+                    sum += d * d;
+                }
+                reach = Math.max(reach, Math.sqrt(sum));
+            }
+        }
+        if (reach > 1.0) {
+            for (int axis = 0; axis < 3; axis++) {
+                shell[3 + axis] = shell[3 + axis] * reach + margin * 0.5;
+            }
+        }
+        return shell;
+    }
 
     /**
      * Draws a hex-cell shell: an ellipsoid of cells, brightest at its rim, with waves crossing it.

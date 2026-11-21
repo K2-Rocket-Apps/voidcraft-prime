@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState;
+import dev.voidcraft.client.hud.FireControlMount;
 import dev.voidcraft.client.hud.OverlayContact;
 import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.client.hud.TacticalOverlay;
@@ -131,7 +132,10 @@ final class HoloBattlespace {
                 ? HoloCam.orbit(view.x() + shift, view.y(), view.w(), view.h(), screen.tankYaw, 0.55, range * 2.7, 0,
                         0, 0, 0.7)
                 : HoloCam.orbit(view.x() + shift, view.y() - 3, view.w(), view.h(), screen.tankYaw,
-                        screen.tankPitch, range * 2.65 / screen.tankZoom, screen.tankFocus[0], screen.tankFocus[1],
+                        // Seen from above the disc is at its widest: stand off further so it stays in the view.
+                        screen.tankPitch, range * 2.65 / screen.tankZoom
+                                * (1.0 + 0.45 * Math.max(0.0, (screen.tankPitch - 0.6) / 0.9)),
+                        screen.tankFocus[0], screen.tankFocus[1],
                         screen.tankFocus[2], 0.7);
         pen.additive();
         pen.bloom(view.x() + view.w() / 2.0, view.y() + view.h() * 0.55, view.w() * 0.55, HoloPen.CYAN, 0.05 * boot);
@@ -225,8 +229,12 @@ final class HoloBattlespace {
             HoloSolids.ring(pen, cam, 0, 0, 0, range, Math.PI - to, Math.PI - from, rgb, 0.9, 1.3);
             double mid = (from + to) / 2;
             if (!mini && cam.project(Math.sin(mid) * range * 1.06, 0, -Math.cos(mid) * range * 1.06, A)) {
-                pen.text(Component.translatable("voidcraft.tactical.holo.bearing_only",
-                        TacticalHoloFrame.tokenLabel(contact)), A[0], A[1] - 4, rgb, HoloPen.CENTRE);
+                Component words = Component.translatable("voidcraft.tactical.holo.bearing_only",
+                        TacticalHoloFrame.tokenLabel(contact));
+                double half = pen.width(words) / 2.0 + 3;
+                // Kept whole inside the holotank.
+                double labelX = Math.max(view.x() + half, Math.min(view.right() - half, A[0]));
+                pen.text(words, labelX, A[1] - 4, rgb, HoloPen.CENTRE);
             }
         }
         ownShip(f, cam, range, boot, mini);
@@ -291,7 +299,9 @@ final class HoloBattlespace {
             double sx = A[0];
             double sy = A[1];
             double pixels = A[3];
-            long firstSeen = FIRST_SEEN.computeIfAbsent(contact.token().value(), token -> f.nowMs);
+            // Only the main holotank keeps the book, so a contact first drawn in a corner still rings out here.
+            long firstSeen = mini ? Long.MIN_VALUE / 2
+                    : FIRST_SEEN.computeIfAbsent(contact.token().value(), token -> f.nowMs);
             long sinceSeen = f.nowMs - firstSeen;
             if (sinceSeen < PING_MS && !still && !mini) {
                 // A new contact rings out from where it is: two rings, the second a beat behind.
@@ -372,7 +382,9 @@ final class HoloBattlespace {
                 HoloSolids.glyph(pen, sx, sy, mini ? 3 : 5, TacticalHoloFrame.relationShape(relation), rgb, strength);
             }
             if (target && !screen.targetRipples.isEmpty()) {
-                HoloSolids.shell(pen, cam, at[0], at[1], at[2], icon * 1.2, icon * 0.9, icon * 1.4,
+                BoxMesh hull = shell.isPresent() ? ContactMeshes.of(shell.get(), false) : ContactMeshes.GLYPH;
+                double[] fit = HoloSolids.enclosing(hull, HoloSolids.rotation(yaw, 0, 0), icon, icon * 0.1);
+                HoloSolids.shell(pen, cam, at[0] + fit[0], at[1] + fit[1], at[2] + fit[2], fit[3], fit[4], fit[5],
                         HoloSolids.IDENTITY, HexShell.cells(1), new HoloSolids.ShellLook(HoloPen.CYAN, 0.15, null,
                                 -1, screen.targetRipples, f.nowMs, 0.5));
             }
@@ -392,13 +404,14 @@ final class HoloBattlespace {
                     labelY += 10;
                 }
                 labels.add(new double[] {labelX, labelY, width});
+                double alphaBefore = pen.alpha;
                 pen.alpha *= strength;
                 pen.additive();
                 pen.hair(sx + (labelX > sx ? clear * 0.6 : -clear * 0.6), sy, labelX > sx ? labelX - 1
                         : labelX + width + 1, labelY + 4, rgb, 0.5);
                 pen.text(token, labelX, labelY, rgb, HoloPen.LEFT);
                 pen.text(far, labelX + pen.width(token) + 4, labelY, HoloPen.DIM, HoloPen.LEFT);
-                pen.alpha /= strength;
+                pen.alpha = alphaBefore;
             }
         }
         if (FIRST_SEEN.size() > 256) {
@@ -441,6 +454,25 @@ final class HoloBattlespace {
                 pen.line(A[0], A[1], B[0], B[1], HoloPen.AMBER, k, 1.6);
                 pen.line(A[0], A[1], B[0], B[1], HoloPen.WHITE, k * 0.8, 0.6);
                 pen.bloom(B[0], B[1], 14 * k + 3, HoloPen.AMBER, 0.7 * k);
+            }
+            // The intercept: where a round fired now meets the contact, from its disclosed velocity and the mount's
+            // round speed (FireControlMount, as the View page's lead pip). With no velocity or speed there is none.
+            double speed = FireControlMount.roundSpeed(f.readiness);
+            OverlayContact target = f.designated;
+            if (!mini && f.lock == LockState.LOCKED && target.velocityKnown() && speed > 0.0
+                    && Double.isFinite(speed)) {
+                double flight = Math.sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]) / speed;
+                if (cam.project(at[0] + target.velocityX() * flight, at[1] + target.velocityY() * flight,
+                        at[2] + target.velocityZ() * flight, B) && cam.project(at[0], at[1], at[2], A)) {
+                    pen.dashed(A[0], A[1], B[0], B[1], HoloPen.AMBER, 0.6, 3, 0);
+                    double r = 4;
+                    pen.line(B[0], B[1] - r, B[0] + r, B[1], HoloPen.AMBER, 1.0, 0.9);
+                    pen.line(B[0] + r, B[1], B[0], B[1] + r, HoloPen.AMBER, 1.0, 0.9);
+                    pen.line(B[0], B[1] + r, B[0] - r, B[1], HoloPen.AMBER, 1.0, 0.9);
+                    pen.line(B[0] - r, B[1], B[0], B[1] - r, HoloPen.AMBER, 1.0, 0.9);
+                    pen.text(Component.translatable("voidcraft.tactical.holo.intercept"), B[0], B[1] + 6,
+                            HoloPen.AMBER, HoloPen.CENTRE);
+                }
             }
             if (cam.project(at[0], at[1], at[2], A)) {
                 double x = A[0];

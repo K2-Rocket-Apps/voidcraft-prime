@@ -43,6 +43,13 @@ final class HoloPen {
     private final double toGui;
     /** How much of everything is drawn, 0 to 1. */
     double alpha = 1.0;
+    /**
+     * How many units one of the font's pixels covers. The geometry scales with the window; the words do not grow with
+     * it as fast, so a caption reads as a caption beside a value, as in the mock: one real pixel per font pixel up to
+     * 720 real pixels tall, two up to 1440, three beyond, always whole real pixels so the game's pixel font stays
+     * crisp.
+     */
+    final double textScale;
 
     private BufferBuilder buffer;
     private Matrix4f pose;
@@ -61,6 +68,9 @@ final class HoloPen {
         this.font = font;
         this.px = 1.0 / unit;
         this.toGui = unit / guiScale;
+        double realHeight = graphics.guiHeight() * guiScale;
+        long realPerFontPixel = Math.max(1, Math.round(realHeight / 720.0));
+        this.textScale = Math.min(1.0, realPerFontPixel * px);
     }
 
     /** Shapes drawn from here add light. */
@@ -174,7 +184,7 @@ final class HoloPen {
     /** A line of light: a core over a soft halo. */
     void line(double ax, double ay, double bx, double by, int rgb, double strength, double width) {
         BufferBuilder b = batch();
-        HoloDraw.line(b, pose, ax, ay, bx, by, width * 2.2, colour(rgb, strength * 0.16));
+        HoloDraw.line(b, pose, ax, ay, bx, by, width * 2.0, colour(rgb, strength * 0.16));
         HoloDraw.line(b, pose, ax, ay, bx, by, width * 0.5, colour(rgb, strength));
     }
 
@@ -214,7 +224,7 @@ final class HoloPen {
             return;
         }
         BufferBuilder b = batch();
-        HoloDraw.arc(b, pose, cx, cy, r, from, to, width * 2.2, colour(rgb, strength * 0.16));
+        HoloDraw.arc(b, pose, cx, cy, r, from, to, width * 2.0, colour(rgb, strength * 0.16));
         HoloDraw.arc(b, pose, cx, cy, r, from, to, width * 0.5, colour(rgb, strength));
     }
 
@@ -282,7 +292,7 @@ final class HoloPen {
      * @param scale how many times the font's own size, a whole number
      */
     void text(Component text, double x, double y, int rgb, int align, int scale) {
-        text(text, x, y, rgb, align, (float) scale);
+        text(text, x, y, rgb, align, (float) (scale * textScale));
     }
 
     /**
@@ -292,18 +302,28 @@ final class HoloPen {
      * @return whether the window is large enough to draw them crisply at all
      */
     boolean fine(Component text, double x, double y, int rgb, int align) {
-        int realPerFontPixel = (int) Math.floor(1.0 / px / 2.0);
-        if (realPerFontPixel < 1) {
+        double scale = fineScale();
+        if (scale <= 0.0) {
             return false;
         }
-        text(text, x, y, rgb, align, (float) (realPerFontPixel * px));
+        text(text, x, y, rgb, align, (float) scale);
         return true;
     }
 
     /** @return the height of {@link #fine} words in units, or zero where they are not drawn */
     double fineHeight() {
-        int realPerFontPixel = (int) Math.floor(1.0 / px / 2.0);
-        return realPerFontPixel < 1 ? 0.0 : 8.0 * realPerFontPixel * px;
+        return 8.0 * fineScale();
+    }
+
+    /** @return the fine words' scale: half the words' own where that is still a whole real pixel, else none */
+    private double fineScale() {
+        long realPerFontPixel = Math.round(textScale / px);
+        return realPerFontPixel >= 2 ? (realPerFontPixel / 2) * px : 0.0;
+    }
+
+    /** @return how tall a line of words is, units */
+    double lineHeight() {
+        return 8.0 * textScale;
     }
 
     private void text(Component text, double x, double y, int rgb, int align, float scale) {
@@ -347,12 +367,12 @@ final class HoloPen {
 
     /** Words cut short with an ellipsis when they would run past a width. */
     void fitted(Component text, double x, double y, int width, int rgb, int align) {
-        text(ConsoleChrome.fit(font, text, Math.max(8, width)), x, y, rgb, align, 1);
+        text(ConsoleChrome.fit(font, text, Math.max(8, (int) Math.floor(width / textScale))), x, y, rgb, align, 1);
     }
 
-    /** @return how wide the words are at the font's own size */
+    /** @return how wide the words are, units */
     int width(Component text) {
-        return font.width(text);
+        return (int) Math.ceil(font.width(text) * textScale);
     }
 
     /**

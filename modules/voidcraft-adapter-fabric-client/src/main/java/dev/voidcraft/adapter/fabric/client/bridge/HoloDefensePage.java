@@ -83,30 +83,39 @@ final class HoloDefensePage {
             }
         }
         pen.clip(hero.x() + 1, hero.y() + 1, hero.w() - 2, hero.h() - 2);
-        HoloCam cam = HoloCam.orbit(hero.x(), hero.y(), hero.w(), hero.h(), screen.defenseYaw, screen.defensePitch,
-                7.6, 0, 0, 0, 0.7);
         pen.additive();
         pen.bloom(hero.x() + hero.w() / 2.0, hero.y() + hero.h() / 2.0, hero.h() * 0.6, shield, 0.06);
         double rx = 1.3;
         double ry = 0.9;
         double rz = 1.9;
+        double centreX = 0.0;
+        double centreY = 0.0;
+        double centreZ = 0.0;
         if (f.own.isPresent()) {
             OwnShipHull.Model model = f.own.get();
-            HoloSolids.mesh(pen, cam, model.mesh(), 0, 0, 0, 1.0, HoloSolids.IDENTITY, HoloPen.CYAN,
-                    HoloSolids.Look.holo(0.16, 1.0, 0.8));
-            rx = model.halfX() * 1.35 + 0.25;
-            ry = model.halfY() * 1.5 + 0.3;
-            rz = model.halfZ() * 1.3 + 0.25;
+            // Round her hull as it is drawn, so no part of her stands outside her own shield.
+            double[] fit = HoloSolids.enclosing(model.mesh(), HoloSolids.IDENTITY, 1.0, 0.18);
+            centreX = fit[0];
+            centreY = fit[1];
+            centreZ = fit[2];
+            rx = fit[3];
+            ry = fit[4];
+            rz = fit[5];
         }
+        // Framed to her shield: the shell fills most of the glass whatever her size.
+        HoloCam cam = camera(screen, hero, rx, ry, rz);
+        f.own.ifPresent(model -> HoloSolids.mesh(pen, cam, model.mesh(), 0, 0, 0, 1.0, HoloSolids.IDENTITY,
+                HoloPen.CYAN, HoloSolids.Look.holo(0.16, 1.0, 0.8)));
         if (charge != null) {
-            HoloSolids.shell(pen, cam, 0, 0, 0, rx, ry, rz, HoloSolids.IDENTITY, HexShell.cells(3),
+            HoloSolids.shell(pen, cam, centreX, centreY, centreZ, rx, ry, rz, HoloSolids.IDENTITY, HexShell.cells(3),
                     new HoloSolids.ShellLook(shield, 0.6, charge, window, f.ownRipples, f.nowMs, 0.6));
         }
         pen.additive();
         for (HoloSolids.Ripple ripple : f.ownRipples) {
             long age = f.nowMs - ripple.atMs();
             if (age < 400 && cam.project(ripple.dx() * 6, ripple.dy() * 6, ripple.dz() * 6, A)
-                    && cam.project(ripple.dx() * rx, ripple.dy() * ry, ripple.dz() * rz, B)) {
+                    && cam.project(centreX + ripple.dx() * rx, centreY + ripple.dy() * ry, centreZ + ripple.dz() * rz,
+                            B)) {
                 double k = 1 - age / 400.0;
                 pen.line(A[0], A[1], B[0], B[1], HoloPen.RED, k, 1.4);
                 pen.bloom(B[0], B[1], 26 * k + 4, HoloPen.WHITE, 0.9 * k);
@@ -115,7 +124,8 @@ final class HoloDefensePage {
         for (ShieldRegion region : ShieldRegion.values()) {
             double[] axis = AXES[region.ordinal()];
             // Well clear of the shell, and kept inside the glass.
-            if (!cam.project(axis[0] * rx * 1.9, axis[1] * ry * 2.1, axis[2] * rz * 1.75, A)) {
+            if (!cam.project(centreX + axis[0] * rx * 1.5, centreY + axis[1] * ry * 1.7, centreZ + axis[2] * rz * 1.4,
+                    A)) {
                 continue;
             }
             A[0] = Math.max(hero.x() + 30, Math.min(hero.right() - 30, A[0]));
@@ -136,35 +146,30 @@ final class HoloDefensePage {
         pen.unclip();
         pen.text(Component.translatable("voidcraft.tactical.holo.defense.hint"), hero.x() + 7, hero.bottom() - 12,
                 HoloPen.DIM, HoloPen.LEFT);
-        panel(f, beside, charge, shield, status);
+        panel(screen, f, beside, charge, shield, status);
     }
 
-    /** What a face's charge is doing, from its own last values: her own shields are hers to know. */
+    private static HoloCam camera(TacticalHoloScreen screen, HoloLayout.Box hero, double rx, double ry, double rz) {
+        double reach = Math.max(rx, Math.max(ry, rz));
+        return HoloCam.orbit(hero.x(), hero.y(), hero.w(), hero.h(), screen.defenseYaw, screen.defensePitch,
+                reach * 3.3, 0, 0, 0, 0.7);
+    }
+
+    /** What a face's charge is doing, from the console's own record of her charges on every page. */
     enum Trend { HOLDING, RECHARGING, TAKING_FIRE }
 
-    private static final double[] LAST = new double[6];
-    private static final long[] FELL_AT = new long[6];
-    private static final long[] ROSE_AT = new long[6];
-
-    private static Trend trend(int face, double value, long nowMs) {
-        double before = LAST[face];
-        if (value < before - 0.002) {
-            FELL_AT[face] = nowMs;
-        } else if (value > before + 0.0005) {
-            ROSE_AT[face] = nowMs;
-        }
-        LAST[face] = value;
-        if (nowMs - FELL_AT[face] < 1_500) {
+    private static Trend trend(TacticalHoloScreen screen, int face, double value, long nowMs) {
+        if (nowMs - screen.faceFellAt[face] < 1_500) {
             return Trend.TAKING_FIRE;
         }
-        if (value < 0.999 && nowMs - ROSE_AT[face] < 2_000) {
+        if (value < 0.999 && nowMs - screen.faceRoseAt[face] < 2_000) {
             return Trend.RECHARGING;
         }
         return Trend.HOLDING;
     }
 
-    private static void panel(TacticalHoloFrame f, HoloLayout.Box box, double[] charge, int shield,
-            Optional<TransporterShipStatus> status) {
+    private static void panel(TacticalHoloScreen screen, TacticalHoloFrame f, HoloLayout.Box box, double[] charge,
+            int shield, Optional<TransporterShipStatus> status) {
         HoloPen pen = f.pen;
         pen.panel(box.x(), box.y(), box.w(), box.h(), Component.translatable("voidcraft.tactical.holo.own_shields"),
                 HoloPen.CYAN);
@@ -205,7 +210,7 @@ final class HoloDefensePage {
             int keys = 3 * 15;
             pen.text(name, left, y, HoloPen.TEXT, HoloPen.LEFT);
             if (row.isPresent() && row.get().enabled() && !row.get().collapsed()) {
-                Trend trend = trend(face, value, f.nowMs);
+                Trend trend = trend(screen, face, value, f.nowMs);
                 pen.text(Component.translatable("voidcraft.tactical.holo.defense.trend."
                         + trend.name().toLowerCase(Locale.ROOT)), left + 50, y, trend == Trend.TAKING_FIRE
                         ? HoloPen.RED : trend == Trend.RECHARGING ? HoloPen.AMBER : HoloPen.DIM, HoloPen.LEFT);
@@ -234,6 +239,8 @@ final class HoloDefensePage {
                     Component.translatable("voidcraft.tactical.holo.key.window.tooltip", name));
             y += rowHeight;
         }
+        pen.fitted(Component.translatable("voidcraft.tactical.holo.defense.legend"), left, y + 2, width, HoloPen.DIM,
+                HoloPen.LEFT);
         int third = (width - 6) / 3;
         int keyY = box.bottom() - 34;
         boolean auto = status.map(TransporterShipStatus::autoApprove).orElse(false);

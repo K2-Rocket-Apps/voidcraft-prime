@@ -107,6 +107,14 @@ final class OwnShipHull {
         return Optional.ofNullable(held);
     }
 
+    /** Leaving the world: the last ship's model is let go. */
+    static void release() {
+        held = null;
+        shipHeld = Long.MIN_VALUE;
+        versionHeld = Long.MIN_VALUE;
+        progress = 0.0;
+    }
+
     /** @return how far the first read of the hull has got, 0 to 1 */
     static double progress() {
         return progress;

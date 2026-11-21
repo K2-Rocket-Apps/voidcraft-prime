@@ -42,14 +42,14 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (!planetFaultPause.isEmpty()) {
             it.jvmArgs("-Dvoidcraft.planet.faultPause=" + planetFaultPause)
         }
-        // ADR-0148: the hull field render diagnostics (which hide path is active, each ship's draw mode for this
-        // player, skin build times), forwarded by name on the same terms.
         // Issue #505: `-Dvoidcraft.tactical.layout=classic` opens the classic Tactical console in place of the
         // holographic one (ADR-0135 Amendment 3), for the harnesses that click the classic console by position.
         String tacticalLayout = System.getProperty("voidcraft.tactical.layout", "").trim()
         if (!tacticalLayout.isEmpty()) {
             it.jvmArgs("-Dvoidcraft.tactical.layout=" + tacticalLayout)
         }
+        // ADR-0148: the hull field render diagnostics (which hide path is active, each ship's draw mode for this
+        // player, skin build times), forwarded by name on the same terms.
         if (Boolean.getBoolean("voidcraft.defense.renderDiagnostics")) {
             it.jvmArgs("-Dvoidcraft.defense.renderDiagnostics=true")
         }

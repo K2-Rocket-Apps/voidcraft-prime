@@ -11,6 +11,7 @@ import dev.voidcraft.client.tactical.holo.WeaponsBoard;
 import dev.voidcraft.contract.tactical.BankReadiness;
 import dev.voidcraft.model.firecontrol.BankSector;
 import dev.voidcraft.model.firecontrol.FireMount;
+import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.EnumMap;
 import java.util.Locale;
@@ -60,6 +61,19 @@ final class HoloWeaponsPage {
 
     private static final double[] V = new double[3];
     private static long nullstarArmedAt = Long.MIN_VALUE / 2;
+    /** The first mount the list shows, moved by the wheel. */
+    private static int mountOffset;
+
+    /** The console opened: no key stays armed from before, and the list starts at its top. */
+    static void reset() {
+        nullstarArmedAt = Long.MIN_VALUE / 2;
+        mountOffset = 0;
+    }
+
+    /** The wheel over the board pages the mount list. */
+    static void scroll(double delta) {
+        mountOffset = Math.max(0, mountOffset + (delta > 0 ? -1 : 1));
+    }
 
     private HoloWeaponsPage() {
     }
@@ -74,7 +88,7 @@ final class HoloWeaponsPage {
                 right.x() - cards.right() - 2 * HoloLayout.GAP, body.h());
         cards(f, cards);
         plan(screen, f, plan);
-        int keysHeight = 108;
+        int keysHeight = 150;
         wholeShip(screen, f, new HoloLayout.Box(right.x(), right.y(), right.w(), keysHeight));
         mounts(f, new HoloLayout.Box(right.x(), right.y() + keysHeight + HoloLayout.GAP, right.w(),
                 right.h() - keysHeight - HoloLayout.GAP));
@@ -423,6 +437,20 @@ final class HoloWeaponsPage {
         }
     }
 
+    /** @return the mode the report gives every point-defense mount, or empty with none or with mixed modes */
+    private static Optional<PointDefenseMode> pointDefenseMode(TacticalHoloFrame f) {
+        if (f.readiness.isEmpty() || f.readiness.get().pointDefense().isEmpty()) {
+            return Optional.empty();
+        }
+        PointDefenseMode first = f.readiness.get().pointDefense().get(0).mode();
+        for (var mount : f.readiness.get().pointDefense()) {
+            if (mount.mode() != first) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(first);
+    }
+
     /** @return a mount's short name: W and its slot for a weapon, L for a launcher tube, PD for point defense */
     private static Component slotLabel(WeaponsBoard.Mount mount) {
         if (mount == null) {
@@ -471,27 +499,53 @@ final class HoloWeaponsPage {
                 }, Component.translatable(carried ? "voidcraft.tactical.holo.key.nullstar.tooltip"
                         : "voidcraft.tactical.holo.key.nullstar.none"));
         y += 20;
-        f.command(new HoloLayout.Box(x0, y, keyWidth, 16),
-                Component.translatable("voidcraft.tactical.holo.key.pd_off"), HoloPen.DIM,
-                banks.pointDefense().enabled(), false, TacticalBankButtons.POINT_DEFENSE_OFF_ALL,
-                TacticalConsolePanel.componentOf(banks.pointDefense().tooltip()));
-        f.command(new HoloLayout.Box(x1, y, keyWidth, 16),
-                Component.translatable("voidcraft.tactical.holo.key.pd_auto"), HoloPen.GREEN,
-                banks.pointDefense().enabled(), false, TacticalBankButtons.POINT_DEFENSE_AUTO_ALL,
-                TacticalConsolePanel.componentOf(banks.pointDefense().tooltip()));
-        y += 18;
-        boolean auto = screen.nullstarAuto();
-        String autoKey = auto ? "voidcraft.tactical.holo.key.nullstar_auto.on"
-                : "voidcraft.tactical.holo.key.nullstar_auto.off";
-        f.command(new HoloLayout.Box(x0, y, keyWidth, 16), Component.translatable(autoKey),
-                HoloPen.VIOLET, carried, auto, BridgeStationBlockEntity.BUTTON_TACTICAL_NULLSTAR_AUTO,
-                Component.translatable("voidcraft.tactical.banks.nullstar_auto.tooltip"));
+        f.command(new HoloLayout.Box(x0, y, keyWidth, 18),
+                Component.translatable("voidcraft.tactical.holo.key.phasers"), HoloPen.AMBER,
+                banks.phasers().enabled(), false, TacticalBankButtons.PHASERS,
+                TacticalConsolePanel.componentOf(banks.phasers().tooltip()));
         // PURSUE & DESTROY (ADR-0106): chase the designated ship and fire only at it, under ENGAGE ALL's own order.
-        f.command(new HoloLayout.Box(x1, y, keyWidth, 16),
+        f.command(new HoloLayout.Box(x1, y, keyWidth, 18),
                 Component.translatable("voidcraft.tactical.holo.key.pursue"), HoloPen.RED, f.designated != null,
                 false, BridgeStationBlockEntity.BUTTON_TACTICAL_PURSUE,
                 Component.translatable("voidcraft.tactical.holo.key.pursue.tooltip"));
+        y += 21;
+        // Point defense: OFF and AUTO set every mount (ADR-0071); MANUAL is the classic console's own key. The mode
+        // the report gives every mount is lit; mounts in different modes light none.
+        pen.text(Component.translatable("voidcraft.tactical.holo.pd"), x0, y + 4, HoloPen.DIM, HoloPen.LEFT);
+        int labelWidth = pen.width(Component.translatable("voidcraft.tactical.holo.pd")) + 6;
+        int third = (box.w() - 12 - labelWidth - 6) / 3;
+        int pdX = x0 + labelWidth;
+        Optional<PointDefenseMode> mode = pointDefenseMode(f);
+        boolean pd = banks.pointDefense().enabled();
+        f.command(new HoloLayout.Box(pdX, y, third, 16), Component.translatable("voidcraft.tactical.holo.key.pd_off"),
+                HoloPen.DIM, pd, mode.filter(PointDefenseMode.OFF::equals).isPresent(),
+                TacticalBankButtons.POINT_DEFENSE_OFF_ALL,
+                TacticalConsolePanel.componentOf(banks.pointDefense().tooltip()));
+        f.command(new HoloLayout.Box(pdX + third + 3, y, third, 16),
+                Component.translatable("voidcraft.tactical.holo.key.pd_auto"), HoloPen.GREEN, pd,
+                mode.filter(PointDefenseMode.AUTO::equals).isPresent(), TacticalBankButtons.POINT_DEFENSE_AUTO_ALL,
+                TacticalConsolePanel.componentOf(banks.pointDefense().tooltip()));
+        f.command(new HoloLayout.Box(pdX + 2 * (third + 3), y, third, 16),
+                Component.translatable("voidcraft.tactical.holo.key.pd_manual"), HoloPen.AMBER, pd,
+                mode.filter(PointDefenseMode.MANUAL::equals).isPresent(),
+                BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_MANUAL,
+                Component.translatable("voidcraft.tactical.point_defense.set.tooltip"));
         y += 19;
+        boolean auto = screen.nullstarAuto();
+        String autoKey = auto ? "voidcraft.tactical.holo.key.nullstar_auto.on"
+                : "voidcraft.tactical.holo.key.nullstar_auto.off";
+        f.command(new HoloLayout.Box(x0, y, box.w() - 12, 16), Component.translatable(autoKey),
+                HoloPen.VIOLET, carried, auto, BridgeStationBlockEntity.BUTTON_TACTICAL_NULLSTAR_AUTO,
+                Component.translatable("voidcraft.tactical.banks.nullstar_auto.tooltip"));
+        y += 20;
+        // The target and the lock, as the board's own line, under the keys that fire at it.
+        if (f.designated != null) {
+            Component target = Component.translatable("voidcraft.tactical.holo.weapons.target",
+                    TacticalHoloFrame.tokenLabel(f.designated));
+            pen.text(target, x0, y, f.relationRgb(f.designated.relation().orElse(null)), HoloPen.LEFT);
+            pen.text(f.lockWord(), x0 + pen.width(target) + 8, y, f.lockRgb(), HoloPen.LEFT);
+        }
+        y += 11;
         // The server's answer to this seat's newest press, counted by reason for a bank fire (ADR-0071).
         pen.fitted(f.words(banks.salvo()), x0, y, box.w() - 12, f.rgbOf(banks.salvo()), HoloPen.LEFT);
     }
@@ -504,7 +558,23 @@ final class HoloWeaponsPage {
         int y = box.y() + 18;
         int shown = 0;
         int fireWidth = 30;
+        // The columns' headings, as the mock's board has them.
+        pen.text(Component.translatable("voidcraft.tactical.holo.mounts.head.mount"), box.x() + 8, y, HoloPen.DIM,
+                HoloPen.LEFT);
+        pen.text(Component.translatable("voidcraft.tactical.holo.mounts.head.side"), box.x() + 34, y, HoloPen.DIM,
+                HoloPen.LEFT);
+        pen.text(Component.translatable("voidcraft.tactical.holo.mounts.head.state"), box.x() + 76, y, HoloPen.DIM,
+                HoloPen.LEFT);
+        y += 12;
+        // The wheel pages the list when it is longer than the panel: every listed mount can be reached.
+        int fits = Math.max(1, (box.bottom() - 4 - y) / 13);
+        mountOffset = Math.max(0, Math.min(mountOffset, board.mounts().size() - fits));
+        int index = -1;
         for (WeaponsBoard.Mount mount : board.mounts()) {
+            index++;
+            if (index < mountOffset) {
+                continue;
+            }
             if (y + 12 > box.bottom() - 4) {
                 break;
             }
@@ -534,23 +604,28 @@ final class HoloWeaponsPage {
             pen.fitted(state, stateX, y + 1, box.x() + 8 + textWidth - stateX,
                     row.map(found -> f.rgbOf(found.status())).orElse(mount.ready() ? HoloPen.GREEN : HoloPen.DIM),
                     HoloPen.LEFT);
-            if (row.isPresent()) {
-                int id = mount.numbering() == FireMount.LAUNCHER ? TacticalBankButtons.launcherMount(mount.slot())
-                        : TacticalBankButtons.weaponMount(mount.slot());
+            // A mount beyond the keys' reach (W64, L16) is fired with its bank, as on the classic console.
+            java.util.OptionalInt id = row.isPresent() ? TacticalBanksControls.mountKey(row.get())
+                    : java.util.OptionalInt.empty();
+            if (id.isPresent()) {
                 f.command(new HoloLayout.Box(box.right() - 6 - fireWidth, y - 1, fireWidth, 12),
-                        Component.translatable("voidcraft.tactical.holo.key.fire"), HoloPen.AMBER, live, false, id,
-                        TacticalConsolePanel.componentOf(row.get().fire().tooltip()));
+                        Component.translatable("voidcraft.tactical.holo.key.fire"), HoloPen.AMBER, live, false,
+                        id.getAsInt(), TacticalConsolePanel.componentOf(row.get().fire().tooltip()));
+            } else if (row.isPresent()) {
+                pen.text(Component.translatable("voidcraft.tactical.holo.mount.by_bank"), box.right() - 6, y + 1,
+                        HoloPen.DIM, HoloPen.RIGHT);
             }
             y += 13;
             shown++;
         }
-        int unseen = board.mounts().size() - shown;
+        int unseen = board.mounts().size() - shown - mountOffset;
         if (board.mounts().isEmpty()) {
             pen.fitted(Component.translatable("voidcraft.tactical.holo.mounts.none"), box.x() + 8, y, box.w() - 16,
                     HoloPen.DIM, HoloPen.LEFT);
         } else if (unseen > 0 || board.omittedMounts() > 0) {
-            pen.text(Component.translatable("voidcraft.tactical.holo.more", unseen + board.omittedMounts()),
-                    box.right() - 8, box.y() + 5, HoloPen.DIM, HoloPen.RIGHT);
+            pen.text(Component.translatable("voidcraft.tactical.holo.mounts.paged", mountOffset + 1,
+                    mountOffset + shown, board.mounts().size() + board.omittedMounts()), box.right() - 8, box.y() + 5,
+                    HoloPen.DIM, HoloPen.RIGHT);
         }
     }
 }

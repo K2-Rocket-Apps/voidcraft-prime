@@ -141,7 +141,17 @@ final class HoloTargetPage {
             pen.flush();
             ViewscreenRenderer.drawPicture(pen.graphics, picture.x(), picture.y(), picture.w(), picture.h(),
                     shown.picture().get());
+            pen.normal();
+            // A camera's picture: a scanline on every other row and a slow bright band rolling down it.
+            for (double row = picture.y(); row < picture.bottom(); row += 2 * pen.px) {
+                pen.rect(picture.x(), row, picture.right(), row + pen.px, 0x000000, 0.18);
+            }
             pen.additive();
+            if (!f.config.motionReduced()) {
+                double roll = picture.y() + (f.nowMs % 4_000) / 4_000.0 * picture.h();
+                pen.rect(picture.x(), roll, picture.right(), Math.min(picture.bottom(), roll + 6), HoloPen.INK,
+                        0.06);
+            }
             double blink = f.config.flashReduced() ? 1.0 : 0.6 + 0.4 * Math.sin(f.nowMs / 300.0);
             pen.rect(picture.x() + 4, picture.y() + 4, picture.x() + 8, picture.y() + 8, HoloPen.RED, blink);
             pen.text(Component.translatable("voidcraft.tactical.holo.track_cam.live"), picture.x() + 11,
@@ -167,6 +177,7 @@ final class HoloTargetPage {
             String key = f.designated == null ? "voidcraft.tactical.holo.track_cam.no_target"
                     : !f.designated.positioned() ? "voidcraft.tactical.holo.track_cam.no_fix"
                     : shown.source() == HoloExteriorView.Source.CHASE ? "voidcraft.tactical.holo.view.acquiring"
+                    : HoloExteriorView.refusedNow() ? "voidcraft.tactical.holo.track_cam.blocked"
                     : "voidcraft.tactical.holo.view.no_camera";
             pen.fitted(Component.translatable(key), picture.x() + picture.w() / 2.0, picture.y() + picture.h() / 2.0
                     - 4, picture.w() - 8, HoloPen.DIM, HoloPen.CENTRE);
@@ -238,8 +249,8 @@ final class HoloTargetPage {
                 HoloSolids.ring(pen, cam, 0, cut, 0, 1.3, HoloPen.WHITE, 0.9, 0.9);
             }
             double scale = shell.isPresent() ? 1.0 : 0.8;
-            HoloSolids.mesh(pen, cam, mesh, 0, 0, 0, scale, shell.isPresent() ? HoloSolids.IDENTITY
-                    : HoloSolids.rotation(0, 0.3, 0.3), rgb, look);
+            double[] rotation = shell.isPresent() ? HoloSolids.IDENTITY : HoloSolids.rotation(0, 0.3, 0.3);
+            HoloSolids.mesh(pen, cam, mesh, 0, 0, 0, scale, rotation, rgb, look);
             // A scan line runs down through her every few seconds.
             if (!still && !f.config.flashReduced()) {
                 double phase = (f.nowMs % 3_600) / 1_300.0;
@@ -252,7 +263,9 @@ final class HoloTargetPage {
             if (shield.drawsShell()) {
                 double band = shield.bandCount() > 0 && shield.bandIndex().isPresent()
                         ? (shield.bandIndex().getAsInt() + 1) / (double) shield.bandCount() : 0.0;
-                HoloSolids.shell(pen, cam, 0, 0, 0, 1.25, 1.0, 1.55, HoloSolids.IDENTITY,
+                // Round the hull as it is drawn, so every part of it is inside its shield.
+                double[] fit = HoloSolids.enclosing(mesh, rotation, scale, 0.12);
+                HoloSolids.shell(pen, cam, fit[0], fit[1], fit[2], fit[3], fit[4], fit[5], HoloSolids.IDENTITY,
                         HexShell.cells(big ? 2 : 1), new HoloSolids.ShellLook(HoloPen.CYAN,
                                 (0.16 + 0.5 * band) * strength, null, -1, screen.targetRipples, f.nowMs,
                                 big ? 0.7 : 0.5));

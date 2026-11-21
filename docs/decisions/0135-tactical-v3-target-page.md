@@ -593,8 +593,18 @@ what the new console draws from.
   does not say where the hit landed.
 - **Interference tears the holotank and speckles it; it never touches a read-out or a key.**
 - **No shader was added.** Every hologram is position-and-colour geometry projected on the CPU (`HoloSolids`,
-  `HoloPen`), which is every renderer's path, a shader pack's included. The plan's hologram, hex-cell and cone shaders
+  `HoloPen`), the GUI's own path, so it is expected to draw the same on every renderer; it has not been run under
+  Sodium, Iris or a shader pack, only under the development client's vanilla renderer (software, under Xvfb). The plan's hologram, hex-cell and cone shaders
   were not needed for the look the owner approved, which was drawn the same way.
+- **The holograms disclose nothing; the camera pictures are the client's own world.** The View page and the TRACK
+  CAM render this client's loaded world through the ship's cameras (B6), as the main viewer does (ADR-0078): what they
+  show is what the player would see out of a window, the target's real hull in its real attitude included. "No
+  orientation is disclosed" above is about the holograms, which are drawn from the seat's report.
+- **Own-hull bars** (the mock's HULL bar on Battlespace and Defense) are not drawn: no own-hull integrity fraction
+  reaches the Tactical seat. The mock's JAM key was its own simulator's control; its place holds CLASSIC.
+- **The own hull is read through the Master Systems Display's scan** (`ShipHologram`): its bounded meshing and
+  upload run while the console is open, though the console reads only its voxels and aims. A scan-only mode would
+  save that work; it is bounded (ADR-0061) and was left as it is.
 - **Not built here** (Issue #505 stays open for them): the same reticle on the seat HUD and the main viewscreen, the
   standing combat HUD's miniature holotank, the Science console's rows, the Tactical monitor's face, and dedicated
   samples for the five interface sounds, which use the game's own.
@@ -608,7 +618,10 @@ Voidcraft's rules.
 - `HoloExteriorView` gives the View page eight sources, stepped by C or the camera key: CHASE, the six hull-camera
   sectors and OWN EYES. **It obeys the main viewer's rules** (ADR-0078): a source exists only while the ship's viewer,
   as this console's own status words carry it (`ViewerControlPanel.statusOf`, the same words every console is sent),
-  reports a live or degraded camera for it, and CHASE only while one camera works. With none, the page is the
+  reports a live or degraded camera for it, and CHASE only while one camera works (`ExteriorViewRules.allowed`,
+  tested). **Which block a hull camera looks out of is the client's choice**, a camera block of hers facing that
+  sector: the client is not sent component keys, so it cannot resolve the camera the viewer resolves (best state, then
+  lowest key, ADR-0078 D1). The sector's state is the viewer's; the block may differ when she carries two. With none, the page is the
   operator's own eyes, as before, and says so (NO WORKING EXTERIOR CAMERA).
 - **CHASE** stands off her at the chase view's own distance (0.9 of her largest side plus four metres). A drag swings
   it all the way round her and over her; the wheel moves it in and out. A new designation swings it to stand behind
@@ -635,6 +648,12 @@ Voidcraft's rules.
   The mock's page wash, boot flicker, red flash on the View when she is hit (a face's charge falls), and a ping ring
   when a contact is first drawn are drawn too. The reticle's timings (slam 0.5 s, fly 0.38 s, snap 0.55 s, shards
   0.6 s, the ring speeds and radii) are the mock's own numbers.
+- **The exterior picture is the local observer slot's own size, 512 by 288**, scaled up to the window: the slot is
+  not given the panels' demand path, which is keyed by ship and would let a console preview borrow it. It refreshes
+  at the viewscreen pass's own rate as below.
+- While the View page shows, the game's hotbar, experience bar, held item's name, crosshair and action-bar line are
+  not drawn (`GuiTacticalViewMixin`) and nor is the chat log (`ChatComponentTacticalViewMixin`); nothing is discarded,
+  and they return as the page closes.
 - **The exterior picture refreshes at the viewscreen pass's own rate** (ADR-0083 D1, ADR-0092: up to 20 a second
   near, slowed only to keep the passes under a tenth of the frame). The marks, the reticle and the glide are drawn
   every frame over it, projected through the pose the last picture was taken from, so they never disagree with it.
@@ -642,13 +661,40 @@ Voidcraft's rules.
   (`ViewscreenPose.chaseToward`), under the same rule, with a crosshair where the contact is believed to be. Only one
   local observer exists, and the two pages never show at once.
 
+### B7. Words, sounds and keys after the review
+
+- **Words have their own scale.** The geometry is laid out in `HoloLayout`'s units, which follow the GUI scale, but
+  the words are drawn at one real pixel per font pixel up to 720 real pixels tall, two up to 1,440 and three beyond
+  (`HoloPen.textScale`), so a caption reads smaller than a value, as in the mock, and the pixel font stays crisp.
+- **Sounds**, from the game's own set and heard only by the operator: the acquisition beep quickening from every
+  0.34 s to every 0.07 s and rising as the lock fills (the mock's ramp), the console booting, a contact first told of,
+  a refused press, a camera swinging; with Amendment 3's designate, lock, degrade and lose tones. Samples for them are
+  the owner's to choose by ear.
+- **Keys the classic console has**: point defense OFF, AUTO and MANUAL (the mode the report gives every mount lit),
+  ALL PHASERS (109), and the mount list paged by the wheel, so every listed mount is reached; a mount beyond W64 or L16
+  is fired with its bank, as on the classic console (`TacticalBanksControls.mountKey`).
+
+### Review
+
+Four independent reviews by separate agents, each with a different brief: code (correctness, rules, threading),
+the approved mock against the game (its code and pictures against the Java and the in-game stills), an open review
+told only what the console is for, and the repository's rules. Their findings, each confirmed by reading the code,
+are fixed here: among them a crash on capital hulls (a mount slot above 64 reached `TacticalBankButtons`' bound), a
+glide that did nothing for a crew member held by artificial gravity (now through `Entity.turn` in the camera's frame),
+H swapping consoles at key-repeat rate, the Defense trend state carried across pages, point-defense MANUAL missing,
+shields not round their hulls, the vanilla HUD over the View, the type scale, the missing sounds, the new mixins
+missing from the obfuscation inventory, and untested pose maths. The fixes are re-verified by
+`verification/tactical-holo/capture.sh` and the build.
+
 ### Tests
 
 - `HoloCamTest` (the projection and its handedness), `ReticleMotionTest` (every cue once, and none replayed on
   opening), `BoxMeshTest` (outward faces only, a hollow shell filled, the face cap), `HexShellTest` (cell counts and
   faces), `ContactTrailsTest` (disclosed positions only, provenance leaves no mark), `WeaponsBoardTest` (the report's
   own counts, every bank on exactly one side key), `HoloLayoutTest` (nine window sizes, no region overlapping),
-  `TacticalLayoutModeTest`, and `TacticalHoloWordsTest` (no literal on a page, every key a string).
+  `TacticalLayoutModeTest`, `TacticalHoloWordsTest` (no literal on a page, every key a string),
+  `ExteriorViewRulesTest` (which camera may be looked through, the gimbal, aiming and projection) and
+  `HoloRotationTest` (the ship's rotation against JOML's own, world to ship undoing ship to world).
 - `verification/tactical-holo/capture.sh` is the real-client tour: `scenario fleet ship endeavour 3`, the Endeavour's
   own Tactical console opened by a right-click, and every page worked with the console's own keys while her corvettes
   shoot at her, including the chase camera swung round her by drag, the hull cameras stepped through, the Target

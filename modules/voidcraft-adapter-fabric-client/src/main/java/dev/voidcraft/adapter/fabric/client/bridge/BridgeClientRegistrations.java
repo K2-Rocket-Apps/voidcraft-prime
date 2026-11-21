@@ -69,6 +69,7 @@ public final class BridgeClientRegistrations {
         ClientTickEvents.END_CLIENT_TICK.register(client -> ShipMonitorHull.prune(client.level));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             ShipHologram.release();
+            OwnShipHull.release();
             ShipMonitorHull.release();
         }));
     }

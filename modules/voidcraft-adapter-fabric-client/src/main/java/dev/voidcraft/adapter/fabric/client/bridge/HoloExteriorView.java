@@ -3,11 +3,13 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewerControlPanel;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderTargets;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer;
+import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.helm.SeatExteriorCamera;
 import dev.voidcraft.client.hud.ViewPose;
+import dev.voidcraft.client.tactical.holo.ExteriorViewRules;
 import dev.voidcraft.client.tactical.holo.HoloLayout;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.model.space.BlockFacing;
@@ -15,7 +17,6 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.viewscreen.ViewerSector;
-import dev.voidcraft.model.viewscreen.ViewerSectorState;
 import dev.voidcraft.model.viewscreen.ViewerStatus;
 import java.util.Locale;
 import java.util.Optional;
@@ -127,14 +128,11 @@ final class HoloExteriorView {
     private static long followUntilMs;
     private static long followToken = Long.MIN_VALUE;
     private static long followEasedAtMs;
+    private static long followFrameMs = Long.MIN_VALUE;
+    private static double followFrameShare;
     static final long FOLLOW_MS = 1_600;
 
     private HoloExteriorView() {
-    }
-
-    /** @return whether a sector's camera can show a picture */
-    private static boolean works(ViewerSectorState state) {
-        return state == ViewerSectorState.LIVE || state == ViewerSectorState.DEGRADED;
     }
 
     /**
@@ -143,13 +141,8 @@ final class HoloExteriorView {
      * @return whether the viewer's rules allow it now
      */
     static boolean allowed(Optional<ViewerStatus> status, Source source) {
-        if (source == Source.EYES) {
-            return true;
-        }
-        if (status.isEmpty() || !ViewscreenRenderer.supported()) {
-            return false;
-        }
-        return source == Source.CHASE ? works(status.get().chase()) : works(status.get().state(source.sector));
+        return source == Source.EYES || ExteriorViewRules.allowed(status, ViewscreenRenderer.supported(),
+                source.sector);
     }
 
     /** Steps to the next source the viewer's rules allow, ending on the operator's own eyes and round again. */
@@ -185,6 +178,28 @@ final class HoloExteriorView {
     }
 
     /** The page is closed or left: the local observer is given back. */
+    /** Another ship: the chase camera's swing, the gimbal, the follow and the choice of camera start afresh. */
+    static void reset() {
+        leave();
+        wanted = Source.CHASE;
+        orbitYaw = 25.0;
+        orbitPitch = 18.0;
+        orbitRange = 1.0;
+        gimbalYaw = 0.0;
+        gimbalPitch = 0.0;
+        tracking = true;
+        tracked = Long.MIN_VALUE;
+        aim = 0.0;
+        followUntilMs = 0L;
+        followToken = Long.MIN_VALUE;
+        pendingShare = 0.0;
+    }
+
+    /** @return whether the last placing of a camera, the View's or the track camera's, was refused */
+    static boolean refusedNow() {
+        return refused;
+    }
+
     static void leave() {
         showing = Source.EYES;
         request = null;
@@ -195,6 +210,7 @@ final class HoloExteriorView {
     /**
      * A drag on the view.
      *
+     * @param showing what the view shows now
      * @param dx how far across, real pixels
      * @param dy how far down
      * @return whether an exterior camera took it; false leaves it to the player's own head
@@ -209,14 +225,11 @@ final class HoloExteriorView {
             orbitYaw = (orbitYaw - dx * 0.25) % 360.0;
             orbitPitch = Math.max(-70.0, Math.min(85.0, orbitPitch + dy * 0.2));
         } else {
-            gimbalYaw += dx * 0.12;
-            gimbalPitch += dy * 0.12;
             // A hull camera turns no further than its gimbal allows, whichever way.
-            double off = Math.hypot(gimbalYaw, gimbalPitch);
-            if (off > ViewscreenPose.TRACK_GIMBAL_DEGREES) {
-                gimbalYaw *= ViewscreenPose.TRACK_GIMBAL_DEGREES / off;
-                gimbalPitch *= ViewscreenPose.TRACK_GIMBAL_DEGREES / off;
-            }
+            double[] held = ExteriorViewRules.clampGimbal(gimbalYaw + dx * 0.12, gimbalPitch + dy * 0.12,
+                    ViewscreenPose.TRACK_GIMBAL_DEGREES);
+            gimbalYaw = held[0];
+            gimbalPitch = held[1];
         }
         return true;
     }
@@ -254,13 +267,17 @@ final class HoloExteriorView {
                 startFollow();
             }
         }
+        if (f.nowMs == followFrameMs) {
+            // Asked twice in one frame (a camera wanted, then refused): the same share, not a second, empty one.
+            return followFrameShare;
+        }
         long now = Util.getMillis();
         double seconds = Math.max(0.0, Math.min(0.1, (now - followEasedAtMs) / 1000.0));
         followEasedAtMs = now;
-        if (!following() || f.designated == null || !f.designated.positioned()) {
-            return 0.0;
-        }
-        return f.config.motionReduced() ? 1.0 : 1.0 - Math.exp(-seconds * 3.2);
+        followFrameMs = f.nowMs;
+        followFrameShare = !following() || f.designated == null || !f.designated.positioned() ? 0.0
+                : f.config.motionReduced() ? 1.0 : 1.0 - Math.exp(-seconds * 3.2);
+        return followFrameShare;
     }
 
     /**
@@ -271,26 +288,26 @@ final class HoloExteriorView {
         if (share <= 0.0 || minecraft.player == null || f.designated == null) {
             return;
         }
-        Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
-        double dx = f.designated.positionX() - eye.x;
-        double dy = f.designated.positionY() - eye.y;
-        double dz = f.designated.positionZ() - eye.z;
-        double flat = Math.hypot(dx, dz);
-        if (flat < 1.0e-6 && Math.abs(dy) < 1.0e-6) {
+        // In the camera's own frame, and through Entity.turn as a mouse turns the head: a crew member held by her
+        // artificial gravity looks in her frame (CrewGravityClient), and turn is the one way in that it honours.
+        Optional<ViewPose> view = CameraViewPose.of(minecraft, 2, 2);
+        if (view.isEmpty()) {
             return;
         }
-        float goalYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        float goalPitch = (float) -Math.toDegrees(Math.atan2(dy, flat));
-        var player = minecraft.player;
-        float yaw = player.getYRot();
-        float turn = net.minecraft.util.Mth.wrapDegrees(goalYaw - yaw);
-        float newYaw = yaw + (float) (turn * share);
-        float newPitch = player.getXRot() + (float) ((goalPitch - player.getXRot()) * share);
-        player.setYRot(newYaw);
-        player.setXRot(newPitch);
-        player.yRotO = newYaw;
-        player.xRotO = newPitch;
-        player.setYHeadRot(newYaw);
+        ViewPose pose = view.get();
+        double dx = f.designated.positionX() - pose.eyeX();
+        double dy = f.designated.positionY() - pose.eyeY();
+        double dz = f.designated.positionZ() - pose.eyeZ();
+        double ahead = dx * pose.forwardX() + dy * pose.forwardY() + dz * pose.forwardZ();
+        double right = dx * pose.rightX() + dy * pose.rightY() + dz * pose.rightZ();
+        double up = dx * pose.upX() + dy * pose.upY() + dz * pose.upZ();
+        if (Math.abs(ahead) + Math.abs(right) + Math.abs(up) < 1.0e-6) {
+            return;
+        }
+        double yawError = Math.toDegrees(Math.atan2(right, ahead));
+        double pitchError = -Math.toDegrees(Math.atan2(up, Math.hypot(right, ahead)));
+        // Entity.turn moves the head 0.15 degrees a unit: a positive x turns right, a positive y looks down.
+        minecraft.player.turn(yawError * share / 0.15, pitchError * share / 0.15);
     }
 
     /** @return whether the chase camera is following the designated contact */
@@ -394,17 +411,7 @@ final class HoloExteriorView {
      * @return whether it is in front of the camera
      */
     static boolean project(ViewPose view, double x, double y, double z, double[] out) {
-        double dx = x - view.eyeX();
-        double dy = y - view.eyeY();
-        double dz = z - view.eyeZ();
-        double ahead = dx * view.forwardX() + dy * view.forwardY() + dz * view.forwardZ();
-        if (ahead <= 0.05) {
-            return false;
-        }
-        double focal = view.focalPixels();
-        out[0] = view.width() / 2.0 + (dx * view.rightX() + dy * view.rightY() + dz * view.rightZ()) / ahead * focal;
-        out[1] = view.height() / 2.0 - (dx * view.upX() + dy * view.upY() + dz * view.upZ()) / ahead * focal;
-        return true;
+        return ExteriorViewRules.project(view, x, y, z, out);
     }
 
     /** Places the camera inside the world render, where the viewscreen pass takes its requests (ADR-0083). */
@@ -551,22 +558,14 @@ final class HoloExteriorView {
         if (share <= 0.0 || f.designated == null || !f.designated.positioned()) {
             return;
         }
-        Vector3d forward = new Vector3d(straight.forward().x(), straight.forward().y(), straight.forward().z());
-        Vector3d up = new Vector3d(straight.up().x(), straight.up().y(), straight.up().z());
-        Vector3d left = new Vector3d(up).cross(forward).normalize();
-        Vector3d to = new Vector3d(f.designated.positionX() - straight.eye().x(),
-                f.designated.positionY() - straight.eye().y(), f.designated.positionZ() - straight.eye().z());
-        double ahead = to.dot(forward);
-        double right = -to.dot(left);
-        double above = to.dot(up);
-        // SeatExteriorCamera.look: a positive yaw turns right, a positive pitch looks down.
-        double goalYaw = Math.toDegrees(Math.atan2(right, ahead));
-        double goalPitch = -Math.toDegrees(Math.atan2(above, Math.hypot(right, ahead)));
-        double off = Math.hypot(goalYaw, goalPitch);
-        if (off > ViewscreenPose.TRACK_GIMBAL_DEGREES) {
-            goalYaw *= ViewscreenPose.TRACK_GIMBAL_DEGREES / off;
-            goalPitch *= ViewscreenPose.TRACK_GIMBAL_DEGREES / off;
-        }
+        double[] goal = ExteriorViewRules.aim(
+                new double[] {straight.forward().x(), straight.forward().y(), straight.forward().z()},
+                new double[] {straight.up().x(), straight.up().y(), straight.up().z()},
+                new double[] {straight.eye().x(), straight.eye().y(), straight.eye().z()},
+                new double[] {f.designated.positionX(), f.designated.positionY(), f.designated.positionZ()},
+                ViewscreenPose.TRACK_GIMBAL_DEGREES);
+        double goalYaw = goal[0];
+        double goalPitch = goal[1];
         gimbalYaw += (goalYaw - gimbalYaw) * share;
         gimbalPitch += (goalPitch - gimbalPitch) * share;
     }

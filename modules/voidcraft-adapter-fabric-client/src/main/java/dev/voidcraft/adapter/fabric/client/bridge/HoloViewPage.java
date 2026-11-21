@@ -35,6 +35,10 @@ final class HoloViewPage {
 
     private static final OverlayFrame MARKS = new OverlayFrame();
     private static final OverlayLineOfSight SIGHT = new OverlayLineOfSight();
+    /** Where an edge arrow may not stand this frame, in the marks' own coordinates: the corner battlespace, ladder. */
+    private static double keepOutLeft;
+    private static double keepOutTop;
+    private static double ladderRight;
 
     private HoloViewPage() {
     }
@@ -90,6 +94,9 @@ final class HoloViewPage {
         // The marks are placed in the picture's own box, which covers the window and may overhang it.
         int offsetX = exterior ? box[0] : 0;
         int offsetY = exterior ? box[1] : 0;
+        keepOutLeft = mini.x() - offsetX - 6;
+        keepOutTop = mini.y() - offsetY - 6;
+        ladderRight = 46 - offsetX;
         pen.shift(offsetX, offsetY);
         OverlayMark selected = null;
         OverlayMark previous = null;
@@ -216,16 +223,20 @@ final class HoloViewPage {
             default -> throw new IllegalStateException("unhandled mark kind " + mark.kind());
         }
         if (mark.worded() && mark.kind() != OverlayMark.Kind.STROBE) {
+            double alphaBefore = pen.alpha;
             pen.alpha *= strength;
             Component tag = Component.empty().append(Component.translatable("voidcraft.tactical.holo.token",
                     mark.token().value())).append(" ").append(rangeOf(mark));
             if (mark.kind() == OverlayMark.Kind.CHEVRON) {
-                pen.text(tag, mark.x() - Math.cos(mark.chevronAngle()) * 22,
-                        mark.y() - Math.sin(mark.chevronAngle()) * 16 - 4, rgb, HoloPen.CENTRE);
+                double ax = arrowX(mark) - Math.cos(mark.chevronAngle()) * 22;
+                double half = pen.width(tag) / 2.0 + 2;
+                // Kept whole on the glass: never under the ladder, the corner battlespace or the window's edge.
+                ax = Math.max(ladderRight + half, Math.min(keepOutLeft - half, ax));
+                pen.text(tag, ax, arrowY(mark) - Math.sin(mark.chevronAngle()) * 16 - 4, rgb, HoloPen.CENTRE);
             } else {
                 pen.text(tag, mark.x() + 9, mark.y() - 4, rgb, HoloPen.LEFT);
             }
-            pen.alpha /= strength;
+            pen.alpha = alphaBefore;
         }
     }
 
@@ -244,8 +255,8 @@ final class HoloViewPage {
         double ux = Math.cos(mark.chevronAngle());
         double uy = Math.sin(mark.chevronAngle());
         double size = target ? 8 : 5.5;
-        double x = mark.x();
-        double y = mark.y();
+        double x = arrowX(mark);
+        double y = arrowY(mark);
         pen.line(x + ux * size, y + uy * size, x - ux * size * 0.5 - uy * size * 0.8,
                 y - uy * size * 0.5 + ux * size * 0.8, rgb, strength, 1.2);
         pen.line(x + ux * size, y + uy * size, x - ux * size * 0.5 + uy * size * 0.8,
@@ -257,6 +268,16 @@ final class HoloViewPage {
         if (mark.chevronBehind()) {
             pen.ring(x, y, size * 1.6, rgb, 0.5 * strength, 0.6);
         }
+    }
+
+    /** An edge arrow's place, moved off the range ladder and out of the corner battlespace. */
+    private static double arrowX(OverlayMark mark) {
+        double x = Math.max(ladderRight + 14, mark.x());
+        return x > keepOutLeft && mark.y() > keepOutTop ? keepOutLeft - 12 : x;
+    }
+
+    private static double arrowY(OverlayMark mark) {
+        return mark.y();
     }
 
     private static void lockArc(TacticalHoloFrame f, OverlayMark mark, double radius) {
@@ -293,7 +314,8 @@ final class HoloViewPage {
         double radius = 10;
         pen.additive();
         if (mark.kind() == OverlayMark.Kind.BRACKET) {
-            radius = Math.max(13, Math.min(80, mark.halfSize()));
+            // Hugging the hull as the mock's does: from the size band's believed half-size, not its upper edge.
+            radius = Math.max(12, Math.min(64, mark.halfSize() * 0.6));
             double fly = still ? 1.0 : f.motion.fly(f.nowMs);
             if (fly < 1.0) {
                 double fromX = previous != null ? previous.x() : width / 2.0;
@@ -304,9 +326,10 @@ final class HoloViewPage {
             }
             if (mark.occluded()) {
                 // Seen through her own hull: where the contact is believed to be, not a contact in plain sight.
+                double alphaBefore = pen.alpha;
                 pen.alpha *= 0.4;
                 HoloReticle.draw(pen, x, y, radius, f.lock, f.lockProgress, f.motion, f.nowMs, true, f.config);
-                pen.alpha /= 0.4;
+                pen.alpha = alphaBefore;
                 return;
             }
             HoloReticle.draw(pen, x, y, radius, f.lock, f.lockProgress, f.motion, f.nowMs, false, f.config);

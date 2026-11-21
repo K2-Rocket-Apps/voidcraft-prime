@@ -28,8 +28,9 @@ H on the classic console switches back, and `-Dvoidcraft.tactical.layout=classic
 that look for the classic screen's class or click it by position pass that property (`verification/tactical-banks/`,
 `holo-consoles/`, `engage-console/`, `issue-286-viewscreen/`, `combat-fixes/`, `hull-defense/` and
 `scripts/moving-endeavour-smoke.py`). Those that press keys by button id through the menu
-(`scripts/combat-scenario-smoke.sh`, `scripts/player-usability-live.sh`, `verification/fleet-battle/`) work with
-either screen, because both are the same menu.
+(`scripts/combat-scenario-smoke.sh`, `scripts/player-usability-live.sh`, `verification/fleet-battle/`,
+`scripts/bug-recorder-smoke.sh`) work with either screen, because both are the same menu; the bug recorder's frame
+timings now time the holographic screen's frames.
 
 `verification/tactical-holo/capture.sh` is the real-client tour of the holographic console; its README records what
 each run showed.

@@ -31,6 +31,7 @@ import dev.voidcraft.client.tactical.holo.ContactTrails;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout;
 import dev.voidcraft.client.tactical.holo.HoloPage;
+import dev.voidcraft.client.tactical.holo.HoloRotation;
 import dev.voidcraft.client.tactical.holo.ReticleMotion;
 import dev.voidcraft.client.tactical.holo.TacticalLayoutMode;
 import dev.voidcraft.client.tactical.holo.WeaponFamily;
@@ -145,7 +146,32 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         this.imageWidth = width;
         this.imageHeight = height;
         super.init();
+        if (!initialised) {
+            initialised = true;
+            HoloWeaponsPage.reset();
+            long ship = minecraft == null || minecraft.player == null ? Long.MIN_VALUE
+                    : VsClientShipTransforms.shipCarrying(minecraft.player).orElse(Long.MIN_VALUE);
+            if (ship != lastShip) {
+                // Another ship: her cameras, their turn and the glide start afresh.
+                lastShip = ship;
+                HoloExteriorView.reset();
+            }
+            // Opened on the View page: it glides onto the target and takes its zoom, as opening the tab does.
+            if (page == HoloPage.VIEW) {
+                HoloExteriorView.startFollow();
+            }
+            PlayerViewFov.zoom(page == HoloPage.VIEW ? zoom : ViewZoom.minimum());
+        }
     }
+
+    /** The ship the console was last opened on, so another ship's camera state is not carried over. */
+    private static long lastShip = Long.MIN_VALUE;
+    /** Whether H is down: a held key swaps the consoles once, not at the key's repeat rate. */
+    static boolean swapKeyDown;
+    private boolean initialised;
+    /** When each of her own faces' charge last fell and last rose, kept on every page. */
+    final long[] faceFellAt = new long[6];
+    final long[] faceRoseAt = new long[6];
 
     /** @return the page showing */
     public static HoloPage page() {
@@ -180,7 +206,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         family = chosen;
     }
 
-    /** @return whether the open screen is this console on its View page, when the corner HUD makes way */
+    /**
+     * @return whether the open screen is this console on its View page, when the game's hotbar, crosshair, action bar
+     *     and chat step aside (GuiTacticalViewMixin, ChatComponentTacticalViewMixin)
+     */
     public static boolean showsView(net.minecraft.client.gui.screens.Screen screen) {
         return screen instanceof TacticalHoloScreen && page == HoloPage.VIEW;
     }
@@ -273,6 +302,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             swing(f);
         }
         HoloSounds.play(minecraft, cues);
+        sounds(f);
         effects(f);
         return f;
     }
@@ -302,8 +332,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         f.ownX = middle.x;
         f.ownY = middle.y;
         f.ownZ = middle.z;
-        f.ownRotation = new double[] {m.m00(), m.m10(), m.m20(), m.m01(), m.m11(), m.m21(), m.m02(), m.m12(),
-            m.m22()};
+        f.ownRotation = HoloRotation.rowMajor(m.m00(), m.m10(), m.m20(), m.m01(), m.m11(), m.m21(), m.m02(),
+                m.m12(), m.m22());
     }
 
     /** The holotank's camera swings to put a newly designated contact on the far side of the seat's own ship. */
@@ -336,6 +366,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 if (chargesKnown && charge < chargeHeld[face] - 20) {
                     double[] axis = HoloDefensePage.AXES[face];
                     ownRipples.add(new HoloSolids.Ripple(axis[0], axis[1], axis[2], f.nowMs, 1.3));
+                }
+                if (chargesKnown && charge < chargeHeld[face]) {
+                    faceFellAt[face] = f.nowMs;
+                } else if (chargesKnown && charge > chargeHeld[face]) {
+                    faceRoseAt[face] = f.nowMs;
                 }
                 chargeHeld[face] = charge;
             }
@@ -474,23 +509,27 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         pen.rect(0, 0, bar.w(), bar.h(), 0x030A12, page == HoloPage.VIEW ? 0.55 : 0.82);
         pen.additive();
         pen.line(0, bar.h(), bar.w(), bar.h(), HoloPen.CYAN, 0.5);
-        pen.text(Component.translatable("voidcraft.tactical.holo.title"), 8, 7, HoloPen.INK, HoloPen.LEFT);
-        int x = 8 + pen.width(Component.translatable("voidcraft.tactical.holo.title")) + 12;
+        // The wordmark, large, and the ship's condition: its label dim, its value in its state's colour.
+        Component wordmark = Component.translatable("voidcraft.tactical.holo.title");
+        double lift = (bar.h() - pen.lineHeight() * 2) / 2.0;
+        pen.text(wordmark, 8, lift, HoloPen.INK, HoloPen.LEFT, 2);
+        int x = 8 + pen.width(wordmark) * 2 + 14;
+        double textY = (bar.h() - pen.lineHeight()) / 2.0;
         int limit = f.layout.tab(0, HoloPage.values().length).x() - 8;
-        // The ship's condition and her newest alerts, as the classic console's alert band words them.
         for (TacticalSection section : f.combat.sections()) {
             if (section.id() != TacticalSection.Id.ALERTS) {
                 continue;
             }
             for (TacticalSection.Cell cell : section.cells()) {
-                Component text = Component.empty().append(TacticalConsolePanel.componentOf(cell.label()))
-                        .append(" ").append(f.words(cell.value()));
-                int width = pen.width(text);
+                Component label = upper(TacticalConsolePanel.componentOf(cell.label()));
+                Component value = upper(f.words(cell.value()));
+                int width = pen.width(label) + 6 + pen.width(value);
                 if (x + width > limit) {
                     break;
                 }
-                pen.text(text, x, 7, f.rgbOf(cell.value()), HoloPen.LEFT);
-                x += width + 12;
+                pen.text(label, x, textY, HoloPen.DIM, HoloPen.LEFT);
+                pen.text(value, x + pen.width(label) + 6, textY, f.rgbOf(cell.value()), HoloPen.LEFT);
+                x += width + 14;
             }
         }
         HoloPage[] pages = HoloPage.values();
@@ -503,6 +542,49 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                             Component.translatable(each.nameKey()), index + 1));
             f.hint(tab, "page_" + (index + 1));
         }
+    }
+
+    /** The sounds that follow the frame: the boot, the acquisition beep, a new contact and a refused press. */
+    private void sounds(TacticalHoloFrame f) {
+        if (minecraft == null) {
+            return;
+        }
+        if (!booted) {
+            booted = true;
+            HoloSounds.boot(minecraft);
+        }
+        if (f.lock == LockState.ACQUIRING && f.designated != null) {
+            if (HoloSounds.acquiring(minecraft, f.lockProgress, f.nowMs - lastBeepMs)) {
+                lastBeepMs = f.nowMs;
+            }
+        }
+        boolean first = contactsSeen.isEmpty() && !contactsSeeded;
+        boolean fresh = false;
+        for (OverlayContact contact : f.contacts.contacts()) {
+            fresh |= contactsSeen.add(contact.token().value());
+        }
+        contactsSeeded = true;
+        if (fresh && !first) {
+            HoloSounds.ping(minecraft);
+        }
+        f.latest.ifPresent(result -> {
+            if (result.sequence() != deniedSeen && result.outcome() == FireOutcome.REFUSED
+                    && deniedSeen != Long.MIN_VALUE) {
+                HoloSounds.deny(minecraft);
+            }
+            deniedSeen = result.sequence();
+        });
+    }
+
+    private boolean booted;
+    private long lastBeepMs = Long.MIN_VALUE / 2;
+    private final Set<Long> contactsSeen = new HashSet<>();
+    private boolean contactsSeeded;
+    private long deniedSeen = Long.MIN_VALUE;
+
+    /** @return words in capitals, as the whole console words itself */
+    static Component upper(Component words) {
+        return Component.literal(words.getString().toUpperCase(java.util.Locale.ROOT));
     }
 
     private ShipAlertPresentation.Row newestAlert(TacticalHoloFrame f) {
@@ -622,7 +704,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         pen.shade(w - edge, 0, w, h, 0x000000, 0.0, 0.45, 0.45, 0.0);
         double row = 2.0 * pen.px;
         for (double y = 0; y < h; y += row) {
-            pen.rect(0, y, w, y + pen.px, 0x000000, 0.16);
+            pen.rect(0, y, w, y + pen.px, 0x000000, 0.22);
         }
         pen.additive();
         if (f.boot < 0.4) {
@@ -757,6 +839,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             zoom(delta > 0.0 ? ViewZoom.in(zoom) : ViewZoom.out(zoom));
         } else if (page == HoloPage.BATTLESPACE) {
             tankZoomGoal = Math.max(0.6, Math.min(3.2, tankZoomGoal * (delta > 0.0 ? 1.14 : 0.88)));
+        } else if (page == HoloPage.WEAPONS) {
+            HoloWeaponsPage.scroll(delta);
         }
         return true;
     }
@@ -792,8 +876,16 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 } else {
                     tankMode = (tankMode + 1) % 4;
                 }
+                if (minecraft != null) {
+                    HoloSounds.swing(minecraft);
+                }
             }
-            case GLFW.GLFW_KEY_H -> classic();
+            case GLFW.GLFW_KEY_H -> {
+                if (!swapKeyDown) {
+                    swapKeyDown = true;
+                    classic();
+                }
+            }
             default -> {
                 return super.keyPressed(keyCode, scanCode, modifiers);
             }
@@ -804,6 +896,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
         held.remove(keyCode);
+        if (keyCode == GLFW.GLFW_KEY_H) {
+            swapKeyDown = false;
+        }
         return super.keyReleased(keyCode, scanCode, modifiers);
     }
 
@@ -815,7 +910,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         super.removed();
     }
 
-    /** @return the frame last drawn, for the live harness; null before the first */
+    /** @return the frame last drawn, for the live harness; empty before the first */
     public String harnessState() {
         TacticalHoloFrame f = frame;
         if (f == null) {

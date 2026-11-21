@@ -1,0 +1,77 @@
+package dev.voidcraft.adapter.fabric.client.mixin;
+
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiGraphics;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * Issue #505 (ADR-0135 Amendment 3, B6): while the holographic Tactical console shows its View page, the view out is
+ * the console's own glass, so the game's hotbar, experience bar, held item's name, crosshair and action-bar line are
+ * not drawn, as for the command seat's HUD (GuiSeatMixin). Nothing is discarded: the action-bar message keeps its
+ * time and shows again when the page closes. Health and air are left alone. The other pages cover the window.
+ */
+@Mixin(Gui.class)
+public abstract class GuiTacticalViewMixin {
+
+    @Shadow
+    private int overlayMessageTime;
+
+    /** The action-bar message's time left, held aside while the View page draws so it is hidden, not lost. */
+    private int voidcraft$heldOverlayTime = -1;
+
+    private static boolean voidcraft$tacticalView() {
+        return TacticalHoloScreen.showsView(Minecraft.getInstance().screen);
+    }
+
+    @Inject(method = "render", at = @At("HEAD"))
+    private void voidcraft$noActionBarOverTheView(GuiGraphics graphics, float partialTick, CallbackInfo callback) {
+        if (voidcraft$tacticalView() && overlayMessageTime > 0) {
+            // The line a mod or the server writes over the action bar would land across the reticle. It is not drawn
+            // this frame, and given back as it was when the frame is done: closing the page shows it again.
+            voidcraft$heldOverlayTime = overlayMessageTime;
+            overlayMessageTime = 0;
+        }
+    }
+
+    @Inject(method = "render", at = @At("RETURN"))
+    private void voidcraft$actionBarBack(GuiGraphics graphics, float partialTick, CallbackInfo callback) {
+        if (voidcraft$heldOverlayTime >= 0) {
+            overlayMessageTime = voidcraft$heldOverlayTime;
+            voidcraft$heldOverlayTime = -1;
+        }
+    }
+
+    @Inject(method = "renderHotbar", at = @At("HEAD"), cancellable = true)
+    private void voidcraft$noHotbarOverTheView(float partialTick, GuiGraphics graphics, CallbackInfo callback) {
+        if (voidcraft$tacticalView()) {
+            callback.cancel();
+        }
+    }
+
+    @Inject(method = "renderExperienceBar", at = @At("HEAD"), cancellable = true)
+    private void voidcraft$noExperienceOverTheView(GuiGraphics graphics, int x, CallbackInfo callback) {
+        if (voidcraft$tacticalView()) {
+            callback.cancel();
+        }
+    }
+
+    @Inject(method = "renderSelectedItemName", at = @At("HEAD"), cancellable = true)
+    private void voidcraft$noItemNameOverTheView(GuiGraphics graphics, CallbackInfo callback) {
+        if (voidcraft$tacticalView()) {
+            callback.cancel();
+        }
+    }
+
+    @Inject(method = "renderCrosshair", at = @At("HEAD"), cancellable = true)
+    private void voidcraft$noCrosshairOverTheView(GuiGraphics graphics, CallbackInfo callback) {
+        if (voidcraft$tacticalView()) {
+            callback.cancel();
+        }
+    }
+}
