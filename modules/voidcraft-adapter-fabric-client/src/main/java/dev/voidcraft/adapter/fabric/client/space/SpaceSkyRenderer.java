@@ -26,6 +26,7 @@ import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -207,16 +208,27 @@ public final class SpaceSkyRenderer {
         }
     }
 
+    /** The picture's four corners in normalised device coordinates, on the far plane. */
+    private static final float[][] NDC_CORNERS = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}};
+
     /**
      * What the camera sees, as the cone round its look direction that holds its frustum: the forward direction is
-     * the third row of the sky's view rotation, negated, and the aspect is the projection's two scales.
+     * the third row of the sky's view rotation, negated, and the cone is the widest of the picture's four corners
+     * unprojected through the whole projection. Vanilla multiplies the hurt tilt, the view bob and the nausea spin and
+     * stretch into the projection, so reading only its two scales could cull a body at the edge of a distorted view.
      */
     private static Optional<ViewCone> viewCone(Matrix4f view, WorldRenderContext context) {
-        Matrix4f projection = context.projectionMatrix();
-        float scaleX = projection.m00();
-        float scaleY = projection.m11();
-        if (!(scaleX > 0.0f) || !(scaleY > 0.0f) || !Float.isFinite(scaleX) || !Float.isFinite(scaleY)) {
+        Matrix4f inverse = new Matrix4f(context.projectionMatrix());
+        if (!Float.isFinite(inverse.determinant()) || inverse.determinant() == 0.0f) {
             return Optional.empty();
+        }
+        inverse.invert();
+        // View-space points, not world vectors: they stay plain numbers until ViewCone has turned them into angles.
+        double[][] corners = new double[NDC_CORNERS.length][];
+        Vector3f corner = new Vector3f();
+        for (int i = 0; i < NDC_CORNERS.length; i++) {
+            inverse.transformProject(NDC_CORNERS[i][0], NDC_CORNERS[i][1], 1.0f, corner);
+            corners[i] = new double[] {corner.x(), corner.y(), corner.z()};
         }
         double length = Math.sqrt((double) view.m02() * view.m02() + (double) view.m12() * view.m12()
                 + (double) view.m22() * view.m22());
@@ -224,7 +236,7 @@ public final class SpaceSkyRenderer {
             return Optional.empty();
         }
         WorldVector forward = new WorldVector(-view.m02() / length, -view.m12() / length, -view.m22() / length);
-        return Optional.of(ViewCone.of(forward, 2.0 * Math.atan(1.0 / scaleY), (double) scaleY / scaleX));
+        return Optional.of(ViewCone.containing(forward, corners));
     }
 
     /** Latitude and longitude steps of the backdrop's sphere. */

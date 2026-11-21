@@ -114,7 +114,10 @@ size it is drawn at is the server's radius at every distance (ADR-0126 D1).
 
 - **off screen**: the whole of its drawing (cube corners, air, ring, a star's glare) lies outside the cone about the
   camera's look direction that holds its frustum (`ViewCone`). The cone is wider than the frustum, so a culled body is
-  never one that could be seen;
+  never one that could be seen. It is built from the picture's four corners unprojected through the whole projection
+  matrix, plus a degree (`ViewCone.containing`), because vanilla multiplies the hurt tilt, the view bob and the nausea
+  spin and stretch into that matrix, and an off-axis huge-screenshot tile is one too: a cone read from the matrix's two
+  scales alone culled a body at the edge of a stretched view (`PlanetVisualsTest.unprojectedStretched`, added in review);
 - **occluded**: a nearer body's opaque disc covers the whole of its drawing. A body's solid is its inscribed disc, the
   size the server reports, which a cube's silhouette is never smaller than. A star has no solid, so a star never hides
   anything; a nearer planet can hide a farther star's whole drawing, glare included.
@@ -172,9 +175,6 @@ act as before: reduced motion stops the cloud deck's drift, reduced flashing cap
   transition.
 - No change to ADR-0163's frames or transfer.
 - A shader pack still turns the custom programs off; no shader-pack compatibility is claimed.
-- Culling assumes a perspective projection about the view axis. A distorted one (vanilla's nausea effect) or an off-axis
-  one (a huge-screenshot tile) is not unprojected corner by corner; a body at the very edge may be culled a few degrees
-  early under them.
 - The viewscreen's nested pass measures pixels with the render target's height; if its picture is a corner of a larger
   target it overstates a body's size and so its tier. Not checked.
 

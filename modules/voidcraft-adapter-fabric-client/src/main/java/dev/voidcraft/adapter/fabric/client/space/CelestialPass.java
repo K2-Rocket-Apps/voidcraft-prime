@@ -91,6 +91,7 @@ final class CelestialPass {
     private final float partialTick;
     private final Map<SkyDraw.Celestial, CelestialPlan.Decision> decisions = new IdentityHashMap<>();
     private final SkyDiagnostics diagnostics;
+    private final BodyDetail cap;
     private final long startedNanos = System.nanoTime();
 
     CelestialPass(Matrix4f view, SkySettings settings, SkyScene.Frame frame, Optional<ViewCone> cone) {
@@ -120,7 +121,7 @@ final class CelestialPass {
         }
         // The richer detail needs the fancy sky, and the viewscreen's nested pass is always the reduced one (ADR-0060
         // D6); a startup property can lower it further for a before-and-after picture.
-        BodyDetail cap = BodyDetail.capFor(settings.fancy(), settings.secondaryPass(),
+        this.cap = BodyDetail.capFor(settings.fancy(), settings.secondaryPass(),
                 SpaceVisualSettings.bodyDetailCap());
         for (CelestialPlan.Decision decision : CelestialPlan.plan(celestials,
                 body -> SMOOTHER.pose(body.key(), body.direction(), body.radiusRadians(), now), settings, cone, cap,
@@ -172,8 +173,7 @@ final class CelestialPass {
         }
         if (decision.detail() == BodyDetail.DISC) {
             // Too small to hold a surface, or capped to a disc by a setting: no map is painted for it either way.
-            boolean capped = BodyDetail.choose(decision.diameterPixels(), null, BodyDetail.FULL) != BodyDetail.DISC;
-            record(decision, spin, capped ? SkyDiagnostics.Outcome.DISC_CAPPED : SkyDiagnostics.Outcome.DISC_SMALL);
+            record(decision, spin, SkyDiagnostics.discOutcome(decision.diameterPixels(), cap));
             return false;
         }
         Optional<ShaderInstance> program = body.star() ? SpaceShaders.star() : SpaceShaders.body();

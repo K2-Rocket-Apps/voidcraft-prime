@@ -165,6 +165,54 @@ class PlanetVisualsTest {
             assertFalse(cone.excludes(new WorldVector(1, 0, 0), 0.8), "unless its drawing reaches back into the view");
         }
 
+        /** A symmetric perspective's four far corners in view space, the camera looking down -Z, stretched in x. */
+        private double[][] corners(double verticalFov, double aspect, double stretchX, double rollRadians) {
+            double t = Math.tan(verticalFov / 2.0);
+            double[][] corners = new double[4][];
+            int i = 0;
+            for (int sx = -1; sx <= 1; sx += 2) {
+                for (int sy = -1; sy <= 1; sy += 2) {
+                    double x = sx * aspect * t * stretchX;
+                    double y = sy * t;
+                    corners[i++] = new double[] {x * Math.cos(rollRadians) - y * Math.sin(rollRadians),
+                            x * Math.sin(rollRadians) + y * Math.cos(rollRadians), -1.0};
+                }
+            }
+            return corners;
+        }
+
+        @Test
+        @DisplayName("unprojected corners give the two-scale cone for a plain frustum, plus a margin")
+        void unprojectedPlain() {
+            ViewCone corners = ViewCone.containing(new WorldVector(0, 0, 1),
+                    corners(Math.toRadians(70.0), 16.0 / 9.0, 1.0, 0.0));
+            assertEquals(cone.halfAngleRadians() + ViewCone.CORNER_MARGIN_RADIANS, corners.halfAngleRadians(),
+                    1.0e-9);
+        }
+
+        @Test
+        @DisplayName("a stretched view (vanilla's nausea) widens the cone, so its stretched corner is never culled")
+        void unprojectedStretched() {
+            double vertical = Math.toRadians(70.0);
+            double aspect = 16.0 / 9.0;
+            double stretch = 1.6;
+            ViewCone stretched = ViewCone.containing(new WorldVector(0, 0, 1), corners(vertical, aspect, stretch, 0.3));
+            double t = Math.tan(vertical / 2.0);
+            // The stretched picture's corner, in the world: the camera looks along +Z, so view -Z is world +Z.
+            WorldVector edge = unit(aspect * t * stretch, t, 1.0);
+            assertTrue(cone.excludes(edge, 0.01), "the two-scale cone would cull a body at the stretched corner");
+            assertFalse(stretched.excludes(edge, 0.01), "the unprojected cone keeps it");
+        }
+
+        @Test
+        @DisplayName("a corner that is not in front of the camera, or not a number, culls nothing off screen")
+        void unprojectedDegenerate() {
+            assertEquals(Math.PI, ViewCone.containing(new WorldVector(0, 0, 1),
+                    new double[][] {{0.1, 0.1, -1.0}, {0.1, 0.1, 0.5}}).halfAngleRadians());
+            assertEquals(Math.PI, ViewCone.containing(new WorldVector(0, 0, 1),
+                    new double[][] {{Double.NaN, 0.0, -1.0}}).halfAngleRadians());
+        }
+
         @Test
         @DisplayName("a body whose drawing reaches into view is kept, one wholly outside it is culled")
         void offScreen() {
@@ -512,6 +560,17 @@ class PlanetVisualsTest {
     @Nested
     @DisplayName("the inspection record")
     class Inspection {
+
+        @Test
+        @DisplayName("a disc is CAPPED only when the cap is a disc and the body is big enough to be more")
+        void discOutcome() {
+            assertEquals(SkyDiagnostics.Outcome.DISC_CAPPED, SkyDiagnostics.discOutcome(40.0, BodyDetail.DISC));
+            assertEquals(SkyDiagnostics.Outcome.DISC_SMALL, SkyDiagnostics.discOutcome(4.0, BodyDetail.DISC));
+            // Held a disc by the hysteresis just past the boundary, with no setting asking for it: small, not capped.
+            assertEquals(BodyDetail.DISC, BodyDetail.choose(11.0, BodyDetail.DISC, BodyDetail.FULL));
+            assertEquals(SkyDiagnostics.Outcome.DISC_SMALL, SkyDiagnostics.discOutcome(11.0, BodyDetail.FULL));
+            assertEquals(SkyDiagnostics.Outcome.DISC_SMALL, SkyDiagnostics.discOutcome(11.0, BodyDetail.SIMPLE));
+        }
 
         @Test
         @DisplayName("a committed frame reads back whole, and a reset forgets it")

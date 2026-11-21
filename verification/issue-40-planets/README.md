@@ -123,7 +123,13 @@ fixed:
 7. **A presented body is never tiny while a larger one is not.** A sky presents the seven largest, so the disc tier by
    distance cannot be reached in a system of eight or more bodies; it is checked through the real setting instead. (In a
    system of seven or fewer it can occur, which is why a fallback disc is now drawn in order.)
-8. **The dev commands need permission 4** and an integrated host has 2; the witness runs them as the player with 4. The
+8. **A later review found culling read only the projection's two scales,** so a body at the edge of a stretched or
+   tilted view (vanilla's nausea effect, the hurt tilt) could be culled while on screen. The cone is now built from the
+   four corners unprojected through the whole projection, plus a degree (`ViewCone.containing`,
+   `PlanetVisualsTest.unprojectedStretched`). The same review found `/voidcraftsky` called a disc held small by the
+   tier's hysteresis `DISC_CAPPED`; only a disc cap makes it that now (`SkyDiagnostics.discOutcome`). Neither was run
+   live after the fix.
+9. **The dev commands need permission 4** and an integrated host has 2; the witness runs them as the player with 4. The
    first run also stopped at Minecraft's narrator welcome screen on a fresh game directory; the witness skips it.
 
 ## What this record does not show
@@ -146,8 +152,6 @@ fixed:
 - **A reconnect inside one session.** The rejoin kills and restarts the whole client process, which proves a client with no
   state agrees at once, not that an in-game disconnect and rejoin resets the sky's state (`PlanetVisualsTest.reconnect`
   covers the smoother; the rest is `forget()` in the networking class, not run).
-- **A distorted or off-axis projection** (vanilla's nausea effect, a huge-screenshot tile) is not unprojected corner by
-  corner for culling; a body at the very edge may be culled a few degrees early under them.
 - **No server benchmark.** The server's only new work is `space bodies`, on demand, and the sky's size, which is measured.
 - **The coordinates were x = 5,060,000,** sectors from the origin, not the dimension's edge; the server-side
   large-coordinate suite (`SpaceLargeCoordinateIntegrationTest`) covers that.

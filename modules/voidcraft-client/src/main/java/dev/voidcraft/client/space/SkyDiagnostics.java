@@ -136,6 +136,21 @@ public final class SkyDiagnostics {
         }
     }
 
+    /**
+     * Why a body drawn as a {@link BodyDetail#DISC} is one: a setting capped it there although it is big enough to be
+     * more, or it is too small. Only a cap of {@code DISC} can make a body a disc, so with any other cap it is small,
+     * whatever size it is: a body the tier's hysteresis holds a disc just past the boundary is small, not capped.
+     *
+     * @param diameterPixels how many pixels across it is
+     * @param cap the best tier the frame allowed
+     * @return {@link Outcome#DISC_CAPPED} or {@link Outcome#DISC_SMALL}
+     */
+    public static Outcome discOutcome(double diameterPixels, BodyDetail cap) {
+        Objects.requireNonNull(cap, "cap");
+        return cap == BodyDetail.DISC && BodyDetail.choose(diameterPixels, null, BodyDetail.FULL) != BodyDetail.DISC
+                ? Outcome.DISC_CAPPED : Outcome.DISC_SMALL;
+    }
+
     private long committed;
     private List<Entry> building = new ArrayList<>();
     private Frame last;

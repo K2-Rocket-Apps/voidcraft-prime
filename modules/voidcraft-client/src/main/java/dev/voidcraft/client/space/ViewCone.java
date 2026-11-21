@@ -35,6 +35,48 @@ public record ViewCone(WorldVector forward, double halfAngleRadians) {
     }
 
     /**
+     * How far past the unprojected corners the cone is widened: the view bob's translation, which a direction cannot
+     * carry, moves the 100-unit sky shell by well under a third of a degree, and this is a degree.
+     */
+    public static final double CORNER_MARGIN_RADIANS = Math.toRadians(1.0);
+
+    /**
+     * The cone that holds a frustum whatever its projection does: the four corners of the picture, unprojected into
+     * view space (the camera looking down {@code -Z}), each give the angle from the view axis, and the cone is the
+     * widest of them plus {@link #CORNER_MARGIN_RADIANS}. A frustum is the convex hull of its corner rays and a cone
+     * of half angle under a half turn is convex, so a cone that holds the four corners holds every ray between them.
+     *
+     * <p>This is what holds when the projection is not a plain symmetric one about the view axis: vanilla's nausea
+     * spin and stretch, the hurt tilt and view bob it multiplies into the projection, and an off-axis huge-screenshot
+     * tile. {@link #of} reads two scales and assumes none of that.
+     *
+     * @param forward the camera's look direction in world axes (the view's {@code -Z})
+     * @param viewCorners the picture's corners unprojected into view space, each {@code {x, y, z}} of any length. They
+     *     are view-space points, not world vectors, so they are plain numbers here and never a {@link WorldVector}
+     * @return the cone, or a cone of a half turn (which culls nothing) when a corner is not in front of the camera
+     */
+    public static ViewCone containing(WorldVector forward, double[][] viewCorners) {
+        Objects.requireNonNull(forward, "forward");
+        Objects.requireNonNull(viewCorners, "viewCorners");
+        if (viewCorners.length == 0) {
+            throw new IllegalArgumentException("a frustum has corners");
+        }
+        double widest = 0.0;
+        for (double[] corner : viewCorners) {
+            if (corner.length != 3) {
+                throw new IllegalArgumentException("a corner is {x, y, z}");
+            }
+            double length = Math.sqrt(corner[0] * corner[0] + corner[1] * corner[1] + corner[2] * corner[2]);
+            if (!(length > 0.0) || !Double.isFinite(length) || !(-corner[2] > 0.0)) {
+                // Not in front of the camera, or not a number: no cone narrower than everything is safe.
+                return new ViewCone(forward, Math.PI);
+            }
+            widest = Math.max(widest, Math.acos(Math.min(1.0, -corner[2] / length)));
+        }
+        return new ViewCone(forward, Math.min(Math.PI, Math.max(1.0e-6, widest + CORNER_MARGIN_RADIANS)));
+    }
+
+    /**
      * @param direction a body's unit direction
      * @param reachRadians how far its drawing reaches from its centre, atmosphere and ring included
      * @return whether nothing of it can be in the frustum
