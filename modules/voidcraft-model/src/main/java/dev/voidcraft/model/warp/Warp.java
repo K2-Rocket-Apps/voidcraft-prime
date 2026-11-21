@@ -215,6 +215,29 @@ public final class Warp {
         }
     }
 
+    /**
+     * What an observer near a warping ship is told (ADR-0171 D8): what happened, where, how big the bubble was and which
+     * way it went. Nothing about the route, the destination or the ship's name.
+     *
+     * @param kind what happened
+     * @param x world x of the bubble's centre
+     * @param y world y
+     * @param z world z
+     * @param radius the bubble's radius, metres, 1 to 512
+     * @param headingX the direction of travel's x, a unit vector in the horizontal plane with {@code headingZ}
+     * @param headingZ the direction of travel's z
+     */
+    public record Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ) {
+        public Event {
+            Objects.requireNonNull(kind, "kind");
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !(radius >= 1 && radius <= 512)
+                    || !Float.isFinite(headingX) || !Float.isFinite(headingZ)
+                    || Math.abs(headingX * headingX + headingZ * headingZ - 1) > 0.01f) {
+                throw new IllegalArgumentException("invalid warp event");
+            }
+        }
+    }
+
     /** A public, observer-facing warp event: no route, no destination, no ship name. Ordinals are wire order. */
     public enum EventKind {
         /** A ship formed her bubble and left. */
