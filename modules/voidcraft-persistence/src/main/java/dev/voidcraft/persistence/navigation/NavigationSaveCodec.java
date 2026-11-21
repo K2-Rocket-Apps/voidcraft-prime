@@ -48,9 +48,20 @@ public final class NavigationSaveCodec {
     /** The largest file this build reads. */
     public static final int MAX_BYTES = 32 * 1024 * 1024;
 
-    /** What a file held. */
-    public record Saved(List<NavigationKnowledge.Entry> charts, List<RoutePlanBook.Confirmed> plans) {
+    /**
+     * What a file held.
+     *
+     * @param catalogRevision the catalog revision when it was saved, so a restart's revision never goes back
+     * @param catalogFingerprint that catalog's fingerprint
+     * @param charts every raised chart entry
+     * @param plans every confirmed plan
+     */
+    public record Saved(long catalogRevision, long catalogFingerprint, List<NavigationKnowledge.Entry> charts,
+            List<RoutePlanBook.Confirmed> plans) {
         public Saved {
+            if (catalogRevision < 0) {
+                throw new IllegalArgumentException("catalog revision must be non-negative");
+            }
             charts = List.copyOf(charts);
             plans = List.copyOf(plans);
         }
@@ -71,6 +82,7 @@ public final class NavigationSaveCodec {
     /**
      * @param saved what to write
      * @return the bytes
+     * @throws IllegalArgumentException when they would be larger than {@link #MAX_BYTES}, which decode refuses
      */
     public static byte[] encode(Saved saved) {
         try {
@@ -78,6 +90,8 @@ public final class NavigationSaveCodec {
             DataOutputStream out = new DataOutputStream(bytes);
             out.writeInt(MAGIC);
             out.writeInt(SCHEMA);
+            out.writeLong(saved.catalogRevision());
+            out.writeLong(saved.catalogFingerprint());
             out.writeInt(saved.charts().size());
             for (NavigationKnowledge.Entry entry : saved.charts()) {
                 out.writeLong(entry.ship().value());
@@ -102,6 +116,11 @@ public final class NavigationSaveCodec {
                 }
             }
             out.flush();
+            if (bytes.size() > MAX_BYTES) {
+                // A file this build would refuse to read must never be written over one it can.
+                throw new IllegalArgumentException("navigation.dat would be " + bytes.size() + " bytes, over "
+                        + MAX_BYTES);
+            }
             return bytes.toByteArray();
         } catch (IOException impossible) {
             throw new IllegalStateException(impossible);
@@ -129,6 +148,8 @@ public final class NavigationSaveCodec {
             if (schema < 1) {
                 throw new IllegalArgumentException("schema " + schema + " is not one any build wrote");
             }
+            long catalogRevision = in.readLong();
+            long catalogFingerprint = in.readLong();
             int charts = bounded(in.readInt(), NavigationKnowledge.MAX_ENTRIES, "chart entries");
             List<NavigationKnowledge.Entry> entries = new ArrayList<>(charts);
             for (int i = 0; i < charts; i++) {
@@ -158,7 +179,7 @@ public final class NavigationSaveCodec {
             if (in.available() > 0) {
                 throw new IllegalArgumentException("trailing bytes");
             }
-            return new Saved(entries, plans);
+            return new Saved(catalogRevision, catalogFingerprint, entries, plans);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("navigation.dat is truncated: " + truncated.getMessage());
         }

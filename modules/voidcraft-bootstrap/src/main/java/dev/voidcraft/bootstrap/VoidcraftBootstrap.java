@@ -2414,6 +2414,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         () -> server.overworld().getGameTime());
         navigation = navigationRuntime;
         stationBus.register(new dev.voidcraft.domain.station.RouteHandler(navigationRuntime.service()));
+        ships.lifecycle().addLifecycleListener(transition -> {
+            if (transition.to() == ShipLifecycleState.RETIRED) {
+                navigationRuntime.retired(transition.after().ship());
+            }
+        });
         // ADR-0087: Tactical's ENGAGE ALL key. The handler only records the seat's order; the automation
         // composed below seats itself at the Helm and Tactical and acts on it after the drain.
         dev.voidcraft.domain.automation.EngagementOrders engagementOrders =

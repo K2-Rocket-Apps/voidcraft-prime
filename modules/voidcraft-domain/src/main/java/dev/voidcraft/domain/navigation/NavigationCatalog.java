@@ -73,6 +73,7 @@ public final class NavigationCatalog {
     private final Map<CelestialKey, Double> systemExtents;
     private final List<CelestialKey> roots;
     private final List<Refusal> refusals;
+    private final List<CelestialKey> systems;
 
     private NavigationCatalog(long revision, long fingerprint, double surveyRangeMetres,
             Map<CelestialKey, Destination> destinations, Map<CelestialKey, List<CelestialKey>> children,
@@ -91,6 +92,24 @@ public final class NavigationCatalog {
         this.systemExtents = systemExtents;
         this.roots = roots;
         this.refusals = refusals;
+        this.systems = systemOf.entrySet().stream().filter(entry -> entry.getKey().equals(entry.getValue()))
+                .map(Map.Entry::getKey).sorted(CelestialKey.TEXT_ORDER).toList();
+    }
+
+    /**
+     * An empty catalog that remembers a saved revision and fingerprint, so the first build after a restart keeps the
+     * revision when the content is unchanged and moves past it when it is not: a revision never goes back.
+     *
+     * @param revision the saved revision
+     * @param fingerprint the saved fingerprint
+     * @return the seed
+     */
+    public static NavigationCatalog seeded(long revision, long fingerprint) {
+        if (revision < 0) {
+            throw new IllegalArgumentException("revision must be non-negative");
+        }
+        return new NavigationCatalog(revision, fingerprint, NavigationCharts.DEFAULT_SURVEY_RANGE_METRES, Map.of(),
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of());
     }
 
     /** @return a catalog with nothing in it, at revision 0 */
@@ -468,8 +487,7 @@ public final class NavigationCatalog {
 
     /** @return every system destination's key */
     public List<CelestialKey> systems() {
-        return systemOf.entrySet().stream().filter(entry -> entry.getKey().equals(entry.getValue()))
-                .map(Map.Entry::getKey).sorted(CelestialKey.TEXT_ORDER).toList();
+        return systems;
     }
 
     /**

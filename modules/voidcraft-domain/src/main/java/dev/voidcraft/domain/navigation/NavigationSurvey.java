@@ -73,7 +73,6 @@ public final class NavigationSurvey {
                 return 0;
             }
             raised += subtree(ship, body, ChartLevel.SURVEYED);
-            catalog.systemOf(body).ifPresent(system -> knowledge.raise(ship, system, ChartLevel.CHARTED));
         }
         return raised;
     }
@@ -82,11 +81,20 @@ public final class NavigationSurvey {
         if (catalog.destination(key).isEmpty()) {
             return 0;
         }
-        int raised = knowledge.raise(ship, key, level) ? 1 : 0;
+        int raised = raiseIfNew(ship, key, level);
         for (CelestialKey ancestor : catalog.ancestorsOf(key)) {
-            raised += knowledge.raise(ship, ancestor, ChartLevel.CHARTED) ? 1 : 0;
+            raised += raiseIfNew(ship, ancestor, ChartLevel.CHARTED);
         }
         return raised;
+    }
+
+    /** Raises only what the ship does not already know, public charts included, so a book holds only her own. */
+    private int raiseIfNew(ShipKey ship, CelestialKey key, ChartLevel level) {
+        java.util.Optional<Destination> destination = catalog.destination(key);
+        if (destination.isPresent() && knowledge.levelOf(ship, destination.get()).atLeast(level)) {
+            return 0;
+        }
+        return knowledge.raise(ship, key, level) ? 1 : 0;
     }
 
     /** A body, then every orbit, site and moon under it, at one level; moons only charted unless near. */
@@ -100,7 +108,7 @@ public final class NavigationSurvey {
                 // A moon is a body of its own: the system pass charts or surveys it by its own distance.
                 continue;
             }
-            raised += knowledge.raise(ship, key, level) ? 1 : 0;
+            raised += raiseIfNew(ship, key, level);
             open.addAll(catalog.childrenOf(key));
         }
         return raised;

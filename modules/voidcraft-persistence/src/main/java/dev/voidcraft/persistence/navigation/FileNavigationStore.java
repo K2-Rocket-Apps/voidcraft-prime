@@ -156,7 +156,16 @@ public final class FileNavigationStore implements AutoCloseable {
         }
     }
 
+    private final Object writeLock = new Object();
+
     private void write(byte[] bytes) throws IOException {
+        // One writer at a time: a close that timed out waiting must not write the same temporary file beside it.
+        synchronized (writeLock) {
+            writeLocked(bytes);
+        }
+    }
+
+    private void writeLocked(byte[] bytes) throws IOException {
         Files.createDirectories(directory);
         Path temporary = directory.resolve(FILE + ".tmp");
         try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.CREATE,

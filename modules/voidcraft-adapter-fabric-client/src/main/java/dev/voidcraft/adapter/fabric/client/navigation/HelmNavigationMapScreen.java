@@ -53,6 +53,8 @@ public final class HelmNavigationMapScreen extends Screen {
     private long lastClickMillis;
     private int lastClickIndex = -1;
     private NavMapLayout.Frame frame;
+    /** The view {@link #frame} was laid out from: a click is resolved against it, never against a newer one. */
+    private NavMapView frameView;
     private int mapX;
     private int mapY;
     private int mapWidth;
@@ -252,6 +254,7 @@ public final class HelmNavigationMapScreen extends Screen {
 
     private void drawMap(GuiGraphics graphics, NavMapView view, int mouseX, int mouseY) {
         frame = NavMapLayout.layout(view, mapX, mapY, mapWidth, mapHeight, zoom, panX, panY);
+        frameView = view;
         graphics.enableScissor(mapX + 1, mapY + 1, mapX + mapWidth - 1, mapY + mapHeight - 1);
         for (int[] cell : frame.faceCells()) {
             HoloChrome.outline(graphics, cell[0], cell[1], cell[2], cell[2], 2, 0x6038E1FF);
@@ -311,7 +314,8 @@ public final class HelmNavigationMapScreen extends Screen {
             List<String> all = NavText.lines(new NavMapView(view.catalogRevision(), view.chartsRevision(),
                     view.focus(), view.frame(), view.worldScale(), List.of(), List.of(), 0, 1, Optional.empty(),
                     Optional.empty(), List.of(), Optional.of(selected), Optional.empty()));
-            lines.addAll(all.subList(4, all.size()));
+            // NavText.lines' header for this synthetic view: the breadcrumb, the frame and the charted count.
+            lines.addAll(all.subList(Math.min(3, all.size()), all.size()));
         });
         view.confirmed().ifPresent(confirmed -> {
             lines.add("");
@@ -370,11 +374,10 @@ public final class HelmNavigationMapScreen extends Screen {
         if (super.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
-        Optional<NavMapView> view = NavMapClient.view();
-        if (button == 0 && !list && frame != null && view.isPresent() && inMap(mouseX, mouseY)) {
+        if (button == 0 && !list && frame != null && frameView != null && inMap(mouseX, mouseY)) {
             Optional<Integer> hit = frame.hit(mouseX, mouseY, 8);
-            if (hit.isPresent()) {
-                select(view.get(), hit.get());
+            if (hit.isPresent() && hit.get() < frameView.children().size()) {
+                select(frameView, hit.get());
                 return true;
             }
         }

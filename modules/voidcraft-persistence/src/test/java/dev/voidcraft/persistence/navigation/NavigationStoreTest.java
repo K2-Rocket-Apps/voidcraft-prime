@@ -54,7 +54,7 @@ class NavigationStoreTest {
                 ChartLevel.CHARTED, List.of(), Optional.empty(), Optional.of(new SurfaceSite(CubeFace.NEG_Z, 10, -20)));
         RoutePlan plan = new RoutePlan(SHIP, key("barnard/b/site"), RoutePreference.SAFEST, 7, 4400,
                 List.of(warp, orbit, descent));
-        return new NavigationSaveCodec.Saved(
+        return new NavigationSaveCodec.Saved(12, 0x5eedL,
                 List.of(new NavigationKnowledge.Entry(SHIP, key("vael"), ChartLevel.CHARTED),
                         new NavigationKnowledge.Entry(new ShipKey(6), key("gone/forever"), ChartLevel.SURVEYED)),
                 List.of(new RoutePlanBook.Confirmed(plan, PlanStatus.STALE, StaleReason.LANE_MISSING, 99, 8)));
@@ -86,8 +86,8 @@ class NavigationStoreTest {
     @Test
     @DisplayName("a newer build's file is left byte for byte and nothing is saved over it")
     void newerSchemaKept(@TempDir Path directory) throws Exception {
-        byte[] newer = ByteBuffer.allocate(16).putInt(NavigationSaveCodec.MAGIC).putInt(NavigationSaveCodec.SCHEMA + 1)
-                .putInt(0).putInt(0).array();
+        byte[] newer = ByteBuffer.allocate(32).putInt(NavigationSaveCodec.MAGIC).putInt(NavigationSaveCodec.SCHEMA + 1)
+                .putLong(3).putLong(0).putInt(0).putInt(0).array();
         Files.write(directory.resolve(FileNavigationStore.FILE), newer);
         assertThrows(NavigationSaveCodec.NewerSchemaException.class, () -> NavigationSaveCodec.decode(newer));
         FileNavigationStore store = new FileNavigationStore(directory);

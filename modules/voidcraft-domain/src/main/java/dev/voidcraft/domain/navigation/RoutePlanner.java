@@ -144,10 +144,17 @@ public final class RoutePlanner {
         if (origin.isEmpty() || !known(ship, origin.get())) {
             return Result.of(RouteFault.NO_ORIGIN, 0, 0);
         }
-        if (origin.get() instanceof RouteOrigin.InSpace inSpace && (inSpace.system().equals(destination)
+        Optional<RouteOrigin> start = origin.map(where -> chartedOrigin(ship, where));
+        if (start.get() instanceof RouteOrigin.InSpace inSpace && (inSpace.system().equals(destination)
                 || inSpace.atBody().filter(destination::equals).isPresent())) {
             return Result.of(RouteFault.ALREADY_THERE, 0, 0);
         }
+        if (start.get() instanceof RouteOrigin.OnSurface onSurface
+                && catalog.systemOf(onSurface.body()).filter(destination::equals).isPresent()) {
+            // On a planet of the system asked for: she is in it, as a ship in its space is.
+            return Result.of(RouteFault.ALREADY_THERE, 0, 0);
+        }
+        origin = start;
         return new Search(ship, origin.get(), destination, preference, tick).run();
     }
 
@@ -166,6 +173,16 @@ public final class RoutePlanner {
             results.add(plan(ship, origin, destination, preference, tick));
         }
         return results;
+    }
+
+    /** An origin at a body the ship has not charted starts as from her position, not from that body. */
+    private RouteOrigin chartedOrigin(ShipKey ship, RouteOrigin origin) {
+        if (origin instanceof RouteOrigin.InSpace inSpace && inSpace.atBody().isPresent()
+                && catalog.destination(inSpace.atBody().get()).map(body -> knowledge.levelOf(ship, body))
+                        .filter(level -> level != ChartLevel.UNCHARTED).isEmpty()) {
+            return new RouteOrigin.InSpace(inSpace.system(), inSpace.position());
+        }
+        return origin;
     }
 
     private boolean known(ShipKey ship, RouteOrigin origin) {
@@ -438,11 +455,11 @@ public final class RoutePlanner {
                 if (self.isPresent() && self.get().equals(key)) {
                     continue;
                 }
-                edges++;
                 Destination body = catalog.destination(key).orElseThrow();
                 if (!usable(body)) {
                     continue;
                 }
+                edges++;
                 Optional<WorldPoint> there = position(key);
                 if (there.isEmpty()) {
                     continue;

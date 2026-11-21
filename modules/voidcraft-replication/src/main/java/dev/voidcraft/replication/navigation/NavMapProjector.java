@@ -63,14 +63,20 @@ public final class NavMapProjector {
      * @return the view
      */
     public NavMapView project(ShipKey ship, NavMapRequest request) {
+        return project(ship, request, true);
+    }
+
+    private NavMapView project(ShipKey ship, NavMapRequest request, boolean mayClimb) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(request, "request");
         NavigationCatalog catalog = navigation.catalog();
         NavigationKnowledge knowledge = navigation.knowledge();
         long tick = navigation.tick();
         Optional<RouteOrigin> origin = navigation.originOf(ship);
-        Optional<CelestialKey> shipPlace = origin.map(where -> where instanceof RouteOrigin.InSpace inSpace
-                ? inSpace.atBody().orElse(inSpace.system()) : ((RouteOrigin.OnSurface) where).body())
+        Optional<CelestialKey> shipPlace = origin.flatMap(where -> where instanceof RouteOrigin.InSpace inSpace
+                ? inSpace.atBody().filter(key -> charted(catalog, knowledge, ship, key))
+                        .or(() -> Optional.of(inSpace.system()))
+                : Optional.of(((RouteOrigin.OnSurface) where).body()))
                 .filter(key -> charted(catalog, knowledge, ship, key));
 
         Optional<CelestialKey> selection = request.selection().filter(key -> charted(catalog, knowledge, ship, key));
@@ -81,10 +87,11 @@ public final class NavMapProjector {
                 charted.add(child);
             }
         }
-        if (charted.isEmpty() && focus.parent().isPresent()) {
-            // A leaf is shown in its parent's level, selected.
+        if (charted.isEmpty() && mayClimb && focus.parent().filter(parent -> charted(catalog, knowledge, ship,
+                parent)).isPresent()) {
+            // A leaf is shown in its charted parent's level, selected; once, so no chain of fallbacks can loop.
             selection = selection.or(() -> Optional.of(focus.key()));
-            return project(ship, new NavMapRequest(focus.parent(), selection, 0));
+            return project(ship, new NavMapRequest(focus.parent(), selection, 0), false);
         }
         int pages = Math.max(1, (charted.size() + NavMapView.MAX_CHILDREN - 1) / NavMapView.MAX_CHILDREN);
         int page = Math.min(request.page(), pages - 1);
@@ -121,14 +128,17 @@ public final class NavMapProjector {
                     continue;
                 }
                 boolean blocked = lane.details().disclosedFeatures(level).stream().anyMatch(feature ->
-                        feature.state() == KnowledgeState.KNOWN && feature.blocking());
+                        feature.state() == KnowledgeState.KNOWN && feature.blocking()
+                                && feature.category() == dev.voidcraft.model.navigation.FeatureCategory.OBSTACLE);
                 lanes.add(new NavMapView.MapLane(from, to, level, blocked));
             }
         }
 
+        // Only charted ancestors: an uncharted region above a charted system is not disclosed by the breadcrumb.
         List<NavMapView.Place> breadcrumb = catalog.ancestorsOf(focus.key()).stream()
                 .map(key -> catalog.destination(key).orElseThrow())
-                .map(ancestor -> place(ancestor, knowledge.levelOf(ship, ancestor).max(ChartLevel.CHARTED)))
+                .filter(ancestor -> knowledge.levelOf(ship, ancestor) != ChartLevel.UNCHARTED)
+                .map(ancestor -> place(ancestor, knowledge.levelOf(ship, ancestor)))
                 .limit(NavMapView.MAX_BREADCRUMB).toList();
 
         return new NavMapView(catalog.revision(), knowledge.revision(ship),
@@ -144,8 +154,9 @@ public final class NavMapProjector {
         Optional<CelestialKey> key = asked.filter(k -> charted(catalog, knowledge, ship, k));
         if (key.isEmpty()) {
             // Where she is: her system, so the bodies around her are the first thing on the map.
-            key = shipPlace.flatMap(catalog::systemOf).or(() -> catalog.roots().stream()
-                    .filter(root -> charted(catalog, knowledge, ship, root)).findFirst());
+            key = shipPlace.flatMap(catalog::systemOf).filter(k -> charted(catalog, knowledge, ship, k))
+                    .or(() -> catalog.roots().stream()
+                            .filter(root -> charted(catalog, knowledge, ship, root)).findFirst());
         }
         return key.flatMap(catalog::destination).orElseGet(() -> new Destination(
                 new CelestialKey("voidcraft", "uncharted"), DestinationTier.GALAXY, Optional.empty(), "No charts",

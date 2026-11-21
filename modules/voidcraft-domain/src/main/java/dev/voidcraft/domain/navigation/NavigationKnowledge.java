@@ -135,6 +135,24 @@ public final class NavigationKnowledge {
     }
 
     /**
+     * Forgets one ship's charts: she has retired (destroyed or removed), so nothing will read them again. This is
+     * what bounds the books by ships that exist rather than by every ship that ever did.
+     *
+     * @param ship the ship
+     * @return whether she had any
+     */
+    public boolean forget(ShipKey ship) {
+        Map<CelestialKey, ChartLevel> book = books.remove(Objects.requireNonNull(ship, "ship"));
+        revisions.remove(ship);
+        if (book == null) {
+            return false;
+        }
+        entries -= book.size();
+        version++;
+        return true;
+    }
+
+    /**
      * @param ship a ship
      * @return a counter that changes whenever her charts do; zero for a ship with none
      */

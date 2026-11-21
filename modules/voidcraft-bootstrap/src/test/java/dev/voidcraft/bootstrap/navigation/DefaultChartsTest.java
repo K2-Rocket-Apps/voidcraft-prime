@@ -152,4 +152,19 @@ class DefaultChartsTest {
         assertEquals(key("sol"), bogus.focus().key(), "an uncharted focus is answered as if not asked");
         assertTrue(bogus.selection().isEmpty(), "and an uncharted selection is dropped");
     }
+
+    @Test
+    @DisplayName("review finding 1: a charted, childless system under an uncharted region projects once, never loops")
+    void childlessSystemUnderAnUnchartedRegion() throws Exception {
+        catalog();
+        // Vael has no bodies and Vael Reach no public level: raise the system alone, as `nav chart` can.
+        service.knowledge().raise(SHIP, key("vael"), ChartLevel.CHARTED);
+        WorldPoint vael = space.worldPositionOf(key("vael"), 0L).orElseThrow();
+        where.put(SHIP, RouteOrigin.inSpace(service.catalog(), space, vael, 0L).orElseThrow());
+        var projector = new dev.voidcraft.replication.navigation.NavMapProjector(service);
+        NavMapView view = projector.project(SHIP, NavMapRequest.here());
+        assertTrue(view.breadcrumb().stream().noneMatch(place -> place.key().equals(key("orion_arm/vael_reach"))),
+                "the uncharted region is not disclosed by the breadcrumb");
+        assertEquals(key("vael"), view.shipPlace().orElseThrow().key());
+    }
 }

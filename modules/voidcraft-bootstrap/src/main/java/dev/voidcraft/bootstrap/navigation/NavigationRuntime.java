@@ -110,16 +110,19 @@ public final class NavigationRuntime {
             Supplier<Optional<NavigationSpace>> spaceSource) {
         this.registry = Objects.requireNonNull(registrySource, "registrySource");
         space.source = Objects.requireNonNull(spaceSource, "spaceSource");
-        rebuild(readCharts());
-        restore();
-    }
-
-    private void restore() {
         if (restored) {
+            rebuild(readCharts());
             return;
         }
         restored = true;
+        // The save first: its revision seeds the first build, so a revision never goes back across a restart.
         FileNavigationStore.Load load = store.load();
+        load.saved().ifPresent(saved -> service.seedRevision(saved.catalogRevision(), saved.catalogFingerprint()));
+        rebuild(readCharts());
+        restore(load);
+    }
+
+    private void restore(FileNavigationStore.Load load) {
         switch (load.outcome()) {
             case LOADED -> {
                 NavigationSaveCodec.Saved saved = load.saved().orElseThrow();
@@ -136,7 +139,16 @@ public final class NavigationRuntime {
     }
 
     private long version() {
-        return service.knowledge().version() * 31 + service.plans().version();
+        return service.knowledge().version() * 31 + service.plans().version() * 7 + service.catalog().revision();
+    }
+
+    /**
+     * A ship retired: her charts and route go with her, which keeps the books to ships that exist.
+     *
+     * @param ship the ship
+     */
+    public void retired(ShipKey ship) {
+        service.forget(ship);
     }
 
     private void rebuild(NavigationCharts charts) {
@@ -218,8 +230,17 @@ public final class NavigationRuntime {
         if (now == savedVersion || !restored) {
             return;
         }
-        store.save(NavigationSaveCodec.encode(new NavigationSaveCodec.Saved(service.knowledge().snapshot(),
-                service.plans().snapshot())));
+        byte[] bytes;
+        try {
+            bytes = NavigationSaveCodec.encode(new NavigationSaveCodec.Saved(service.catalog().revision(),
+                    service.catalog().fingerprint(), service.knowledge().snapshot(), service.plans().snapshot()));
+        } catch (IllegalArgumentException tooLarge) {
+            LOGGER.error("Voidcraft navigation not saved; the previous navigation.dat stands: {}",
+                    tooLarge.getMessage());
+            savedVersion = now;
+            return;
+        }
+        store.save(bytes);
         savedVersion = now;
     }
 

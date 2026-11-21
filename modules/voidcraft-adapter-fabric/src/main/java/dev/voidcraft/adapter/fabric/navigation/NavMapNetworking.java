@@ -83,6 +83,9 @@ public final class NavMapNetworking {
                 return;
             }
             server.execute(() -> {
+                if (player.hasDisconnected()) {
+                    return;
+                }
                 OPEN.put(player.getUUID(), new Open(request, server.getTickCount(), -1L));
                 send(player, request);
             });
@@ -100,7 +103,11 @@ public final class NavMapNetworking {
                         malformed.getMessage());
                 return;
             }
-            server.execute(() -> order(server, player, order));
+            server.execute(() -> {
+                if (!player.hasDisconnected()) {
+                    order(server, player, order);
+                }
+            });
         });
         ServerTickEvents.END_SERVER_TICK.register(NavMapNetworking::publish);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {

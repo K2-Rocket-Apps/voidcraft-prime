@@ -69,6 +69,29 @@ public final class NavigationService {
         return catalog;
     }
 
+    /**
+     * Seeds the revision a save recorded, before the first build of a run (ADR-0169 D6): the catalog's revision then
+     * never goes back across a restart.
+     *
+     * @param revision the saved revision
+     * @param fingerprint the saved fingerprint
+     */
+    public void seedRevision(long revision, long fingerprint) {
+        if (catalog.size() == 0 && revision > catalog.revision()) {
+            catalog = NavigationCatalog.seeded(revision, fingerprint);
+        }
+    }
+
+    /**
+     * Forgets a retired ship's charts and route.
+     *
+     * @param ship the ship
+     */
+    public void forget(ShipKey ship) {
+        knowledge.forget(ship);
+        plans.clear(ship);
+    }
+
     /** @return the catalog now in force */
     public NavigationCatalog catalog() {
         return catalog;
