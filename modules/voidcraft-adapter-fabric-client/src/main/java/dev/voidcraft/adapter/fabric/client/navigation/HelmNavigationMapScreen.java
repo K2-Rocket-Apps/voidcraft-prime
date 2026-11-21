@@ -164,18 +164,26 @@ public final class HelmNavigationMapScreen extends Screen {
 
     private void layoutCards(Optional<NavMapView> view) {
         cards.clear();
-        int y = TOP;
         if (view.isEmpty()) {
             return;
         }
-        Optional<NavMapView.Selection> selected = view.get().selection();
+        // Full route cards with their leg strips when they fit above the active route; compact ones otherwise.
+        if (!placeCards(view.get(), false)) {
+            placeCards(view.get(), true);
+        }
+    }
+
+    private boolean placeCards(NavMapView view, boolean compact) {
+        cards.clear();
+        int y = TOP;
+        Optional<NavMapView.Selection> selected = view.selection();
         if (selected.isPresent()) {
             int rows = Math.max(1, selected.get().features().size());
             int height = 62 + rows * 11;
             cards.add(new Card(Kind.SELECTION, y, height, Optional.empty()));
             y += height + 4;
             for (NavMapView.RouteOption option : selected.get().options()) {
-                int height2 = option.fault().isPresent() ? 34 : 74;
+                int height2 = option.fault().isPresent() ? 34 : compact ? 52 : 84;
                 cards.add(new Card(Kind.ROUTE, y, height2, Optional.of(option)));
                 y += height2 + 4;
             }
@@ -183,11 +191,14 @@ public final class HelmNavigationMapScreen extends Screen {
             cards.add(new Card(Kind.HINT, y, 56, Optional.empty()));
             y += 60;
         }
-        if (view.get().confirmed().isPresent()) {
-            int height = 66;
-            int at = Math.max(y, height() - BOTTOM - 6 - height);
+        int floor = height() - BOTTOM - 4;
+        if (view.confirmed().isPresent()) {
+            int height = compact ? 46 : 74;
+            int at = Math.max(y, floor - height);
             cards.add(new Card(Kind.CONFIRMED, at, height, Optional.empty()));
+            y = at + height;
         }
+        return y <= floor;
     }
 
     private int height() {
@@ -848,7 +859,9 @@ public final class HelmNavigationMapScreen extends Screen {
         if (known + suspected > 0) {
             chip(graphics, chipX, y + 18, known + "! " + suspected + "?", known > 0 ? RED : AMBER);
         }
-        legStrip(graphics, option.legs(), x + 8, y + 36, SIDE - 16, colour, t);
+        if (card.height() >= 84) {
+            legStrip(graphics, option.legs(), x + 8, y + 36, SIDE - 16, colour, t);
+        }
     }
 
     private void confirmedCard(GuiGraphics graphics, NavMapView.Confirmed confirmed, Card card) {
@@ -865,8 +878,8 @@ public final class HelmNavigationMapScreen extends Screen {
         if (!current) {
             graphics.drawString(font, confirmed.reason().name().toLowerCase(Locale.ROOT).replace('_', ' ')
                     + " — plan again", x + 8, y + 29, 0xFFFF9080);
-        } else {
-            legStrip(graphics, confirmed.legs(), x + 8, y + 29, SIDE - 16, colour, 0);
+        } else if (card.height() >= 74) {
+            legStrip(graphics, confirmed.legs(), x + 8, y + 30, SIDE - 16, colour, 0);
         }
     }
 
@@ -893,10 +906,12 @@ public final class HelmNavigationMapScreen extends Screen {
             StarMapGfx.disc(graphics, cx, cy, 5, legColour, StarMapGfx.mix(legColour, 0x000000, 0.6), 0, 0, 0);
             graphics.drawString(font, glyph(leg.mode()), (int) cx - font.width(glyph(leg.mode())) / 2, (int) cy - 4,
                     0xFF081018, false);
-            String name = font.plainSubstrByWidth(leg.to().name(), Math.max(20, (int) step - 2));
+            String name = font.plainSubstrByWidth(leg.to().name(), Math.max(20, (int) step - 4));
             if (i == shown - 1 || step > 34) {
-                graphics.drawString(font, name, (int) cx - font.width(name) / 2, (int) cy + 8,
-                        leg.knownFeatures() > 0 ? 0xFFFF9080 : 0xFFB0D8E8);
+                // Centred under its node, but kept inside the card at both ends.
+                int left = Math.max(x, Math.min(x + w - font.width(name), (int) cx - font.width(name) / 2));
+                graphics.drawString(font, name, left, (int) cy + 9, leg.knownFeatures() > 0 ? 0xFFFF9080
+                        : 0xFFB0D8E8);
             }
         }
         if (legs.size() > shown) {
