@@ -362,7 +362,7 @@ public final class ViewscreenRenderTargets {
                 // ship in the image wherever and however large the image is shown (ADR-0066 D3).
                 profiler.push("overlay");
                 if (!candidate.visual) {
-                    ViewscreenTacticalOverlay.draw(working, slot.overlay, candidate.pose, fov, zoom,
+                    ViewscreenTacticalOverlay.draw(working, slot.overlay, slot.reticle, candidate.pose, fov, zoom,
                             candidate.shipId, candidate.view, candidate.track, image);
                 }
             } finally {
@@ -787,6 +787,9 @@ public final class ViewscreenRenderTargets {
         boolean ready;
         private ViewscreenImage image = ViewscreenImage.SMALLEST;
         private final TacticalOverlayView overlay = new TacticalOverlayView();
+        /** The console's target reticle on this panel's own picture (Issue #505). */
+        private final dev.voidcraft.adapter.fabric.client.bridge.HoloTargetReticle reticle =
+                new dev.voidcraft.adapter.fabric.client.bridge.HoloTargetReticle();
 
         /** @return true if this assignment displaced a prior panel image: a different panel starts again */
         private boolean assign(long nextPanelId, long nextViewKey) {

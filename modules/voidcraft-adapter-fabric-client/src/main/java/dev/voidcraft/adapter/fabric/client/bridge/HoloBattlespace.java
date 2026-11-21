@@ -52,14 +52,14 @@ final class HoloBattlespace {
     static void render(TacticalHoloScreen screen, TacticalHoloFrame f) {
         HoloLayout.Box centre = f.layout.centre();
         ownPanel(f, f.layout.left());
-        tank(screen, f, centre, false, 0.0);
-        tear(screen, f, centre);
+        tank(screen.tank, f, centre, false, 0.0);
+        tear(screen.tank, f, centre);
         HoloPen pen = f.pen;
         pen.additive();
         corners(pen, centre);
         double range = rangeOf(f);
         pen.caption(Component.translatable("voidcraft.tactical.holo.tank.caption", TacticalHoloFrame.range(range),
-                Component.translatable("voidcraft.tactical.holo.key.camera." + screen.tankMode)), centre.x() + 6,
+                Component.translatable("voidcraft.tactical.holo.key.camera." + screen.tank.tankMode)), centre.x() + 6,
                 centre.bottom() - 11, HoloPen.DIM, HoloPen.LEFT);
         pen.caption(Component.translatable("voidcraft.tactical.holo.tank.hint"), centre.right() - 6,
                 centre.bottom() - 11, HoloPen.DIM, HoloPen.RIGHT);
@@ -124,21 +124,21 @@ final class HoloBattlespace {
      * @param mini drawn small, with no words: the View page's corner and the console block's monitor
      * @param shift how far the whole picture is pushed sideways: a tear of interference
      */
-    static void tank(TacticalHoloScreen screen, TacticalHoloFrame f, HoloLayout.Box view, boolean mini,
+    static void tank(HoloTank tank, TacticalHoloFrame f, HoloLayout.Box view, boolean mini,
             double shift) {
         HoloPen pen = f.pen;
         double range = rangeOf(f);
         double boot = mini ? 1.0 : f.boot;
         pen.clip(view.x(), view.y(), view.w(), view.h());
         HoloCam cam = mini
-                ? HoloCam.orbit(view.x() + shift, view.y(), view.w(), view.h(), screen.tankYaw, 0.55, range * 2.7, 0,
+                ? HoloCam.orbit(view.x() + shift, view.y(), view.w(), view.h(), tank.tankYaw, 0.55, range * 2.7, 0,
                         0, 0, 0.7)
-                : HoloCam.orbit(view.x() + shift, view.y() - 3, view.w(), view.h(), screen.tankYaw,
+                : HoloCam.orbit(view.x() + shift, view.y() - 3, view.w(), view.h(), tank.tankYaw,
                         // Seen from above the disc is at its widest: stand off further so it stays in the view.
-                        screen.tankPitch, range * 2.65 / screen.tankZoom
-                                * (1.0 + 0.45 * Math.max(0.0, (screen.tankPitch - 0.6) / 0.9)),
-                        screen.tankFocus[0], screen.tankFocus[1],
-                        screen.tankFocus[2], 0.7);
+                        tank.tankPitch, range * 2.65 / tank.tankZoom
+                                * (1.0 + 0.45 * Math.max(0.0, (tank.tankPitch - 0.6) / 0.9)),
+                        tank.tankFocus[0], tank.tankFocus[1],
+                        tank.tankFocus[2], 0.7);
         pen.additive();
         pen.bloom(view.x() + view.w() / 2.0, view.y() + view.h() * 0.55, view.w() * 0.55, HoloPen.CYAN, 0.05 * boot);
         boolean still = f.config.motionReduced();
@@ -197,6 +197,11 @@ final class HoloBattlespace {
                         HoloPen.CENTRE);
             }
         }
+        if (mini && boot >= 1.0 && cam.project(0, 0, -range * 1.12, A)) {
+            // North, small, so a tank seen from any side still says which way the bearings run.
+            pen.text(Component.translatable("voidcraft.tactical.holo.north"), A[0], A[1] - pen.lineHeight() / 2,
+                    HoloPen.AMBER, HoloPen.CENTRE);
+        }
         // Her heading, laid on the plane.
         HoloSolids.apply(f.ownRotation, 0, 0, 1, V);
         double level = Math.hypot(V[0], V[2]);
@@ -240,7 +245,7 @@ final class HoloBattlespace {
             }
         }
         ownShip(f, cam, range, boot, mini);
-        contacts(screen, f, cam, range, mini, view);
+        contacts(tank, f, cam, range, mini, view);
         // Interference speckles the whole picture: the suite says it is degraded, not where from.
         int speckles = f.contacts.jamming().speckles() * (mini ? 1 : 2);
         if (speckles > 0) {
@@ -284,7 +289,7 @@ final class HoloBattlespace {
         }
     }
 
-    private static void contacts(TacticalHoloScreen screen, TacticalHoloFrame f, HoloCam cam, double range,
+    private static void contacts(HoloTank tank, TacticalHoloFrame f, HoloCam cam, double range,
             boolean mini, HoloLayout.Box view) {
         HoloPen pen = f.pen;
         boolean still = f.config.motionReduced();
@@ -392,7 +397,7 @@ final class HoloBattlespace {
             Optional<HullSilhouetteClientState.Shell> shell =
                     HullSilhouetteClientState.shown(contact.token(), f.science);
             double icon = iconOf(contact, range);
-            double flash = target ? Math.max(0.0, 1.0 - (f.nowMs - screen.targetStruckAt) / 250.0) : 0.0;
+            double flash = target ? Math.max(0.0, 1.0 - (f.nowMs - tank.targetStruckAt) / 250.0) : 0.0;
             if (shell.isPresent()) {
                 HoloSolids.mesh(pen, cam, ContactMeshes.of(shell.get(), false), at[0], at[1], at[2], icon,
                         HoloSolids.rotation(yaw, 0, 0), rgb,
@@ -401,7 +406,7 @@ final class HoloBattlespace {
                 pen.additive();
                 HoloSolids.glyph(pen, sx, sy, mini ? 3 : 5, TacticalHoloFrame.relationShape(relation), rgb, strength);
             }
-            long struck = f.nowMs - screen.targetStruckAt;
+            long struck = f.nowMs - tank.targetStruckAt;
             if (target && struck >= 0 && struck < 700 && !still) {
                 // The fire result says the hull was struck: a burst where the contact is, sparks flying out.
                 double k = struck / 700.0;
@@ -409,18 +414,18 @@ final class HoloBattlespace {
                 pen.bloom(sx, sy, 6 + 30 * k, HoloPen.AMBER, 0.8 * (1 - k));
                 pen.ring(sx, sy, 4 + 26 * k, HoloPen.WHITE, 0.9 * (1 - k), 1.2);
                 for (int i = 0; i < 12; i++) {
-                    double angle = i * 0.52 + screen.targetStruckAt % 5;
+                    double angle = i * 0.52 + tank.targetStruckAt % 5;
                     double out = 4 + 34 * k * (0.6 + (i % 3) * 0.2);
                     pen.line(sx + Math.cos(angle) * out * 0.7, sy + Math.sin(angle) * out * 0.7,
                             sx + Math.cos(angle) * out, sy + Math.sin(angle) * out, HoloPen.AMBER, 1 - k, 0.8);
                 }
             }
-            if (target && !screen.targetRipples.isEmpty()) {
+            if (target && !tank.targetRipples.isEmpty()) {
                 BoxMesh hull = shell.isPresent() ? ContactMeshes.of(shell.get(), false) : ContactMeshes.GLYPH;
                 double[] fit = HoloSolids.enclosing(hull, HoloSolids.rotation(yaw, 0, 0), icon, icon * 0.1);
                 HoloSolids.shell(pen, cam, at[0] + fit[0], at[1] + fit[1], at[2] + fit[2], fit[3], fit[4], fit[5],
                         HoloSolids.IDENTITY, HexShell.cells(1), new HoloSolids.ShellLook(HoloPen.CYAN, 0.15, null,
-                                -1, screen.targetRipples, f.nowMs, 0.5));
+                                -1, tank.targetRipples, f.nowMs, 0.5));
             }
             if (!mini) {
                 // Its number and range on one line to its right, clear of its own mark, the reticle and every label
@@ -470,7 +475,7 @@ final class HoloBattlespace {
             // Forget contacts long gone, so the book never grows past a few hundred.
             FIRST_SEEN.entrySet().removeIf(entry -> f.nowMs - entry.getValue() > 600_000L);
         }
-        lock(screen, f, cam, mini, view);
+        lock(tank, f, cam, mini, view);
     }
 
     /** @return the readiness report's entry for a bank row's bank, or null when the report carries none */
@@ -507,7 +512,7 @@ final class HoloBattlespace {
     }
 
     /** The lock line from the seat's own ship, the reticle on the designated contact, and the shards of a lost one. */
-    private static void lock(TacticalHoloScreen screen, TacticalHoloFrame f, HoloCam cam, boolean mini,
+    private static void lock(HoloTank tank, TacticalHoloFrame f, HoloCam cam, boolean mini,
             HoloLayout.Box view) {
         HoloPen pen = f.pen;
         ReticleMotion motion = f.motion;
@@ -522,7 +527,7 @@ final class HoloBattlespace {
             if (fly < 1.0 && cam.project(at[0] * fly, at[1] * fly, at[2] * fly, A)) {
                 pen.bloom(A[0], A[1], 10, HoloPen.WHITE, 0.8);
             }
-            long launched = f.nowMs - screen.launchedAt;
+            long launched = f.nowMs - tank.launchedAt;
             if (launched >= 0 && launched < LAUNCH_MS && !f.config.motionReduced()) {
                 // The fire result says a round was launched: a streak from her to the target with a fading trail,
                 // the mock's torpedo, drawn as the answer and not as a track of the round itself.
@@ -536,7 +541,7 @@ final class HoloBattlespace {
                     pen.ring(A[0], A[1], 2.2, HoloPen.AMBER, fade, 1.0);
                 }
             }
-            long since = f.nowMs - screen.firedAt;
+            long since = f.nowMs - tank.firedAt;
             if (since >= 0 && since < 300 && cam.project(0, 0, 0, A) && cam.project(at[0], at[1], at[2], B)) {
                 // The fire result says this seat's shot left: the beam is that answer, not a tracer read from the
                 // world.
@@ -611,7 +616,7 @@ final class HoloBattlespace {
      * Interference tears the holotank: for a moment a few bands of it are drawn again pushed sideways. Only the
      * hologram tears; no read-out and no key is ever made unreadable. Reduced motion or flashing leaves it whole.
      */
-    private static void tear(TacticalHoloScreen screen, TacticalHoloFrame f, HoloLayout.Box view) {
+    private static void tear(HoloTank tank, TacticalHoloFrame f, HoloLayout.Box view) {
         InterferenceBand band = f.contacts.jamming().band();
         if (band == InterferenceBand.NONE || band == InterferenceBand.LIGHT || f.config.motionReduced()
                 || f.config.flashReduced()) {
@@ -636,7 +641,7 @@ final class HoloBattlespace {
             f.pen.unclip();
             // The strip's own slice of the picture, pushed sideways.
             f.pen.clip(strip.x(), strip.y(), strip.w(), strip.h());
-            tank(screen, f, view, false, shift);
+            tank(tank, f, view, false, shift);
             f.pen.unclip();
         }
     }
@@ -760,7 +765,8 @@ final class HoloBattlespace {
         pen.panel(box.x(), box.y(), box.w(), box.h(), Component.translatable("voidcraft.tactical.holo.target"),
                 HoloPen.VIOLET);
         int holo = Math.max(50, box.h() - 104);
-        HoloTargetPage.hologram(screen, f, new HoloLayout.Box(box.x() + 3, box.y() + 14, box.w() - 6, holo), false);
+        HoloTargetPage.hologram(screen.tank, 0.0, f, new HoloLayout.Box(box.x() + 3, box.y() + 14, box.w() - 6, holo),
+                false);
         int left = box.x() + 8;
         int y = box.y() + 16 + holo;
         var readings = f.target.readings();

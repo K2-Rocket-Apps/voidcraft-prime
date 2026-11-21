@@ -54,6 +54,8 @@ public final class LockIndicator {
     private static final int STATUS_Y = 13;
     private static final int METER_Y = 15;
     private static final int METER_HEIGHT = 4;
+    /** One cell of the quality meter, GUI pixels; cells are a pixel apart. */
+    private static final int METER_CELL = 3;
     private static final int STATUS_GAP = 4;
     private static final double DIM_RING_BLEND = 0.4;
     private static final double METER_BACKING_ALPHA = 0.5;
@@ -231,10 +233,17 @@ public final class LockIndicator {
             GuiGraphics graphics, int x, int y, LockTracker.Track track, AccessibilityConfig config) {
         Readout readout = track.readout();
         int backing = LockPalette.scaleAlpha(LockPalette.toneArgb(Tone.IDLE, config), METER_BACKING_ALPHA);
-        graphics.fill(x, y, x + LockIndicatorLayout.METER_WIDTH, y + METER_HEIGHT, backing);
-        if (readout.qualityVisible()) {
-            int filled = LockIndicatorLayout.meterFill(track.shownQuality());
-            graphics.fill(x, y, x + filled, y + METER_HEIGHT, LockPalette.qualityArgb(readout.qualityBand(), config));
+        int filled = readout.qualityVisible() ? LockIndicatorLayout.meterFill(track.shownQuality()) : 0;
+        int quality = LockPalette.qualityArgb(readout.qualityBand(), config);
+        int end = x + LockIndicatorLayout.METER_WIDTH;
+        // In cells, as every holographic Tactical bar is (Issue #505): the same fill, the same colours.
+        for (int cell = x; cell < end; cell += METER_CELL + 1) {
+            int right = Math.min(end, cell + METER_CELL);
+            graphics.fill(cell, y, right, y + METER_HEIGHT, backing);
+            int lit = Math.min(right, x + filled);
+            if (lit > cell) {
+                graphics.fill(cell, y, lit, y + METER_HEIGHT, quality);
+            }
         }
     }
 

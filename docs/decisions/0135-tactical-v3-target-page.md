@@ -604,10 +604,11 @@ what the new console draws from.
 - **Own-hull bars** (the mock's HULL bar on Battlespace and Defense) are not drawn: no own-hull integrity fraction
   reaches the Tactical seat. The mock's JAM key was its own simulator's control; its place holds CLASSIC.
 - **The own hull is read through the Master Systems Display's scan** (`ShipHologram`): its bounded meshing and
-  upload run while the console is open, though the console reads only its voxels and aims. A scan-only mode would
+  upload run while the console is open (and, since B8, while the combat HUD's tank shows a picture), though the console reads only its voxels and aims. A scan-only mode would
   save that work; it is bounded (ADR-0061) and was left as it is.
-- **Not built here** (Issue #505 stays open for them): the same reticle on the seat HUD and the main viewscreen, the
-  standing combat HUD's miniature holotank, the Science console's rows, and the Tactical monitor's face.
+- **Built in B8, after this amendment's first PR:** the same reticle on the seat HUD and the main viewscreen, the
+  standing combat HUD's miniature holotank, the Science console's rows and target card, and the Tactical monitor's
+  face.
 
 ### B6. Looking out through her own cameras (the owner's direction, 2026-11-21)
 
@@ -695,6 +696,57 @@ Voidcraft's rules.
   MANUAL for the primary mount, as the classic console's key (lit from that mount's own mode),
   ALL PHASERS (109), and the mount list paged by the wheel, so every listed mount is reached; a mount beyond W64 or L16
   is fired with its bank, as on the classic console (`TacticalBanksControls.mountKey`).
+
+### B8. The remaining surfaces (Issue #505, second PR)
+
+Every other surface that shows a target now reads it the console's way, from the same reports and through the same
+code:
+
+- **The standing combat HUD** (`ScienceHud`) draws the console's own holotank, small, in the plot's square
+  (`HudHoloTank`), with the plot's legend beside it unchanged (`ContactPlotPanel.render(..., plotElsewhere)`), north
+  and the plane's scale marked on it, and its camera held still (the legend words bearings north-up, so it does not
+  swing on a designation as the console's does). It is ADR-0094's HUD still (its north mark and scale at the legend's size): compact by default, never drawn larger
+  than at GUI scale 2, cycled by H, and off while a console is open or a seat's rig is lit. What a tank cannot show
+  the legend still says: a contact with only a range, or a band of range on a bearing (drawn as a fan to the rim), has
+  no place in a tank, and the flat plot's stippled regions for a loose fix are point marks in a tank this small. The
+  lock rows (`LockIndicator`, the one lock component) keep their words and layout; their quality meter is drawn in
+  cells, so `verification/issue-163-lock-ui/`'s pictures predate it.
+- **The seated pilot's canopy** (`CockpitTargeting`) and **the main viewscreen** (`ViewscreenTacticalOverlay`) draw the
+  console's target reticle on the selected contact (`HoloTargetReticle`): it flies from the contact it leaves, its
+  brackets slam shut, its rings close as the lock fills (the lock component's eased progress), it flashes when made,
+  turns amber and shakes when degraded, shows a broken ring when broken and shatters when lost. It is drawn at the
+  place and size the surface's own `TacticalOverlay.compute` decided, faded by that mark's own opacity, with a broken
+  ring for a loose fix, and each surface keeps its own motion. On the viewscreen it replaces the overlay's selected
+  bracket, hull box, selection ticks and lock ring (`TacticalOverlayView.reticleElsewhere`); the pip, tags, card and
+  ADR-0066 D4's status strip are unchanged, and the strip's second line carries the lock's words. On the canopy it
+  replaces the designator and the lock diamond, and writes the lock's word under itself. Its colours go through the
+  viewer's colour-safe palette, and with flashing reduced a degraded lock does not flicker. At the viewscreen pass's
+  lowest rates a brief flash may be held for a pass or missed between passes.
+- **The Science console** keeps its keys where they were. Its contact rows are led by the console's relation mark in
+  the relation's colour, the designated one ringed, from the same report decoded as every Tactical surface decodes
+  it. A target card beside them (`ScienceTargetCard`) draws a target as the Target page does, small: its disclosed hull
+  or the class glyph turning in its shield shell, who it is, the lock, and its range and closing rate, from the Target
+  page's own fold (`TargetPageModel`). Designations are kept per seat and a Science seat has no designate key, so the
+  card shows this seat's own designation when it holds one and otherwise **the ship's Tactical target** (titled so),
+  from the ship's Tactical picture as the crew aboard are sent it (ADR-0066): nothing the crew aboard are not already
+  sent. A contact number resolves only against the seat that minted it, so Tactical's target is named by its relation,
+  not its number, and drawn as its class glyph: its hull is never looked up under this seat's own numbers. While the
+  card shows (in a fight, whenever anyone has designated) the rows give it their width, at 201 pixels a fact row
+  rather than 311, and reflow when it comes and goes; with no target to show they keep the whole section.
+- **The Tactical monitor face** (`BridgeMonitorRenderer`) is restyled only: holo glass with a faint grid and the
+  console's corner ticks, the holotank's rings and a sweep under the hull (still when motion is reduced), and bars in
+  cells. Every word and number on it is unchanged, and the other roles' faces are unchanged.
+
+The miniature tank's north mark is also drawn in the View page's corner tank. The console's lock words take the
+reticle's colours, so under the colour-safe palette the words and the rings agree.
+
+To share the code, the holotank's camera, the reticle's motion, the trails and the fire results' effects are one
+object (`HoloTank`) that the console, the HUD's tank and the Science card each keep; a tank that has gone undrawn treats
+what was answered meanwhile as history, so reopening one replays nothing. `ClientHoloFrame` gathers a frame outside a
+console from the same client states the console reads, and only what its surface draws. The HUD's tank reads her own
+hull through the Master Systems Display's bounded scan, as the console does, whenever it shows a picture. Frame time
+on a GPU is the owner's to measure. The issue's Tactical Tractor page is the Operations console's since ADR-0073 and
+was not in scope.
 
 ### Review
 

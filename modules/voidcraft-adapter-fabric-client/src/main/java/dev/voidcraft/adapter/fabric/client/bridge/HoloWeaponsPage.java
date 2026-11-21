@@ -418,7 +418,7 @@ final class HoloWeaponsPage {
         OwnShipHull.Model model = f.own.get();
         WeaponFamily chosen = f.board.selected();
         double perUnit = size / (2.0 * Math.max(model.halfX(), model.halfZ()));
-        long sinceFired = f.nowMs - screen.firedAt;
+        long sinceFired = f.nowMs - screen.tank.firedAt;
         // A block is named by its slot only where nothing else could be meant: the one block of the family facing
         // a side, and the one mount the report puts on that side. Otherwise it is lit, but not named.
         Map<BankSector, Integer> blocks = new EnumMap<>(BankSector.class);

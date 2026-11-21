@@ -286,18 +286,43 @@ public final class TacticalOverlayPanel {
      */
     public static void renderCompact(Surface surface, int left, int top, int width, int height, OverlayFrame frame,
             Prepared prepared, LockTracker locks, long tick, AccessibilityConfig config, int reservedTop) {
+        renderCompact(surface, left, top, width, height, frame, prepared, locks, tick, config, reservedTop, false);
+    }
+
+    /**
+     * The compact layout, leaving the selected contact's bracket and lock ring to a caller that draws its own
+     * reticle there (the main viewscreen's, Issue #505). Its pip, tag and card are still drawn here.
+     *
+     * @param reticleElsewhere whether the selected bracket and its ring are the caller's to draw
+     */
+    public static void renderCompact(Surface surface, int left, int top, int width, int height, OverlayFrame frame,
+            Prepared prepared, LockTracker locks, long tick, AccessibilityConfig config, int reservedTop,
+            boolean reticleElsewhere) {
         drawNoise(surface, left, top, width, height, frame);
         int ladderBottom = drawLadder(surface, left, top, height, frame, prepared, config, Math.max(0, reservedTop));
-        drawMarks(surface, left, top, frame, locks, tick, config);
+        drawMarks(surface, left, top, frame, locks, tick, config, reticleElsewhere);
         drawTags(surface, left, top, width, height, frame, prepared, locks, 0, Math.max(0, reservedTop), ladderBottom,
                 config);
     }
 
     private static void drawMarks(Surface surface, int left, int top, OverlayFrame frame, LockTracker locks,
             long tick, AccessibilityConfig config) {
+        drawMarks(surface, left, top, frame, locks, tick, config, false);
+    }
+
+    private static void drawMarks(Surface surface, int left, int top, OverlayFrame frame, LockTracker locks,
+            long tick, AccessibilityConfig config, boolean reticleElsewhere) {
         for (int index = 0; index < frame.size(); index++) {
             OverlayMark mark = frame.mark(index);
             int colour = LockPalette.scaleAlpha(mark.argb(), mark.drawnOpacity());
+            boolean theirs = reticleElsewhere && mark.kind() == OverlayMark.Kind.BRACKET
+                    && mark.emphasis() == OverlayMark.Emphasis.SELECTED;
+            if (theirs) {
+                if (mark.pip()) {
+                    drawPip(surface, left, top, mark, colour);
+                }
+                continue;
+            }
             switch (mark.kind()) {
                 case BRACKET -> drawBracket(surface, left, top, mark, colour, config);
                 case STROBE -> drawStrobe(surface, left, top, mark, colour);

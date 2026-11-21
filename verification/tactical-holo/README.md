@@ -17,7 +17,20 @@ the harness goes aboard, and puts both source files back exactly as they were, w
    torpedo salvo, point defense), Defense, and the View page, where it drags the chase camera all the way round her
    and over her, steps through her hull cameras, turns one, and ends on the operator's own eyes;
 4. sets the window to 1920x1080 and 960x540, switches to the classic console and back (H);
-5. sets a second Tactical console on her roof with `/setblock`, in the open, and works the View from it.
+5. sets a second Tactical console on her roof with `/setblock`, in the open, and works the View from it;
+6. photographs Issue #505's other surfaces (ADR-0135 Amendment 3 B8) with live reports: the combat HUD's miniature
+   holotank (`34`), the main viewscreen with the console's reticle in its picture (`35`, `35b`), the Tactical
+   console's monitor face (`36`) and the Science console's rows (`37`) and its TACTICAL TARGET card (`37b`). For `34` and `35` the console's
+   screen is put away with `setScreen(null)`, which tells the server nothing: the seat stays at Tactical and keeps
+   being sent its picture, as when a player looks up from the console (as `verification/hud-cleanup/` does).
+
+**One harness substitution, still `37b` only.** A Science officer's target card shows the ship's Tactical target
+while somebody is seated at Tactical, and one player cannot be at both consoles. For that still the harness keeps the
+Tactical seat's last live report as it leaves the console and hands it to the client as the ship's Tactical picture
+(`TacticalPictureProjection.of`, the server's own construction). Every value in it is one the server sent.
+
+The seated pilot's canopy is not in this tour: `verification/command-cockpit/capture.sh` flies the Halcyon against the
+drone from her own seat, and its stills show the reticle there.
 
 Each step logs `HOLOTOUR step <name> screen=<class> state=[page designated lock contacts keys own camera cameras]`,
 and every named still is written by Minecraft's own `Screenshot.grab`.
@@ -57,3 +70,6 @@ ffmpeg, and Gradle's build outputs to itself: run nothing else under Gradle mean
 | 2026-11-21 (run 15) | 45 stills | both fixed; the re-reviews found that caps added for windows under 640x360 applied at every size, drawing captions, keys and the wordmark at fractional pixels (smeared at 960x540, uneven key labels at 720p). The sizes moved to `HoloWordSizes`, with a test that every size is whole at seven windows |
 | 2026-11-21 (run 16) | 45 stills | every word size whole again: crisp at 960x540 and 1920x1080 (GUI scale 2) |
 | 2026-11-21 (run 17) | 49 stills | adds Weapons, Battlespace, Target and View at 1920x1080 with the game's automatic GUI scale (a unit of 3: captions 16 px, data 24); #1's tag lay on her own hull in the TOP view; fixed |
+| 2026-11-21 (run 18) | 49 stills | the holotank's bank rows (arc and word), mount bars at every size, readable fine labels and the own-hull keep-out, all seen |
+| 2026-11-21 (run 20) | 49 stills | Issue #505's other surfaces, first look: the HUD's tank (`34`), the monitor face (`36`) and the Science rows (`37`) right; the viewscreen's selected contact lay off the picture's edge, so its still showed the overlay's edge arrow, not the reticle; the tour now steps the designation with the HUD hidden |
+| 2026-11-21 (run 21) | 57 stills | the viewscreen's reticle on a selected contact inside its picture (`35c`) and the Science TACTICAL TARGET card (`37b`, taken before the card was changed to name Tactical's target by relation and glyph only) |

@@ -51,6 +51,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -89,22 +90,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     private static HoloPage page = HoloPage.BATTLESPACE;
     private static WeaponFamily family = WeaponFamily.PHASERS;
 
-    final ReticleMotion motion = new ReticleMotion();
-    final ContactTrails trails = new ContactTrails();
+    /** The holotank's camera, the reticle's tank.motion, the tank.trails and the fire results' effects. */
+    final HoloTank tank = new HoloTank();
     private final long openedAt = Util.getMillis();
     private long pageAt = openedAt;
 
-    /** The holotank's camera: where it is, and where it is easing to. */
-    double tankYaw = -0.55;
-    double tankPitch = 0.5;
-    double tankZoom = 1.0;
-    final double[] tankFocus = new double[3];
-    double tankYawGoal = -0.55;
-    double tankPitchGoal = 0.5;
-    double tankZoomGoal = 1.0;
-    final double[] tankFocusGoal = new double[3];
-    /** 0 free, 1 top, 2 chase, 3 duel. */
-    int tankMode;
     /** The Weapons and Defense pages' cameras. */
     double defenseYaw = 0.8;
     double defensePitch = 0.35;
@@ -112,14 +102,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     /** The waves crossing the seat's own shield shell and the target's, and when its hull was last struck. */
     final List<HoloSolids.Ripple> ownRipples = new ArrayList<>();
-    final List<HoloSolids.Ripple> targetRipples = new ArrayList<>();
-    long targetStruckAt = Long.MIN_VALUE / 2;
-    long firedAt = Long.MIN_VALUE / 2;
-    /** When this seat's newest launch was answered LAUNCHED: the holotank's launch streak. */
-    long launchedAt = Long.MIN_VALUE / 2;
     private final int[] chargeHeld = new int[6];
     private boolean chargesKnown;
-    private long resultSeen = Long.MIN_VALUE;
 
     /** The View page's magnification. */
     int zoom = ViewZoom.minimum();
@@ -130,7 +114,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     private boolean dragging;
     private final Set<Integer> held = new HashSet<>();
     private final ShipAlertPresentation alerts = new ShipAlertPresentation();
-    private long lastFrameMs = openedAt;
 
     /**
      * @param menu the synced menu
@@ -255,15 +238,15 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         f.mouseY = mouseY * toUnits;
         f.boot = f.config.motionReduced() ? 1.0 : Math.min(1.0, (f.nowMs - openedAt) / (double) BOOT_MS);
         f.send = this::send;
-        f.motion = motion;
-        f.trails = trails;
+        f.motion = tank.motion;
+        f.trails = tank.trails;
         f.ownRipples = ownRipples;
         f.science = ScienceClientState.current();
         ScienceProjection current = f.science.orElse(null);
         if (current != decoded) {
             decoded = current;
             contacts = current == null ? OverlayContacts.EMPTY : OverlayContacts.of(current);
-            trails.observe(contacts);
+            tank.trails.observe(contacts);
         }
         f.contacts = contacts;
         f.locks = ScienceClientState.locks();
@@ -289,7 +272,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 f.feedback, f.status);
         f.board = WeaponsBoard.of(f.readiness, f.banks, family);
         f.combat = TacticalConsolePresentation.viewOf(f.science, readouts, f.readout, f.readiness);
-        ownShip(f);
+        ownShip(minecraft, f);
         for (OverlayContact contact : contacts.contacts()) {
             if (contact.selected()) {
                 f.designated = contact;
@@ -306,16 +289,21 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             }
         }
         long token = f.designated == null ? ReticleMotion.NONE : f.designated.token().value();
-        Set<ReticleMotion.Cue> cues = motion.update(token, f.lock, f.nowMs);
+        Set<ReticleMotion.Cue> cues = tank.motion.update(token, f.lock, f.nowMs);
         if (cues.contains(ReticleMotion.Cue.DESIGNATED) && f.designated != null && f.designated.positioned()) {
-            swing(f);
+            tank.swing(f);
         }
         effects(f);
         return f;
     }
 
-    /** Where the seat's own ship is and how she lies, from the transform this client renders her with. */
-    private void ownShip(TacticalHoloFrame f) {
+    /**
+     * Where the seat's own ship is and how she lies, from the transform this client renders her with.
+     *
+     * @param minecraft the client
+     * @param f the frame, whose {@code ship} is already set
+     */
+    static void ownShip(Minecraft minecraft, TacticalHoloFrame f) {
         ClientLevel level = minecraft.level;
         if (minecraft.player != null) {
             f.ownX = minecraft.player.getX();
@@ -343,21 +331,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 m.m12(), m.m22());
     }
 
-    /** The holotank's camera swings to put a newly designated contact on the far side of the seat's own ship. */
-    private void swing(TacticalHoloFrame f) {
-        if (tankMode != 0) {
-            return;
-        }
-        double dx = f.designated.positionX() - f.ownX;
-        double dy = f.designated.positionY() - f.ownY;
-        double dz = f.designated.positionZ() - f.ownZ;
-        tankYawGoal = -Math.atan2(dx, dz) + 0.5;
-        tankPitchGoal = 0.42;
-        tankFocusGoal[0] = dx * 0.28;
-        tankFocusGoal[1] = dy * 0.28;
-        tankFocusGoal[2] = dz * 0.28;
-    }
-
     /**
      * What this seat's own reports say just happened, turned into what the holograms show: a wave across the face of
      * the seat's own shield whose charge fell, and across the target's shell or a flash of its hull when a fire
@@ -365,7 +338,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
      */
     private void effects(TacticalHoloFrame f) {
         ownRipples.removeIf(ripple -> f.nowMs - ripple.atMs() > HoloSolids.Ripple.LIFE_MS);
-        targetRipples.removeIf(ripple -> f.nowMs - ripple.atMs() > HoloSolids.Ripple.LIFE_MS);
         f.readout.ifPresent(readout -> {
             for (var row : readout.tactical().regions()) {
                 int face = row.region().ordinal();
@@ -384,35 +356,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             }
             chargesKnown = true;
         });
-        f.latest.ifPresent(result -> {
-            if (result.sequence() == resultSeen) {
-                return;
-            }
-            boolean first = resultSeen == Long.MIN_VALUE;
-            resultSeen = result.sequence();
-            if (first) {
-                // What was answered before the console opened is history, not something to replay.
-                return;
-            }
-            FireOutcome outcome = result.outcome();
-            if (outcome == FireOutcome.FIRED || outcome == FireOutcome.LAUNCHED || outcome == FireOutcome.HIT_SHIELD
-                    || outcome == FireOutcome.HIT_HULL || outcome == FireOutcome.MISS) {
-                firedAt = f.nowMs;
-            }
-            if (result.relation() != FireTargetRelation.DESIGNATED) {
-                return;
-            }
-            if (outcome == FireOutcome.LAUNCHED) {
-                // Only a launch answered for the designated contact streaks to it.
-                launchedAt = f.nowMs;
-            }
-            if (outcome == FireOutcome.HIT_SHIELD) {
-                double[] axis = HoloDefensePage.AXES[result.face().map(Enum::ordinal).orElse(0)];
-                targetRipples.add(new HoloSolids.Ripple(axis[0], axis[1], axis[2], f.nowMs, 1.2));
-            } else if (outcome == FireOutcome.HIT_HULL) {
-                targetStruckAt = f.nowMs;
-            }
-        });
+        tank.observe(f);
     }
 
     // ------------------------------------------------------------------------------------------ render
@@ -429,7 +373,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         }
         TacticalHoloFrame f = gather(graphics, mouseX, mouseY);
         frame = f;
-        easeCamera(f);
+        tank.ease(f);
         double scale = f.layout.unit() / minecraft.getWindow().getGuiScale();
         graphics.pose().pushPose();
         graphics.pose().scale((float) scale, (float) scale, 1.0f);
@@ -476,40 +420,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         // Everything is drawn by render: this console has no slots and no panel texture.
-    }
-
-    private void easeCamera(TacticalHoloFrame f) {
-        double seconds = Math.min(0.1, (f.nowMs - lastFrameMs) / 1000.0);
-        lastFrameMs = f.nowMs;
-        double share = f.config.motionReduced() ? 1.0 : 1.0 - Math.exp(-seconds * 4.5);
-        if (tankMode == 1) {
-            tankPitchGoal = 1.5;
-            tankYawGoal = 0.0;
-            java.util.Arrays.fill(tankFocusGoal, 0.0);
-        } else if (tankMode == 2) {
-            double[] bow = new double[3];
-            HoloSolids.apply(f.ownRotation, 0, 0, 1, bow);
-            tankPitchGoal = 0.32;
-            tankYawGoal = -Math.atan2(bow[0], bow[2]);
-            tankFocusGoal[0] = bow[0] * 260;
-            tankFocusGoal[1] = 0;
-            tankFocusGoal[2] = bow[2] * 260;
-        } else if (tankMode == 3 && f.designated != null && f.designated.positioned()) {
-            double dx = f.designated.positionX() - f.ownX;
-            double dy = f.designated.positionY() - f.ownY;
-            double dz = f.designated.positionZ() - f.ownZ;
-            tankFocusGoal[0] = dx * 0.5;
-            tankFocusGoal[1] = dy * 0.5;
-            tankFocusGoal[2] = dz * 0.5;
-            tankYawGoal = -Math.atan2(dx, dz) + Math.PI / 2;
-            tankPitchGoal = 0.3;
-        }
-        tankYaw = HoloCam.turnToward(tankYaw, tankYawGoal, share);
-        tankPitch += (tankPitchGoal - tankPitch) * share;
-        tankZoom += (tankZoomGoal - tankZoom) * share;
-        for (int axis = 0; axis < 3; axis++) {
-            tankFocus[axis] += (tankFocusGoal[axis] - tankFocus[axis]) * share;
-        }
     }
 
     // ------------------------------------------------------------------------------------------ chrome
@@ -611,8 +521,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     () -> HoloExteriorView.next(menu::status),
                     Component.translatable("voidcraft.tactical.holo.key.view_camera.tooltip"));
         } else {
-            f.key(at[5], Component.translatable("voidcraft.tactical.holo.key.camera." + tankMode), HoloPen.CYAN,
-                    page == HoloPage.BATTLESPACE, tankMode != 0, () -> tankMode = (tankMode + 1) % 4,
+            f.key(at[5], Component.translatable("voidcraft.tactical.holo.key.camera." + tank.tankMode), HoloPen.CYAN,
+                    page == HoloPage.BATTLESPACE, tank.tankMode != 0, () -> tank.tankMode = (tank.tankMode + 1) % 4,
                     Component.translatable("voidcraft.tactical.holo.key.camera.tooltip"));
         }
         f.key(at[6], Component.translatable("voidcraft.tactical.holo.key.classic"),
@@ -771,11 +681,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         double scale = minecraft.getWindow().getGuiScale();
         switch (page) {
             case BATTLESPACE -> {
-                tankMode = 0;
-                tankYaw += dragX * scale * 0.0035;
-                tankYawGoal = tankYaw;
-                tankPitch = Math.max(0.08, Math.min(1.5, tankPitch + dragY * scale * 0.003));
-                tankPitchGoal = tankPitch;
+                tank.tankMode = 0;
+                tank.tankYaw += dragX * scale * 0.0035;
+                tank.tankYawGoal = tank.tankYaw;
+                tank.tankPitch = Math.max(0.08, Math.min(1.5, tank.tankPitch + dragY * scale * 0.003));
+                tank.tankPitchGoal = tank.tankPitch;
             }
             case TARGET -> targetYaw += dragX * scale * 0.004;
             case WEAPONS -> {
@@ -815,7 +725,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         } else if (page == HoloPage.VIEW) {
             zoom(delta > 0.0 ? ViewZoom.in(zoom) : ViewZoom.out(zoom));
         } else if (page == HoloPage.BATTLESPACE) {
-            tankZoomGoal = Math.max(0.6, Math.min(3.2, tankZoomGoal * (delta > 0.0 ? 1.14 : 0.88)));
+            tank.tankZoomGoal = Math.max(0.6, Math.min(3.2, tank.tankZoomGoal * (delta > 0.0 ? 1.14 : 0.88)));
         } else if (page == HoloPage.WEAPONS) {
             HoloWeaponsPage.scroll(delta);
         }
@@ -851,7 +761,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 if (page == HoloPage.VIEW) {
                     HoloExteriorView.next(menu::status);
                 } else {
-                    tankMode = (tankMode + 1) % 4;
+                    tank.tankMode = (tank.tankMode + 1) % 4;
                 }
             }
             case GLFW.GLFW_KEY_H -> {
