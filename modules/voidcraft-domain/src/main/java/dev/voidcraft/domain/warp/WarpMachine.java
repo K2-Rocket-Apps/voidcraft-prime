@@ -20,8 +20,8 @@ import java.util.Optional;
  * <p>The life of a warp: ARM checks the route and the ship (VALIDATING), then the coils draw power into the field
  * (CHARGING) until it is full (READY). ENGAGE needs the field full, a slow ship and the crew's confirmation (the
  * bubble turns her down the lane itself); it spends the field once and spins up (ENGAGING), and then the bubble
- * carries her into the corridor (TRANSIT). Transit runs on the clock; at its end, or when it must stop, she is placed at the lane point
- * reached (ARRIVING or DROPPING_OUT), and the coils vent (COOLDOWN).
+ * carries her into the corridor (TRANSIT). Transit runs on the clock; at its end, or when it must stop, she is
+ * placed at the lane point reached (ARRIVING or DROPPING_OUT), and the coils vent (COOLDOWN).
  */
 public final class WarpMachine {
 
