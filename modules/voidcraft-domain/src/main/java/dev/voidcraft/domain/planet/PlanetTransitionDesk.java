@@ -55,6 +55,12 @@ public final class PlanetTransitionDesk {
         return number;
     }
 
+    /** Replaces a remembered answer, when a queued request is refused at its turn: a replay then says so. */
+    public void amend(String key, Answer answer) {
+        Objects.requireNonNull(answer, "answer");
+        if (answered.containsKey(Objects.requireNonNull(key, "key"))) { answered.put(key, answer); }
+    }
+
     public boolean queued(ShipKey ship) {
         return queue.stream().anyMatch(e -> e.ask().ship().ship().equals(ship));
     }

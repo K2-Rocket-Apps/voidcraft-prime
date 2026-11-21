@@ -1,0 +1,72 @@
+PASS a hull was assembled in voidcraft:space
+PASS Earth bound itself on the first tick its frame was known (no bind-earth command)
+PASS /vcadmin planet status answers the operator
+PASS /vcadmin planet compat lists every participant and how its state crosses -- 15 lines
+PASS out-of-range: pressed through the Helm station and refused by name (OUT_OF_RANGE) -- e command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: refused OUT_OF_RANGE (394 km above the face; the rendezvous range is 290 km)
+PASS crowd: pressed through the Helm station and refused by name (CREW) -- us applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: refused CREW (0 players and 65 other entities aboard; at most 16 players and 64 in all)
+PASS wrong-region: pressed through the Helm station and refused by name (WRONG_REGION) -- l/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request leave-orbit sol/earth ship 1 by actor#1: refused WRONG_REGION (in SURFACE at -122 m; climb above 23200 m)
+PASS the crew refusal counts the 65 entities aboard -- t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: refused CREW (0 players and 65 other entities aboard; at most 16 players and 64 in all)
+PASS the insertion request was accepted at the Helm --  ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: accepted #1
+PASS a second press while one is in hand is answered, not queued -- ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: refused BUSY
+PASS insertion ended DESTINATION -- TRANSFER insertion PLANET planet transfer 1 DESCEND ended DESTINATION
+PASS leave ended DESTINATION -- TRANSFER leave PLANET planet transfer 2 ASCEND ended DESTINATION
+PASS climb-insertion ended DESTINATION -- TRANSFER climb-insertion PLANET planet transfer 4 DESCEND ended DESTINATION
+PASS climb-release ended DESTINATION -- TRANSFER climb-release PLANET planet transfer 5 ASCEND ended DESTINATION
+PASS a cancel before the native move left the hull where she was -- TRANSFER cancel PLANET planet transfer 3 DESCEND ended CANCELLED
+PASS climbing past the release height asked for her release through the same request path -- AUTO climb PLANET-REQUEST request leave-orbit sol/earth ship 1 by release-height: accepted #1
+PASS one native engine move per completed crossing, four in all -- 4 native, 4 completed
+PASS nothing was quarantined
+PASS she arrived in upper orbit, under the capture line (inserted at 44 km and falling) -- HEIGHT inserted 43275.94443974711
+PASS the insertion's motion was logged
+PASS the insertion carried the pilot's own velocity, none of Earth's 7.8 km/s -- (0.0, 0.0, 0.0)
+PASS inserted: the item crossed with the hull, exactly once, into minecraft:overworld -- ENTITY inserted item in=minecraft:overworldx1 pos=has the following entity data: [-18495.82430954242d, 44067.13460536555d, -47965.17966881239d]
+PASS inserted: the stand crossed with the hull, exactly once, into minecraft:overworld -- ENTITY inserted stand in=minecraft:overworldx1 pos=has the following entity data: [-18495.86320827435d, 44067.134605365434d, -47964.18042565306d]
+PASS inserted: the yard crossed with the hull, exactly once, into minecraft:overworld -- ENTITY inserted yard in=minecraft:overworldx1 pos=has the following entity data: [-2.86699545E7d, 133.0d, 1.22900495E7d]
+PASS left: the yard crossed with the hull, exactly once, into voidcraft:space -- ENTITY left yard in=voidcraft:spacex1 pos=has the following entity data: [-2.86699545E7d, 133.0d, 1.22900495E7d]
+PASS the insertion placed all three non-player passengers by UUID -- 3
+PASS the shipyard stand was placed on each of the four crossings -- 4
+INFO ship=1 players=1 passengers=4 [PLAYER:player:ec2d2d19-7ce2-3188-8fe4-3d2a7fd7c23c, ITEM:minecraft:item:00000029-0000-0000-0000-000000000001, MOB:minecraft:armor_stand:00000029-0000-0000-0000-000000000002, SHIPYARD:minecraft:armor_stand:00000029-0000-0000-0000-000000000003]
+PASS a shipyard entity crossed as a SHIPYARD passenger
+PASS the shipyard stand is back in space after the climb release -- ENTITY end yard in=voidcraft:spacex1 pos=has the following entity data: [-2.86699545E7d, 133.0d, 1.22900495E7d]
+PASS before: exactly one ship, ship#1 -- SHIPS before ship#1@3 (hull now in voidcraft:space)
+PASS inserted: exactly one ship, ship#1 -- SHIPS inserted ship#1@5 (hull now in minecraft:overworld)
+PASS left: exactly one ship, ship#1 -- SHIPS left ship#1@7 (hull now in voidcraft:space)
+PASS end: exactly one ship, ship#1 -- SHIPS end ship#1@11 (hull now in voidcraft:space)
+PASS before: 13 diamond in exactly one dimension -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS before: 5 iron in exactly one dimension -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS inserted: 13 diamond in exactly one dimension -- {'voidcraft:space': 0, 'minecraft:overworld': 13}
+PASS inserted: 5 iron in exactly one dimension -- {'voidcraft:space': 0, 'minecraft:overworld': 5}
+PASS left: 13 diamond in exactly one dimension -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS left: 5 iron in exactly one dimension -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS end: 13 diamond in exactly one dimension -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS end: 5 iron in exactly one dimension -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS before: PlanetA holds exactly 7 emerald -- INVENTORY before PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PASS before-insertion: PlanetA holds exactly 7 emerald -- INVENTORY before-insertion PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PASS inserted: PlanetA holds exactly 7 emerald -- INVENTORY inserted PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PASS left: PlanetA holds exactly 7 emerald -- INVENTORY left PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PASS end: PlanetA holds exactly 7 emerald -- INVENTORY end PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PASS PlanetA (crew) was shown REFUSED from the server's own record
+PASS PlanetA (crew) was shown SURVEYING from the server's own record
+PASS PlanetA (crew) was shown PREPARING from the server's own record
+PASS PlanetA (crew) was shown ARRIVED from the server's own record
+PASS PlanetA (crew) was shown RETURNED from the server's own record
+PASS PlanetA was told the out-of-range refusal by name
+PASS PlanetB, never aboard, received no planet progress record (no disclosure to observers) -- 0 lines
+PASS every progress record logged its recipient count
+PASS PlanetA: no duplicate ship create on the client
+PASS PlanetB: no duplicate ship create on the client
+INFO COST transfer=1 passengerSaveMs=1464.493991
+INFO TICKS transfer=1 samples=39 p50Ms=31.812849 p95Ms=1532.294634 p99Ms=5333.584992 maxMs=5333.584992
+INFO COST transfer=1 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=24 invokeToTerminalTicks=11 nativeMs=520.899166 scopedSaveMs=4755.293547 journalBytes=198 wallMs=9754.42921
+INFO COST transfer=2 passengerSaveMs=1512.920456
+INFO TICKS transfer=2 samples=33 p50Ms=42.575804 p95Ms=1092.239272 p99Ms=1557.979227 maxMs=1557.979227
+INFO COST transfer=2 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=19 invokeToTerminalTicks=11 nativeMs=41.351789 scopedSaveMs=1026.862433 journalBytes=299 wallMs=4290.165793
+INFO TICKS transfer=3 samples=7 p50Ms=15.388879 p95Ms=25.450453 p99Ms=25.450453 maxMs=25.450453
+INFO COST transfer=3 direction=DESCEND outcome=CANCELLED admitToInvokeTicks=19 invokeToTerminalTicks=0 nativeMs=41.351789 scopedSaveMs=1026.862433 journalBytes=400 wallMs=353.979449
+INFO COST transfer=4 passengerSaveMs=645.442198
+INFO TICKS transfer=4 samples=34 p50Ms=37.126566 p95Ms=698.674584 p99Ms=1243.003244 maxMs=1243.003244
+INFO COST transfer=4 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=18 invokeToTerminalTicks=13 nativeMs=1094.390075 scopedSaveMs=136.692624 journalBytes=501 wallMs=3597.090631
+INFO COST transfer=5 passengerSaveMs=450.838458
+INFO TICKS transfer=5 samples=36 p50Ms=9.693824 p95Ms=352.128443 p99Ms=466.907546 maxMs=466.907546
+INFO COST transfer=5 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=16 invokeToTerminalTicks=17 nativeMs=16.603142 scopedSaveMs=326.033256 journalBytes=602 wallMs=2236.1727
+56/56 passed

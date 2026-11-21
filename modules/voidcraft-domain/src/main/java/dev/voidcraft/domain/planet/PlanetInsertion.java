@@ -51,15 +51,30 @@ public final class PlanetInsertion {
      * @throws IllegalArgumentException when the hull is outside the rendezvous range or the target is off the chart
      */
     public static SurfaceMotion insert(PlanetBinding binding, BodyFrame body, Motion pilot, Optional<Target> target) {
+        return place(binding, body, pilot, target, true);
+    }
+
+    /**
+     * The same placement without the range and chart checks, for the native move's own tick: the request was judged
+     * when it was surveyed, and the body has moved since (a hull near the edge of the range can be past it by the
+     * move). A durable intent is never refused for that.
+     */
+    public static SurfaceMotion insertAtMove(PlanetBinding binding, BodyFrame body, Motion pilot,
+            Optional<Target> target) {
+        return place(binding, body, pilot, target, false);
+    }
+
+    private static SurfaceMotion place(PlanetBinding binding, BodyFrame body, Motion pilot, Optional<Target> target,
+            boolean checked) {
         Objects.requireNonNull(target, "target");
         SurfaceMotion captured = PlanetTransforms.captureAssisted(binding, body, pilot, false);
-        if (captured.height() > rendezvousHeight(binding)) {
+        if (checked && captured.height() > rendezvousHeight(binding)) {
             throw new IllegalArgumentException("hull is outside the rendezvous range");
         }
         PlanetAddress address = captured.address();
         if (target.isPresent()) {
             Target chart = target.orElseThrow();
-            if (!onChart(binding, chart)) {
+            if (checked && !onChart(binding, chart)) {
                 throw new IllegalArgumentException("target is outside the chart");
             }
             address = new PlanetAddress(binding.body(), binding.revision(), chart.face(), chart.u(), chart.v());

@@ -1,0 +1,120 @@
+STATUS autobind (Minecraft) planet journal usable, generation 0, allocated 0, receipts 0
+STATUS autobind watch none
+STATUS autobind measured: transfers 0, admit->invoke 0 ticks, invoke->terminal 0 ticks, native move 0 us, scoped save 0 us, most census cells in a tick 0
+STATUS autobind pending arrivals 0
+STATUS autobind requests enabled (defaults (no voidcraft-planets.properties)), autobind true, bindings 1, queued 0 of 8, ships on surface worlds 0
+STATUS autobind in minecraft:overworld
+SHIP 1 plate=-28669952,128,12290047 model=[-28669951.499999974, 128.5000000000002, 12290047.499999987] world=(0.5000000260770321, 100.5000000000002, 0.49999998696148396)
+POWER built (Minecraft) power: networks=1 isolated=0 topologyVersion=14 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+INVENTORY before PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+INVENTORY before PlanetB has the following entity data: [{Slot: 0b, id: "minecraft:gold_ingot", Count: 5b}]
+CARGO before diamond voidcraft:space has the following block data: [{Slot: 0b, id: "minecraft:diamond", Count: 13b}]
+CARGO before diamond minecraft:overworld not loaded
+CARGO before iron voidcraft:space has the following block data: [{Slot: 4b, id: "minecraft:iron_ingot", Count: 5b}]
+CARGO before iron minecraft:overworld not loaded
+SHIPS before ship#1@3 (hull now in voidcraft:space)
+PHASE prod-admin
+ADMIN (Minecraft) requests enabled (defaults (no voidcraft-planets.properties)), autobind true, bindings 1, queued 0 of 8, ships on surface worlds 0
+ADMIN (Minecraft) compatibility for ship 1: 15 participants
+ADMIN (Minecraft)   appearance BLOCKS_WHILE - looks are kept in shipyard chunk attachments the move does not copy
+ADMIN (Minecraft)   components KEYED - component records keyed by ship; digest-verified
+ADMIN (Minecraft)   power KEYED - power graph keyed by ship; digest-verified
+ADMIN (Minecraft)   shields KEYED - shield faces and charge keyed by ship
+ADMIN (Minecraft)   damage KEYED - condition, breaches and repair tasks keyed by ship
+ADMIN (Minecraft)   combat-status KEYED - ADR-0121 status keyed by ship
+ADMIN (Minecraft)   atmosphere DERIVED - compartment topology re-derived from the moved blocks on reactivation
+ADMIN (Minecraft)   crew-tasks KEYED - the crew board keyed by ship
+ADMIN (Minecraft)   automation KEYED - rules and switches keyed by ship
+ADMIN (Minecraft)   ownership KEYED - survival ownership keyed by ship
+ADMIN (Minecraft)   cargo KEYED - containers move with their blocks; digest-verified
+ADMIN (Minecraft)   hangar KEYED - docked craft are blocks of the carrier
+ADMIN (Minecraft)   autopilot BLOCKS_WHILE - a course is flown in one world's coordinates
+ADMIN (Minecraft)   tractor BLOCKS_WHILE - a tractor link joins two hulls in one world
+ADMIN (Minecraft)   transporter BLOCKS_WHILE - a transport in flight holds patterns in one world
+PHASE prod-out-of-range
+PARK parked ship 1 in voidcraft:space at POS_Y (1000.0, -2000.0) 400000.0 m above Earth: WorldPoint[x=871094.1286522496, y=497001.91405195725, z=1437485.3453274155]
+BOARD boarded PlanetA onto ship 1 in voidcraft:space at WorldPoint[x=871093.1686830291, y=497005.6298886212, z=1437488.087774677]
+REQUEST out-of-range submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: refused OUT_OF_RANGE (394 km above the face; the rendezvous range is 290 km)
+PHASE prod-crowd
+PARK parked ship 1 in voidcraft:space at POS_Y (1000.0, -2000.0) 150000.0 m above Earth: WorldPoint[x=822622.253358955, y=268858.9076090032, z=1370982.3799524675]
+REQUEST crowd submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: refused CREW (0 players and 65 other entities aboard; at most 16 players and 64 in all)
+PHASE prod-insertion
+PARK parked ship 1 in voidcraft:space at POS_Y (1000.0, -2000.0) 150000.0 m above Earth: WorldPoint[x=761977.6292095477, y=269073.42102017626, z=1409645.6968632182]
+ENTITY before-insertion item in=voidcraft:spacex1 pos=has the following entity data: [761976.1292095222d, 269077.92102017626d, 1409643.1968632322d]
+ENTITY before-insertion stand in=voidcraft:spacex1 pos=has the following entity data: [761975.1292095222d, 269077.92102017626d, 1409643.1968632322d]
+ENTITY before-insertion yard in=voidcraft:spacex1 pos=has the following entity data: [-2.86699545E7d, 133.0d, 1.22900495E7d]
+INVENTORY before-insertion PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+BOARD boarded PlanetA onto ship 1 in voidcraft:space at WorldPoint[x=761978.0093809833, y=269077.0081369008, z=1409648.7362814657]
+REQUEST insertion submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: accepted #1
+REQUEST second-press submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: refused BUSY
+TRANSFER insertion PLANET planet transfer 1 DESCEND ended DESTINATION
+WHERE inserted epoch=5 dim=minecraft:overworld at=WorldPoint[x=-18491.68564047776, y=43367.750962371414, z=-47966.519694032744]
+HEIGHT inserted 43275.94443974711
+CARGO inserted diamond voidcraft:space is not a block entity
+CARGO inserted diamond minecraft:overworld has the following block data: [{Slot: 0b, id: "minecraft:diamond", Count: 13b}]
+CARGO inserted iron voidcraft:space is not a block entity
+CARGO inserted iron minecraft:overworld has the following block data: [{Slot: 4b, id: "minecraft:iron_ingot", Count: 5b}]
+SHIPS inserted ship#1@5 (hull now in minecraft:overworld)
+ENTITY inserted item in=minecraft:overworldx1 pos=has the following entity data: [-18495.82430954242d, 44067.13460536555d, -47965.17966881239d]
+ENTITY inserted stand in=minecraft:overworldx1 pos=has the following entity data: [-18495.86320827435d, 44067.134605365434d, -47964.18042565306d]
+ENTITY inserted yard in=minecraft:overworldx1 pos=has the following entity data: [-2.86699545E7d, 133.0d, 1.22900495E7d]
+INVENTORY inserted PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+POWER inserted (Minecraft) power: networks=1 isolated=0 topologyVersion=14 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+STATUS inserted (Minecraft) planet journal usable, generation 11, allocated 1, receipts 1
+STATUS inserted watch none
+STATUS inserted measured: transfers 1, admit->invoke 24 ticks, invoke->terminal 11 ticks, native move 520899 us, scoped save 4755293 us, most census cells in a tick 128
+STATUS inserted pending arrivals 0
+STATUS inserted requests enabled (defaults (no voidcraft-planets.properties)), autobind true, bindings 1, queued 0 of 8, ships on surface worlds 1
+STATUS inserted   request enter-orbit sol/earth ship 1 by actor#1: refused OUT_OF_RANGE (394 km above the face; the rendezvous range is 290 km)
+PHASE prod-surface
+PARK parked ship 1 in minecraft:overworld at POS_Y (1400.0, -2300.0) 3000.0 m above Earth: WorldPoint[x=1400.0, y=3064.0, z=-2300.0]
+PARK parked ship 1 in minecraft:overworld at POS_Y (1400.0, -2300.0) 80.0 m above Earth: WorldPoint[x=1400.0, y=144.0, z=-2300.0]
+TOUCHDOWN height=-121.50259511929048
+WHERE landed epoch=5 dim=minecraft:overworld at=WorldPoint[x=1413.827125088012, y=-57.502595119290476, z=-2302.1035845447204]
+REQUEST wrong-region submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (leave-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request leave-orbit sol/earth ship 1 by actor#1: refused WRONG_REGION (in SURFACE at -122 m; climb above 23200 m)
+PHASE prod-leave
+PARK parked ship 1 in minecraft:overworld at POS_Y (1400.0, -2300.0) 30000.0 m above Earth: WorldPoint[x=1400.0, y=30064.0, z=-2300.0]
+BOARD boarded PlanetA onto ship 1 in minecraft:overworld at WorldPoint[x=1401.0, y=30068.410555572133, z=-2301.0]
+REQUEST leave submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (leave-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request leave-orbit sol/earth ship 1 by actor#1: accepted #1
+TRANSFER leave PLANET planet transfer 2 ASCEND ended DESTINATION
+WHERE left epoch=7 dim=voidcraft:space at=WorldPoint[x=288369.14182335715, y=161397.1534636275, z=1534658.26881835]
+CARGO left diamond voidcraft:space has the following block data: [{Slot: 0b, id: "minecraft:diamond", Count: 13b}]
+CARGO left diamond minecraft:overworld not loaded
+CARGO left iron voidcraft:space has the following block data: [{Slot: 4b, id: "minecraft:iron_ingot", Count: 5b}]
+CARGO left iron minecraft:overworld not loaded
+SHIPS left ship#1@7 (hull now in voidcraft:space)
+ENTITY left item in=none pos=No entity
+ENTITY left stand in=none pos=No entity
+ENTITY left yard in=voidcraft:spacex1 pos=has the following entity data: [-2.86699545E7d, 133.0d, 1.22900495E7d]
+INVENTORY left PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PHASE prod-cancel
+PARK parked ship 1 in voidcraft:space at POS_Y (-3000.0, 500.0) 120000.0 m above Earth: WorldPoint[x=129909.22144853481, y=241760.78396677267, z=1599275.4926512912]
+TRANSFER cancel PLANET planet transfer 3 DESCEND ended CANCELLED
+WHERE cancelled epoch=7 dim=voidcraft:space at=WorldPoint[x=129909.22144853481, y=241760.78396677267, z=1599275.4926512912]
+PHASE prod-climb
+PARK parked ship 1 in voidcraft:space at POS_Y (-3000.0, 500.0) 120000.0 m above Earth: WorldPoint[x=60264.278262276064, y=242700.39563837356, z=1601382.4282030426]
+REQUEST climb-insertion submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: accepted #1
+TRANSFER climb-insertion PLANET planet transfer 4 DESCEND ended DESTINATION
+PARK parked ship 1 in minecraft:overworld at POS_Y (-3000.0, 500.0) 46480.0 m above Earth: WorldPoint[x=-3000.0, y=46544.0, z=500.0]
+TRANSFER climb-release PLANET planet transfer 5 ASCEND ended DESTINATION
+AUTO climb PLANET-REQUEST request leave-orbit sol/earth ship 1 by release-height: accepted #1
+WHERE end epoch=11 dim=voidcraft:space at=WorldPoint[x=-78772.18470652308, y=177085.58080630834, z=1567634.1840019205]
+CARGO end diamond voidcraft:space has the following block data: [{Slot: 0b, id: "minecraft:diamond", Count: 13b}]
+CARGO end diamond minecraft:overworld not loaded
+CARGO end iron voidcraft:space has the following block data: [{Slot: 4b, id: "minecraft:iron_ingot", Count: 5b}]
+CARGO end iron minecraft:overworld not loaded
+SHIPS end ship#1@11 (hull now in voidcraft:space)
+ENTITY end item in=none pos=No entity
+ENTITY end stand in=none pos=No entity
+ENTITY end yard in=voidcraft:spacex1 pos=has the following entity data: [-2.86699545E7d, 133.0d, 1.22900495E7d]
+INVENTORY end PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+INVENTORY end PlanetB has the following entity data: [{Slot: 0b, id: "minecraft:gold_ingot", Count: 5b}]
+STATUS end (Minecraft) planet journal usable, generation 49, allocated 5, receipts 5
+STATUS end watch none
+STATUS end measured: transfers 5, admit->invoke 16 ticks, invoke->terminal 17 ticks, native move 16603 us, scoped save 326033 us, most census cells in a tick 128
+STATUS end pending arrivals 0
+STATUS end requests enabled (defaults (no voidcraft-planets.properties)), autobind true, bindings 1, queued 0 of 8, ships on surface worlds 0
+STATUS end   request enter-orbit sol/earth ship 1 by actor#1: refused OUT_OF_RANGE (394 km above the face; the rendezvous range is 290 km)
+PHASE done
+server exit 0
+witness restored

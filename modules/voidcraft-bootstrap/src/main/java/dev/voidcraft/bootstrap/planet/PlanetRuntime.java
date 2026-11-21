@@ -247,6 +247,10 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         /** Non-player passengers were moved by placement, so the receipt waits for one more scoped save. */
         boolean entitiesMoved;
         int entityWaits;
+        /** True while the arrival is worked out at the native move's own tick (no validation may throw then). */
+        boolean atMove;
+        /** The crew asked to cancel; a cancel the coordinator made for a refusal is told as that refusal. */
+        boolean userCancelled;
         Transfer(ShipKey ship, PlanetBinding binding, Direction direction, ShipHandle handle) {
             this.ship = ship; this.binding = binding; this.direction = direction; this.handle = handle;
         }
@@ -544,6 +548,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (transfer != null && transfer.request == null && transfer.id != null) {
             survey(tick);
         }
+        queueBeat(tick);
         publishTransfer();
         if (allocationToken == 0) {
             coordinator.advance(tick, System.nanoTime(), TickPhase.P8_COMMIT);
@@ -614,7 +619,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (outcome == PlanetTransfer.Outcome.DESTINATION) {
             boolean owedChanged = false;
             for (Map.Entry<UUID, Arrival> entry : arrivals.entrySet()) {
-                if (entry.getValue().ship().equals(done.ship) && !entry.getValue().owed()) {
+                if (entry.getValue().ship().equals(done.ship) && !entry.getValue().owed()
+                        && server.getPlayerList().getPlayer(entry.getKey()) == null) {
                     entry.setValue(entry.getValue().owe());
                     owedChanged = true;
                 }
@@ -633,7 +639,14 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             Refusal refusal = Refusal.NONE;
             switch (outcome) {
                 case DESTINATION -> phase = done.direction == Direction.DESCEND ? Phase.ARRIVED : Phase.RETURNED;
-                case CANCELLED -> phase = Phase.CANCELLED;
+                case CANCELLED -> {
+                    if (done.userCancelled || status.fault() == Fault.NONE) {
+                        phase = Phase.CANCELLED;
+                    } else {
+                        phase = Phase.REFUSED;
+                        refusal = refusalOf(status.fault());
+                    }
+                }
                 case QUARANTINED -> phase = Phase.QUARANTINED;
                 default -> {
                     phase = Phase.REFUSED;
@@ -821,11 +834,23 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (t != null && t.id != null) { transfers.release(t.id); }
         releaseTickets(t);
         transfer = null;
-        watch = null;
+        if (t != null) {
+            // Review of #41: an automatic release refused at the survey is not asked again every sweep.
+            releaseBackoff.put(t.ship, now.tick() + RELEASE_BACKOFF_TICKS);
+        }
+        if (watch != null && (t == null || watch.ship.equals(t.ship))) { watch = null; }
         if (t != null && t.ask.isPresent() && refusal.isPresent()) {
             publish(t.ship, t.passengers, progress(t.number, t.ask.orElseThrow(), Phase.REFUSED,
                     refusal.orElseThrow(), 0, 0, 0, why));
         }
+    }
+
+    /** A refusal the coordinator recorded as a fault before the move, by name for the crew. */
+    private Refusal refusalOf(Fault fault) {
+        if (lastDiagnostic.contains("arrival")) { return Refusal.OBSTRUCTED; }
+        if (lastDiagnostic.contains("crew")) { return Refusal.CREW; }
+        if (fault == Fault.CAPACITY) { return Refusal.HULL_LIMIT; }
+        return Refusal.UNAVAILABLE;
     }
 
     /** Where a transfer arrives: the pose and the chart pose its request records. */
@@ -846,7 +871,9 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         Motion destination;
         if (t.direction == Direction.DESCEND) {
             relative = t.ask.isPresent()
-                    ? PlanetInsertion.insert(t.binding, body.frame(), source, t.ask.orElseThrow().target())
+                    ? (t.atMove ? PlanetInsertion.insertAtMove(t.binding, body.frame(), source,
+                            t.ask.orElseThrow().target())
+                            : PlanetInsertion.insert(t.binding, body.frame(), source, t.ask.orElseThrow().target()))
                     : PlanetTransforms.captureAssisted(t.binding, body.frame(), source, false);
             destination = new Motion(PlanetTransforms.surfaceFrame(t.binding, relative), relative.linearVelocity(),
                     relative.angularVelocity());
@@ -1201,15 +1228,33 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         Transfer t = transfer;
         var inspection = transfers.inspect(manifest.request().id(), handle, WorkBudget.cachedOnly(), tick);
         Motion source = inspection.motion().orElseThrow(() -> new IllegalStateException("fenced hull has no pose"));
-        PlanetGeometry body = geometry.apply(t.binding.body(), tick.tick()).orElseThrow();
+        Optional<PlanetGeometry> sampled = geometry.apply(t.binding.body(), tick.tick());
+        if (sampled.isEmpty()) {
+            // Review of #41: nothing here may throw after durable intent (the coordinator would quarantine). With no
+            // body frame this tick, the arrival the request recorded is used, walked out of the build band again.
+            LOGGER.warn("PLANET transfer {}: no body frame at the native move; arriving at the recorded destination",
+                    manifest.request().id().sequence());
+            return new Invocation(manifest, handle, source, manifest.request().destination(), tick.tick());
+        }
+        PlanetGeometry body = sampled.orElseThrow();
         // The arrival is walked again at the move's own tick: the body has moved since the request was sampled.
         // Ready checked it a tick or two ago; a hull that has flown into the box since is not a reason to quarantine
         // an intent already durable, so the band walk alone decides then, and the log says so.
-        Motion destination = destinationFor(t, source, body, t.extent, false).or(() -> {
+        Motion destination;
+        t.atMove = true;
+        try {
+            destination = destinationFor(t, source, body, t.extent, false).or(() -> {
             LOGGER.warn("PLANET transfer {}: the arrival is no longer clear of other hulls ({}); arriving outside "
                     + "the build band regardless", manifest.request().id().sequence(), lastDiagnostic);
             return destinationFor(t, source, body, t.extent, true);
-        }).map(Destination::motion).orElseThrow();
+            }).map(Destination::motion).orElse(manifest.request().destination());
+        } catch (RuntimeException unplaceable) {
+            LOGGER.warn("PLANET transfer {}: the arrival could not be worked out at the native move ({}); arriving "
+                    + "at the recorded destination", manifest.request().id().sequence(), unplaceable.getMessage());
+            destination = manifest.request().destination();
+        } finally {
+            t.atMove = false;
+        }
         return new Invocation(manifest, handle, source, destination, tick.tick());
     }
 
@@ -1360,9 +1405,6 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             return new Completion(id, handle, Progress.PENDING, Usage.none(), Fault.NONE);
         }
         ShipFrame frame = inspection.motion().orElseThrow().frame();
-        if (!placeEntities(manifest, frame)) {
-            return new Completion(id, handle, Progress.PENDING, Usage.none(), Fault.NONE);
-        }
         boolean wroteArrival = false;
         for (Passenger passenger : manifest.passengers()) {
             if (passenger.kind() != PassengerKind.PLAYER) { continue; }
@@ -1378,6 +1420,10 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             place(player, frame, passenger.localPosition());
         }
         if (wroteArrival) { saveArrivals(); }
+        // Players first (above): a passenger entity still being waited for never keeps the crew off her deck.
+        if (!placeEntities(manifest, frame)) {
+            return new Completion(id, handle, Progress.PENDING, Usage.none(), Fault.NONE);
+        }
         return new Completion(id, handle, Progress.READY, Usage.none(), Fault.NONE);
     }
 
@@ -1417,8 +1463,13 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             WorldPoint at = passenger.kind() == PassengerKind.SHIPYARD
                     ? new WorldPoint(local.x(), local.y(), local.z()) : frame.toWorld(local);
             atSource.setDeltaMovement(0, 0, 0);
-            atSource.teleportTo(to.orElseThrow(), at.x(), at.y(), at.z(), java.util.Set.of(), atSource.getYRot(),
-                    atSource.getXRot());
+            boolean moved = atSource.teleportTo(to.orElseThrow(), at.x(), at.y(), at.z(), java.util.Set.of(),
+                    atSource.getYRot(), atSource.getXRot());
+            if (!moved) {
+                note("passenger " + passenger.id() + " could not be moved; it stays in " + manifest.request().source()
+                        .frame().dimension());
+                continue;
+            }
             t.entitiesMoved = true;
             LOGGER.info("PLANET-PASSENGER transfer={} {} {} {} -> {} at {}", manifest.request().id().sequence(),
                     passenger.kind(), passenger.seat().orElse("?"), passenger.id(), frame.dimension(), at);
@@ -1655,10 +1706,14 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                     Refusal.NONE, 0, 0, 0, "cancelled during the survey")));
             return new Answer(Refusal.NONE, false, 0, "cancelled");
         }
+        if (transfer.ask.isEmpty()) {
+            return Answer.refused(Refusal.UNAVAILABLE, "a recovering or developer transfer is not cancelled here");
+        }
         Optional<Stage> stage = coordinator.status(transfer.id).stage();
         if (transfer.invokedAt >= 0 || stage.filter(value -> value.ordinal() >= Stage.INVOKING.ordinal()).isPresent()) {
             return Answer.refused(Refusal.TOO_LATE, stage.map(Enum::name).orElse("invoked"));
         }
+        transfer.userCancelled = true;
         coordinator.cancel(transfer.id);
         return new Answer(Refusal.NONE, false, 0, "cancel requested before the native move");
     }
@@ -1732,13 +1787,15 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             Optional<ShipHandle> current = ships.directory().resolve(ship).value();
             Ask now = current.map(h -> new Ask(h, ask.intent(), ask.body(), ask.target(), ask.requester(), ask.key(),
                     tick)).orElse(ask);
-            PlanetTransitionValidator.Verdict verdict = PlanetTransitionValidator.validate(now, facts(now, false));
+            // Judged as it was asked: a ship re-incarnated while it waited is refused STALE_EPOCH (D1).
+            PlanetTransitionValidator.Verdict verdict = PlanetTransitionValidator.validate(ask, facts(ask, false));
             if (!verdict.accepted() || current.isEmpty()) {
                 Refusal refusal = verdict.accepted() ? Refusal.SHIP_NOT_ACTIVE : verdict.refusal();
                 note("queued request #" + head.orElseThrow().number() + " for ship " + ship.value() + " refused when "
                         + "its turn came: " + refusal + " " + verdict.detail());
                 publish(ship, List.of(), progress(head.orElseThrow().number(), ask, Phase.REFUSED, refusal, 0, 0, 0,
                         verdict.detail()));
+                desk.amend(ask.key(), Answer.refused(refusal, verdict.detail()));
                 continue;
             }
             PlanetBinding binding = bindings.bindings().stream().filter(b -> b.body().equals(ask.body())).findFirst()
@@ -1751,13 +1808,18 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                         "surveying the hull"));
             } else {
                 publish(ship, List.of(), progress(head.orElseThrow().number(), now, Phase.REFUSED,
-                        Refusal.UNAVAILABLE, 0, 0, 0, "the journal did not admit it: " + lastEvent()));
+                        Refusal.UNAVAILABLE, 0, 0, 0, "the journal did not admit it"));
+                desk.amend(ask.key(), Answer.refused(Refusal.UNAVAILABLE, "the journal did not admit it"));
             }
             return;
         }
+    }
+
+    /** Backpressure, visibly (D3): everyone queued is told their place once a second, transfer in flight or not. */
+    private void queueBeat(TickStamp tick) {
+        if (tick.tick() % 20 != 0) { return; }
         for (PlanetTransitionDesk.Entry waiting : desk.entries()) {
-            // Backpressure, visibly: everyone queued is told their place once a second.
-            if (tick.tick() % 20 == 0) {
+            {
                 publish(waiting.ask().ship().ship(), List.of(), progress(waiting.number(), waiting.ask(), Phase.QUEUED,
                         Refusal.NONE, desk.position(waiting.ask().ship().ship()), 0, 0, "waiting for the transfer "
                         + "in flight"));
@@ -2172,14 +2234,14 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         note("ship " + ship.value() + ": " + line);
         Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
         Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
-        if (frame.isEmpty()) { return; }
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (levelKey(player.level()).equals(frame.orElseThrow().dimension())
-                    && player.position().distanceTo(new net.minecraft.world.phys.Vec3(frame.orElseThrow().worldAnchor()
-                    .x(), frame.orElseThrow().worldAnchor().y(), frame.orElseThrow().worldAnchor().z())) < 96) {
-                PlanetPlayers.actionBar(player, line);
+        Optional<BlockRegion> extent = handle.flatMap(h -> ships.blocks().extentOf(h).value());
+        if (frame.isEmpty() || extent.isEmpty()) { return; }
+        // Review of #41: her crew only (players aboard), never every player within earshot (D7).
+        levelOf(frame.orElseThrow().dimension()).ifPresent(level -> {
+            for (Entity entity : aboard(level, frame.orElseThrow(), extent.orElseThrow())) {
+                if (entity instanceof ServerPlayer player) { PlanetPlayers.actionBar(player, line); }
             }
-        }
+        });
     }
 
     private String lastEvent() {

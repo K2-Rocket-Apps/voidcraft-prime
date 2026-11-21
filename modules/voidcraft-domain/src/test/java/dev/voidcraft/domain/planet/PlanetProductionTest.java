@@ -148,6 +148,12 @@ class PlanetProductionTest {
                 Rotation.IDENTITY);
         assertThrows(IllegalArgumentException.class, () -> PlanetInsertion.insert(BINDING, body, far,
                 Optional.empty()));
+        // At the native move's own tick the same hull is placed, never refused: a durable intent is not quarantined
+        // because the body moved her past the range while the transfer was prepared (review of #41).
+        assertEquals(PlanetInsertion.INSERTION_HEIGHT, PlanetInsertion.insertAtMove(BINDING, body, far,
+                Optional.empty()).height(), 0);
+        assertEquals(CubeFace.POS_Y, PlanetInsertion.insertAtMove(BINDING, body, far,
+                Optional.of(new Target(CubeFace.POS_Y, R + 5, 0))).address().face());
         assertTrue(PlanetInsertion.INSERTION_HEIGHT < PlanetApproach.CAPTURE_HEIGHT);
         assertTrue(PlanetInsertion.INSERTION_HEIGHT > PlanetApproach.LOW_ORBIT_HEIGHT);
         assertEquals(290_000, PlanetInsertion.rendezvousHeight(BINDING), 0);
@@ -224,6 +230,11 @@ class PlanetProductionTest {
         assertTrue(desk.withdraw(SHIP.ship()).isPresent());
         assertFalse(desk.queued(SHIP.ship()));
         assertEquals(1, desk.position(new ShipKey(42)));
+        // A request refused when its turn came is answered so if replayed.
+        desk.amend("s2#1", Answer.refused(Refusal.STALE_EPOCH, "re-incarnated"));
+        assertEquals(Refusal.STALE_EPOCH, desk.replay("s2#1").orElseThrow().refusal());
+        desk.amend("never-seen", Answer.refused(Refusal.BUSY, ""));
+        assertTrue(desk.replay("never-seen").isEmpty());
         assertEquals(42, desk.poll().orElseThrow().ask().ship().ship().value());
         assertTrue(desk.poll().isEmpty());
         for (int i = 0; i < PlanetTransitionDesk.REMEMBERED + 10; i++) {

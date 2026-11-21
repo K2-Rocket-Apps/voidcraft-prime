@@ -17,10 +17,10 @@ physical repair task. The bridge reports those real failures to the crew.
 > `/vcmatch` runtime exists, but Fleet Battle's **M1 live multiplayer/NPC-crew exit gate is not passed**.
 > Lumen has a powered ship computer, station-checked actions, and local/cloud client models;
 > the Windows real-client harness has run, but human voice use is not yet qualified.
-> **Phase 13 has a developer-only, verified planet-transition prototype (#39), not playable
-> planets or seamless orbit/surface flight.** Collision contact witnesses and configuration
-> are implemented, but collision **damage remains gated off**. Full planet visuals and
-> production handoff (#40–#41), warp, NPC crew, and enemy AI are still unfinished. The
+> **Phase 13 has a production, staged orbit/surface handoff (#39, #41): a pilot asks to enter or
+> leave Earth's orbit from the Helm, not seamless orbit/surface flight.** Collision contact witnesses
+> and configuration are implemented, but collision **damage remains gated off**. Warp, NPC crew, and
+> enemy AI are still unfinished. The
 > `VISION.md` checkboxes are the authority; this README describes **merged `develop` only**,
 > not features in open pull requests.
 
@@ -86,7 +86,7 @@ omitted rather than repeating unverified older numbers.
 | Streamed capital hulls: USS Cosco (1,180,244 blocks) and USS Tempest (243,709 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
 | Matches (`/vcmatch`): two sides, a fixed arena, seats, boarding, role kits, results | Implemented as the production match runtime. Each participant is put at their own console with their seat's kit and given everything back after (#316); NPC crew in unheld seats (#336) and the M1 exit gate (#320, a multi-client live match) are still open | ADR-0120 (accepted), ADR-0122 to ADR-0125, ADR-0142 (Lumen off in a match), ADR-0143; [`docs/fleet-battle.md`](docs/fleet-battle.md); `scripts/match-loop-smoke.sh`, `scripts/match-block-guard-smoke.sh`, `scripts/match-crew-smoke.py` |
 | Space dimension, sector lattice, celestial registry, space content, vessels | **Phase 12 complete** ([#37](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/37), [#38](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/38); both checked in `VISION.md`). `voidcraft:space` is live with zero gravity and a per-player sky. Content is realized near players and vessels are built from templates. **Cross-sector ship relocation is still unsupported** (`ShipRelocationPort.unsupported()`); completing Phase 12 does not mean warp or playable planetary surfaces exist | ADR-0025 (accepted), ADR-0107, ADR-0109, ADR-0111, ADR-0113; `scripts/space-content-smoke.sh`, `space-realization-smoke.sh`, `space-discovery-smoke.sh`, `vessel-spawn-smoke.sh` |
-| Planet, orbit and surface transitions | **Staged prototype** ([#39](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/39)): Earth's six faces map to six Overworld regions; a hull of up to 512 blocks is captured from upper orbit into the Overworld and released back to space at Earth's current pose, each crossing one journalled, recoverable native move with its crew, cargo, components, power and velocities preserved. Developer-only (`/voidcraftdev planet`); the crossing shows Minecraft's dimension-change screen. Production and seamless handoff and flight to a moving planet (#41) are not built | ADR-0163; `scripts/planet-transition-smoke.py` (two clients, fault matrix) |
+| Planet, orbit and surface transitions | **Production, staged** ([#39](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/39), [#41](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/41)): Earth's six faces map to six Overworld regions and Earth binds itself; a pilot asks with `/helm orbit enter|leave|cancel` (`nav.planet_transition`, the same command automation sends), the server refuses by name or inserts her into upper orbit from up to 290 km out, and climbing past 46.5 km releases her. Each crossing is one journalled, recoverable native move carrying crew, non-player passengers, cargo, components, power and velocities exactly once; the crew sees each stage on the HUD and loading screen. Hulls up to 512 blocks; the client still changes dimension | ADR-0163, ADR-0169; `scripts/planet-transition-smoke.py --production` (two clients), fault matrix |
 | Planet and moon visuals: categories, level of detail, culling, day and night, diagnostics | **Implemented** ([#40](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/40)): nine surface categories over one renderer and shader, each composing with atmosphere, clouds, rings, a spin and tilt (retrograde, sideways, none, or locked to a planet) and a data-driven night side; a client level of detail by pixels across (`DISC`, `SIMPLE`, `FULL`, with hysteresis) and conservative off-screen and occlusion culling, both capped by Fast graphics, the viewscreen's reduced pass and `-Dvoidcraft.space.bodyDetail`; one decision (`CelestialPlan`) feeds the picture and the diagnostics (`/voidcraftsky`, `/voidcraftdev space bodies`); every turn is the server's game time alone, so two clients and a client that rejoins agree to under a thousandth of a radian. The sky stays inside its network budget (a nine-body system is 543 bytes). Live on an RTX 4070 in vanilla, Sodium, and Sodium with Iris (shaders off); no surface, city lights or storms | ADR-0168; `scripts/planet-visuals-live.py`, `scripts/planet-two-clients-live.py`, [`verification/issue-40-planets/`](verification/issue-40-planets/README.md) |
 | Warp, NPC crew, enemy AI | **Not built** (Phases 14–16, #42–#47) | `VISION.md` Phases 14–16 |
 | Cluster, realms, distributed ship/player handoff | **Proposed contracts only.** ADR-0102 is accepted for the ownership boundary and the single-server Public Alpha. ADR-0103/0104/0105 are Proposed with no composed runtime | `docs/architecture/ISSUE_GRAPH.md` |
@@ -468,9 +468,9 @@ publishing the internal release. Full command reference: [`CONTRIBUTING.md`](CON
   are demonstrations, not AI, and deliberately use the production systems rather than a parallel simulation.
 - **NPC crew and automation (Phase 15, #45).** The shared task board (#44) exists. Pathfinding on a moving ship
   and an Engineering or Damage Control NPC are not built.
-- **Planets, navigation and warp (Phases 13–14, #39–#43).** #39's journalled, developer-only
-  orbit/surface transition prototype is complete; data-driven planet visuals (#40), seamless production
-  handoff (#41), navigation (#42), and warp (#43) are still open.
+- **Planets, navigation and warp (Phases 13–14, #39–#43).** #39's journalled transfer, #40's
+  planet visuals and #41's production handoff (requests through the Helm, insertion, passengers, recovery) are
+  complete; a seamless (non-staged) crossing, hulls over 512 blocks, navigation (#42) and warp (#43) are still open.
 - **Public Alpha track (roadmap #335, ADR-0120).** M1, a playable internal multiplayer match, has its runtime,
   sides, arena, seats with boarding and role kits, and results in place. Its exit gate (#320: a multi-client live
   match with NPC crew visible) is still open. M2 (closed alpha) and M3 (public alpha) follow.

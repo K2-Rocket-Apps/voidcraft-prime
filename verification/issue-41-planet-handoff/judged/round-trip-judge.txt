@@ -1,0 +1,77 @@
+PASS a hull was assembled in voidcraft:space
+PASS round1-descend ended DESTINATION -- TRANSFER round1-descend PLANET planet transfer 1 DESCEND ended DESTINATION
+PASS round1-ascend ended DESTINATION -- TRANSFER round1-ascend PLANET planet transfer 2 ASCEND ended DESTINATION
+PASS round2-descend ended DESTINATION -- TRANSFER round2-descend PLANET planet transfer 3 DESCEND ended DESTINATION
+PASS round2-ascend ended DESTINATION -- TRANSFER round2-ascend PLANET planet transfer 4 ASCEND ended DESTINATION
+PASS exactly four native engine moves for four crossings -- 4
+PASS every journalled transfer ended once, at its destination -- 4 ended lines
+PASS nothing was quarantined
+PASS no planet exception on the server
+PASS ownership evidence recorded for every crossing -- 4
+PASS transfer 1: engine and hull census agree on the destination, the source holds no block, and components, power and cargo digests match the fenced checkpoint -- 046354, z=1.2873678002009178E-12, w=0.9992148425857237], scale=1.0], linearVelocity=WorldVector[x=1.97379779E-9, y=-29.999999978796858, z=-5.382839774E-8], angularVelocity=WorldVector[x=-3.717795E-11, y=0.01999999567608747, z=-2.28958E-12]]
+PASS transfer 2: engine and hull census agree on the destination, the source holds no block, and components, power and cargo digests match the fenced checkpoint -- 496701742699, z=0.018581929479081938, w=0.9750549874976486], scale=1.0], linearVelocity=WorldVector[x=0.0, y=25.843454792629927, z=11.20165977627039], angularVelocity=WorldVector[x=0.0, y=-1.9255430583342561E-13, z=-2.4147350785597155E-13]]
+PASS transfer 3: engine and hull census agree on the destination, the source holds no block, and components, power and cargo digests match the fenced checkpoint -- 433, z=-3.1962960099794353E-11, w=0.9964140513732744], scale=1.0], linearVelocity=WorldVector[x=-5.385276403E-8, y=-29.999999978796858, z=-1.12805409E-9], angularVelocity=WorldVector[x=-4.286534E-11, y=0.01999999666175954, z=-3.327911E-11]]
+PASS transfer 4: engine and hull census agree on the destination, the source holds no block, and components, power and cargo digests match the fenced checkpoint -- on[x=-0.09945987973727777, y=0.8536884908544167, z=0.17705435765254574, w=-0.47955755373218684], scale=1.0], linearVelocity=WorldVector[x=2.2E-16, y=10.245630035422058, z=4.440894738656518], angularVelocity=WorldVector[x=0.0, y=0.0, z=0.0]]
+PASS transfer 1: linear and angular velocity survive the native move (no zero-velocity reload) -- wanted v=(1.9737977918765637e-09, -29.999999978796858, -5.3828397739152933e-08) w=(-3.717795057814158e-11, 0.01999999567608747, -2.2895782492149408e-12) got v=(1.97379779e-09, -29.999999978796858, -5.382839774e-08) w=(-3.717795e-11, 0.01999999567608747, -2.28958e-12)
+PASS transfer 2: linear and angular velocity survive the native move (no zero-velocity reload) -- wanted v=(0.0, 25.84345479743391, 11.201659833689673) w=(0.0, 0.0, 0.0) got v=(0.0, 25.843454792629927, 11.20165977627039) w=(0.0, -1.9255430583342561e-13, -2.4147350785597155e-13)
+PASS transfer 3: linear and angular velocity survive the native move (no zero-velocity reload) -- wanted v=(-5.3852764025918987e-08, -29.999999978796858, -1.1280540945790563e-09) w=(-4.286533541314474e-11, 0.019999996661759535, -3.327910690076319e-11) got v=(-5.385276403e-08, -29.999999978796858, -1.12805409e-09) w=(-4.286534e-11, 0.01999999666175954, -3.327911e-11)
+PASS transfer 4: linear and angular velocity survive the native move (no zero-velocity reload) -- wanted v=(2.220446049250313e-16, 10.245630035422058, 4.440894738656518) w=(0.0, 0.0, 0.0) got v=(2.2e-16, 10.245630035422058, 4.440894738656518) w=(0.0, 0.0, 0.0)
+PASS a descent carried a nonzero pilot velocity across the boundary
+PASS before: exactly one ship, the same identity ship#1 -- SHIPS before ship#1@3 (hull now in voidcraft:space)
+PASS round1-captured: exactly one ship, the same identity ship#1 -- SHIPS round1-captured ship#1@5 (hull now in minecraft:overworld)
+PASS round1-released: exactly one ship, the same identity ship#1 -- SHIPS round1-released ship#1@7 (hull now in voidcraft:space)
+PASS end: exactly one ship, the same identity ship#1 -- SHIPS end ship#1@11 (hull now in voidcraft:space)
+PASS before: 13 diamond in exactly one dimension -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS before: 5 iron in exactly one dimension -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS round1-captured: 13 diamond in exactly one dimension -- {'voidcraft:space': 0, 'minecraft:overworld': 13}
+PASS round1-captured: 5 iron in exactly one dimension -- {'voidcraft:space': 0, 'minecraft:overworld': 5}
+PASS round1-released: 13 diamond in exactly one dimension -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS round1-released: 5 iron in exactly one dimension -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS end: 13 diamond in exactly one dimension -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS end: 5 iron in exactly one dimension -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS PlanetA's inventory sampled before, between and after -- 4
+PASS before: PlanetA holds exactly 7 emerald -- INVENTORY before PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PASS round1-captured: PlanetA holds exactly 7 emerald -- INVENTORY round1-captured PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PASS round1-released: PlanetA holds exactly 7 emerald -- INVENTORY round1-released PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PASS end: PlanetA holds exactly 7 emerald -- INVENTORY end PlanetA has the following entity data: [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PASS PlanetB's inventory sampled before, between and after -- 4
+PASS before: PlanetB holds exactly 5 gold_ingot -- INVENTORY before PlanetB has the following entity data: [{Slot: 0b, id: "minecraft:gold_ingot", Count: 5b}]
+PASS round1-captured: PlanetB holds exactly 5 gold_ingot -- INVENTORY round1-captured PlanetB has the following entity data: [{Slot: 0b, id: "minecraft:gold_ingot", Count: 5b}]
+PASS round1-released: PlanetB holds exactly 5 gold_ingot -- INVENTORY round1-released PlanetB has the following entity data: [{Slot: 0b, id: "minecraft:gold_ingot", Count: 5b}]
+PASS end: PlanetB holds exactly 5 gold_ingot -- INVENTORY end PlanetB has the following entity data: [{Slot: 0b, id: "minecraft:gold_ingot", Count: 5b}]
+PASS region feedback: Captured by Earth: upper orbit
+PASS region feedback: Entering the atmosphere
+PASS region feedback: Surface approach: below 512 m
+PASS region feedback: Released from Earth's orbit into space
+PASS terrain contact reached by ordinary physics twice -- TOUCHDOWN height=-121.46610218041423 | TOUCHDOWN height=-120.64918325190051
+PASS PlanetA: no duplicate ship create on the client
+PASS PlanetA: the client witness reported throughout -- 538 lines
+PASS PlanetA: the client never held one ship twice
+PASS PlanetA: returned to space twice -- minecraft:overworld -> voidcraft:space -> minecraft:overworld -> voidcraft:space -> minecraft:overworld -> voidcraft:space
+INFO PlanetA: 9 witness samples showed the dimension-change screen (staged, ADR-0163)
+PASS PlanetB: no duplicate ship create on the client
+PASS PlanetB: the client witness reported throughout -- 566 lines
+PASS PlanetB: the client never held one ship twice
+PASS PlanetB: crossed down twice (once aboard, once by teleport after being left in space) -- minecraft:overworld -> voidcraft:space -> minecraft:overworld -> voidcraft:space -> minecraft:overworld
+INFO PlanetB: 8 witness samples showed the dimension-change screen (staged, ADR-0163)
+PASS PlanetA, offline during the ascent, rejoined aboard in space -- [06:40:27] [Render thread/INFO] (voidcraft/planet-witness) PLANETCLIENT t=1010 rx=110577 player=PlanetA dim=voidcraft:space pos=-153292.9,176809.9,1564165.7 screen=none held={}
+PASS the server placed PlanetA aboard on rejoin from the durable crew record
+PASS PlanetB observed from space while left behind
+INFO NET PlanetA transfer=1 DESCEND bytes=57468 over 17s
+INFO NET PlanetA transfer=2 ASCEND bytes=45745 over 14s
+INFO NET PlanetA transfer=3 DESCEND bytes=12705 over 12s
+INFO NET PlanetA whole run 103887 bytes over 357s (291 B/s average)
+INFO NET PlanetB transfer=1 DESCEND bytes=55270 over 17s
+INFO NET PlanetB transfer=2 ASCEND bytes=147680 over 14s
+INFO NET PlanetB transfer=3 DESCEND bytes=2338 over 12s
+INFO NET PlanetB transfer=4 ASCEND bytes=807 over 11s
+INFO NET PlanetB whole run 855794 bytes over 291s (2940 B/s average)
+INFO TICKS transfer=1 samples=41 p50Ms=22.239018 p95Ms=162.038025 p99Ms=5487.897975 maxMs=5487.897975
+INFO COST transfer=1 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=21 invokeToTerminalTicks=17 nativeMs=262.997071 scopedSaveMs=5129.198358 journalBytes=198 wallMs=7753.660018
+INFO TICKS transfer=2 samples=30 p50Ms=11.369364 p95Ms=202.694451 p99Ms=1012.34878 maxMs=1012.34878
+INFO COST transfer=2 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=18 invokeToTerminalTicks=9 nativeMs=218.853764 scopedSaveMs=774.913942 journalBytes=299 wallMs=3412.935624
+INFO TICKS transfer=3 samples=38 p50Ms=21.806259 p95Ms=100.874418 p99Ms=218.579798 maxMs=218.579798
+INFO COST transfer=3 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=21 invokeToTerminalTicks=13 nativeMs=50.799115 scopedSaveMs=133.453825 journalBytes=400 wallMs=1877.990348
+INFO TICKS transfer=4 samples=33 p50Ms=9.768074 p95Ms=214.763352 p99Ms=307.566387 maxMs=307.566387
+INFO COST transfer=4 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=16 invokeToTerminalTicks=14 nativeMs=23.764775 scopedSaveMs=276.770627 journalBytes=501 wallMs=1694.189659
+57/57 passed

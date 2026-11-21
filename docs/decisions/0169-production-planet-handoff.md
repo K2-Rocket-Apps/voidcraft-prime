@@ -86,7 +86,10 @@ band, so `ArrivalClearance` moves an arrival box that overlaps the band vertical
 a 16 m margin, then steps 32 m further away (16 candidates) until no other hull occupies it (the Ship API's
 `shipsIntersecting`). The walk runs at preparation, at readiness and again at the native move's own tick, because the
 body has moved since the request was sampled. If a hull flies into the box in the tick or two between readiness and
-the move, the move goes ahead outside the band and the log says so: a durable intent is never quarantined for that.
+the move, the move goes ahead outside the band and the log says so: a durable intent is never quarantined for that. At the
+move nothing is re-validated: the insertion is placed without its range and chart checks (`insertAtMove`, the body may
+have carried her past 290 km while the transfer was prepared), and if the arrival cannot be worked out at all the
+request's recorded arrival is used rather than an exception raised.
 If no candidate is clear before the move, the transfer is refused `OBSTRUCTED` before any mutation.
 
 ### D6. State compatibility is declared, never assumed
@@ -113,7 +116,7 @@ screen, so the wait says what it is waiting for. A record is held at most 15 s w
 an older request's record never replaces a newer one's, and everything is forgotten on disconnect, join or a
 quarantine. The crossing itself remains staged (ADR-0163 D6): the client still changes dimension; a seamless,
 second-client-world handoff is not built and remains a later representation behind the same contracts. Region
-feedback stays on the action bar from committed state; observers left behind see the hull removed exactly once and
+feedback stays on the action bar from committed state, to the players aboard only; observers left behind see the hull removed exactly once and
 those at the destination see it added at a valid epoch, as ADR-0163's two-client run proved.
 
 ### D8. Operator switches

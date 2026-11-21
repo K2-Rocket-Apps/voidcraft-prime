@@ -53,9 +53,44 @@ client sent no planet record at all.
 | The developer seat that presses the request takes the Helm lease, and a lease handover disengages the autopilot, so the autopilot blocker could not be probed from a server seat | the live step uses the crew limit instead; the autopilot participant is unit-tested (`PlanetProductionTest`) |
 | Rig: a player stepped off a falling hull kept her speed and fell out of the world; a player switched from spectator to creative stayed flying and was left behind | the rig uses spectator while off the hull and resets through survival before boarding |
 
+## Independent review
+
+A same-family reviewer in a separate agent context (not cross-model: the owner has not asked for one, AGENTS.md)
+read the branch and found, among others, these, all fixed and re-run:
+
+| Found | Fix |
+|---|---|
+| The arrival recomputed at the native move called the range-checked insertion; a hull carried past 290 km while the transfer was prepared would throw after durable intent, and the coordinator would quarantine the world | `PlanetInsertion.insertAtMove` places without the checks, and `invocation()` falls back to the request's recorded arrival rather than throw |
+| An automatic release refused during the survey (a hull over 512 blocks above 46,528 m) was asked again every sweep, a journal allocation each time | every survey refusal backs the ship off 200 ticks; a production refusal no longer cancels another ship's developer watch |
+| A queued request was re-validated with the ship's current handle, so STALE_EPOCH could never fire | judged as it was asked; a refusal at its turn is remembered for replays |
+| Queued crews were told their place only while nothing was in flight | `queueBeat` runs every P8 |
+| A refusal after admission (no clear arrival, a crew member gone) reached the crew as CANCELLED | told as REFUSED with its name unless the crew cancelled |
+| Region and crossing lines on the action bar went to every player within 96 m | to the players aboard only |
+| Players waited behind a vanished entity passenger; a failed entity teleport was logged as placed; a crew member online at the crossing was later placed again from a stale logout record | players are placed first; the teleport's result is checked; only offline crew are owed a placement |
+
 ## Recorded runs
 
-Filled in from the final runs on this branch's final code (see below).
+2026-11-21, a 4 vCPU Xeon @ 2.10 GHz container, 15 GiB, OpenJDK 17.0.21, Xvfb software rendering, the server and both
+clients on one host. Judged by `scripts/planet-transition-judge.py`:
+
+| Run | Result |
+|---|---|
+| `--production` (two real clients) | **56/56**: Earth bound itself; OUT_OF_RANGE (394 km), CREW (65 entities) and WRONG_REGION refused by name through the Helm station; a second press BUSY; four crossings by four native moves, arriving at 43.3 km chart height with none of Earth's orbital speed; the stone item, the world armour stand and the shipyard armour stand each in exactly one world, the hull's; one ship identity, the cargo exactly once, PlanetA's inventory unchanged; a cancel before the move; an automatic release by climbing; PlanetA's client shown REFUSED, SURVEYING, PREPARING, ARRIVED and RETURNED; PlanetB's client sent no planet record |
+| `--round-trip` (#39's, two real clients) | **57/57** on this code |
+| `--fault-matrix` (SIGKILL at 11 points, now with a shipyard passenger aboard) | **75/75**: one owner proved at every point (SOURCE before the move, DESTINATION after), the passenger in exactly one world after every recovery (placed during recovery after the move), the half-saved world quarantined and the next boot refused |
+| `--boot-guard` | **4/4** |
+
+These runs were on the code before the independent review's fixes; the re-runs after them are recorded on the pull
+request.
+
+### Measurements (production run)
+
+Per crossing, from `PLANET-COST` and `PLANET-TICKS`: the native move took 38 to 367 ms (the first, into a fresh
+Overworld region, the slowest), the scoped save 80 to 4,067 ms (the first save of a fresh world the slowest, as in
+#39), the extra save after moving entity passengers 144 to 2,376 ms, admission to move 16 to 24 ticks and move to
+receipt 13 to 18 ticks; whole-server tick p50 6 to 42 ms and max 0.4 to 4.5 s during a crossing. The journal grew from
+198 to 602 bytes over five receipts. As in #39, the native move and the saves are opaque blocking calls: they are
+measured, not called bounded, and they are why hulls over 512 blocks are refused.
 
 ## Known limits (ADR-0169 D10 and D7)
 
