@@ -988,6 +988,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   kernel for one contact patch (point velocities, effective mass, ideal impulse, joule ledger, authorized crush work)
   and `ContactWorkBudget` the shared A+B ceiling. Model-axes inertia, B-to-A normal, fixed bodies at inverse mass zero.
   `python3 scripts/collision-contact-golden.py` recomputes its golden values in exact rationals.
+- **Contact episodes** (Issue #647, A4, [ADR-0169](docs/decisions/0169-contact-episodes-work-ledger-and-the-two-ship-coordinator.md),
+  [`docs/collisions.md`](docs/collisions.md)): `ContactEpisodeBook` turns A2's witnesses into one impact pulse per real
+  crash (separation only on measured poses), keeps each episode's integer joule ledger, and saves live episodes in
+  `<world>/voidcraft/collision/ship-<key>.episodes`. P7 `reserve` and P8 `acknowledge` are the only way work is consumed;
+  a later damage issue must use them, not a contact cache of its own. `/voidcraftdev collision episodes [trace]` prints
+  it; `scripts/collision-range-smoke.sh a4-ground a4-ships` is its live check (same Gradle rule as the range).
 - **Planet transitions** (Issue #39, [ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)):
   `/voidcraftdev planet bind-earth|park|board|approach|where|status|cancel` drives the staged space-to-surface prototype
   (`PlanetRuntime` over `PlanetTransferCoordinator`); `-Dvoidcraft.planet.faultPause=<stage>` holds a transfer at a

@@ -325,3 +325,98 @@ measurement and an impulse) over 1,000,000 solves; on the development container 
 * `python3 scripts/collision-contact-golden.py`: the issue's golden table and the hand cases recomputed from their
   closed forms in exact rational arithmetic, independent of the kernel (some rows, such as the cos² fractions and the
   e-identity, check the formulas themselves rather than the kernel).
+
+## Contact episodes and the work ledger (Issue #647, A4)
+
+[ADR-0169](decisions/0169-contact-episodes-work-ledger-and-the-two-ship-coordinator.md) records the decisions. The
+book is `ContactEpisodeBook` (module `voidcraft-domain`, package `dev.voidcraft.domain.collision`); its values are in
+`voidcraft-model` (`EpisodeId`, `EpisodeState`, `EpisodeRecord`, `WorkLedger`, `ContactEpisodeCodec`). It runs on the
+server thread in P3, right after A2's tracker, and publishes an immutable `Snapshot` other threads may read. **It deals
+no damage:** every damage gate is off, so every pulse's joules are released `GATE_OFF` the moment they are admitted.
+
+### Episodes, pulses and separation
+
+* One **live episode** per ordered pair (A the smaller ship key, terrain always B). A validated witness for a pair with
+  no live episode opens one and admits **one impact pulse**: the joules A3 authorizes (`ContactMath.solve(witness, 0)`,
+  floored), fixed at admission and never recalculated. Two patches of one step are one pulse of the larger patch's
+  work, never the sum.
+* Everything else the pair reports while it has not separated (touching, rest, uncertain, further validated witnesses)
+  continues the episode and mints nothing; validated ones are counted as `continuing`.
+* **Separation needs evidence:** on 3 consecutive dimension steps, the poses A2 reports for the watched ships put every
+  anchor more than 0.10 m apart along the first contact's normal. A step without a pose (an overrun, a skipped tick,
+  an unloaded body) neither separates nor touches. The next validated witness after separation is a new episode.
+* States are the plan's Appendix B.1 names: `OBSERVED` (opened, no work yet or A3 refused), `VALIDATED`, `PLANNED`,
+  `PARTIALLY_PENDING`, `COMMITTED`, `DEFERRED`, `CANCELLED`, `CLOSED`. Each transition has a monotonic sequence, a
+  reason, a tick and the physics step that caused it.
+
+### The ledger
+
+`generated == pending + reserved + consumed + released` holds for every value, in whole joules (`long`, checked).
+P7 `reserve(episode, toA, toB)` makes a numbered slice for both participants; P8 `acknowledge(Receipt)` settles it
+once (`COMMITTED`, `ROLLED_BACK` or `REFUSED`); a repeat is `DUPLICATE`, a misfit `REJECTED`. Work leaves without
+being consumed only by name:
+
+| Release | When |
+|---|---|
+| `GATE_OFF` | the target's collision gate is off (all of them in this build) |
+| `EPISODE_CAP` | above `caps.max_joules_per_episode` |
+| `BACKPRESSURE` | `caps.max_pending_per_ship` or `caps.max_pending_server` full: refused, not queued |
+| `REFUSED` | a protection refused the commit |
+| `CANCELLED` | a participant retired, was forgotten, or changed dimension |
+| `EXPIRED` | nobody planned it within 1,200 simulation ticks |
+| `DORMANT_EXPIRED` | a participant stayed nonresident beyond 72,000 simulation ticks |
+
+Every slice stores the EU it was granted and the `calibration.version` that converted it. Ledger entries carry their
+type: `IMPACT` now, `SLIDE` reserved for C9 #676.
+
+### Files: `<world>/voidcraft/collision/`
+
+* `generation`: the boot generation, incremented on storage before use. Episode identities are `ce-<generation>-<n>`.
+* `ship-<key>.episodes`: the live episodes whose participant A is that ship (at most 64, 256 KiB), written atomically
+  at most once a second and at shutdown, **deleted when empty**: a despawn, a match reset or a closed contact leaves no
+  file.
+* A corrupt, truncated, oversized or misnamed shard is renamed `.unreadable`; a newer schema is left byte for byte and
+  its ship is fenced for the boot (no episode involving it). Neither stops any other ship. An unreadable `generation`
+  leaves the run without a book, logged on `voidcraft/collision`.
+* At boot every reserved slice is reconciled through a `CommitProbe` (the damage side's durable record of the slice's
+  cause, `collision:<episode>:<slice>`); with no damage consumer yet it answers "not committed", and the slice's work
+  returns to pending. The match crash sweep's ships end their episodes at boot.
+
+### Bounds
+
+1,024 live episodes on the server, 16 per ship; per episode 8 anchors, 8 entries, 16 slices (4 outstanding) and 16
+transitions; 4,096 pair floors; 256 trace events; A2 reports at most 4,096 poses, only of ships in live episodes.
+
+`ContactEpisodeBookCostTest` measured, on the development container (Linux, JDK 17), 64 resting contacts each
+reported on three physics steps a tick: p50 0.235 ms, p95 0.502 ms a tick; 1,024 (the cap): p50 1.9 ms, p95 3.3 ms
+(about 3 µs an episode). One episode's shard is 525 bytes; the heap is about 1.7 KB an episode with 1,024 open.
+
+### Inspecting it
+
+`/voidcraftdev collision episodes` prints the generation, the counts of every event kind, each open and recently ended
+episode (state, pulses, continuing witnesses, the ledger) and what the boot read; `... episodes trace` prints the last
+256 events (opened, pulse pending/gated/capped/backpressure/suppressed, refusals by cap, reserved, committed, rolled
+back, deferred, separated, closed, cancelled, expired, duplicates, stale epochs, reconciliations). Neither prints a
+cell, block or component of either hull. With `-Dvoidcraft.bridgeDiagnostics=true` every event is logged at INFO on
+`voidcraft/collision`.
+
+### Verification
+
+* `ContactEpisodeBookTest`: one resting contact over 10,000 steps (with "validated" jitter) mints one pulse; release
+  and reimpact opens a new episode while jitter and a two-step lift do not; a step without poses breaks the run;
+  `timescale`-style skipped and overrun ticks over 2,000 ticks mint nothing; duplicates, older steps, stale epochs and
+  a closed pair's late fact change nothing; 200 shuffled, duplicated streams end in identical state; three bodies and
+  two patches are separate bounded episodes; reservations settle once and the ledger balances; caps and backpressure
+  refuse by name; retirement cancels with accounting and leaves no shard; nonresidency holds then expires; fenced
+  ships get nothing.
+* `ContactEpisodeRestartTest`: saved before P8, around a commit (power lost before or after the ledger write), after a
+  partial commit, while nonresident, after close, and cancelled with a reservation outstanding, each restarted in the
+  next generation; and the codec's round trip, every single-bit flip and every truncation refused.
+* `WorkLedgerTest`: the identity over 200,000 random operations against a `BigInteger` count, overflow and negative
+  refusals, the cap, and the state machine's table. `FileContactEpisodeStoreTest`: generations, deletes, corrupt,
+  newer and oversized shards. `CollisionWitnessTrackerTest.theContactEpisodeBookReadsTheTrackersWitnessAndPoses`: a
+  real A2 report opens an episode with A3's joules and A2's poses close it.
+* `scripts/collision-range-smoke.sh a4-ground a4-ships` (`COLLISION_REPEATS=1`): on a dedicated server with the real
+  backend, a hull dropped on stone and rested 600 ticks, and a hull rammed into another at 10 m/s, each read back
+  through `collision episodes` and judged PASS/FAIL: one pulse per impact, none from the rest, the ledger balances,
+  every joule `GATE_OFF`, the range's reset ends it, and no file is left.

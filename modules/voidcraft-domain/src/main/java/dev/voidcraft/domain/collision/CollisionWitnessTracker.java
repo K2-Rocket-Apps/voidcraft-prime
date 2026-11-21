@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 /** Server-side P1 ingestion and P3 contact discovery. No result authorizes a gameplay change. */
@@ -63,13 +64,23 @@ public final class CollisionWitnessTracker {
 
     public record Report(List<Result> results, Map<Reason, Integer> counts, int candidatePairs, int sweptTests,
             int cellsRead, long maxAgeNanos, long gameNanos, List<Long> physicsCaptureCostsNanos, int ringHighWater,
-            long ringDropped) {
+            long ringDropped, List<Pose> poses) {
         public Report {
             results = List.copyOf(results);
             counts = Map.copyOf(counts);
             physicsCaptureCostsNanos = List.copyOf(physicsCaptureCostsNanos);
+            poses = List.copyOf(poses);
         }
     }
+
+    /**
+     * Where a {@linkplain #watch watched} ship was after one physics step the tracker checked with continuity
+     * (Issue #647: the contact episode book judges separation from these, never from the absence of a result).
+     */
+    public record Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame) { }
+
+    /** The most poses one report carries. */
+    public static final int MAX_POSES = 4_096;
 
     private record Body(CollisionStepRing.Body before, CollisionStepRing.Body after, BlockRegion extent,
             CollisionSweep.Motion motion, WorldAabb bounds, WorldVector deltaVelocity, CollisionWitness.Engine engine) {
@@ -99,7 +110,8 @@ public final class CollisionWitnessTracker {
     private final Map<ShipHandle, FloorSupport> supports = new HashMap<>();
     private final Map<DimensionKey, CollisionStepRing.Step> previous = new HashMap<>();
     private CollisionStepRing.Drain pending = new CollisionStepRing.Drain(List.of(), 0, 0);
-    private Report latest = new Report(List.of(), Map.of(), 0, 0, 0, 0, 0, List.of(), 0, 0);
+    private Report latest = new Report(List.of(), Map.of(), 0, 0, 0, 0, 0, List.of(), 0, 0, List.of());
+    private Set<ShipKey> watched = Set.of();
 
     public CollisionWitnessTracker(CollisionStepRing ring, HullSurfaceIndex surfaces, ShipDirectory directory,
             ShipStatePort state, ShipBlockPort blocks, CollisionGeometryPort geometry,
@@ -125,6 +137,16 @@ public final class CollisionWitnessTracker {
 
     public Report latest() {
         return latest;
+    }
+
+    /**
+     * The ships whose poses the next {@link #discover} reports (Issue #647). The contact episode book passes the
+     * participants of its open episodes, so the cost is proportional to open contacts, not to every body.
+     *
+     * @param ships the ships to report
+     */
+    public void watch(Set<ShipKey> ships) {
+        watched = Set.copyOf(ships);
     }
 
     public void discover(TickStamp tick, CollisionConfig config, long nowNanos) {
@@ -172,7 +194,8 @@ public final class CollisionWitnessTracker {
                     && value.a.after.sample().callback() < after.callback());
         }
         latest = new Report(work.results, work.counts, work.pairs, work.tests, work.cells, work.age,
-                System.nanoTime() - started, work.physicsCaptureCostsNanos, pending.highWater(), pending.dropped());
+                System.nanoTime() - started, work.physicsCaptureCostsNanos, pending.highWater(), pending.dropped(),
+                work.poses);
         pending = new CollisionStepRing.Drain(List.of(), 0, 0);
     }
 
@@ -238,6 +261,10 @@ public final class CollisionWitnessTracker {
             }
             Body body = result.orElseThrow();
             bodies.add(body);
+            if (watched.contains(ship.ship()) && work.poses.size() < MAX_POSES) {
+                work.poses.add(new Pose(after.dimension(), after.callback(), after.dimensionStep(), ship,
+                        sample.sample().kinematics().frame()));
+            }
             if (moving(body)) {
                 surfaces.demand(body.ship().ship(), tick);
             }
@@ -1019,6 +1046,7 @@ public final class CollisionWitnessTracker {
         int cells;
         long age;
         final List<Long> physicsCaptureCostsNanos = new ArrayList<>();
+        final List<Pose> poses = new ArrayList<>();
         Reason queryFailure;
 
         boolean read(BlockRegion region) {

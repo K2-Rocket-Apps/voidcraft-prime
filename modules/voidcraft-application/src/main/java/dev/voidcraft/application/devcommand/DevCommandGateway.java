@@ -878,6 +878,16 @@ public interface DevCommandGateway {
     default List<String> collisionConfig(boolean reload) {
         throw new DevCommandGatewayException("collision configuration is not composed");
     }
+    /**
+     * Permission-4, developer-only: the contact episode book (Issue #647).
+     *
+     * @param trace whether to print the backpressure trace instead of the episodes
+     * @return the lines
+     */
+    default List<String> collisionEpisodes(boolean trace) {
+        throw new DevCommandGatewayException("contact episodes are not composed");
+    }
+
     /** Permission-4, developer-only collision measurements. */
     default List<String> collide(String request, DimensionKey dimension) {
         throw new DevCommandGatewayException("collision range is not composed");

@@ -586,6 +586,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** Issue #661, ADR-0164: every demanded hull's occupied and exterior cells near a box, for contact code. */
     private volatile dev.voidcraft.domain.surface.HullSurfaceIndex hullSurfaces;
     private dev.voidcraft.domain.collision.CollisionWitnessTracker collisionWitnesses;
+    /** Issue #647, A4: the durable contact episodes and their joule ledgers; null when their store could not open. */
+    private volatile dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime contactEpisodes;
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
     private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
@@ -1215,6 +1217,25 @@ public final class VoidcraftBootstrap implements ModInitializer {
         collisionWitnesses = new dev.voidcraft.domain.collision.CollisionWitnessTracker(
                 ships.collisionWitnessSteps(), surfaceIndex, ships.directory(), ships.state(), ships.blocks(),
                 new dev.voidcraft.adapter.vs.VsCollisionGeometry(ships), propulsion::generationOf);
+        // Issue #647, A4: the contact episode book, read back from <world>/voidcraft/collision/ and reconciled before
+        // the first tick. A dead match's ships (the crash sweep removes them) end their episodes now.
+        java.util.Set<ShipKey> sweptForEpisodes = new java.util.HashSet<>();
+        try {
+            new dev.voidcraft.bootstrap.match.MatchArenaLedger.FileStore(server.getWorldPath(LevelResource.ROOT)
+                    .resolve("voidcraft").resolve("match").resolve("arena-ledger.properties")).load()
+                    .ifPresent(left -> sweptForEpisodes.addAll(left.keys()));
+        } catch (RuntimeException unreadable) {
+            LOGGER.warn("Voidcraft contact episodes could not read the match arena ledger: {}", unreadable.toString());
+        }
+        contactEpisodes = dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime.open(
+                server.getWorldPath(LevelResource.ROOT).resolve("voidcraft").resolve("collision"), sweptForEpisodes,
+                ships.tick().tick()).orElse(null);
+        ships.lifecycle().addLifecycleListener(transition -> {
+            dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime episodes = contactEpisodes;
+            if (episodes != null && transition.to() == ShipLifecycleState.RETIRED) {
+                episodes.book().retire(transition.after().ship(), ships.tick().tick());
+            }
+        });
         // ADR-0148 D9: aboard is a seat or a body cell in one of her rooms, decided here and told only to that player.
         hullFieldReplication = new dev.voidcraft.bootstrap.defense.HullFieldReplicationHook(server, ships,
                 hullFieldSystem, new dev.voidcraft.application.hullfield.ShipOccupancy(ships.state(),
@@ -3455,6 +3476,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             DevCommandGatewayImpl devGateway =
                     new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock);
             devGateway.attachCollision(collisionRange);
+            devGateway.attachContactEpisodes(() -> contactEpisodes);
             if (collisionConfig != null) {
                 devGateway.attachCollisionConfig(collisionConfig);
             }
@@ -3639,8 +3661,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // Issue #661: P3, before P7's contact work, re-read what last tick's commits changed, then first reads.
             surfaces.tick(active.ships().tick());
         }
+        dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime episodeBook = contactEpisodes;
         if (collisionWitnesses != null) {
+            if (episodeBook != null) {
+                episodeBook.watch(collisionWitnesses);
+            }
             collisionWitnesses.discover(active.ships().tick(), collisionSettings, System.nanoTime());
+            if (episodeBook != null) {
+                // Issue #647: right after the witness, before P7. Only active ships are resident.
+                java.util.Set<ShipKey> resident = new java.util.HashSet<>();
+                for (var ship : active.ships().directory().activeShips()) {
+                    resident.add(ship.ship());
+                }
+                episodeBook.observe(collisionWitnesses.latest(), active.ships().tick().tick(), collisionSettings,
+                        resident::contains);
+            }
         }
         dev.voidcraft.domain.hullfield.HullFieldSystem demandingFields = hullFields;
         for (var ship : active.ships().directory().activeShips()) {
@@ -4053,6 +4088,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 LOGGER.error("Voidcraft hull field state could not be saved; it is tried again next change", failure);
             }
         }
+        dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime savedEpisodes = contactEpisodes;
+        if (savedEpisodes != null) {
+            // Issue #647: changed contact episode shards, at most once a second.
+            savedEpisodes.persist(active.ships().tick().tick());
+        }
         dev.voidcraft.persistence.automation.AutomationPersister automationSaves = automationPersister;
         dev.voidcraft.domain.automation.ShipAutomationBook automationBook = automationBooks;
         if (automationSaves != null && automationBook != null && (!automationBook.dirtyShips().isEmpty()
@@ -4122,6 +4162,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (collisionRange != null) { collisionRange.shutdown(); collisionRange = null; }
         if (spaceRelocation != null) { spaceRelocation.shutdown(); spaceRelocation = null; }
         collisionWitnesses = null;
+        dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime stoppingEpisodes = contactEpisodes;
+        contactEpisodes = null;
+        if (stoppingEpisodes != null) {
+            try {
+                stoppingEpisodes.writeAll(stoppingEpisodes.book().snapshot().tick());
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft contact episodes did not flush during shutdown", failure);
+            }
+        }
         adminControl = null;
         dev.voidcraft.bootstrap.bugreport.BugRecorderService stoppingRecorder = bugRecorder;
         bugRecorder = null;

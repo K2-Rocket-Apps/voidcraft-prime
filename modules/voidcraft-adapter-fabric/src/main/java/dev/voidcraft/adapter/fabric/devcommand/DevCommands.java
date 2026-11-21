@@ -136,7 +136,12 @@ public final class DevCommands {
                         .executes(ctx -> runReporting(ctx, () ->
                                 String.join("\n", requireGateway().collisionConfig(false))))
                         .then(Commands.literal("reload").executes(ctx -> runReporting(ctx, () ->
-                                String.join("\n", requireGateway().collisionConfig(true))))));
+                                String.join("\n", requireGateway().collisionConfig(true))))))
+                .then(Commands.literal("episodes")
+                        .executes(ctx -> runReporting(ctx, () ->
+                                String.join("\n", requireGateway().collisionEpisodes(false))))
+                        .then(Commands.literal("trace").executes(ctx -> runReporting(ctx, () ->
+                                String.join("\n", requireGateway().collisionEpisodes(true))))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> collisionCommands() {
