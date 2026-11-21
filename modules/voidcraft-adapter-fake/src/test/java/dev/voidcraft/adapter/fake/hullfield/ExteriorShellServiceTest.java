@@ -170,6 +170,36 @@ class ExteriorShellServiceTest {
     }
 
     @Test
+    @DisplayName("Issue #661: a hull past the flood bound is coarse, and its copy is spread over ticks within budget")
+    void coarseHullIsCopiedWithinBudget() {
+        // 302 x 102 x 302 padded = 9.3 million cells, over MAX_FLOOD_CELLS; about 300,000 plates, over a tick's budget.
+        Map<BlockCell, BlockTypeId> blocks = hollowBox(0, 0, 0, 299, 99, 299);
+        assertTrue(302L * 102 * 302 > ExteriorShellService.MAX_FLOOD_CELLS);
+        assertTrue(blocks.size() > ExteriorShellService.FLOOD_CELLS_PER_TICK);
+        ShipKey ship = add(blocks);
+        ExteriorShellService service = service();
+        int ticksAfterReading = 0;
+        ExteriorShell shell = null;
+        for (int i = 0; i < 8000 && shell == null; i++) {
+            long reads = service.sectionsRead();
+            service.demand(ship, now());
+            service.tick(now());
+            if (service.sectionsRead() == reads && reads > 0) {
+                ticksAfterReading++;
+            }
+            if (service.shell(ship).isPresent() && !service.scanning(ship)) {
+                shell = service.shell(ship).orElseThrow();
+            }
+        }
+        assertTrue(shell != null, "the shell was built");
+        assertTrue(shell.coarse(), "past the bound every block counts");
+        assertEquals(blocks.size(), shell.exteriorCount());
+        assertTrue(ticksAfterReading >= 1 && ticksAfterReading <= blocks.size()
+                / ExteriorShellService.FLOOD_CELLS_PER_TICK + 1,
+                "the copy took more than the last read's tick, within the budget: " + ticksAfterReading);
+    }
+
+    @Test
     @DisplayName("the struck cell of an impact on the skin is the exterior cell under it")
     void struck() {
         Map<BlockCell, BlockTypeId> blocks = hollowBox(0, 0, 0, 9, 7, 13);

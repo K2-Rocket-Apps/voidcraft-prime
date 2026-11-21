@@ -34,6 +34,7 @@ freshly placed.
 | **Every component: health** | 60 | 100 | 250 |
 | Beam mount (`beam_mount`) | shot 150, capacitor 600, charge 120 W, reach 96, cycle 20 | shot 250, capacitor 1,000, charge 200 W, reach 128, cycle 20 | shot 625, capacitor 2,500, charge 500 W, reach 192, cycle 24, arc 8° |
 | Phaser array (`phaser_array`, [ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)) | shot 120, capacitor 480, charge 96 W, reach 96, cycle 24, arc 30° | shot 200, capacitor 800, charge 160 W, reach 128, cycle 24, arc 45° | shot 500, capacitor 2,000, charge 400 W, reach 192, cycle 28, arc 60°, heat 70/shot, thresholds 150/240/330 |
+| Flak cannon (`flak_cannon`, Issue #716) | shell 150 EU, burst 2, proximity 1 m, 12 m/tick, range 150, capacitor 300, charge 40 W, cycle 20, arc 70° | shell 300 EU, burst 3, proximity 2 m, 10 m/tick, range 200, capacitor 600, charge 60 W, cycle 40, arc 60° | shell 600 EU, burst 5, proximity 3 m, 8 m/tick, range 300, capacitor 1,800, charge 150 W, cycle 60, arc 55°, Barrage (3 shells: 1,800 EU, 4x heat, 2.5x cycle) |
 | Spinal mount (`spinal_mount`) | — (too large for a light hull) | shot 4,000, charge 400 W, reach 256, cycle 100 | shot 12,000, charge 1,200 W, reach 320, cycle 140, heat thresholds 720/1,200/1,680 |
 | Launcher (`launcher_mount`) | missile rack: missiles only, 120 W | torpedo 400 W or missile 200 W | heavy torpedo tube: heavy torpedoes only (3,200 energy, radius 6), 900 W |
 | Magazine (`launcher_magazine`) | 2 torpedoes or 6 missiles | 4 torpedoes or 12 missiles | 6 torpedoes or 18 missiles, reload ×0.8 |
@@ -134,7 +135,8 @@ authors another class throws). Then the family's descriptor declares
 `withSupportedGrades(...)`, its system looks its tuning up by `record.grade()`, the Fabric side
 registers the `*_LIGHT`/`*_CAPITAL` ids, and `scripts/render-component-class-textures.py` gets the
 family in its `FAMILIES` table. The phaser array and tractor emitter are not part of Issue #271 and
-plug in this way when they land.
+plug in this way when they land. The flak cannon (Issue #716) draws its own textures with
+`scripts/render-flak-cannon-textures.py` and its turret models are hand-authored JSON.
 
 ## Regenerating the assets
 

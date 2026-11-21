@@ -217,6 +217,31 @@ class FireResultLedgerTest {
         assertTrue(ledger.salvoOf(SEAT).orElseThrow().refused().isEmpty());
     }
 
+    @Test
+    @DisplayName("a flak shot is a round in flight; an airburst that met nothing, or a ground burst, settles it")
+    void flakShotsSettleFromTheirBurst() {
+        DimensionKey dimension = new DimensionKey("minecraft", "overworld");
+        ComponentKey mount = new ComponentKey(9L);
+        Optional<DamageProvenance> seat = Optional.of(DamageProvenance.station(new ActorKey(1L), SHIP, SEAT));
+        ledger.onWeaponFireCommand(SEAT, 7L, SHIP, mount, Optional.empty(), NOW);
+        ledger.onFlakShot(new dev.voidcraft.domain.projectile.FlakShotEvent(new ProjectileKey(70L), SHIP, mount,
+                dev.voidcraft.model.component.ComponentGrade.STANDARD, dimension, new WorldPoint(0, 0, 0),
+                new WorldVector(1, 0, 0), 100, 0, false, NOW, 7L, seat));
+        assertEquals(FireOutcome.LAUNCHED, ledger.resultsOf(SEAT).get(0).outcome());
+        ledger.onMiss(new dev.voidcraft.domain.projectile.ProjectileMissEvent(new ProjectileKey(70L), dimension,
+                new WorldPoint(9, 0, 0), NOW));
+        assertEquals(FireOutcome.EXPIRED, ledger.resultsOf(SEAT).get(0).outcome(), "an airburst that met nothing");
+
+        ledger.onWeaponFireCommand(SEAT, 8L, SHIP, mount, Optional.empty(), NOW);
+        ledger.onFlakShot(new dev.voidcraft.domain.projectile.FlakShotEvent(new ProjectileKey(80L), SHIP, mount,
+                dev.voidcraft.model.component.ComponentGrade.STANDARD, dimension, new WorldPoint(0, 0, 0),
+                new WorldVector(1, 0, 0), 100, 0, false, NOW, 8L, seat));
+        ledger.onImpact(new ProjectileImpactEvent(new ProjectileKey(80L), dimension, new WorldPoint(9, 0, 0), NOW,
+                true));
+        assertEquals(FireOutcome.HIT_WORLD_BLOCK, ledger.resultsOf(SEAT).get(1).outcome());
+        assertEquals(0, ledger.pending());
+    }
+
     private static WeaponShotObserver.Shot shotFrom(long mount, long sequence, WeaponShotObserver.End end) {
         return new WeaponShotObserver.Shot(SHIP, new ComponentKey(mount), sequence,
                 Optional.of(DamageProvenance.station(new ActorKey(1L), SHIP, SEAT)), end, Optional.empty(),

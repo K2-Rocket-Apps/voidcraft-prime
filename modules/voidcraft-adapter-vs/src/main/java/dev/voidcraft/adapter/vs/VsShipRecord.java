@@ -12,6 +12,7 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Voidcraft's own record of one Valkyrien Skies ship.
@@ -30,6 +31,8 @@ final class VsShipRecord {
     private final ShipKey key;
     private final long engineId;
     private final ShipPhysicsBridge bridge;
+    private final AtomicLong collisionMotionGeneration = new AtomicLong(1);
+    private long collisionActiveAtNanos;
 
 
     private ShipHandle handle;
@@ -41,7 +44,9 @@ final class VsShipRecord {
     private final VsCapitalDragState capitalDrag;
     private int activeChunkCount = -1;
     private ShipPhysicsResidency.ChunkRect worldFootprint;
-    private boolean worldFootprintRefused;
+    private boolean worldFootprintOverBudget;
+    private long worldFootprintBudgetEvents;
+    private double worldFootprintLookahead = ShipPhysicsResidency.LOOKAHEAD_SECONDS;
     private boolean deletedThroughEngine;
     private Id transferOwner;
     private long transferStructureVersion;
@@ -81,6 +86,14 @@ final class VsShipRecord {
         return dimension;
     }
 
+    AtomicLong collisionMotionGeneration() {
+        return collisionMotionGeneration;
+    }
+
+    long collisionActiveAtNanos() {
+        return collisionActiveAtNanos;
+    }
+
     ShipPhysicsBridge bridge() {
         return bridge;
     }
@@ -103,13 +116,28 @@ final class VsShipRecord {
         worldFootprint = footprint;
     }
 
-    /** @return whether a footprint too large to ticket has already been reported for her */
-    boolean worldFootprintRefused() {
-        return worldFootprintRefused;
+    /** @return whether her last footprint was over the cap, so its look-ahead was shortened (Issue #513) */
+    boolean worldFootprintOverBudget() {
+        return worldFootprintOverBudget;
     }
 
-    void markWorldFootprintRefused() {
-        worldFootprintRefused = true;
+    /** @return how many times her footprint has gone over the cap */
+    long worldFootprintBudgetEvents() {
+        return worldFootprintBudgetEvents;
+    }
+
+    /** @return the look-ahead her last footprint was given, in seconds */
+    double worldFootprintLookahead() {
+        return worldFootprintLookahead;
+    }
+
+    /** Records the footprint's fit to the cap, counting each time she goes over it. */
+    void worldFootprintBudget(ShipPhysicsResidency.Fitted fitted) {
+        if (fitted.overBudget() && !worldFootprintOverBudget) {
+            worldFootprintBudgetEvents++;
+        }
+        worldFootprintOverBudget = fitted.overBudget();
+        worldFootprintLookahead = fitted.lookaheadSeconds();
     }
 
     /** @return ADR-0082's state for this ship: her aerodynamics, and the drain of the queue they leave behind */
@@ -238,6 +266,9 @@ final class VsShipRecord {
         state = target;
         stateEnteredAt = tick;
         lastTransitionReason = reason;
+        if (target == ShipLifecycleState.ACTIVE) {
+            collisionActiveAtNanos = System.nanoTime();
+        }
         // Every transition ends an incarnation, so the bridge is re-pointed on every one of them.
         // A physics listener still holding the previous incarnation keeps writing into a ring
         // nothing drains, which is what makes a late frame harmless without joining its thread.

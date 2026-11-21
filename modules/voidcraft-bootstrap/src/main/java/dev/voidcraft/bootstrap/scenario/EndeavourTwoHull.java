@@ -84,6 +84,7 @@ public final class EndeavourTwoHull {
         family(table, WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES);
         family(table, WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES);
         family(table, WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, WeaponTypes.NULLSTAR_GRADES);
+        family(table, WeaponTypes.FLAK_CANNON_BLOCK, WeaponTypes.FLAK_GRADES);
         family(table, LauncherTypes.LAUNCHER_MOUNT_BLOCK, LauncherTypes.GRADES);
         family(table, LauncherTypes.MAGAZINE_BLOCK, LauncherTypes.GRADES);
         family(table, PointDefenseTypes.MOUNT_BLOCK, PointDefenseTypes.GRADES);

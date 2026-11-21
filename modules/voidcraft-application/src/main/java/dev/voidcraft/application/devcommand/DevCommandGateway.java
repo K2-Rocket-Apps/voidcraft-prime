@@ -311,6 +311,29 @@ public interface DevCommandGateway {
     String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target);
 
     /**
+     * {@code barrage <ship> <mount> [<target>]}: a Capital flak cannon's Barrage (Issue #716), through
+     * exactly the seat, lease and pipeline {@link #fire} uses, as the console's CAPITAL BARRAGE key sends
+     * it. With a target ship it is aimed at that ship's centre.
+     *
+     * @param ship the firing ship
+     * @param actor the invoking operator
+     * @param mount the flak cannon
+     * @param target the ship to aim at, if any
+     * @return the submission-stage outcome
+     */
+    String barrage(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target);
+
+    /**
+     * {@code aim <ship> <mount> <target>}: where a flak cannon would aim at a ship, read only (Issue #716).
+     *
+     * @param ship the ship the cannon is on
+     * @param mount the flak cannon
+     * @param target the ship to aim at
+     * @return the range, the angle off the cannon's facing, and whether the arc holds it
+     */
+    String aim(ShipHandle ship, ComponentKey mount, ShipHandle target);
+
+    /**
      * Commands one pressure or blast door through the Damage Control station pipeline.
      *
      * <p>The same server-origin seat {@link #fire} uses, at a station whose role may issue Damage
@@ -781,6 +804,21 @@ public interface DevCommandGateway {
     }
 
     /**
+     * {@code surface <ship> <demand [x y z]|query x y z>} (Issue #661, ADR-0164): holds a hull in the hull surface
+     * index, reading the sections round a 16-cube box first when a cell is given, or answers one 16-cube query's
+     * counts. {@code inspect surface <ship>} shows coverage, staleness, memory and cost.
+     *
+     * @param ship the ship
+     * @param verb {@code demand} or {@code query}
+     * @param arguments a ship-local cell, or nothing for a plain demand
+     * @return what was done or answered
+     * @throws DevCommandGatewayException when the index is not composed or the command is malformed
+     */
+    default String surface(ShipHandle ship, String verb, String arguments) {
+        throw new DevCommandGatewayException("the hull surface index is not composed on this server");
+    }
+
+    /**
      * {@code transporter <ship> <verb> [arguments]} (ADR-0152, ADR-0157): {@code refit <endeavour|strake|bastion> <ox>
      * <oy> <oz>} fits a ship built before the transporter fit-out with it, where her blueprint's origin is at the
      * ship-local cell given, refusing whole when any target cell holds something the refit may not replace.
@@ -798,6 +836,15 @@ public interface DevCommandGateway {
     /** Permission-4, developer-only Issue #39 planet transfer prototype commands. */
     default List<String> planet(String request) {
         throw new DevCommandGatewayException("planet transfers are not composed");
+    }
+    /**
+     * Permission-4, developer-only: the effective collision configuration and where each value came from (Issue #660).
+     *
+     * @param reload whether to read {@code config/voidcraft-collision.properties} again first
+     * @return the lines to print
+     */
+    default List<String> collisionConfig(boolean reload) {
+        throw new DevCommandGatewayException("collision configuration is not composed");
     }
     /** Permission-4, developer-only collision measurements. */
     default List<String> collide(String request, DimensionKey dimension) {

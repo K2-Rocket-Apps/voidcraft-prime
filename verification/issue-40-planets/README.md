@@ -1,6 +1,6 @@
 # Issue #40: planet visuals, level of detail, culling, day and night, and diagnostics
 
-The contract is [ADR-0164](../../docs/decisions/0164-planet-category-visuals-lod-and-diagnostics.md). This directory holds
+The contract is [ADR-0168](../../docs/decisions/0168-planet-category-visuals-lod-and-diagnostics.md). This directory holds
 the worked example, the live harness and the record of what the live runs showed.
 
 | File | What it is |

@@ -1,0 +1,267 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3dc;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for Issue #513. It must never be committed into the mod source tree; it lives in
+ * {@code verification/issue-513-crew-speed/} as a {@code .java.txt} and {@code scripts/crew-speed-smoke.sh} copies it
+ * in for one run and takes it out again.
+ *
+ * <p>The server's console drives the run with {@code say CREWSPEED ...} lines; this client answers only through its
+ * player's own keys and commands:
+ * <ul>
+ *   <li>{@code BOARD}: finds the ship nearest the player, a deck cell near one of her gravity generators with room to
+ *       walk round it, and {@code /tp}s there in her shipyard coordinates (Valkyrien Skies carries the move into the
+ *       world). It says {@code CREWSPEED BOARDED} once the field holds the player, or {@code CREWSPEED NOBOARD}.</li>
+ *   <li>{@code WALK} / {@code STILL}: walks the deck with the movement keys (W, S, A, D, 15 ticks each, round and round)
+ *       or stands still.</li>
+ *   <li>{@code NOFIELD}: removes every gravity generator of hers with {@code /setblock} (the control: a real
+ *       release).</li>
+ *   <li>{@code SHOT <name>}: a screenshot.</li>
+ * </ul>
+ * Every 5 ticks it logs a {@code CREWSPEED SAMPLE} line: whether the server holds the player, whether this client
+ * holds them, their feet in her frame, her speed as this client sees her, and the client's release and report counts.
+ * Any change in either hold is said to the server at once ({@code CREWSPEED HOLD ...}), so the server log has the
+ * whole run in order.
+ */
+public final class CrewSpeedWalker {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/crew-speed");
+    private static final String TAG = "CREWSPEED";
+    private static final int STEP_TICKS = 15;
+
+    private static volatile String pending;
+    private static boolean walking;
+    private static long ticks;
+    private static long shipId;
+    private static Boolean lastServerHeld;
+    private static Boolean lastClientHeld;
+    private static int boardWait;
+    private static BlockPos[] generators = new BlockPos[0];
+
+    private CrewSpeedWalker() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(CrewSpeedWalker::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> heard(message.getString()));
+        ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, received) ->
+                heard(message.getString()));
+    }
+
+    private static void heard(String text) {
+        int at = text.indexOf(TAG + " DO ");
+        if (at >= 0) {
+            pending = text.substring(at + (TAG + " DO ").length()).trim();
+        }
+    }
+
+    private static void tick(Minecraft client) {
+        ticks++;
+        if (client.player == null || client.level == null) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        String order = pending;
+        if (order != null) {
+            pending = null;
+            LOGGER.info("{} order {}", TAG, order);
+            obey(client, order);
+        }
+        if (boardWait > 0) {
+            boardWait--;
+            if (CrewGravityClient.status().isPresent()) {
+                boardWait = 0;
+                say(client, "BOARDED ship=" + shipId);
+            } else if (boardWait == 0) {
+                say(client, "NOBOARD ship=" + shipId);
+            }
+        }
+        walk(client);
+        boolean serverHeld = CrewGravityClient.serverHolds();
+        boolean clientHeld = CrewGravityClient.status().isPresent();
+        if (lastServerHeld != null && (serverHeld != lastServerHeld || clientHeld != lastClientHeld)) {
+            say(client, String.format(Locale.ROOT, "HOLD server=%s client=%s speed=%.1f releases=%d last=%s",
+                    serverHeld, clientHeld, speed(client), CrewGravityClient.releases(),
+                    CrewGravityClient.lastRelease().replace(' ', '_')));
+        }
+        lastServerHeld = serverHeld;
+        lastClientHeld = clientHeld;
+        if (ticks % 5 == 0) {
+            Vec3 at = client.player.position();
+            String feet = CrewGravityClient.status().map(status -> String.format(Locale.ROOT, "(%.2f,%.2f,%.2f)",
+                    status.feetX(), status.feetY(), status.feetZ())).orElse("none");
+            LOGGER.info("{} SAMPLE t={} serverHeld={} clientHeld={} walking={} feet={} speed={} world=({},{},{})"
+                    + " boardings={} serverMoves={} releases={} poses={} last={}", TAG, ticks, serverHeld, clientHeld,
+                    walking, feet, String.format(Locale.ROOT, "%.2f", speed(client)),
+                    String.format(Locale.ROOT, "%.1f", at.x), String.format(Locale.ROOT, "%.1f", at.y),
+                    String.format(Locale.ROOT, "%.1f", at.z), CrewGravityClient.boardings(),
+                    CrewGravityClient.serverMoves(), CrewGravityClient.releases(), CrewGravityClient.posesSent(),
+                    CrewGravityClient.lastRelease());
+        }
+    }
+
+    private static void obey(Minecraft client, String order) {
+        String[] words = order.split(" ");
+        switch (words[0]) {
+            case "BOARD" -> board(client);
+            case "WALK" -> walking = true;
+            case "STILL" -> {
+                walking = false;
+                release(client);
+            }
+            case "NOFIELD" -> {
+                for (BlockPos generator : generators) {
+                    command(client, String.format(Locale.ROOT, "setblock %d %d %d minecraft:air", generator.getX(),
+                            generator.getY(), generator.getZ()));
+                }
+                say(client, "NOFIELD removed=" + generators.length);
+            }
+            case "SHOT" -> {
+                String name = words.length > 1 ? words[1] : "shot-" + ticks;
+                Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+                say(client, "SHOT " + name);
+            }
+            default -> LOGGER.warn("{} unknown order {}", TAG, order);
+        }
+    }
+
+    private static void walk(Minecraft client) {
+        KeyMapping[] keys = {client.options.keyUp, client.options.keyDown, client.options.keyLeft,
+                client.options.keyRight};
+        if (!walking) {
+            return;
+        }
+        int phase = (int) ((ticks / STEP_TICKS) % keys.length);
+        for (int i = 0; i < keys.length; i++) {
+            keys[i].setDown(i == phase);
+        }
+    }
+
+    private static void release(Minecraft client) {
+        for (KeyMapping key : new KeyMapping[] {client.options.keyUp, client.options.keyDown, client.options.keyLeft,
+                client.options.keyRight}) {
+            key.setDown(false);
+        }
+    }
+
+    private static double speed(Minecraft client) {
+        if (shipId == 0L) {
+            return Double.NaN;
+        }
+        Ship ship = ValkyrienSkies.getShipById(client.level, shipId);
+        if (ship == null) {
+            return Double.NaN;
+        }
+        Vector3dc velocity = ship.getVelocity();
+        return velocity.length();
+    }
+
+    private static void board(Minecraft client) {
+        Level level = client.level;
+        Vec3 at = client.player.position();
+        Ship nearest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(level,
+                new AABBd(at.x - 400, at.y - 200, at.z - 400, at.x + 400, at.y + 200, at.z + 400))) {
+            Vector3dc position = ship.getTransform().getPosition();
+            double distance = position.distance(at.x, at.y, at.z);
+            if (ship.getShipAABB() != null && distance < best) {
+                best = distance;
+                nearest = ship;
+            }
+        }
+        if (nearest == null) {
+            say(client, "NOBOARD no-ship");
+            return;
+        }
+        shipId = nearest.getId();
+        AABBic box = nearest.getShipAABB();
+        java.util.List<BlockPos> found = new java.util.ArrayList<>();
+        for (int x = box.minX(); x <= box.maxX(); x++) {
+            for (int y = box.minY(); y <= box.maxY(); y++) {
+                for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    String id = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString();
+                    if (id.startsWith("voidcraft:gravity_generator")) {
+                        found.add(pos);
+                    }
+                }
+            }
+        }
+        generators = found.toArray(new BlockPos[0]);
+        Optional<BlockPos> deck = Optional.empty();
+        int bestRoom = -1;
+        for (BlockPos generator : generators) {
+            for (int dx = -14; dx <= 14; dx++) {
+                for (int dy = -6; dy <= 6; dy++) {
+                    for (int dz = -14; dz <= 14; dz++) {
+                        BlockPos feet = generator.offset(dx, dy, dz);
+                        if (!standable(level, feet)) {
+                            continue;
+                        }
+                        int room = 0;
+                        for (int rx = -3; rx <= 3; rx++) {
+                            for (int rz = -3; rz <= 3; rz++) {
+                                if (standable(level, feet.offset(rx, 0, rz))) {
+                                    room++;
+                                }
+                            }
+                        }
+                        if (room > bestRoom) {
+                            bestRoom = room;
+                            deck = Optional.of(feet);
+                        }
+                    }
+                }
+            }
+        }
+        if (deck.isEmpty()) {
+            say(client, "NOBOARD no-deck generators=" + generators.length);
+            return;
+        }
+        BlockPos feet = deck.get();
+        LOGGER.info("{} ship {} generators={} deck={} room={}", TAG, shipId, generators.length, feet, bestRoom);
+        command(client, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f", feet.getX() + 0.5, feet.getY() + 0.01,
+                feet.getZ() + 0.5));
+        boardWait = 200;
+    }
+
+    private static boolean standable(Level level, BlockPos feet) {
+        BlockState floor = level.getBlockState(feet.below());
+        return !floor.isAir() && floor.isCollisionShapeFullBlock(level, feet.below())
+                && level.getBlockState(feet).isAir() && level.getBlockState(feet.above()).isAir();
+    }
+
+    private static void say(Minecraft client, String text) {
+        command(client, "say " + TAG + " " + text);
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+            LOGGER.info("{} command /{}", TAG, command);
+        }
+    }
+}

@@ -106,6 +106,7 @@ public record WeaponTuning(
             case SPINAL -> spinalDefaults();
             case PHASER_ARRAY -> phaserArrayDefaults();
             case NULLSTAR -> nullstarDefaults();
+            case FLAK -> flakDefaults();
         };
     }
 
@@ -232,6 +233,43 @@ public record WeaponTuning(
     }
 
     /**
+     * A light flak cannon (Issue #716): a 150 EU shell every 20 ticks (one second) out to 150 m, on a
+     * 70-degree half-arc. The capacitor holds two shells and the 40 W charge refills one in four
+     * ticks, so the light cannon is cheap to feed. Heat 24 a shot against 1 a tick of cooling over its
+     * 20-tick cycle climbs 4 a cycle: sustained fire reaches WARNING (50) after about a dozen shells and
+     * self-limits at CRITICAL (80), as a turret does.
+     *
+     * @return the light flak tuning
+     */
+    public static WeaponTuning lightFlak() {
+        return new WeaponTuning(WeaponKind.FLAK, 300, 40, 150, 20, 24, 1, 50, 80, 110, 150, 70_000, 4);
+    }
+
+    /**
+     * A standard flak cannon (Issue #716): a 300 EU shell every 40 ticks out to 200 m on a 60-degree
+     * half-arc. Heat 50 a shot against 40 shed over a cycle climbs 10 a cycle to WARNING at 100.
+     *
+     * @return the standard flak tuning
+     */
+    public static WeaponTuning flakDefaults() {
+        return new WeaponTuning(WeaponKind.FLAK, 600, 60, 300, 40, 50, 1, 100, 160, 220, 200, 60_000, 4);
+    }
+
+    /**
+     * A capital flak cannon (Issue #716): a 600 EU shell every 60 ticks out to 300 m on a 55-degree
+     * half-arc. The capacitor holds exactly one Barrage ({@link FlakTuning#barrage}: three shells,
+     * 1,800 EU). A single shell's 90 heat is shed inside its own cycle (2 a tick over 60 ticks). A
+     * Barrage's 360 lands at WARNING (240) and its 150-tick cooldown sheds only 300, so Barrages
+     * held at the fastest legal cadence climb 60 a volley: the fourth lands CRITICAL (400) and the
+     * fifth crosses DAMAGING (560), where the mount takes real overheat damage.
+     *
+     * @return the capital flak tuning
+     */
+    public static WeaponTuning capitalFlak() {
+        return new WeaponTuning(WeaponKind.FLAK, 1_800, 150, 600, 60, 90, 2, 240, 400, 560, 300, 55_000, 4);
+    }
+
+    /**
      * Whether a mount of this kind is built in this class. A spinal mount is too large for a
      * light hull, so it has no light class.
      *
@@ -269,6 +307,7 @@ public record WeaponTuning(
                 case PHASER_ARRAY -> lightPhaserArray();
                 case BEAM -> lightBeam();
                 case NULLSTAR -> lightNullstar();
+                case FLAK -> lightFlak();
                 case SPINAL -> throw new IllegalArgumentException(
                         "no " + grade + " class of " + kind + " mount exists");
             };
@@ -277,6 +316,7 @@ public record WeaponTuning(
                 case SPINAL -> capitalSpinal();
                 case PHASER_ARRAY -> capitalPhaserArray();
                 case NULLSTAR -> capitalNullstar();
+                case FLAK -> capitalFlak();
             };
         };
     }

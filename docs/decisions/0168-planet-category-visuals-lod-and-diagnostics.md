@@ -1,4 +1,4 @@
-# ADR-0164: Planet categories, level of detail, culling, day and night, and diagnostics
+# ADR-0168: Planet categories, level of detail, culling, day and night, and diagnostics
 
 - Status: Accepted for Issue #40.
 - Date: 2026-11-16.

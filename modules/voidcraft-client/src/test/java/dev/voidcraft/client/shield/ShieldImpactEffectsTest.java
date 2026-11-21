@@ -1146,4 +1146,46 @@ class ShieldImpactEffectsTest {
         effects.forget(7L);
         assertEquals(ShieldColour.DEFAULT, effects.colourOf(7L));
     }
+
+    @Test
+    @DisplayName("Issue #716: a flak pepper lights several small patches of the lattice beside the face's own effect")
+    void aFlakPepperLightsSeveralPatches() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor face = anchor(ShieldRegion.FORWARD);
+        effects.accept(7L, face, ShieldImpactSeverity.HEAVY, false, ShieldColour.DEFAULT, 0L, DEFAULTS);
+        java.util.List<ShieldImpactEffects.PepperFlash> flashes = java.util.List.of(
+                new ShieldImpactEffects.PepperFlash(face.point(), 0, 0.5),
+                new ShieldImpactEffects.PepperFlash(face.point().plus(face.tangentU().scaled(0.8)), 1, 0.4),
+                new ShieldImpactEffects.PepperFlash(face.point().plus(face.tangentV().scaled(-0.6)), 3, 0.4));
+        effects.acceptPepper(7L, face, flashes, 1.0, ShieldColour.DEFAULT, 0L, DEFAULTS);
+        java.util.List<ShieldImpactEffects.ShipRipples> atStart = effects.ripples(1L, 0.5);
+        assertEquals(1, atStart.size(), "one ship, its own effect and its pepper together");
+        // The face's own bubble plus the two flashes that have fired by now.
+        assertEquals(3, atStart.get(0).bubbles().size(), atStart.toString());
+        for (var bubble : atStart.get(0).bubbles().subList(1, 3)) {
+            assertEquals(ShieldBubbleSpec.Kind.IMPACT, bubble.kind());
+            assertTrue(bubble.reachFraction() < 0.15, "a pepper flash lights only a small patch");
+        }
+        assertEquals(4, effects.ripples(3L, 0.5).get(0).bubbles().size(), "the third flash fires on its tick");
+        assertEquals(1, effects.activePeppers(3L));
+        assertEquals(0, effects.activePeppers(3L + ShieldImpactEffects.PEPPER_FLASH_TICKS + 1));
+    }
+
+    @Test
+    @DisplayName("Issue #716: peppers are bounded, and a reduced-flash viewer's are dimmer")
+    void peppersAreBoundedAndDamped() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor face = anchor(ShieldRegion.PORT);
+        var one = java.util.List.of(new ShieldImpactEffects.PepperFlash(face.point(), 0, 0.5));
+        for (int i = 0; i < ShieldImpactEffects.MAX_PEPPERS + 10; i++) {
+            effects.acceptPepper(7L, face, one, 1.0, ShieldColour.DEFAULT, 0L, DEFAULTS);
+        }
+        assertEquals(ShieldImpactEffects.MAX_PEPPERS, effects.activePeppers(0L));
+        ShieldImpactEffects calm = new ShieldImpactEffects(TUNING);
+        calm.acceptPepper(7L, face, one, 1.0, ShieldColour.DEFAULT, 0L,
+                new AccessibilityConfig(false, true, false, 1.0, false, true));
+        double reduced = calm.ripples(1L, 0.0).get(0).bubbles().get(0).flare();
+        double full = effects.ripples(1L, 0.0).get(0).bubbles().get(0).flare();
+        assertTrue(reduced < full, reduced + " < " + full);
+    }
 }

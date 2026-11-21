@@ -15,8 +15,13 @@ import dev.voidcraft.domain.gravity.ArtificialGravity;
 import dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules;
 import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.gravity.GravityPowerPort;
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.model.block.BlockCollisionBox;
+import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.CommittedPlan;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -27,7 +32,9 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
@@ -35,6 +42,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -145,6 +153,87 @@ class CrewGravityTest {
         WorldPoint besideTheHull = world.frameOf(ship).toWorld(new ModelPoint(10.5, 11.0 + EYE, 30.5));
 
         assertFalse(service.held(handle(), besideTheHull, EYE));
+    }
+
+    @Test
+    void theBodyStillOverlappingADeckEdgeIsHeldUntilItsWholeFootprintLeaves() {
+        generatorAt(GENERATOR);
+
+        assertTrue(service.heldAt(handle(), new ModelPoint(10.5, 11, 16.2)),
+                "the player's centre is beyond the deck but their collision footprint still overlaps it");
+        assertFalse(service.heldAt(handle(), new ModelPoint(10.5, 11, 16.31)),
+                "the entire footprint has left the deck");
+    }
+
+    @Test
+    void aBottomSlabHoldsAtItsActualTopButNoncollidingOccupancyDoesNot() {
+        generatorAt(GENERATOR);
+        BlockCell cell = new BlockCell(10, 10, 8);
+        service = new CrewGravityService(world.state(), new ShapePort(world.blocks(),
+                Map.of(cell, List.of(new BlockCollisionBox(0, 0, 0, 1, 0.5, 1)))), gravity);
+        assertTrue(service.heldAt(handle(), new ModelPoint(10.5, 10.5, 8.5)));
+        assertFalse(service.heldAt(handle(), new ModelPoint(10.5, 10.4, 8.5)),
+                "being inside a collision shape is not standing over its top");
+
+        service = new CrewGravityService(world.state(), new ShapePort(world.blocks(), Map.of()), gravity);
+        assertFalse(service.heldAt(handle(), new ModelPoint(10.5, 11, 8.5)),
+                "occupied noncolliding blocks are not a floor");
+    }
+
+    @Test
+    void aPartialShapeOnlySupportsThePartOfTheFootprintThatActuallyOverlapsIt() {
+        generatorAt(GENERATOR);
+        BlockCell cell = new BlockCell(10, 10, 8);
+        service = new CrewGravityService(world.state(), new ShapePort(world.blocks(),
+                Map.of(cell, List.of(new BlockCollisionBox(0.4, 0, 0.4, 0.6, 1, 0.6)))), gravity);
+        assertTrue(service.heldAt(handle(), new ModelPoint(10.85, 11, 8.5)));
+        assertFalse(service.heldAt(handle(), new ModelPoint(11.0, 11, 8.5)),
+                "the empty part of the occupied cell cannot hold a walker");
+    }
+
+    /** Real fake-world lifecycle/occupancy, with an explicit collision shape rather than a full cube. */
+    private record ShapePort(ShipBlockPort delegate, Map<BlockCell, List<BlockCollisionBox>> shapes)
+            implements ShipBlockPort {
+
+        @Override
+        public ShipResult<List<BlockCollisionBox>> collisionShape(ShipHandle owner, BlockCell cell) {
+            return delegate.sample(owner, cell).map(sample -> shapes.getOrDefault(cell, List.of()));
+        }
+
+        @Override
+        public ShipResult<BlockRegion> extentOf(ShipHandle owner) {
+            return delegate.extentOf(owner);
+        }
+
+        @Override
+        public long maxSampleRegionCells() {
+            return delegate.maxSampleRegionCells();
+        }
+
+        @Override
+        public ShipResult<BlockSample> sample(ShipHandle owner, BlockCell cell) {
+            return delegate.sample(owner, cell);
+        }
+
+        @Override
+        public ShipResult<List<BlockSample>> sampleRegion(ShipHandle owner, BlockRegion region) {
+            return delegate.sampleRegion(owner, region);
+        }
+
+        @Override
+        public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
+            return delegate.commit(plan);
+        }
+
+        @Override
+        public ShipResult<CommittedPlan> commitWithoutStructureNotification(BlockMutationPlan plan) {
+            return delegate.commitWithoutStructureNotification(plan);
+        }
+
+        @Override
+        public void addStructureListener(ShipStructureListener listener) {
+            delegate.addStructureListener(listener);
+        }
     }
 
     @Test

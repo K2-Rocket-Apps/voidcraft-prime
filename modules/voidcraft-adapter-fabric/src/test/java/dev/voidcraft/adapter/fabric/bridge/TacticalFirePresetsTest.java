@@ -121,6 +121,25 @@ class TacticalFirePresetsTest {
                 TacticalFirePresets.nullstarLaunch(source, SHIP));
     }
 
+    @Test
+    @DisplayName("Issue #716: BARRAGE asks every Capital flak cannon for a Barrage, and never a single shot")
+    void barrageAsksOnlyTheCapitalFlakCannons() {
+        Stub source = new Stub();
+        source.weapon = Optional.of(5L);
+        source.capitalFlak = java.util.List.of(12L);
+        source.forwards.put(5L, EAST);
+        source.forwards.put(12L, DOWN);
+
+        assertEquals(java.util.List.of(new TacticalFirePresets.Submit(
+                StationCommandKinds.WEAPON_REQUEST_BARRAGE,
+                new CommandTarget.OnComponent(new ComponentKey(12L)),
+                new CommandPayload.WeaponFireRequestPayload(DOWN))),
+                TacticalFirePresets.flakBarrage(source, SHIP));
+        source.capitalFlak = java.util.List.of();
+        assertEquals(java.util.List.of(new TacticalFirePresets.Refused(TacticalFirePresets.NO_BARRAGE_MOUNT)),
+                TacticalFirePresets.flakBarrage(source, SHIP));
+    }
+
     /** Answers only what the two keys ask; every other readout is empty. */
     private static final class Stub implements BridgeStatusSource {
 
@@ -128,6 +147,7 @@ class TacticalFirePresetsTest {
         Optional<Long> launcher = Optional.empty();
         Optional<ShipKey> designated = Optional.empty();
         java.util.List<Long> nullstars = java.util.List.of();
+        java.util.List<Long> capitalFlak = java.util.List.of();
         final Map<Long, ModelVector> forwards = new HashMap<>();
         SessionKey askedSession;
         StationRole askedRole;
@@ -145,6 +165,11 @@ class TacticalFirePresetsTest {
         @Override
         public java.util.List<Long> nullstarMountComponentKeys(ShipKey ship) {
             return ship.equals(SHIP) ? nullstars : java.util.List.of();
+        }
+
+        @Override
+        public java.util.List<Long> capitalFlakMountComponentKeys(ShipKey ship) {
+            return ship.equals(SHIP) ? capitalFlak : java.util.List.of();
         }
 
         @Override

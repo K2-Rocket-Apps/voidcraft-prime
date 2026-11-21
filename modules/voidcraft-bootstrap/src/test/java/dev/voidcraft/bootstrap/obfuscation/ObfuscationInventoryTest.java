@@ -56,7 +56,7 @@ class ObfuscationInventoryTest {
         String rules = inventory.render();
         List<String> sections = new ArrayList<>(inventory.sections().keySet());
         assertEquals(6, sections.size());
-        assertTrue(sections.get(1).startsWith("2. 9 mixin configs, 75 classes"), sections.get(1));
+        assertTrue(sections.get(1).startsWith("2. 10 mixin configs, 81 classes"), sections.get(1));
         for (String required : List.of(
                 "-keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }",
                 "-keep class dev.voidcraft.adapter.fabric.client.VoidcraftClientBootstrap { *; }",
@@ -107,7 +107,7 @@ class ObfuscationInventoryTest {
         Set<String> callers = new TreeSet<>();
         try (Stream<Path> files = Files.walk(Path.of("modules"))) {
             for (Path file : files.filter(path -> path.toString().endsWith(".java")
-                    && path.toString().contains("/src/main/java/")).toList()) {
+                    && path.toString().replace('\\', '/').contains("/src/main/java/")).toList()) {
                 if (Files.readString(file).contains("RecordJson.render(")) {
                     callers.add(file.getFileName().toString());
                 }

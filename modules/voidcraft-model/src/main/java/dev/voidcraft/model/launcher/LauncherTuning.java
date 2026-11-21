@@ -98,6 +98,8 @@ public record LauncherTuning(
             case MISSILE -> missileRackDefaults();
             case NULLSTAR -> throw new IllegalArgumentException(
                     "a Nullstar is fired by a weapon mount, not chambered by a launcher");
+            case FLAK -> throw new IllegalArgumentException(
+                    "a flak shell is fired by a weapon mount, not chambered by a launcher");
         };
     }
 
@@ -137,7 +139,7 @@ public record LauncherTuning(
         Objects.requireNonNull(grade, "grade");
         return switch (grade) {
             case LIGHT -> kind == MunitionKind.MISSILE;
-            case STANDARD -> kind != MunitionKind.NULLSTAR;
+            case STANDARD -> kind != MunitionKind.NULLSTAR && kind != MunitionKind.FLAK;
             case CAPITAL -> kind == MunitionKind.TORPEDO;
         };
     }

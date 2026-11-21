@@ -92,6 +92,24 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         return runtime.execute(request);
     }
 
+    private dev.voidcraft.bootstrap.collision.CollisionConfigHolder collisionConfig;
+
+    public void attachCollisionConfig(dev.voidcraft.bootstrap.collision.CollisionConfigHolder holder) {
+        collisionConfig = Objects.requireNonNull(holder, "holder");
+    }
+
+    @Override
+    public List<String> collisionConfig(boolean reload) {
+        if (collisionConfig == null) {
+            throw new DevCommandGatewayException("collision configuration is not composed");
+        }
+        if (reload) {
+            collisionConfig.reload();
+            collisionConfig.logBootLine();
+        }
+        return collisionConfig.current().describe();
+    }
+
     public void attachCollision(dev.voidcraft.bootstrap.collision.CollisionRange range) {
         collisionRange = range;
     }
@@ -361,6 +379,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "crew" -> DevCrew.inspect(crewOf(), ship.ship(), ctx.tick());
             case "automation" -> DevAutomation.inspect(ctx, ship.ship());
             case "defense" -> DevDefense.inspect(ctx, ship.ship());
+            case "surface" -> DevSurface.inspect(ctx, ship.ship());
             case "transporter" -> DevTransporter.inspect(ctx, ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
@@ -423,6 +442,16 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String barrage(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target) {
+        return translating(() -> ctx.stationCommands().barrage(ctx, ship, actor, mount, target));
+    }
+
+    @Override
+    public String aim(ShipHandle ship, ComponentKey mount, ShipHandle target) {
+        return translating(() -> ctx.stationCommands().aim(ctx, ship, mount, target));
+    }
+
+    @Override
     public String tractorMode(ShipHandle ship, ActorKey actor, ComponentKey emitter, String mode, String aim) {
         return translating(() -> {
             dev.voidcraft.model.tractor.TractorMode parsedMode;
@@ -446,6 +475,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     @Override
     public String defense(ShipHandle ship, ActorKey actor, String verb, String arguments) {
         return translating(() -> DevDefense.run(ctx, ship, verb, arguments));
+    }
+
+    @Override
+    public String surface(ShipHandle ship, String verb, String arguments) {
+        return translating(() -> DevSurface.run(ctx, ship, verb, arguments));
     }
 
     @Override

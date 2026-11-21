@@ -9,6 +9,8 @@ import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionHud;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionVentingRenderer;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeReadoutClientNetworking;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.ShipSoundscapeClient;
+import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
 import dev.voidcraft.adapter.fabric.client.audio.TractorLoopClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
@@ -50,6 +52,8 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import dev.voidcraft.client.audio.CombatAudio;
+import net.minecraft.client.Minecraft;
 
 /**
  * Client entry point.
@@ -78,6 +82,14 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         DecompressionVentingRenderer.registerAll();
         DecompressionHud.registerAll();
         AccessibilityHolder.load();
+        SoundSetHolder.load();
+        // Issue #161's per-severity cue, with the sample Issue #168 owed it: it follows the viewer, because an
+        // alert belongs to the crew member and not to a place on the hull.
+        ShipAlertClientState.setSoundSink((cue, kind) -> {
+            if (Minecraft.getInstance().level != null) {
+                CombatAudioClient.playToViewer(CombatAudio.alert(cue, AccessibilityHolder.get(), SoundSetHolder.get()));
+            }
+        });
         dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.load();
         dev.voidcraft.adapter.fabric.client.transporter.TransporterSettingsHolder.load();
         BridgeClientRegistrations.registerAll();
@@ -137,6 +149,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // here and drawn by the Tactical console; the receiver decides nothing.
         TacticalReadinessClientNetworking.registerAll();
         dev.voidcraft.adapter.fabric.client.tactical.FireResultClientNetworking.registerAll();
+        // Issue #716: the flak turret, laid and recoiled from the server's shots.
+        dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClient.registerAll();
         dev.voidcraft.adapter.fabric.client.match.MatchResultsClientNetworking.registerAll();
         // The whole-ship systems display (ADR-0061): a Captain seat's own hull, stored here and
         // drawn by the Captain's console; the receiver decides nothing.
@@ -202,6 +216,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #168's audio: the one-shot playback helper (rate limit and reset) and the engine
         // loop, which reads the same plume store the exhaust renderer draws from.
         CombatAudioClient.registerAll();
+        ShipSoundscapeClient.registerAll();
         ThrusterLoopClient.registerAll();
         TractorLoopClient.registerAll();
         // ADR-0152 Amendment 17: a transporter core's hum, scan and charge, and a part's failure spark.
@@ -254,6 +269,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
                         : ShieldImpactClientState.aboard(client.player));
             }
             ThrusterLoopClient.tick(client);
+            ShipSoundscapeClient.tick(client);
             TractorLoopClient.tick(client);
             // Issue #160's venting presentation: advances the particle budget's own tick clock and
             // spawns this tick's directional venting particles for every ship with known

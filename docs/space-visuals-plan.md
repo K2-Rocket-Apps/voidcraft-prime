@@ -250,7 +250,7 @@ capture record, with every picture and its pass or fail against these goals, is 
   time with the cube planets, with plain discs and with no cubes (a difference too small to resolve above that machine's
   noise): see
   [`verification/issue-40-planets/README.md`](../verification/issue-40-planets/README.md) and
-  [ADR-0164](decisions/0164-planet-category-visuals-lod-and-diagnostics.md). That is one machine, not the Linux matrix.
+  [ADR-0168](decisions/0168-planet-category-visuals-lod-and-diagnostics.md). That is one machine, not the Linux matrix.
 - **Shader packs.** With an active pack the cube bodies and the sunlight pass fall back, and no shader-pack
   compatibility is claimed.
 

@@ -38,6 +38,9 @@ public enum BankFamily {
             // WeaponBankIndex excludes Nullstar mounts so they never join a spinal bank fire.
             // A dedicated BankFamily.NULLSTAR needs a Tactical button-id redesign first.
             case NULLSTAR -> SPINAL;
+            // Issue #716: answered for exhaustiveness only, as Nullstar's is. WeaponBankIndex keeps
+            // flak cannons out of every bank: a beam-bank fire must not also launch shells.
+            case FLAK -> BEAM;
         };
     }
 

@@ -41,10 +41,29 @@ public final class DoorInterlock {
             ToDoubleFunction<CompartmentId> pressureOf,
             double thresholdPascals,
             boolean override) {
+        return evaluate(connection, pressureOf, 0.0, thresholdPascals, override);
+    }
+
+    /**
+     * As {@link #evaluate(CompartmentConnection, ToDoubleFunction, double, boolean)}, with the
+     * exterior side at a given pressure instead of vacuum, for a ship landed in open air.
+     *
+     * @param exteriorPascals the pressure of the exterior side, used only when the aperture is
+     *     vacuum-facing; zero is space
+     */
+    public static PressureInterlock evaluate(
+            CompartmentConnection connection,
+            ToDoubleFunction<CompartmentId> pressureOf,
+            double exteriorPascals,
+            double thresholdPascals,
+            boolean override) {
         Objects.requireNonNull(connection, "connection");
         Objects.requireNonNull(pressureOf, "pressureOf");
-        double highest = connection.vacuum() ? 0.0 : Double.NEGATIVE_INFINITY;
-        double lowest = connection.vacuum() ? 0.0 : Double.POSITIVE_INFINITY;
+        double exterior = Double.isFinite(exteriorPascals) && exteriorPascals > 0.0
+                ? exteriorPascals
+                : 0.0;
+        double highest = connection.vacuum() ? exterior : Double.NEGATIVE_INFINITY;
+        double lowest = connection.vacuum() ? exterior : Double.POSITIVE_INFINITY;
         for (CompartmentId endpoint : connection.endpoints()) {
             double pressure = pressureOf.applyAsDouble(endpoint);
             if (!Double.isFinite(pressure) || pressure < 0.0) {

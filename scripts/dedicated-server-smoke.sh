@@ -240,6 +240,10 @@ reject_line "no space content refusal was logged" "Voidcraft space content refus
 reject_line "space content did not fail to start" "Voidcraft space content did not start"
 reject_line "space objects were not left unpinned" "space-objects.dat could not be used"
 
+# Issue #660: the collision configuration is read at boot and one line says whether collisions can act. With no
+# file, every gate is off.
+require_pattern "the collision configuration was read at boot" 'Collisions: (ON|OFF); gates on: '
+
 require_line "server stopped on the console command" "Stopping server"
 require_line "world saved during shutdown" "Saving worlds"
 

@@ -1,0 +1,64 @@
+package dev.voidcraft.bootstrap.gravity;
+
+import com.mojang.brigadier.arguments.LongArgumentType;
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.VoidcraftBootstrap;
+import dev.voidcraft.model.space.ModelPoint;
+import java.lang.reflect.Field;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.coordinates.Vec3Argument;
+import org.slf4j.LoggerFactory;
+
+/** Temporary operator-only fixture, using the production local-placement notification after an ordinary teleport. */
+public final class MovingShipStage {
+    public static void register() {
+        CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> dispatcher.register(
+                Commands.literal("movingtest").requires(source -> source.hasPermission(4))
+                        .then(Commands.literal("stage")
+                                .then(Commands.argument("ship", LongArgumentType.longArg(1))
+                                        .then(Commands.argument("feet", Vec3Argument.vec3(false))
+                                                .executes(context -> {
+                                                    var player = context.getSource().getPlayerOrException();
+                                                    var feet = Vec3Argument.getVec3(context, "feet");
+                                                    try {
+                                                        CrewGravityHook gravity = hook();
+                                                        Field field = CrewGravityHook.class.getDeclaredField("ships");
+                                                        field.setAccessible(true);
+                                                        VsShipAdapter ships = (VsShipAdapter) field.get(gravity);
+                                                        var key = ships.shipKeyForEngine(
+                                                                LongArgumentType.getLong(context, "ship"))
+                                                                .orElseThrow();
+                                                        var handle = ships.directory().resolve(key).orElseThrow();
+                                                        var frame = ships.state().frameOf(handle).orElseThrow();
+                                                        ModelPoint local = new ModelPoint(feet.x, feet.y, feet.z);
+                                                        var eye = frame.toWorld(new ModelPoint(feet.x,
+                                                                feet.y + player.getEyeHeight(), feet.z));
+                                                        player.connection.teleport(eye.x(),
+                                                                eye.y() - player.getEyeHeight(), eye.z(),
+                                                                player.getYRot(), player.getXRot());
+                                                        gravity.placed(player, key, local);
+                                                        LoggerFactory.getLogger("moving-endeavour").info(
+                                                                "MOVING STAGED {} at {}", player.getScoreboardName(),
+                                                                local);
+                                                        return 1;
+                                                    } catch (ReflectiveOperationException failure) {
+                                                        throw new IllegalStateException("Staging fixture unavailable",
+                                                                failure);
+                                                    }
+                                                }))))));
+    }
+
+    private static CrewGravityHook hook() throws ReflectiveOperationException {
+        for (ModInitializer entry : FabricLoader.getInstance().getEntrypoints("main", ModInitializer.class)) {
+            if (entry instanceof VoidcraftBootstrap bootstrap) {
+                Field field = VoidcraftBootstrap.class.getDeclaredField("crewGravity");
+                field.setAccessible(true);
+                return (CrewGravityHook) field.get(bootstrap);
+            }
+        }
+        throw new IllegalStateException("Voidcraft bootstrap missing");
+    }
+}

@@ -1,0 +1,251 @@
+package dev.voidcraft.adapter.fabric.client.assetpreview;
+
+import dev.voidcraft.adapter.fabric.client.projectile.FlakFxState;
+import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
+import dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClientState;
+import dev.voidcraft.adapter.fabric.projectile.ProjectileEventKind;
+import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
+import dev.voidcraft.adapter.fabric.projectile.ProjectileSnapshotPacket;
+import dev.voidcraft.client.weapon.FlakBurstPlan;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.projectile.MunitionKind;
+import dev.voidcraft.model.weapon.FlakTuning;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Issue #716 temporary real-client evidence harness for Stage 5, installed and removed by capture-bursts.sh:
+ * each flak class's layered burst at several ages, close and distant, by night and by day; the muzzle
+ * flash; a shell and its tracer in flight. Effects are injected into the same client tables the server's
+ * packets fill, and drawn by the real renderers.
+ */
+public final class FlakBurstPreview {
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/flak-burst-preview");
+    private static final String TAG = "ASSETPREVIEW";
+    private static final AtomicInteger PENDING = new AtomicInteger();
+    private static final double EYE = -60 + 1.62;
+
+    /** One photograph: where the camera stands, what is spawned, and how long to wait. */
+    private record Shot(String name, String time, double cameraZ, double burstDistance, ComponentGrade grade,
+            int age, FlakBurstPlan.Quality quality, boolean muzzle) {
+    }
+
+    private static final List<Shot> SHOTS = new ArrayList<>();
+    private static int phase;
+    private static int delay;
+    private static int index;
+    private static long spawnedAt;
+    private static long ticks;
+    private static int shellStep = -1;
+    private static final BlockPos TURRET = new BlockPos(0, -60, -6);
+    private static final double[] AIM = {0.15, 0.75, -1.0};
+
+    static {
+        int[] close = {14, 18, 26};
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            String g = grade.name().toLowerCase(Locale.ROOT);
+            double d = close[grade.ordinal()];
+            for (int age : new int[] {1, 4, 10, 24}) {
+                SHOTS.add(new Shot("flak-burst-" + g + "-close-t" + age, "midnight", 0, d, grade, age,
+                        FlakBurstPlan.Quality.HIGH, false));
+            }
+            SHOTS.add(new Shot("flak-burst-" + g + "-mid", "midnight", 0, 110, grade, 4, FlakBurstPlan.Quality.HIGH,
+                    false));
+            SHOTS.add(new Shot("flak-burst-" + g + "-far", "midnight", 0, 230, grade, 3, FlakBurstPlan.Quality.HIGH,
+                    false));
+        }
+        SHOTS.add(new Shot("flak-burst-capital-close-t4-low", "midnight", 0, 26, ComponentGrade.CAPITAL, 4,
+                FlakBurstPlan.Quality.LOW, false));
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            SHOTS.add(new Shot("flak-burst-" + grade.name().toLowerCase(Locale.ROOT) + "-day", "noon", 0,
+                    new int[] {14, 18, 26}[grade.ordinal()], grade, 4, FlakBurstPlan.Quality.HIGH, false));
+        }
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            String g = grade.name().toLowerCase(Locale.ROOT);
+            SHOTS.add(new Shot("flak-muzzle-" + g, "midnight", 0, 0, grade, 2, FlakBurstPlan.Quality.HIGH, true));
+            SHOTS.add(new Shot("flak-tracer-" + g, "midnight", 0, 0, grade, 6, FlakBurstPlan.Quality.HIGH, true));
+        }
+    }
+
+    private FlakBurstPreview() {
+    }
+
+    public static void register() {
+        LOGGER.info("{} installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(FlakBurstPreview::tick);
+    }
+
+    private static String turretId(ComponentGrade grade) {
+        return switch (grade) {
+            case LIGHT -> "flak_cannon_light";
+            case STANDARD -> "flak_cannon";
+            case CAPITAL -> "flak_cannon_capital";
+        };
+    }
+
+    private static void tick(Minecraft client) {
+        ticks++;
+        if (phase >= 3 && phase < 99) {
+            FlakTurretClientState.status(TURRET.asLong(), AIM[0], AIM[1], AIM[2], true, 255);
+            flyShell();
+        }
+        if (phase == 99) {
+            return;
+        }
+        if (delay > 0) {
+            delay--;
+            return;
+        }
+        switch (phase) {
+            case 0 -> createWorld(client);
+            case 1 -> setup(client);
+            case 2 -> {
+                phase = 3;
+                index = 0;
+            }
+            case 3 -> {
+                if (index == SHOTS.size()) {
+                    LOGGER.info("{} DONE", TAG);
+                    phase = 99;
+                    return;
+                }
+                Shot shot = SHOTS.get(index);
+                command(client, "time set " + shot.time());
+                if (shot.muzzle()) {
+                    command(client, "setblock 0 -60 -6 voidcraft:" + turretId(shot.grade()) + "[facing=up]");
+                    command(client, "tp @s 3.2 -60 -1.8 150 -8");
+                } else {
+                    command(client, "setblock 0 -60 -6 minecraft:air");
+                    double height = Math.max(6.0, shot.burstDistance() * 0.2);
+                    float pitch = (float) -Math.toDegrees(Math.atan2(height, shot.burstDistance()));
+                    command(client, String.format(Locale.ROOT, "tp @s 0.5 -60 0.5 180 %.1f", pitch));
+                }
+                FlakFxState.reset();
+                phase = 4;
+                delay = 30;
+            }
+            case 4 -> {
+                Shot shot = SHOTS.get(index);
+                long seed = 7160L + shot.grade().ordinal();
+                if (shot.muzzle()) {
+                    FlakTurretClientState.shot(TURRET.asLong(), -1, AIM[0], AIM[1], AIM[2], shot.grade());
+                    // A fresh shell id per shot, so no earlier shot's track lingers into this one.
+                    shellId = seed + 100L * (index + 1);
+                    FlakFxState.shell(shellId, shot.grade());
+                    shellStep = 0;
+                    shellGrade = shot.grade();
+                } else {
+                    double height = Math.max(6.0, shot.burstDistance() * 0.2);
+                    FlakFxState.burst(seed, 0.5, EYE + height, 0.5 - shot.burstDistance(), shot.grade(),
+                            shot.quality());
+                }
+                spawnedAt = ticks;
+                phase = 5;
+                delay = shot.age() - 1;
+            }
+            case 5 -> {
+                Shot shot = SHOTS.get(index);
+                LOGGER.info("{} {} age {} bursts {}", TAG, shot.name(), ticks - spawnedAt, FlakFxState.bursts().size());
+                PENDING.incrementAndGet();
+                Screenshot.grab(client.gameDirectory, shot.name() + ".png", client.getMainRenderTarget(), message -> {
+                    LOGGER.info("{} shot {}: {}", TAG, shot.name(), message.getString());
+                    PENDING.decrementAndGet();
+                });
+                phase = 6;
+            }
+            case 6 -> {
+                if (PENDING.get() == 0) {
+                    shellStep = -1;
+                    index++;
+                    phase = 3;
+                }
+            }
+            default -> fail("invalid phase " + phase);
+        }
+    }
+
+    private static ComponentGrade shellGrade = ComponentGrade.STANDARD;
+    private static long shellId;
+
+    /** Moves an injected shell one tick along the turret's lay, as the server's snapshots would. */
+    private static void flyShell() {
+        if (shellStep < 0) {
+            return;
+        }
+        double length = Math.sqrt(AIM[0] * AIM[0] + AIM[1] * AIM[1] + AIM[2] * AIM[2]);
+        double[] dir = {AIM[0] / length, AIM[1] / length, AIM[2] / length};
+        double speed = FlakTuning.of(shellGrade).muzzleSpeedMetresPerTick();
+        double start = 1.0;
+        double along = start + speed * shellStep;
+        double x = TURRET.getX() + 0.5 + dir[0] * along;
+        double y = TURRET.getY() + 0.9 + dir[1] * along;
+        double z = TURRET.getZ() + 0.5 + dir[2] * along;
+        if (shellStep == 0) {
+            ProjectileClientState.acceptEvent(new ProjectileEventPacket.Payload(shellId,
+                    (byte) ProjectileEventKind.LAUNCH.ordinal(), (byte) MunitionKind.FLAK.ordinal(), x, y, z));
+        }
+        ProjectileClientState.acceptSnapshot(new ProjectileSnapshotPacket.Payload(shellId, x, y, z,
+                (float) (dir[0] * speed), (float) (dir[1] * speed), (float) (dir[2] * speed)));
+        shellStep++;
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LevelSettings settings = new LevelSettings("flak-burst-preview", GameType.CREATIVE, false,
+                Difficulty.PEACEFUL, true, new GameRules(), WorldDataConfiguration.DEFAULT);
+        client.createWorldOpenFlows().createFreshLevel("flak-burst-preview", settings,
+                new WorldOptions(7165L, false, false),
+                registries -> registries.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = 1;
+        delay = 40;
+    }
+
+    private static void setup(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        client.options.hideGui = true;
+        command(client, "gamemode creative");
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "weather clear");
+        phase = 2;
+        delay = 40;
+    }
+
+    private static void command(Minecraft client, String value) {
+        client.player.connection.sendCommand(value);
+    }
+
+    private static void fail(String reason) {
+        LOGGER.error("{} FAILED {}", TAG, reason);
+        phase = 99;
+    }
+}

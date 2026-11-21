@@ -11,6 +11,14 @@
 
 **Rev 2 changes:** §8 is replaced by a strict EU cascade (§8), directional punch-through (§9), radial shockwave with tick budgets (§10), conservation ledger (§11) and a timing model (§12). The old "budget walk" language (one ball, 512–2048 "attempts", hull/terrain in one ledger) is removed. Material costs in the old spec ("capital armour 20–64") were wrong and are corrected from `ProductionMaterialCatalog`.
 
+**Amended 2026-11-17 by [ADR-0165](../../decisions/0165-nullstar-ship-impacts.md)** after a playtest showed a
+capital round destroying ~460 cells of a ship: the ship splash (§10.1) walks its ball band by band (`BlastShell`)
+instead of re-striking the nearest 1,024 cells, centres on the middle of the corridor's hole rather than its deepest
+cell, ends when the ball is gutted (no 5% stall rule) and is capped at the grade's `maxWaveTicks` pulses; corridor and
+splash pulses start inside the struck ship's shield bubble and come from outside it (§9.2); the detonation is kept in
+the struck ship's own space; and the terrain wave sees ships through a real occupancy lookup (§10.2 step 6). Where this
+spec and ADR-0165 differ, ADR-0165 wins.
+
 ---
 
 ## 1. One-sentence pitch

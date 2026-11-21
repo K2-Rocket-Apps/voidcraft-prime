@@ -66,7 +66,8 @@ class CrewCodecTest {
             // window-policy, transporters-enabled and vacuum-acknowledgement payload variants, each additive in the
             // same way. Amendment 21 adds the space-deployment payload variant, Amendment 22 the station payload
             // variant, and Amendment 23 the beacon payload variant, each additive in the same way.
-            "28b9fa7c5bae6225c490d09ce468e6887d0cc0da25e8f26967aab2fd53dc2080";
+            // Issue #727 adds EngageAllNullstarTogglePayload, also an additive, name-encoded sealed variant.
+            "e052b46214d1349f3529f0eaabaffc5be7d693354c4004bcc8b029e41f03db45";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -89,6 +90,19 @@ class CrewCodecTest {
         assertTrue(sample.tasks().stream().anyMatch(task -> task.state() == CrewTaskState.WAITING_RETRY));
         assertTrue(sample.tasks().stream().anyMatch(task -> task.work() instanceof CrewWork.DamageControl));
         assertEquals(sample, codec.decode(codec.encode(sample)));
+    }
+
+    @Test
+    @DisplayName("a Nullstar opt-in station order survives a crew snapshot round trip")
+    void nullstarToggleOrderRoundTrips() {
+        CrewTask task = CrewTask.posted(new CrewTaskId(1L), CrewSamples.SHIP, StationRoles.TACTICAL,
+                new CrewWork.StationOrder(StationCommandKinds.WEAPON_SET_ENGAGE_ALL,
+                        new CommandTarget.OnShip(CrewSamples.SHIP),
+                        new CommandPayload.EngageAllNullstarTogglePayload()),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:nullstar-toggle", 1L, 10L);
+        CrewShipSnapshot snapshot = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        assertEquals(snapshot, codec.decode(codec.encode(snapshot)));
     }
 
     @Test

@@ -99,6 +99,41 @@ public final class WeaponBankIndex implements ComponentListener, ShipLifecycleLi
         return Optional.of(new WeaponBank(family.orElseThrow(), BankSector.of(record.placement().forward())));
     }
 
+    /**
+     * The bank a mount is <em>planned</em> in when a press names it: its own bank, or for a flak cannon (which is in
+     * none, {@link #bankOf}) the beam family's bank on its face. The bank only labels the planner's candidate and the
+     * salvo's per-bank tally; no bank fire ever names it, so the flak cannon is fired by FIRE ALL, ENGAGE ALL and
+     * its own mount-list key and by nothing else (Issue #716).
+     *
+     * @param record any component record
+     * @return its planning bank, empty when it is not a weapon mount or launcher
+     */
+    public static Optional<WeaponBank> firingBankOf(ComponentRecord record) {
+        Objects.requireNonNull(record, "record");
+        Optional<WeaponBank> bank = bankOf(record);
+        if (bank.isPresent() || !record.typeId().equals(WeaponTypes.FLAK_MOUNT)) {
+            return bank;
+        }
+        return Optional.of(new WeaponBank(
+                BankFamily.of(WeaponKind.FLAK), BankSector.of(record.placement().forward())));
+    }
+
+    /**
+     * Every flak cannon on one ship, in slot order. They belong to no bank ({@link #bankOf}); FIRE ALL and ENGAGE
+     * ALL ask for them here (Issue #716).
+     *
+     * @param ship the ship
+     * @return their keys
+     */
+    public List<ComponentKey> flakMountsOf(ShipKey ship) {
+        return List.copyOf(banks(ship).flak);
+    }
+
+    /** @return this ship's Nullstar launchers, in component-key order */
+    public List<ComponentKey> nullstarMountsOf(ShipKey ship) {
+        return List.copyOf(banks(ship).nullstar);
+    }
+
     private static Optional<BankFamily> familyOf(ComponentRecord record) {
         if (record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)) {
             return Optional.of(BankFamily.LAUNCHER);
@@ -106,7 +141,10 @@ public final class WeaponBankIndex implements ComponentListener, ShipLifecycleLi
         // ADR-0151 Task 7: Nullstar mounts are fireable from the mount list, but must not join the
         // spinal bank (that would dual-fire). BankFamily.NULLSTAR is deferred ? appending a family
         // grows WeaponBank.COUNT past the Tactical button-id budget (-109..-128 are tractor keys).
-        if (record.typeId().equals(WeaponTypes.NULLSTAR_MOUNT)) {
+        // Issue #716: a flak cannon is in no bank, so a beam-bank or face-bank fire never launches a shell. It is
+        // still fired: FIRE ALL and ENGAGE ALL name it through flakMountsOf, and its mount-list key fires it as a
+        // candidate whose bank is firingBankOf.
+        if (record.typeId().equals(WeaponTypes.NULLSTAR_MOUNT) || record.typeId().equals(WeaponTypes.FLAK_MOUNT)) {
             return Optional.empty();
         }
         Optional<WeaponKind> kind = WeaponTypes.kindOf(record.typeId());
@@ -228,10 +266,28 @@ public final class WeaponBankIndex implements ComponentListener, ShipLifecycleLi
     /** One ship's banks, and how many of its components the index has seen. */
     private static final class Banks {
         private final Map<WeaponBank, TreeSet<ComponentKey>> byBank = new HashMap<>();
+        private final TreeSet<ComponentKey> flak = new TreeSet<>(BY_VALUE);
+        private final TreeSet<ComponentKey> nullstar = new TreeSet<>(BY_VALUE);
         private int total;
 
         void apply(ComponentRecord record, int sign) {
             total += sign;
+            if (record.typeId().equals(WeaponTypes.NULLSTAR_MOUNT)) {
+                if (sign > 0) {
+                    nullstar.add(record.key());
+                } else {
+                    nullstar.remove(record.key());
+                }
+                return;
+            }
+            if (record.typeId().equals(WeaponTypes.FLAK_MOUNT)) {
+                if (sign > 0) {
+                    flak.add(record.key());
+                } else {
+                    flak.remove(record.key());
+                }
+                return;
+            }
             Optional<WeaponBank> bank = bankOf(record);
             if (bank.isEmpty()) {
                 return;

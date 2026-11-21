@@ -501,6 +501,14 @@ public final class StationCommandKinds {
     public static final StationCommandKind SHIELD_OPEN_TRANSPORT_WINDOW = new StationCommandKind(
             "voidcraft", "shield.open_transport_window", CommandDomain.SHIELDS, CommandDisposition.ACTION);
 
+    /**
+     * A Capital flak cannon's Barrage (Issue #716): three real shells from one press. Tactical's WEAPONS-domain
+     * action, the same pipeline and the same mount target as a single fire request; the weapon system refuses it
+     * for any mount that is not a Capital flak cannon. No bank key, FIRE ALL or ENGAGE ALL ever sends it.
+     */
+    public static final StationCommandKind WEAPON_REQUEST_BARRAGE = new StationCommandKind(
+            "voidcraft", "weapon.request_barrage", CommandDomain.WEAPONS, CommandDisposition.ACTION);
+
     private StationCommandKinds() {
     }
 
@@ -580,6 +588,7 @@ public final class StationCommandKinds {
                 TRANSPORTER_SELECT_DEPLOYMENT,
                 TRANSPORTER_SELECT_STATION,
                 TRANSPORTER_SELECT_BEACON,
-                TRANSPORTER_EXTRACT_BEACON);
+                TRANSPORTER_EXTRACT_BEACON,
+                WEAPON_REQUEST_BARRAGE);
     }
 }

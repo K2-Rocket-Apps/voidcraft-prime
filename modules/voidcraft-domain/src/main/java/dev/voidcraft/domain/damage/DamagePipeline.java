@@ -521,7 +521,13 @@ public final class DamagePipeline {
         int maxScan = config.maxScanCellsPerHit();
         List<BlockCell> cells;
         boolean geometryClipped;
-        if (hit.kind().enumeratesVolume()) {
+        if (hit.kind().enumeratesVolume() && hit.blastShell().isPresent()) {
+            // One band of the ball (a Nullstar splash pulse): sampled exactly as the whole ball is, nearest first
+            // under the same scan cap, but starting where the producer's earlier pulses left off.
+            dev.voidcraft.model.damage.BlastShell shell = hit.blastShell().orElseThrow();
+            cells = ExplosionVolume.cells(origin.containingCell(), hit.blastRadiusCells(), shell, maxScan);
+            geometryClipped = ExplosionVolume.shellCellCount(shell) > cells.size();
+        } else if (hit.kind().enumeratesVolume()) {
             cells = ExplosionVolume.cells(origin.containingCell(), hit.blastRadiusCells(), maxScan);
             // The ball is bigger than what we were allowed to sample: cells inside the blast were
             // never looked at, and the plan must say so rather than report a complete resolve.

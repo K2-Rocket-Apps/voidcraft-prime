@@ -1,0 +1,19 @@
+{
+  "passed": true,
+  "speeds": [
+    {
+      "target": 35,
+      "measured": 39.15600287312279,
+      "placements": 10,
+      "inventory": 10,
+      "consoles": 13,
+      "discovered": 13
+    }
+  ],
+  "turn": {
+    "heading": -56.7,
+    "speed": 38.95400083431739,
+    "yaw_rate": 0.1175
+  },
+  "findings": []
+}

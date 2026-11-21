@@ -22,6 +22,8 @@ public record EffectiveGraphicsProfile(int viewscreenWidth, int viewscreenHeight
             boolean sunlightProperty, boolean shaderPackActive, int maxTextureSize) {
         Objects.requireNonNull(profile, "profile");
         int safeWidth = Math.max(512, Math.min(profile.viewscreenWidth(), maxTextureSize));
+        safeWidth = maxTextureSize < profile.viewscreenWidth()
+                ? ViewscreenImage.supportedWidth(maxTextureSize) : safeWidth;
         safeWidth = safeWidth / 16 * 16;
         return new EffectiveGraphicsProfile(safeWidth, safeWidth / 16 * 9,
                 profile.workSharePercent(), profile.effectiveMotes(motesProperty),

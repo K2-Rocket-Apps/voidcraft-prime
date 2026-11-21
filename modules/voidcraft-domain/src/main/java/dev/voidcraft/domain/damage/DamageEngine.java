@@ -241,6 +241,24 @@ public final class DamageEngine implements ShipLifecycleListener {
     }
 
     /**
+     * The frame this tick's resolution binds a ship to, the same one {@link #boundFrameVersion} names. A producer
+     * that keeps a hit's geometry in ship-local space across ticks (a Nullstar detonation) re-projects it through
+     * this, so a moving hull is still struck where it was struck.
+     *
+     * @param ship the incarnation
+     * @return the bound frame, or empty when the ship is not bound this tick
+     */
+    public Optional<dev.voidcraft.model.space.ShipFrame> boundFrame(ShipHandle ship) {
+        BoundFrame bound = frames.get(Objects.requireNonNull(ship, "ship").ship());
+        return bound != null && bound.ship().equals(ship) ? Optional.of(bound.frame()) : Optional.empty();
+    }
+
+    /** @return the limits this engine resolves under */
+    public dev.voidcraft.model.damage.DamageConfig config() {
+        return damageConfig;
+    }
+
+    /**
      * Queues one production request. The CLIENT gate runs before frame, queue, ship, or hull reads.
      */
     public DamageResult<QueuedDamage> submit(DamageOrigin origin, DamageRequest request) {
@@ -272,7 +290,11 @@ public final class DamageEngine implements ShipLifecycleListener {
             localImpact.containingCell();
             ModelPoint localOrigin = bound.frame().toModel(request.origin());
             Optional<ModelVector> localIncoming = request.incoming().map(bound.frame()::toModel);
-            queued = state.enqueue(request, localImpact, localOrigin, localIncoming, tick);
+            // A banded blast is part of a ship-attached explosion (a Nullstar splash): its centre is kept in the
+            // target's own space with its impact, so a resolve deferred to a later tick finds the same cells of hers.
+            Optional<ModelPoint> localCentre = request.blastShell().isPresent()
+                    ? request.blastCentre().map(bound.frame()::toModel) : Optional.empty();
+            queued = state.enqueue(request, localImpact, localOrigin, localIncoming, localCentre, tick);
         } catch (IllegalArgumentException invalidGeometry) {
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.INVALID_HIT, request.ship()));
@@ -741,9 +763,14 @@ public final class DamageEngine implements ShipLifecycleListener {
         // The target-local impact follows the target across a deferred/retried resolve. The source
         // and its heading are world facts, however: reprojecting their cached local forms through
         // a later target frame would make an old TNT blast rotate or translate with that ship.
-        WorldPoint origin = queued.request().ingress() == DamageIngress.PRIMED_TNT_SHIELD_CONTACT
+        // A banded blast follows the target too: its source and heading were the ship's, not the world's.
+        boolean attached = queued.request().blastShell().isPresent();
+        WorldPoint origin = queued.request().ingress() == DamageIngress.PRIMED_TNT_SHIELD_CONTACT || attached
                 ? bound.frame().toWorld(queued.localOrigin()) : queued.request().origin();
-        Optional<WorldVector> incoming = queued.request().incoming();
+        Optional<WorldVector> incoming = attached
+                ? queued.localIncoming().map(bound.frame()::toWorld) : queued.request().incoming();
+        Optional<WorldPoint> blastCentre = attached && queued.localBlastCentre().isPresent()
+                ? queued.localBlastCentre().map(bound.frame()::toWorld) : queued.request().blastCentre();
         Optional<ShieldHitPlan> shieldHit = Optional.empty();
         Optional<PlannedShieldImpact> shieldImpact = Optional.empty();
         int absorbCap = 0;
@@ -815,7 +842,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         DamageHit hit = new DamageHit(
                 bound.ship(),
                 bound.version(),
-                queued.request().blastCentre().orElse(impact),
+                blastCentre.orElse(impact),
                 incoming,
                 queued.request().energy(),
                 absorbCap,
@@ -827,7 +854,8 @@ public final class DamageEngine implements ShipLifecycleListener {
                 attemptSequence,
                 queued.request().provenance(),
                 fieldCap,
-                bodies);
+                bodies,
+                queued.request().blastShell());
         DamageResult<DamagePlan> planned = pipeline.resolve(DamageOrigin.SERVER, hit);
         if (!planned.isAvailable()) {
             return DamageResult.unavailable(planned.fault().orElseThrow());

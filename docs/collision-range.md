@@ -1,8 +1,8 @@
 # Collision test range (issue #659, A6)
 
 This developer range measures real Valkyrien Skies motion on a dedicated server. It adds no damage, contact detector,
-physics correction, or player feature. A1 (#644) will supply native collision witnesses if the pinned engine exposes
-them; A2 owns production witnesses. #599 remains open, so this tool makes no capital-readiness claim.
+physics correction, or player feature. A1 (#644, ADR-0166) measured what the pinned engine reports about contacts
+with it; A2 owns production witnesses. #599 remains open, so this tool makes no capital-readiness claim.
 
 ## Commands
 
@@ -14,6 +14,7 @@ teleport command that the existing test-ship turn seam uses. No VS type leaves i
 /voidcraftdev collide fixture <stone|bedrock|step|ramp|wall|overhang|thin|water> <x> <y> <z>
 /voidcraftdev collide hull <hull_plate|belt_armor|capital_hull_plate|capital_armor|slag|canopy_glass|structural_rib> <x> <y> <z>
 /voidcraftdev collide status
+/voidcraftdev collide where <ship>
 /voidcraftdev collide record <1..10000 ticks>
 /voidcraftdev collide drop <ship> <height above range pad> [vy]
 /voidcraftdev collide ram <ship> <target-ship> <speed> [offset x y z] [spin wx wy wz]
@@ -64,7 +65,16 @@ files keep `.partial`. Recorder tick time is reported as mean/max nanoseconds; i
 Keep raw JSONL/logs with the judge output and environment JSON (commit, seed 659, Java, host and backend config).
 These timings are from the machine named in that JSON, not reference-server budgets.
 
-Before A1, **contact is a labelled proxy**, not an invented native witness: hull bounds come within four metres
+Schema 3 (#644, A1, [ADR-0166](decisions/0166-engine-contact-feasibility.md)) adds `contact` rows: what Valkyrien
+Skies' own `@VsBeta` collision events reported for the recorded bodies, copied on the physics thread
+(`VsNativeContacts`) and written raw: phase (`start`/`persist`/`end`), the common physics step, capture time, the
+engine's dimension id, both bodies (`ship#N`, or `engine#<id>` for a body Voidcraft does not track, such as the
+ground), the engine's point count and up to 16 points (position, normal, separation, relative velocity). The three
+listeners exist only while a case records. The queue holds 8,192 events; `contactsDropped` on the end row counts
+refusals and the judge fails a schema 3 recording that lost any. On the default backend (`KRUNCH_CLASSIC`) the
+engine reports no contacts at all, so these rows are evidence, not a witness: the judge's proxy below is unchanged.
+
+Before a production witness (A2), **contact is a labelled proxy**, not an invented native witness: hull bounds come within four metres
 of the target's surface and the next measured normal velocity drops by at least 20%. The speed comparison uses
 the measured pre-response velocity magnitude, with tolerance `max(0.75 m/s, 10% commanded)`. Moving ship targets
 use their observed surface at the same common callback step, with at most 5 cm transverse separation: the real
@@ -101,7 +111,43 @@ keeps a player connected for VS physics activation; it produces no evidence and 
 uses it only as a spectator camera, and retains PNG framebuffers. It requires Xvfb and Pillow. No test here uses
 the occupied :89–:100 displays. Existing `scripts/client-smoke.sh` separately verifies client startup.
 
+### A1 feasibility cases (#644)
+
+```
+COLLISION_REPEATS=1 scripts/collision-range-smoke.sh a1-ground a1-slide a1-wall a1-thin a1-overworld-wall a1-ships \
+    a1-ship-speed a1-blocks a1-unloaded a1-endeavour a1-strake
+COLLISION_BACKEND=KRUNCH_JOLT COLLISION_REPEATS=1 scripts/collision-range-smoke.sh a1-ships ...
+COLLISION_WORLD_RESIDENCY=false COLLISION_REPEATS=1 scripts/collision-range-smoke.sh a1-unloaded
+python3 scripts/collision-feasibility-analyze.py build/reports/runtime/collision-range/feasibility-<tag>.json
+python3 scripts/collision-feasibility-analyze.py --compare <manifest-a.json> <manifest-b.json>
+```
+
+`a1-*` cases are measurements, not acceptance: they are not passed to the judge. Each recording is listed, as it
+completes, in `feasibility-<tag>.json` beside the server log. `COLLISION_BACKEND` runs on another of the pinned
+engine's backends (`KRUNCH_CLASSIC`, `KRUNCH_PHYSX`, `KRUNCH_JOLT`) by rewriting `run/config/valkyrienskies/
+vs-core-server.toml` for the run and restoring it; `COLLISION_WORLD_RESIDENCY=false` boots with Voidcraft's own
+world-chunk tickets (ADR-0030) off, so a hull can reach terrain nobody holds loaded. `collide status` also prints
+each range hull's shipyard box, which `a1-blocks` uses to remove blocks from a hull in flight with a vanilla `fill`;
+`collide where <ship>` prints any ship's world anchor (read only), which the hull dives aim from.
+`a1-ship-speed-waited` waits 6 s after both hulls are active before the ram: inside the engine's 5 s load freeze a
+struck hull is held (ADR-0166 F9).
+The committed evidence and what it shows are in
+[`verification/collision-feasibility/`](../verification/collision-feasibility/README.md).
+
 The seeded gate makes a disposable source copy, halves the actual launch velocity without changing the command,
 runs the real speed10 smoke and requires the judge to fail specifically on measured speed. The ordinary gate
 experiment suite runs the judge's negative tests; `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` also runs this live source
 mutation. It never adds a fault flag or fake success path to production code.
+
+### A2 collision witness cases (#645)
+
+Run on the pinned Classic backend with `scripts/collision-range-smoke.sh a2-wall a2-ships a2-thin a2-ground
+a2-timescale`. The speed cases let each hull leave the five-second load freeze before launch. The harness sets
+the collision cap to 300 m/s for these cases and restores the operator's file on exit. It retains the raw physics
+rows and writes `collisionWitness` and `witnessStats` rows from the server's production tracker. It checks the
+contact plane and world normal for the wall and the stationary target, the step and frame provenance, refusal
+above the supported speeds, absence of new impacts at rest, and refusal on a ring overrun at timescale 0.1.
+
+The witness rows name the sweep and response steps independently. A configuration value records the backend
+requested at launch. Use the saved server log and environment file to audit that setting. `witnessStats` records
+candidate work, processing time and ring occupancy as bounded per-tick aggregates.

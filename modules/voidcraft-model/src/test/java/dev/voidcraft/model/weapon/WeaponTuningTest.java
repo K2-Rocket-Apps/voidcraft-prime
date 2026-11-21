@@ -2,7 +2,9 @@ package dev.voidcraft.model.weapon;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.projectile.WarheadSpec;
 import org.junit.jupiter.api.Test;
 
 class WeaponTuningTest {
@@ -11,6 +13,14 @@ class WeaponTuningTest {
     void beamDefaultsAreTaggedBeam() {
         WeaponTuning tuning = WeaponTuning.beamDefaults();
         assertEquals(WeaponKind.BEAM, tuning.kind());
+    }
+
+    @Test
+    void beamRangeOverlapsTheTorpedoClearArmingDistance() {
+        WarheadSpec torpedo = WarheadSpec.torpedoDefaults();
+        long clearDistance = WarheadSpec.CLEAR_ARM_METRES;
+        assertTrue(torpedo.armed(0, clearDistance));
+        assertTrue(WeaponTuning.beamDefaults().maxRangeCells() > clearDistance);
     }
 
     @Test

@@ -2,6 +2,7 @@
 """Drive real developer commands and retain raw server records. Judge in a separate process."""
 import contextlib
 import json
+import math
 import os
 import pathlib
 import re
@@ -11,11 +12,18 @@ import subprocess
 import sys
 import threading
 import time
+from collections import defaultdict
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "build/reports/runtime/collision-range"
 RUN = ROOT / "run"
 CASES = ["drop", "rest", "miss", "speed5", "speed10", "speed30", "speed100", "speed300", "commands"]
+# Issue #644 (A1, ADR-0166): feasibility cases. Raw evidence only; collision-feasibility-analyze.py reads them.
+A1_CASES = ["a1-ground", "a1-slide", "a1-wall", "a1-thin", "a1-overworld-wall", "a1-ships", "a1-ship-speed",
+            "a1-blocks", "a1-unloaded", "a1-endeavour", "a1-strake", "a1-speed-limit", "a1-ship-speed-waited"]
+
+
+A2_CASES = ["a2-wall", "a2-ships", "a2-thin", "a2-ground", "a2-timescale"]
 
 
 class Server:
@@ -94,8 +102,8 @@ class Server:
 
 def main():
     cases = sys.argv[1:] or CASES
-    if any(case not in CASES for case in cases):
-        raise ValueError("cases: " + " ".join(CASES))
+    if any(case not in CASES + A1_CASES + A2_CASES for case in cases):
+        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
     if not 1 <= repeats <= 3:
         raise ValueError("COLLISION_REPEATS must be 1..3")
@@ -110,11 +118,23 @@ def main():
                 "backendConfig": (RUN / "config/valkyrienskies/vs_core_server.json").read_text()
                 if (RUN / "config/valkyrienskies/vs_core_server.json").exists() else "engine default"}
     (OUT / f"environment-{tag}.json").write_text(json.dumps(metadata, indent=2) + "\n")
-    paths = [RUN / "server.properties", RUN / "config/voidcraft-server.json", RUN / "eula.txt"]
+    core = RUN / "config/valkyrienskies/vs-core-server.toml"
+    collision_config = RUN / "config/voidcraft-collision.properties"
+    paths = [RUN / "server.properties", RUN / "config/voidcraft-server.json", RUN / "eula.txt", core, collision_config]
     backups = {p: p.read_bytes() if p.exists() else None for p in paths}
+    backend = os.environ.get("COLLISION_BACKEND")
+    if backend:
+        # #644: run the same cases on another of the pinned engine's backends; the file is restored on exit.
+        if backend not in ("KRUNCH_CLASSIC", "KRUNCH_PHYSX", "KRUNCH_JOLT") or not core.exists():
+            raise ValueError("COLLISION_BACKEND must name a pinned backend, after one boot has written " + str(core))
+        text, count = re.subn(r'physicsBackend = "[A-Z_]+"', f'physicsBackend = "{backend}"', core.read_text())
+        if count != 1:
+            raise RuntimeError("cannot find physicsBackend in " + str(core))
+        core.write_text(text)
     server = None
     children = []
     reports = []
+    evidence = []
     try:
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
@@ -122,12 +142,22 @@ def main():
         world = f"voidcraft-collision-{tag}"
         (RUN / "eula.txt").write_text("eula=true\n")
         (RUN / "config").mkdir(exist_ok=True)
-        (RUN / "config/voidcraft-server.json").write_text('{"schema":1,"profile":"development","devCommands":true}\n')
+        if any(case in A2_CASES for case in cases):
+            collision_config.write_text("version=1\ncaps.max_impact_speed=300\n")
+        # #644: COLLISION_WORLD_RESIDENCY=false turns off Voidcraft's own world-chunk tickets (ADR-0030), so a hull can
+        # reach terrain nobody holds loaded. Default: as shipped.
+        residency = os.environ.get("COLLISION_WORLD_RESIDENCY", "true")
+        if residency not in ("true", "false"):
+            raise ValueError("COLLISION_WORLD_RESIDENCY must be true or false")
+        (RUN / "config/voidcraft-server.json").write_text(
+            '{"schema":1,"profile":"development","devCommands":true,"vs":{"worldResidency":' + residency + '}}\n')
         (RUN / "server.properties").write_text(
             f"level-name={world}\nlevel-seed=659\nlevel-type=minecraft\\:flat\ngenerate-structures=false\n"
             f"server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\nenforce-secure-profile=false\n"
             "view-distance=8\nsimulation-distance=8\nmax-players=2\nspawn-protection=0\n"
             "spawn-npcs=false\nspawn-animals=false\nspawn-monsters=false\nsync-chunk-writes=false\n")
+        MANIFEST.update(path=OUT / f"feasibility-{tag}.json",
+                        head={"environment": f"environment-{tag}.json", "serverLog": log.name})
         server = Server(log)
         server.wait("For help, type", timeout=900)
         metadata["backendConfig"] = {p.name: p.read_text() for p in (RUN / "config/valkyrienskies").glob("*.toml")
@@ -164,7 +194,11 @@ def main():
                 server.command(f"execute in {dimension} run tp CollisionPilot 0 90 20")
                 if os.environ.get("COLLISION_CLIENT") == "1":
                     server.command(f"execute in {dimension} run tp CollisionCamera 20 90 -20 45 15")
-                if case in ("drop", "rest"):
+                if case.startswith("a1-"):
+                    feasibility(server, case, evidence)
+                elif case in A2_CASES:
+                    a2_witness_cases(server, case, evidence)
+                elif case in ("drop", "rest"):
                     server.collide("fixture stone 0 80 0", dimension, r"collision fixture=stone")
                     ship = server.hull(dimension=dimension, y=100)
                     reports.append(server.record(f"drop {ship} 10", 300, dimension))
@@ -193,6 +227,13 @@ def main():
         server.command("stop")
         if server.process.wait(timeout=120) != 0:
             raise RuntimeError("dedicated server shutdown failed")
+        if evidence:
+            manifest = OUT / f"feasibility-{tag}.json"
+            manifest.write_text(json.dumps({"environment": f"environment-{tag}.json", "serverLog": log.name,
+                                            "cases": evidence}, indent=2) + "\n")
+            print("FEASIBILITY-MANIFEST " + str(manifest), flush=True)
+        a2 = [row for row in evidence if row["label"].startswith("a2-")]
+        witnesses_passed = judge_witnesses(a2) if a2 else True
         if reports:
             command = [sys.executable, "scripts/collision-range-judge.py", "--repetitions", str(repeats),
                        *map(str, reports)]
@@ -203,8 +244,8 @@ def main():
                 "environment": f"environment-{tag}.json", "serverLog": log.name,
                 "acceptanceReports": [p.name for p in reports], "repetitions": repeats,
                 "cases": cases, "judgeExit": result.returncode}, indent=2) + "\n")
-            return result.returncode
-        return 0
+            return result.returncode or int(not witnesses_passed)
+        return int(not witnesses_passed)
     finally:
         if server and server.process.poll() is None:
             with contextlib.suppress(Exception):
@@ -229,6 +270,254 @@ def main():
                 path.unlink(missing_ok=True)
             else:
                 path.write_bytes(content)
+
+
+MANIFEST = {}
+
+
+def a1_record(server, evidence, label, request, ticks, dimension="voidcraft:space", during=None, pilot="0 90 20"):
+    """One feasibility recording. `during(server)` runs after the case starts (block removal)."""
+    server.command(f"execute in {dimension} run tp CollisionPilot {pilot}")
+    server.collide(f"record {ticks}", dimension, r"collision recording duration=")
+    offset = server.collide(request, dimension)
+    report = server.wait(r"collision started report=(range-[\w-]+\.jsonl)", offset)[1]
+    if during:
+        during(server)
+    server.wait(r"COLLISION-REPORT .*" + re.escape(report) + r" reason=complete", offset,
+                timeout=max(180, ticks / 20 * 3))
+    evidence.append({"label": label, "request": request, "dimension": dimension, "report": report})
+    print(f"{'A2' if label.startswith('a2-') else 'A1'} {label} -> {report}", flush=True)
+    if MANIFEST:  # Rewritten after every recording, so an aborted run keeps what it measured.
+        MANIFEST["path"].write_text(json.dumps(dict(MANIFEST["head"], cases=evidence), indent=2) + "\n")
+
+
+def a1_spawned(server, kind, x, y, z):
+    offset = server.command(f"execute in minecraft:overworld run voidcraftdev ship spawn {kind} {x} {y} {z}")
+    found = server.wait(r"spawned as ship#(\d+) at cell\((-?\d+), (-?\d+), (-?\d+)\)", offset, timeout=900)
+    server.wait(r"lifecycle ship " + found[1] + r" ACTIVE", 0, timeout=60)
+    return found[1], int(found[2]), int(found[3]), int(found[4])
+
+
+def a2_witness_cases(server, case, evidence):
+    ground = "minecraft:overworld"
+    if case == "a2-ground":
+        server.collide("fixture stone 0 80 0", ground, r"collision fixture=stone")
+        ship = server.hull(dimension=ground, y=100)
+        time.sleep(6)
+        a1_record(server, evidence, "a2-ground-drop", f"drop {ship} 10", 220, ground)
+        a1_record(server, evidence, "a2-ground-rest", f"rest {ship}", 300, ground)
+        return
+    if case == "a2-timescale":
+        ship = server.hull()
+        server.hull(dimension=ground, x=20, y=100)
+        time.sleep(6)
+        server.command("voidcraftdev timescale 0.1")
+        try:
+            a1_record(server, evidence, case, f"rest {ship}", 120)
+        finally:
+            server.command("voidcraftdev timescale 1")
+        return
+    speeds = (10, 30, 100) if case == "a2-thin" else (10, 30, 100, 300, 1000)
+    for speed in speeds:
+        server.collide("reset", expect=r"collision reset .*remaining=0")
+        ship = server.hull()
+        if case == "a2-ships":
+            target = server.hull(z=40)
+        else:
+            fixture = "thin" if case == "a2-thin" else "wall"
+            server.collide(f"fixture {fixture} 0 72 48", expect=r"collision fixture=")
+            target = "0 80 48"
+        time.sleep(6)
+        a1_record(server, evidence, f"{case}-{speed}", f"ram {ship} {target} {speed}", int(1300 / speed) + 40)
+
+
+def judge_witnesses(evidence):
+    """Count successes once per run and check the A2 trace against the independently authored range geometry."""
+    matrix = defaultdict(lambda: [0, 0])
+    passed = True
+    for record in evidence:
+        label = record["label"]
+        with (OUT / record["report"]).open(encoding="utf-8") as stream:
+            rows = [json.loads(line) for line in stream]
+        witnesses = [row for row in rows if row["type"] == "collisionWitness"]
+        hits = [row for row in witnesses if row["classification"] == "VALIDATED"]
+        stats = [row for row in rows if row["type"] == "witnessStats"]
+        drops = sum(row["ringDropped"] for row in stats)
+        ok = bool(stats) and rows[-1]["reason"] == "complete" and rows[-1]["writerDropped"] == 0
+        detail = ""
+        if label == "a2-timescale":
+            ok &= drops > 0 and not hits
+            detail = f"dropped={drops}"
+        elif label == "a2-ground-rest":
+            ok &= not hits and drops == 0
+            detail = "validated=" + str(len(hits))
+        elif label == "a2-ground-drop":
+            # A1 captured physical support loss on this exact fixture. Record the disposition of each run.
+            detail = "validated=" + str(len(hits))
+        else:
+            speed = int(label.rsplit("-", 1)[1])
+            supported = speed <= (30 if label.startswith("a2-thin") else 300)
+            if not supported:
+                speeds = [math.hypot(*row["velocity"]) for row in rows if row["type"] == "physics"]
+                refused = any(row["reason"] == "OUT_OF_ENVELOPE" for row in witnesses)
+                ok &= not hits and refused and max(speeds, default=0) >= speed * 0.98
+                detail = "unsupported"
+            else:
+                ship_target = label.startswith("a2-ships")
+                expected_plane = 37 if ship_target else 48
+                error = max((abs(row["worldPoint"]["z"] - expected_plane) for row in hits), default=math.inf)
+                normal_error = max((math.hypot(row["worldNormal"]["x"], row["worldNormal"]["y"],
+                                               row["worldNormal"]["z"] + 1) for row in hits), default=math.inf)
+                def body_valid(body):
+                    return (body["preResponseStep"] - body["preStep"] in (0, 1)
+                            and body["postStep"] == body["preResponseStep"] + 1
+                            and body["epoch"] > 0 and body["afterNanos"] >= body["beforeNanos"]
+                            and all(body["cell"][axis] - 1e-5 <= body["modelPoint"][axis]
+                                    <= body["cell"][axis] + 1 + 1e-5 for axis in ("x", "y", "z")))
+                sweep_steps = defaultdict(set)
+                for row in hits:
+                    target = row["bodyB"] if ship_target else row["terrain"]
+                    cell = target["cell"]
+                    key = (row["globalStep"], cell["x"], cell["y"], cell["z"])
+                    sweep_steps[key].add(row["bodyA"]["preStep"])
+                unique_response = all(len(steps) == 1 for steps in sweep_steps.values())
+                ok &= (bool(hits) and drops == 0 and error <= 1e-4 and normal_error <= 1e-4 and unique_response
+                       and all(body_valid(row["bodyA"]) and
+                               (body_valid(row["bodyB"]) if ship_target else row["terrain"]["cell"]["z"] == 48)
+                               for row in hits))
+                detail = (f"patches={len(hits)} position_error={error:.6g}m normal_error={normal_error:.6g}"
+                          f" unique_response={unique_response}")
+        matrix[label][0] += int(ok)
+        matrix[label][1] += 1
+        print(f"{'PASS' if ok else 'FAIL'} {label} {detail}", flush=True)
+        passed &= ok
+    for label, (hits, total) in matrix.items():
+        print(f"WITNESS {label}: {hits}/{total} runs passed", flush=True)
+    return passed
+
+
+def feasibility(server, case, evidence):
+    space, ground = "voidcraft:space", "minecraft:overworld"
+    if case == "a1-ground":
+        server.collide("fixture stone 0 80 0", ground, r"collision fixture=stone")
+        ship = server.hull(dimension=ground, y=100)
+        a1_record(server, evidence, "ground-drop-10m", f"drop {ship} 10", 300, ground)
+        a1_record(server, evidence, "ground-rest-1200", f"rest {ship}", 1200, ground)
+        a1_record(server, evidence, "ground-drop-30m", f"drop {ship} 30", 300, ground)
+    elif case == "a1-slide":
+        server.collide("fixture stone 0 80 0", ground, r"collision fixture=stone")
+        ship = server.hull(dimension=ground, y=100)
+        a1_record(server, evidence, "slide-settle", f"drop {ship} 1", 200, ground)
+        a1_record(server, evidence, "slide-8", f"ram {ship} 0 81.5 -400 8", 200, ground)
+    elif case == "a1-wall":
+        for speed in (5, 10, 30, 100, 300, 1000):
+            server.collide("reset", expect=r"collision reset .*remaining=0")
+            server.collide("fixture wall 0 72 48", expect=r"collision fixture=wall")
+            ship = server.hull()
+            a1_record(server, evidence, f"wall-{speed}", f"ram {ship} 0 80 48 {speed}", int(4400 / speed) + 240)
+    elif case == "a1-thin":
+        for speed in (30, 100, 300, 1000):
+            server.collide("reset", expect=r"collision reset .*remaining=0")
+            server.collide("fixture thin 0 72 48", expect=r"collision fixture=thin")
+            ship = server.hull()
+            a1_record(server, evidence, f"thin-{speed}", f"ram {ship} 0 80 48 {speed}", int(4400 / speed) + 240)
+    elif case == "a1-overworld-wall":
+        for speed, wall in ((10, 12), (30, 24)):
+            server.collide("reset", expect=r"collision reset .*remaining=0")
+            server.collide(f"fixture wall 0 72 {wall}", ground, r"collision fixture=wall")
+            ship = server.hull(dimension=ground)
+            a1_record(server, evidence, f"overworld-wall-{speed}", f"ram {ship} 0 80 {wall} {speed}", 240, ground)
+            server.collide("reset", expect=r"collision reset .*remaining=0")
+            server.collide(f"fixture wall 0 72 {wall}", expect=r"collision fixture=wall")
+            ship = server.hull()
+            a1_record(server, evidence, f"space-wall-{speed}-short", f"ram {ship} 0 80 {wall} {speed}", 240)
+    elif case == "a1-ships":
+        def pair():
+            server.collide("reset", expect=r"collision reset .*remaining=0")
+            return server.hull(), server.hull(z=40)
+        ship, target = pair()
+        server.collide(f"target {target} toward 10", expect=r"collision target=")
+        a1_record(server, evidence, "ships-headon-10+10", f"ram {ship} {target} 10", 300)
+        ship, target = pair()
+        a1_record(server, evidence, "ships-spin-10", f"ram {ship} {target} 10 spin 0 2 0", 300)
+        ship, target = pair()
+        a1_record(server, evidence, "ships-graze-10-45", f"graze {ship} {target} 10 45", 400)
+        ship, target = pair()
+        a1_record(server, evidence, "ships-nearmiss-1m", f"ram {ship} {target} 10 offset 8 0 0", 200)
+        ship, target = pair()
+        a1_record(server, evidence, "ships-rest-touch", f"ram {ship} {target} 2", 900)
+    elif case in ("a1-ship-speed", "a1-ship-speed-waited"):
+        # Waited: both hulls past the engine's 5 s load freeze before the ram, so the struck one is free to move
+        # (in a1-ship-speed it can still be held, ADR-0166 F9).
+        wait = 6 if case.endswith("waited") else 0
+        for speed in (30, 100, 300, 1000):
+            server.collide("reset", expect=r"collision reset .*remaining=0")
+            ship, target = server.hull(), server.hull(z=40)
+            time.sleep(wait)
+            label = f"ships-{speed}" + ("-waited" if wait else "")
+            a1_record(server, evidence, label, f"ram {ship} {target} {speed}", int(4400 / speed) + 240)
+    elif case == "a1-blocks":
+        ship = server.hull()
+        offset = server.collide("status")
+        yard = server.wait(r"ship=ship#" + ship + r" shipyard=(-?\d+) (-?\d+) (-?\d+) (-?\d+) (-?\d+) (-?\d+)",
+                           offset)
+        x0, y0, z0, x1, y1, z1 = map(int, yard.groups())
+
+        def strip(srv):
+            time.sleep(4)
+            srv.command(f"execute in {space} run fill {x0} {y0} {z0} {x0 + 1} {y1} {z1} air")
+        a1_record(server, evidence, "blocks-removed-in-flight-10", f"ram {ship} 0 80 4000 10", 200, during=strip)
+    elif case == "a1-unloaded":
+        residency = "residency-" + os.environ.get("COLLISION_WORLD_RESIDENCY", "true")
+        for label, load in ((f"far-ground-30-{residency}", False), (f"forceloaded-ground-30-{residency}", True)):
+            server.collide("reset", expect=r"collision reset .*remaining=0")
+            if load:
+                server.command("execute in minecraft:overworld run forceload add 2944 16 3056 176")
+            ship = server.hull(dimension=ground, x=3000, y=0)
+            a1_record(server, evidence, label, f"ram {ship} 3000 -61 400 30", 500, ground, pilot="0 90 20")
+            if load:
+                server.command("execute in minecraft:overworld run forceload remove 2944 16 3056 176")
+    elif case == "a1-speed-limit":
+        # Does the engine keep a launch velocity at all? Open space, nothing to hit.
+        # Waited: launched 6 s after the hull is active, past the engine's 5 s load freeze (shipLoadFreezeSeconds).
+        # Fresh: launched at once, inside it, as every other range case does.
+        for speed, wait in ((10, 0), (10, 6), (400, 6), (500, 6), (600, 6), (800, 6), (1000, 6), (1000, 0)):
+            server.collide("reset", expect=r"collision reset .*remaining=0")
+            ship = server.hull()
+            time.sleep(wait)
+            a1_record(server, evidence, f"free-{speed}-{'waited' if wait else 'fresh'}",
+                      f"ram {ship} 0 80 29000000 {speed}", 60)
+    elif case in ("a1-endeavour", "a1-strake"):
+        kind = case[3:]
+        near = "0 -40 260"
+        server.command(f"execute in minecraft:overworld run tp CollisionPilot {near}")
+        ship, _, _, _ = a1_spawned(server, kind, 0, -60, 300)
+        a1_record(server, evidence, f"{kind}-rest", f"rest {ship}", 200, ground, pilot=near)
+        # Dives into the ground (about 30 degrees) first, while she is still near her site, then nearly level runs
+        # along it (gravity brings her down onto it). The range bounds aim points to y >= -64; the ground is y = -61.
+        # Each run aims from where she is now (`collide where`), so every dive is the same angle whatever the
+        # previous run left her: about 30 degrees means 7 m down over 12 m ahead of her anchor.
+        def aim(dz, drop):
+            offset = server.collide(f"where {ship}", ground)
+            at = server.wait(r"collision where ship=\S+ at (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)", offset)
+            x, y, z = (float(v) for v in at.groups())
+            return f"{x:.3f} {max(-64.0, y - drop):.3f} {z + dz:.3f}"
+        for speed in (10, 30):
+            a1_record(server, evidence, f"{kind}-dive-{speed}", f"ram {ship} {aim(12, 7)} {speed}", 400,
+                      ground, pilot=near)
+        for speed in (10, 30):
+            a1_record(server, evidence, f"{kind}-skim-{speed}", f"ram {ship} {aim(1600, 7)} {speed}", 400,
+                      ground, pilot=near)
+        # Powered: Voidcraft's own Helm (FlightController, allocator, P10, weight support) flies her up, then down
+        # into the ground, holds Down against it, stops, and drives her forward along it. The range only records.
+        def powered(srv, ship=ship):
+            for maneuver, seconds in (("up", 6), ("down", 14), ("stop", 4), ("forward", 8), ("stop", 6)):
+                srv.command(f"execute in minecraft:overworld run voidcraftdev helm {ship} {maneuver}")
+                time.sleep(seconds)
+        a1_record(server, evidence, f"{kind}-powered", f"rest {ship}", 1000, ground, during=powered, pilot=near)
+        server.command("execute in minecraft:overworld run voidcraftdev helm " + ship + " idle")
+        server.command("voidcraftdev ship despawn all")
+        time.sleep(5)
 
 
 def command_checks(server):

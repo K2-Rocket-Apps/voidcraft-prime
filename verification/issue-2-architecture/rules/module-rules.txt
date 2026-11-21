@@ -276,6 +276,8 @@ forbid voidcraft-client                net.minecraft.server SERVER_TYPE_IN_CLIEN
 forbid voidcraft-adapter-fabric-client net.minecraft.server SERVER_TYPE_IN_CLIENT
 forbid voidcraft-adapter-vs-client     net.minecraft.server SERVER_TYPE_IN_CLIENT
 # Static console mesh preparation reads shared resource interfaces; it never reads a server world.
+# PackType is the shared resource enum; CLIENT_RESOURCES registers the viewscreen reload boundary (#626).
+permit voidcraft-adapter-fabric-client net.minecraft.server.packs.PackType
 permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.ResourceManager
 permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.Resource
 # ... and the mirror image: a server-side module that names client-only types

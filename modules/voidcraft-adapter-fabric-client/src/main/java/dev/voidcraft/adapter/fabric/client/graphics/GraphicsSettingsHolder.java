@@ -79,7 +79,9 @@ public final class GraphicsSettingsHolder {
 
     private static void refresh() {
         if (!textureLimitMeasured) {
-            int reported = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MAX_TEXTURE_SIZE);
+            int reported = Math.min(org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MAX_TEXTURE_SIZE),
+                    org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_MAX_RENDERBUFFER_SIZE));
+            LOGGER.info("viewscreen GPU texture/framebuffer dimension limit: {} pixels", reported);
             if (reported >= 512) {
                 maxTextureSize = reported;
             }

@@ -597,6 +597,34 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
         }
     }
 
+    /**
+     * Issue #716: a flak shell left the barrel. The seat's fire command becomes a round in flight, keyed by the
+     * shell's cause reference exactly as a launched torpedo is, so the burst's damage requests and outcomes settle
+     * it, and a burst that reached no hull settles through the projectile system's own miss or world-impact event.
+     * A Barrage's later shells have no command of their own to report; only its first shell carries it.
+     *
+     * @param event the committed shot
+     */
+    @Override
+    public void onFlakShot(dev.voidcraft.domain.projectile.FlakShotEvent event) {
+        Objects.requireNonNull(event, "event");
+        if (event.barrageIndex() != 0) {
+            return;
+        }
+        Optional<SessionKey> session = event.provenance().flatMap(provenance -> provenance.stationSession());
+        if (session.isEmpty()) {
+            return;
+        }
+        Entry entry = awaitingResolve.remove(new CommandKey(session.orElseThrow(), event.commandSequence(),
+                event.mount()));
+        if (entry == null) {
+            return;
+        }
+        publishEntry(entry, plain(entry, FireOutcome.LAUNCHED, null));
+        entry.deadline = event.tick().tick() + FLIGHT_TIMEOUT_TICKS;
+        putBounded(inFlight, ProjectileSystem.causeRef(event.key()), entry);
+    }
+
     @Override
     public void onDamageSubmitted(DamageRequest request, TickStamp tick) {
         Entry entry = inFlight.remove(request.causeRef());
@@ -841,7 +869,8 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
     }
 
     private static Optional<FireMount> mountOf(StationCommandKind kind) {
-        if (kind.equals(StationCommandKinds.WEAPON_REQUEST_FIRE)) {
+        if (kind.equals(StationCommandKinds.WEAPON_REQUEST_FIRE)
+                || kind.equals(StationCommandKinds.WEAPON_REQUEST_BARRAGE)) {
             return Optional.of(FireMount.WEAPON);
         }
         if (kind.equals(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH)) {

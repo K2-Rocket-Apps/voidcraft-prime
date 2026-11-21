@@ -202,3 +202,21 @@ chunk ticking the server pays for as long as she is loaded, the same kind of cos
 force-loaded arena. The in-process fake adapter has no physics world, so nothing in-process can
 reproduce the freeze. `ShipPhysicsResidencyTest` holds only the arithmetic: a hull at rest keeps the
 whole padded footprint under her. The engine's side needs the live re-run.
+
+## Third amendment (Issue #513, 2026-11-17) — over the cap, shorten the look-ahead, never drop her
+
+The second amendment kept the cap's old behaviour: a footprint over 4,096 world chunks was refused whole, and every
+world ticket the ship held was given back, including the chunks under her own hull. The USS Cosco on a diagonal
+reaches the cap. Turned 45 degrees, her 523 m length spans about 476 m on each axis, and three seconds of look-ahead
+at 250 m/s adds 530 m to each: about 4,200 chunks. She would lose the terrain she was flying over at the moment she
+was fastest.
+
+**Decision.** `ShipPhysicsResidency.fittedFootprint` always keeps the chunks under her bound, padded by one chunk.
+It then gives her the longest look-ahead, up to three seconds, that keeps the whole footprint within the cap, found
+by bisection to a sixty-fourth of the full look-ahead. A hull whose own padded bound is over the cap is given that
+bound and no look-ahead. What she stands in is required, and its size is bounded by her own. Crossing the cap is
+logged once per crossing (`Issue #513: ... look-ahead shortened`) and counted on her record, and
+`/voidcraftdev residency` prints each ship's ticketed chunks, look-ahead and over-budget count.
+`ShipPhysicsResidencyBudgetTest` holds the arithmetic, including the Cosco case. Whether a shortened look-ahead keeps
+the engine's terrain ready ahead of a capital hull at that speed is for a live capital run. No backpressure or flight
+degradation is applied when the chunks ahead are not ready.

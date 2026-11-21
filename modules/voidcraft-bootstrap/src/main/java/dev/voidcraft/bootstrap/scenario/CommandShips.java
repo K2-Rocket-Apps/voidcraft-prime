@@ -20,6 +20,14 @@ public final class CommandShips {
                     + " and system CAPITAL; heavy torpedo tube, capital phasers, beam, PD, tractor and hull plate");
 
     /**
+     * Endeavour 3: the Endeavour hull and layout with all graded components refitted to STANDARD.
+     * See {@link EndeavourThreeHull}.
+     */
+    public static final ShipOption ENDEAVOUR_3 = new ShipOption("endeavour3", "Endeavour 3",
+            "the Endeavour, full STANDARD refit: same 43 m hull and bridge; weapons, engines, shields,"
+                    + " reactors, transporter and systems STANDARD throughout");
+
+    /**
      * The USS Strake: an original ~10k-block STANDARD-class blade escort between the Endeavour and
      * the capital hulls. See {@code docs/uss-strake.md}.
      */

@@ -243,8 +243,10 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
         if (selector instanceof BankSelector.Mount mount) {
             return ArmamentSlots.keyOf(components, ship, mount.mount(), mount.slot()).map(List::of).orElse(List.of());
         }
-        // FIRE ALL: every energy mount, then every tube, so a press fires everything that bears (ADR-0090).
+        // FIRE ALL: every energy mount, every flak cannon (in no bank, Issue #716), then every tube, so a press
+        // fires everything that bears (ADR-0090).
         List<ComponentKey> all = new ArrayList<>(banks.energyMountsOf(ship));
+        all.addAll(banks.flakMountsOf(ship));
         all.addAll(banks.mountsOf(ship, BankFamily.LAUNCHER));
         return all;
     }
@@ -277,7 +279,7 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
         }
         List<WeaponBankPlanner.Candidate> candidates = new ArrayList<>(records.size());
         for (ComponentRecord record : records) {
-            Optional<WeaponBank> bank = WeaponBankIndex.bankOf(record);
+            Optional<WeaponBank> bank = WeaponBankIndex.firingBankOf(record);
             if (bank.isEmpty()) {
                 continue;
             }

@@ -37,6 +37,10 @@ import java.util.Optional;
  * A target outside the array's arc is refused by the weapon system as out of arc, and every phaser
  * shot is traced against its own hull first. A beam or spinal mount fires along the payload's aim
  * exactly as ADR-0067 left it.
+ *
+ * <p><b>A flak cannon is aimed here too</b> (Issue #716): toward the seat's designation, turned in to
+ * the cannon's arc by {@link WeaponSystem#flakAimToward} rather than refused, as the Barrage handler
+ * does; with nothing designated it fires along the payload's line.
  */
 @CalledOn(ThreadRole.GAME)
 public final class WeaponFireHandler implements StationCommandHandler {
@@ -117,7 +121,23 @@ public final class WeaponFireHandler implements StationCommandHandler {
                 .filter(WeaponExtension.class::isInstance)
                 .map(extension -> ((WeaponExtension) extension).kind() == WeaponKind.PHASER_ARRAY)
                 .orElse(false);
-        ModelVector aimDirection = phaser ? phaserAim(command, record.orElseThrow()).orElse(requested) : requested;
+        boolean flak = record.flatMap(ComponentRecord::extension)
+                .filter(WeaponExtension.class::isInstance)
+                .map(extension -> ((WeaponExtension) extension).kind() == WeaponKind.FLAK)
+                .orElse(false);
+        ModelVector aimDirection;
+        if (phaser) {
+            aimDirection = phaserAim(command, record.orElseThrow()).orElse(requested);
+        } else if (flak) {
+            // Issue #716: a flak shot goes toward the seat's designation, turned in to the cannon's arc, exactly
+            // as a Barrage does; the payload's line (the cannon's facing, from a console) only when none.
+            ComponentRecord cannon = record.orElseThrow();
+            aimDirection = phaserAim(command, cannon)
+                    .map(line -> weapons.flakAimToward(cannon, line, false))
+                    .orElse(requested);
+        } else {
+            aimDirection = requested;
+        }
         WeaponResult<Void> result = weapons.requestFire(
                 WeaponCommandOrigin.SERVER, command.envelope().ship(), weapon, aimDirection,
                 StationAttackPrincipal.from(command),

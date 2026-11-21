@@ -144,6 +144,36 @@ These numbers decide nothing. The gates stand on the R710 and in a real-client r
 until those runs are made. The summaries and their caveats are in
 [`verification/alpha-roster/solo/`](../../verification/alpha-roster/solo/README.md).
 
+### Numbers on the R710 (2026-11-18 and 2026-11-19)
+
+The R710 VM was measured at `e87e2202fc3ef1ee9ca01722567d467f905d5ef1`, with eight Xeon X5690 vCPUs, 32 GiB RAM,
+JDK 17 and a 12 GiB server heap. The existing server and other host VMs remained active. The long four-hull run had
+one real observer, 960 seconds idle and 360 seconds fire. Its setup is sequential developer spawning on overworld
+ground, not production match staging. These results leave the amendment **Proposed**; the owner makes the decision.
+
+| Gate | Result | Measurement |
+|---|---|---|
+| Staging tick max < 1,000 ms | **NOT MET** | 2 hulls: 1,388.070 ms; 4 hulls: 1,157.064 ms |
+| Setup ≤ 90 s | **MET** | 2 hulls: 8.2 s; 4 hulls: 13.2 s |
+| Server tick p95 ≤ 50 ms | **NOT MET** | Worst idle/fire/fly: 67.625 ms at 2 hulls, 80.477 ms at 4 |
+| No ticks > 1,000 ms | **NOT MET** from build onward | One at 2 hulls and two at 4, all in build; none in the 16-minute idle or six-minute fire windows |
+| Per-observer bandwidth within ADR-0003 | **NOT MET** | A separate four-hull probe saw one 26,110-byte Voidcraft payload in a tick at join, over both the 16 KiB S and 24 KiB Fleet ceilings. Steady idle/fire mean was 0.009/0.375 KiB/s |
+| Client frame p95 within plan §10 | **NOT MET** for measured rig render-thread elapsed time | On the local real-GPU client with mining off, a separate one-Halcyon integrated-world run measured the first-person rig world and HUD callbacks at 1.9017 ms p95 against 1.5 ms; this includes scheduler and driver waits, and does not measure asynchronous GPU completion. The CPU-only budget remains unresolved because the Windows thread timer was too coarse. The separate four-hull R710 client's 7.587 ms seated p95 is a whole-frame interval, not rig-only |
+
+The G1 log is correlated to measurement windows, not to individual slow-tick timestamps: the long run's build
+window had eight pauses totaling 1,084.1 ms, longest 235.3 ms, but that does not establish the cause of either
+slow tick. The host was busy (four-hull host CPU p50/p95 83.6/91.9%); the result does not establish unloaded-host
+performance. Of 3,362 fire commands in the long run, 395 were applied; later commands were mostly rejected for
+unavailable components or insufficient resources. The 15-minute match gate remains a proxy rather than a production
+match. The local rig callback measurement does not replace a four-hull GPU component profile or #506's other
+surfaces. The raw logs, exact commands, separate network
+probe, renderer, and caveats are in [`verification/alpha-roster/solo/r710/`](../../verification/alpha-roster/solo/r710/README.md).
+
+**Owner's call, 2026-11-19:** after the results and their limits were explained, the owner said they accept Solo
+Skirmish despite the failed measurements. This records the owner's decision without relabeling the failed gates.
+The status above remains Proposed as Issue #499 specifies; this decision does not relabel failed measurements as
+passing.
+
 ## Consequences (if accepted)
 
 - A second match definition beside Fleet Battle, sharing `MatchRuntime`, the fixed arena and the reset.

@@ -24,9 +24,15 @@ class CollisionCommandTest {
     void malformedOrUnboundedInputCannotReachMutation() {
         for (String text : new String[] {"", "drop 1 NaN", "ram 1 2 Infinity", "ram 1 2 -1",
                 "ram 1 2 10 offset 0 0", "ram 1 2 10 spin 0 0 0 spin 1 0 0", "reset extra",
-                "graze 1 2 10 91", "record 10001", "fixture wall 0 1.5 0", "target 1 unknown 2"}) {
+                "graze 1 2 10 91", "record 10001", "where", "where 1 2", "fixture wall 0 1.5 0",
+                "target 1 unknown 2"}) {
             assertThrows(IllegalArgumentException.class, () -> CollisionCommand.parse(text), text);
         }
+    }
+
+    @Test
+    void whereNamesOneShipAndReadsNothingElse() {
+        assertEquals("ship#7", ((CollisionCommand.Where) CollisionCommand.parse("where ship#7")).ship());
     }
 
     @Test

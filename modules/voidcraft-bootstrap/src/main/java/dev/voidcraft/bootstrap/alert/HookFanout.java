@@ -91,6 +91,16 @@ public final class HookFanout {
             public void onWorldDud(ProjectileWorldDudEvent event) {
                 each(all, hook -> hook.onWorldDud(event));
             }
+
+            @Override
+            public void onFlakShot(dev.voidcraft.domain.projectile.FlakShotEvent event) {
+                each(all, hook -> hook.onFlakShot(event));
+            }
+
+            @Override
+            public void onFlakBurst(dev.voidcraft.domain.projectile.FlakBurstEvent event) {
+                each(all, hook -> hook.onFlakBurst(event));
+            }
         };
     }
 

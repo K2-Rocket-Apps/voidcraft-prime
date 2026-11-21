@@ -1,0 +1,34 @@
+# dedicated-server smoke
+date: 2026-11-18T04:44:50Z
+host: Linux 6.18.57 x86_64
+java: openjdk version "17.0.17" 2025-10-21
+serverPort: 35595
+gradleExitStatus: 0
+
+ok   server finished starting
+ok   Voidcraft common entry point ran
+ok   the pinned Valkyrien Skies version loaded
+ok   operator config loaded with developer commands disabled
+ok   boot logged a unique build version
+ok   VS load distance was checked against the configured roster
+ok   JVM maximum heap was checked
+ok   arena bounds were checked
+ok   lobby bounds were checked
+ok   file-selected protection was applied
+ok   space content booted from the default pack with nothing refused
+ok   a fresh world is pinned to generation 2 and its band fits the dimension
+ok   no space content refusal was logged
+ok   space content did not fail to start
+ok   space objects were not left unpinned
+ok   the collision configuration was read at boot
+ok   server stopped on the console command
+ok   world saved during shutdown
+ok   client entry point did not run on the server
+ok   no class-loading failure (25 Valkyrien Skies optional-compat mixin warnings ignored)
+ok   no Voidcraft class failed to load
+ok   no mod resolution failure
+ok   no crash report
+ok   server bound its port
+ok   no server initialisation failure
+ok   no crash report file was written
+PASS: dedicated server booted and shut down cleanly

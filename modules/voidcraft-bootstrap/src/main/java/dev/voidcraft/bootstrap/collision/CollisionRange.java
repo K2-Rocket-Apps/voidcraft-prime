@@ -3,7 +3,10 @@ package dev.voidcraft.bootstrap.collision;
 import com.google.gson.Gson;
 import dev.voidcraft.domain.collision.CollisionBodyPort;
 import dev.voidcraft.domain.collision.CollisionCommand;
+import dev.voidcraft.domain.collision.CollisionWitnessTracker;
+import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldPoint;
@@ -16,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,6 +28,8 @@ public final class CollisionRange {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-collision-range");
     private final CollisionBodyPort port;
     private final Path directory;
+    private final Supplier<CollisionWitnessTracker.Report> witnesses;
+    private CollisionWitnessTracker.Report lastWitnessReport;
     private final Gson gson = new Gson();
     private final List<CompletableFuture<Path>> reports = new ArrayList<>();
     private CollisionReportWriter writer;
@@ -36,9 +42,11 @@ public final class CollisionRange {
     private long startedNanos;
     private String last = "none";
 
-    public CollisionRange(CollisionBodyPort port, Path directory) {
+    public CollisionRange(CollisionBodyPort port, Path directory,
+            Supplier<CollisionWitnessTracker.Report> witnesses) {
         this.port = port;
         this.directory = directory;
+        this.witnesses = witnesses;
     }
 
     public List<String> execute(String text, DimensionKey dimension) {
@@ -56,6 +64,11 @@ public final class CollisionRange {
                 case "reset" -> { finish("reset"); yield List.of(port.reset()); }
                 default -> throw new IllegalArgumentException("unknown collide verb");
             };
+        }
+        if (command instanceof CollisionCommand.Where where) {
+            var at = port.body(where.ship()).frame().worldAnchor();
+            return List.of(String.format(java.util.Locale.ROOT, "collision where ship=%s at %.3f %.3f %.3f",
+                    where.ship(), at.x(), at.y(), at.z()));
         }
         if (writer != null) { throw new IllegalStateException("a collision case is running; stop or wait first"); }
         if (command instanceof CollisionCommand.Record record) {
@@ -144,16 +157,19 @@ public final class CollisionRange {
         }
         bodies = List.copyOf(selected);
         ticks = 0;
+        lastWitnessReport = witnesses.get();
         cost = 0;
         maxCost = 0;
         Map<String, Object> start = new LinkedHashMap<>();
-        start.put("type", "start"); start.put("schema", 2); start.put("case", kind); start.put("command", command);
+        start.put("type", "start"); start.put("schema", 3); start.put("case", kind); start.put("command", command);
         start.put("speed", speed);
         start.put("plane", plane);
         start.put("axis", axis);
         start.put("direction", direction);
         start.put("ticks", duration); start.put("bodies", selected.stream().map(b -> b.ship().ship().value()).toList());
-        start.put("witness", "A1 unavailable; geometric proximity plus measured velocity response only");
+        // Schema 3 (#644, ADR-0166) adds "contact" rows: what the engine's @VsBeta collision events reported for the
+        // recorded bodies. They are evidence to be judged, not a production witness; the judge's proxy is unchanged.
+        start.put("witness", "engine contact events recorded raw (VsBeta); judge contact remains the geometric proxy");
         start.put("dimension", selected.get(0).frame().dimension().toString());
         start.put("java", System.getProperty("java.version"));
         start.put("jvm", java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments());
@@ -186,6 +202,8 @@ public final class CollisionRange {
                 row.put("bounds", bounds(body, sample));
                 writer.offer(gson.toJson(row));
             }
+            writeContacts();
+            writeWitnesses();
             for (var body : bodies) {
                 var live = port.body(Long.toString(body.ship().ship().value()));
                 if (!live.ship().equals(body.ship())) {
@@ -205,6 +223,115 @@ public final class CollisionRange {
         cost += elapsed;
         maxCost = Math.max(maxCost, elapsed);
         if (ticks >= duration) { finish("complete"); }
+    }
+
+    private void writeWitnesses() {
+        var report = witnesses.get();
+        if (report == lastWitnessReport) {
+            return;
+        }
+        lastWitnessReport = report;
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("type", "witnessStats");
+        stats.put("tick", ticks);
+        stats.put("cells", report.cellsRead());
+        stats.put("pairs", report.candidatePairs());
+        stats.put("tests", report.sweptTests());
+        stats.put("maxAgeNanos", report.maxAgeNanos());
+        stats.put("gameNanos", report.gameNanos());
+        stats.put("ringHighWater", report.ringHighWater());
+        stats.put("ringDropped", report.ringDropped());
+        stats.put("physicsCaptureNanos", report.physicsCaptureCostsNanos());
+        stats.put("counts", report.counts());
+        writer.offer(gson.toJson(stats));
+        for (var result : report.results()) {
+            boolean selected = bodies.stream().anyMatch(body -> body.ship().equals(result.bodyA())
+                    || result.shipB().filter(body.ship()::equals).isPresent());
+            if (!selected || result.classification() == CollisionWitnessTracker.Classification.NEAR_MISS) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("type", "collisionWitness");
+            row.put("tick", ticks);
+            row.put("globalStep", result.callback());
+            row.put("ship", result.bodyA().ship().value());
+            row.put("classification", result.classification());
+            row.put("reason", result.reason());
+            result.shipB().ifPresent(ship -> row.put("shipB", ship.ship().value()));
+            result.witness().ifPresent(witness -> {
+                var point = witness.point();
+                var normal = witness.normal();
+                row.put("worldPoint", point(point.x(), point.y(), point.z()));
+                row.put("worldNormal", point(normal.x(), normal.y(), normal.z()));
+                row.put("closingSpeed", witness.closingSpeed());
+                row.put("fraction", witness.stepFraction());
+                row.put("geometry", witness.bodyB().geometry());
+                row.put("engine", Map.of("configuredBackend", witness.engine().configuredBackend(),
+                        "version", witness.engine().version()));
+                row.put("provenance", witness.provenance());
+                row.put("separationMetres", witness.separationMetres());
+                row.put("bodyA", bodyTrace(witness.bodyA()));
+                if (witness.bodyB() instanceof CollisionWitness.Body other) {
+                    row.put("bodyB", bodyTrace(other));
+                } else if (witness.bodyB() instanceof CollisionWitness.Terrain terrain) {
+                    row.put("terrain", Map.of("cell", cell(terrain.cell()), "stateId", terrain.stateId()));
+                }
+            });
+            writer.offer(gson.toJson(row));
+        }
+    }
+
+    private static Map<String, Object> bodyTrace(CollisionWitness.Body body) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        var local = body.point();
+        var normal = body.normal();
+        var velocity = body.preContactPointVelocity();
+        row.put("modelPoint", point(local.x(), local.y(), local.z()));
+        row.put("modelNormal", point(normal.x(), normal.y(), normal.z()));
+        row.put("cell", cell(body.cell()));
+        row.put("prePointVelocity", point(velocity.x(), velocity.y(), velocity.z()));
+        row.put("preStep", body.before().kinematics().physTickIndex());
+        row.put("preResponseStep", body.beforeResponse().kinematics().physTickIndex());
+        row.put("postStep", body.after().kinematics().physTickIndex());
+        row.put("preFrameVersion", body.before().frameVersion());
+        row.put("postFrameVersion", body.after().frameVersion());
+        row.put("epoch", body.before().kinematics().ship().epoch().value());
+        row.put("sourceTick", body.before().kinematics().sourceTick().tick());
+        row.put("beforeNanos", body.before().capturedNanos());
+        row.put("afterNanos", body.after().capturedNanos());
+        return row;
+    }
+
+    private static Map<String, Double> point(double x, double y, double z) {
+        return Map.of("x", x, "y", y, "z", z);
+    }
+
+    private static Map<String, Integer> cell(BlockCell cell) {
+        return Map.of("x", cell.x(), "y", cell.y(), "z", cell.z());
+    }
+
+    private void writeContacts() {
+        for (var contact : port.drainContacts()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("type", "contact"); row.put("phase", contact.phase()); row.put("tick", ticks);
+            row.put("globalStep", contact.globalStep());
+            row.put("elapsedNanos", contact.capturedNanos() - startedNanos);
+            row.put("dimension", contact.dimension().toString());
+            row.put("a", contact.bodyA()); row.put("b", contact.bodyB());
+            row.put("pointCount", contact.pointCount());
+            List<Map<String, Object>> points = new ArrayList<>();
+            for (var point : contact.points()) {
+                Map<String, Object> p = new LinkedHashMap<>();
+                p.put("position", new double[] {point.position().x(), point.position().y(), point.position().z()});
+                p.put("normal", new double[] {point.normal().x(), point.normal().y(), point.normal().z()});
+                p.put("separation", point.separation());
+                var v = point.relativeVelocity();
+                p.put("velocity", new double[] {v.x(), v.y(), v.z()});
+                points.add(p);
+            }
+            row.put("points", points);
+            writer.offer(gson.toJson(row));
+        }
     }
 
     private static double[] bounds(CollisionBodyPort.Body body, ShipKinematics sample) {
@@ -228,9 +355,15 @@ public final class CollisionRange {
 
     public void finish(String reason) {
         if (writer == null) { return; }
-        writer.offer(gson.toJson(Map.of("type", "end", "reason", reason, "ticks", ticks, "dropped", port.dropped(),
-                "writerDropped", writer.dropped(), "costNanos", cost, "maxCostNanos", maxCost,
-                "elapsedNanos", System.nanoTime() - startedNanos)));
+        try { writeContacts(); }
+        catch (RuntimeException failure) { LOGGER.error("collision contact drain refused", failure); }
+        Map<String, Object> end = new LinkedHashMap<>();
+        end.put("type", "end"); end.put("reason", reason); end.put("ticks", ticks); end.put("dropped", port.dropped());
+        end.put("contactsDropped", port.contactsDropped());
+        end.put("contactsUnselected", port.contactsUnselected());
+        end.put("writerDropped", writer.dropped()); end.put("costNanos", cost); end.put("maxCostNanos", maxCost);
+        end.put("elapsedNanos", System.nanoTime() - startedNanos);
+        writer.offer(gson.toJson(end));
         var report = writer.finish();
         reports.add(report);
         report.whenComplete((path, failure) -> {

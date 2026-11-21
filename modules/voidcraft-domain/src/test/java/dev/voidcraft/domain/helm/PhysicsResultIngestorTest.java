@@ -124,6 +124,63 @@ class PhysicsResultIngestorTest {
         assertTrue(ingest.lastAccepted(ship.ship()).isEmpty());
     }
 
+    /**
+     * Issue #599: a hull fire takes a hit point off a thruster every tick, committed in P8, after P6 solved with the
+     * old generation, so every frame P10 publishes carries a generation the next P1 already finds stale. The body's
+     * pose and velocity in those results are still what the body is doing: the Helm must keep seeing them, or it
+     * flies on the last velocity it accepted, for as long as the fire burns.
+     */
+    @Test
+    @DisplayName("an actuator damaged every tick after P6 does not freeze the kinematics the Helm flies on")
+    void perTickActuatorDamageKeepsTheObservationFresh() {
+        ComponentRecord thruster = registry.register(
+                ship.ship(),
+                ThrusterTypes.MANEUVERING_THRUSTER,
+                new ComponentPlacement(new BlockCell(6, 8, 8), new ModelVector(0, 0, 1)),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new ThrusterExtension(
+                        ThrusterTypes.MANEUVERING_THRUSTER, 100.0,
+                        ActuatorControlState.ENABLED, 1.0, 0.0, Optional.empty())),
+                ComponentCause.EXPLICIT_MUTATION,
+                new TickStamp(1)).orElseThrow();
+        // Before the fire she flies normally: P6 solves, P10 publishes, the next P1 accepts what the body reported.
+        propulsion.bindActiveShips(directory, state);
+        ActuatorGeneration published = propulsion.solveOne(ship, new TickStamp(1)).orElseThrow().generation();
+        physics.enqueue(new PhysicsResultFrame(ship, 1L, published, kinematicsMoving(3L, 1.0)));
+        ingest.ingest(ship, directory, physics);
+        assertEquals(1.0, ingest.lastAccepted(ship.ship()).orElseThrow().linearVelocityMetresPerSecond().y(), 1.0e-9);
+        ComponentRecord current = thruster;
+        for (int tick = 2; tick <= 30; tick++) {
+            // P1: the physics thread stepped three times under the last frame and echoed its generation.
+            for (int step = 0; step < 3; step++) {
+                physics.enqueue(new PhysicsResultFrame(ship, 1L, published,
+                        kinematicsMoving(tick * 3L + step, tick)));
+            }
+            ingest.ingest(ship, directory, physics);
+            // P6 solves under the generation it reads now; P10 publishes the solution's generation.
+            propulsion.bindActiveShips(directory, state);
+            published = propulsion.solveOne(ship, new TickStamp(tick)).orElseThrow().generation();
+            // P8: the fire takes a hit point off the thruster.
+            current = registry.update(current.key(), ship.ship(), current.revision(),
+                    new ComponentHealth(current.health().current() - 1, 100), ComponentOperatingState.DEGRADED,
+                    current.extension(), ComponentCause.EXPLICIT_MUTATION, new TickStamp(tick)).orElseThrow();
+        }
+        ShipKinematics seen = ingest.lastObserved(ship.ship()).orElseThrow();
+        assertEquals(30.0, seen.linearVelocityMetresPerSecond().y(), 1.0e-9,
+                "the Helm sees the velocity the body reported this tick, not the one before the fire");
+        // The defect, pinned: R6 accepted only the fire's first tick of the 87 results its 29 ticks produced, so
+        // before ADR-0167 D5 the Helm and propulsion, bound to lastAccepted, flew on 2 m/s while she did 30.
+        assertEquals(2.0, ingest.lastAccepted(ship.ship()).orElseThrow().linearVelocityMetresPerSecond().y(), 1.0e-9,
+                "R6 still keeps every stale-generation result from being the accepted echo");
+    }
+
+    private ShipKinematics kinematicsMoving(long physTick, double verticalSpeed) {
+        ShipKinematics still = kinematics(physTick);
+        return new ShipKinematics(ship, still.frame(), still.mass(), still.momentOfInertia(),
+                new WorldVector(0, verticalSpeed, 0), WorldVector.ZERO, still.sourceTick(), physTick);
+    }
+
     @Test
     @DisplayName("an older phys-tick is R4; a far-forward tick is R5; quiesce is R1")
     void orderingCeilingAndQuiesce() {
