@@ -104,6 +104,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.hangar.HangarClientRegistrations.registerAll();
         // ADR-0147: the Automation Console's screen and its view channel.
         dev.voidcraft.adapter.fabric.client.automation.AutomationClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.navigation.NavMapClient.registerAll();
         dev.voidcraft.adapter.fabric.client.defense.DefenseClient.registerAll();
         dev.voidcraft.adapter.fabric.client.transporter.TransporterClient.registerAll();
         dev.voidcraft.adapter.fabric.client.transporter.TransportEffects.registerAll();

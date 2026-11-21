@@ -172,6 +172,16 @@ public final class HelmConsolePanel {
     }
 
     /**
+     * The NAV page's STAR MAP key (Issue #42, ADR-0169 D7), under the keypad's chat hint: it opens the Helm's star map
+     * over the console. It is this screen's own and sends no menu button.
+     *
+     * @return its slot, relative to the panel's top-left corner
+     */
+    public static Slot starMapKey() {
+        return new Slot(RIGHT_X, CHAT_HINT_Y + ROW + 1, COLUMN_WIDTH, BUTTON_HEIGHT);
+    }
+
+    /**
      * The keys drawn on one page, besides the common ones.
      *
      * @param page the page
