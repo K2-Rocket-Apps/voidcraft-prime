@@ -653,19 +653,9 @@ final class HoloWeaponsPage {
         int stateX = sideX + sideWidth + 8;
         pen.caption(headMount, box.x() + 8, y, HoloPen.DIM, HoloPen.LEFT);
         pen.caption(headSide, sideX, y, HoloPen.DIM, HoloPen.LEFT);
-        // The state is what a row is read for: the bank's charge bar has the column only when every state still
-        // fits whole beside it, and its heading is drawn only over bars.
+        // The state is what a row is read for and has the rest of the row; the bank's charge is a thin bar under it,
+        // on every row at every size, as the mock's rows have it.
         int textEnd = box.x() + 8 + (box.w() - 16 - fireWidth - 4);
-        int widest = 0;
-        for (WeaponsBoard.Mount mount : board.mounts()) {
-            widest = Math.max(widest, pen.width(stateOf(f, mount)));
-        }
-        int barWidth = Math.min(40, textEnd - stateX - widest - 6);
-        boolean bars = barWidth >= 16 && board.selected().bank().isPresent();
-        if (bars) {
-            pen.caption(Component.translatable("voidcraft.tactical.holo.mounts.head.bank"), textEnd, y, HoloPen.DIM,
-                    HoloPen.RIGHT);
-        }
         pen.caption(Component.translatable("voidcraft.tactical.holo.mounts.head.state"), stateX, y, HoloPen.DIM,
                 HoloPen.LEFT);
         y += 12;
@@ -700,11 +690,14 @@ final class HoloWeaponsPage {
             }
             Component state = stateOf(f, mount);
             double charge = mount.sector() == null ? -1.0 : bankCharge(f, board.selected(), mount.sector());
-            if (charge >= 0.0 && bars) {
-                pen.bar(textEnd - barWidth, y + 3, barWidth, 3, charge, mount.ready() ? HoloPen.CYAN : HoloPen.DIM,
-                        8);
+            if (charge >= 0.0) {
+                pen.additive();
+                double under = y + 2 + pen.lineHeight();
+                pen.rect(stateX, under, textEnd, under + 1.2, HoloPen.DIM, 0.35);
+                pen.rect(stateX, under, stateX + (textEnd - stateX) * Math.min(1.0, charge), under + 1.2,
+                        mount.ready() ? HoloPen.CYAN : HoloPen.DIM, 0.9);
             }
-            pen.fitted(state, stateX, y + 1, textEnd - stateX - (bars ? barWidth + 4 : 0),
+            pen.fitted(state, stateX, y + 1, textEnd - stateX,
                     row.map(found -> f.rgbOf(found.status())).orElse(mount.ready() ? HoloPen.GREEN : HoloPen.DIM),
                     HoloPen.LEFT);
             // A mount beyond the keys' reach (W64, L16) is fired with its bank, as on the classic console.

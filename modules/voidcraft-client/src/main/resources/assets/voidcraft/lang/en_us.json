@@ -3263,6 +3263,10 @@
   "voidcraft.tactical.holo.own_shields": "OWN SHIELDS",
   "voidcraft.tactical.holo.heading": "HDG %s\u00b0",
   "voidcraft.tactical.holo.banks": "BANKS",
+  "voidcraft.tactical.holo.bank.charging": "CHG",
+  "voidcraft.tactical.holo.bank.ready": "RDY",
+  "voidcraft.tactical.holo.bank.bearing": "BEAR",
+  "voidcraft.tactical.holo.bank.not_bearing": "—",
   "voidcraft.tactical.holo.target": "TARGET",
   "voidcraft.tactical.holo.target.hint": "DRAG TO TURN \u00b7 NO FACING IS DISCLOSED",
   "voidcraft.tactical.holo.contacts": "CONTACTS %s",
@@ -3389,6 +3393,5 @@
   "voidcraft.tactical.holo.mounts.head.side": "SIDE",
   "voidcraft.tactical.holo.mounts.head.state": "STATE",
   "voidcraft.tactical.holo.key.pd_manual.tooltip": "Set the primary point-defense mount to MANUAL, as the classic console's MANUAL key does. OFF and AUTO set every mount.",
-  "voidcraft.tactical.holo.mounts.omitted": "+%s BY BANK",
-  "voidcraft.tactical.holo.mounts.head.bank": "BANK"
+  "voidcraft.tactical.holo.mounts.omitted": "+%s BY BANK"
 }

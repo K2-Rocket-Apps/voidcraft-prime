@@ -115,6 +115,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     final List<HoloSolids.Ripple> targetRipples = new ArrayList<>();
     long targetStruckAt = Long.MIN_VALUE / 2;
     long firedAt = Long.MIN_VALUE / 2;
+    /** When this seat's newest launch was answered LAUNCHED: the holotank's launch streak. */
+    long launchedAt = Long.MIN_VALUE / 2;
     private final int[] chargeHeld = new int[6];
     private boolean chargesKnown;
     private long resultSeen = Long.MIN_VALUE;
@@ -178,8 +180,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     private boolean initialised;
     /** When each of her own faces' charge last fell and last rose, kept on every page. */
     final long[] faceFellAt = new long[6];
-    private final boolean[] collapsedHeld = new boolean[6];
-    private boolean collapsedNow;
     final long[] faceRoseAt = new long[6];
 
     /** @return the page showing */
@@ -310,8 +310,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         if (cues.contains(ReticleMotion.Cue.DESIGNATED) && f.designated != null && f.designated.positioned()) {
             swing(f);
         }
-        HoloSounds.play(minecraft, cues);
-        sounds(f);
         effects(f);
         return f;
     }
@@ -368,7 +366,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     private void effects(TacticalHoloFrame f) {
         ownRipples.removeIf(ripple -> f.nowMs - ripple.atMs() > HoloSolids.Ripple.LIFE_MS);
         targetRipples.removeIf(ripple -> f.nowMs - ripple.atMs() > HoloSolids.Ripple.LIFE_MS);
-        collapsedNow = false;
         f.readout.ifPresent(readout -> {
             for (var row : readout.tactical().regions()) {
                 int face = row.region().ordinal();
@@ -377,11 +374,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     double[] axis = HoloDefensePage.AXES[face];
                     ownRipples.add(new HoloSolids.Ripple(axis[0], axis[1], axis[2], f.nowMs, 1.3));
                 }
-                if (chargesKnown && row.collapsed() && !collapsedHeld[face]) {
-                    // A face has collapsed (the readout's own word, not shields switched off): the mock's alarm.
-                    collapsedNow = true;
-                }
-                collapsedHeld[face] = row.collapsed();
                 if (chargesKnown && charge < chargeHeld[face] - 5) {
                     // A fall of more than half a percent: a hit, not a face settling back from an overcharge.
                     faceFellAt[face] = f.nowMs;
@@ -392,10 +384,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             }
             chargesKnown = true;
         });
-        if (collapsedNow && minecraft != null) {
-            // Once a frame however many faces went together.
-            HoloSounds.alarm(minecraft);
-        }
         f.latest.ifPresent(result -> {
             if (result.sequence() == resultSeen) {
                 return;
@@ -410,6 +398,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             if (outcome == FireOutcome.FIRED || outcome == FireOutcome.LAUNCHED || outcome == FireOutcome.HIT_SHIELD
                     || outcome == FireOutcome.HIT_HULL || outcome == FireOutcome.MISS) {
                 firedAt = f.nowMs;
+            }
+            if (outcome == FireOutcome.LAUNCHED) {
+                launchedAt = f.nowMs;
             }
             if (result.relation() != FireTargetRelation.DESIGNATED) {
                 return;
@@ -564,49 +555,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             f.hint(tab, "page_" + (index + 1));
         }
     }
-
-    /** The sounds that follow the frame: the boot, the acquisition beep, a new contact and a refused press. */
-    private void sounds(TacticalHoloFrame f) {
-        if (minecraft == null) {
-            return;
-        }
-        if (!booted) {
-            booted = true;
-            HoloSounds.boot(minecraft);
-        }
-        if (f.lock == LockState.ACQUIRING && f.designated != null) {
-            if (HoloSounds.acquiring(minecraft, f.lockProgress, f.nowMs - lastBeepMs)) {
-                lastBeepMs = f.nowMs;
-            }
-        }
-        if (contactsSeen.size() > 512) {
-            // Bounded: one console's opening never holds more than a few hundred tokens.
-            contactsSeen.clear();
-            contactsSeeded = false;
-        }
-        boolean first = contactsSeen.isEmpty() && !contactsSeeded;
-        boolean fresh = false;
-        for (OverlayContact contact : f.contacts.contacts()) {
-            fresh |= contactsSeen.add(contact.token().value());
-        }
-        contactsSeeded = true;
-        if (fresh && !first) {
-            HoloSounds.ping(minecraft);
-        }
-        f.latest.ifPresent(result -> {
-            if (result.sequence() != deniedSeen && result.outcome() == FireOutcome.REFUSED
-                    && deniedSeen != Long.MIN_VALUE) {
-                HoloSounds.deny(minecraft);
-            }
-            deniedSeen = result.sequence();
-        });
-    }
-
-    private boolean booted;
-    private long lastBeepMs = Long.MIN_VALUE / 2;
-    private final Set<Long> contactsSeen = new HashSet<>();
-    private boolean contactsSeeded;
-    private long deniedSeen = Long.MIN_VALUE;
 
     /** @return words in capitals, as the whole console words itself */
     static Component upper(Component words) {
@@ -797,7 +745,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             TacticalHoloFrame.Key key = f.keys.get(index);
             if (key.box().holds(x, y)) {
                 if (key.press() != null) {
-                    HoloSounds.click(minecraft);
                     key.press().run();
                 }
                 return true;
@@ -904,9 +851,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     HoloExteriorView.next(menu::status);
                 } else {
                     tankMode = (tankMode + 1) % 4;
-                }
-                if (minecraft != null) {
-                    HoloSounds.swing(minecraft);
                 }
             }
             case GLFW.GLFW_KEY_H -> {

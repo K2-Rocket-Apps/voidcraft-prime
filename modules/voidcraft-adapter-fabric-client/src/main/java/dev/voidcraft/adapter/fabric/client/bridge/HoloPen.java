@@ -410,10 +410,12 @@ final class HoloPen {
         return 8.0 * fineScale();
     }
 
-    /** @return the fine words' scale: half a caption where that is still a whole real pixel, else a caption */
+    /**
+     * @return the fine words' scale (key hints, the own-ship ring's face names): a caption's, the smallest size that
+     *     stays readable; half a caption made them specks at 1080p
+     */
     private double fineScale() {
-        long realPerFontPixel = Math.round(captionScale / px);
-        return realPerFontPixel >= 2 ? (realPerFontPixel / 2) * px : captionScale;
+        return captionScale;
     }
 
     /** @return how tall a line of words is, units */

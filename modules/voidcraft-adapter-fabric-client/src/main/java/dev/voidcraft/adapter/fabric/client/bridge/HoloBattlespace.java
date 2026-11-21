@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState;
+import dev.voidcraft.contract.tactical.BankReadiness;
 import dev.voidcraft.client.hud.FireControlMount;
 import dev.voidcraft.client.hud.OverlayContact;
 import dev.voidcraft.client.hud.OverlayKeys;
@@ -292,7 +293,7 @@ final class HoloBattlespace {
             // Every hull is kept clear of the labels first, so no number is written over one: her own, drawn at the
             // middle of the tank, and every contact's.
             if (cam.project(0, 0, 0, A)) {
-                double reach = Math.max(10, range * 0.14 * A[3] * 0.6);
+                double reach = Math.max(10, range * 0.14 * A[3]);
                 labels.add(new double[] {A[0] - reach, A[1] - reach, reach * 2, reach * 2});
             }
             for (OverlayContact contact : f.contacts.contacts()) {
@@ -438,6 +439,15 @@ final class HoloBattlespace {
                     // Down, then up, then further each way, until it is clear.
                     labelY = startY + ((tries / 2) + 1) * (height + 1) * (tries % 2 == 0 ? 1 : -1);
                 }
+                if (overlaps(labels, labelX, labelY, width, height)) {
+                    // Nowhere clear on this side: the contact's other side, level with it, before giving up.
+                    double otherX = labelX > sx ? sx - clear - width : sx + clear;
+                    if (!overlaps(labels, otherX, startY, width, height) && otherX > view.x() + 4
+                            && otherX + width < view.right() - 4) {
+                        labelX = otherX;
+                        labelY = startY;
+                    }
+                }
                 labels.add(new double[] {labelX, labelY, width, height});
                 double alphaBefore = pen.alpha;
                 pen.alpha *= strength;
@@ -455,6 +465,22 @@ final class HoloBattlespace {
         }
         lock(screen, f, cam, mini, view);
     }
+
+    /** @return the readiness report's entry for a bank row's bank, or null when the report carries none */
+    private static BankReadiness readinessOf(TacticalHoloFrame f, TacticalBanksView.BankRow row) {
+        if (f.readiness.isEmpty()) {
+            return null;
+        }
+        for (BankReadiness bank : f.readiness.get().banks()) {
+            if (bank.bank().equals(row.bank())) {
+                return bank;
+            }
+        }
+        return null;
+    }
+
+    /** How long the launch streak lasts, ms. */
+    private static final long LAUNCH_MS = 1_100;
 
     /** @return a contact's hologram size, its disclosed size band when it has one */
     private static double iconOf(OverlayContact contact, double range) {
@@ -488,6 +514,20 @@ final class HoloBattlespace {
                     f.config.motionReduced() ? 0 : f.nowMs / 35.0);
             if (fly < 1.0 && cam.project(at[0] * fly, at[1] * fly, at[2] * fly, A)) {
                 pen.bloom(A[0], A[1], 10, HoloPen.WHITE, 0.8);
+            }
+            long launched = f.nowMs - screen.launchedAt;
+            if (launched >= 0 && launched < LAUNCH_MS && !f.config.motionReduced()) {
+                // The fire result says a round was launched: a streak from her to the target with a fading trail,
+                // the mock's torpedo, drawn as the answer and not as a track of the round itself.
+                double head = Math.min(1.0, launched / (double) (LAUNCH_MS - 200));
+                double tail = Math.max(0.0, head - 0.3);
+                double fade = launched < LAUNCH_MS - 200 ? 1.0 : (LAUNCH_MS - launched) / 200.0;
+                HoloSolids.segment(pen, cam, at[0] * tail, at[1] * tail, at[2] * tail, at[0] * head, at[1] * head,
+                        at[2] * head, HoloPen.AMBER, 0.7 * fade, 1.2);
+                if (cam.project(at[0] * head, at[1] * head, at[2] * head, A)) {
+                    pen.bloom(A[0], A[1], 7, HoloPen.WHITE, 0.9 * fade);
+                    pen.ring(A[0], A[1], 2.2, HoloPen.AMBER, fade, 1.0);
+                }
             }
             long since = f.nowMs - screen.firedAt;
             if (since >= 0 && since < 300 && cam.project(0, 0, 0, A) && cam.project(at[0], at[1], at[2], B)) {
@@ -656,12 +696,29 @@ final class HoloBattlespace {
                 break;
             }
             boolean live = row.fire().enabled() && f.designated != null;
+            // As the mock's rows: an arc of the bank's charge, and one word: CHG while it charges, RDY with no
+            // target, BEAR when it bears on the target, a dash when it does not. All from the seat's own report.
+            BankReadiness readiness = readinessOf(f, row);
+            double share = readiness == null || readiness.mounts() <= 0 ? 0.0
+                    : readiness.ready() / (double) readiness.mounts();
+            boolean ready = readiness != null && readiness.mounts() > 0 && readiness.ready() >= readiness.mounts();
+            boolean bears = readiness != null && readiness.bearing() > 0;
+            boolean target = f.designated != null;
             pen.additive();
-            pen.ring(left + 3, y + 4, 3, live ? HoloPen.AMBER : HoloPen.CYAN, live ? 1.0 : 0.6, 0.8);
-            Component ready = f.words(row.ready());
-            pen.fitted(TacticalConsolePanel.componentOf(row.name()), left + 10, y,
-                    box.w() - 30 - pen.width(ready), live ? HoloPen.AMBER : HoloPen.TEXT, HoloPen.LEFT);
-            pen.text(ready, box.right() - 8, y, f.rgbOf(row.ready()), HoloPen.RIGHT);
+            double arcX = left + 4;
+            double arcY = y + 4;
+            pen.ring(arcX, arcY, 4, HoloPen.DIM, 0.35, 0.7);
+            if (share > 0.0) {
+                pen.arc(arcX, arcY, 4, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * share,
+                        ready ? (target && bears ? HoloPen.AMBER : HoloPen.CYAN) : HoloPen.DIM, 1.0, 1.4);
+            }
+            Component word = Component.translatable(!ready ? "voidcraft.tactical.holo.bank.charging"
+                    : !target ? "voidcraft.tactical.holo.bank.ready" : bears ? "voidcraft.tactical.holo.bank.bearing"
+                    : "voidcraft.tactical.holo.bank.not_bearing");
+            int wordRgb = !ready ? HoloPen.DIM : target && bears ? HoloPen.AMBER : HoloPen.GREEN;
+            pen.fitted(TacticalConsolePanel.componentOf(row.name()), left + 12, y,
+                    box.w() - 32 - pen.width(word), live ? HoloPen.AMBER : HoloPen.TEXT, HoloPen.LEFT);
+            pen.text(word, box.right() - 8, y, wordRgb, HoloPen.RIGHT);
             y += 11;
             shown++;
         }

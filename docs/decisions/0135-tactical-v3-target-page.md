@@ -564,7 +564,8 @@ what the new console draws from.
   the marks are drawn differently, not decided differently. `TacticalOverlayLockOnTest` and
   `TacticalViewscreenAgreementTest` are untouched. A contact that is not the designated one is a small mark by its
   relation, so the view is not a wall of boxes.
-- Each change is also a sound (`HoloSounds`), heard only by the operator.
+- The console makes no sound of its own: the owner asked for the mock's look only, with Voidcraft's sounds left as
+  they are (2026-11-21). An earlier draft's interface tones were removed.
 
 ### B4. The fire control board
 
@@ -606,8 +607,7 @@ what the new console draws from.
   upload run while the console is open, though the console reads only its voxels and aims. A scan-only mode would
   save that work; it is bounded (ADR-0061) and was left as it is.
 - **Not built here** (Issue #505 stays open for them): the same reticle on the seat HUD and the main viewscreen, the
-  standing combat HUD's miniature holotank, the Science console's rows, the Tactical monitor's face, and dedicated
-  samples for the five interface sounds, which use the game's own.
+  standing combat HUD's miniature holotank, the Science console's rows, and the Tactical monitor's face.
 
 ### B6. Looking out through her own cameras (the owner's direction, 2026-11-21)
 
@@ -667,26 +667,28 @@ Voidcraft's rules.
 
 ### B7. Words, sounds and keys after the review
 
-- **Words have their own sizes, all from the layout's own unit**, so no word can outgrow the boxes laid out for it and,
-  at every window of 640 by 360 or more, every size is a whole number of real pixels a font pixel (`HoloWordSizes`,
-  checked at seven common windows by `HoloWordSizesTest`): data and values one unit, the size the layout was drawn
-  for; a key's label three quarters of a unit, rounded; captions, headings and hints half a unit, rounded, never under
-  one real pixel; the wordmark one and a half units, rounded; the page's large figures (LOCKED, a range) two units. At
-  1280 by 720 with the automatic GUI scale that is 16, 16, 8 and 32 pixels for data, key, caption and figure; at 1920
-  by 1080, 24, 16, 16 and 48; at 960 by 540, 8, 8, 8 and 16. Below 640 by 360 a unit is under a real pixel, no size
-  can be whole, and each keeps its share of the unit. The press's answer, the newest alert and the ship's condition are
-  values, at the data size; the holotank's contact tags and the Defense face names are captions, as the mock's are,
-  and what the seat does not know (NOT RESOLVED) is a dim caption. The
-  key hints and the own-ship ring's face names are half a caption where that is a whole pixel, else a caption.
+- **Words have their own sizes, all from the layout's own unit**, so no word can outgrow the boxes laid out for it
+  and, at every window of 640 by 360 or more, every size is a whole number of real pixels a font pixel
+  (`HoloWordSizes`, checked at seven common windows by `HoloWordSizesTest`): data and values one unit, the size the
+  layout was drawn for; a key's label three quarters of a unit, rounded; captions, headings and hints half a unit,
+  rounded, never under one real pixel; the wordmark one and a half units, rounded; the page's large figures (LOCKED, a
+  range) two units. At 1280 by 720 with the automatic GUI scale that is 16, 16, 8 and 32 pixels for data, key, caption
+  and figure; at 1920 by 1080, 24, 16, 16 and 48; at 960 by 540, 8, 8, 8 and 16. Below 640 by 360 a unit is under a
+  real pixel, no size can be whole, and captions and keys take the data's size, since anything smaller is unreadable.
+  The press's answer, the newest alert and the ship's condition are values, at the data size; the holotank's contact
+  tags and the Defense face names are captions, as the mock's are, and what the seat does not know (NOT RESOLVED) is a
+  dim caption. The key hints and the own-ship ring's face names are captions.
 - **The Weapons board's charge arcs and bars are per bank**: the report counts ready mounts per bank, not per block,
-  so every mount on a side shows its bank's share, under a BANK heading. The mount list gives the column to the bars
-  only when every mount's state still fits whole beside them, and draws the heading only over bars. The designated
-  contact stays on its true bearing on the board; a beam key it would land on steps above or below it.
-- **Sounds**, from the game's own set and heard only by the operator: the acquisition beep quickening from every
-  0.34 s to every 0.07 s and rising as the lock fills (the mock's ramp), the console booting, a contact first told of,
-  a refused press, a camera swinging, and an alarm once when one of her own faces collapses (the readout's own
-  collapsed flag, not shields switched off); with Amendment 3's designate, lock, degrade and lose tones. Samples for them are
-  the owner's to choose by ear.
+  so every mount on a side shows its bank's share, as an arc round its block and a thin bar under its row, at every
+  size. The designated contact stays on its true bearing on the board; a beam key it would land on steps above or
+  below it.
+- **The holotank's bank rows are the mock's**: an arc of the bank's charge and one word, from the seat's own
+  readiness report: CHG while any mount charges, RDY with no target, BEAR when the bank bears on the target, a dash
+  when it does not. A LAUNCHED fire result draws a streak from her to the target with a fading trail, the mock's
+  torpedo, as the beam is drawn for a shot fired: the answer, not a track of the round.
+- **No sounds.** The console adds none: the owner asked for the mock's look only and for Voidcraft's sounds to be left
+  alone (2026-11-21), so the draft's tones (designate, lock, degrade, lose, the acquisition beep, boot, a new contact,
+  a refusal, a camera swinging and a collapse alarm) were taken out with `HoloSounds`.
 - **Keys the classic console has**: point defense OFF and AUTO for every mount (lit when every mount agrees) and
   MANUAL for the primary mount, as the classic console's key (lit from that mount's own mode),
   ALL PHASERS (109), and the mount list paged by the wheel, so every listed mount is reached; a mount beyond W64 or L16
@@ -700,7 +702,7 @@ told only what the console is for, and the repository's rules. Their findings, e
 are fixed here: among them a crash on capital hulls (a mount slot above 64 reached `TacticalBankButtons`' bound), a
 glide that did nothing for a crew member held by artificial gravity (now through `Entity.turn` in the camera's frame),
 H swapping consoles at key-repeat rate, the Defense trend state carried across pages, point-defense MANUAL missing,
-shields not round their hulls, the vanilla HUD over the View, the type scale, the missing sounds, the new mixins
+shields not round their hulls, the vanilla HUD over the View, the type scale, the new mixins
 missing from the obfuscation inventory, and untested pose maths. Each reviewer was then asked whether its findings
 were fixed right and what else it saw, and those answers were worked through in turn. The re-verification by
 `verification/tactical-holo/capture.sh` and `./gradlew build` is recorded in `verification/tactical-holo/README.md`.

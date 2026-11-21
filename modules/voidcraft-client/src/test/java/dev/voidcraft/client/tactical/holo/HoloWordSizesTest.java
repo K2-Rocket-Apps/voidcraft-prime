@@ -34,10 +34,10 @@ class HoloWordSizesTest {
     }
 
     @Test
-    void belowTheSmallestLayoutEachKeepsItsShare() {
+    void belowTheSmallestLayoutCaptionsAndKeysTakeTheDataSize() {
         HoloLayout layout = HoloLayout.of(480, 270, 1);
         assertTrue(layout.unit() < 1.0);
-        assertEquals(new HoloWordSizes(0.5, 0.75, 1.5), HoloWordSizes.of(layout.unit()));
+        assertEquals(new HoloWordSizes(1.0, 1.0, 1.5), HoloWordSizes.of(layout.unit()));
     }
 
     private static void assertReal(int width, int height, int gui, int caption, int key, int title) {
