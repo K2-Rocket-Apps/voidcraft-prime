@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.space;
 
+import dev.voidcraft.client.space.BodyDetail;
 import java.lang.reflect.Method;
 import java.util.Locale;
 import net.fabricmc.loader.api.FabricLoader;
@@ -17,7 +18,10 @@ import org.slf4j.LoggerFactory;
  *   <li>{@code -Dvoidcraft.space.cubeBodies=off}: stars, planets and moons as the plain discs they were;</li>
  *   <li>{@code -Dvoidcraft.space.backdrop=off}: no galaxy behind the stars;</li>
  *   <li>{@code -Dvoidcraft.space.sunlight=off}: no directional sunlight on ships and blocks;</li>
- *   <li>{@code -Dvoidcraft.space.motes=off}: no drifting dust.</li>
+ *   <li>{@code -Dvoidcraft.space.motes=off}: no drifting dust;</li>
+ *   <li>{@code -Dvoidcraft.space.bodyDetail=full|simple|disc}: the best level of detail a planet or moon is given
+ *       ({@code BodyDetail}); the default is {@code full}, and a fast graphics setting or the viewscreen's nested
+ *       pass lowers it to {@code simple} whatever this says.</li>
  * </ul>
  *
  * <p><b>Under an active shader pack</b> (Iris, detected without a compile-time dependency) the custom
@@ -33,6 +37,9 @@ public final class SpaceVisualSettings {
     private static final boolean SUNLIGHT = enabled("voidcraft.space.sunlight");
     private static final boolean MOTES = enabled("voidcraft.space.motes");
 
+    private static final BodyDetail BODY_DETAIL =
+            BodyDetail.parse(System.getProperty("voidcraft.space.bodyDetail"), BodyDetail.FULL);
+
     private static Method shaderPackInUse;
     private static Object irisApi;
     private static boolean irisLooked;
@@ -44,6 +51,11 @@ public final class SpaceVisualSettings {
     /** @return whether bodies are drawn as cubes with the space shaders */
     public static boolean cubeBodies() {
         return CUBE_BODIES && !shaderPackActive();
+    }
+
+    /** @return the best level of detail the startup property allows a planet or moon */
+    public static BodyDetail bodyDetailCap() {
+        return BODY_DETAIL;
     }
 
     /** @return whether the galaxy backdrop is drawn */

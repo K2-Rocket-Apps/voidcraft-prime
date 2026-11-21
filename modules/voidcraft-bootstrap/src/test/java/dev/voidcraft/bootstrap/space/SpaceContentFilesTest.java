@@ -381,6 +381,36 @@ class SpaceContentFilesTest {
             assertTrue(result.errors().stream().anyMatch(error -> error.contains("cheese")));
         }
 
+        @Test
+        @DisplayName("Issue #40: day_night names the night side's light; absent it is the default, a misspelt key "
+                + "refuses the file and a value out of range drops the body by name")
+        void dayNight() {
+            String base = "{\"id\":\"voidcraft:%s\",\"kind\":\"planet\",\"system\":\"voidcraft:sol\","
+                    + "\"position\":[0,0,0],\"radius_m\":5,%s}";
+            refusedFile(String.format(base, "a", "\"look\":{\"day_night\":{\"night_light\":100}}"));
+            refusedFile(String.format(base, "a", "\"look\":{\"day_night\":{\"night_light_permille\":\"bright\"}}"));
+            SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":["
+                    + String.format(base, "dark", "\"look\":{\"day_night\":{\"night_light_permille\":0}}") + ","
+                    + String.format(base, "bright", "\"look\":{\"day_night\":{\"night_light_permille\":375}}") + ","
+                    + String.format(base, "unsaid", "\"look\":{\"category\":\"barren\"}") + ","
+                    + String.format(base, "too_bright", "\"look\":{\"day_night\":{\"night_light_permille\":376}}")
+                    + ","
+                    + String.format(base, "negative", "\"look\":{\"day_night\":{\"night_light_permille\":-1}}")
+                    + "]}");
+            ContentContents contents = result.contents().orElseThrow();
+            assertEquals(List.of(key("voidcraft:dark"), key("voidcraft:bright"), key("voidcraft:unsaid")),
+                    contents.bodies().stream().map(CelestialBody::key).toList());
+            assertEquals(0, contents.looks().get(key("voidcraft:dark")).nightLightPermille());
+            assertEquals(375, contents.looks().get(key("voidcraft:bright")).nightLightPermille());
+            assertEquals(BodyLook.DEFAULT_NIGHT_LIGHT_PERMILLE,
+                    contents.looks().get(key("voidcraft:unsaid")).nightLightPermille());
+            assertEquals(2, result.errors().size(), result.errors().toString());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("voidcraft:too_bright")
+                    && error.contains("night light")), result.errors().toString());
+            assertTrue(result.errors().stream().anyMatch(error -> error.contains("voidcraft:negative")),
+                    result.errors().toString());
+        }
+
         private void refusedFile(String body) {
             SpaceContentFiles.ParseResult result = parse("{\"schema\":1,\"bodies\":[" + body + "]}");
             assertTrue(result.contents().isEmpty(), result.errors().toString());

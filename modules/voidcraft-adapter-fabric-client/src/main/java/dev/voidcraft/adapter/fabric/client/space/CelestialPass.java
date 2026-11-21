@@ -7,16 +7,29 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.client.space.BodyCulling;
+import dev.voidcraft.client.space.BodyDetail;
+import dev.voidcraft.client.space.BodyEffects;
 import dev.voidcraft.client.space.BodySpin;
+import dev.voidcraft.client.space.CelestialPlan;
 import dev.voidcraft.client.space.CelestialTextures;
+import dev.voidcraft.client.space.DayNightLook;
+import dev.voidcraft.client.space.SkyDiagnostics;
 import dev.voidcraft.client.space.SkyDraw;
 import dev.voidcraft.client.space.SkyScene;
 import dev.voidcraft.client.space.SkySettings;
 import dev.voidcraft.client.space.SkySmoother;
+import dev.voidcraft.client.space.ViewCone;
+import dev.voidcraft.contract.space.SkyProjection;
 import dev.voidcraft.model.celestial.BodyPresentation;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
@@ -51,13 +64,24 @@ final class CelestialPass {
     private static final double SHELL = 100.0;
 
     /** A body whose drawn reach is wider than this many radians is drawn on a box around the camera. */
-    private static final double BOX_ABOVE = 1.0;
+    private static final double BOX_ABOVE = CelestialPlan.BOX_ABOVE;
 
     /** How far past the cube's inscribed radius a quad must reach to hold its corners. */
-    private static final double CORNER = 1.8;
+    private static final double CORNER = CelestialPlan.CORNER;
 
     private static final SkySmoother SMOOTHER = new SkySmoother();
     private static final Set<CelestialKey> INSIDE = new HashSet<>();
+
+    /**
+     * Each body's tier last frame, so a body on a boundary does not flicker between two. One map for each pass: the
+     * viewscreen's nested pass is capped lower and measures its own pixels, and must not move the main view's tiers.
+     */
+    private static final Map<CelestialKey, BodyDetail> MAIN_TIERS = new HashMap<>();
+    private static final Map<CelestialKey, BodyDetail> SECONDARY_TIERS = new HashMap<>();
+
+    /** What the last frame did with each body: one for the main view and one for the viewscreen's nested pass. */
+    private static final SkyDiagnostics MAIN_DIAGNOSTICS = new SkyDiagnostics();
+    private static final SkyDiagnostics SECONDARY_DIAGNOSTICS = new SkyDiagnostics();
 
     private final Matrix4f view;
     private final SkySettings settings;
@@ -65,12 +89,19 @@ final class CelestialPass {
     private final double now;
     private final long gameTime;
     private final float partialTick;
-    private boolean anyDrawn;
+    private final Map<SkyDraw.Celestial, CelestialPlan.Decision> decisions = new IdentityHashMap<>();
+    private final SkyDiagnostics diagnostics;
+    private final BodyDetail cap;
+    private final long startedNanos = System.nanoTime();
 
-    CelestialPass(Matrix4f view, SkySettings settings, SkyScene.Frame frame) {
+    CelestialPass(Matrix4f view, SkySettings settings, SkyScene.Frame frame, Optional<ViewCone> cone) {
         this.view = new Matrix4f(view);
         this.settings = settings;
-        this.star = frame.draws().stream()
+        // Stars and dust come first in a frame's draws and are thousands of points; the bodies follow them.
+        List<SkyDraw> draws = frame.draws();
+        List<SkyDraw> bodyDraws = draws.subList(Math.min(draws.size(), frame.starCount() + frame.dustCount()),
+                draws.size());
+        this.star = bodyDraws.stream()
                 .filter(SkyDraw.Celestial.class::isInstance)
                 .map(SkyDraw.Celestial.class::cast)
                 .filter(SkyDraw.Celestial::star)
@@ -79,51 +110,98 @@ final class CelestialPass {
         Minecraft client = Minecraft.getInstance();
         this.gameTime = client.level == null ? 0L : client.level.getGameTime();
         this.partialTick = client.getFrameTime();
+        this.diagnostics = settings.secondaryPass() ? SECONDARY_DIAGNOSTICS : MAIN_DIAGNOSTICS;
+        this.diagnostics.begin();
+
+        List<SkyDraw.Celestial> celestials = new ArrayList<>();
+        for (SkyDraw draw : bodyDraws) {
+            if (draw instanceof SkyDraw.Celestial celestial) {
+                celestials.add(celestial);
+            }
+        }
+        // The richer detail needs the fancy sky, and the viewscreen's nested pass is always the reduced one (ADR-0060
+        // D6); a startup property can lower it further for a before-and-after picture.
+        this.cap = BodyDetail.capFor(settings.fancy(), settings.secondaryPass(),
+                SpaceVisualSettings.bodyDetailCap());
+        for (CelestialPlan.Decision decision : CelestialPlan.plan(celestials,
+                body -> SMOOTHER.pose(body.key(), body.direction(), body.radiusRadians(), now), settings, cone, cap,
+                settings.secondaryPass() ? SECONDARY_TIERS : MAIN_TIERS)) {
+            decisions.put(decision.body(), decision);
+        }
     }
 
     /** Forget every glide and notice: a new world, a new dimension. */
     static void reset() {
         SMOOTHER.clear();
         INSIDE.clear();
+        MAIN_TIERS.clear();
+        SECONDARY_TIERS.clear();
+        MAIN_DIAGNOSTICS.reset();
+        SECONDARY_DIAGNOSTICS.reset();
+    }
+
+    /** @return the main view's last frame as the diagnostics record it */
+    static SkyDiagnostics mainDiagnostics() {
+        return MAIN_DIAGNOSTICS;
+    }
+
+    /** @return the viewscreen's nested pass's last frame as the diagnostics record it */
+    static SkyDiagnostics secondaryDiagnostics() {
+        return SECONDARY_DIAGNOSTICS;
     }
 
     /**
      * @param body the body
-     * @return whether it was drawn; false sends the caller to its plain disc
+     * @return whether it was dealt with; false sends the caller to its plain disc (a body culled is dealt with: there
+     *     is nothing to draw)
      */
     boolean draw(SkyDraw.Celestial body) {
+        CelestialPlan.Decision decision = decisions.get(body);
+        if (decision == null) {
+            return false;
+        }
+        BodyPresentation look = body.presentation();
+        double spin = BodySpin.angleAt(look, gameTime, partialTick);
+        if (!decision.drawn()) {
+            record(decision, spin, decision.culling() == BodyCulling.Reason.OFF_SCREEN
+                    ? SkyDiagnostics.Outcome.CULLED_OFF_SCREEN : SkyDiagnostics.Outcome.CULLED_OCCLUDED);
+            return true;
+        }
         if (!SpaceVisualSettings.cubeBodies()) {
+            record(decision, spin, SkyDiagnostics.Outcome.DISC_SETTING);
+            return false;
+        }
+        if (decision.detail() == BodyDetail.DISC) {
+            // Too small to hold a surface, or capped to a disc by a setting: no map is painted for it either way.
+            record(decision, spin, SkyDiagnostics.discOutcome(decision.diameterPixels(), cap));
             return false;
         }
         Optional<ShaderInstance> program = body.star() ? SpaceShaders.star() : SpaceShaders.body();
         if (program.isEmpty()) {
+            record(decision, spin, SkyDiagnostics.Outcome.DISC_NO_SHADER);
             return false;
         }
         ShaderInstance shader = program.get();
-        BodyPresentation look = body.presentation();
         Optional<SpaceTextures.Atlas> painted = SpaceTextures.body(body.key(), look.category());
         if (painted.isEmpty()) {
+            record(decision, spin, SpaceTextures.failed(body.key())
+                    ? SkyDiagnostics.Outcome.DISC_MAP_FAILED : SkyDiagnostics.Outcome.DISC_PAINTING);
             return false;
         }
         SpaceTextures.Atlas atlas = painted.get();
-        SkySmoother.Pose pose = SMOOTHER.pose(body.key(), body.direction(), body.radiusRadians(), now);
+        SkySmoother.Pose pose = decision.pose();
         WorldVector centre = pose.direction();
         // The cube is one unit away and its inscribed sphere has the apparent radius: tan, as the server's atan2.
         double half = Math.tan(Math.min(pose.angularRadius(), 1.5));
 
-        double spin = BodySpin.angleAt(look, gameTime, partialTick);
         Matrix4f worldToBody = worldToBody(look.spinAxis(), spin);
         noticeInside(body.key(), worldToBody, centre, half);
 
-        double reach;
+        double reach = decision.reachRadians();
         if (body.star()) {
-            reach = Math.max(Math.atan(half * (1.0 + 3.0 * look.atmosphereFraction()) * CORNER * 2.5),
-                    Math.max(glareRadius() * 7.0, Math.atan(half) * 9.0));
             setStarUniforms(shader, body, look, centre, half, worldToBody, atlas, reach);
         } else {
-            double ring = look.hasRing() ? look.ringOuter() / 50.0 : 0.0;
-            reach = Math.atan(half * Math.max(1.0 + look.atmosphereFraction() * 1.3, ring) * CORNER);
-            setBodyUniforms(shader, body, look, centre, half, worldToBody, spin, atlas);
+            setBodyUniforms(shader, body, look, centre, half, worldToBody, spin, atlas, decision.detail());
         }
 
         PoseStack modelView = RenderSystem.getModelViewStack();
@@ -156,20 +234,55 @@ final class CelestialPass {
             RenderSystem.enableDepthTest();
             RenderSystem.defaultBlendFunc();
         }
-        anyDrawn = true;
+        record(decision, spin, body.star() ? SkyDiagnostics.Outcome.STAR : SkyDiagnostics.Outcome.CUBE);
         return true;
     }
 
-    /** Ends the pass: drops glides for bodies no longer in the sky. */
-    void finish() {
-        if (anyDrawn) {
-            SMOOTHER.prune(now);
+    /**
+     * The plain disc for a body this pass did not draw as itself, at the place and size the decision judged it by (the
+     * glided pose), not the server's raw ones: culling and the picture must be about the same disc.
+     *
+     * @param body the body {@link #draw} sent to its plain disc
+     * @return the disc to draw
+     */
+    SkyDraw.Disc fallbackFor(SkyDraw.Celestial body) {
+        SkyDraw.Disc plain = body.fallback();
+        CelestialPlan.Decision decision = decisions.get(body);
+        if (decision == null) {
+            return plain;
         }
+        double radius = Math.max(decision.pose().angularRadius(), 0.75 * settings.pixelAngleRadians());
+        return new SkyDraw.Disc(decision.pose().direction(), radius, plain.rgb(), plain.alpha(), plain.glow(),
+                plain.lightDirection(), plain.pulses());
+    }
+
+    private void record(CelestialPlan.Decision decision, double spin, SkyDiagnostics.Outcome outcome) {
+        BodyPresentation look = decision.body().presentation();
+        diagnostics.record(new SkyDiagnostics.Entry(decision.body().key(), look.category(), decision.body().star(),
+                look.depthRank(), decision.diameterPixels(), decision.detail(), outcome, spin,
+                look.sunward().isPresent(), look.nightLightFraction()));
+    }
+
+    /**
+     * Ends the pass: drops glides for bodies no longer in the sky and commits what the frame did to the diagnostics.
+     *
+     * @param sky the sky the frame was drawn from
+     */
+    void finish(SkyProjection sky) {
+        // Every frame, drawn or not: bodies are posed (and so tracked) whatever becomes of them, and with cubes off or
+        // every body a disc nothing would ever be forgotten otherwise.
+        SMOOTHER.prune(now);
+        diagnostics.commit(gameTime, partialTick, settings.secondaryPass(), sky.revision(), sky.available(),
+                System.nanoTime() - startedNanos, SkyProjectionClientState.refusal());
     }
 
     private void setBodyUniforms(ShaderInstance shader, SkyDraw.Celestial body, BodyPresentation look,
-            WorldVector centre, double half, Matrix4f worldToBody, double spin, SpaceTextures.Atlas atlas) {
+            WorldVector centre, double half, Matrix4f worldToBody, double spin, SpaceTextures.Atlas atlas,
+            BodyDetail detail) {
         shader.safeGetUniform("WorldToBody").set(worldToBody);
+        DayNightLook dayNight = DayNightLook.of(look);
+        shader.safeGetUniform("DayNight").set((float) dayNight.nightLight(), (float) dayNight.terminatorFrom(),
+                (float) dayNight.terminatorTo(), detail == BodyDetail.FULL ? 1.0f : 0.0f);
         shader.safeGetUniform("BodyCentre").set((float) centre.x(), (float) centre.y(), (float) centre.z());
         shader.safeGetUniform("HalfExtent").set((float) half);
         if (look.sunward().isPresent()) {
@@ -186,9 +299,8 @@ final class CelestialPass {
                 (air & 0xFF) / 255.0f, look.atmosphereDensity() / 255.0f);
         shader.safeGetUniform("AtmosphereReach").set((float) look.atmosphereFraction());
         // The cloud deck turns a little faster than the ground under it, unless the player asked for less motion.
-        double drift = settings.motionReduced() ? 0.0 : (now % 100_000.0) * 0.004;
-        float deck = (float) ((spin * 0.15 + drift) % (2 * Math.PI));
-        shader.safeGetUniform("Clouds").set(look.cloudCover() / 255.0f, deck);
+        shader.safeGetUniform("Clouds").set(look.cloudCover() / 255.0f,
+                (float) BodyEffects.cloudDeck(settings, spin, now));
         if (look.hasRing()) {
             shader.safeGetUniform("Ring").set(look.ringInner() / 50.0f, look.ringOuter() / 50.0f, 1.0f, 0.0f);
         } else {
@@ -215,8 +327,7 @@ final class CelestialPass {
         shader.safeGetUniform("CoronaColor").set(((corona >> 16) & 0xFF) / 255.0f, ((corona >> 8) & 0xFF) / 255.0f,
                 (corona & 0xFF) / 255.0f, (float) Math.max(0.08, look.atmosphereFraction() * 1.6));
         // flashReduced caps the glare's peak; it never flickers either way.
-        float glare = settings.flashReduced() ? 0.45f : 1.0f;
-        shader.safeGetUniform("Glare").set(settings.secondaryPass() ? glare * 0.6f : glare, (float) glareRadius());
+        shader.safeGetUniform("Glare").set(BodyEffects.glare(settings), (float) glareRadius());
         shader.safeGetUniform("Texel").set((float) atlas.width(), (float) atlas.height(),
                 sharpTexels(body, atlas) ? 1.0f : 0.0f, (float) Math.min(reach, BOX_ABOVE + 0.5));
         shader.safeGetUniform("Opacity").set(1.0f);
@@ -227,9 +338,14 @@ final class CelestialPass {
         return settings.pixelAngleRadians() * 4.0;
     }
 
-    /** Whether a face is big enough on screen that its texels should be drawn as crisp pixels. */
+    /**
+     * Whether a face is big enough on screen that its texels should be drawn as crisp pixels: from about where a
+     * body is drawn at full detail (a face of 128 texels across 96 pixels), so the ground is crisp wherever the cloud
+     * deck's own cells are, and a close body never shows a blurred map under sharp clouds. Below that a texel is
+     * well under a pixel and filtering keeps it from shimmering as the body turns.
+     */
     private boolean sharpTexels(SkyDraw.Celestial body, SpaceTextures.Atlas atlas) {
-        return 2.0 * body.radiusRadians() / settings.pixelAngleRadians() > atlas.width() / 3.0 * 1.5;
+        return 2.0 * body.radiusRadians() / settings.pixelAngleRadians() > atlas.width() / 3.0 * 0.75;
     }
 
     /**

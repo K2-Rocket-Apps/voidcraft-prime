@@ -269,15 +269,15 @@ class SkyProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("the codec is version 5, and a version 1, 2, 3 or 4 sky is refused as a version, not misread")
+    @DisplayName("the codec is version 6, and a version 1, 2, 3, 4 or 5 sky is refused as a version, not misread")
     void olderVersionsAreRefused() throws IOException {
-        assertEquals(5, SkyProjectionCodec.VERSION);
+        assertEquals(6, SkyProjectionCodec.VERSION);
         byte[] v1 = versionOnePayload();
         MalformedSkyProjectionException refusal =
                 assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v1));
         assertTrue(refusal.getMessage().contains("version"), refusal.getMessage());
         byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
-        assertEquals(5, good[0]);
+        assertEquals(6, good[0]);
         byte[] v2 = good.clone();
         v2[0] = 2;
         assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v2))
@@ -290,9 +290,13 @@ class SkyProjectionCodecTest {
         v4[0] = 4;
         assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v4))
                 .getMessage().contains("version"), "a version 4 sky is refused for its version (ADR-0126)");
-        byte[] v6 = good.clone();
-        v6[0] = 6;
-        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v6));
+        byte[] v5 = good.clone();
+        v5[0] = 5;
+        assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v5))
+                .getMessage().contains("version"), "a version 5 sky is refused for its version (Issue #40)");
+        byte[] v7 = good.clone();
+        v7[0] = 7;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v7));
         byte[] v0 = good.clone();
         v0[0] = 0;
         assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v0));
@@ -401,11 +405,11 @@ class SkyProjectionCodecTest {
         double tilt = 0.41;
         return new BodyPresentation(SurfaceCategory.GAS_GIANT, new WorldVector(0.0, Math.cos(tilt), Math.sin(tilt)),
                 2.5, 0.0026, Optional.of(new WorldVector(0.6, 0.0, -0.8)), 3, 0x6FB4FF, 179, 31, 115, 60, 120,
-                0xC8B08A);
+                0xC8B08A, 9);
     }
 
     @Test
-    @DisplayName("wire v5: a presentation round-trips, and a body without one costs exactly what it did in v4")
+    @DisplayName("wire v5/v6: a presentation round-trips, and a body without one costs exactly what it did in v4")
     void presentationRoundTrips() {
         CelestialProjection planet = new CelestialProjection(new CelestialKey("voidcraft", "sol/earth"),
                 CelestialKind.PLANET, new WorldVector(0, 0, 1), 0.1, SpaceLod.NEAR_FIELD, SkyAppearance.OCEAN_BLUE,
@@ -433,6 +437,7 @@ class SkyProjectionCodecTest {
         assertEquals(want.ringInner(), got.ringInner());
         assertEquals(want.ringOuter(), got.ringOuter());
         assertEquals(want.ringRgb(), got.ringRgb());
+        assertEquals(9, got.nightLight(), "the night side rides in the surface byte's high nibble");
         assertTrue(decoded.bodies().get(1).presentation().isEmpty());
         assertEquals(SkyProjectionCodec.encodedBytes(sky), codec.encode(sky).length);
         assertEquals(SkyProjectionCodec.HEADER_BYTES + SkyProjectionCodec.bodyBytes(planet)

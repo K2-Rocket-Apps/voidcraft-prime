@@ -631,6 +631,19 @@ public final class SpaceRuntime {
     }
 
     /**
+     * Every celestial body as the sky draws it, for {@code space bodies} (Issue #40).
+     *
+     * @param x the asking position's x
+     * @param y the asking position's y
+     * @param z the asking position's z
+     * @return display lines
+     */
+    public List<String> bodies(double x, double y, double z) {
+        return service.bodyReport(new WorldPoint(x, y, z), celestialTick(server).tick()).stream()
+                .map(LogText::safe).toList();
+    }
+
+    /**
      * One server tick. Called every server tick, ahead of ADR-0059's slow-motion gate, from the
      * hulls' and players' positions as the server holds them now.
      *

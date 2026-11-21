@@ -27,6 +27,8 @@ public final class SkyProjectionClientNetworking {
                     try {
                         sky = SkyProjectionPacket.read(buf);
                     } catch (RuntimeException malformed) {
+                        String reason = String.valueOf(malformed.getMessage());
+                        client.execute(() -> SkyProjectionClientState.refused(reason));
                         // A review found this dropped every sky without a word, so a new client on an old
                         // server (or the reverse) saw stars only and had nothing to explain why.
                         if (UNREADABLE.first()) {

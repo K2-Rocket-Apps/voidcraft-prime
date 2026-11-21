@@ -409,7 +409,9 @@ class SkySceneTest {
                     entry("ion", CelestialKind.ANOMALY, unit(1, 0, 0), 0.16, SpaceLod.NEAR_FIELD,
                             SkyAppearance.ION_CURRENT), sun), FANCY);
             assertEquals(2, frame.bodyCount());
-            SkyDraw.Disc ion = (SkyDraw.Disc) bodiesOnly(frame).get(0);
+            // Found by its direction: an unpresented star is drawn before every other glyph (behind), an anomaly after.
+            SkyDraw.Disc ion = bodiesOnly(frame).stream().map(SkyDraw.Disc.class::cast)
+                    .filter(disc -> disc.direction().x() > 0.99).findFirst().orElseThrow();
             assertTrue(ion.glow());
             assertEquals(0.30f, ion.alpha());
             assertTrue(ion.pulses());

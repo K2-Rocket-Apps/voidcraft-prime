@@ -30,6 +30,8 @@ import net.minecraft.world.phys.Vec3;
  *       re-reading the operator's {@code space-content.json}.
  *   <li>{@code space objects near [radius [limit]]}: the content objects around the executor, nearest
  *       first, with their level of detail and why each is or is not told to an observer there.
+ *   <li>{@code space bodies}: every celestial body as the sky draws it, its frame, turn and level of detail, and
+ *       whether its look was admitted (Issue #40);
  *   <li>{@code space objects inspect <key>}: everything the server knows about one key.
  *   <li>{@code space activity}: Issue #38 slice 2's activation: what is held and why, the caps against what is
  *       used, the placer's counters, how often each cause has happened and the last events, including every
@@ -96,6 +98,8 @@ public final class SpaceDevCommands {
                                         .executes(ctx -> print(ctx.getSource(), diagnostics.contentStatus())))
                                 .then(Commands.literal("reload")
                                         .executes(ctx -> print(ctx.getSource(), diagnostics.contentReload()))))
+                        .then(Commands.literal("bodies")
+                                .executes(ctx -> bodies(ctx.getSource(), diagnostics)))
                         .then(Commands.literal("activity")
                                 .executes(ctx -> print(ctx.getSource(), diagnostics.activity())))
                         .then(Commands.literal("discoveries")
@@ -159,6 +163,11 @@ public final class SpaceDevCommands {
         Vec3 at = source.getPosition();
         return print(source, diagnostics.objectsNear(at.x, at.y, at.z, radius, limit,
                 Optional.ofNullable(source.getPlayer()).map(ServerPlayer::getUUID)));
+    }
+
+    private static int bodies(CommandSourceStack source, SpaceDiagnostics diagnostics) {
+        Vec3 at = source.getPosition();
+        return print(source, diagnostics.bodies(at.x, at.y, at.z));
     }
 
     private static int inspect(CommandSourceStack source, SpaceDiagnostics diagnostics, String key) {

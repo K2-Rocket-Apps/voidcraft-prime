@@ -245,7 +245,12 @@ capture record, with every picture and its pass or fail against these goals, is 
   fades in only beyond 7 to 14 m from the camera. A large hangar seen from inside may be shaded.
 - **Clearance is conservative.** Two bodies whose annuli touch are refused even when they would never meet in
   phase.
-- **Software-rendered evidence only.** No real-GPU frame time was measured in this container.
+- **Software-rendered evidence only.** No real-GPU frame time was measured in this container. Issue #40 later ran the
+  same shaders on a real GPU (an RTX 4070, in vanilla, Sodium and Sodium with Iris) and sampled the home view's frame
+  time with the cube planets, with plain discs and with no cubes (a difference too small to resolve above that machine's
+  noise): see
+  [`verification/issue-40-planets/README.md`](../verification/issue-40-planets/README.md) and
+  [ADR-0168](decisions/0168-planet-category-visuals-lod-and-diagnostics.md). That is one machine, not the Linux matrix.
 - **Shader packs.** With an active pack the cube bodies and the sunlight pass fall back, and no shader-pack
   compatibility is claimed.
 

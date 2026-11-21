@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "systems": [
+    {
+      "id": "voidcraft:prism",
+      "origin": [0, 0, 0],
+      "anchor_sector": [5, 0, 0],
+      "metres_per_world_metre": 100000
+    }
+  ],
+  "bodies": [
+    {
+      "id": "voidcraft:prism",
+      "kind": "star",
+      "system": "voidcraft:prism",
+      "position": [0, 0, 0],
+      "radius_m": 696000000,
+      "appearance": "star_yellow",
+      "rotation": {"period_ticks": 7000, "phase_ticks": 0, "tilt_mrad": 90},
+      "look": {"category": "stellar", "atmosphere": {"rgb": "#FFD08A", "density_permille": 600, "thickness_permille": 300}}
+    },
+    {
+      "id": "voidcraft:prism/ember",
+      "kind": "planet",
+      "system": "voidcraft:prism",
+      "orbit": {"parent": "voidcraft:prism", "radius_m": 15000000000, "period_ticks": 6000, "phase_ticks": 1000},
+      "radius_m": 3200000,
+      "appearance": "rocky_red",
+      "visual_radius_m": 3200000000,
+      "rotation": {"period_ticks": 1800, "phase_ticks": 300, "tilt_mrad": 60},
+      "look": {"category": "volcanic", "atmosphere": {"rgb": "#FF7A3C", "density_permille": 220, "thickness_permille": 20},
+        "day_night": {"night_light_permille": 0}}
+    },
+    {
+      "id": "voidcraft:prism/dune",
+      "kind": "planet",
+      "system": "voidcraft:prism",
+      "orbit": {"parent": "voidcraft:prism", "radius_m": 33000000000, "period_ticks": 11000, "phase_ticks": 4000},
+      "radius_m": 5200000,
+      "appearance": "rocky_red",
+      "visual_radius_m": 3800000000,
+      "rotation": {"period_ticks": 3300, "phase_ticks": 900, "tilt_mrad": 2900},
+      "look": {"category": "desert", "clouds_permille": 120,
+        "atmosphere": {"rgb": "#E8B27A", "density_permille": 350, "thickness_permille": 25}}
+    },
+    {
+      "id": "voidcraft:prism/gaia",
+      "kind": "planet",
+      "system": "voidcraft:prism",
+      "orbit": {"parent": "voidcraft:prism", "radius_m": 51000000000, "period_ticks": 17000, "phase_ticks": 8000},
+      "radius_m": 6371000,
+      "appearance": "ocean_blue",
+      "visual_radius_m": 4000000000,
+      "rotation": {"period_ticks": 2400, "phase_ticks": 0, "tilt_mrad": 410},
+      "look": {"category": "terran", "clouds_permille": 450,
+        "atmosphere": {"rgb": "#6FB4FF", "density_permille": 700, "thickness_permille": 40}}
+    },
+    {
+      "id": "voidcraft:prism/gaia/luna",
+      "kind": "moon",
+      "system": "voidcraft:prism",
+      "orbit": {"parent": "voidcraft:prism/gaia", "radius_m": 9500000000, "period_ticks": 3600, "phase_ticks": 900},
+      "radius_m": 1737000,
+      "appearance": "rocky_grey",
+      "visual_radius_m": 600000000,
+      "rotation": {"period_ticks": 3600, "phase_ticks": 2700, "tilt_mrad": 3132},
+      "look": {"category": "barren"}
+    },
+    {
+      "id": "voidcraft:prism/aqua",
+      "kind": "planet",
+      "system": "voidcraft:prism",
+      "orbit": {"parent": "voidcraft:prism", "radius_m": 69000000000, "period_ticks": 23000, "phase_ticks": 12000},
+      "radius_m": 7100000,
+      "appearance": "ocean_blue",
+      "visual_radius_m": 3800000000,
+      "rotation": {"period_ticks": 2900, "phase_ticks": 1200, "tilt_mrad": 150},
+      "look": {"category": "oceanic", "clouds_permille": 600,
+        "atmosphere": {"rgb": "#5FD0E8", "density_permille": 850, "thickness_permille": 45},
+        "day_night": {"night_light_permille": 200}}
+    },
+    {
+      "id": "voidcraft:prism/rime",
+      "kind": "planet",
+      "system": "voidcraft:prism",
+      "orbit": {"parent": "voidcraft:prism", "radius_m": 87000000000, "period_ticks": 31000, "phase_ticks": 2000},
+      "radius_m": 4800000,
+      "appearance": "ice_pale",
+      "visual_radius_m": 3200000000,
+      "rotation": {"period_ticks": 4100, "phase_ticks": 700, "tilt_mrad": 1590},
+      "look": {"category": "frozen", "atmosphere": {"rgb": "#CFE8FF", "density_permille": 120, "thickness_permille": 15},
+        "ring": {"inner_permille": 1350, "outer_permille": 1900, "rgb": "#DDEEFF"}}
+    },
+    {
+      "id": "voidcraft:prism/glare",
+      "kind": "planet",
+      "system": "voidcraft:prism",
+      "orbit": {"parent": "voidcraft:prism", "radius_m": 102000000000, "period_ticks": 38000, "phase_ticks": 20000},
+      "radius_m": 6000000,
+      "appearance": "cloudy_pale",
+      "visual_radius_m": 3000000000,
+      "rotation": {"period_ticks": 0},
+      "look": {"category": "irradiated", "clouds_permille": 300,
+        "atmosphere": {"rgb": "#C8E04A", "density_permille": 900, "thickness_permille": 50}}
+    },
+    {
+      "id": "voidcraft:prism/jove",
+      "kind": "planet",
+      "system": "voidcraft:prism",
+      "orbit": {"parent": "voidcraft:prism", "radius_m": 117000000000, "period_ticks": 52000, "phase_ticks": 30000},
+      "radius_m": 69900000,
+      "appearance": "gas_tan",
+      "visual_radius_m": 3800000000,
+      "rotation": {"period_ticks": 1100, "phase_ticks": 100, "tilt_mrad": 520},
+      "look": {"category": "gas_giant", "clouds_permille": 0,
+        "atmosphere": {"rgb": "#E6C79A", "density_permille": 500, "thickness_permille": 30},
+        "ring": {"inner_permille": 1300, "outer_permille": 2100, "rgb": "#CDB48C"}}
+    }
+  ]
+}

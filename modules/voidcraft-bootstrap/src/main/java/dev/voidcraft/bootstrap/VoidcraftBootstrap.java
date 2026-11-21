@@ -890,6 +890,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 }
 
                                 @Override
+                                public List<String> bodies(double x, double y, double z) {
+                                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                                    return running == null ? List.of() : running.bodies(x, y, z);
+                                }
+
+                                @Override
                                 public List<String> activity() {
                                     dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
                                     return running == null ? List.of() : running.activity();
