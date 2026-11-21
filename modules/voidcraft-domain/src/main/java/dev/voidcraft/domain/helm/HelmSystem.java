@@ -24,6 +24,7 @@ import dev.voidcraft.model.helm.HelmFaultCode;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmResult;
 import dev.voidcraft.model.helm.HelmStatus;
+import dev.voidcraft.model.helm.AutopilotGuidance;
 import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.helm.HoverVertical;
 import dev.voidcraft.model.helm.KinematicsSample;
@@ -684,7 +685,8 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
                         session.lockedHeading, stickOf(session).fraction(),
                         // The autopilot plans its vertical on FINE's climb rate (AutopilotGuidance), so it is
                         // flown on that law whatever the pilot's keys use (ADR-0064 Amendment 1).
-                        session.autopilot.isPresent() ? HoverVertical.FINE : session.vertical);
+                        session.autopilot.isPresent() ? HoverVertical.FINE : session.vertical,
+                        liftCapacity(ship.ship(), bound.kinematics()));
         var submitted = propulsionCommands.requestAcceleration(
                 PropulsionCommandOrigin.SERVER, ship, demand);
         if (!submitted.isAvailable()) {
@@ -693,6 +695,18 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
             return HelmResult.unavailable(HelmFault.of(HelmFaultCode.ALLOCATOR_FAILED, ship));
         }
         return HelmResult.of(demand);
+    }
+
+    /**
+     * How hard, in m/s², the actuators her last propulsion solve found feasible can push her along the world's up:
+     * the capacity a full-power climb keeps a share of in reserve for attitude (ADR-0064 Amendment 1). Infinite before
+     * her first solve, when it is not known.
+     */
+    private double liftCapacity(ShipKey ship, ShipKinematics kinematics) {
+        return propulsion.solutionOf(ship)
+                .map(solution -> AutopilotGuidance.achievableAcceleration(solution,
+                        kinematics.frame().toModel(new WorldVector(0.0, 1.0, 0.0)), kinematics.mass().massKg()))
+                .orElse(Double.POSITIVE_INFINITY);
     }
 
     /**

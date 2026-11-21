@@ -69,6 +69,8 @@ class CrewCodecTest {
             // Issue #727 adds EngageAllNullstarTogglePayload, also an additive, name-encoded sealed variant.
             // Issue #42 (ADR-0169 D6) adds RoutePayload, additive in the same way: no old file names it.
             // Issue #41 (ADR-0170) adds PlanetTransitionPayload, additive in the same way.
+            // ADR-0064 Amendment 1 adds HelmVerticalPayload (and the HoverVertical enum it carries), additive in the
+            // same way.
             "bcda856d255658f34f0387f26701b34656d7d5b49cb911f72f237c2e98e863f6";
 
     /**

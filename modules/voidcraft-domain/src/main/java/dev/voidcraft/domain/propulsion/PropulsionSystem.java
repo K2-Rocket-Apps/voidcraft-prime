@@ -14,7 +14,6 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.fault.ShipResult;
-import dev.voidcraft.model.helm.DimensionGravity;
 import dev.voidcraft.model.helm.FlightEnvironment;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
@@ -43,7 +42,6 @@ import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
-import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
 import dev.voidcraft.model.telemetry.CausalOutcome;
@@ -274,8 +272,6 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             // Nothing aboard pushes against gravity: asking for support would only report a
             // residual no actuator can close, and change nothing else the allocator decides.
             request = request.withoutSupport();
-        } else {
-            request = withAttitudeHeadroom(request, feasibility, kinematics);
         }
         Wrench demand = request.demandedWrench(kinematics.mass(), kinematics.momentOfInertia());
         AllocationSettings settings = AllocationSettings.scaledTo(
@@ -300,8 +296,8 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
      * thruster against 250,000 tonnes and climbed on at 9.8 m/s through All Stop and Down, live. An engine the
      * maneuver admits is unaffected. Under gravity the support is her weight, and nothing changes: a dorsal main
      * engine's cone never admits an overworld hover's maneuver either, so there she flies as she did without one.
-     * The one exception under gravity is a support that points down (ADR-0064 Amendment 1): hover braking a fast climb
-     * or a full-power Down asks for more than gravity gives, and the engines that push down are admitted for it.
+     * The one exception under gravity is a support that points down (ADR-0064 Amendment 1): only a FULL HOVER braking
+     * a climb harder than gravity does asks for one, and the engines that push down are admitted for it.
      *
      * <p>A hold below {@link #HOLD_ADMISSION_METRES_PER_SECOND_SQUARED} admits nothing, so a hull at rest does not
      * light and drop those engines on the noise in her velocity.
@@ -338,56 +334,12 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     }
 
     /**
-     * Whether a support acceleration points below the world's horizontal: under gravity, the Helm's hover asking her
-     * to brake a climb harder than gravity does, or to sink faster than a fall (ADR-0064 Amendment 1). Under gravity a
-     * support pointing up is her weight, and nothing about it changes.
+     * Whether a support acceleration points below the world's horizontal: under gravity, the Helm's full-power hover
+     * asking her to brake a climb harder than gravity does (ADR-0064 Amendment 1). Under gravity a support pointing up
+     * is her weight, and nothing about it changes.
      */
     private static boolean pointsDown(ModelVector support, ShipFrame frame) {
         return frame.toWorld(support).y() < -HOLD_ADMISSION_METRES_PER_SECOND_SQUARED;
-    }
-
-    /**
-     * The share of what her feasible actuators can push along the support direction that the support may ask for
-     * (ADR-0064 Amendment 1): the rest is left so the allocator can push unevenly and hold her attitude.
-     */
-    static final double SUPPORT_HEADROOM_SHARE = 0.85;
-
-    /**
-     * The request with its support capped at {@link #SUPPORT_HEADROOM_SHARE} of what the feasible actuators can push
-     * along it, but never below her weight along it (ADR-0064 Amendment 1).
-     *
-     * <p>One-way lift engines all at full can make no couple. A full-power climb asked for more than her lift has, so
-     * every lift engine sat at 100 % and whatever torque the solve does not see (D6's centre-of-mass difference) pitched
-     * her to 22 degrees live while the stabiliser's 150 MN·m went unmet. Keeping a share in reserve costs a little climb
-     * and leaves the couple to hold her level. Her weight is never cut for it: a hull that can only just hover is asked
-     * for her weight as before.
-     */
-    static AccelerationRequest withAttitudeHeadroom(AccelerationRequest request, ActuatorFeasibility feasibility,
-            ShipKinematics kinematics) {
-        ModelVector support = request.supportMetresPerSecondSquared();
-        double asked = support.length();
-        double mass = kinematics.mass().massKg();
-        if (asked == 0.0 || !(mass > 0.0)) {
-            return request;
-        }
-        ModelVector direction = support.scaled(1.0 / asked);
-        double newtons = 0.0;
-        for (FeasibleActuator actuator : feasibility.feasible()) {
-            ModelVector thrust = actuator.descriptor().thrustDirection();
-            double along = thrust.dot(direction) / Math.max(1e-12, thrust.length());
-            if (along > 0.0) {
-                newtons += actuator.effectiveMaxThrustNewtons() * along;
-            }
-        }
-        ShipFrame frame = kinematics.frame();
-        double weight = Math.max(0.0, DimensionGravity.metresPerSecondSquared(frame.dimension())
-                * frame.toModel(new WorldVector(0.0, 1.0, 0.0)).dot(direction));
-        double cap = Math.max(weight, SUPPORT_HEADROOM_SHARE * newtons / mass);
-        if (asked <= cap) {
-            return request;
-        }
-        return new AccelerationRequest(request.linearMetresPerSecondSquared(),
-                request.angularRadiansPerSecondSquared(), direction.scaled(cap));
     }
 
     /** The least hold, in m/s^2, that admits a main engine for it ({@link #admittedForTheHold}). */

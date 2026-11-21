@@ -53,7 +53,20 @@ class FullPowerHoverTest {
 
     private static AccelerationRequest ask(HelmIntent intent, ShipKinematics kinematics, double throttle,
             HoverVertical mode) {
-        return FlightController.demand(intent, kinematics, GAINS, Optional.empty(), throttle, mode);
+        return ask(intent, kinematics, throttle, mode, Double.POSITIVE_INFINITY);
+    }
+
+    private static AccelerationRequest ask(HelmIntent intent, ShipKinematics kinematics, double throttle,
+            HoverVertical mode, double liftCapacity) {
+        return FlightController.demand(intent, kinematics, GAINS, Optional.empty(), throttle, mode, liftCapacity);
+    }
+
+    private static double supportUp(AccelerationRequest request, ShipKinematics kinematics) {
+        return kinematics.frame().toWorld(request.supportMetresPerSecondSquared()).y();
+    }
+
+    private static Rotation pitched(double degrees) {
+        return Rotation.ofAxisAngle(1, 0, 0, Math.toRadians(degrees));
     }
 
     @Test
@@ -67,6 +80,38 @@ class FullPowerHoverTest {
                 "climbing at 120 m/s she is still asked for everything");
         AccelerationRequest fine = ask(vertical(1), at(OVERWORLD, 10), 1.0, HoverVertical.FINE);
         assertEquals(G, fine.supportMetresPerSecondSquared().y(), 1e-9, "FINE holds her at its 10 m/s");
+    }
+
+    @Test
+    @DisplayName("full power keeps 15 % of her measured lift in reserve for attitude, never below her weight")
+    void fullPowerKeepsAttitudeHeadroom() {
+        AccelerationRequest capped = ask(vertical(1), at(OVERWORLD, 0), 1.0, HoverVertical.FULL, 24.0);
+        assertEquals(FlightController.LIFT_HEADROOM_SHARE * 24.0, capped.supportMetresPerSecondSquared().y(), 1e-9);
+        AccelerationRequest brake = ask(vertical(0), at(OVERWORLD, -150), 1.0, HoverVertical.FULL, 24.0);
+        assertEquals(FlightController.LIFT_HEADROOM_SHARE * 24.0, brake.supportMetresPerSecondSquared().y(), 1e-9,
+                "braking a fast sink keeps it too");
+        AccelerationRequest marginal = ask(vertical(1), at(OVERWORLD, 0), 1.0, HoverVertical.FULL, 11.0);
+        assertEquals(G, marginal.supportMetresPerSecondSquared().y(), 1e-9, "a hull that only just hovers: her weight");
+    }
+
+    @Test
+    @DisplayName("FINE is D9 and D10 unchanged: unbounded, never pointing down, and blind to lift capacity")
+    void fineIsUnchanged() {
+        double k = GAINS.dampingLinearPerSecond();
+        for (double speed : new double[] {-150, -40, -10, 0, 3, 10, 36, 200}) {
+            for (double stick : new double[] {-1, 0, 1}) {
+                for (double capacity : new double[] {11.0, 24.0, Double.POSITIVE_INFINITY}) {
+                    AccelerationRequest fine = ask(vertical(stick), at(OVERWORLD, speed), 1.0, HoverVertical.FINE,
+                            capacity);
+                    double lift = Math.max(0.0,
+                            G + k * (stick * FlightController.HOVER_CLIMB_METRES_PER_SECOND - speed));
+                    assertEquals(lift, fine.supportMetresPerSecondSquared().y(), 1e-9, speed + " " + stick);
+                }
+            }
+        }
+        AccelerationRequest space = ask(vertical(0), at(SPACE, 90), 1.0, HoverVertical.FINE, 1.0);
+        assertEquals(-k * 90, space.supportMetresPerSecondSquared().y(), 1e-9,
+                "FINE's space hold is unbounded as before");
     }
 
     @Test
@@ -91,15 +136,23 @@ class FullPowerHoverTest {
         AccelerationRequest gentle = ask(vertical(0), at(OVERWORLD, 2), 1.0, HoverVertical.FULL);
         assertEquals(G - GAINS.dampingLinearPerSecond() * 2, gentle.supportMetresPerSecondSquared().y(), 1e-9,
                 "and near the hold it is the same proportional altitude hold as before");
+        AccelerationRequest pressedDown = ask(vertical(-1), at(OVERWORLD, 80), 1.0, HoverVertical.FULL);
+        assertTrue(pressedDown.supportMetresPerSecondSquared().y() < 0.0, "Down held while climbing brakes too");
     }
 
     @Test
-    @DisplayName("Down at full power asks to sink faster than a fall; braking a fast sink asks for full lift")
-    void fullDownAndItsBrake() {
-        AccelerationRequest down = ask(vertical(-1), at(OVERWORLD, 0), 1.0, HoverVertical.FULL);
-        assertEquals(G - FlightController.FULL_CLIMB_ACCELERATION, down.supportMetresPerSecondSquared().y(), 1e-9);
+    @DisplayName("Down at full power is a free fall: a hull at rest or sinking is never pushed toward the ground")
+    void fullDownNeverPushesDown() {
+        AccelerationRequest landed = ask(vertical(-1), at(OVERWORLD, 0), 1.0, HoverVertical.FULL);
+        assertEquals(ModelVector.ZERO, landed.supportMetresPerSecondSquared(), "at rest on a pad: no downward push");
+        AccelerationRequest sinking = ask(vertical(-1), at(OVERWORLD, -60), 1.0, HoverVertical.FULL);
+        assertEquals(ModelVector.ZERO, sinking.supportMetresPerSecondSquared(), "sinking: gravity alone");
         AccelerationRequest brake = ask(vertical(0), at(OVERWORLD, -150), 1.0, HoverVertical.FULL);
-        assertEquals(G + FlightController.FULL_CLIMB_ACCELERATION, brake.supportMetresPerSecondSquared().y(), 1e-9);
+        assertEquals(G + FlightController.FULL_CLIMB_ACCELERATION, brake.supportMetresPerSecondSquared().y(), 1e-9,
+                "and a fast sink is braked on her full lift");
+        ShipKinematics inverted = at(OVERWORLD, pitched(150), new WorldVector(0, 80, 0));
+        AccelerationRequest upsideDown = ask(vertical(0), inverted, 1.0, HoverVertical.FULL);
+        assertTrue(supportUp(upsideDown, inverted) >= 0.0, "a hull far off upright is never asked to push down");
     }
 
     @Test
@@ -109,37 +162,48 @@ class FullPowerHoverTest {
         assertEquals(FlightController.FULL_CLIMB_ACCELERATION, up.supportMetresPerSecondSquared().y(), 1e-9);
         AccelerationRequest hold = ask(vertical(0), at(SPACE, 90), 1.0, HoverVertical.FULL);
         assertEquals(-FlightController.FULL_CLIMB_ACCELERATION, hold.supportMetresPerSecondSquared().y(), 1e-9);
+        AccelerationRequest down = ask(vertical(-1), at(SPACE, 0), 1.0, HoverVertical.FULL);
+        assertEquals(-FlightController.FULL_CLIMB_ACCELERATION, down.supportMetresPerSecondSquared().y(), 1e-9);
     }
 
     @Test
     @DisplayName("tilted past 3 degrees a full-power climb gives way, to her weight alone by 8 (envelope protection)")
-    void tiltGivesTheClimbBackToFine() {
+    void tiltGivesTheClimbBack() {
         double[] degrees = {0.0, 2.9, 5.5, 8.0, 12.0};
-        double[] expected = new double[degrees.length];
+        double[] extra = new double[degrees.length];
         for (int i = 0; i < degrees.length; i++) {
-            Rotation pitched = Rotation.ofAxisAngle(1, 0, 0, Math.toRadians(degrees[i]));
-            AccelerationRequest up = ask(vertical(1), at(OVERWORLD, pitched, WorldVector.ZERO), 1.0,
-                    HoverVertical.FULL);
-            expected[i] = at(OVERWORLD, pitched, WorldVector.ZERO).frame()
-                    .toWorld(up.supportMetresPerSecondSquared()).y() - G;
+            ShipKinematics kinematics = at(OVERWORLD, pitched(degrees[i]), WorldVector.ZERO);
+            extra[i] = supportUp(ask(vertical(1), kinematics, 1.0, HoverVertical.FULL), kinematics) - G;
         }
-        assertEquals(FlightController.FULL_CLIMB_ACCELERATION, expected[0], 1e-9, "level: everything");
-        assertEquals(FlightController.FULL_CLIMB_ACCELERATION, expected[1], 1e-6, "under 3 degrees: everything");
-        assertEquals(FlightController.FULL_CLIMB_ACCELERATION / 2, expected[2], 1e-6, "half way");
-        assertEquals(0.0, expected[3], 1e-6, "at 8 degrees her weight alone: the lift engines keep a couple");
-        assertEquals(0.0, expected[4], 1e-6, "and beyond");
-        AccelerationRequest hold = ask(vertical(0), at(OVERWORLD,
-                Rotation.ofAxisAngle(1, 0, 0, Math.toRadians(12)), new WorldVector(0, 80, 0)), 1.0, HoverVertical.FULL);
-        assertTrue(hold.supportMetresPerSecondSquared().y() < 0.0, "released, the hold still brakes a tilted hull");
+        assertEquals(FlightController.FULL_CLIMB_ACCELERATION, extra[0], 1e-9, "level: everything");
+        assertEquals(FlightController.FULL_CLIMB_ACCELERATION, extra[1], 1e-6, "under 3 degrees: everything");
+        assertEquals(FlightController.FULL_CLIMB_ACCELERATION / 2, extra[2], 1e-6, "half way");
+        assertEquals(0.0, extra[3], 1e-6, "at 8 degrees her weight alone: the lift engines keep a couple");
+        assertEquals(0.0, extra[4], 1e-6, "and beyond");
     }
 
     @Test
-    @DisplayName("on a tilted hull the full-power climb stays on the world's vertical")
+    @DisplayName("tilted, a held key that opposes her motion still brakes at full power")
+    void tiltNeverTakesAwayTheBrake() {
+        ShipKinematics sinkingTilted = at(OVERWORLD, pitched(9), new WorldVector(0, -150, 0));
+        AccelerationRequest pullOut = ask(vertical(1), sinkingTilted, 1.0, HoverVertical.FULL);
+        assertEquals(G + FlightController.FULL_CLIMB_ACCELERATION, supportUp(pullOut, sinkingTilted), 1e-6,
+                "Up held to pull out of a fast sink is not given away");
+        ShipKinematics climbingTilted = at(OVERWORLD, pitched(9), new WorldVector(0, 150, 0));
+        AccelerationRequest checkClimb = ask(vertical(-1), climbingTilted, 1.0, HoverVertical.FULL);
+        assertEquals(G - FlightController.FULL_CLIMB_ACCELERATION, supportUp(checkClimb, climbingTilted), 1e-6,
+                "nor Down held to stop a fast climb");
+        AccelerationRequest released = ask(vertical(0), sinkingTilted, 1.0, HoverVertical.FULL);
+        assertEquals(G + FlightController.FULL_CLIMB_ACCELERATION, supportUp(released, sinkingTilted), 1e-6,
+                "nor the released hold");
+    }
+
+    @Test
+    @DisplayName("on a slightly tilted hull the full-power climb stays on the world's vertical")
     void tiltedHullClimbsVertically() {
-        Rotation pitched = Rotation.ofAxisAngle(1, 0, 0, Math.toRadians(2));
-        AccelerationRequest up = ask(vertical(1), at(OVERWORLD, pitched, WorldVector.ZERO), 1.0, HoverVertical.FULL);
-        ShipFrame frame = at(OVERWORLD, pitched, WorldVector.ZERO).frame();
-        WorldVector world = frame.toWorld(up.supportMetresPerSecondSquared());
+        ShipKinematics kinematics = at(OVERWORLD, pitched(2), WorldVector.ZERO);
+        WorldVector world = kinematics.frame().toWorld(
+                ask(vertical(1), kinematics, 1.0, HoverVertical.FULL).supportMetresPerSecondSquared());
         assertEquals(0.0, world.x(), 1e-9);
         assertEquals(0.0, world.z(), 1e-9);
         assertEquals(G + FlightController.FULL_CLIMB_ACCELERATION, world.y(), 1e-9);
@@ -153,7 +217,7 @@ class FullPowerHoverTest {
 
         void fly(HelmIntent intent, HoverVertical mode, int ticks, double lift, double downward) {
             for (int tick = 0; tick < ticks; tick++) {
-                AccelerationRequest ask = ask(intent, at(OVERWORLD, velocity), 1.0, mode);
+                AccelerationRequest ask = ask(intent, at(OVERWORLD, velocity), 1.0, mode, lift);
                 double support = Math.max(-downward, Math.min(lift, ask.supportMetresPerSecondSquared().y()));
                 velocity += (support - G) / 20.0;
                 height += velocity / 20.0;
@@ -170,17 +234,17 @@ class FullPowerHoverTest {
         double downward = 4.0;
         PointMass full = new PointMass();
         full.fly(vertical(1), HoverVertical.FULL, 200, lift, downward);
-        assertTrue(full.velocity > 100.0, "ten seconds at full lift: " + full.velocity + " m/s, not 10");
+        assertTrue(full.velocity > 90.0, "ten seconds at full lift: " + full.velocity + " m/s, not 10");
         double released = full.height;
         full.fly(vertical(0), HoverVertical.FULL, 400, lift, downward);
         assertEquals(0.0, full.velocity, 0.5, "the hold stopped her climb");
-        double coasted = full.height - released;
-        // Stopping from v at g plus her downward thrust: v^2 / 2a, give or take the proportional tail.
         double expected = Math.pow(full.peakVelocity, 2) / (2 * (G + downward));
-        assertTrue(coasted < expected * 1.2, "she braked on gravity and her dorsal mains: " + coasted + " m");
+        assertTrue(full.height - released < expected * 1.2, "she braked on gravity and her dorsal mains");
         double settled = full.height;
         full.fly(vertical(0), HoverVertical.FULL, 200, lift, downward);
         assertEquals(settled, full.height, 0.5, "and then holds her altitude");
+        full.fly(vertical(-1), HoverVertical.FULL, 100, lift, downward);
+        assertEquals(-G * 5.0, full.velocity, 0.5, "Down at full power is five seconds of free fall");
 
         PointMass fine = new PointMass();
         fine.fly(vertical(1), HoverVertical.FINE, 200, lift, downward);

@@ -266,7 +266,7 @@ public final class ScriptedCrew {
 
     /**
      * One of the Helm's Issue #283 keys that needs nothing typed — a throttle step, FINE HOVER (ADR-0064
-     * Amendment 2), or the autopilot's Off, Hold, Approach or Follow — sent as the console sends it.
+     * Amendment 1), or the autopilot's Off, Hold, Approach or Follow — sent as the console sends it.
      *
      * @param pilot the Helm seat
      * @param key the key

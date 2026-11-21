@@ -137,34 +137,48 @@ recorded in `verification/moving-endeavour/` re-checked at full-power vertical s
   it under the Helm lease, from the FLIGHT page's **Fine Hover** key (id 123, beside Balance). The throttle readout
   says `FINE` while it is on (bit `0x80` of the Helm's assists word); `inspect flight`'s `1a nav:` line carries
   `vertical=FULL|FINE`; `/voidcraftdev helm <ship> vertical full|fine` sets it with the dev grant.
-- **A2. FULL asks for everything.** A held Up or Down asks, on top of her weight, for up to
-  `FlightController.FULL_CLIMB_ACCELERATION` (the controller's 50 m/s² ceiling, more than any Endeavour's lift can
-  give) times the stick and throttle, toward `stick × throttle × FULL_CLIMB_METRES_PER_SECOND` (500 m/s, the Helm's
-  admitted velocity envelope, `HelmIntent.MAX_VELOCITY_METRES_PER_SECOND`). The allocator delivers her full lift. The
-  throttle therefore sets both how hard she climbs and her climb speed (10 % is a 50 m/s climb at 5 m/s²).
-  Released, it is the same altitude hold as D9, bounded at the same 50 m/s². FINE is D9 unchanged: 10 m/s times the
-  throttle. The autopilot plans its vertical on D9's rate (`AutopilotGuidance`), so the autopilot is always flown
-  FINE whatever the pilot's keys use.
-- **A3. Braking harder than gravity points the support down.** D10 kept the support from pointing down ("slowing a
-  climb faster than gravity would is done by cutting the lift"). With full-power climbs that leaves a 200 m/s climb
-  a 2 km coast. `FlightController.carried` now returns a downward support for the excess, and under gravity
-  `PropulsionSystem.admittedForTheHold` admits main engines whose cone admits a support pointing below the world's
+- **A2. FULL asks for everything, FINE is D9 and D10 unchanged.** A held Up or Down asks, on top of her weight, for
+  up to `FlightController.FULL_CLIMB_ACCELERATION` (the controller's 50 m/s² ceiling) times the stick and throttle,
+  toward `stick × throttle × FULL_CLIMB_METRES_PER_SECOND` (500 m/s, the Helm's admitted velocity envelope,
+  `HelmIntent.MAX_VELOCITY_METRES_PER_SECOND`). The throttle therefore sets both how hard she climbs and her climb
+  speed (10 % is a 50 m/s climb at 5 m/s²). Released, it is D9's altitude hold, bounded at the same 50 m/s². The whole
+  FULL support is decided in `FlightController.fullSupport`. FINE is D9 and D10 exactly: 10 m/s times the throttle,
+  unbounded, never pointing down; `FullPowerHoverTest.fineIsUnchanged` pins it over a grid of speeds, sticks and lift
+  capacities. The autopilot plans its vertical on D9's rate (`AutopilotGuidance`), so it is always flown FINE.
+- **A3. FULL brakes a climb with downward thrust, and never pushes a hull toward the ground.** D10 kept the support
+  from pointing down. With full-power climbs that leaves a 200 m/s climb a 2 km coast, so in FULL, and only while she
+  is rising and within 30° of upright, the support may point down by the excess; under gravity
+  `PropulsionSystem.admittedForTheHold` then admits main engines whose cone admits a support pointing below the world's
   horizontal (in space it already admitted them for any hold). The Endeavours' four dorsal mains brake her with
-  gravity; a hull with nothing that pushes down is still asked for no support at all, which is D10's behaviour.
-  Lift engines push only up and are never asked to push down. Under gravity a support pointing up is her weight and
-  admits nothing new, so forward flight and every hull without dorsal thrust fly as before.
-- **A4. The tests.** `FullPowerHoverTest` (the law, the throttle, braking both ways, space, a tilted hull, and a
-  point-mass flight with and without downward thrust), `EndeavourFullPowerVerticalTest` (all three Endeavours under
+  gravity. A full-power Down from rest or while sinking is a free fall: a landed hull is never pushed into the ground,
+  and a hull far off upright never asks her lift engines to push down. A hull with nothing that pushes down is asked
+  for no downward support at all. FINE never points the support down, so no FINE hull is affected.
+- **A3a. Attitude is held through a full-power climb (found live).** The first live full-throttle climb with crew
+  aboard reached 111.6 m/s in 15 s, but pitched the Endeavour to 22.3 degrees: every lift engine sat at 100 % (55 of
+  60 MN achieved), one-way engines all at full can make no couple, and the stabiliser's 150 MN·m went unmet against
+  the torque the solve does not see (D6). Her ship-fixed lift then pushed her across the world at 59 m/s, which
+  hover lets coast. Two FULL-only rules now hold her. *Headroom:* the support never asks for more than
+  `LIFT_HEADROOM_SHARE` (85 %) of the lift her last propulsion solve measured (`HelmSystem.liftCapacity`, from
+  `AutopilotGuidance.achievableAcceleration`), unless that is less than her weight. *Tilt envelope:* while a held key
+  accelerates her the way she is already moving, the climb term gives way linearly between 3 and 8 degrees of tilt to
+  carrying her weight alone (`fullPowerAuthority`); braking (a key opposing her motion, or the released hold) never
+  gives way. A first version applied the headroom inside the propulsion solve to every hull; the independent review
+  showed that cut a marginal hull's sink arrest and the Tempest's space brake, so it moved into FULL. Another gave way
+  to FINE's law, which at speed brakes, cuts every lift engine and leaves no couple; live she oscillated to 13.5
+  degrees. The cost is a little climb: about 10 m/s² net on the Endeavour instead of 14.
+- **A4. The tests.** `FullPowerHoverTest` (the law, FINE unchanged, the headroom and a marginal hull, the throttle,
+  braking both ways, Down at rest and an inverted hull never pushed down, space, the tilt envelope and braking while
+  tilted, and a point-mass flight with and without downward thrust), `EndeavourFullPowerVerticalTest` (all three Endeavours under
   gravity and in space through the Helm's keys: a full-power climb far past 10 m/s, braked to a held altitude, a
-  full-power sink arrested, FINE at 10 m/s both ways), `HoldAdmissionTest` (downward support under gravity admits the
+  full-power sink arrested, FINE at 10 m/s both ways; the Strake keeps FINE), `HoldAdmissionTest` (downward support under gravity admits the
   downward main), `HelmNavigationStationTest` (the command under the lease only, and two toggles in a tick).
   `scripts/moving-endeavour-smoke.py --vertical --ship <endeavour|endeavour2|endeavour3>` is the live run with a real
   client: a 15 s full-throttle climb with the crew aboard and walking, braked to rest, then each speed held
   vertically and reversed up and down while the walker crosses her deck, places blocks in Survival and opens and
   works every console. Its results are recorded in `verification/moving-endeavour/README.md`.
-- **What this does not do.** Nothing limits a full-power Down near the ground: FINE is the landing mode, and a
-  ground-proximity limiter needs terrain knowledge the Helm does not have. Turning while climbing still needs two
-  keys at once, which the console's one-key presets do not offer.
+- **What this does not do.** Nothing limits a full-power Down near the ground beyond its being a free fall: FINE is
+  the landing mode, and a ground-proximity limiter needs terrain knowledge the Helm does not have. Turning while
+  climbing still needs two keys at once, which the console's one-key presets do not offer. The mode is not persisted.
 
 ## Consequences
 

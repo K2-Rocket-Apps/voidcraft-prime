@@ -242,11 +242,13 @@ sees it. **LIST** shows the whole map as text. See [`navigation.md`](navigation.
 Every key arms the **hover** assist (the Assists row reads `HOVER`). It asks the ship's actuators for
 one gravity straight up in the world, on top of whatever the key asks for, so:
 
-- **On the Endeavours, Up and Down climb and sink at full power** while held: everything her lift engines give on
-  the way up, and gravity plus her dorsal mains on the way down. The throttle scales it and sets her climb speed
+- **On the Endeavours, Up and Down climb and sink at full power** while held: her lift engines on the way up (less a
+  15 % reserve so she can still hold herself level; tilted past 3° she stops asking for more than her weight until
+  she levels), and on the way down a free fall. Releasing the key brakes a climb with gravity and her dorsal mains,
+  and a sink with her full lift. The throttle scales it and sets her climb speed
   (500 m/s times the lever: 10 % is a 50 m/s climb). **Fine Hover** (FLIGHT page, beside Balance; the throttle
   readout says `FINE` while it is on) toggles the precise hover for landing and positioning: Up and Down at a steady
-  10 m/s, times the throttle. Every other Helm starts in Fine Hover and flies as it always has; the Endeavours' fit-out
+  10 m/s, times the throttle, exactly as before. Every other Helm starts in Fine Hover and flies as it always has; the Endeavours' fit-out
   switches theirs to full power, and any pilot can toggle either way. The mode, like the throttle, is not saved across
   a server restart. The autopilot always flies its vertical on the Fine Hover rate
   ([ADR-0064](decisions/0064-lift-engines-and-weight-support.md) Amendment 1). The old 10 m/s limit was there

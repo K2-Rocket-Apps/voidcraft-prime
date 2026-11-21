@@ -873,7 +873,8 @@ public final class MovingShipActions {
                         for (BlockPos cell : List.of(feet.offset(dx, 0, 0), feet.offset(0, 0, dx))) {
                             String floor = BuiltInRegistries.BLOCK.getKey(
                                     mc.level.getBlockState(cell.below()).getBlock()).toString();
-                            clear &= (floor.equals("voidcraft:hull_plating") || floor.equals("voidcraft:hull_plate"))
+                            // Endeavour 2 and 3 are plated in their graded plates (capital_hull_plate and the like).
+                            clear &= (floor.equals("voidcraft:hull_plating") || floor.endsWith("hull_plate"))
                                     && mc.level.getBlockState(cell).isAir()
                                     && mc.level.getBlockState(cell.above()).isAir();
                         }

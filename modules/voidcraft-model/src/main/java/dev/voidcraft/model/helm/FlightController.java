@@ -79,7 +79,8 @@ public final class FlightController {
             AssistGains gains,
             Optional<WorldVector> lockedHeading,
             double stickScale) {
-        return demand(intent, kinematics, gains, lockedHeading, stickScale, HoverVertical.FINE);
+        return demand(intent, kinematics, gains, lockedHeading, stickScale, HoverVertical.FINE,
+                Double.POSITIVE_INFINITY);
     }
 
     /**
@@ -91,12 +92,17 @@ public final class FlightController {
      * {@link #HOVER_CLIMB_METRES_PER_SECOND}. Released, both hold her altitude (ADR-0064 Amendment 1). The older
      * overloads fly {@code FINE}, the law they were written against.
      *
+     * <p>{@code liftCapacity} is how hard, in m/s², the actuators the allocator last found feasible can push her along
+     * the world's up ({@code AutopilotGuidance.achievableAcceleration}); {@code FULL} keeps a share of it in reserve
+     * for attitude ({@link #fullSupport}). {@link Double#POSITIVE_INFINITY} when unknown. {@code FINE} ignores it.
+     *
      * @param intent the last admitted intent; idle when none
      * @param kinematics the tick's bound physics view
      * @param gains configurable scales
      * @param lockedHeading world heading captured when heading-hold armed without a target
      * @param stickScale the Helm's throttle as a fraction, {@code [0, 1]}
      * @param vertical how hover's Up and Down are flown
+     * @param liftCapacity m/s² her feasible actuators can push along the world's up; infinite when unknown
      * @return the demand fed to {@code PropulsionCommands}
      */
     public static AccelerationRequest demand(
@@ -105,8 +111,12 @@ public final class FlightController {
             AssistGains gains,
             Optional<WorldVector> lockedHeading,
             double stickScale,
-            HoverVertical vertical) {
+            HoverVertical vertical,
+            double liftCapacity) {
         Objects.requireNonNull(vertical, "vertical");
+        if (Double.isNaN(liftCapacity) || liftCapacity < 0.0) {
+            throw new IllegalArgumentException("lift capacity must be non-negative, got " + liftCapacity);
+        }
         Objects.requireNonNull(intent, "intent");
         Objects.requireNonNull(kinematics, "kinematics");
         Objects.requireNonNull(gains, "gains");
@@ -176,22 +186,22 @@ public final class FlightController {
                 // pilot asked to go, and in the maneuver it tipped a Forward press out of the main
                 // engines' alignment cone whenever she was climbing or sinking (ADR-0064 D10).
                 double verticalStick = intent.translation().y() * intent.throttle() * stickScale;
-                ModelVector climb = vertical == HoverVertical.FULL
-                        ? fullClimb(frame, linearVelocity, verticalStick, gains)
-                        : climb(frame, linearVelocity, verticalStick, gains);
-                if (FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE) {
+                boolean space = FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE;
+                if (vertical == HoverVertical.FULL) {
+                    // ADR-0064 Amendment 1: the whole support, weight and climb, is decided in one place.
+                    support = fullSupport(frame, linearVelocity, verticalStick, gains, liftCapacity);
+                } else {
+                    ModelVector climb = climb(frame, linearVelocity, verticalStick, gains);
                     // Weightless (Issue #37): there is no weight to carry and no gravity to let a
                     // rising hull fall back, so the hold pushes either way, on whatever thrusters
                     // point that way. It still rides as support rather than maneuver, for the reason
                     // above: in the maneuver it tipped Forward out of the mains' cone here too.
-                    support = climb;
-                    if (!assists.linearDamping() && stickTranslation.x() == 0.0 && stickTranslation.z() == 0.0) {
-                        // And nothing in space slows her across the world either, so with no translation
-                        // key held the hold keeps her at rest there too (see stationKeeping).
-                        linear = linear.plus(stationKeeping(frame, linearVelocity, gains));
-                    }
-                } else {
-                    support = carried(frame, climb);
+                    support = space ? climb : carried(frame, climb);
+                }
+                if (space && !assists.linearDamping() && stickTranslation.x() == 0.0 && stickTranslation.z() == 0.0) {
+                    // And nothing in space slows her across the world either, so with no translation
+                    // key held the hold keeps her at rest there too (see stationKeeping).
+                    linear = linear.plus(stationKeeping(frame, linearVelocity, gains));
                 }
             }
         }
@@ -318,8 +328,8 @@ public final class FlightController {
      */
     static ModelVector climb(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains) {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
-        return up.scaled(bounded(gains.dampingLinearPerSecond()
-                * (stick * HOVER_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity)), FULL_CLIMB_ACCELERATION));
+        return up.scaled(gains.dampingLinearPerSecond()
+                * (stick * HOVER_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity)));
     }
 
     /**
@@ -338,42 +348,76 @@ public final class FlightController {
     public static final double FULL_CLIMB_ACCELERATION = MAX_LINEAR_METRES_PER_SECOND_SQUARED;
 
     /**
-     * Hover's vertical in {@link HoverVertical#FULL}: a held key asks for up to {@link #FULL_CLIMB_ACCELERATION}
-     * (scaled by the stick) toward {@code stick} times {@link #FULL_CLIMB_METRES_PER_SECOND}; a released one is the
-     * same altitude hold as {@link #climb}, braking as hard as {@link #FULL_CLIMB_ACCELERATION} allows. Tilted past
-     * {@link #FULL_TILT_START_RADIANS} a held key's climb gives way (see {@link #fullPowerAuthority}). Under gravity
-     * braking a climb faster than gravity, or sinking faster than a fall, asks for downward support
-     * ({@link #carried}), which the hull's downward thrust meets if she has any.
+     * Hover's whole support in {@link HoverVertical#FULL}, along the world's vertical: her weight and the climb term.
+     *
+     * <ul>
+     *   <li>A held key asks for up to {@link #FULL_CLIMB_ACCELERATION} (times the stick) toward {@code stick} times
+     *       {@link #FULL_CLIMB_METRES_PER_SECOND}; a released one is {@link #climb}'s altitude hold, bounded at the
+     *       same {@link #FULL_CLIMB_ACCELERATION}.</li>
+     *   <li><b>Attitude headroom.</b> The support never asks for more than {@link #LIFT_HEADROOM_SHARE} of
+     *       {@code liftCapacity}, unless that is less than her weight. One-way lift engines all at full can make no
+     *       couple: live, a climb that asked for all of them pitched the Endeavour to 22 degrees.</li>
+     *   <li><b>Tilt envelope.</b> Accelerating her the way she is already moving (or from rest), the climb term gives
+     *       way to her weight alone between {@link #FULL_TILT_START_RADIANS} and {@link #FULL_TILT_END_RADIANS} of tilt
+     *       ({@link #fullPowerAuthority}). Braking never gives way.</li>
+     *   <li><b>Downward support</b>, which the propulsion solve meets with whatever pushes down (her dorsal mains), is
+     *       asked for only to brake a climb on a hull within {@link #DOWNWARD_TILT_LIMIT_RADIANS} of upright, never at
+     *       rest or sinking. A full-power Down is a free fall, and a landed hull is never pushed into the ground. In
+     *       space, with no ground and no weight, the support pushes either way.</li>
+     * </ul>
      *
      * @param frame the tick's frame
      * @param linearVelocity the hull's velocity on ship axes
      * @param stick the Up/Down stick, throttle applied: +1 climbs, -1 sinks
      * @param gains linear damping gain, which approaches the target speed
-     * @return the linear acceleration on ship axes
+     * @param liftCapacity m/s² her feasible actuators can push along the world's up; infinite when unknown
+     * @return the support on ship axes
      */
-    static ModelVector fullClimb(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains) {
-        if (stick == 0.0) {
-            return climb(frame, linearVelocity, 0.0, gains);
-        }
+    static ModelVector fullSupport(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains,
+            double liftCapacity) {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
-        double error = stick * FULL_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity);
-        ModelVector full = up.scaled(bounded(gains.dampingLinearPerSecond() * error,
-                Math.abs(stick) * FULL_CLIMB_ACCELERATION));
-        double authority = fullPowerAuthority(up);
-        if (authority >= 1.0) {
-            return full;
+        double gravity = DimensionGravity.metresPerSecondSquared(frame.dimension());
+        double rising = up.dot(linearVelocity);
+        double target = stick * FULL_CLIMB_METRES_PER_SECOND;
+        double limit = stick == 0.0 ? FULL_CLIMB_ACCELERATION : Math.abs(stick) * FULL_CLIMB_ACCELERATION;
+        double climb = bounded(gains.dampingLinearPerSecond() * (target - rising), limit);
+        boolean braking = climb * rising < 0.0;
+        if (stick != 0.0 && !braking) {
+            // Envelope protection: tilted, she stops asking for more than her weight, which frees the lift engines to
+            // push unevenly and level her. Not FINE's law: at speed that brakes, cuts every lift engine and leaves no
+            // couple at all (live, she oscillated to 13.5 degrees).
+            climb *= fullPowerAuthority(up);
         }
-        // Envelope protection: tilted past FULL_TILT_START she stops asking for more climb than her weight, which frees
-        // the lift engines a full climb pins near 100 % to push unevenly and level her (live: 22 degrees nose-up). Not
-        // FINE's law: at speed that brakes, cuts every lift engine and leaves no couple at all, and she oscillated.
-        return full.scaled(authority);
+        double lift = gravity + climb;
+        double ceiling = Math.max(gravity, LIFT_HEADROOM_SHARE * liftCapacity);
+        boolean mayPushDown = gravity == 0.0
+                || (rising > 0.0 && tilt(up) <= DOWNWARD_TILT_LIMIT_RADIANS);
+        lift = Math.min(lift, ceiling);
+        if (!mayPushDown) {
+            lift = Math.max(lift, 0.0);
+        }
+        return lift == 0.0 ? ModelVector.ZERO : up.scaled(lift);
+    }
+
+    /**
+     * The share of her measured lift capacity a full-power support may ask for (ADR-0064 Amendment 1): the rest is
+     * left to the allocator to push unevenly and hold her attitude.
+     */
+    public static final double LIFT_HEADROOM_SHARE = 0.85;
+
+    /** How far off upright a hull may be for full power to ask her to push down: her dorsal mains then point down. */
+    public static final double DOWNWARD_TILT_LIMIT_RADIANS = Math.toRadians(30.0);
+
+    private static double tilt(ModelVector up) {
+        return Math.atan2(SHIP_UP.cross(up).length(), SHIP_UP.dot(up));
     }
 
     /**
      * The tilt, off the world's vertical, at which a full-power climb starts giving way to carrying her weight alone
-     * (ADR-0064 Amendment 1). One-way lift engines all at full can make no couple, so a hull pushed off level by whatever the
-     * solve does not see (the centre-of-mass difference D6 names, drag on her keel at speed) cannot be levelled while
-     * the climb asks for all of them. Live, the Endeavour pitched to 22 degrees in a full-throttle climb.
+     * (ADR-0064 Amendment 1). One-way lift engines all at full can make no couple, so a hull pushed off level by
+     * whatever the solve does not see (the centre-of-mass difference D6 names, drag on her keel at speed) cannot be
+     * levelled while the climb asks for all of them. Live, the Endeavour pitched to 22 degrees in a full-throttle
+     * climb.
      */
     public static final double FULL_TILT_START_RADIANS = Math.toRadians(3.0);
 
@@ -387,9 +431,8 @@ public final class FlightController {
      * @return 1 up to {@link #FULL_TILT_START_RADIANS}, falling linearly to 0 at {@link #FULL_TILT_END_RADIANS}
      */
     static double fullPowerAuthority(ModelVector up) {
-        double tilt = Math.atan2(SHIP_UP.cross(up).length(), SHIP_UP.dot(up));
         return Math.max(0.0, Math.min(1.0,
-                (FULL_TILT_END_RADIANS - tilt) / (FULL_TILT_END_RADIANS - FULL_TILT_START_RADIANS)));
+                (FULL_TILT_END_RADIANS - tilt(up)) / (FULL_TILT_END_RADIANS - FULL_TILT_START_RADIANS)));
     }
 
     private static double bounded(double value, double limit) {
@@ -417,13 +460,10 @@ public final class FlightController {
     }
 
     /**
-     * Weight support with hover's climb term on top, along the world's vertical.
-     *
-     * <p>When the climb term asks for more downward acceleration than gravity gives (braking a fast climb, or a full
-     * Down), the support points down by the difference (ADR-0064 Amendment 1). Lift engines only push up and are not
-     * used for it; the propulsion solve admits whatever does push down (a dorsal main engine, a thruster), and a hull
-     * with nothing that does is asked for no support at all, which is the old behaviour: cut the lift and let gravity
-     * take it.
+     * Weight support with hover's climb term on top, along the world's vertical and never pointing
+     * down: lift engines only push up, and slowing a climb faster than gravity would is not a thing
+     * they can be asked for — cutting the lift and letting gravity take it is. That is FINE HOVER's law;
+     * {@link #fullSupport} is FULL's.
      *
      * @param frame the tick's frame
      * @param climb {@link #climb}'s acceleration on ship axes
@@ -432,7 +472,7 @@ public final class FlightController {
     static ModelVector carried(ShipFrame frame, ModelVector climb) {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
         double lift = DimensionGravity.metresPerSecondSquared(frame.dimension()) + up.dot(climb);
-        return lift == 0.0 ? ModelVector.ZERO : up.scaled(lift);
+        return lift <= 0.0 ? ModelVector.ZERO : up.scaled(lift);
     }
 
     private static ModelVector headingDemand(
