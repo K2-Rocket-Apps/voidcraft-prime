@@ -1312,7 +1312,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (t.source == null) { t.source = new PlanetCensus(sourceLevel.orElseThrow(), t.extent); }
         if (t.destination == null) { t.destination = new PlanetCensus(destinationLevel.orElseThrow(), t.extent); }
         int cells = 0;
-        int allowance = Math.min(budget.cells(), 128);
+        int allowance = Math.min(budget.cells(), WorkBudget.MAX_CELLS);
         cells += t.source.advance(allowance);
         cells += t.destination.advance(allowance - cells);
         countCells(cells, tick);
