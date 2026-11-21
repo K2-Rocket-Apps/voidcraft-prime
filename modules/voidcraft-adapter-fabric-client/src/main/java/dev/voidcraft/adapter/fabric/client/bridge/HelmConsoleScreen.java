@@ -137,6 +137,21 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         for (HelmConsolePanel.Placed key : HelmConsolePanel.pageKeys(page)) {
             addKey(key);
         }
+        if (page == HelmConsolePanel.Page.NAV) {
+            // Issue #42 (ADR-0169 D7): the star map, over the console, as the chat line is.
+            HelmConsolePanel.Slot map = HelmConsolePanel.starMapKey();
+            addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.helm.star_map"),
+                    b -> openStarMap())
+                    .bounds(leftPos + map.x(), topPos + map.y(), map.width(), map.height())
+                    .tooltip(Tooltip.create(Component.translatable("voidcraft.helm.star_map.tooltip")))
+                    .build());
+        }
+    }
+
+    private void openStarMap() {
+        if (minecraft != null) {
+            minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.navigation.HelmNavigationMapScreen(this));
+        }
     }
 
     private void flightView(boolean value) {

@@ -1,0 +1,474 @@
+package dev.voidcraft.adapter.fabric.client.navigation;
+
+import dev.voidcraft.adapter.fabric.client.bridge.HelmConsoleScreen;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.navigation.NavText;
+import dev.voidcraft.contract.navigation.NavMapView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for Issue #42 (ADR-0169 D7): the Helm star map in a real development client. It lives in
+ * {@code verification/issue-42-star-map/} as a {@code .java.txt}; {@code capture.sh} copies it in for one run and
+ * takes it out again.
+ *
+ * <p>It binds Earth to the Overworld (ADR-0163), builds the Endeavour beside spawn, sits at her Helm, presses NAV and
+ * STAR MAP, and then uses the map only through its keys and buttons: Tab to select, CONFIRM FASTEST, Enter to look
+ * inside, Backspace to go up, the wheel to zoom, L for the list. Every view the server sends is logged as a
+ * {@code STARMAP view} line, and the server's own {@code nav plan here} reply as a {@code STARMAP reply} line;
+ * {@code capture.sh} decides pass or fail from them.
+ */
+public final class StarMapTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/star-map-tour");
+    private static final String TAG = "STARMAP";
+
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+    private static final int[] HELM = {-2, 2, 16};
+    private static final double[] HELM_FEET = {-1.5, 2.0, 15.2};
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int stepAttempts;
+    private static int shots;
+    private static long endeavourId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static long lastLogged = -1;
+    private static volatile boolean listening;
+    private static volatile boolean briefed;
+
+    private StarMapTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(StarMapTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (listening) {
+                for (String line : message.getString().split("\\n")) {
+                    LOGGER.info("{} reply overlay={}: {}", TAG, overlay, line);
+                    if (line.contains("is yours")) {
+                        briefed = true;
+                    }
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, START, FIND, RUN, DONE }
+
+    private record Step(String label, int delayTicks, int attempts, BooleanSupplier action) {
+    }
+
+    private static void tick(Minecraft client) {
+        logViewIfNew();
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case FIND -> find(client);
+            case RUN -> next();
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("star-map",
+                new LevelSettings("star-map", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(4242L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        listening = true;
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private static void start(Minecraft client) {
+        // ADR-0163: the Overworld becomes Earth's surface world, so a ship here is on Earth for navigation.
+        command(client, "voidcraftdev planet bind-earth");
+        command(client, "voidcraftdev scenario sandbox ship endeavour");
+        phase = Phase.FIND;
+        waitTicks = 200;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null) {
+            AABBic box = biggest.getShipAABB();
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavourId = biggest.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found Endeavour ship {}", TAG, endeavourId);
+                script(client);
+                phase = Phase.RUN;
+                waitTicks = 100;
+                return;
+            }
+        }
+        if (++findAttempts > 90) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex);
+        if (stepAttempts == 0) {
+            LOGGER.info("{} step {}", TAG, step.label());
+        }
+        boolean done;
+        try {
+            done = step.action().getAsBoolean();
+        } catch (RuntimeException failure) {
+            LOGGER.error("{} FAILED step {} threw", TAG, step.label(), failure);
+            phase = Phase.DONE;
+            return;
+        }
+        stepAttempts++;
+        if (!done && stepAttempts < step.attempts()) {
+            waitTicks = step.delayTicks();
+            return;
+        }
+        if (!done) {
+            LOGGER.warn("{} TIMEOUT {} after {} attempts", TAG, step.label(), stepAttempts);
+        }
+        stepIndex++;
+        stepAttempts = 0;
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        until("briefed", 20, 90, () -> briefed);
+        add("creative", 20, () -> command(client, "gamemode creative"));
+        add("stand", 40, () -> stand(client));
+        until("sit", 40, 6, () -> {
+            if (client.screen instanceof HelmConsoleScreen) {
+                return true;
+            }
+            use(client);
+            return client.screen instanceof HelmConsoleScreen;
+        });
+        add("nav-page", 20, () -> press(client, "voidcraft.helm.page.nav"));
+        add("star-map", 20, () -> press(client, "voidcraft.helm.star_map"));
+        until("map-open", 10, 60, () -> {
+            beat("system");
+            return client.screen instanceof HelmNavigationMapScreen && NavMapClient.view()
+                    .filter(view -> view.focus().key().path().equals("sol")).isPresent();
+        });
+        add("01-system", 10, () -> grab(client, "01-system"));
+
+        selectByTab(client, "sol/mars");
+        until("mars-routes", 10, 40, () -> selectionHasOptions("sol/mars"));
+        add("02-mars-routes", 10, () -> grab(client, "02-mars-routes"));
+        add("confirm", 10, () -> {
+            beat("confirm");
+            press(client, "screen.voidcraft.nav_map.confirm", "FASTEST");
+        });
+        until("confirmed", 10, 40, () -> NavMapClient.view().flatMap(NavMapView::confirmed).isPresent());
+        add("server-plan", 40, () -> {
+            beat("server-plan");
+            command(client, "voidcraftdev nav plan here");
+        });
+        add("03-confirmed", 10, () -> grab(client, "03-confirmed"));
+
+        selectByTab(client, "sol/earth");
+        add("open-earth", 10, () -> {
+            beat("earth");
+            key(client, GLFW.GLFW_KEY_ENTER);
+        });
+        until("earth-open", 10, 40, () -> focusIs("sol/earth"));
+        add("04-earth", 10, () -> grab(client, "04-earth"));
+        selectByTab(client, "sol/earth/orbit/low");
+        add("open-orbit", 10, () -> {
+            beat("orbit");
+            key(client, GLFW.GLFW_KEY_ENTER);
+        });
+        until("orbit-open", 10, 40, () -> focusIs("sol/earth/orbit/low"));
+        selectByTab(client, "sol/earth/site/home");
+        until("home-routes", 10, 40, () -> selectionHasOptions("sol/earth/site/home"));
+        add("05-surface", 10, () -> grab(client, "05-surface"));
+
+        for (String up : List.of("sol/earth", "sol", "orion_arm/local_bubble")) {
+            add("up-to-" + up, 10, () -> {
+                beat("up");
+                key(client, GLFW.GLFW_KEY_BACKSPACE);
+            });
+            until("at-" + up, 10, 40, () -> focusIs(up));
+        }
+        selectByTab(client, "barnard");
+        until("barnard-routes", 10, 40, () -> {
+            beat("region");
+            return selectionHasOptions("barnard");
+        });
+        add("06-region", 10, () -> grab(client, "06-region"));
+        add("zoom", 10, () -> {
+            beat("zoom");
+            if (client.screen instanceof HelmNavigationMapScreen screen) {
+                double x = client.getWindow().getGuiScaledWidth() / 3.0;
+                double y = client.getWindow().getGuiScaledHeight() / 2.0;
+                for (int i = 0; i < 3; i++) {
+                    LOGGER.info("{} SCROLL handled={}", TAG, screen.mouseScrolled(x, y, 1.0));
+                }
+            }
+        });
+        add("07-zoomed", 10, () -> grab(client, "07-zoomed"));
+        add("list", 10, () -> {
+            beat("list");
+            key(client, GLFW.GLFW_KEY_L);
+        });
+        add("08-list", 10, () -> {
+            grab(client, "08-list");
+            NavMapClient.view().ifPresent(view -> NavText.lines(view).forEach(line ->
+                    LOGGER.info("{} LIST {}", TAG, line)));
+        });
+        add("close", 20, () -> {
+            beat("close");
+            if (client.screen != null) {
+                client.screen.onClose();
+            }
+            LOGGER.info("{} SCREEN after close {}", TAG,
+                    client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+        });
+    }
+
+    /** Presses Tab until the selection is {@code path}, as a keyboard-only pilot would. */
+    private static void selectByTab(Minecraft client, String path) {
+        until("select-" + path, 8, 60, () -> {
+            if (NavMapClient.view().flatMap(NavMapView::selection)
+                    .filter(selection -> selection.place().key().path().equals(path)).isPresent()) {
+                return true;
+            }
+            key(client, GLFW.GLFW_KEY_TAB);
+            return false;
+        });
+    }
+
+    private static boolean selectionHasOptions(String path) {
+        return NavMapClient.view().flatMap(NavMapView::selection).filter(selection -> selection.place().key()
+                .path().equals(path) && !selection.options().isEmpty()).isPresent();
+    }
+
+    private static boolean focusIs(String path) {
+        return NavMapClient.view().filter(view -> view.focus().key().path().equals(path)).isPresent();
+    }
+
+    /** One line a new view: what a reader of capture.sh needs to judge it, and nothing the view does not hold. */
+    private static void logViewIfNew() {
+        long received = NavMapClient.received();
+        if (received == lastLogged) {
+            return;
+        }
+        lastLogged = received;
+        Optional<NavMapView> maybe = NavMapClient.view();
+        if (maybe.isEmpty()) {
+            return;
+        }
+        NavMapView view = maybe.get();
+        String children = view.children().stream().map(node -> node.place().key().path() + "@"
+                + node.place().level()).collect(Collectors.joining(","));
+        String selection = view.selection().map(s -> s.place().key().path() + " options=" + s.options().stream()
+                .map(option -> option.preference() + ":" + option.fault().map(Enum::name).orElseGet(() ->
+                        option.legs().stream().map(leg -> leg.mode().name()).collect(Collectors.joining("+"))
+                                + "/" + option.seconds() + "s/digest=" + Long.toHexString(option.digest())))
+                .collect(Collectors.joining(" "))).orElse("none");
+        String confirmed = view.confirmed().map(c -> c.destination().key().path() + "/" + c.preference() + "/"
+                + c.status() + "/digest=" + Long.toHexString(c.digest())).orElse("none");
+        LOGGER.info("{} view focus={} frame={} scale={} ship={} shipAt={} pages={} children=[{}] lanes={} "
+                        + "selection={} confirmed={}", TAG, view.focus().key().path(), view.frame(), view.worldScale(),
+                view.shipPlace().map(place -> place.key().path()).orElse("none"), view.shipAt().isPresent(),
+                view.pages(), children, view.lanes().size(), selection, confirmed);
+    }
+
+    private static void key(Minecraft client, int glfwKey) {
+        if (client.screen instanceof HelmNavigationMapScreen screen) {
+            boolean handled = screen.keyPressed(glfwKey, 0, 0);
+            LOGGER.info("{} KEYBOARD {} handled={}", TAG, glfwKey, handled);
+        } else {
+            LOGGER.info("{} KEYBOARD {} no map screen ({})", TAG, glfwKey,
+                    client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+        }
+    }
+
+    private static void press(Minecraft client, String labelKey, String... argument) {
+        if (client.screen != null) {
+            for (var child : client.screen.children()) {
+                if (child instanceof Button button && labelKey.equals(labelKey(button))
+                        && (argument.length == 0 || button.getMessage().getString().contains(argument[0]))) {
+                    if (button.visible && button.active) {
+                        button.onPress();
+                        LOGGER.info("{} KEY {} {} pressed", TAG, labelKey, String.join(" ", argument));
+                    } else {
+                        LOGGER.info("{} KEY {} not pressed: visible={} active={}", TAG, labelKey, button.visible,
+                                button.active);
+                    }
+                    return;
+                }
+            }
+        }
+        LOGGER.info("{} KEY {} not on screen ({})", TAG, labelKey,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+    }
+
+    private static String labelKey(Button button) {
+        return button.getMessage().getContents() instanceof TranslatableContents translatable
+                ? translatable.getKey() : button.getMessage().getString();
+    }
+
+    private static void stand(Minecraft client) {
+        Optional<Vector3d> from = shipWorld(client, HELM_FEET[0], HELM_FEET[1], HELM_FEET[2]);
+        Optional<Vector3d> to = shipWorld(client, HELM[0] + 0.5, HELM[1] + 0.5, HELM[2] + 0.5);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        Vector3d at = from.get();
+        Vector3d look = to.get();
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client) {
+        BlockPos pos = new BlockPos(originX + HELM[0], originY + HELM[1], originZ + HELM[2]);
+        Direction face = Direction.NORTH;
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {} screen={}", TAG, pos, result,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, 1, () -> {
+            action.run();
+            return true;
+        }));
+    }
+
+    private static void until(String label, int delay, int attempts, BooleanSupplier action) {
+        STEPS.add(new Step(label, delay, attempts, action));
+    }
+
+    private static void beat(String name) {
+        LOGGER.info("{} beat {}", TAG, name);
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+            LOGGER.info("{} command /{}", TAG, command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

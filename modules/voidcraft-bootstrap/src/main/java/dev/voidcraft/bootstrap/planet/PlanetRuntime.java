@@ -1269,6 +1269,11 @@ public final class PlanetRuntime implements PlanetTransferPorts {
                 + binding.chartCentre(CubeFace.values()[2]) + " in " + binding.surface());
     }
 
+    /** @return every frozen planet binding, for navigation to tell a surface world from the rest (ADR-0169 D5) */
+    public List<PlanetBinding> bindings() {
+        return bindings.bindings();
+    }
+
     private PlanetBinding earthBinding() {
         return bindings.bindings().stream().filter(b -> b.body().equals(EARTH)).findFirst()
                 .orElseThrow(() -> new IllegalStateException("run planet bind-earth first"));

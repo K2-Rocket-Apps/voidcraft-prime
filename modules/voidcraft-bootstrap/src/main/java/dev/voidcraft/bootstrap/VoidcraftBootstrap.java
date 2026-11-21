@@ -508,6 +508,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook crewLifeSupport;
     /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
     private volatile dev.voidcraft.bootstrap.space.SpaceRuntime space;
+    /** Issue #42, ADR-0169: destinations, every ship's charts and route, and the Helm map. */
+    private volatile dev.voidcraft.bootstrap.navigation.NavigationRuntime navigation;
     /** Issue #39: the planet transition prototype; recovery always runs, admission is developer-only. */
     private volatile dev.voidcraft.bootstrap.planet.PlanetRuntime planet;
     /** The ship an unresolved planet transfer named at boot, read from the journal alone (fail-closed gate). */
@@ -643,6 +645,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.computer.LumenNetworking.registerAll();
         // ADR-0147: the Automation Console's edit and view channels.
         dev.voidcraft.adapter.fabric.automation.AutomationNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.navigation.NavMapNetworking.registerAll();
         dev.voidcraft.adapter.fabric.bugreport.BugRecorderNetworking.registerAll();
         // ADR-0148: hull field emitters, cloaking devices and the emergency breach field block.
         dev.voidcraft.adapter.fabric.defense.DefenseRegistrations.registerAll();
@@ -2423,6 +2426,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new AutopilotHandler(
                 helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));
+        // Issue #42 (ADR-0169): the Helm's route, planned on the server from the ship's own charts. Composed here so
+        // nav.set_route is registered with every kind; it is attached to the celestial registry once space boots.
+        dev.voidcraft.bootstrap.navigation.NavigationRuntime navigationRuntime =
+                new dev.voidcraft.bootstrap.navigation.NavigationRuntime(
+                        server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("voidcraft"),
+                        (ship, tick) -> navigationOrigin(ships, ship, tick),
+                        () -> server.overworld().getGameTime());
+        navigation = navigationRuntime;
+        stationBus.register(new dev.voidcraft.domain.station.RouteHandler(navigationRuntime.service()));
+        ships.lifecycle().addLifecycleListener(transition -> {
+            if (transition.to() == ShipLifecycleState.RETIRED) {
+                navigationRuntime.retired(transition.after().ship());
+            }
+        });
         // ADR-0087: Tactical's ENGAGE ALL key. The handler only records the seat's order; the automation
         // composed below seats itself at the Helm and Tactical and acts on it after the drain.
         dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
@@ -2572,6 +2589,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 ship -> Optional.ofNullable(lumen).map(computer -> computer.computers()
                                         .statusOf(ship))));
         BridgeStationBridge.installAutomationViews(ship -> automationProjector.view(ship, ships.tick()));
+        // Issue #42 (ADR-0169 D7): a Helm seat's navigation map, projected from her ship's own charts.
+        BridgeStationBridge.installNavMaps((ship, request) -> {
+            dev.voidcraft.bootstrap.navigation.NavigationRuntime running = navigation;
+            if (running == null) {
+                throw new IllegalStateException("navigation is not running");
+            }
+            return running.map(ship, request);
+        });
         // ADR-0148: a Defense Console's seat is shown its own ship's hull field report.
         dev.voidcraft.domain.hullfield.HullFieldSystem defenseFields = hullFields;
         // Plan section 5.8: the Defense console also sets the ship's transport inhibitors, so its report lists them.
@@ -2644,6 +2669,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             return vesselPoses.poses(wanted);
                         }
                     });
+            // ADR-0169 D2: navigation reads the registry space booted, and the charts are built over it now.
+            dev.voidcraft.bootstrap.space.SpaceRuntime booted = space;
+            dev.voidcraft.domain.navigation.NavigationSpace bootedSpace = booted.navigationSpace();
+            try {
+                navigation.attach(() -> Optional.of(booted.registry()), () -> Optional.of(bootedSpace),
+                        booted::lookOf);
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft navigation could not attach to space; the Helm map shows no charts this run",
+                        failure);
+            }
             // ADR-0109 D7: a player's block change in a realized object marks it modified.
             dev.voidcraft.adapter.fabric.space.SpaceFootprintWatch.install((x, y, z) -> {
                 dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
@@ -3481,6 +3516,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 devGateway.attachCollisionConfig(collisionConfig);
             }
             devGateway.attachPlanet(() -> planet);
+            devGateway.attachNavigation(() -> navigation);
             spaceRelocation = new dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation(server, ships,
                     ship -> matchSides.sideOf(ship).isPresent());
             devGateway.attachSpaceRelocation(spaceRelocation);
@@ -3827,6 +3863,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
         if (spaceRuntime != null) {
             spaceRuntime.tick(active.ships().directory(), active.ships().state());
+        }
+        // Issue #42 (ADR-0169): once a second, rebuild the catalog if the registry moved, survey every active ship
+        // from the server's own position for her, check every confirmed route, and save what changed.
+        dev.voidcraft.bootstrap.navigation.NavigationRuntime navigationRuntime = navigation;
+        if (navigationRuntime != null && server.getTickCount() % dev.voidcraft.bootstrap.navigation.NavigationRuntime
+                .PASS_TICKS == 0) {
+            java.util.List<ShipKey> activeKeys = new java.util.ArrayList<>();
+            for (var handle : active.ships().directory().activeShips()) {
+                activeKeys.add(handle.ship());
+            }
+            navigationRuntime.tick(server.getTickCount(), activeKeys);
         }
         SimulationClock clock = simulationClock;
         if (clock != null && !clock.steppedThisTick()) {
@@ -4298,6 +4345,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (stoppingPlanet != null) {
                 stoppingPlanet.stop();
             }
+            dev.voidcraft.bootstrap.navigation.NavigationRuntime stoppingNavigation = navigation;
+            navigation = null;
+            if (stoppingNavigation != null) {
+                try {
+                    stoppingNavigation.stop();
+                } catch (RuntimeException failure) {
+                    LOGGER.error("Voidcraft navigation did not save on stop", failure);
+                }
+            }
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
             dev.voidcraft.bootstrap.vessel.VesselRuntime stoppingVessels = vessels;
@@ -4600,6 +4656,38 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * Whether a place is open space for an involuntary transport's exterior slot (ADR-0156 D5): its two body cells are
      * loaded air, and no ship's bounds reach it.
      */
+    /**
+     * Issue #42 (ADR-0169 D5): where the server holds a ship, as a route origin. In {@code voidcraft:space}, the
+     * system her position is in; in a planet binding's surface world, inside one of its charts, that planet; anywhere
+     * else, or not loaded, none. Read from the Ship API's frame, never from a client.
+     */
+    private Optional<dev.voidcraft.domain.navigation.RouteOrigin> navigationOrigin(VsShipAdapter ships, ShipKey ship,
+            long tick) {
+        Optional<dev.voidcraft.model.ship.ShipHandle> handle = ships.directory().resolve(ship).value();
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<dev.voidcraft.model.space.ShipFrame> frame = ships.state().frameOf(handle.get()).value();
+        dev.voidcraft.bootstrap.navigation.NavigationRuntime running = navigation;
+        if (frame.isEmpty() || running == null) {
+            return Optional.empty();
+        }
+        if (frame.get().dimension().equals(dev.voidcraft.adapter.fabric.space.SpaceDimension.KEY)) {
+            return dev.voidcraft.domain.navigation.RouteOrigin.inSpace(running.service().catalog(), running.space(),
+                    frame.get().worldAnchor(), tick);
+        }
+        dev.voidcraft.bootstrap.planet.PlanetRuntime planets = planet;
+        if (planets == null) {
+            return Optional.empty();
+        }
+        for (dev.voidcraft.model.planet.PlanetBinding binding : planets.bindings()) {
+            if (binding.addressAt(frame.get().dimension(), frame.get().worldAnchor()).isPresent()) {
+                return Optional.of(new dev.voidcraft.domain.navigation.RouteOrigin.OnSurface(binding.body()));
+            }
+        }
+        return Optional.empty();
+    }
+
     private static boolean openSpace(MinecraftServer server, VsShipAdapter ships, DimensionKey dimension,
             dev.voidcraft.model.space.WorldPoint at) {
         ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(

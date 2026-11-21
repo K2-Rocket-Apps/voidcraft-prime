@@ -362,6 +362,12 @@ final class CascadeCombat {
         bus.register(new AutopilotHandler(
                 harness.helmCommands, ObserverDirectory.ofLedger(harness.knowledge), navigable));
         bus.register(new NavTargetHandler(ObserverDirectory.ofLedger(harness.knowledge), navigable));
+        // Issue #42: the route handler over no charts; the cascade confirms no route.
+        bus.register(new dev.voidcraft.domain.station.RouteHandler(
+                new dev.voidcraft.domain.navigation.NavigationService(
+                        dev.voidcraft.domain.navigation.NavigationSpace.NONE,
+                        dev.voidcraft.domain.navigation.RouteCostModel.standard(),
+                        (ship, tick) -> java.util.Optional.empty(), () -> 0L)));
         // ADR-0087's ENGAGE ALL key: a real handler, though nobody here orders it.
         bus.register(new dev.voidcraft.domain.station.EngageAllHandler(
                 new dev.voidcraft.domain.automation.EngagementOrders()));

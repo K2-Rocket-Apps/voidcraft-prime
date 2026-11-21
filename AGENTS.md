@@ -998,6 +998,16 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `/voidcraftdev planet bind-earth|park|board|approach|where|status|cancel` drives the staged space-to-surface prototype
   (`PlanetRuntime` over `PlanetTransferCoordinator`); `-Dvoidcraft.planet.faultPause=<stage>` holds a transfer at a
   durable point for a crash test. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Planet transitions").
+- **Navigation** (Issue #42, [ADR-0169](docs/decisions/0169-navigation-destinations-routes-and-helm-map.md),
+  [`docs/navigation.md`](docs/navigation.md)): `data/voidcraft/navigation/charts.json` (and an operator's
+  `<world>/voidcraft/navigation-charts.json`) is the Galaxy-to-Surface hierarchy over the celestial registry;
+  `NavigationService` holds the catalog, every ship's charts and her confirmed route (`navigation.dat`). Routes are
+  planned only on the server from the ship's own charts; `nav.set_route` confirms one under the Helm lease, and
+  #43 reads it through `RoutePlanBook.check`. The Helm's NAV page opens the star map (`HelmNavigationMapScreen`,
+  channels `voidcraft:nav_map_request`, `nav_route`, `nav_map`). `/voidcraftdev nav status|reload|where|route|plan|chart`
+  reads and drives it ([`docs/dev-commands.md`](docs/dev-commands.md), "Navigation").
+  `verification/issue-42-star-map/capture.sh` is the real-client check of the star map (Xvfb; run nothing else under
+  Gradle meanwhile), judged by its `judge.py`.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).

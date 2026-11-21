@@ -121,6 +121,7 @@
 -keep class dev.voidcraft.model.automation.AutomationTrigger { *; }
 -keep class dev.voidcraft.model.automation.AutomationTriggerKind { *; }
 -keep class dev.voidcraft.model.automation.EngagementRules { *; }
+-keep class dev.voidcraft.model.celestial.CelestialKey { *; }
 -keep class dev.voidcraft.model.component.ComponentKey { *; }
 -keep class dev.voidcraft.model.crew.CrewActor { *; }
 -keep class dev.voidcraft.model.crew.CrewActorState { *; }
@@ -154,6 +155,7 @@
 -keep class dev.voidcraft.model.helm.HelmIntent$Handling { *; }
 -keep class dev.voidcraft.model.hullfield.StealthMode { *; }
 -keep class dev.voidcraft.model.lock.TargetRef { *; }
+-keep class dev.voidcraft.model.navigation.RoutePreference { *; }
 -keep class dev.voidcraft.model.pointdefense.PointDefenseMode { *; }
 -keep class dev.voidcraft.model.power.PowerFamily { *; }
 -keep class dev.voidcraft.model.power.PowerPriority { *; }
@@ -196,6 +198,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$ReactorScramPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$ReactorSetTargetPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$ReactorShutdownPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$RoutePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$SensorModePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$ShieldAllocationPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$ShieldColourPayload { *; }
@@ -351,6 +354,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.hangar.HangarScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.match.MatchResultsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.menu.VoidcraftMenuScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.navigation.HelmNavigationMapScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.orientation.OrientationScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.ArmoryRackScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponScreen
