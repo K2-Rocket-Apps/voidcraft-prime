@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import dev.voidcraft.client.tactical.holo.HoloWordSizes;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -80,15 +81,11 @@ final class HoloPen {
         this.font = font;
         this.px = 1.0 / unit;
         this.toGui = unit / guiScale;
-        int realPerUnit = (int) Math.max(1, Math.round(unit));
-        long caption = Math.max(1, Math.round(realPerUnit * 0.5));
-        long key = Math.max(caption, Math.round(realPerUnit * 0.75));
-        long title = Math.max(1, Math.round(realPerUnit * 1.5));
+        HoloWordSizes sizes = HoloWordSizes.of(unit);
         this.textScale = 1.0;
-        // Below 640 by 360 a unit is less than a real pixel; no caption, key or title may then outgrow its share.
-        this.captionScale = Math.min(0.5, caption * px);
-        this.keyScale = Math.min(0.75, key * px);
-        this.titleScale = Math.min(1.5, title * px);
+        this.captionScale = sizes.caption();
+        this.keyScale = sizes.key();
+        this.titleScale = sizes.title();
         this.labelScale = textScale;
         this.heroScale = 2.0;
     }

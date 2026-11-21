@@ -61,8 +61,6 @@ final class HoloWeaponsPage {
 
     private static final double[] V = new double[3];
     private static long nullstarArmedAt = Long.MIN_VALUE / 2;
-    /** The side keys as last laid out, so the target mark can stand clear of their words. */
-    private static HoloLayout.Box[] sideBoxes = new HoloLayout.Box[0];
     /** The first mount the list shows, moved by the wheel. */
     private static int mountOffset;
 
@@ -270,7 +268,6 @@ final class HoloWeaponsPage {
         // The designated contact, at its bearing from the bow.
         double markX = Double.NaN;
         double markY = 0;
-        sideBoxes = new HoloLayout.Box[0];
         Component targetLine = null;
         int targetRgb = HoloPen.DIM;
         if (f.designated != null && f.designated.positioned()) {
@@ -327,7 +324,6 @@ final class HoloWeaponsPage {
             for (WeaponsBoard.SideKey side : board.sides()) {
                 sideKey(f, slots[side.sector().ordinal()], side);
             }
-            sideBoxes = slots;
         } else {
             pen.fitted(Component.translatable(chosen.noteKey()), cx, box.y() + 9, box.w() - 16,
                     chosen == WeaponFamily.NULLSTAR ? HoloPen.VIOLET : HoloPen.AMBER, HoloPen.CENTRE);

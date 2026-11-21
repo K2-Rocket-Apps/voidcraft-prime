@@ -668,14 +668,15 @@ Voidcraft's rules.
 ### B7. Words, sounds and keys after the review
 
 - **Words have their own sizes, all from the layout's own unit**, so no word can outgrow the boxes laid out for it and,
-  at every window of 640 by 360 or more, every size is a whole number of real pixels a font pixel (`HoloPen`): data
-  and values one unit, the size the layout was drawn for; a key's label three quarters of a unit, rounded; captions,
-  headings and hints half a unit, rounded, never under one real pixel; the wordmark one and a half units, rounded; the
-  page's large figures (LOCKED, a range) two units. Below 640 by 360 no caption, key or wordmark is drawn larger than
-  its share of the unit. The press's answer, the newest alert and the ship's condition are values, at the data size;
-  the holotank's contact tags and the Defense face names are captions, as the mock's are, and what the seat does not
-  know (NOT RESOLVED) is a dim caption. At 1280 by 720 with the automatic
-  GUI scale that is 16, 16, 8 and 32 pixels; at 1920 by 1080, 24, 16, 16 and 48; at 960 by 540, 8, 8, 8 and 16. The
+  at every window of 640 by 360 or more, every size is a whole number of real pixels a font pixel (`HoloWordSizes`,
+  checked at seven common windows by `HoloWordSizesTest`): data and values one unit, the size the layout was drawn
+  for; a key's label three quarters of a unit, rounded; captions, headings and hints half a unit, rounded, never under
+  one real pixel; the wordmark one and a half units, rounded; the page's large figures (LOCKED, a range) two units. At
+  1280 by 720 with the automatic GUI scale that is 16, 16, 8 and 32 pixels for data, key, caption and figure; at 1920
+  by 1080, 24, 16, 16 and 48; at 960 by 540, 8, 8, 8 and 16. Below 640 by 360 a unit is under a real pixel, no size
+  can be whole, and each keeps its share of the unit. The press's answer, the newest alert and the ship's condition are
+  values, at the data size; the holotank's contact tags and the Defense face names are captions, as the mock's are,
+  and what the seat does not know (NOT RESOLVED) is a dim caption. The
   key hints and the own-ship ring's face names are half a caption where that is a whole pixel, else a caption.
 - **The Weapons board's charge arcs and bars are per bank**: the report counts ready mounts per bank, not per block,
   so every mount on a side shows its bank's share, under a BANK heading. The mount list gives the column to the bars
