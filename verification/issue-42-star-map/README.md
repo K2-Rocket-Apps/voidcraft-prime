@@ -29,3 +29,6 @@ through a body it reached by sublight (`RoutePlanner`, `bodySteps`); the frames 
 
 **2026-11-21, second run, after the renderer rebuild (GPU glows, lit planets by surface category, card panel)
 and the Mercury fix: 19 of 19.** These are the frames in `captures/` now.
+
+**2026-11-21, third run, after the 3D plane, fly-in, reticle, side-by-side route cards and the map's own card glass:
+19 of 19.** The frames in `captures/` are from this run.

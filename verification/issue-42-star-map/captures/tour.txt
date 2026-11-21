@@ -7,7 +7,7 @@ STARMAP command /tp @s 0 -60 0 0 0
 STARMAP reply overlay=false: Gamerule doDaylightCycle is now set to: false
 STARMAP reply overlay=false: Gamerule doMobSpawning is now set to: false
 STARMAP reply overlay=false: Set the time to 6000
-STARMAP reply overlay=false: Teleported Player780 to 0.500000, -60.000000, 0.500000
+STARMAP reply overlay=false: Teleported Player946 to 0.500000, -60.000000, 0.500000
 STARMAP command /voidcraftdev planet bind-earth
 STARMAP command /voidcraftdev scenario sandbox ship endeavour
 STARMAP reply overlay=false: Earth bound: revision 1, half-extent 145000 m, atmosphere 5800 m, home (+Y) chart centre WorldPoint[x=0.0, y=64.0, z=0.0] in minecraft:overworld
@@ -31,7 +31,7 @@ STARMAP step creative
 STARMAP command /gamemode creative
 STARMAP step stand
 STARMAP command /tp @s -1.500 -57.000 65.200 -0.00 40.75
-STARMAP reply overlay=false: Teleported Player780 to -1.500000, -57.000000, 65.200000
+STARMAP reply overlay=false: Teleported Player946 to -1.500000, -57.000000, 65.200000
 STARMAP reply overlay=true: Artificial gravity: you are standing on the deck
 STARMAP step sit
 STARMAP use BlockPos{x=-28669954, y=130, z=12290063} -> SUCCESS screen=none
@@ -70,7 +70,7 @@ STARMAP command /voidcraftdev nav plan here
 STARMAP reply overlay=false: CURRENT: 3 legs, 18404 s, warp=no, known=0, suspected=0, unsurveyed=1, catalog=1, digest=9754d793f3c8f713 check=CURRENT
 STARMAP reply overlay=false:   ASCENT -> voidcraft:sol/earth/orbit/low 14500 m (WORLD_METRES), 175 s, SURVEYED, features=0
 STARMAP reply overlay=false:   ORBIT_DEPARTURE -> voidcraft:sol/earth 40500 m (WORLD_METRES), 405 s, SURVEYED, features=0
-STARMAP reply overlay=false:   SUBLIGHT -> voidcraft:sol/mars 3564636 m (WORLD_METRES), 17824 s, CHARTED, features=0
+STARMAP reply overlay=false:   SUBLIGHT -> voidcraft:sol/mars 3564682 m (WORLD_METRES), 17824 s, CHARTED, features=0
 STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/mars options=FASTEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/18392s/digest=9754d793f3c8f713 SAFEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/18392s/digest=9754d793f3c8f713 confirmed=sol/mars/FASTEST/CURRENT/digest=9754d793f3c8f713
 STARMAP step 03-confirmed
 STARMAP shot 03-confirmed
