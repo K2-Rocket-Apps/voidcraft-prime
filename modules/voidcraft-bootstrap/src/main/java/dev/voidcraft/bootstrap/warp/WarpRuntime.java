@@ -173,16 +173,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         final boolean corridor;
         final Motion target;
         final List<ChunkPos> tickets;
+        final WorldPoint source;
+        final float radius;
         int ticks;
 
         Settling(ShipKey ship, long request, ShipHandle fenced, boolean corridor, Motion target,
-                List<ChunkPos> tickets) {
+                List<ChunkPos> tickets, WorldPoint source, float radius) {
             this.ship = ship;
             this.request = request;
             this.fenced = fenced;
             this.corridor = corridor;
             this.target = target;
             this.tickets = tickets;
+            this.source = source;
+            this.radius = radius;
         }
     }
 
@@ -195,6 +199,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final FileWarpStore store;
     private final WarpMachine machine = new WarpMachine(WarpTuning.standard());
     private final ShipCrewCarrier crew = new ShipCrewCarrier();
+    private final dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks;
     private WarpConfig config;
 
     private final Map<ShipKey, WarpRecord> records = new LinkedHashMap<>();
@@ -208,6 +213,25 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<UUID, ShipKey> placeOnJoin = new LinkedHashMap<>();
     private final List<Overboard> overboard = new ArrayList<>();
     private final Map<ShipKey, WarpFacts> lastFacts = new HashMap<>();
+    /** The warp clock each ship's last move settled at: her riders are not judged until the frames catch up. */
+    private final Map<ShipKey, Long> settledAt = new HashMap<>();
+    /** Destination preparation (ADR-0171 D2): chunk tickets held for a ship's corridor slot and her arrival. */
+    private final Map<ShipKey, Map<String, List<ChunkPos>>> prepared = new HashMap<>();
+    /** The warp clock at which a ship's arrival tickets are let go. */
+    private final Map<ShipKey, Long> arrivalReleaseAt = new HashMap<>();
+    /** Ticks each pending move has waited for its destination's chunk. */
+    private final Map<ShipKey, Integer> waitingForChunk = new HashMap<>();
+    /** The most a move waits for its destination chunk before it goes ahead and says so. */
+    public static final int CHUNK_WAIT_TICKS = 200;
+    /** Ticks an arrival's chunks stay ticketed after she is placed. */
+    public static final int ARRIVAL_HOLD_TICKS = 100;
+    /** Ticks after a move before the bubble's riders are judged, while the published frame catches up. */
+    public static final int BUBBLE_GRACE_TICKS = 40;
+    private final Map<ShipKey, Warp.Progress> lastSent = new HashMap<>();
+    /** Metres within which an observer is told of a warp event. */
+    public static final double EVENT_RANGE = 16_000;
+    /** Ticks between progress records while a drive is busy (4 a second). */
+    public static final int PROGRESS_INTERVAL = 5;
     private long clock;
     private long saveGeneration;
     private boolean dirty;
@@ -220,6 +244,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         this.sources = sources;
         this.store = store;
         this.config = config;
+        this.coilLooks = new dev.voidcraft.bootstrap.presentation.WarpCoilProjection(server, ships);
     }
 
     /**
@@ -372,10 +397,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         List<Warp.Check> checks = facts == null || !r.state().busy() && r.state() != State.IDLE ? List.of()
                 : machine.checklist(r, facts);
         int reached = r.state() == State.TRANSIT ? WarpMachine.reachedAt(r, clock) : r.reachedPermille();
+        Optional<WorldVector> heading = r.leg().flatMap(this::direction);
         return new Warp.Progress(r.request(), r.state(), r.refusal(), r.dropCause(),
                 clip(r.leg().map(WarpLeg::fromName).orElse("")), clip(r.leg().map(WarpLeg::toName).orElse("")),
                 charge, (int) Math.min(Warp.Progress.MAX_HEAT_PERMILLE, r.heatMicro() / 1000),
-                Math.min(1000, reached), eta, r.confirmed(), checks);
+                Math.min(1000, reached), eta, r.confirmed(), heading.map(h -> (float) h.x()).orElse(0f),
+                heading.map(h -> (float) h.z()).orElse(0f), checks.size() > Warp.Progress.MAX_CHECKS
+                        ? checks.subList(0, Warp.Progress.MAX_CHECKS) : checks);
     }
 
     private static String clip(String name) {
@@ -466,13 +494,53 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         WarpRecord record = records.get(key);
-        if (record == null || (record.state() == State.IDLE && record.chargeWattTicks() == 0
-                && record.heatMicro() == 0)) {
+        if (record == null) {
+            return;
+        }
+        if (record.state() == State.IDLE && record.chargeWattTicks() == 0 && record.heatMicro() == 0) {
             demands.remove(key);
+            projectCoils(ship, record);
             return;
         }
         WarpFacts facts = gather(ship, record);
         apply(ship, machine.tick(record, facts, clock), tick);
+        projectCoils(ship, recordOf(key));
+    }
+
+    /** Writes her coils' glow from her drive's committed state (ADR-0171 D9). */
+    private void projectCoils(ShipHandle ship, WarpRecord record) {
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        if (frame.isEmpty()) {
+            return;
+        }
+        List<dev.voidcraft.model.space.BlockCell> healthy = new ArrayList<>();
+        List<dev.voidcraft.model.space.BlockCell> faulted = new ArrayList<>();
+        for (ComponentRecord coil : sources.registry().byCapability(ship.ship(), WarpCoilTypes.COIL_CAPABILITY)) {
+            if (!WarpCoilTypes.intact(coil)) {
+                continue;
+            }
+            (WarpCoilTypes.healthy(coil) ? healthy : faulted).add(coil.placement().cell());
+        }
+        if (healthy.isEmpty() && faulted.isEmpty()) {
+            return;
+        }
+        WarpFacts facts = lastFacts.get(ship.ship());
+        long required = facts == null ? 0 : Math.max(1, facts.drive().requiredWattTicks());
+        int quarters = required == 0 ? 0 : (int) Math.min(4, record.chargeWattTicks() * 4 / required);
+        dev.voidcraft.adapter.fabric.warp.WarpCoilGlow glow = switch (record.state()) {
+            case IDLE -> record.chargeWattTicks() > 0 ? dev.voidcraft.adapter.fabric.warp.WarpCoilGlow.CHARGING
+                    : dev.voidcraft.adapter.fabric.warp.WarpCoilGlow.IDLE;
+            case VALIDATING, CHARGING -> record.refusal() == Refusal.NONE
+                    ? dev.voidcraft.adapter.fabric.warp.WarpCoilGlow.CHARGING
+                    : dev.voidcraft.adapter.fabric.warp.WarpCoilGlow.FAULT;
+            case READY -> dev.voidcraft.adapter.fabric.warp.WarpCoilGlow.READY;
+            case ENGAGING, TRANSIT, ARRIVING, DROPPING_OUT -> dev.voidcraft.adapter.fabric.warp.WarpCoilGlow.ENGAGED;
+            case COOLDOWN -> dev.voidcraft.adapter.fabric.warp.WarpCoilGlow.VENTING;
+            case RECOVERING, QUARANTINED -> dev.voidcraft.adapter.fabric.warp.WarpCoilGlow.FAULT;
+        };
+        coilLooks.project(ship.ship(), frame.get(), healthy, faulted,
+                new dev.voidcraft.bootstrap.presentation.WarpCoilProjection.Look(glow,
+                        glow == dev.voidcraft.adapter.fabric.warp.WarpCoilGlow.READY ? 4 : quarters));
     }
 
     private void apply(ShipHandle ship, WarpMachine.Step step, TickStamp tick) {
@@ -483,6 +551,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             dirty = true;
         }
         demands.remove(key);
+        prepareFor(ship, before, step.record());
         for (WarpEffect effect : step.effects()) {
             if (effect instanceof WarpEffect.DemandPower demand) {
                 demands.put(key, demand.watts());
@@ -498,6 +567,73 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
     }
 
+    /**
+     * Destination preparation (ADR-0171 D2): a drive that starts charging reserves her corridor slot and tickets its
+     * chunks, so they are generated and loaded long before the bubble carries her there; a drive that stands down
+     * before transit gives the slot and the tickets back.
+     */
+    private void prepareFor(ShipHandle ship, WarpRecord before, WarpRecord after) {
+        ShipKey key = ship.ship();
+        WarpJournal journal = journalOf(key);
+        boolean charging = after.state() == State.VALIDATING || after.state() == State.CHARGING
+                || after.state() == State.READY || after.state() == State.ENGAGING;
+        if (charging && journal.slot() < 0 && journal.stage() == WarpJournal.Stage.NONE) {
+            int slot = freeSlot();
+            if (slot >= 0) {
+                journals.put(key, new WarpJournal(key, after.request(), WarpJournal.Stage.NONE, slot, Optional.empty(),
+                        journal.moveGeneration()));
+                prepare(key, "corridor", slotPoint(slot));
+                dirty = true;
+            }
+        } else if (!charging && !after.state().inWarp() && journal.stage() == WarpJournal.Stage.NONE
+                && journal.slot() >= 0 && (before == null || before.state() != State.ENGAGING
+                || after.state() != State.TRANSIT)) {
+            journals.put(key, new WarpJournal(key, journal.request(), WarpJournal.Stage.NONE, -1, Optional.empty(),
+                    journal.moveGeneration()));
+            release(key, "corridor");
+            dirty = true;
+        }
+    }
+
+    private void prepare(ShipKey ship, String purpose, WorldPoint at) {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        Map<String, List<ChunkPos>> held = prepared.computeIfAbsent(ship, ignored -> new HashMap<>());
+        if (level == null || held.containsKey(purpose)) {
+            return;
+        }
+        ChunkPos centre = new ChunkPos(net.minecraft.core.BlockPos.containing(at.x(), 0, at.z()));
+        List<ChunkPos> tickets = new ArrayList<>();
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                ChunkPos pos = new ChunkPos(centre.x + dx, centre.z + dz);
+                level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
+                tickets.add(pos);
+            }
+        }
+        held.put(purpose, tickets);
+        LOGGER.info("WARP-PREPARE ship={} {} chunks round {}", ship, purpose, centre);
+    }
+
+    private void release(ShipKey ship, String purpose) {
+        Map<String, List<ChunkPos>> held = prepared.get(ship);
+        if (held == null) {
+            return;
+        }
+        List<ChunkPos> tickets = held.remove(purpose);
+        if (tickets != null) {
+            releaseTickets(tickets);
+        }
+        if (held.isEmpty()) {
+            prepared.remove(ship);
+        }
+    }
+
+    private boolean loaded(WorldPoint at) {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        return level != null && level.getChunkSource().hasChunk(net.minecraft.core.SectionPos.blockToSectionCoord(
+                at.x()), net.minecraft.core.SectionPos.blockToSectionCoord(at.z()));
+    }
+
     private void beginEngage(ShipHandle ship, WarpRecord record, TickStamp tick) {
         sources.helm().releaseForWarp(ship.ship(), tick);
         ships.holdStill(ship.ship(), true);
@@ -507,7 +643,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     private void queueCorridorMove(ShipHandle ship, WarpRecord record) {
-        int slot = freeSlot();
+        int reserved = journalOf(ship.ship()).slot();
+        int slot = reserved >= 0 ? reserved : freeSlot();
         Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
         WarpLeg leg = record.leg().orElseThrow();
         if (slot < 0 || frame.isEmpty()) {
@@ -558,6 +695,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** The spin-up could not take her into the corridor: she is let go where she is and the field has vented. */
     private void fail(ShipHandle ship, WarpRecord record, String why) {
         ships.holdStill(ship.ship(), false);
+        release(ship.ship(), "corridor");
+        release(ship.ship(), "arrival");
         rosters.remove(ship.ship());
         records.put(ship.ship(), settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
         sources.crewMessage().accept(ship.ship(), "Warp drive failed to engage: " + why + ". The field vented.");
@@ -576,9 +715,29 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         recover();
         long acknowledged = store.acknowledged();
         for (PendingMove move : List.copyOf(pendingMoves.values())) {
-            if (move.generation() <= acknowledged || store.savesRefused()) {
-                pendingMoves.remove(move.ship());
-                enter(move);
+            if (move.generation() > acknowledged && !store.savesRefused()) {
+                continue;
+            }
+            // Destination preparation: the target's chunk is loaded before the hull is moved into it, so the engine
+            // and every client meet her there; past the wait, she goes anyway and the log says so.
+            WorldPoint at = move.target().frame().worldAnchor();
+            prepare(move.ship(), move.corridor() ? "corridor" : "arrival", at);
+            int waited = waitingForChunk.merge(move.ship(), 1, Integer::sum);
+            if (!loaded(at) && waited < CHUNK_WAIT_TICKS) {
+                continue;
+            }
+            if (waited >= CHUNK_WAIT_TICKS) {
+                LOGGER.warn("WARP-MOVE ship={} target chunk not loaded after {} ticks; moving anyway", move.ship(),
+                        CHUNK_WAIT_TICKS);
+            }
+            waitingForChunk.remove(move.ship());
+            pendingMoves.remove(move.ship());
+            enter(move);
+        }
+        for (Map.Entry<ShipKey, Long> entry : List.copyOf(arrivalReleaseAt.entrySet())) {
+            if (clock >= entry.getValue()) {
+                arrivalReleaseAt.remove(entry.getKey());
+                release(entry.getKey(), "arrival");
             }
         }
         for (Settling s : List.copyOf(settling.values())) {
@@ -602,27 +761,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 ShipCrewCarrier.release(player);
             }
         }
-        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
-        List<ChunkPos> tickets = new ArrayList<>();
-        if (level != null) {
-            ChunkPos centre = new ChunkPos(net.minecraft.core.BlockPos.containing(
-                    move.target().frame().worldAnchor().x(), 0, move.target().frame().worldAnchor().z()));
-            for (int dx = -2; dx <= 2; dx++) {
-                for (int dz = -2; dz <= 2; dz++) {
-                    ChunkPos pos = new ChunkPos(centre.x + dx, centre.z + dz);
-                    level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
-                    tickets.add(pos);
-                }
-            }
-        }
+        List<ChunkPos> tickets = List.of();
         if (!move.corridor()) {
             // She is let go before the placement, so the engine rebuilds her body moving at the drop-out velocity.
             ships.holdStill(move.ship(), false);
         }
+        Optional<ShipFrame> before = ships.state().frameOf(handle.get()).value();
+        WorldPoint source = before.map(ShipFrame::worldAnchor).orElse(move.target().frame().worldAnchor());
+        float radius = ships.blocks().extentOf(handle.get()).value().map(WarpRuntime::radiusOf).orElse(16f);
         try {
             ShipHandle fenced = ships.beginWarpMove(handle.get(), move.target());
             settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), move.target(),
-                    tickets));
+                    tickets, source, radius));
             LOGGER.info("WARP-MOVE ship={} request={} into={} at={}", move.ship(), move.request(),
                     move.corridor() ? "corridor" : "lane", move.target().frame().worldAnchor());
         } catch (RuntimeException refused) {
@@ -658,6 +808,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         placeRiders(s.ship, frame.get());
+        settledAt.put(s.ship, clock);
         WarpRecord record = recordOf(s.ship);
         WarpJournal journal = journalOf(s.ship);
         if (s.corridor) {
@@ -665,14 +816,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             journals.put(s.ship, new WarpJournal(s.ship, s.request, WarpJournal.Stage.IN_CORRIDOR, journal.slot(),
                     journal.target(), journal.moveGeneration()));
             apply(handle, machine.departed(record, s.request, clock), tick);
+            announce(s.ship, Warp.EventKind.DEPART, s.source, s.radius, record);
+            record.leg().flatMap(leg -> lanePoint(leg, 1000, true)).ifPresent(at -> prepare(s.ship, "arrival", at));
             LOGGER.info("WARP-DEPART ship={} request={} slot={}", s.ship, s.request, journal.slot());
         } else {
             ships.holdStill(s.ship, false);
             journals.put(s.ship, new WarpJournal(s.ship, s.request, WarpJournal.Stage.NONE, -1, Optional.empty(),
                     journal.moveGeneration()));
             Warp.State was = record.state();
+            announce(s.ship, was == State.ARRIVING ? Warp.EventKind.ARRIVE : Warp.EventKind.DROP_OUT,
+                    frame.get().worldAnchor(), s.radius, record);
             apply(handle, machine.placed(record, s.request, clock), tick);
             rosters.remove(s.ship);
+            release(s.ship, "corridor");
+            arrivalReleaseAt.put(s.ship, clock + ARRIVAL_HOLD_TICKS);
             LOGGER.info("WARP-{} ship={} request={} reached={} at={}", was == State.ARRIVING ? "ARRIVE" : "DROPOUT",
                     s.ship, s.request, record.reachedPermille(), frame.get().worldAnchor());
         }
@@ -719,9 +876,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             if (handle.isEmpty()) {
                 continue;
             }
+            if (clock - settledAt.getOrDefault(ship, Long.MIN_VALUE / 2) < BUBBLE_GRACE_TICKS) {
+                continue;
+            }
             Optional<ShipFrame> frame = ships.state().frameOf(handle.get()).value();
             Optional<BlockRegion> extent = ships.blocks().extentOf(handle.get()).value();
             if (frame.isEmpty() || extent.isEmpty()) {
+                continue;
+            }
+            // The published frame must already be the one in her slot: a rider is never judged against the pose
+            // she left (the state port can lag the engine's move by a tick or two).
+            WarpJournal held = journalOf(ship);
+            if (held.slot() < 0 || distance(frame.get().worldAnchor(), slotPoint(held.slot())) > AT_TARGET_METRES) {
                 continue;
             }
             List<Rider> kept = new ArrayList<>();
@@ -868,6 +1034,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 case NOTHING -> { }
                 case RESUME_TRANSIT -> {
                     handle.ifPresent(h -> ships.holdStill(ship, true));
+                    if (journal.slot() >= 0) {
+                        prepare(ship, "corridor", slotPoint(journal.slot()));
+                    }
                     journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.IN_CORRIDOR,
                             journal.slot(), journal.target(), journal.moveGeneration()));
                     if (record.state() == State.ENGAGING) {
@@ -1009,7 +1178,83 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (dirty) {
             saveNow();
         }
+        sendProgress();
         clock++;
+    }
+
+    /**
+     * Each ship's progress to her own crew (ADR-0171 D8): on any change and four times a second while her drive is
+     * busy, and once more when it falls idle, so the HUD and the tunnel follow committed state and nothing else.
+     */
+    private void sendProgress() {
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
+        if (players.isEmpty()) {
+            return;
+        }
+        for (ShipKey ship : records.keySet()) {
+            Warp.Progress progress = progressOf(ship);
+            Warp.Progress before = lastSent.get(ship);
+            boolean busy = progress.state() != State.IDLE;
+            boolean changed = before == null || before.state() != progress.state()
+                    || before.refusal() != progress.refusal() || before.confirmed() != progress.confirmed();
+            if (!changed && (!busy || clock % PROGRESS_INTERVAL != 0)) {
+                continue;
+            }
+            if (!busy && before == null) {
+                continue;
+            }
+            lastSent.put(ship, progress);
+            for (ServerPlayer player : crewOf(ship, players)) {
+                dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, progress);
+            }
+        }
+    }
+
+    private List<ServerPlayer> crewOf(ShipKey ship, List<ServerPlayer> players) {
+        List<ServerPlayer> crew = new ArrayList<>();
+        java.util.Set<UUID> riders = new java.util.HashSet<>();
+        for (Rider rider : rosters.getOrDefault(ship, List.of())) {
+            riders.add(rider.id());
+        }
+        for (ServerPlayer player : players) {
+            if (riders.contains(player.getUUID()) || ships.shipCarrying(player).map(ship::equals).orElse(false)) {
+                crew.add(player);
+            }
+        }
+        return crew;
+    }
+
+    /** Tells observers near a warp event what they would see: never the bubble's own riders, who have the tunnel. */
+    private void announce(ShipKey ship, Warp.EventKind kind, WorldPoint at, float radius, WarpRecord record) {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        if (level == null) {
+            return;
+        }
+        WorldVector heading = record.leg().flatMap(this::direction).orElse(new WorldVector(0, 0, 1));
+        Warp.Event event = new Warp.Event(kind, at.x(), at.y(), at.z(), Math.max(1f, Math.min(512f, radius)),
+                (float) heading.x(), (float) heading.z());
+        java.util.Set<UUID> riders = new java.util.HashSet<>();
+        for (Rider rider : rosters.getOrDefault(ship, List.of())) {
+            riders.add(rider.id());
+        }
+        int told = 0;
+        for (ServerPlayer player : level.players()) {
+            double dx = player.getX() - at.x();
+            double dy = player.getY() - at.y();
+            double dz = player.getZ() - at.z();
+            if (!riders.contains(player.getUUID()) && dx * dx + dy * dy + dz * dz <= EVENT_RANGE * EVENT_RANGE
+                    && dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, event)) {
+                told++;
+            }
+        }
+        LOGGER.info("WARP-EVENT ship={} kind={} at={} radius={} told={}", ship, kind, at, radius, told);
+    }
+
+    private static float radiusOf(BlockRegion extent) {
+        double dx = extent.max().x() - extent.min().x() + 1;
+        double dy = extent.max().y() - extent.min().y() + 1;
+        double dz = extent.max().z() - extent.min().z() + 1;
+        return (float) (0.5 * Math.sqrt(dx * dx + dy * dy + dz * dz) + BUBBLE_MARGIN);
     }
 
     private long saveNow() {

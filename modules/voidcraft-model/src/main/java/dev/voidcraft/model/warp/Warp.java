@@ -181,11 +181,14 @@ public final class Warp {
      * @param progressPermille how far along the lane, 0 to 1000
      * @param etaTicks ticks to arrival in transit, or to a full field while charging; zero otherwise
      * @param confirmed whether the crew has confirmed
+     * @param headingX the lane's direction of travel, x, a horizontal unit vector with {@code headingZ}; both zero when
+     *     no leg is in hand (the crew's own ship's heading, for the tunnel the windows show)
+     * @param headingZ the lane's direction of travel, z
      * @param checks the guards checklist, at most {@link #MAX_CHECKS}
      */
     public record Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
             String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
-            boolean confirmed, List<Check> checks) {
+            boolean confirmed, float headingX, float headingZ, List<Check> checks) {
 
         /** The longest system name sent. */
         public static final int MAX_NAME = 40;
@@ -204,14 +207,17 @@ public final class Warp {
             if (request < 0 || fromName.length() > MAX_NAME || toName.length() > MAX_NAME
                     || chargePermille < 0 || chargePermille > 1000 || coilHeatPermille < 0
                     || coilHeatPermille > MAX_HEAT_PERMILLE || progressPermille < 0 || progressPermille > 1000
-                    || etaTicks < 0 || checks.size() > MAX_CHECKS) {
+                    || etaTicks < 0 || checks.size() > MAX_CHECKS
+                    || !Float.isFinite(headingX) || !Float.isFinite(headingZ)
+                    || Math.abs(headingX) > 1.01f || Math.abs(headingZ) > 1.01f) {
                 throw new IllegalArgumentException("invalid warp progress");
             }
         }
 
         /** @return the record for a ship whose drive has never been armed */
         public static Progress idle() {
-            return new Progress(0, State.IDLE, Refusal.NONE, DropCause.NONE, "", "", 0, 0, 0, 0, false, List.of());
+            return new Progress(0, State.IDLE, Refusal.NONE, DropCause.NONE, "", "", 0, 0, 0, 0, false, 0f, 0f,
+                    List.of());
         }
     }
 

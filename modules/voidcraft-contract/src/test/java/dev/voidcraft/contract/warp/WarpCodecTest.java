@@ -23,7 +23,7 @@ class WarpCodecTest {
         String name = "Å".repeat(Warp.Progress.MAX_NAME);
         return new Warp.Progress(Long.MAX_VALUE, Warp.State.TRANSIT, Warp.Refusal.COIL_OVERHEATED,
                 Warp.DropCause.DESTINATION_LOST, name, name, 1000, Warp.Progress.MAX_HEAT_PERMILLE, 1000,
-                Long.MAX_VALUE, true, checks);
+                Long.MAX_VALUE, true, 0.6f, -0.8f, checks);
     }
 
     @Test

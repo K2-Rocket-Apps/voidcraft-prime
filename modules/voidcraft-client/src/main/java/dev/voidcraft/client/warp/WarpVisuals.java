@@ -1,0 +1,240 @@
+package dev.voidcraft.client.warp;
+
+import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.Warp.DropCause;
+import dev.voidcraft.model.warp.Warp.Progress;
+import dev.voidcraft.model.warp.Warp.State;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * What the crew's client shows of her warp drive (Issue #43, ADR-0171 D9), derived only from the server's progress
+ * records: the HUD strip's lines and the sky's warp layer, every amount a pure function of the last record and the
+ * clock. Nothing here predicts the drive: a phase begins on screen when its record arrives, and a busy record not
+ * renewed for {@link #STALE_NANOS} fades out rather than holding a tunnel the server has stopped confirming.
+ *
+ * <p>Not thread safe; the client thread owns it.
+ */
+public final class WarpVisuals {
+
+    /** A busy record not renewed for this long fades: the server renews it four times a second, if it keeps up. */
+    public static final long STALE_NANOS = 10_000_000_000L;
+    /** How long spin-up takes on screen (the server's 60 ticks). */
+    public static final long SPIN_UP_NANOS = 3_000_000_000L;
+    /** How long the tunnel takes to open after the bubble forms. */
+    public static final long OPEN_NANOS = 400_000_000L;
+    /** How long the streaks take to collapse back into stars at drop-out. */
+    public static final long COLLAPSE_NANOS = 1_200_000_000L;
+    /** How long a flash takes to fade. */
+    public static final long FLASH_NANOS = 700_000_000L;
+
+    private Progress current = Progress.idle();
+    private long receivedAt;
+    private long stateSince;
+    private long flashAt = Long.MIN_VALUE;
+    private boolean flashRed;
+    private long collapseAt = Long.MIN_VALUE;
+
+    /**
+     * One record from the server.
+     *
+     * @param progress the record
+     * @param now the client's monotonic clock, nanoseconds
+     */
+    public void accept(Progress progress, long now) {
+        Objects.requireNonNull(progress, "progress");
+        if (progress.request() < current.request() && current.state() != State.IDLE) {
+            return;
+        }
+        State before = current.state();
+        if (progress.state() != before || progress.request() != current.request()) {
+            stateSince = now;
+            if (progress.state() == State.TRANSIT && before != State.TRANSIT) {
+                flashAt = now;
+                flashRed = false;
+            }
+            if (before == State.TRANSIT && progress.state() != State.TRANSIT) {
+                collapseAt = now;
+                flashAt = now;
+                flashRed = progress.dropCause() != DropCause.NONE && progress.dropCause() != DropCause.ABORTED
+                        || progress.state() == State.DROPPING_OUT;
+            }
+        }
+        current = progress;
+        receivedAt = now;
+    }
+
+    /** Forgets everything: a disconnect, a join, a dimension change. */
+    public void invalidate() {
+        current = Progress.idle();
+        receivedAt = 0;
+        stateSince = 0;
+        flashAt = Long.MIN_VALUE;
+        collapseAt = Long.MIN_VALUE;
+    }
+
+    /** @return the last record */
+    public Progress current() {
+        return current;
+    }
+
+    private boolean fresh(long now) {
+        return current.state() == State.IDLE || now - receivedAt <= STALE_NANOS;
+    }
+
+    /**
+     * @param now the clock
+     * @param reducedMotion whether motion is reduced: no stretch, the tunnel cross-fades in
+     * @return how far spin-up has stretched the stars, 0 to 1
+     */
+    public double stretch(long now, boolean reducedMotion) {
+        if (reducedMotion || current.state() != State.ENGAGING || !fresh(now)) {
+            return 0;
+        }
+        return clamp((now - stateSince) / (double) SPIN_UP_NANOS);
+    }
+
+    /**
+     * @param now the clock
+     * @return how much of the sky is the warp tunnel, 0 to 1
+     */
+    public double tunnel(long now) {
+        if (current.state() == State.TRANSIT && fresh(now)) {
+            return clamp((now - stateSince) / (double) OPEN_NANOS);
+        }
+        if (collapseAt != Long.MIN_VALUE && now - collapseAt < COLLAPSE_NANOS) {
+            return 1 - clamp((now - collapseAt) / (double) COLLAPSE_NANOS);
+        }
+        return 0;
+    }
+
+    /**
+     * @param now the clock
+     * @param reducedFlash whether flashes are reduced: none is drawn
+     * @return how bright the bubble's flash is, 0 to 1
+     */
+    public double flash(long now, boolean reducedFlash) {
+        if (reducedFlash || flashAt == Long.MIN_VALUE || now - flashAt >= FLASH_NANOS || now < flashAt) {
+            return 0;
+        }
+        double t = (now - flashAt) / (double) FLASH_NANOS;
+        return (1 - t) * (1 - t);
+    }
+
+    /** @return whether the last flash was an emergency drop-out's, so it is drawn red */
+    public boolean flashRed() {
+        return flashRed;
+    }
+
+    /** @return the direction of travel in the world's horizontal plane, when a leg is in hand */
+    public Optional<double[]> heading() {
+        double x = current.headingX();
+        double z = current.headingZ();
+        double length = Math.hypot(x, z);
+        return length < 0.5 ? Optional.empty() : Optional.of(new double[] {x / length, z / length});
+    }
+
+    /**
+     * @param now the clock
+     * @return how far along the lane the drive is, 0 to 1, for the destination star's growth
+     */
+    public double progress(long now) {
+        return current.progressPermille() / 1000.0;
+    }
+
+    /**
+     * @param now the clock
+     * @return whether the HUD strip is shown
+     */
+    public boolean strip(long now) {
+        if (!fresh(now)) {
+            return false;
+        }
+        return current.state() != State.IDLE || current.refusal() != Warp.Refusal.NONE && now - stateSince < 8e9;
+    }
+
+    /** @return the strip's headline */
+    public String headline() {
+        Progress p = current;
+        return switch (p.state()) {
+            case IDLE -> p.refusal() == Warp.Refusal.NONE ? "WARP DRIVE IDLE" : "WARP DRIVE STOOD DOWN";
+            case VALIDATING -> "WARP DRIVE ARMED  " + arrow(p);
+            case CHARGING -> (p.refusal() == Warp.Refusal.NONE ? "CHARGING WARP FIELD  " : "WARP FIELD HOLDING  ")
+                    + arrow(p);
+            case READY -> "WARP FIELD READY  " + arrow(p);
+            case ENGAGING -> "ENGAGING  " + arrow(p);
+            case TRANSIT -> "WARP  " + arrow(p);
+            case DROPPING_OUT -> "EMERGENCY DROP OUT";
+            case ARRIVING -> "DROPPING OUT OF WARP";
+            case COOLDOWN -> "WARP COILS VENTING";
+            case RECOVERING -> "WARP DRIVE RECOVERING";
+            case QUARANTINED -> "WARP DRIVE HELD FOR THE OPERATOR";
+        };
+    }
+
+    /** @return the strip's detail line */
+    public String detail() {
+        Progress p = current;
+        if (p.refusal() != Warp.Refusal.NONE && (p.state() == State.IDLE || p.state() == State.CHARGING)) {
+            return p.refusal().text() + (p.refusal().fix().isEmpty() ? "" : ": " + p.refusal().fix());
+        }
+        return switch (p.state()) {
+            case VALIDATING -> "checking her systems";
+            case CHARGING -> String.format(Locale.ROOT, "field %d%%  coils %d%%%s", p.chargePermille() / 10,
+                    p.coilHeatPermille() / 10, p.etaTicks() > 0 ? "  full in " + time(p.etaTicks()) : "");
+            case READY -> p.confirmed() ? "Engineering confirms. ENGAGE when ready."
+                    : "awaiting Engineering's confirmation";
+            case ENGAGING -> "the bubble is forming";
+            case TRANSIT -> String.format(Locale.ROOT, "%d%%  arrival in %s  coils %d%%", p.progressPermille() / 10,
+                    time(p.etaTicks()), p.coilHeatPermille() / 10);
+            case DROPPING_OUT -> String.format(Locale.ROOT, "%d%% along the lane: %s", p.progressPermille() / 10,
+                    dropText(p.dropCause()));
+            case ARRIVING -> "arriving at " + p.toName();
+            case COOLDOWN -> String.format(Locale.ROOT, "coil heat %d%%", p.coilHeatPermille() / 10);
+            default -> "";
+        };
+    }
+
+    /** @return the strip's bar, 0 to 1: the field while charging, the lane in transit, coil heat while venting */
+    public double bar() {
+        Progress p = current;
+        return switch (p.state()) {
+            case CHARGING, READY, VALIDATING -> p.chargePermille() / 1000.0;
+            case TRANSIT, DROPPING_OUT, ARRIVING -> p.progressPermille() / 1000.0;
+            case COOLDOWN -> Math.min(1, p.coilHeatPermille() / 1000.0);
+            default -> 0;
+        };
+    }
+
+    private static String arrow(Progress p) {
+        return p.fromName().isEmpty() ? p.toName() : p.fromName() + " → " + p.toName();
+    }
+
+    private static String dropText(DropCause cause) {
+        return switch (cause) {
+            case NONE -> "arrived";
+            case ABORTED -> "aborted from the bridge";
+            case POWER_LOST -> "the coils lost power";
+            case COIL_OVERHEAT -> "the coils overheated";
+            case COIL_LOST -> "a warp coil was lost";
+            case CORE_LOST -> "the warp core went offline";
+            case INTERDICTED -> "something pulled us out";
+            case RECOVERY -> "the drive was restarted";
+            case DESTINATION_LOST -> "the destination could not take us";
+        };
+    }
+
+    /**
+     * @param ticks server ticks
+     * @return {@code m:ss}
+     */
+    public static String time(long ticks) {
+        long seconds = (ticks + 19) / 20;
+        return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+    }
+
+    private static double clamp(double value) {
+        return Math.max(0, Math.min(1, value));
+    }
+}

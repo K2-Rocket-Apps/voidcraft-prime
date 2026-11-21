@@ -32,7 +32,7 @@ public final class WarpCodec {
     /** The wire version both records carry. */
     public static final int VERSION = 1;
     /** The largest crew record: version, request, five enums, two names, the counters, the eta, the checklist. */
-    public static final int MAX_STATE_BYTES = 1 + 8 + 5 + 2 * (2 + 3 * Progress.MAX_NAME) + 4 * 2 + 8 + 1 + 1
+    public static final int MAX_STATE_BYTES = 1 + 8 + 5 + 2 * (2 + 3 * Progress.MAX_NAME) + 4 * 2 + 8 + 2 * 4 + 1
             + 2 * Progress.MAX_CHECKS;
     /** The event record: version, kind, three doubles, three floats. */
     public static final int EVENT_BYTES = 1 + 1 + 3 * 8 + 3 * 4;
@@ -57,6 +57,8 @@ public final class WarpCodec {
             out.writeShort(progress.coilHeatPermille());
             out.writeShort(progress.progressPermille());
             out.writeLong(progress.etaTicks());
+            out.writeFloat(progress.headingX());
+            out.writeFloat(progress.headingZ());
             out.writeByte(progress.checks().size());
             for (Check check : progress.checks()) {
                 out.writeByte(check.check().ordinal());
@@ -97,6 +99,8 @@ public final class WarpCodec {
             int heat = in.readUnsignedShort();
             int progress = in.readUnsignedShort();
             long eta = in.readLong();
+            float headingX = in.readFloat();
+            float headingZ = in.readFloat();
             int count = in.readUnsignedByte();
             if (count > Progress.MAX_CHECKS) {
                 throw new IllegalArgumentException("too many warp checks");
@@ -109,7 +113,7 @@ public final class WarpCodec {
                 throw new IllegalArgumentException("trailing warp progress bytes");
             }
             return new Progress(request, state, refusal, cause, from, to, charge, heat, progress, eta, confirmed,
-                    checks);
+                    headingX, headingZ, checks);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp progress", truncated);
         }
