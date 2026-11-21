@@ -446,7 +446,7 @@ the last line of the read-out at the bottom left, just above the View's one row 
 | `W1 NOT READY: cycling 1s` | still cycling from the last shot |
 | `L1 REFUSED: NO TARGET DESIGNATED` / `LOCK REQUIRED` | a guided round needs a target |
 | `L1 LAUNCHED Tgt 7` → `L1 HIT SHIELD Tgt 7 ...` | a round in flight, then how it ended |
-| `L1 DUD (hit unarmed)`, `L1 INTERCEPTED`, `L1 MISSED (out of range)` | how a round ended without detonating on anything |
+| `L1 DUD`, `L1 INTERCEPTED`, `L1 MISSED (out of range)` | how a round ended without detonating on anything (since 2026-11-21 a dud means only an unloaded chunk; a round no longer duds on another ship at close range) |
 
 A struck ship is named only by this seat's own contact token (the number the target section and lock
 indicator show), and only when the seat holds a contact on it. The face's remaining charge is not

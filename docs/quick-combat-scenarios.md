@@ -367,9 +367,8 @@ guarded, unlike the scripted fights: you can use every console and break or buil
 
 **The drone.** A shielded target drone stands on her beam turret's line, 90 m off her bow: one
 emitter on its face toward her, belt armour behind it. From Tactical, fire until its face collapses,
-then keep firing into the armour. Torpedoes arm after about 150 m, so back her off with Helm before
-launching: a torpedo that meets the drone before it arms stops there as a **dud** — no warhead —
-rather than flying through it, and her Tactical console says `L1 DUD (hit unarmed)`. Her turret is
+then keep firing into the armour. A torpedo detonates on the drone however near it is: its arming
+delay only keeps it from going off on her own hull (ADR-0090 D4, amended 2026-11-21). Her turret is
 fixed along her bow, so once Helm has turned her it fires wherever her bow points; the console's
 firing line says `MISS` and how far off her axis the drone is. To give her damage control work, make
 the drone shoot back:

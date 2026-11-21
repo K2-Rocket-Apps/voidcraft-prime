@@ -78,6 +78,35 @@ hazard start inside the hull's box and still bypass. `ShieldBoundaryTest` pins t
 
 The test is still bounded constant-time arithmetic: one slab test against the box.
 
+## Amendment 3 (2026-11-21, owner request): the visible bubble is the shield, and the only one
+
+**Supersedes the 2026-10-01 amendment above.** That amendment gave every shield two surfaces: the bubble players
+see, and the field box inside it. A ship inside the bubble but outside the box (the band, up to about 190 m off the
+Cosco's bow) was stopped at the box face. In play that read as two defects the owner reported:
+- the Endeavour flew inside the Cosco's bubble, fired, and her shots were still absorbed by a shield she was inside;
+- the shield's animation was not where the shield was, because a shot stopped at the box face was drawn on the bubble.
+
+**Decision.** An origin is inside the field exactly when it is inside the bubble (`ShieldBubbleShape.around`, the
+shape clients draw and `ShipSegmentSweep.firstField` already collides beams and rounds with). From there, beams,
+torpedoes, flak, Nullstars and explosions all reach the hull without touching the shield. From outside it, the
+interaction is charged where its segment enters the bubble. `ShieldBoundary` lost its box branch and the TNT-only
+`visibleBubbleInteriorBypasses` flag, since every source now follows the TNT rule. A Nullstar that met a hull with no
+holding face crossed first carries `fromInsideField` to `NullstarDetonationSystem`, which then leaves its pulse
+origins on the round's own path instead of moving them outside the bubble. `ShieldFieldRenderer` now draws every hull's
+whole bubble, the Cosco's included: ADR-0090 D7's skin domes existed only because a shot from inside the bubble lit it
+beyond the ship that fired, which can no longer happen.
+
+**Consequence the owner accepted.** A capital hull's shield no longer protects her from a ship that closes inside her
+bubble: the corvettes `scenario fleet ship cosco` lays 70 m off her skin (ADR-0095) now strike her hull directly.
+Standing off outside the bubble is now the way to be stopped by it. Transporters follow the same rule
+(`TransportPath.entry` and `exit`): a passenger standing in the band is inside her shield, so a transport between the
+band and her pad crosses no face, and one from the band outward leaves through her bubble. `ShieldBoundaryTest` and
+`TransportPathTest` pin the inside and outside cases.
+
+A Nullstar that runs out of range already inside her bubble and detonates on her hull through the expiry fuse is
+treated the same way. Known gaps: a corridor line offset sideways near the bubble's skin can start outside it and
+be charged; an origin within the surface epsilon of the skin now counts as inside.
+
 ## Amendment (2026-10-03): an explosion's energy is its own, and it scales with its volume
 
 Decision 4 left one number to the ingress: what an explosion is worth. It was `4 × min(16, ⌈radius⌉)`:

@@ -21,10 +21,19 @@ import java.util.Optional;
  * @param conduit the struck ship, when the wave starts inside her after her own splash: her cells carry the wave
  *     through her structure to whatever lies beyond (the ground under a landed hull) instead of walling it in, and
  *     she is not splashed again by it
+ * @param spared a ship the wave strikes nothing of: the launcher of a round that detonated before it armed
  */
 public record NullstarWaveRequest(
         ProjectileKey key, ComponentGrade grade, DimensionKey dimension, BlockCell origin, long pool,
-        NullstarLedger ledger, Optional<DamageProvenance> provenance, Optional<ShipKey> conduit) {
+        NullstarLedger ledger, Optional<DamageProvenance> provenance, Optional<ShipKey> conduit,
+        Optional<ShipKey> spared) {
+
+    /** A wave that spares no ship. */
+    public NullstarWaveRequest(
+            ProjectileKey key, ComponentGrade grade, DimensionKey dimension, BlockCell origin, long pool,
+            NullstarLedger ledger, Optional<DamageProvenance> provenance, Optional<ShipKey> conduit) {
+        this(key, grade, dimension, origin, pool, ledger, provenance, conduit, Optional.empty());
+    }
 
     /** A wave with no conduit: ground contact, or a struck ship already gone. */
     public NullstarWaveRequest(
@@ -41,6 +50,7 @@ public record NullstarWaveRequest(
         Objects.requireNonNull(ledger, "ledger");
         Objects.requireNonNull(provenance, "provenance");
         Objects.requireNonNull(conduit, "conduit");
+        Objects.requireNonNull(spared, "spared");
         if (pool < 0) {
             throw new IllegalArgumentException("pool must not be negative");
         }

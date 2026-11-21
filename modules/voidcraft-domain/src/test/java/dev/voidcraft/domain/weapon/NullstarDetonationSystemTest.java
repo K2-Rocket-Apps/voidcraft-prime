@@ -31,6 +31,16 @@ import java.util.Optional;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import dev.voidcraft.domain.projectile.NullstarContactHook;
+import dev.voidcraft.domain.ship.ShieldFieldLookup;
+import dev.voidcraft.model.shield.ShieldBubbleShape;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldInteriorPolicy;
+import dev.voidcraft.model.shield.ShieldOutsidePolicy;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import java.util.EnumSet;
 
 class NullstarDetonationSystemTest {
 
@@ -130,6 +140,56 @@ class NullstarDetonationSystemTest {
         // centre pulse: impact half a cell before contact, origin two cells further back
         assertEquals(10.0, rays.get(0).impact().x(), 1e-9);
         assertEquals(8.0, rays.get(0).origin().x(), 1e-9);
+    }
+
+    /** A field box whose -x face is the contact plane, so the contact stands inside the bubble round it. */
+    private static ShieldFieldGeometry fieldAhead() {
+        return new ShieldFieldGeometry(new ModelPoint(40.5, 64.5, 10.5), new ModelVector(30, 30, 30),
+                1.0e-9, 8.0, ShieldInteriorPolicy.CLASSIFY_BY_INCOMING, ShieldOutsidePolicy.CLASSIFY,
+                ShieldRegion.DEFAULT_TIE_ORDER);
+    }
+
+    private void shieldTheShip(ShieldFieldGeometry box) {
+        sys.useShieldFields(ship -> Optional.of(
+                new ShieldFieldLookup.Field(box, EnumSet.allOf(ShieldRegion.class))));
+    }
+
+    @Test void aRoundThatCrossedTheFieldPulsesFromOutsideItsBubble() {
+        ShieldFieldGeometry box = fieldAhead();
+        shieldTheShip(box);
+        contact(CAPITAL, 250_000, Optional.of(SHIP));
+
+        step(0, r -> Optional.of(spentArmor(r.energy())));
+
+        ShieldBubbleShape bubble = ShieldBubbleShape.around(box);
+        double skin = bubble.centre().x() - bubble.radii().x();
+        assertTrue(engine.requests.get(0).origin().x() < skin,
+                "its pulse comes from outside the bubble, so the shield meets it");
+    }
+
+    @Test void aRoundFromInsideTheBubblePulsesFromItsOwnPathNotOutsideTheField() {
+        ShieldFieldGeometry box = fieldAhead();
+        shieldTheShip(box);
+        sys.onContact(KEY, CAPITAL, 250_000, DIM, IMPACT, VEL, Optional.of(SHIP), Optional.empty(), t(-1),
+                new NullstarContactHook.Context(true, Optional.empty()));
+
+        step(0, r -> Optional.of(spentArmor(r.energy())));
+
+        ShieldBubbleShape bubble = ShieldBubbleShape.around(box);
+        assertTrue(bubble.contains(new ModelPoint(IMPACT.x(), IMPACT.y(), IMPACT.z())), "the contact is inside it");
+        WorldPoint origin = engine.requests.get(0).origin();
+        assertTrue(bubble.contains(new ModelPoint(origin.x(), origin.y(), origin.z())),
+                "it never met the field, so its pulse starts inside the bubble and the boundary lets it through");
+        assertEquals(IMPACT.x() - 2.5, origin.x(), 1.0e-6);
+    }
+
+    @Test void anUnarmedGroundContactsWaveSparesItsLauncher() {
+        ShipKey launcher = new ShipKey(99L);
+        sys.onContact(KEY, CAPITAL, 250_000, DIM, IMPACT, VEL, Optional.empty(), Optional.empty(), t(-1),
+                new NullstarContactHook.Context(false, Optional.of(launcher)));
+
+        assertEquals(1, waves.size());
+        assertEquals(Optional.of(launcher), waves.get(0).spared());
     }
 
     @Test void shieldThenFieldThenHullIsTheEnginesOrderAndLedgerMirrorsIt() {
