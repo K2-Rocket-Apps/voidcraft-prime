@@ -31,7 +31,6 @@ class ShieldFieldRendererScaleTest {
         ShieldBubbleShape collision = ShieldBubbleShape.around(
                 ShieldFieldGeometry.fittedTo(tempest, ShieldFieldGeometry.standard()));
 
-        assertFalse(ShieldFieldRenderer.usesLocalDomes(collision));
         assertTrue(collision.radii().z() > 200.0);
         ShieldBubbleSpec collapse = new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE,
                 ShieldRegion.FORWARD, collision.surface(0, 0, 1), 0.5, 1.0, 1.0, 0.0, 1.0,
@@ -50,12 +49,23 @@ class ShieldFieldRendererScaleTest {
     }
 
     @Test
-    void coscoKeepsLocalDomesForItsMuchLargerField() {
+    void coscoDrawsHerWholeBubbleWhereTheServerMeetsShots() {
+        // Her bubble's longest radius is about 450 m. It used to be drawn as 14 m domes on her skin,
+        // a different layer from the one the server absorbed at; it is now the same full shape.
         BlockRegion cosco = BlockRegion.between(
                 new BlockCell(-133, 1, -172), new BlockCell(132, 156, 350));
         ShieldBubbleShape collision = ShieldBubbleShape.around(
                 ShieldFieldGeometry.fittedTo(cosco, ShieldFieldGeometry.standard()));
+        ShieldBubbleSpec hit = new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE,
+                ShieldRegion.FORWARD, collision.surface(0, 0, 1), 0.5, 1.0, 1.0, 0.0, 1.0,
+                0xFFFFFFFF, 0xFFFFFFFF);
 
-        assertTrue(ShieldFieldRenderer.usesLocalDomes(collision));
+        List<ShieldBubbleGeometry.Vertex> vertices = ShieldBubbleGeometry.build(
+                new Matrix4d(), collision, List.of(hit), new Vector3d());
+
+        assertTrue(collision.radii().z() > 400.0);
+        assertTrue(vertices.stream().mapToDouble(ShieldBubbleGeometry.Vertex::z).max().orElseThrow()
+                > collision.centre().z() + 0.8 * collision.radii().z(),
+                "the forward face is drawn out on her bubble, not on her hull");
     }
 }

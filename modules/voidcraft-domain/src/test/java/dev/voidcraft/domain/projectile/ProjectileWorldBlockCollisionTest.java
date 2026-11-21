@@ -131,42 +131,57 @@ class ProjectileWorldBlockCollisionTest {
     }
 
     @Test
-    void unarmedTorpedoStopsAtWorldBlockAsDud() {
+    void unarmedTorpedoExplodesOnANearWorldBlock() {
+        // 5 m out on its first tick, long before it arms: the arming delay guards only its own hull.
         terrain.solidAt(95.0);
         spawn(90.0, 8, 20, Optional.empty());
 
         assertTrue(tick(1L).isEmpty());
 
-        assertEquals(1, worldDuds.size());
-        assertEquals(new WorldPoint(95.0, 0.5, 0.5), worldDuds.get(0).point());
-        assertTrue(terrain.explosions.isEmpty());
-        assertTrue(impacts.isEmpty());
+        assertTrue(worldDuds.isEmpty(), "not a dud");
+        assertEquals(1, terrain.explosions.size());
+        assertEquals(new WorldPoint(95.0, 0.5, 0.5), terrain.explosions.get(0).hit().point());
+        assertEquals(1, impacts.size());
         assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable());
     }
 
     @Test
-    void crossingClearArmDistanceAfterWorldContactDoesNotArmEarly() {
-        terrain.solidAt(10.0);
-        // This tick flies 30 m, but the obstruction is only 10 m from launch.
-        spawn(0.0, 30, 20, Optional.empty());
+    void anUnarmedTorpedoBesideItsOwnHullIsStillADud() {
+        // Rock 2 m off the launcher's hull: a detonation there would catch her in its own blast, which is
+        // exactly what the arming delay is for, so the round stops as a dud instead.
+        terrain.solidAt(-997.0);
+        spawn(-998.5, 8, 20, Optional.empty());
 
         assertTrue(tick(1L).isEmpty());
 
         assertEquals(1, worldDuds.size());
-        assertEquals(new WorldPoint(10.0, 0.5, 0.5), worldDuds.get(0).point());
-        assertTrue(terrain.explosions.isEmpty());
+        assertTrue(terrain.explosions.isEmpty(), "no blast against her own hull");
+        assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable());
     }
 
     @Test
-    void crossingClearArmDistanceAfterHullContactDoesNotArmEarly() {
-        // The foreign hull is 19.5 m away; the 30 m tick arms only after passing it.
-        spawn(80.0, 30, 20, Optional.empty());
+    void anUnarmedTorpedoTakesTheNearerOfAWorldBlockAndAHullAtPointBlank() {
+        terrain.solidAt(10.0);
+        // This tick flies 30 m; the obstruction is only 10 m from launch, nearer than the hull.
+        spawn(0.0, 30, 20, Optional.empty());
 
         assertTrue(tick(1L).isEmpty());
 
-        assertEquals(1, shipDuds.size());
-        assertEquals(99.5, shipDuds.get(0).point().x(), 1e-9);
-        assertTrue(impacts.isEmpty());
+        assertTrue(worldDuds.isEmpty());
+        assertEquals(1, terrain.explosions.size());
+        assertEquals(new WorldPoint(10.0, 0.5, 0.5), terrain.explosions.get(0).hit().point());
+    }
+
+    @Test
+    void anUnarmedTorpedoDetonatesOnAForeignHullAtPointBlank() {
+        // The foreign hull is 19.5 m away, inside the 24 m clear-arm distance: it still takes the warhead.
+        spawn(80.0, 30, 20, Optional.empty());
+
+        var submitted = tick(1L);
+
+        assertTrue(shipDuds.isEmpty(), "not a dud");
+        assertEquals(1, submitted.size(), "a BLAST request against the hull it met");
+        assertEquals(1, impacts.size());
         assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable());
     }
 

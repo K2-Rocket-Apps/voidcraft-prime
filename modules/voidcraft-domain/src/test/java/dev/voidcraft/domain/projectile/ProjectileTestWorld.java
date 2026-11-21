@@ -226,7 +226,14 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
 
     @Override
     public ShipResult<BlockRegion> extentOf(ShipHandle ship) {
-        throw new UnsupportedOperationException("not needed by ProjectileSystemTest");
+        if (!isLive(ship)) {
+            return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_NOT_LOADED, ship));
+        }
+        Integer halfExtent = ship.ship().equals(solidShip)
+                ? Integer.valueOf(solidHalfExtentCells)
+                : extraSolidShips.get(ship.ship());
+        int h = halfExtent == null ? 0 : halfExtent;
+        return ShipResult.of(BlockRegion.between(new BlockCell(-h, -h, -h), new BlockCell(h, h, h)));
     }
 
     @Override

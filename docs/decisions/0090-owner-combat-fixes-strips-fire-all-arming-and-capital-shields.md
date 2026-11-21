@@ -90,6 +90,14 @@ A segment the skin or another fitting refuses shortens its strip.
 - **Before:** a torpedo's 20-tick delay was about 150 m of flight. Every nearer target took a dud: a corvette on the
   Cosco's rim, the drone off the Endeavour's bow.
 - **Its own ship:** it is still never tested while the round is unarmed, so a round leaves its tube cleanly.
+- **Amended 2026-11-21 (owner):** the arming delay now guards the round's own hull and nothing else. An unarmed round
+  that meets another ship's hull or field, or a world block, detonates there instead of ending as a dud. Before, a
+  torpedo, flak shell or Nullstar fired at anything nearer than 24 m (a block 10 m ahead, a ship spawned beside you)
+  vanished with no blast. The launcher keeps the protection the delay gave her: an unarmed torpedo or flak shell
+  whose blast would reach her own block extent (blast radius plus a cell) is still a dud, an unarmed flak burst
+  never splashes her, and an unarmed Nullstar's wave spares her (`NullstarContactHook.Context.sparedLauncher`). A
+  proximity fuse still waits to arm, since it triggers without contact. ENGAGE ALL's 34 m torpedo gate below is
+  unchanged: it is a launch margin, not a fuse.
 - **The planner's tube arc:** after 24 m straight out of a tube, a round is clear of the hull round the tube. The
   planner fires a tube only at a target within 45° of its facing.
 - **ENGAGE ALL's torpedo gate:** the arming run plus 10 m, now 34 m instead of about 165 m.
@@ -125,6 +133,10 @@ A segment the skin or another fitting refuses shortens its strip.
   first block the client holds. This is the line the anchor was moved out along.
 - **Cost.** The walk is bounded (640 blocks) and is made once per anchor, not once per frame.
 - **Other hulls.** Smaller hulls keep the whole bubble.
+
+**Superseded 2026-11-21 (ADR-0064 Amendment 3):** every hull now draws her whole bubble, the Cosco included. The
+domes were needed only because a shot fired from inside her bubble was stopped at her field box and lit the bubble
+beyond its shooter; such a shot now reaches her hull, so a lit patch is always where the shield really met it.
 
 **Tempest follow-up (2026-10-07).** The 96 m cutoff also caught the later 259 m USS Tempest,
 whose fitted shield bubble has a longest radius of about 220 m. Her shield therefore appeared as

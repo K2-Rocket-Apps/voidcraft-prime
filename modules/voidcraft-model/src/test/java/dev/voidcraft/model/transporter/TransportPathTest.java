@@ -110,14 +110,24 @@ class TransportPathTest {
     }
 
     @Test
-    @DisplayName("a source in the band between box and bubble is outside her field, and leaves nothing")
-    void exitNeedsTheSourceInsideTheBox() {
+    @DisplayName("a source in the band between a long hull's box and her bubble is inside her shield")
+    void aSourceInTheBandIsInsideTheBubble() {
+        // A capital field: the bubble reaches well past the box's bow face (ADR-0064 Amendment 3).
+        ShieldFieldGeometry capital = new ShieldFieldGeometry(ModelPoint.ORIGIN,
+                new dev.voidcraft.model.space.ModelVector(133, 78, 261.5), 1.0e-9, 8.0,
+                dev.voidcraft.model.shield.ShieldInteriorPolicy.CLASSIFY_BY_INCOMING,
+                dev.voidcraft.model.shield.ShieldOutsidePolicy.CLASSIFY, ShieldRegion.DEFAULT_TIE_ORDER);
         ShipFrame ship = frame(WorldPoint.ORIGIN, Rotation.IDENTITY);
-        WorldPoint band = new WorldPoint(20, 0, 0);
-        assertEquals(Optional.empty(),
-                TransportPath.exit(FIELD, ship, band, new WorldPoint(500, 0, 0)).orElseThrow());
-        assertEquals(Optional.empty(),
-                TransportPath.entry(FIELD, ship, band, new WorldPoint(500, 0, 0)).orElseThrow());
+        WorldPoint band = new WorldPoint(0, 0, 261.5 + 70);
+        WorldPoint pad = new WorldPoint(0, 0, 250);
+        WorldPoint far = new WorldPoint(0, 0, 2_000);
+
+        assertEquals(Optional.empty(), TransportPath.entry(capital, ship, band, pad).orElseThrow(),
+                "beaming from the band to her pad crosses nothing: both ends are inside her shield");
+        assertEquals(Optional.of(ShieldRegion.FORWARD), TransportPath.exit(capital, ship, band, far).orElseThrow(),
+                "beaming out from the band leaves through her bubble's forward face");
+        assertEquals(Optional.of(ShieldRegion.FORWARD), TransportPath.entry(capital, ship, far, band).orElseThrow(),
+                "and beaming in to the band enters through it");
     }
 
     @Test

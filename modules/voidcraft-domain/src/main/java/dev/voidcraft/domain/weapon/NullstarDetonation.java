@@ -95,6 +95,10 @@ final class NullstarDetonation {
     ShipFrame anchor;
     /** True while {@link #anchor} is the world's own frame because the struck ship had no bound frame yet. */
     boolean worldAnchored;
+    /** The round reached the struck hull from inside her bubble: no pulse of it is charged to her field. */
+    boolean fromInsideField;
+    /** The launcher of a round that went off before it armed: its wave strikes nothing of her. */
+    Optional<ShipKey> sparedLauncher = Optional.empty();
     /** The contact, the corridor axis and its lateral basis in the struck ship's own space. */
     ModelPoint contactLocal;
     ModelVector forwardLocal;

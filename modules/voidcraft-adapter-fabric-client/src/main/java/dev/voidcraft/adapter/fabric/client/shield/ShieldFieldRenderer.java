@@ -11,11 +11,8 @@ import dev.voidcraft.adapter.vs.client.shield.ShieldBubbleGeometry;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.model.shield.ShieldBubbleShape;
-import dev.voidcraft.model.shield.ShieldBubbleSpec;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.space.BlockRegion;
-import dev.voidcraft.model.space.ModelPoint;
-import dev.voidcraft.model.space.ModelVector;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -60,16 +57,12 @@ import org.joml.Vector3f;
  * a short probe under her keel, and the bubble fades out just above it instead
  * ({@link ShieldBubbleGeometry#build(Matrix4dc, ShieldBubbleShape, List, Vector3d, double)}).
  *
- * <p><b>A very large capital hull lights where she is hit</b> (ADR-0090). The bubble
- * encloses a hull's bounding box, and for the USS Cosco that ellipsoid stands hundreds of metres off her
- * skin: a hit lit a patch of it out beyond the corvette that fired, which read as the corvette's own
- * shield being struck, and nothing lit on her. So a ship whose bubble's longest radius exceeds
- * {@link #LOCAL_DOME_ABOVE_METRES} draws each live event as its own small dome instead, standing on her
- * skin where the shot met it: from the event's committed anchor, straight in along its face's normal to
- * the first of her blocks the client holds ({@link #hullUnder}), the same line the anchor was moved out
- * along. The walk is bounded, and it is made once for each new anchor, not every frame. When the client holds
- * none of her blocks along that line (a client far from her, whose chunks were never sent) the dome stands at the
- * anchor itself, on her field's face, not at her middle (ADR-0101).
+ * <p><b>Every hull draws her whole bubble</b>, the Cosco included. Until 2026-11-21 a hull whose bubble's
+ * longest radius exceeded 300 m drew each hit as a small dome on her skin instead (ADR-0090 D7), because a
+ * shot fired from inside her bubble was absorbed at her field box and lit the bubble beyond the ship that
+ * fired. A shot from inside the bubble now reaches the hull ({@code ShieldBoundary}), so a lit patch is
+ * always where the shot really met her field, and drawing it anywhere else put the animation on a
+ * different layer from the shield (ADR-0064 Amendment 3).
  *
  * <p>Runs after translucent geometry with depth writes disabled and additive blending, so the bubble
  * adds light over the hull it encloses and over other bubbles without ordering artefacts, and never
@@ -96,27 +89,6 @@ public final class ShieldFieldRenderer {
 
     /** How far below a ship's keel the renderer looks for ground she is resting on, in blocks. */
     static final int GROUND_PROBE_DEPTH = 12;
-
-    /** Keep a capital ship's full field visible through Tempest's roughly 220 m longest radius. */
-    static final double LOCAL_DOME_ABOVE_METRES = 300.0;
-
-    /** A local dome's radius. */
-    static final double LOCAL_DOME_METRES = 14.0;
-
-    /** How far a local dome's centre sits inside the hull, as a share of its radius. */
-    static final double LOCAL_DOME_SUNK = 0.4;
-
-    /** The furthest the walk from an anchor to the hull goes, in blocks. */
-    static final int HULL_WALK_LIMIT = 640;
-
-    /** Where each recent anchor met the hull, so the walk is made once an anchor, not once a frame. */
-    private static final java.util.Map<String, ModelPoint> HULL_POINTS = new java.util.LinkedHashMap<>(64, 0.75f,
-            true) {
-        @Override
-        protected boolean removeEldestEntry(java.util.Map.Entry<String, ModelPoint> eldest) {
-            return size() > 128;
-        }
-    };
 
     private ShieldFieldRenderer() {
     }
@@ -167,7 +139,7 @@ public final class ShieldFieldRenderer {
             Vector3d centre = shipToWorld.get().transformPosition(
                     new Vector3d(shape.centre().x(), shape.centre().y(), shape.centre().z()));
             bubbles.add(new Bubble(ship, shipToWorld.get(), shape, centre.distanceSquared(viewpoint),
-                    groundUnder(context.world(), shipToWorld.get(), extent.get()), extent.get()));
+                    groundUnder(context.world(), shipToWorld.get(), extent.get())));
         }
         bubbles.sort(Comparator.comparingDouble(Bubble::distanceSquared));
         List<ShieldBubbleGeometry.Vertex> shells = new ArrayList<>();
@@ -175,21 +147,6 @@ public final class ShieldFieldRenderer {
         int flareRemaining = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile()
                 .targets().shieldEffects();
         for (Bubble bubble : bubbles.subList(0, Math.min(MAX_BUBBLES_PER_FRAME, bubbles.size()))) {
-            if (usesLocalDomes(bubble.shape())) {
-                for (ShieldBubbleSpec spec : bubble.ship().bubbles()) {
-                    ShieldBubbleShape dome = domeAt(context.world(), bubble, spec);
-                    List<ShieldBubbleSpec> one = List.of(spec);
-                    shells.addAll(ShieldBubbleGeometry.build(
-                            bubble.shipToWorld(), dome, one, viewpoint, bubble.ground()));
-                    if (flareRemaining > 0) {
-                        var batch = ShieldBubbleGeometry.flares(bubble.shipToWorld(), dome, one, viewpoint, right, up,
-                                bubble.ground(), flareRemaining);
-                        flares.addAll(batch.vertices());
-                        flareRemaining -= batch.sources();
-                    }
-                }
-                continue;
-            }
             shells.addAll(ShieldBubbleGeometry.build(
                     bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(), viewpoint, bubble.ground()));
             if (flareRemaining > 0) {
@@ -232,77 +189,13 @@ public final class ShieldFieldRenderer {
         }
     }
 
-    /** Only fields much larger than Tempest's use impact-local domes. */
-    static boolean usesLocalDomes(ShieldBubbleShape shape) {
-        ModelVector radii = shape.radii();
-        return Math.max(radii.x(), Math.max(radii.y(), radii.z())) > LOCAL_DOME_ABOVE_METRES;
-    }
-
-    /**
-     * The small dome one event on a capital hull is drawn as: a sphere of {@link #LOCAL_DOME_METRES}
-     * whose centre is sunk {@link #LOCAL_DOME_SUNK} of its radius into her hull where the event's anchor
-     * meets it, so the part above her skin is a shallow dome round the hit.
-     */
-    private static ShieldBubbleShape domeAt(ClientLevel level, Bubble bubble, ShieldBubbleSpec spec) {
-        ModelPoint hull = HULL_POINTS.computeIfAbsent(bubble.ship().shipId() + "|" + spec.region() + "|"
-                + spec.origin().x() + "|" + spec.origin().y() + "|" + spec.origin().z(),
-                key -> hullUnder(level, spec.origin(), spec.region().outwardAxis(), bubble.extent()));
-        ModelVector out = spec.region().outwardAxis();
-        double sunk = LOCAL_DOME_METRES * LOCAL_DOME_SUNK;
-        return new ShieldBubbleShape(
-                new ModelPoint(hull.x() - out.x() * sunk, hull.y() - out.y() * sunk, hull.z() - out.z() * sunk),
-                new ModelVector(LOCAL_DOME_METRES, LOCAL_DOME_METRES, LOCAL_DOME_METRES));
-    }
-
-    /**
-     * Where a line from an anchor, straight in along its face's inward normal, first meets one of the
-     * ship's blocks the client holds: the outer face of that block. At most {@link #HULL_WALK_LIMIT}
-     * blocks and never past her far side; a line that meets none of her blocks the client holds ends at
-     * the anchor itself.
-     *
-     * @param level the client level, which holds her blocks at their ship-local positions
-     * @param anchor the event's committed anchor, ship-local
-     * @param outward its face's outward axis
-     * @param extent her block extent, ship-local
-     * @return the hull point, ship-local, or the anchor when the client holds no block along the line
-     */
-    static ModelPoint hullUnder(ClientLevel level, ModelPoint anchor, ModelVector outward, BlockRegion extent) {
-        BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
-        double middleX = (extent.min().x() + extent.max().x() + 1) / 2.0;
-        double middleY = (extent.min().y() + extent.max().y() + 1) / 2.0;
-        double middleZ = (extent.min().z() + extent.max().z() + 1) / 2.0;
-        for (int step = 0; step < HULL_WALK_LIMIT; step++) {
-            double x = anchor.x() - outward.x() * step;
-            double y = anchor.y() - outward.y() * step;
-            double z = anchor.z() - outward.z() * step;
-            if (x < extent.min().x() - 16 || x > extent.max().x() + 17 || y < extent.min().y() - 16
-                    || y > extent.max().y() + 17 || z < extent.min().z() - 16 || z > extent.max().z() + 17) {
-                if (step > 0 && (outward.x() * (x - middleX) + outward.y() * (y - middleY)
-                        + outward.z() * (z - middleZ)) < 0) {
-                    break;
-                }
-                continue;
-            }
-            probe.set((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
-            if (!level.getBlockState(probe).isAir()) {
-                double back = 0.5;
-                return new ModelPoint(x + outward.x() * back, y + outward.y() * back, z + outward.z() * back);
-            }
-        }
-        // The client holds none of her blocks along that line: she is longer than the client's view of her
-        // shipyard, and the chunks this far along her may never have been sent. The dome stands where the
-        // server committed the event instead, on her field's face, rather than at her middle, which is
-        // inside her hull and shows nothing.
-        return anchor;
-    }
-
     /**
      * One ship's bubble this frame, how far it is from the camera, for choosing the nearest, and the
      * ground under her, if she is resting on any.
      */
     private record Bubble(
             ShieldImpactEffects.ShipRipples ship, Matrix4dc shipToWorld, ShieldBubbleShape shape,
-            double distanceSquared, double ground, BlockRegion extent) {
+            double distanceSquared, double ground) {
     }
 
     /**

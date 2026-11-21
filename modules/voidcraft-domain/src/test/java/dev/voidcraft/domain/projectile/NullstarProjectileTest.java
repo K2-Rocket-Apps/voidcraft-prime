@@ -117,6 +117,8 @@ class NullstarProjectileTest {
         assertEquals(Optional.of(TARGET), contact.struck().map(ShipHandle::ship));
         assertEquals(Optional.of(attacker), contact.provenance());
         assertEquals(99.5, contact.impact().x(), 1e-9);
+        assertTrue(contact.context().sparedLauncher().isEmpty(), "armed: nothing is spared");
+        assertTrue(contact.context().fromInsideField(), "it met her hull with no shield face crossed");
         assertTrue(contact.velocity().x() > 0.0);
         assertEquals(1, impacts.size());
         assertFalse(impacts.get(0).worldBlock());
@@ -144,14 +146,18 @@ class NullstarProjectileTest {
     }
 
     @Test
-    void unarmedNullstarAtWorldBlockIsStillADud() {
+    void unarmedNullstarAtANearWorldBlockDetonates() {
         terrain.solidAt(-500.0);
         spawn(ProjectileTuning.nullstarUnguided(ComponentGrade.STANDARD), Optional.empty(), -501.5, 0, null);
 
         tick(1L);
 
-        assertTrue(contacts.isEmpty());
-        assertTrue(terrain.explosions.isEmpty());
+        assertEquals(1, contacts.size(), "a block 1.5 m ahead on the first tick still takes the warhead");
+        assertEquals(Optional.of(OWNER), contacts.get(0).context().sparedLauncher(),
+                "it went off before it armed, so its wave spares the ship that fired it");
+        assertEquals(new WorldPoint(-500.0, 0.5, 0.5), contacts.get(0).impact());
+        assertTrue(contacts.get(0).struck().isEmpty());
+        assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable());
     }
 
     @Test
@@ -223,8 +229,22 @@ class NullstarProjectileTest {
     private List<?> tick(long value) {
         system = new ProjectileSystem(projectiles, guidance, world, world, world,
                 damage, world, ShieldFieldLookup.none(), terrain);
-        system.useNullstarHook((key, grade, budget, dimension, impact, velocity, struck, provenance, tick) ->
-                contacts.add(new Contact(grade, budget, impact, velocity, struck, provenance)));
+        system.useNullstarHook(new NullstarContactHook() {
+            @Override
+            public void onContact(ProjectileKey key, ComponentGrade grade, int budget, DimensionKey dimension,
+                    WorldPoint impact, WorldVector velocity, Optional<ShipHandle> struck,
+                    Optional<DamageProvenance> provenance, TickStamp tick) {
+                onContact(key, grade, budget, dimension, impact, velocity, struck, provenance, tick,
+                        NullstarContactHook.Context.ORDINARY);
+            }
+
+            @Override
+            public void onContact(ProjectileKey key, ComponentGrade grade, int budget, DimensionKey dimension,
+                    WorldPoint impact, WorldVector velocity, Optional<ShipHandle> struck,
+                    Optional<DamageProvenance> provenance, TickStamp tick, NullstarContactHook.Context context) {
+                contacts.add(new Contact(grade, budget, impact, velocity, struck, provenance, context));
+            }
+        });
         system.addEffectHook(new ProjectileEffectHook() {
             @Override
             public void onImpact(ProjectileImpactEvent event) {
@@ -243,7 +263,7 @@ class NullstarProjectileTest {
     }
 
     private record Contact(ComponentGrade grade, int budget, WorldPoint impact, WorldVector velocity,
-            Optional<ShipHandle> struck, Optional<DamageProvenance> provenance) {
+            Optional<ShipHandle> struck, Optional<DamageProvenance> provenance, NullstarContactHook.Context context) {
     }
 
     private static final class TestWorldBlocks implements WorldBlockImpactPort {

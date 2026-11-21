@@ -241,6 +241,10 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
                 w.sawHeld = true;
             }
             for (NullstarFrontier.ShipTouch t : s.shipTouches()) {
+                if (w.request.spared().filter(t.ship()::equals).isPresent()) {
+                    // The launcher of a round that went off before it armed: the arming delay protects her.
+                    continue;
+                }
                 w.ships.putIfAbsent(t.ship(), new int[] {0});
                 w.shipCells.putIfAbsent(t.ship(), t.firstCell());
             }
