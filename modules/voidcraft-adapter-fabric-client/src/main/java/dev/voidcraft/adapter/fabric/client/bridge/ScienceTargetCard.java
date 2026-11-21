@@ -89,14 +89,17 @@ final class ScienceTargetCard {
             int lineHeight = 10;
             HoloLayout.Box picture = new HoloLayout.Box(x + 2, y + 11, WIDTH - 4,
                     Math.max(24, height - 13 - lines * lineHeight));
-            HoloTargetPage.hologram(tank, 0.0, f, picture, false);
+            // Tactical's numbers are Tactical's own: its target is drawn as its class glyph and named by its relation,
+            // never by a number or a hull this seat would look up under a different contact.
+            HoloTargetPage.hologram(tank, 0.0, f, picture, false, seat);
             if (f.designated != null) {
                 int textX = x + 5;
                 int textY = picture.bottom() + 1;
                 int rgb = f.relationRgb(f.designated.relation().orElse(null));
-                pen.fitted(Component.empty().append(TacticalHoloFrame.tokenLabel(f.designated)).append(" ")
-                        .append(Component.translatable(OverlayKeys.relationKey(f.designated.relation().orElse(null)))),
-                        textX, textY, WIDTH - 10, rgb, HoloPen.LEFT);
+                Component relation = Component.translatable(OverlayKeys.relationKey(
+                        f.designated.relation().orElse(null)));
+                pen.fitted(seat ? Component.empty().append(TacticalHoloFrame.tokenLabel(f.designated)).append(" ")
+                        .append(relation) : relation, textX, textY, WIDTH - 10, rgb, HoloPen.LEFT);
                 pen.fitted(f.lockWord(), textX, textY + lineHeight, WIDTH - 10, f.lockRgb(), HoloPen.LEFT);
                 TargetPageModel.Readings readings = f.target.readings();
                 pen.fitted(Component.empty().append(f.brief(readings.range())).append("  ")

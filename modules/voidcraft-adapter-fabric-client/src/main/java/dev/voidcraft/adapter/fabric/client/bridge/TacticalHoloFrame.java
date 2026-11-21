@@ -207,12 +207,13 @@ final class TacticalHoloFrame {
         return ConsolePalette.stateArgb(reading.state(), config) & 0xFFFFFF;
     }
 
-    /** @return the lock's colour: violet once made, amber when degraded, cyan while acquiring, dim with none */
+    /**
+     * @return the lock's colour, the reticle's own (through the colour-safe palette when it is chosen), so the words
+     *     and the rings never differ; dim with no lock
+     */
     int lockRgb() {
         return switch (lock) {
-            case LOCKED -> HoloPen.VIOLET;
-            case DEGRADED -> HoloPen.AMBER;
-            case ACQUIRING -> HoloPen.CYAN;
+            case LOCKED, DEGRADED, ACQUIRING, BROKEN -> HoloReticle.lockRgb(lock, config);
             default -> HoloPen.DIM;
         };
     }

@@ -44,7 +44,8 @@ public final class HudHoloTank {
             pen.additive();
             HoloBattlespace.corners(pen, new HoloLayout.Box(x, y, size, size));
             // The plane's scale, which steps with the farthest contact, as the console's caption says it.
-            pen.caption(TacticalHoloFrame.range(HoloBattlespace.rangeOf(f)), x + 4, y + size - pen.captionHeight() - 3,
+            // At the legend's size: a caption is half of it on the HUD, too small to read.
+            pen.text(TacticalHoloFrame.range(HoloBattlespace.rangeOf(f)), x + 4, y + size - pen.lineHeight() - 3,
                     HoloPen.DIM, HoloPen.LEFT);
             pen.flushText();
         } finally {

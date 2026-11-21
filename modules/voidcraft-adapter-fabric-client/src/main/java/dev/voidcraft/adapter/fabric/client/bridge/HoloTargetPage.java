@@ -217,6 +217,16 @@ final class HoloTargetPage {
      * @param big the Target page's own, with its caption and sparks; small on the target card
      */
     static void hologram(HoloTank tank, double dragYaw, TacticalHoloFrame f, HoloLayout.Box box, boolean big) {
+        hologram(tank, dragYaw, f, box, big, true);
+    }
+
+    /**
+     * @param shells whether the contact's disclosed hull may be looked up by its number: false for a picture whose
+     *     numbers are another seat's (a contact token resolves only against the seat that minted it), which is drawn
+     *     as its class glyph
+     */
+    static void hologram(HoloTank tank, double dragYaw, TacticalHoloFrame f, HoloLayout.Box box, boolean big,
+            boolean shells) {
         HoloPen pen = f.pen;
         boolean still = f.config.motionReduced();
         pen.clip(box.x(), box.y(), box.w(), box.h());
@@ -225,7 +235,7 @@ final class HoloTargetPage {
         double turn = (still ? 0.6 : f.nowMs / 1000.0 * 0.28) + (big ? dragYaw : 0.0);
         HoloCam cam = HoloCam.orbit(box.x(), box.y(), box.w(), box.h(), turn, 0.32, 5.4, 0, -0.05, 0, 0.7);
         Optional<ScienceProjection> report = f.science;
-        Optional<HullSilhouetteClientState.Shell> shell = f.designated == null ? Optional.empty()
+        Optional<HullSilhouetteClientState.Shell> shell = f.designated == null || !shells ? Optional.empty()
                 : HullSilhouetteClientState.shown(f.designated.token(), report);
         TargetViewportCaption caption = TargetViewportCaption.of(report.isPresent(),
                 report.flatMap(ScienceProjection::solution).isPresent(), f.designated != null, shell.isPresent());

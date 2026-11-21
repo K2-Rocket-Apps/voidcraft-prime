@@ -705,7 +705,7 @@ code:
 - **The standing combat HUD** (`ScienceHud`) draws the console's own holotank, small, in the plot's square
   (`HudHoloTank`), with the plot's legend beside it unchanged (`ContactPlotPanel.render(..., plotElsewhere)`), north
   and the plane's scale marked on it, and its camera held still (the legend words bearings north-up, so it does not
-  swing on a designation as the console's does). It is ADR-0094's HUD still: compact by default, never drawn larger
+  swing on a designation as the console's does). It is ADR-0094's HUD still (its north mark and scale at the legend's size): compact by default, never drawn larger
   than at GUI scale 2, cycled by H, and off while a console is open or a seat's rig is lit. What a tank cannot show
   the legend still says: a contact with only a range, or a band of range on a bearing (drawn as a fan to the rim), has
   no place in a tank, and the flat plot's stippled regions for a loose fix are point marks in a tank this small. The
@@ -728,11 +728,17 @@ code:
   or the class glyph turning in its shield shell, who it is, the lock, and its range and closing rate, from the Target
   page's own fold (`TargetPageModel`). Designations are kept per seat and a Science seat has no designate key, so the
   card shows this seat's own designation when it holds one and otherwise **the ship's Tactical target** (titled so),
-  from the ship's Tactical picture as the crew aboard are sent it (ADR-0066): nothing a viewscreen does not already
-  show them. While it shows, the rows give it their width; with no target to show they keep the whole section.
+  from the ship's Tactical picture as the crew aboard are sent it (ADR-0066): nothing the crew aboard are not already
+  sent. A contact number resolves only against the seat that minted it, so Tactical's target is named by its relation,
+  not its number, and drawn as its class glyph: its hull is never looked up under this seat's own numbers. While the
+  card shows (in a fight, whenever anyone has designated) the rows give it their width, at 201 pixels a fact row
+  rather than 311, and reflow when it comes and goes; with no target to show they keep the whole section.
 - **The Tactical monitor face** (`BridgeMonitorRenderer`) is restyled only: holo glass with a faint grid and the
   console's corner ticks, the holotank's rings and a sweep under the hull (still when motion is reduced), and bars in
   cells. Every word and number on it is unchanged, and the other roles' faces are unchanged.
+
+The miniature tank's north mark is also drawn in the View page's corner tank. The console's lock words take the
+reticle's colours, so under the colour-safe palette the words and the rings agree.
 
 To share the code, the holotank's camera, the reticle's motion, the trails and the fire results' effects are one
 object (`HoloTank`) that the console, the HUD's tank and the Science card each keep; a tank that has gone undrawn treats
