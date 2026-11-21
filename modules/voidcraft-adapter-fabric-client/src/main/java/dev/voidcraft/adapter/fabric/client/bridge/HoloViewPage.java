@@ -39,6 +39,7 @@ final class HoloViewPage {
     private static double keepOutLeft;
     private static double keepOutTop;
     private static double ladderRight;
+    private static double glassRight;
 
     private HoloViewPage() {
     }
@@ -97,6 +98,7 @@ final class HoloViewPage {
         keepOutLeft = mini.x() - offsetX - 6;
         keepOutTop = mini.y() - offsetY - 6;
         ladderRight = 46 - offsetX;
+        glassRight = width - offsetX - 4;
         pen.shift(offsetX, offsetY);
         OverlayMark selected = null;
         OverlayMark previous = null;
@@ -231,8 +233,10 @@ final class HoloViewPage {
                 double ax = arrowX(mark) - Math.cos(mark.chevronAngle()) * 22;
                 double half = pen.width(tag) / 2.0 + 2;
                 // Kept whole on the glass: never under the ladder, the corner battlespace or the window's edge.
-                ax = Math.max(ladderRight + half, Math.min(keepOutLeft - half, ax));
-                pen.text(tag, ax, arrowY(mark) - Math.sin(mark.chevronAngle()) * 16 - 4, rgb, HoloPen.CENTRE);
+                double labelY = arrowY(mark) - Math.sin(mark.chevronAngle()) * 16 - 4;
+                double right = labelY + 9 > keepOutTop ? keepOutLeft : glassRight;
+                ax = Math.max(ladderRight + half, Math.min(right - half, ax));
+                pen.text(tag, ax, labelY, rgb, HoloPen.CENTRE);
             } else {
                 pen.text(tag, mark.x() + 9, mark.y() - 4, rgb, HoloPen.LEFT);
             }
@@ -315,7 +319,7 @@ final class HoloViewPage {
         pen.additive();
         if (mark.kind() == OverlayMark.Kind.BRACKET) {
             // Hugging the hull as the mock's does: from the size band's believed half-size, not its upper edge.
-            radius = Math.max(12, Math.min(64, mark.halfSize() * 0.6));
+            radius = Math.max(12, Math.min(64, mark.halfSize() * 0.45));
             double fly = still ? 1.0 : f.motion.fly(f.nowMs);
             if (fly < 1.0) {
                 double fromX = previous != null ? previous.x() : width / 2.0;
