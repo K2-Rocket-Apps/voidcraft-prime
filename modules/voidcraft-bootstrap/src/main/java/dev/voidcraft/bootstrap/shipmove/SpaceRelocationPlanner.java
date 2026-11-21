@@ -89,14 +89,28 @@ public final class SpaceRelocationPlanner {
         return planAt(current, extent, destination, anchor, false, band, border, playersAboard);
     }
 
+    /**
+     * Plans one move to a named world anchor in her own dimension ({@code ship jump}, Issue #43).
+     */
+    public Result planWithin(ShipFrame current, BlockRegion extent, WorldPoint anchor, Band band, Border border,
+            int playersAboard) {
+        Objects.requireNonNull(anchor, "anchor");
+        return planAt(current, extent, current.dimension(), anchor, false, band, border, playersAboard, true);
+    }
+
     private static Result planAt(ShipFrame current, BlockRegion extent, DimensionKey destination, WorldPoint anchor,
             boolean defaulted, Band band, Border border, int playersAboard) {
+        return planAt(current, extent, destination, anchor, defaulted, band, border, playersAboard, false);
+    }
+
+    private static Result planAt(ShipFrame current, BlockRegion extent, DimensionKey destination, WorldPoint anchor,
+            boolean defaulted, Band band, Border border, int playersAboard, boolean within) {
         Objects.requireNonNull(current, "current");
         Objects.requireNonNull(extent, "extent");
         Objects.requireNonNull(destination, "destination");
         Objects.requireNonNull(band, "band");
         Objects.requireNonNull(border, "border");
-        if (current.dimension().equals(destination)) {
+        if (!within && current.dimension().equals(destination)) {
             return new Refused("she is already in " + destination + "; fly her, or /vs teleport her, within it");
         }
         if (playersAboard > MAX_PLAYERS) {

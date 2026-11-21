@@ -166,6 +166,15 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public List<String> shipJump(ShipHandle ship, WorldPoint anchor) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(anchor, "anchor");
+        if (spaceRelocation == null) { throw new DevCommandGatewayException("ship relocation is not composed"); }
+        try { return spaceRelocation.jump(ship.ship(), anchor); }
+        catch (IllegalStateException refused) { throw new DevCommandGatewayException(refused.getMessage()); }
+    }
+
+    @Override
     public List<String> shipSpaceStatus() {
         if (spaceRelocation == null) { throw new DevCommandGatewayException("ship relocation is not composed"); }
         return spaceRelocation.status();

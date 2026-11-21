@@ -860,6 +860,19 @@ public interface DevCommandGateway {
         throw new DevCommandGatewayException("ship relocation is not composed on this server");
     }
 
+    /**
+     * Moves a ship, and every player standing aboard her, to a point in her own dimension ({@code /voidcraftdev ship
+     * jump}, Issue #43), by the same fenced move as {@link #shipSpace}. The warp drive's own move, without the drive.
+     *
+     * @param ship the ship
+     * @param anchor her new world anchor
+     * @return what was started
+     * @throws DevCommandGatewayException when she may not be moved, with the reason
+     */
+    default List<String> shipJump(ShipHandle ship, WorldPoint anchor) {
+        throw new DevCommandGatewayException("ship relocation is not composed on this server");
+    }
+
     /** How the last {@link #shipSpace} or {@link #shipOverworld} went, or the one in flight. */
     default List<String> shipSpaceStatus() {
         throw new DevCommandGatewayException("ship relocation is not composed on this server");

@@ -203,6 +203,7 @@ public final class DevCommands {
                 .then(copyCommand())
                 .then(spaceCommand())
                 .then(overworldCommand())
+                .then(jumpCommand())
                 .then(Commands.literal("spawned").executes(ctx -> runLines(ctx,
                         () -> requireGateway().shipSpawned())))
                 .then(Commands.literal("despawn").then(Commands.argument("which", StringArgumentType.word())
@@ -275,6 +276,17 @@ public final class DevCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> overworldCommand() {
         return Commands.literal("overworld")
                 .then(relocationArguments((gateway, ship, at) -> gateway.shipOverworld(ship, at)));
+    }
+
+    /**
+     * {@code ship jump <here|id> <x> <y> <z>} (Issue #43): moves the ship, and every player standing aboard her, to a
+     * point in her own dimension by one fenced native move: the move the warp drive makes, without the drive.
+     * {@code ship space status} says how it went.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> jumpCommand() {
+        return Commands.literal("jump")
+                .then(relocationArguments((gateway, ship, at) -> gateway.shipJump(ship, at.orElseThrow(
+                        () -> new DevCommandGatewayException("name the point: ship jump <here|id> <x> <y> <z>")))));
     }
 
     @FunctionalInterface

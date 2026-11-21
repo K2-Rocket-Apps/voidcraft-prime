@@ -136,6 +136,26 @@ public final class DevSpaceRelocation {
         });
     }
 
+    /**
+     * Moves a ship within her own dimension (Issue #43's {@code ship jump}), or says why not.
+     *
+     * @param ship the ship
+     * @param anchor her new world anchor
+     * @return what was done
+     * @throws IllegalStateException when she may not be moved, with the reason
+     */
+    public List<String> jump(ShipKey ship, WorldPoint anchor) {
+        Objects.requireNonNull(anchor, "anchor");
+        ShipFrame frame = ships.directory().resolve(ship).value()
+                .flatMap(handle -> ships.state().frameOf(handle).value())
+                .orElseThrow(() -> new IllegalStateException("ship " + ship.value() + " has no readable pose"));
+        DimensionKey here = frame.dimension();
+        ResourceKey<Level> level = ResourceKey.create(Registries.DIMENSION,
+                new ResourceLocation(here.namespace(), here.path()));
+        return move(ship, level, here, (band, border, prepared, players) ->
+                planner.planWithin(prepared.frame(), prepared.extent(), anchor, band, border, players));
+    }
+
     @FunctionalInterface
     private interface Plan {
         SpaceRelocationPlanner.Result plan(SpaceRelocationPlanner.Band band, SpaceRelocationPlanner.Border border,
