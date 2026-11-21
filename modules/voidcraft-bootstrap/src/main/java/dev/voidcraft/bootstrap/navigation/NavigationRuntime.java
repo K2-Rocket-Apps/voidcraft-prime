@@ -71,6 +71,8 @@ public final class NavigationRuntime {
     private final NavMapProjector projector;
     private final FileNavigationStore store;
     private final DelegatingSpace space;
+    private volatile java.util.function.Function<CelestialKey, Optional<dev.voidcraft.model.celestial.BodyLook>>
+            lookSource = key -> Optional.empty();
     private volatile Supplier<Optional<CelestialRegistry>> registry = Optional::empty;
     private long registryRevision = -1L;
     private long savedVersion = -1L;
@@ -86,7 +88,7 @@ public final class NavigationRuntime {
         this.voidcraftDirectory = Objects.requireNonNull(voidcraftDirectory, "voidcraftDirectory");
         this.space = new DelegatingSpace();
         this.service = new NavigationService(space, RouteCostModel.standard(), locator, celestialTick);
-        this.projector = new NavMapProjector(service);
+        this.projector = new NavMapProjector(service, key -> lookSource.apply(key));
         this.store = new FileNavigationStore(voidcraftDirectory.resolve("navigation"));
     }
 
@@ -105,9 +107,12 @@ public final class NavigationRuntime {
      *
      * @param registrySource the registry, read on the server thread
      * @param spaceSource where bodies are
+     * @param looks each body's admitted look, for how the map draws it
      */
     public void attach(Supplier<Optional<CelestialRegistry>> registrySource,
-            Supplier<Optional<NavigationSpace>> spaceSource) {
+            Supplier<Optional<NavigationSpace>> spaceSource,
+            java.util.function.Function<CelestialKey, Optional<dev.voidcraft.model.celestial.BodyLook>> looks) {
+        this.lookSource = Objects.requireNonNull(looks, "looks");
         this.registry = Objects.requireNonNull(registrySource, "registrySource");
         space.source = Objects.requireNonNull(spaceSource, "spaceSource");
         if (restored) {

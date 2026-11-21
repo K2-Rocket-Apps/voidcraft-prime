@@ -49,12 +49,23 @@ import java.util.OptionalDouble;
 public final class NavMapProjector {
 
     private final NavigationService navigation;
+    private final java.util.function.Function<CelestialKey, Optional<dev.voidcraft.model.celestial.BodyLook>> looks;
 
     /**
      * @param navigation the server's navigation
      */
     public NavMapProjector(NavigationService navigation) {
+        this(navigation, key -> Optional.empty());
+    }
+
+    /**
+     * @param navigation the server's navigation
+     * @param looks each body's admitted look (ADR-0126, ADR-0168), for how the map draws it
+     */
+    public NavMapProjector(NavigationService navigation,
+            java.util.function.Function<CelestialKey, Optional<dev.voidcraft.model.celestial.BodyLook>> looks) {
         this.navigation = Objects.requireNonNull(navigation, "navigation");
+        this.looks = Objects.requireNonNull(looks, "looks");
     }
 
     /**
@@ -112,7 +123,9 @@ public final class NavMapProjector {
                     child.tier() == DestinationTier.ORBIT ? bodyOf(catalog, child).surfaceRadiusMetres()
                             + child.altitudeMetres() : 0.0,
                     child.site().map(site -> site.face()), browsable, count(features, KnowledgeState.KNOWN),
-                    count(features, KnowledgeState.UNCERTAIN), securityOf(child, level)));
+                    count(features, KnowledgeState.UNCERTAIN), securityOf(child, level),
+                    lookOf(child).map(dev.voidcraft.model.celestial.BodyLook::category),
+                    lookOf(child).map(look -> look.atmosphereRgb() & 0xFFFFFF).orElse(0)));
         }
 
         List<NavMapView.MapLane> lanes = new ArrayList<>();
@@ -240,6 +253,17 @@ public final class NavMapProjector {
             }
         }
         return any ? OptionalDouble.of(total) : OptionalDouble.empty();
+    }
+
+    private Optional<dev.voidcraft.model.celestial.BodyLook> lookOf(Destination destination) {
+        if (destination.tier() != DestinationTier.SYSTEM && destination.tier() != DestinationTier.BODY) {
+            return Optional.empty();
+        }
+        try {
+            return looks.apply(destination.celestialBody());
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
     }
 
     private static boolean charted(NavigationCatalog catalog, NavigationKnowledge knowledge, ShipKey ship,

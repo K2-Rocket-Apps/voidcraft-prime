@@ -22,4 +22,7 @@ verification/issue-42-star-map/capture.sh [out-dir]   # needs JDK 17, Xvfb, ffmp
 
 ## Runs
 
-Results are recorded on the pull request and below once run.
+**2026-11-21, Linux container, Xvfb, llvmpipe: 19 of 19.** Every check passed; the frames are in `captures/`
+with the tour's own lines (`tour.txt`). The run showed one planner quirk the checks did not catch: FASTEST to Mars
+"stopped" at Mercury, because skimming Mercury's 50 km approach saved about that much. Sublight no longer chains
+through a body it reached by sublight (`RoutePlanner`, `bodySteps`); the frames above predate that fix.

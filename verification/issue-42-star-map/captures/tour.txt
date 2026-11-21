@@ -1,0 +1,181 @@
+STARMAP harness installed
+STARMAP creating a superflat creative world
+STARMAP command /gamerule doDaylightCycle false
+STARMAP command /gamerule doMobSpawning false
+STARMAP command /time set noon
+STARMAP command /tp @s 0 -60 0 0 0
+STARMAP reply overlay=false: Gamerule doDaylightCycle is now set to: false
+STARMAP reply overlay=false: Gamerule doMobSpawning is now set to: false
+STARMAP reply overlay=false: Set the time to 6000
+STARMAP reply overlay=false: Teleported Player505 to 0.500000, -60.000000, 0.500000
+STARMAP command /voidcraftdev planet bind-earth
+STARMAP command /voidcraftdev scenario sandbox ship endeavour
+STARMAP reply overlay=false: Earth bound: revision 1, half-extent 145000 m, atmosphere 5800 m, home (+Y) chart centre WorldPoint[x=0.0, y=64.0, z=0.0] in minecraft:overworld
+STARMAP reply overlay=false: Starting scenario: SANDBOX
+STARMAP reply overlay=false: your command ship - the USS Cosco, the USS Tempest, or the Endeavour - with every console on her bridge and nobody at them, and a target drone off her bow: board her through an airlock and fly and fight her yourself
+STARMAP reply overlay=false: Your ship: Endeavour - patrol cruiser, 43 m, one deck: all six consoles on one bridge, a starboard airlock, beam turret, light phaser banks, light tractor, torpedo tube and point defense
+STARMAP reply overlay=false: Phase: SETUP. Progress is announced as it happens; /voidcraftdev scenario status for detail, /voidcraftdev scenario stop to end it.
+STARMAP reply overlay=false: [SANDBOX] Arena: x=0 y=-59 z=50 (41 x 157 blocks, pads at y=-60; 44 chunks kept loaded)
+STARMAP reply overlay=false: [SANDBOX] Endeavour built: 2374 blocks, 333 components discovered, 11 consoles bound
+STARMAP reply overlay=false: [SANDBOX] Endeavour: crew at engineering
+STARMAP reply overlay=false: [SANDBOX] Endeavour: engineer set 4 warp cores to 450 W so none overheats (#241)
+STARMAP reply overlay=false: [SANDBOX] Endeavour: the setup engineer stood down; every console is free
+STARMAP reply overlay=false: [SANDBOX] Endeavour is yours. Board through the starboard airlock at -6 -57 55: walk up to the outer door and the lock cycles you in.
+STARMAP reply overlay=false: [SANDBOX] Bridge, forward: main viewscreen on the front wall; Helm (left) and Tactical (right) facing it; Captain behind them, with the viewscreen console beside him (one click puts her bow, stern, either side, up, down or a chase view on the screen; the Captain's Viewer page does the same); Science and Damage Control to starboard; Engineering, the Computer Station and a viewport to port. A second Engineering console stands by the warp core aft, and the ship computer's core against engineering's port wall.
+STARMAP reply overlay=false: [SANDBOX] Helm flies her. Tactical fires the nose beam turret and, once Science or Tactical has designated a contact, launches torpedoes (they arm after about 150 m). Engineering sets the cores and shield allocation. Target Drone stands 90 m off her bow.
+STARMAP reply overlay=false: [SANDBOX] Make the drone shoot back: /voidcraftdev fire 2 353   Cycle the lock by hand: /voidcraftdev airlock cycle 1 56 interior|exterior
+STARMAP reply overlay=false: [SANDBOX] Crews at stations. Phase: RUNNING
+STARMAP found Endeavour ship 4
+STARMAP step briefed
+STARMAP step creative
+STARMAP command /gamemode creative
+STARMAP step stand
+STARMAP command /tp @s -1.500 -57.000 65.200 -0.00 40.75
+STARMAP reply overlay=false: Teleported Player505 to -1.500000, -57.000000, 65.200000
+STARMAP reply overlay=true: Artificial gravity: you are standing on the deck
+STARMAP step sit
+STARMAP use BlockPos{x=-28669954, y=130, z=12290063} -> SUCCESS screen=none
+STARMAP step nav-page
+STARMAP KEY voidcraft.helm.page.nav  pressed
+STARMAP step star-map
+STARMAP KEY voidcraft.helm.star_map  pressed
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=none confirmed=none
+STARMAP step map-open
+STARMAP beat system
+STARMAP step 01-system
+STARMAP shot 01-system
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=none confirmed=none
+STARMAP step select-sol/mars
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/mercury options=FASTEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/9572s/digest=438afac54f8009ff SAFEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/9572s/digest=438afac54f8009ff confirmed=none
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/venus options=FASTEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/11926s/digest=18a6d61510a70ee7 SAFEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/11926s/digest=18a6d61510a70ee7 confirmed=none
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/earth options=FASTEST:ASCENT+ORBIT_DEPARTURE/580s/digest=50d117bf41b8efc3 SAFEST:ASCENT+ORBIT_DEPARTURE/580s/digest=50d117bf41b8efc3 confirmed=none
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/mars options=FASTEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT+SUBLIGHT/18167s/digest=b8bedf23754f3b70 SAFEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/18413s/digest=9754d793f3c8f713 confirmed=none
+STARMAP step mars-routes
+STARMAP step 02-mars-routes
+STARMAP shot 02-mars-routes
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/mars options=FASTEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT+SUBLIGHT/18158s/digest=b8bedf23754f3b70 SAFEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/18406s/digest=9754d793f3c8f713 confirmed=none
+STARMAP step confirm
+STARMAP beat confirm
+STARMAP KEY screen.voidcraft.nav_map.confirm FASTEST pressed
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/mars options=FASTEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT+SUBLIGHT/18154s/digest=b8bedf23754f3b70 SAFEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/18403s/digest=9754d793f3c8f713 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step confirmed
+STARMAP step server-plan
+STARMAP beat server-plan
+STARMAP command /voidcraftdev nav plan here
+STARMAP reply overlay=false: CURRENT: 4 legs, 18154 s, warp=no, known=1, suspected=0, unsurveyed=1, catalog=1, digest=b8bedf23754f3b70 check=CURRENT
+STARMAP reply overlay=false:   ASCENT -> voidcraft:sol/earth/orbit/low 14500 m (WORLD_METRES), 175 s, SURVEYED, features=0
+STARMAP reply overlay=false:   ORBIT_DEPARTURE -> voidcraft:sol/earth 40500 m (WORLD_METRES), 405 s, SURVEYED, features=0
+STARMAP reply overlay=false:   SUBLIGHT -> voidcraft:sol/mercury 1821182 m (WORLD_METRES), 9106 s, SURVEYED, features=1
+STARMAP reply overlay=false:   SUBLIGHT -> voidcraft:sol/mars 1693525 m (WORLD_METRES), 8468 s, CHARTED, features=0
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/mars options=FASTEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT+SUBLIGHT/18149s/digest=b8bedf23754f3b70 SAFEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/18399s/digest=9754d793f3c8f713 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/mars options=FASTEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT+SUBLIGHT/18143s/digest=b8bedf23754f3b70 SAFEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/18392s/digest=9754d793f3c8f713 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step 03-confirmed
+STARMAP shot 03-confirmed
+STARMAP step select-sol/earth
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/mercury options=FASTEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/9797s/digest=438afac54f8009ff SAFEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/9797s/digest=438afac54f8009ff confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/venus options=FASTEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/11870s/digest=18a6d61510a70ee7 SAFEST:ASCENT+ORBIT_DEPARTURE+SUBLIGHT/11870s/digest=18a6d61510a70ee7 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/earth options=FASTEST:ASCENT+ORBIT_DEPARTURE/580s/digest=50d117bf41b8efc3 SAFEST:ASCENT+ORBIT_DEPARTURE/580s/digest=50d117bf41b8efc3 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step open-earth
+STARMAP beat earth
+STARMAP KEYBOARD 257 handled=true
+STARMAP view focus=sol/earth frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/earth/orbit/upper@SURVEYED,sol/earth/orbit/low@SURVEYED,sol/earth/luna@SURVEYED] lanes=0 selection=none confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step earth-open
+STARMAP step 04-earth
+STARMAP shot 04-earth
+STARMAP view focus=sol/earth frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/earth/orbit/upper@SURVEYED,sol/earth/orbit/low@SURVEYED,sol/earth/luna@SURVEYED] lanes=0 selection=none confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step select-sol/earth/orbit/low
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=sol/earth frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/earth/orbit/upper@SURVEYED,sol/earth/orbit/low@SURVEYED,sol/earth/luna@SURVEYED] lanes=0 selection=sol/earth/orbit/upper options=FASTEST:ASCENT+ORBIT_CHANGE/378s/digest=87321bf8c034f1d3 SAFEST:ASCENT+ORBIT_CHANGE/378s/digest=87321bf8c034f1d3 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=sol/earth frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/earth/orbit/upper@SURVEYED,sol/earth/orbit/low@SURVEYED,sol/earth/luna@SURVEYED] lanes=0 selection=sol/earth/orbit/low options=FASTEST:ASCENT/175s/digest=457e106c589c019 SAFEST:ASCENT/175s/digest=457e106c589c019 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step open-orbit
+STARMAP beat orbit
+STARMAP KEYBOARD 257 handled=true
+STARMAP view focus=sol/earth/orbit/low frame=SURFACE_CHART scale=0 ship=sol/earth shipAt=false pages=1 children=[sol/earth/site/home@SURVEYED,sol/earth/site/northern_reach@SURVEYED,sol/earth/site/far_side@SURVEYED] lanes=0 selection=none confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step orbit-open
+STARMAP step select-sol/earth/site/home
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=sol/earth/orbit/low frame=SURFACE_CHART scale=0 ship=sol/earth shipAt=false pages=1 children=[sol/earth/site/home@SURVEYED,sol/earth/site/northern_reach@SURVEYED,sol/earth/site/far_side@SURVEYED] lanes=0 selection=sol/earth/site/home options=FASTEST:ASCENT+DESCENT/350s/digest=c2404d47093e0900 SAFEST:ASCENT+DESCENT/350s/digest=c2404d47093e0900 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step home-routes
+STARMAP step 05-surface
+STARMAP shot 05-surface
+STARMAP view focus=sol/earth/orbit/low frame=SURFACE_CHART scale=0 ship=sol/earth shipAt=false pages=1 children=[sol/earth/site/home@SURVEYED,sol/earth/site/northern_reach@SURVEYED,sol/earth/site/far_side@SURVEYED] lanes=0 selection=sol/earth/site/home options=FASTEST:ASCENT+DESCENT/350s/digest=c2404d47093e0900 SAFEST:ASCENT+DESCENT/350s/digest=c2404d47093e0900 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step up-to-sol/earth
+STARMAP beat up
+STARMAP KEYBOARD 259 handled=true
+STARMAP view focus=sol/earth frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/earth/orbit/upper@SURVEYED,sol/earth/orbit/low@SURVEYED,sol/earth/luna@SURVEYED] lanes=0 selection=sol/earth/orbit/low options=FASTEST:ASCENT/175s/digest=457e106c589c019 SAFEST:ASCENT/175s/digest=457e106c589c019 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step at-sol/earth
+STARMAP step up-to-sol
+STARMAP beat up
+STARMAP KEYBOARD 259 handled=true
+STARMAP view focus=sol frame=SPACE scale=100000 ship=sol/earth shipAt=false pages=1 children=[sol/mercury@SURVEYED,sol/venus@CHARTED,sol/earth@SURVEYED,sol/mars@CHARTED] lanes=0 selection=sol/earth options=FASTEST:ASCENT+ORBIT_DEPARTURE/580s/digest=50d117bf41b8efc3 SAFEST:ASCENT+ORBIT_DEPARTURE/580s/digest=50d117bf41b8efc3 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step at-sol
+STARMAP step up-to-orion_arm/local_bubble
+STARMAP beat up
+STARMAP KEYBOARD 259 handled=true
+STARMAP view focus=orion_arm/local_bubble frame=CELESTIAL scale=0 ship=sol/earth shipAt=false pages=1 children=[sol@SURVEYED,centauri@CHARTED,barnard@CHARTED] lanes=3 selection=sol options=FASTEST:ALREADY_THERE SAFEST:ALREADY_THERE confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step at-orion_arm/local_bubble
+STARMAP step select-barnard
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=orion_arm/local_bubble frame=CELESTIAL scale=0 ship=sol/earth shipAt=false pages=1 children=[sol@SURVEYED,centauri@CHARTED,barnard@CHARTED] lanes=3 selection=centauri options=FASTEST:ASCENT+ORBIT_DEPARTURE+WARP/731s/digest=e6b6c22c5895f51e SAFEST:ASCENT+ORBIT_DEPARTURE+WARP/731s/digest=e6b6c22c5895f51e confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP KEYBOARD 258 handled=true
+STARMAP view focus=orion_arm/local_bubble frame=CELESTIAL scale=0 ship=sol/earth shipAt=false pages=1 children=[sol@SURVEYED,centauri@CHARTED,barnard@CHARTED] lanes=3 selection=barnard options=FASTEST:ASCENT+ORBIT_DEPARTURE+WARP/779s/digest=b86f111440f1308 SAFEST:ASCENT+ORBIT_DEPARTURE+WARP+WARP/1052s/digest=ca0507f58df0fc52 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step barnard-routes
+STARMAP beat region
+STARMAP step 06-region
+STARMAP shot 06-region
+STARMAP view focus=orion_arm/local_bubble frame=CELESTIAL scale=0 ship=sol/earth shipAt=false pages=1 children=[sol@SURVEYED,centauri@CHARTED,barnard@CHARTED] lanes=3 selection=barnard options=FASTEST:ASCENT+ORBIT_DEPARTURE+WARP/779s/digest=b86f111440f1308 SAFEST:ASCENT+ORBIT_DEPARTURE+WARP+WARP/1052s/digest=ca0507f58df0fc52 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step zoom
+STARMAP beat zoom
+STARMAP SCROLL handled=true
+STARMAP SCROLL handled=true
+STARMAP SCROLL handled=true
+STARMAP step 07-zoomed
+STARMAP shot 07-zoomed
+STARMAP view focus=orion_arm/local_bubble frame=CELESTIAL scale=0 ship=sol/earth shipAt=false pages=1 children=[sol@SURVEYED,centauri@CHARTED,barnard@CHARTED] lanes=3 selection=barnard options=FASTEST:ASCENT+ORBIT_DEPARTURE+WARP/779s/digest=b86f111440f1308 SAFEST:ASCENT+ORBIT_DEPARTURE+WARP+WARP/1052s/digest=ca0507f58df0fc52 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP step list
+STARMAP beat list
+STARMAP KEYBOARD 76 handled=true
+STARMAP step 08-list
+STARMAP shot 08-list
+STARMAP LIST Milky Way > Orion Arm > Local Bubble (region)
+STARMAP LIST frame: celestial registry, light-years from the focus
+STARMAP LIST ship: at Earth
+STARMAP LIST 3 charted here
+STARMAP LIST - Sol (system), surveyed, 1.00 ly from centre, security secure, has more inside
+STARMAP LIST - Alpha Centauri (system), charted, not surveyed, 5.15 ly from centre, hazards unknown, has more inside
+STARMAP LIST - Barnard's Star (system), charted, not surveyed, 4.77 ly from centre, hazards unknown
+STARMAP LIST lane: Sol to Alpha Centauri, surveyed
+STARMAP LIST lane: Sol to Barnard's Star, surveyed
+STARMAP LIST lane: Alpha Centauri to Barnard's Star, surveyed
+STARMAP LIST selected: Barnard's Star (system), charted, not surveyed
+STARMAP LIST   security: unknown; faction: unknown
+STARMAP LIST   hazards, obstacles, anomalies: unknown until surveyed
+STARMAP LIST   fastest: 3 legs, 12 min 59 s, warp required, 11.92 GJ
+STARMAP LIST     ascent to Earth low orbit, 15 km, 2 min 55 s
+STARMAP LIST     orbit departure to Earth, 41 km, 6 min 45 s
+STARMAP LIST     warp to Barnard's Star, 5.96 ly, 3 min 19 s, unsurveyed, 1 known hazard
+STARMAP LIST   safest: 4 legs, 17 min 32 s, warp required, 28.80 GJ
+STARMAP LIST     ascent to Earth low orbit, 15 km, 2 min 55 s
+STARMAP LIST     orbit departure to Earth, 41 km, 6 min 45 s
+STARMAP LIST     warp to Alpha Centauri, 4.37 ly, 2 min 31 s, unsurveyed, 1 suspected
+STARMAP LIST     warp to Barnard's Star, 10.0 ly, 5 min 21 s, unsurveyed, 1 known hazard
+STARMAP LIST confirmed route to Mars (fastest): current, 5 h 02 min
+STARMAP LIST   ascent to Earth low orbit, 15 km, 2 min 55 s
+STARMAP LIST   orbit departure to Earth, 41 km, 6 min 45 s
+STARMAP LIST   sublight to Mercury, 1,821 km, 2 h 31 min, 1 known hazard
+STARMAP LIST   sublight to Mars, 1,694 km, 2 h 21 min, unsurveyed
+STARMAP step close
+STARMAP beat close
+STARMAP SCREEN after close HelmConsoleScreen
+STARMAP view focus=orion_arm/local_bubble frame=CELESTIAL scale=0 ship=sol/earth shipAt=false pages=1 children=[sol@SURVEYED,centauri@CHARTED,barnard@CHARTED] lanes=3 selection=barnard options=FASTEST:ASCENT+ORBIT_DEPARTURE+WARP/779s/digest=b86f111440f1308 SAFEST:ASCENT+ORBIT_DEPARTURE+WARP+WARP/1052s/digest=ca0507f58df0fc52 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP DONE 8 shots
+STARMAP view focus=orion_arm/local_bubble frame=CELESTIAL scale=0 ship=sol/earth shipAt=false pages=1 children=[sol@SURVEYED,centauri@CHARTED,barnard@CHARTED] lanes=3 selection=barnard options=FASTEST:ASCENT+ORBIT_DEPARTURE+WARP/779s/digest=b86f111440f1308 SAFEST:ASCENT+ORBIT_DEPARTURE+WARP+WARP/1052s/digest=ca0507f58df0fc52 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70
+STARMAP view focus=orion_arm/local_bubble frame=CELESTIAL scale=0 ship=sol/earth shipAt=false pages=1 children=[sol@SURVEYED,centauri@CHARTED,barnard@CHARTED] lanes=3 selection=barnard options=FASTEST:ASCENT+ORBIT_DEPARTURE+WARP/779s/digest=b86f111440f1308 SAFEST:ASCENT+ORBIT_DEPARTURE+WARP+WARP/1052s/digest=ca0507f58df0fc52 confirmed=sol/mars/FASTEST/CURRENT/digest=b8bedf23754f3b70

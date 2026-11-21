@@ -431,7 +431,11 @@ public final class RoutePlanner {
         /** Every step out of a body: sublight to the system's other bodies, into its orbits, warp out. */
         private void bodySteps(CelestialKey from, Destination at, List<Step> steps) {
             CelestialKey system = catalog.systemOf(at.key()).orElseThrow();
-            if (system.equals(destinationSystem)) {
+            // A body reached by sublight is never a waypoint for more sublight: it would only "stop" at a body that
+            // happens to lie near the line to save its approach radius, which is no route a pilot would fly.
+            Step reached = via.get(at.key());
+            boolean passingThrough = reached != null && reached.mode == LegMode.SUBLIGHT && !from.equals(ORIGIN);
+            if (system.equals(destinationSystem) && !passingThrough) {
                 position(at.key()).ifPresent(here -> sublightToBodies(from, here, system, Optional.of(at.key()),
                         steps));
             }

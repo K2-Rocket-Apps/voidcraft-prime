@@ -146,6 +146,8 @@ public final class NavMapCodec {
                 out.writeByte(Math.min(node.knownFeatures(), 255));
                 out.writeByte(Math.min(node.suspectedFeatures(), 255));
                 writeOptionalEnum(out, node.security());
+                writeOptionalEnum(out, node.category());
+                out.writeInt(node.tintRgb());
             }
             out.writeShort(view.page());
             out.writeShort(view.pages());
@@ -217,7 +219,8 @@ public final class NavMapCodec {
                 }
                 children.add(new NavMapView.MapNode(place, at, ring,
                         face == 0 ? Optional.empty() : Optional.of(CubeFace.values()[face - 1]), in.readBoolean(),
-                        in.readUnsignedByte(), in.readUnsignedByte(), readOptionalEnum(in, SecurityLevel.class)));
+                        in.readUnsignedByte(), in.readUnsignedByte(), readOptionalEnum(in, SecurityLevel.class),
+                        readOptionalEnum(in, dev.voidcraft.model.celestial.SurfaceCategory.class), in.readInt()));
             }
             int page = in.readUnsignedShort();
             int pages = in.readUnsignedShort();

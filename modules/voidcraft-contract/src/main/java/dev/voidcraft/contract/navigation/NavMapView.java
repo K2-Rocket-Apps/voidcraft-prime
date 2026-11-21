@@ -127,17 +127,32 @@ public record NavMapView(
      * @param knownFeatures how many features of it are known
      * @param suspectedFeatures how many are suspected
      * @param security its security, when surveyed and charted
+     * @param category a body's or star's surface category (ADR-0168), for how the map draws it; presentation only,
+     *     the same the sky already sends
+     * @param tintRgb its atmosphere's or corona's colour, zero when it has none
      */
     public record MapNode(Place place, MapPoint at, double ringMetres, Optional<CubeFace> face, boolean browsable,
-            int knownFeatures, int suspectedFeatures, Optional<SecurityLevel> security) {
+            int knownFeatures, int suspectedFeatures, Optional<SecurityLevel> security,
+            Optional<dev.voidcraft.model.celestial.SurfaceCategory> category, int tintRgb) {
         public MapNode {
             Objects.requireNonNull(place, "place");
             Objects.requireNonNull(at, "at");
             Objects.requireNonNull(face, "face");
             Objects.requireNonNull(security, "security");
+            Objects.requireNonNull(category, "category");
             if (!Double.isFinite(ringMetres) || ringMetres < 0 || knownFeatures < 0 || suspectedFeatures < 0) {
                 throw new IllegalArgumentException("bad map node figures");
             }
+            if (tintRgb < 0 || tintRgb > 0xFFFFFF) {
+                throw new IllegalArgumentException("tint is a 24-bit colour");
+            }
+        }
+
+        /** A node with no look: drawn by its tier alone. */
+        public MapNode(Place place, MapPoint at, double ringMetres, Optional<CubeFace> face, boolean browsable,
+                int knownFeatures, int suspectedFeatures, Optional<SecurityLevel> security) {
+            this(place, at, ringMetres, face, browsable, knownFeatures, suspectedFeatures, security,
+                    Optional.empty(), 0);
         }
     }
 

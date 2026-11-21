@@ -1134,6 +1134,14 @@ public final class SpaceRuntime {
         return service.registry();
     }
 
+    /**
+     * @param key a body
+     * @return its admitted look, for the Helm map's drawing (ADR-0169 D7)
+     */
+    public Optional<dev.voidcraft.model.celestial.BodyLook> lookOf(CelestialKey key) {
+        return Optional.ofNullable(service.admittedLooks().get(key));
+    }
+
     /** @return where bodies are, as navigation reads them (ADR-0169 D5) */
     public dev.voidcraft.domain.navigation.NavigationSpace navigationSpace() {
         return dev.voidcraft.domain.navigation.NavigationSpace.of(service.registry(), service.layout());

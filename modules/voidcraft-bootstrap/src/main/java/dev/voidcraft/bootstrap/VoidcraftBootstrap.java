@@ -2652,7 +2652,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.space.SpaceRuntime booted = space;
             dev.voidcraft.domain.navigation.NavigationSpace bootedSpace = booted.navigationSpace();
             try {
-                navigation.attach(() -> Optional.of(booted.registry()), () -> Optional.of(bootedSpace));
+                navigation.attach(() -> Optional.of(booted.registry()), () -> Optional.of(bootedSpace),
+                        booted::lookOf);
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft navigation could not attach to space; the Helm map shows no charts this run",
                         failure);
