@@ -3,11 +3,12 @@
 # Issue #745's live check of `/voidcraftdev ship space`: a dedicated server and one real development client under
 # Xvfb. Judged by scripts/ship-space-judge.py from the server's own replies:
 #
-#   1. carried: a fixture plate is assembled in the Overworld, the client's player (survival) is put on her deck, and
+#   1. carried: a fixture plate is assembled in the Overworld, the client's player (creative: an open plate in space is
+#      vacuum, which kills a survival player without a suit, as it should) is put on her deck, and
 #      `ship space here` is run as that player. The same ship id then answers `inspect flight` in voidcraft:space, the
 #      player's dimension is voidcraft:space, the player stands where they stood on her deck (their offset from her
 #      anchor is the same before and after, to 1.5 m), they are not flung (three samples over 6 s within 3 m of each
-#      other), and their health is unchanged;
+#      other), and they do not die;
 #   2. console: a second plate, with nobody aboard, is sent from the console with `ship space <id> x y z`, and her pose
 #      in space is at the named point (to 1 m);
 #   3. refused: sending her again is refused because she is already in space, and `ship space here` from the console
@@ -142,7 +143,7 @@ drive() {
     start_client
     if wait_for_line "${player} joined the game" 480; then
         echo "op ${player}"
-        echo "gamemode survival ${player}"
+        echo "gamemode creative ${player}"
         sleep 5
     else
         echo "say SHIPSPACE NOCLIENT join-timeout"

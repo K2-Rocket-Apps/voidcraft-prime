@@ -1470,6 +1470,11 @@ send this run starts 64 m past the last one along +x, so ships sent one after an
 
 Other entities aboard (mobs, item frames, a seat entity) stay behind, and the reply says how many.
 
+Space is vacuum: a survival player on an open deck, or in a hull with no air, suffocates there as anywhere else in
+`voidcraft:space` (`death.attack.voidcraft.vacuum`). Test in creative, wear a suit, or send a pressurised hull. While she
+crosses, Valkyrien Skies logs a burst of `Received physics frame update for ship with ShipId: N, but a ship with this
+ShipId does not exist!` warnings for her old body; they stop once she is rebuilt in space.
+
 **What it does not do.** It is not a gameplay movement path. It keeps no journal, so a move a crash or a stop interrupts
 is not recovered: the fence is held in memory only, and on the next boot she is found wherever the engine saved her. It does not clear the destination: the default arrival is open space,
 but a named point inside the build band can put her in a rock or a station. There is no way back by this command: fly

@@ -91,8 +91,11 @@ def main():
     else:
         check("the player is not flung (3 m over 6 s)", False, f"{positions}")
     hp_after = health(samples[-1])
-    check("the player's health is unchanged", hp_before is not None and hp_after is not None
-          and hp_after >= hp_before, f"{hp_before} -> {hp_after}")
+    after_send = log[sent.start():] if sent else ""
+    death = re.search(r"\(Minecraft\) death\.\S+", after_send)
+    check("the player did not die and kept their health", death is None and hp_before is not None
+          and hp_after is not None and hp_after >= hp_before,
+          f"{hp_before} -> {hp_after}" + (f", {death.group(0)}" if death else ""))
 
     console = re.search(r"SHIPSPACE SHIP console (\d+)", log)
     console_status = section(log, "console-status", None)
