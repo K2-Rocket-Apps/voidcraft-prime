@@ -138,7 +138,12 @@ public final class SkyScene {
         }
 
         // ADR-0126 D4: stars, planets and moons with a presentation are drawn as themselves, farthest first, so a
-        // near moon passes in front of a far planet; every other body is a glyph drawn after them.
+        // near moon passes in front of a far planet. A star, planet or moon the sky did not present (it keeps its
+        // seven largest) is a plain disc drawn before them, behind every presented body: it has no depth rank, and a
+        // small body drawn over a planet it is really behind (a moon beside its planet, Issue #40's review) is a black
+        // hole in that planet, where one hidden behind a planet it is really in front of is only a missed speck.
+        // Every other glyph (a station, a wreck, a rock, an anomaly, a waypoint) is drawn after them, as before.
+        List<SkyDraw> behind = new ArrayList<>();
         List<SkyDraw> glyphs = new ArrayList<>();
         List<SkyDraw.Celestial> celestials = new ArrayList<>();
         for (CelestialProjection body : drawable) {
@@ -147,6 +152,8 @@ public final class SkyScene {
                 if (draw instanceof SkyDraw.Disc disc && body.presentation().isPresent()) {
                     celestials.add(new SkyDraw.Celestial(body.key(), body.kind(), body.direction(),
                             body.angularRadiusRadians(), disc.rgb(), body.presentation().get(), disc));
+                } else if (natural(body.kind())) {
+                    behind.add(draw);
                 } else {
                     glyphs.add(draw);
                 }
@@ -154,9 +161,15 @@ public final class SkyScene {
         }
         celestials.sort(Comparator.comparingInt((SkyDraw.Celestial celestial) -> celestial.presentation().depthRank())
                 .thenComparing(celestial -> celestial.key().toString()));
+        draws.addAll(behind);
         draws.addAll(celestials);
         draws.addAll(glyphs);
         return new Frame(draws, stars.size(), dustCount, drawable.size());
+    }
+
+    /** Whether a body is a star, a planet or a moon: one a presented body may stand in front of. */
+    private static boolean natural(CelestialKind kind) {
+        return kind == CelestialKind.STAR || kind == CelestialKind.PLANET || kind == CelestialKind.MOON;
     }
 
     private static SkyDraw.Point adjusted(SkyDraw.Point star, double minRadius, boolean twinkles) {

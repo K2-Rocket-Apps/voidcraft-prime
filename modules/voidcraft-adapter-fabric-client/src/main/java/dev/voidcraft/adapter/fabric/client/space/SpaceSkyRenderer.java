@@ -154,12 +154,15 @@ public final class SpaceSkyRenderer {
                 tesselator.end();
             }
 
-            // ADR-0126 D4: stars, planets and moons as themselves, farthest first.
+            // ADR-0126 D4: stars, planets and moons as themselves, farthest first. The frame's order is the drawing
+            // order: the bodies the sky did not present come before the presented ones (behind them) and every other
+            // glyph after, so each run of glyphs between two celestials is one batch drawn in its place.
             List<SkyDraw> glyphs = new ArrayList<>();
             CelestialPass celestials = new CelestialPass(pose, settings, frame, viewCone(pose, context));
             for (int i = emitted; i < draws.size(); i++) {
                 SkyDraw draw = draws.get(i);
                 if (draw instanceof SkyDraw.Celestial celestial) {
+                    glyphs(buffer, tesselator, pose, glyphs, basis, seconds);
                     if (!celestials.draw(celestial)) {
                         // In its place in the farthest-first order, at the pose the decision judged it by: a small
                         // far body must not land on top of a nearer cube.
@@ -170,23 +173,7 @@ public final class SpaceSkyRenderer {
                 }
             }
             celestials.finish(SkyProjectionClientState.current());
-
-            if (!glyphs.isEmpty()) {
-                RenderSystem.setShader(GameRenderer::getPositionColorShader);
-                RenderSystem.defaultBlendFunc();
-                buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-                try {
-                    for (SkyDraw draw : glyphs) {
-                        if (draw instanceof SkyDraw.Point point) {
-                            triangles(buffer, pose, point, basis);
-                        } else if (draw instanceof SkyDraw.Disc disc) {
-                            disc(buffer, pose, disc, basis, disc.opacityFactor(seconds));
-                        }
-                    }
-                } finally {
-                    tesselator.end();
-                }
-            }
+            glyphs(buffer, tesselator, pose, glyphs, basis, seconds);
         } finally {
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             RenderSystem.depthMask(true);
@@ -194,6 +181,29 @@ public final class SpaceSkyRenderer {
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
             poses.popPose();
+        }
+    }
+
+    /** Draws a run of glyphs as one batch, in order, and empties the run. */
+    private static void glyphs(BufferBuilder buffer, Tesselator tesselator, Matrix4f pose, List<SkyDraw> glyphs,
+            Basis basis, double seconds) {
+        if (glyphs.isEmpty()) {
+            return;
+        }
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.defaultBlendFunc();
+        buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        try {
+            for (SkyDraw draw : glyphs) {
+                if (draw instanceof SkyDraw.Point point) {
+                    triangles(buffer, pose, point, basis);
+                } else if (draw instanceof SkyDraw.Disc disc) {
+                    disc(buffer, pose, disc, basis, disc.opacityFactor(seconds));
+                }
+            }
+        } finally {
+            tesselator.end();
+            glyphs.clear();
         }
     }
 

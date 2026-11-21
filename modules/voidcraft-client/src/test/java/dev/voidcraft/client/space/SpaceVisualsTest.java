@@ -249,5 +249,27 @@ class SpaceVisualsTest {
             assertTrue(bodies.get(3) instanceof SkyDraw.Disc);
             assertNotEquals(null, ((SkyDraw.Celestial) bodies.get(2)).fallback().lightDirection().orElse(null));
         }
+
+        @Test
+        @DisplayName("an unpresented planet or moon is drawn behind the presented ones, a station after them")
+        void unpresentedBehind() {
+            SkyProjection sky = new SkyProjection(true, 1L, List.of(
+                    presented("sol/earth", CelestialKind.PLANET, new WorldVector(0, 0, 1), 0.1, SurfaceCategory.TERRAN,
+                            0),
+                    new CelestialProjection(new CelestialKey("voidcraft", "station"), CelestialKind.STATION,
+                            new WorldVector(0, 1, 0), 0.01, SpaceLod.SHELL),
+                    // A moon with no presentation, seen across its planet's face: it has no depth rank, and drawn after
+                    // the planet it would be a dark spot on it whether it was in front or behind.
+                    new CelestialProjection(new CelestialKey("voidcraft", "sol/earth/luna"), CelestialKind.MOON,
+                            new WorldVector(0, 0, 1), 0.005, SpaceLod.SHELL)), 0);
+            SkyScene.Frame frame = SkyScene.build(sky, new SkySettings(true, false, 0.001, false, false, false));
+            List<SkyDraw> bodies = frame.draws().subList(frame.starCount() + frame.dustCount(), frame.draws().size());
+            assertEquals(3, bodies.size());
+            assertTrue(bodies.get(0) instanceof SkyDraw.Disc, "the unpresented moon first, behind");
+            assertEquals("sol/earth", ((SkyDraw.Celestial) bodies.get(1)).key().path());
+            assertTrue(bodies.get(2) instanceof SkyDraw.Disc, "the station after, over everything");
+            assertEquals(0.0, ((SkyDraw.Disc) bodies.get(0)).direction().x(), 1.0e-12);
+            assertEquals(1.0, ((SkyDraw.Disc) bodies.get(2)).direction().y(), 1.0e-12);
+        }
     }
 }
