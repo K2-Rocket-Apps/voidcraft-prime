@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactHud;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer;
 import dev.voidcraft.client.hud.FireControlMount;
 import dev.voidcraft.client.hud.OverlayContact;
@@ -86,6 +87,9 @@ final class HoloViewPage {
         ladder(f, top + 40, bottom - 40);
         heading(f, pose, top);
         caption(f, outside.source(), exterior);
+        // A shield hit's words under the camera's name: the HUD's status line, stepped aside off the reticle.
+        ShieldImpactHud.status().ifPresent(hit -> pen.text(TacticalHoloScreen.upper(hit.text()), 44,
+                HoloLayout.BAR + 48, hit.rgb(), HoloPen.LEFT));
         // The battlespace in the corner, so the picture all round her is never out of sight.
         int corner = Math.min(132, width / 5);
         HoloLayout.Box mini = new HoloLayout.Box(width - corner - HoloLayout.GAP, bottom - corner + 12, corner,
@@ -230,11 +234,14 @@ final class HoloViewPage {
             Component tag = Component.empty().append(Component.translatable("voidcraft.tactical.holo.token",
                     mark.token().value())).append(" ").append(rangeOf(mark));
             if (mark.kind() == OverlayMark.Kind.CHEVRON) {
-                double ax = arrowX(mark) - Math.cos(mark.chevronAngle()) * 22;
+                // Inward of its arrow by its own half width and height, so the words never run under the arrow.
                 double half = pen.width(tag) / 2.0 + 2;
+                double lineHeight = pen.labelHeight();
+                double ax = arrowX(mark) - Math.cos(mark.chevronAngle()) * (half + 12);
+                double labelY = arrowY(mark) - Math.sin(mark.chevronAngle()) * (lineHeight / 2.0 + 12)
+                        - lineHeight / 2.0;
                 // Kept whole on the glass: never under the ladder, the corner battlespace or the window's edge.
-                double labelY = arrowY(mark) - Math.sin(mark.chevronAngle()) * 16 - 4;
-                double right = labelY + 9 > keepOutTop ? keepOutLeft : glassRight;
+                double right = labelY + lineHeight > keepOutTop ? keepOutLeft : glassRight;
                 ax = Math.max(ladderRight + half, Math.min(right - half, ax));
                 pen.text(tag, ax, labelY, rgb, HoloPen.CENTRE);
             } else {

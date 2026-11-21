@@ -654,7 +654,10 @@ Voidcraft's rules.
 - While the View page shows, the game's hotbar, experience bar, held item's name, crosshair and action-bar line are
   not drawn (`GuiTacticalViewMixin`) and nor is the chat log (`ChatComponentTacticalViewMixin`). They are hidden, not
   cleared: the action-bar line runs out on its own timer as ever, and one still due when the page closes is shown;
-  the chat log is whole when the page closes. Health and air are still drawn.
+  the chat log is whole when the page closes. Health and air are still drawn. The shield-impact overlay
+  (`ShieldImpactHud`) draws neither its edge flash nor its status line over the View: the page draws its own flash,
+  and sets the same status line (`ShieldImpactHud.status()`, its words, colour and accessibility answer) under the
+  camera's name, so a viewer who has flashing reduced still reads which face was hit.
 - **The exterior picture refreshes at the viewscreen pass's own rate** (ADR-0083 D1, ADR-0092: up to 20 a second
   near, slowed only to keep the passes under a tenth of the frame). The marks, the reticle and the glide are drawn
   every frame over it, projected through the pose the last picture was taken from, so they never disagree with it.
@@ -664,14 +667,20 @@ Voidcraft's rules.
 
 ### B7. Words, sounds and keys after the review
 
-- **Words have their own sizes, all from the layout's own unit**, so no word can outgrow the boxes laid out for it and
-  every size is a whole number of real pixels a font pixel (`HoloPen`): data and values one unit, the size the layout
-  was drawn for; a key's label three quarters of a unit, rounded; captions, headings and hints half a unit, rounded,
-  never under one real pixel; the page's large figures (LOCKED, a range) two units. At 1280 by 720 with the automatic
+- **Words have their own sizes, all from the layout's own unit**, so no word can outgrow the boxes laid out for it and,
+  at every window of 640 by 360 or more, every size is a whole number of real pixels a font pixel (`HoloPen`): data
+  and values one unit, the size the layout was drawn for; a key's label three quarters of a unit, rounded; captions,
+  headings and hints half a unit, rounded, never under one real pixel; the wordmark one and a half units, rounded; the
+  page's large figures (LOCKED, a range) two units. Below 640 by 360 no caption, key or wordmark is drawn larger than
+  its share of the unit. The press's answer, the newest alert and the ship's condition are values, at the data size;
+  the holotank's contact tags and the Defense face names are captions, as the mock's are, and what the seat does not
+  know (NOT RESOLVED) is a dim caption. At 1280 by 720 with the automatic
   GUI scale that is 16, 16, 8 and 32 pixels; at 1920 by 1080, 24, 16, 16 and 48; at 960 by 540, 8, 8, 8 and 16. The
   key hints and the own-ship ring's face names are half a caption where that is a whole pixel, else a caption.
 - **The Weapons board's charge arcs and bars are per bank**: the report counts ready mounts per bank, not per block,
-  so every mount on a side shows its bank's share, under a BANK heading.
+  so every mount on a side shows its bank's share, under a BANK heading. The mount list gives the column to the bars
+  only when every mount's state still fits whole beside them, and draws the heading only over bars. The designated
+  contact stays on its true bearing on the board; a beam key it would land on steps above or below it.
 - **Sounds**, from the game's own set and heard only by the operator: the acquisition beep quickening from every
   0.34 s to every 0.07 s and rising as the lock fills (the mock's ramp), the console booting, a contact first told of,
   a refused press, a camera swinging, and an alarm once when one of her own faces collapses (the readout's own

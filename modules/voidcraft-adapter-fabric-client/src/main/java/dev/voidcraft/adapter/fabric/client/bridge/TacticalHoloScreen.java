@@ -531,10 +531,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         pen.line(0, bar.h(), bar.w(), bar.h(), HoloPen.CYAN, 0.5);
         // The wordmark, large, and the ship's condition: its label dim, its value in its state's colour.
         Component wordmark = Component.translatable("voidcraft.tactical.holo.title");
-        double lift = (bar.h() - pen.lineHeight() * 2) / 2.0;
-        pen.text(wordmark, 8, lift, HoloPen.INK, HoloPen.LEFT, 2);
-        int x = 8 + pen.width(wordmark) * 2 + 14;
+        pen.title(wordmark, 8, (bar.h() - pen.titleHeight()) / 2.0, HoloPen.INK, HoloPen.LEFT);
+        int x = 8 + pen.titleWidth(wordmark) + 14;
         double textY = (bar.h() - pen.captionHeight()) / 2.0;
+        double valueY = (bar.h() - pen.lineHeight()) / 2.0;
         int limit = f.layout.tab(0, HoloPage.values().length).x() - 8;
         for (TacticalSection section : f.combat.sections()) {
             if (section.id() != TacticalSection.Id.ALERTS) {
@@ -543,12 +543,13 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             for (TacticalSection.Cell cell : section.cells()) {
                 Component label = upper(TacticalConsolePanel.componentOf(cell.label()));
                 Component value = upper(f.words(cell.value()));
-                int width = pen.captionWidth(label) + 6 + pen.captionWidth(value);
+                // The label a caption, its value at the data size: the ship's condition is read, not deciphered.
+                int width = pen.captionWidth(label) + 6 + pen.width(value);
                 if (x + width > limit) {
                     break;
                 }
                 pen.caption(label, x, textY, HoloPen.DIM, HoloPen.LEFT);
-                pen.caption(value, x + pen.captionWidth(label) + 6, textY, f.rgbOf(cell.value()), HoloPen.LEFT);
+                pen.text(value, x + pen.captionWidth(label) + 6, valueY, f.rgbOf(cell.value()), HoloPen.LEFT);
                 x += width + 14;
             }
         }
@@ -681,12 +682,14 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         // this seat is told on the right, in its own colour, as every console's alert strip words it.
         Component answer = Component.translatable("voidcraft.tactical.holo.answer", upper(f.words(f.banks.salvo())));
         int half = (row.w() - 16) / 2;
-        pen.captionFitted(answer, row.x() + 8, row.y() + 31, half - 6, f.rgbOf(f.banks.salvo()), HoloPen.LEFT);
+        // Both at the data size: they are the console's feedback, the first words read after a press.
+        double lineY = row.y() + 24 + (row.h() - 24 - pen.lineHeight()) / 2.0;
+        pen.fitted(answer, row.x() + 8, lineY, half - 6, f.rgbOf(f.banks.salvo()), HoloPen.LEFT);
         ShipAlertPresentation.Row newest = newestAlert(f);
         if (newest != null) {
-            Component text = Component.translatable("voidcraft.tactical.holo.alert", ShipAlertDrawing.rowText(newest));
-            pen.captionFitted(text, row.right() - 8, row.y() + 31, half - 6, newest.colorArgb() & 0xFFFFFF,
-                    HoloPen.RIGHT);
+            Component text = upper(Component.translatable("voidcraft.tactical.holo.alert",
+                    ShipAlertDrawing.rowText(newest)));
+            pen.fitted(text, row.right() - 8, lineY, half - 6, newest.colorArgb() & 0xFFFFFF, HoloPen.RIGHT);
         }
     }
 

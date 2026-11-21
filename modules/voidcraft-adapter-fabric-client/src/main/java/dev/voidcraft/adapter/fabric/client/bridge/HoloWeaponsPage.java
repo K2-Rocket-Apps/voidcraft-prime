@@ -315,6 +315,15 @@ final class HoloWeaponsPage {
                 new HoloLayout.Box(box.x() + 5, box.y() + 5, Math.max(40, (int) (cx - wide / 2.0 - box.x()) - 9), 22),
                 new HoloLayout.Box((int) cx + wide / 2 + 4, box.y() + 5,
                         Math.max(40, (int) (box.right() - cx - wide / 2.0) - 9), 22)};
+            if (!Double.isNaN(markX)) {
+                // The target stays on its true bearing; a beam key it would land on steps above or below it.
+                for (int index = 2; index <= 3; index++) {
+                    slots[index] = clearOf(slots[index], index, markX, markY, box);
+                }
+            } else {
+                MOVED[2] = false;
+                MOVED[3] = false;
+            }
             for (WeaponsBoard.SideKey side : board.sides()) {
                 sideKey(f, slots[side.sector().ordinal()], side);
             }
@@ -324,22 +333,8 @@ final class HoloWeaponsPage {
                     chosen == WeaponFamily.NULLSTAR ? HoloPen.VIOLET : HoloPen.AMBER, HoloPen.CENTRE);
         }
         if (!Double.isNaN(markX)) {
-            // Over the keys, but never on a key's words: a mark that would land on a side key stands just above or
-            // below it, with a leader to its true bearing on the ring.
-            double drawX = markX;
-            double drawY = markY;
-            for (HoloLayout.Box key : sideBoxes) {
-                if (key != null && markX > key.x() - 9 && markX < key.right() + 9 && markY > key.y() - 9
-                        && markY < key.bottom() + 9) {
-                    drawY = markY < key.y() + key.h() / 2.0 ? key.y() - 12 : key.bottom() + 12;
-                }
-            }
             pen.additive();
-            if (drawY != markY) {
-                pen.line(markX, markY, drawX, drawY, HoloPen.VIOLET, 0.7, 0.6);
-                pen.ring(markX, markY, 2, HoloPen.VIOLET, 1.0, 0.8);
-            }
-            HoloReticle.draw(pen, drawX, drawY, 7, f.lock, f.lockProgress, f.motion, f.nowMs, true, f.config);
+            HoloReticle.draw(pen, markX, markY, 7, f.lock, f.lockProgress, f.motion, f.nowMs, true, f.config);
         }
         // The foot of the board: where the target is, or, with none, what the chosen family is.
         if (targetLine != null) {
@@ -382,6 +377,39 @@ final class HoloWeaponsPage {
         bank.ifPresent(row -> f.keys.add(new TacticalHoloFrame.Key(box,
                 live ? () -> f.send.accept(TacticalBankButtons.bank(row.bank())) : null,
                 TacticalConsolePanel.componentOf(row.fire().tooltip()))));
+    }
+
+    /** Per beam key: whether it stood aside last frame, and to which side, so it does not flicker at the beam. */
+    private static final boolean[] MOVED = new boolean[6];
+    private static final boolean[] BELOW = new boolean[6];
+
+    /**
+     * @return a beam key's slot, moved above or below the target's mark when the mark would land on its words, kept
+     *     between the board's top row of keys and its aft key
+     */
+    private static HoloLayout.Box clearOf(HoloLayout.Box slot, int index, double markX, double markY,
+            HoloLayout.Box board) {
+        double margin = 14;
+        boolean over = markX > slot.x() - margin && markX < slot.right() + margin && markY > slot.y() - margin
+                && markY < slot.bottom() + margin;
+        if (!over) {
+            MOVED[index] = false;
+            return slot;
+        }
+        int top = board.y() + 31;
+        int bottom = board.bottom() - 40;
+        int below = (int) Math.round(markY + 16);
+        int above = (int) Math.round(markY - 16 - slot.h());
+        boolean wantBelow = MOVED[index] ? BELOW[index] : markY <= slot.y() + slot.h() / 2.0;
+        if (wantBelow && below > bottom) {
+            wantBelow = false;
+        } else if (!wantBelow && above < top) {
+            wantBelow = true;
+        }
+        MOVED[index] = true;
+        BELOW[index] = wantBelow;
+        int y = Math.max(top, Math.min(bottom, wantBelow ? below : above));
+        return new HoloLayout.Box(slot.x(), y, slot.w(), slot.h());
     }
 
     /** Her own mount blocks on the blueprint: the chosen family's lit, the rest as dim points. */
@@ -452,7 +480,8 @@ final class HoloWeaponsPage {
             }
             BankSector side = sectorOf(mount.facing());
             if (blocks.getOrDefault(side, 0) == 1 && rows.getOrDefault(side, 0) == 1) {
-                pen.caption(slotLabel(rowOf.get(side)), x + (dx > 0 ? -9 : 9), y - 10,
+                // At a key's size: the name a player matches to the mount list and the keys.
+                pen.keyFitted(slotLabel(rowOf.get(side)), x + (dx > 0 ? -9 : 9), y - 4 - pen.keyHeight(), 60,
                         rgb, dx > 0 ? HoloPen.RIGHT : HoloPen.LEFT);
             }
             if (bears && sinceFired >= 0 && sinceFired < 450 && !Double.isNaN(markX) && !f.config.motionReduced()) {
@@ -595,6 +624,14 @@ final class HoloWeaponsPage {
                 HoloPen.LEFT);
     }
 
+    /** @return a mount's state in its own words: its row's status when the report carries one */
+    private static Component stateOf(TacticalHoloFrame f, WeaponsBoard.Mount mount) {
+        return mount.row().map(found -> f.words(found.status()))
+                .orElse(Component.translatable(mount.engaging() ? "voidcraft.tactical.holo.mount.engaging"
+                        : mount.ready() ? "voidcraft.tactical.holo.mount.ready"
+                        : "voidcraft.tactical.holo.mount.blocked"));
+    }
+
     private static void mounts(TacticalHoloFrame f, HoloLayout.Box box) {
         HoloPen pen = f.pen;
         WeaponsBoard board = f.board;
@@ -612,8 +649,19 @@ final class HoloWeaponsPage {
                 pen.width(Component.translatable("voidcraft.tactical.holo.side.ventral"))) + 8;
         pen.caption(headMount, box.x() + 8, y, HoloPen.DIM, HoloPen.LEFT);
         pen.caption(headSide, sideX, y, HoloPen.DIM, HoloPen.LEFT);
-        pen.caption(Component.translatable("voidcraft.tactical.holo.mounts.head.bank"), box.right() - 6 - 30 - 4,
-                y, HoloPen.DIM, HoloPen.RIGHT);
+        // The state is what a row is read for: the bank's charge bar has the column only when every state still
+        // fits whole beside it, and its heading is drawn only over bars.
+        int textEnd = box.x() + 8 + (box.w() - 16 - fireWidth - 4);
+        int widest = 0;
+        for (WeaponsBoard.Mount mount : board.mounts()) {
+            widest = Math.max(widest, pen.width(stateOf(f, mount)));
+        }
+        int barWidth = Math.min(40, textEnd - stateX - widest - 6);
+        boolean bars = barWidth >= 16 && board.selected().bank().isPresent();
+        if (bars) {
+            pen.caption(Component.translatable("voidcraft.tactical.holo.mounts.head.bank"), textEnd, y, HoloPen.DIM,
+                    HoloPen.RIGHT);
+        }
         pen.caption(Component.translatable("voidcraft.tactical.holo.mounts.head.state"), stateX, y, HoloPen.DIM,
                 HoloPen.LEFT);
         y += 12;
@@ -636,7 +684,6 @@ final class HoloWeaponsPage {
             Optional<TacticalBanksView.MountRow> row = mount.row();
             boolean live = row.isPresent() && row.get().fire().enabled();
             // Mount, side, state: three columns, as the artifact's board has them.
-            int textWidth = box.w() - 16 - fireWidth - 4;
             pen.text(slotLabel(mount), box.x() + 8, y + 1, live ? HoloPen.AMBER : HoloPen.TEXT,
                     HoloPen.LEFT);
             if (mount.sector() != null) {
@@ -647,17 +694,13 @@ final class HoloWeaponsPage {
                         HoloPen.LEFT);
                 pen.alpha /= 0.8;
             }
-            Component state = row.map(found -> f.words(found.status()))
-                    .orElse(Component.translatable(mount.engaging() ? "voidcraft.tactical.holo.mount.engaging"
-                            : mount.ready() ? "voidcraft.tactical.holo.mount.ready"
-                            : "voidcraft.tactical.holo.mount.blocked"));
+            Component state = stateOf(f, mount);
             double charge = mount.sector() == null ? -1.0 : bankCharge(f, board.selected(), mount.sector());
-            int barWidth = Math.min(40, Math.max(0, (box.x() + 8 + textWidth) - stateX - 60));
-            if (charge >= 0.0 && barWidth >= 16) {
-                pen.bar(box.x() + 8 + textWidth - barWidth, y + 3, barWidth, 3, charge,
-                        mount.ready() ? HoloPen.CYAN : HoloPen.DIM, 8);
+            if (charge >= 0.0 && bars) {
+                pen.bar(textEnd - barWidth, y + 3, barWidth, 3, charge, mount.ready() ? HoloPen.CYAN : HoloPen.DIM,
+                        8);
             }
-            pen.fitted(state, stateX, y + 1, box.x() + 8 + textWidth - stateX - (barWidth >= 16 ? barWidth + 4 : 0),
+            pen.fitted(state, stateX, y + 1, textEnd - stateX - (bars ? barWidth + 4 : 0),
                     row.map(found -> f.rgbOf(found.status())).orElse(mount.ready() ? HoloPen.GREEN : HoloPen.DIM),
                     HoloPen.LEFT);
             // A mount beyond the keys' reach (W64, L16) is fired with its bank, as on the classic console.

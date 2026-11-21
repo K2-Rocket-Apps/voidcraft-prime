@@ -288,6 +288,18 @@ final class HoloBattlespace {
         boolean still = f.config.motionReduced();
         double[] at = new double[3];
         java.util.List<double[]> labels = new java.util.ArrayList<>();
+        if (!mini) {
+            // Every contact's own mark is kept clear of the labels first, so no number is written over a hull.
+            for (OverlayContact contact : f.contacts.contacts()) {
+                if (contact.positioned() && contact.drawable()) {
+                    place(f, contact, at);
+                    if (cam.project(at[0], at[1], at[2], A)) {
+                        double reach = Math.max(7, iconOf(contact, range) * A[3] * 1.15);
+                        labels.add(new double[] {A[0] - reach, A[1] - reach, reach * 2, reach * 2});
+                    }
+                }
+            }
+        }
         for (OverlayContact contact : f.contacts.contacts()) {
             if (!contact.positioned() || !contact.drawable()) {
                 continue;
@@ -370,8 +382,7 @@ final class HoloBattlespace {
             }
             Optional<HullSilhouetteClientState.Shell> shell =
                     HullSilhouetteClientState.shown(contact.token(), f.science);
-            double icon = range * 0.08 * (contact.sized()
-                    ? 0.8 + 0.6 * (contact.sizeBucket() + 0.5) / contact.sizeBucketCount() : 1.0);
+            double icon = iconOf(contact, range);
             double flash = target ? Math.max(0.0, 1.0 - (f.nowMs - screen.targetStruckAt) / 250.0) : 0.0;
             if (shell.isPresent()) {
                 HoloSolids.mesh(pen, cam, ContactMeshes.of(shell.get(), false), at[0], at[1], at[2], icon,
@@ -408,23 +419,28 @@ final class HoloBattlespace {
                 Component token = TacticalHoloFrame.tokenLabel(contact);
                 Component far = TacticalHoloFrame.range(f.rangeOf(contact));
                 double clear = Math.max(target ? 16 : 7, icon * pixels * 1.15) + 4;
-                double width = pen.width(token) + 4 + pen.width(far);
+                // At the caption size, as the mock's tank tags are: small beside the hulls they name.
+                double gap = pen.captionWidth(Component.literal(" "));
+                double width = pen.captionWidth(token) + gap + pen.captionWidth(far);
+                double height = pen.captionHeight() + 1;
                 double labelX = sx + clear;
-                double labelY = sy - 4;
+                double labelY = sy - height / 2.0;
                 if (labelX + width > view.right() - 4) {
                     labelX = sx - clear - width;
                 }
-                for (int tries = 0; tries < 6 && overlaps(labels, labelX, labelY, width); tries++) {
-                    labelY += 10;
+                double startY = labelY;
+                for (int tries = 0; tries < 8 && overlaps(labels, labelX, labelY, width, height); tries++) {
+                    // Down, then up, then further each way, until it is clear.
+                    labelY = startY + ((tries / 2) + 1) * (height + 1) * (tries % 2 == 0 ? 1 : -1);
                 }
-                labels.add(new double[] {labelX, labelY, width});
+                labels.add(new double[] {labelX, labelY, width, height});
                 double alphaBefore = pen.alpha;
                 pen.alpha *= strength;
                 pen.additive();
                 pen.hair(sx + (labelX > sx ? clear * 0.6 : -clear * 0.6), sy, labelX > sx ? labelX - 1
-                        : labelX + width + 1, labelY + 4, rgb, 0.5);
-                pen.text(token, labelX, labelY, rgb, HoloPen.LEFT);
-                pen.text(far, labelX + pen.width(token) + 4, labelY, HoloPen.DIM, HoloPen.LEFT);
+                        : labelX + width + 1, labelY + height / 2.0, rgb, 0.5);
+                pen.caption(token, labelX, labelY, rgb, HoloPen.LEFT);
+                pen.caption(far, labelX + pen.captionWidth(token) + gap, labelY, HoloPen.TEXT, HoloPen.LEFT);
                 pen.alpha = alphaBefore;
             }
         }
@@ -435,9 +451,17 @@ final class HoloBattlespace {
         lock(screen, f, cam, mini, view);
     }
 
-    private static boolean overlaps(java.util.List<double[]> labels, double x, double y, double width) {
+    /** @return a contact's hologram size, its disclosed size band when it has one */
+    private static double iconOf(OverlayContact contact, double range) {
+        return range * 0.08 * (contact.sized()
+                ? 0.8 + 0.6 * (contact.sizeBucket() + 0.5) / contact.sizeBucketCount() : 1.0);
+    }
+
+    private static boolean overlaps(java.util.List<double[]> labels, double x, double y, double width,
+            double height) {
         for (double[] label : labels) {
-            if (x < label[0] + label[2] && label[0] < x + width && y < label[1] + 9 && label[1] < y + 9) {
+            if (x < label[0] + label[2] && label[0] < x + width && y < label[1] + label[3]
+                    && label[1] < y + height) {
                 return true;
             }
         }

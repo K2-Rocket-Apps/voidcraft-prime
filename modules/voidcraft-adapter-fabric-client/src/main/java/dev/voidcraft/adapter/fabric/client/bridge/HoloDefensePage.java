@@ -124,7 +124,7 @@ final class HoloDefensePage {
         for (ShieldRegion region : ShieldRegion.values()) {
             double[] axis = AXES[region.ordinal()];
             // Well clear of the shell, and kept inside the glass.
-            if (!cam.project(centreX + axis[0] * rx * 1.5, centreY + axis[1] * ry * 1.7, centreZ + axis[2] * rz * 1.4,
+            if (!cam.project(centreX + axis[0] * rx * 1.8, centreY + axis[1] * ry * 1.9, centreZ + axis[2] * rz * 1.7,
                     A)) {
                 continue;
             }
@@ -132,15 +132,17 @@ final class HoloDefensePage {
             A[1] = Math.max(hero.y() + 14, Math.min(hero.bottom() - 30, A[1]));
             double value = charge == null ? 0.0 : charge[region.ordinal()];
             boolean down = charge != null && value <= 0.0;
-            pen.text(Component.translatable("voidcraft.tactical.holo.face." + region.name().toLowerCase(Locale.ROOT)),
-                    A[0], A[1] - 9, down ? HoloPen.RED : HoloPen.TEXT, HoloPen.CENTRE);
+            // The face's name a caption over its charge, as the mock labels them: small, off the shell.
+            pen.caption(Component.translatable("voidcraft.tactical.holo.face."
+                    + region.name().toLowerCase(Locale.ROOT)), A[0], A[1] - 2 - pen.captionHeight(),
+                    down ? HoloPen.RED : HoloPen.TEXT, HoloPen.CENTRE);
             pen.text(charge == null ? Component.translatable("voidcraft.tactical.holo.defense.unknown")
                     : down ? Component.translatable("voidcraft.tactical.holo.defense.down")
                     : Component.translatable("voidcraft.tactical.holo.percent", Math.round(value * 100)), A[0],
                     A[1] + 1, down ? HoloPen.RED : value < 0.5 ? HoloPen.AMBER : HoloPen.GREEN, HoloPen.CENTRE);
             if (window == region.ordinal()) {
-                pen.text(Component.translatable("voidcraft.tactical.holo.defense.window"), A[0], A[1] + 11,
-                        HoloPen.AMBER, HoloPen.CENTRE);
+                pen.caption(Component.translatable("voidcraft.tactical.holo.defense.window"), A[0],
+                        A[1] + 2 + pen.lineHeight(), HoloPen.AMBER, HoloPen.CENTRE);
             }
         }
         pen.unclip();

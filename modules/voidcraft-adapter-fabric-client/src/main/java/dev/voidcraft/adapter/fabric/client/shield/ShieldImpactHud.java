@@ -47,15 +47,11 @@ public final class ShieldImpactHud {
             return;
         }
         if (dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen.showsView(client.screen)) {
-            // The holographic Tactical console's View page draws its own hit flash and alert line (Issue #505).
+            // The holographic Tactical console's View page draws its own hit flash and sets this status line in its
+            // own layout, through status(), so neither crosses its reticle (Issue #505).
             return;
         }
-        Optional<Long> aboard = ShieldImpactClientState.aboard(client.player);
-        if (aboard.isEmpty()) {
-            return;
-        }
-        Optional<ShieldImpactEffects.BridgeFeedback> feedback = ShieldImpactClientState.effects()
-                .bridgeFeedback(aboard.get(), ShieldImpactClientState.tick());
+        Optional<ShieldImpactEffects.BridgeFeedback> feedback = feedback(client);
         if (feedback.isEmpty()) {
             return;
         }
@@ -86,9 +82,7 @@ public final class ShieldImpactHud {
                     (float) (Math.cos(phase * 1.31) * amplitude * 0.6),
                     0.0f);
         }
-        Component status = Component.translatable(live.statusKey())
-                .append(Component.literal(" — "))
-                .append(Component.translatable(regionKey(live.region())));
+        Component status = statusOf(live);
         // ADR-0094: the line at the size it has at GUI scale 2 at most, centred under the crosshair.
         float factor = HudLayout.scale(client.getWindow().getGuiScale());
         graphics.pose().scale(factor, factor, 1.0f);
@@ -101,6 +95,38 @@ public final class ShieldImpactHud {
                 live.colorArgb() | 0xFF000000,
                 true);
         graphics.pose().popPose();
+    }
+
+    /**
+     * The text status this overlay would draw now, for a surface that steps it aside and sets it in its own layout:
+     * the same words, colour and accessibility answer, so the text alternative to the flash is never lost.
+     *
+     * @return the status line and its colour, or empty when the viewer's ship is not being hit
+     */
+    public static Optional<Status> status() {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || ShieldImpactClientState.idle()) {
+            return Optional.empty();
+        }
+        return feedback(client).map(live -> new Status(statusOf(live), live.colorArgb() & 0xFFFFFF));
+    }
+
+    /** A hit's status line and its colour. */
+    public record Status(Component text, int rgb) {
+    }
+
+    private static Optional<ShieldImpactEffects.BridgeFeedback> feedback(Minecraft client) {
+        Optional<Long> aboard = ShieldImpactClientState.aboard(client.player);
+        if (aboard.isEmpty()) {
+            return Optional.empty();
+        }
+        return ShieldImpactClientState.effects().bridgeFeedback(aboard.get(), ShieldImpactClientState.tick());
+    }
+
+    private static Component statusOf(ShieldImpactEffects.BridgeFeedback live) {
+        return Component.translatable(live.statusKey())
+                .append(Component.literal(" — "))
+                .append(Component.translatable(regionKey(live.region())));
     }
 
     private static String regionKey(ShieldRegion region) {

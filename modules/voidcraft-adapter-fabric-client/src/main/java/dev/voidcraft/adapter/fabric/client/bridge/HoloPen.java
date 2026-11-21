@@ -52,12 +52,14 @@ final class HoloPen {
      *   <li>{@link #captionScale}, captions and headings: half a unit where that is a whole real pixel, rounded to
      *       one, so 8 px at 720 and 16 px at 1080 with the automatic GUI scale;</li>
      *   <li>{@link #keyScale}, a key's label: three quarters of a unit, rounded, so a key's word fits its key;</li>
+     *   <li>{@link #titleScale}, the console's wordmark: one and a half units, rounded;</li>
      *   <li>{@link #heroScale}, the page's large figures: two units.</li>
      * </ul>
      */
     final double textScale;
     final double captionScale;
     final double keyScale;
+    final double titleScale;
     final double labelScale;
     final double heroScale;
 
@@ -81,9 +83,12 @@ final class HoloPen {
         int realPerUnit = (int) Math.max(1, Math.round(unit));
         long caption = Math.max(1, Math.round(realPerUnit * 0.5));
         long key = Math.max(caption, Math.round(realPerUnit * 0.75));
+        long title = Math.max(1, Math.round(realPerUnit * 1.5));
         this.textScale = 1.0;
-        this.captionScale = caption * px;
-        this.keyScale = key * px;
+        // Below 640 by 360 a unit is less than a real pixel; no caption, key or title may then outgrow its share.
+        this.captionScale = Math.min(0.5, caption * px);
+        this.keyScale = Math.min(0.75, key * px);
+        this.titleScale = Math.min(1.5, title * px);
         this.labelScale = textScale;
         this.heroScale = 2.0;
     }
@@ -139,6 +144,21 @@ final class HoloPen {
     /** @return how tall a line of words is at the label size, units */
     double labelHeight() {
         return 8.0 * labelScale;
+    }
+
+    /** Words at the wordmark's size. */
+    void title(Component text, double x, double y, int rgb, int align) {
+        text(text, x, y, rgb, align, (float) titleScale);
+    }
+
+    /** @return how wide words are at the wordmark's size, units */
+    int titleWidth(Component text) {
+        return (int) Math.ceil(font.width(text) * titleScale);
+    }
+
+    /** @return how tall a line of words is at the wordmark's size, units */
+    double titleHeight() {
+        return 8.0 * titleScale;
     }
 
     /** Words at the hero size. */

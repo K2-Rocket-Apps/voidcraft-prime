@@ -111,11 +111,19 @@ final class HoloTargetPage {
         f.pen.caption(Component.translatable(label), x, y + 1, HoloPen.DIM, HoloPen.LEFT);
         // The bar beside it carries a known value; an unknown one is said in words, with no bar.
         if (reading instanceof TacticalReading.Unknown) {
-            f.pen.text(f.brief(reading), x + width, y, HoloPen.DIM, HoloPen.RIGHT);
+            f.pen.caption(f.brief(reading), x + width, y + 1, HoloPen.DIM, HoloPen.RIGHT);
         }
     }
 
     private static void row(TacticalHoloFrame f, String label, TacticalReading reading, int x, int y, int width) {
+        if (reading instanceof TacticalReading.Unknown) {
+            // What the seat does not know recedes: a dim caption, never louder than the values it does know.
+            Component name = Component.translatable(label);
+            f.pen.caption(name, x, y + 1, HoloPen.DIM, HoloPen.LEFT);
+            f.pen.captionFitted(f.brief(reading), x + width, y + 1, width - f.pen.captionWidth(name) - 6, HoloPen.DIM,
+                    HoloPen.RIGHT);
+            return;
+        }
         HoloBattlespace.row(f, Component.translatable(label), f.brief(reading), f.briefRgb(reading), x, y, width);
     }
 
