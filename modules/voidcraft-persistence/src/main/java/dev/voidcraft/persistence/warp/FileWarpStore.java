@@ -15,14 +15,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * {@code <world>/voidcraft/warp/warp.dat} (Issue #43, ADR-0171 D5). The navigation store's discipline, with one addition
- * the warp drive's journal needs: every save carries a generation, and {@link #acknowledged} says the newest generation
- * that is on disk, forced. The runtime enters a native move only once the save naming its intent is acknowledged.
+ * {@code <world>/voidcraft/warp/warp.dat} (Issue #43, ADR-0171 D5). The navigation store's discipline, with one
+ * addition the warp drive's journal needs: every save carries a generation, and {@link #acknowledged} says the newest
+ * generation that is on disk, forced. The runtime enters a native move only once the save naming its intent is
+ * acknowledged.
  *
- * <p><b>Load.</b> A missing file is a world where no ship has armed a warp yet. A file a newer build wrote is never read and
- * <b>never overwritten</b>: the store refuses to save for the run, so the newer build finds its file byte for byte
- * (as {@code space-objects.dat} is treated, ADR-0109 D8). A file that cannot be read at all is set aside as
- * {@code warp.dat.unreadable}, beside it, and warp is held for the run: a restart cannot recover moves it cannot read.
+ * <p><b>Load.</b> A missing file is a world where no ship has armed a warp yet. A file a newer build wrote is never
+ * read and <b>never overwritten</b>: the store refuses to save for the run, so the newer build finds its file byte for
+ * byte. A file that cannot be read at all is set aside as {@code warp.dat.unreadable}, beside it, and warp is held for
+ * the run: a restart cannot recover moves it cannot read.
  *
  * <p><b>Save.</b> Bytes are encoded on the server thread from an immutable snapshot and written on one daemon thread,
  * latest wins: written whole to a temporary file, forced, and moved over the last, so a crash mid-save leaves the
