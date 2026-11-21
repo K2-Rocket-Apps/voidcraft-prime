@@ -96,6 +96,9 @@ jobs:
           path: ${{ runner.temp }}/ci-checkout-provenance.json
           retention-days: 14
           if-no-files-found: error
+          # A "re-run all jobs" attempt uploads the same name again; without this
+          # the upload is refused. Every attempt of a run checks out the same commit.
+          overwrite: true
 
       - name: Verify the planning baseline
         shell: bash

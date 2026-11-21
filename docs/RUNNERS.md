@@ -181,7 +181,11 @@ repeating the full CI test suite. Two properties are preserved:
      dedicated-server smoke; client/hull evidence; shield-boundary live TNT; protected jar).
   On that path the release runs `./gradlew assemble verifyClientOnlyPackaging verifySelectedPins`, then
   `verifyProtectedJar` and `scripts/check-player-download.py`, skipping duplicate execution of the 600+ unit
-  tests and format/architecture gates CI already ran.
+  tests and format/architecture gates CI already ran. A run fixed by "Re-run failed jobs" counts: every attempt
+  of a run checks out the same commit, so provenance recorded by an earlier attempt is accepted, and the jobs
+  are read with `filter=latest` (each job's most recent execution, as GitHub uses for the run's own result).
+  A merge commit's tree equals the PR CI's merge tree only while the base branch has not moved since that CI
+  run, so a PR merged after another one landed takes the fallback below. The release notes say which path ran.
 - **Honest fallback (Gradle gates ≠ complete CI).** If provenance is missing/expired/untrusted, the tree
   does not match, any mandatory job is incomplete, the API fails, or `force_full_build` is set, the release
   falls back to `./gradlew build`. That is the **full Gradle build** (unit tests and in-process gates) plus

@@ -269,6 +269,29 @@ class TestValidateProvenance(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("run_attempt mismatch", reason)
 
+    def test_earlier_attempt_of_a_rerun_accepted(self):
+        # "Re-run failed jobs": Repository integrity (and its provenance) is
+        # from attempt 1 while the run's latest attempt is 2. Same run, same
+        # GITHUB_SHA, same checkout.
+        ok, reason = CHECK.validate_provenance(
+            _provenance(run_attempt=1), _make_run(run_attempt=2), REPO
+        )
+        self.assertTrue(ok, reason)
+
+    def test_attempt_zero_rejected(self):
+        ok, reason = CHECK.validate_provenance(
+            _provenance(run_attempt=0), _make_run(run_attempt=2), REPO
+        )
+        self.assertFalse(ok)
+        self.assertIn("run_attempt mismatch", reason)
+
+    def test_non_string_sha_rejected(self):
+        doc = _provenance()
+        doc["checkout_sha"] = int("1" * 40)
+        ok, reason = CHECK.validate_provenance(doc, _make_run(), REPO)
+        self.assertFalse(ok)
+        self.assertIn("not a string", reason)
+
     def test_head_sha_mismatch(self):
         ok, reason = CHECK.validate_provenance(
             _provenance(head_sha=COMMIT_PR_HEAD_B), _make_run(), REPO
@@ -846,7 +869,9 @@ class TestQueryRunJobs(unittest.TestCase):
         ):
             self.assertIsNone(CHECK.query_run_jobs(REPO, 42))
 
-    def test_attempt_endpoint_used(self):
+    def test_latest_execution_of_every_job_is_queried(self):
+        # filter=latest carries over jobs a "re-run failed jobs" attempt did not
+        # re-run; an attempt-scoped listing could omit them.
         seen = []
 
         def fake_api(endpoint):
@@ -854,9 +879,49 @@ class TestQueryRunJobs(unittest.TestCase):
             return {"total_count": 1, "jobs": [{"name": "x", "conclusion": "success"}]}
 
         with patch.object(CHECK, "_gh_api", side_effect=fake_api):
-            jobs = CHECK.query_run_jobs(REPO, 42, run_attempt=2)
+            jobs = CHECK.query_run_jobs(REPO, 42)
         self.assertEqual(len(jobs), 1)
-        self.assertIn("/attempts/2/jobs", seen[0])
+        self.assertIn("repos/K2-Rocket-Apps/voidcraft-prime/actions/runs/42/jobs", seen[0])
+        self.assertIn("filter=latest", seen[0])
+        self.assertNotIn("/attempts/", seen[0])
+
+
+class TestPrioritiseRuns(unittest.TestCase):
+    def test_merge_parent_and_release_commit_first(self):
+        unrelated = _make_run(run_id=1, head_sha=COMMIT_PR_HEAD_B)
+        pr_head = _make_run(run_id=2, head_sha=COMMIT_PR_HEAD_A)
+        manual = _make_run(run_id=3, event="workflow_dispatch", head_sha=COMMIT_RELEASE)
+        with patch.object(
+            CHECK, "get_commit_parents", return_value={COMMIT_MERGE_A, COMMIT_PR_HEAD_A}
+        ):
+            ordered = CHECK.prioritise_runs([unrelated, pr_head, manual], COMMIT_RELEASE)
+        self.assertEqual([r["id"] for r in ordered], [2, 3, 1])
+
+    def test_ordering_never_drops_runs(self):
+        runs = [_make_run(run_id=i, head_sha=COMMIT_PR_HEAD_B) for i in range(5)]
+        with patch.object(CHECK, "get_commit_parents", return_value=set()):
+            self.assertEqual(len(CHECK.prioritise_runs(runs, COMMIT_RELEASE)), 5)
+
+    def test_real_parents_of_head(self):
+        parents = CHECK.get_commit_parents("HEAD")
+        self.assertTrue(parents)
+        self.assertTrue(all(len(sha) == 40 for sha in parents))
+
+
+class TestGuardedMain(unittest.TestCase):
+    def test_unexpected_error_falls_back_instead_of_crashing(self):
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as handle:
+            path = handle.name
+        try:
+            with patch.dict(os.environ, {"GITHUB_OUTPUT": path}, clear=False):
+                with patch.object(CHECK, "main", side_effect=AttributeError("api shape")):
+                    self.assertEqual(CHECK.guarded_main([]), 0)
+            with open(path, encoding="utf-8") as handle:
+                content = handle.read()
+            self.assertIn("ci_verified=false", content)
+            self.assertNotIn("ci_verified=true", content)
+        finally:
+            os.unlink(path)
 
 
 class TestWriteOutputs(unittest.TestCase):

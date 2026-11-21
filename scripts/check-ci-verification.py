@@ -98,6 +98,33 @@ def get_git_commit_and_tree(commit_ref: str = "HEAD") -> tuple[str, str]:
     return commit_sha, tree_id
 
 
+def get_commit_parents(commit_sha: str) -> set[str]:
+    """Parent SHAs of *commit_sha* from the local clone, or an empty set."""
+    try:
+        output = subprocess.check_output(
+            ["git", "rev-list", "--parents", "-n", "1", commit_sha],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+    except subprocess.SubprocessError:
+        return set()
+    return {sha.lower() for sha in output.split()[1:]}
+
+
+def prioritise_runs(runs: list, commit_sha: str) -> list:
+    """Put the runs most likely to have tested *commit_sha*'s tree first.
+
+    A merge commit's second parent is the pull request's head, and a manual CI
+    run on the release commit has it as head_sha.  Ordering only: every run is
+    still verified the same way, so this changes API cost, never the verdict.
+    """
+    related = {commit_sha.lower()} | get_commit_parents(commit_sha)
+    return sorted(
+        runs,
+        key=lambda run: 0 if str(run.get("head_sha") or "").lower() in related else 1,
+    )
+
+
 # ---------------------------------------------------------------------------
 # GitHub API
 # ---------------------------------------------------------------------------
@@ -175,18 +202,18 @@ def query_ci_runs(repo: str, max_pages: int = MAX_RUN_PAGES) -> list:
     return runs
 
 
-def query_run_jobs(repo: str, run_id, run_attempt=None):
-    """Return jobs for a workflow run (optionally a specific attempt).
+def query_run_jobs(repo: str, run_id):
+    """Return the latest execution of every job in a workflow run.
 
+    ``filter=latest`` is what decides the run's own conclusion: after "re-run
+    failed jobs" it reports the re-run jobs' new results and the jobs carried
+    over from the earlier attempt, so a job cannot be hidden by a stale attempt.
     Returns None on API failure so the caller treats the run as unverified.
     """
-    if run_attempt is not None:
-        base = (
-            f"repos/{repo}/actions/runs/{run_id}/attempts/{run_attempt}"
-            f"/jobs?per_page={JOBS_PER_PAGE}"
-        )
-    else:
-        base = f"repos/{repo}/actions/runs/{run_id}/jobs?per_page={JOBS_PER_PAGE}"
+    base = (
+        f"repos/{repo}/actions/runs/{run_id}/jobs"
+        f"?filter=latest&per_page={JOBS_PER_PAGE}"
+    )
 
     all_jobs: list = []
     try:
@@ -313,7 +340,11 @@ def validate_provenance(doc: dict, run: dict, repo: str) -> tuple[bool, str]:
 
     if doc_run_id != api_run_id:
         return False, f"run_id mismatch (doc={doc_run_id} api={api_run_id})"
-    if doc_attempt != api_attempt:
+    # A re-run keeps the run's GITHUB_SHA and ref, so every attempt checks out
+    # the same commit.  "Re-run failed jobs" does not re-run Repository
+    # integrity, so the provenance of a green attempt N is often recorded by an
+    # earlier attempt.  An attempt from the future (or < 1) is never accepted.
+    if doc_attempt < 1 or doc_attempt > api_attempt:
         return False, (
             f"run_attempt mismatch (doc={doc_attempt} api={api_attempt})"
         )
@@ -327,6 +358,10 @@ def validate_provenance(doc: dict, run: dict, repo: str) -> tuple[bool, str]:
     api_path = run.get("path") or WORKFLOW_PATH
     if api_path != WORKFLOW_PATH:
         return False, f"API workflow path mismatch ({api_path!r})"
+
+    for key in ("head_sha", "checkout_sha", "checkout_tree"):
+        if not isinstance(doc.get(key), str):
+            return False, f"{key} is not a string"
 
     head = str(doc.get("head_sha", "")).lower()
     checkout = str(doc.get("checkout_sha", "")).lower()
@@ -609,7 +644,7 @@ def main(argv: list[str] | None = None) -> int:
         write_outputs(output_file, False)
         return 0
 
-    for run in runs:
+    for run in prioritise_runs(runs, commit_sha):
         run_id = run.get("id", "")
         run_num = run.get("run_number", "")
         run_url = run.get("html_url", "")
@@ -637,7 +672,7 @@ def main(argv: list[str] | None = None) -> int:
             f"via {tree_source}."
         )
 
-        jobs = query_run_jobs(args.repo, run_id, run_attempt=run_attempt)
+        jobs = query_run_jobs(args.repo, run_id)
         jobs_ok, jobs_detail = verify_mandatory_jobs(jobs)
         if not jobs_ok:
             print(
@@ -661,5 +696,24 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def guarded_main(argv: list[str] | None = None) -> int:
+    """Run main(); any unexpected error means "not verified", never a crash.
+
+    The release must fall back to ./gradlew build when the verifier itself is
+    broken (an API shape it did not expect, a malformed artifact), rather than
+    either failing the release or leaving ci_verified unset.
+    """
+    try:
+        return main(argv)
+    except Exception as exc:  # noqa: BLE001 - fail closed on anything
+        print(
+            f"Warning: CI verification raised {type(exc).__name__}: {exc}; "
+            "falling back to full build.",
+            file=sys.stderr,
+        )
+        write_outputs(os.environ.get("GITHUB_OUTPUT"), False)
+        return 0
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded_main())

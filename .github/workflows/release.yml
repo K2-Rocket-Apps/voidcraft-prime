@@ -161,10 +161,13 @@ jobs:
             echo "Skipping duplicate Gradle unit-test/gate execution; assembling artifacts..."
             ./gradlew assemble verifyClientOnlyPackaging verifySelectedPins \
               --build-cache --no-daemon --console=plain --stacktrace
+            # Read by the release notes, so they state what THIS release actually ran.
+            echo "RELEASE_VERIFICATION=This exact git tree passed every mandatory job of [this CI run](${CI_RUN_URL}), proven by that run's checkout provenance, so this release did not re-run Gradle's unit tests and gates; it ran assemble, verifyClientOnlyPackaging and verifySelectedPins." >> "${GITHUB_ENV}"
           else
             echo "No trustworthy complete-CI match for this tree (or force_full_build requested)."
             echo "Fallback: ./gradlew build (Gradle gates only — not a substitute for full ci.yml)."
             ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
+            echo "RELEASE_VERIFICATION=No complete ci.yml run was proven for this exact git tree (or a full build was forced), so this release ran the full ./gradlew build gate set: formatting, both architecture gates, the pin check and every module's tests. It did **not** re-run the dedicated-server smoke, client evidence, shield-boundary TNT or protected-jar live jobs." >> "${GITHUB_ENV}"
           fi
 
       - name: Build and verify the protected jar
@@ -314,7 +317,7 @@ jobs:
 
           Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above. Dependencies were resolved against strictly pinned, locked dependencies (\`gradle/verification-metadata.xml\`). Artifact and packaging integrity (including client-only entry separation and dependency pins) passed before publishing.
 
-          When a prior \`ci.yml\` run left immutable checkout provenance for this exact git tree and every mandatory CI job succeeded, this release skips re-running Gradle's unit-test gates and assembles artifacts only. Otherwise it falls back to \`./gradlew build\` (Gradle gates only — that fallback does **not** re-run dedicated-server smoke, client evidence, shield-boundary TNT, or protected-jar live phases; those remain CI-only).
+          ${RELEASE_VERIFICATION}
           NOTES
 
           echo "file=${notes_file}" >> "${GITHUB_OUTPUT}"
