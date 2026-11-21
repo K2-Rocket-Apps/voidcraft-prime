@@ -89,10 +89,10 @@ runs on the pre-review code gave the same scores. Their judged transcripts are i
 
 ### Measurements (production run)
 
-Per crossing, from `PLANET-COST` and `PLANET-TICKS`: the native move took 38 to 367 ms (the first, into a fresh
-Overworld region, the slowest), the scoped save 80 to 4,067 ms (the first save of a fresh world the slowest, as in
+Per crossing, from `PLANET-COST` and `PLANET-TICKS` over the two complete production runs (pre- and post-review):
+the native move took 38 to 495 ms, the scoped save 61 to 4,067 ms (the first save of a fresh world the slowest, as in
 #39), the extra save after moving entity passengers 144 to 2,376 ms, admission to move 16 to 24 ticks and move to
-receipt 13 to 18 ticks; whole-server tick p50 6 to 42 ms and max 0.4 to 4.5 s during a crossing. The journal grew from
+receipt 11 to 21 ticks; whole-server tick p50 6 to 42 ms and max 0.4 to 4.5 s during a crossing. The journal grew from
 198 to 602 bytes over five receipts. As in #39, the native move and the saves are opaque blocking calls: they are
 measured, not called bounded, and they are why hulls over 512 blocks are refused.
 
