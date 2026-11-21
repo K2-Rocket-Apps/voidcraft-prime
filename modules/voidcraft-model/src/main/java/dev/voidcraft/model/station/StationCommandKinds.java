@@ -288,6 +288,14 @@ public final class StationCommandKinds {
             "voidcraft", "nav.set_target", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
 
     /**
+     * The ship's confirmed route: confirm one to a charted destination, or clear it (Issue #42, ADR-0169 D6).
+     * NAVIGATION, so the Helm's seat holds it as it holds the autopilot. Desired state: the last of two orders
+     * drained in one tick is the route that stands.
+     */
+    public static final StationCommandKind NAV_SET_ROUTE = new StationCommandKind(
+            "voidcraft", "nav.set_route", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
+
+    /**
      * ENGAGE ALL on or off (ADR-0087): hand the ship's Helm and Tactical to the engagement automation,
      * which designates, locks, fires and flies through the same station commands a crew presses, or
      * take them back. Tactical's WEAPONS-domain order about the commanding ship itself
@@ -589,6 +597,7 @@ public final class StationCommandKinds {
                 TRANSPORTER_SELECT_STATION,
                 TRANSPORTER_SELECT_BEACON,
                 TRANSPORTER_EXTRACT_BEACON,
-                WEAPON_REQUEST_BARRAGE);
+                WEAPON_REQUEST_BARRAGE,
+                NAV_SET_ROUTE);
     }
 }

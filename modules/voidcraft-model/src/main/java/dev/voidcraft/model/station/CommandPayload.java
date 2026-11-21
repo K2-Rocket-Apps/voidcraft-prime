@@ -941,4 +941,42 @@ public sealed interface CommandPayload {
             Objects.requireNonNull(edit, "edit");
         }
     }
+
+    /**
+     * The Helm's route order (Issue #42, ADR-0169 D6): confirm the route to one charted destination, or clear the
+     * ship's confirmed route.
+     *
+     * <p>The payload names a destination by its stable key and nothing else: no coordinate, no leg, no hazard. The
+     * handler plans the route again on the server from the ship's own charts, so a client cannot confirm a route
+     * the server would not plan. {@link #catalogRevision} and {@link #routeDigest} are what the pilot reviewed:
+     * when the charts changed since, or the route the server plans now is not that one, the order is
+     * {@code SUPERSEDED} and the pilot reviews it again.
+     *
+     * @param destination the destination, or empty to clear the route
+     * @param preference which of the compared routes was chosen
+     * @param catalogRevision the catalog revision the reviewed route was planned under
+     * @param routeDigest the reviewed route's {@code RoutePlan.digestOf}
+     */
+    record RoutePayload(Optional<dev.voidcraft.model.celestial.CelestialKey> destination,
+            dev.voidcraft.model.navigation.RoutePreference preference, long catalogRevision, long routeDigest)
+            implements CommandPayload {
+        public RoutePayload {
+            Objects.requireNonNull(destination, "destination");
+            Objects.requireNonNull(preference, "preference");
+            destination.ifPresent(key -> {
+                if (!key.isReplicable()) {
+                    throw new IllegalArgumentException("destination key is not replicable");
+                }
+            });
+            if (catalogRevision < 0) {
+                throw new IllegalArgumentException("catalog revision must be non-negative, got " + catalogRevision);
+            }
+        }
+
+        /** @return the order that clears the ship's route */
+        public static RoutePayload clear() {
+            return new RoutePayload(Optional.empty(), dev.voidcraft.model.navigation.RoutePreference.FASTEST, 0L,
+                    0L);
+        }
+    }
 }

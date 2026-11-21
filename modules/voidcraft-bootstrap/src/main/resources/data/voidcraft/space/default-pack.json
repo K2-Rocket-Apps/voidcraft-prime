@@ -6,7 +6,10 @@
       "origin": [0, 0, 0],
       "anchor_sector": [0, 0, 0],
       "metres_per_world_metre": 100000
-    }
+    },
+    {"id": "voidcraft:centauri", "origin": [-18921460945161600, -9460730472580800, -35477739272178000], "anchor_sector": [5, 0, -5], "metres_per_world_metre": 100000},
+    {"id": "voidcraft:barnard", "origin": [-567643828354848, 14191095708871200, 54588414826791208], "anchor_sector": [-5, 0, 5], "metres_per_world_metre": 100000},
+    {"id": "voidcraft:vael", "origin": [75685843780646400, 4730365236290400, 18921460945161600], "anchor_sector": [-5, 0, -5], "metres_per_world_metre": 100000}
   ],
   "bodies": [
     {
@@ -85,7 +88,12 @@
       "rotation": {"period_ticks": 2470, "phase_ticks": 900, "tilt_mrad": 439},
       "look": {"category": "desert", "clouds_permille": 40,
         "atmosphere": {"rgb": "#E8A27A", "density_permille": 250, "thickness_permille": 30}}
-    }
+    },
+    {"id": "voidcraft:sol/earth/luna", "kind": "moon", "system": "voidcraft:sol", "orbit": {"parent": "voidcraft:sol/earth", "radius_m": 26000000000, "period_ticks": 3600, "phase_ticks": 900}, "radius_m": 1737400, "appearance": "rocky_grey", "visual_radius_m": 3000000000, "rotation": {"period_ticks": 3600, "phase_ticks": 900, "tilt_mrad": 27}, "look": {"category": "barren"}},
+    {"id": "voidcraft:centauri", "kind": "star", "system": "voidcraft:centauri", "position": [-18921460945161600, -9460730472580800, -35477739272178000], "radius_m": 600000000, "appearance": "star_yellow", "rotation": {"period_ticks": 6000, "phase_ticks": 0, "tilt_mrad": 100}, "look": {"category": "stellar", "atmosphere": {"rgb": "#FFE4A0", "density_permille": 600, "thickness_permille": 300}}},
+    {"id": "voidcraft:centauri/tessaly", "kind": "planet", "system": "voidcraft:centauri", "orbit": {"parent": "voidcraft:centauri", "radius_m": 40000000000, "period_ticks": 12000, "phase_ticks": 3000}, "radius_m": 5800000, "appearance": "ocean_blue", "visual_radius_m": 6000000000, "rotation": {"period_ticks": 2400, "phase_ticks": 0, "tilt_mrad": 300}, "look": {"category": "oceanic", "clouds_permille": 300}},
+    {"id": "voidcraft:barnard", "kind": "star", "system": "voidcraft:barnard", "position": [-567643828354848, 14191095708871200, 54588414826791208], "radius_m": 600000000, "appearance": "star_yellow", "rotation": {"period_ticks": 6000, "phase_ticks": 0, "tilt_mrad": 100}, "look": {"category": "stellar", "atmosphere": {"rgb": "#FF8A5C", "density_permille": 600, "thickness_permille": 300}}},
+    {"id": "voidcraft:vael", "kind": "star", "system": "voidcraft:vael", "position": [75685843780646400, 4730365236290400, 18921460945161600], "radius_m": 600000000, "appearance": "star_yellow", "rotation": {"period_ticks": 6000, "phase_ticks": 0, "tilt_mrad": 100}, "look": {"category": "stellar", "atmosphere": {"rgb": "#B8C8FF", "density_permille": 600, "thickness_permille": 300}}}
   ],
   "types": [
     {
