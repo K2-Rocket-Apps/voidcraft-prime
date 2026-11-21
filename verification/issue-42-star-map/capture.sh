@@ -78,7 +78,7 @@ sleep 2
 export DISPLAY="${display_number}"
 
 echo "==> launching the development client with the star map tour installed on ${DISPLAY}"
-setsid ./gradlew runClient --offline --no-daemon --console=plain -Dorg.gradle.workers.max=2 \
+setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 \
     -Dvoidcraft.devCommands=true -Dvoidcraft.bridgeDiagnostics=true > "${log}" 2>&1 &
 launcher_pid=$!
 sleep 1
