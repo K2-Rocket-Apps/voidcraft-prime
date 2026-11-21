@@ -330,7 +330,7 @@ public final class HelmNavigationMapScreen extends Screen {
         NavMapView view = maybe.get();
         title(graphics, view.focus().name(), tierWord(view.focus().tier()) + "  •  "
                 + NavText.level(view.focus().level()).toUpperCase(Locale.ROOT), t);
-        HoloChrome.panel(graphics, mapX - 2, mapY - 2, mapWidth + 4, mapHeight + 4, 0xFF000000 | CYAN, true);
+        card(graphics, mapX - 2, mapY - 2, mapWidth + 4, mapHeight + 4, CYAN);
         if (list) {
             drawLines(graphics, NavText.lines(view), mapX + 8, mapY + 8, mapWidth - 16, mapHeight - 16, listScroll,
                     0xFFD8F6FF);
@@ -487,9 +487,9 @@ public final class HelmNavigationMapScreen extends Screen {
         String left = "CHARTS REV " + view.chartsRevision() + "   CATALOG " + view.catalogRevision();
         graphics.drawString(font, left, mapX + 6, mapY + 5, 0xFF5FB8D0);
         String right = String.format(Locale.ROOT, "x%.2f  %s", shownZoom, tilt < 1 ? "3D" : "2D");
-        graphics.drawString(font, right, mapX + mapWidth - font.width(right) - 34, mapY + 5, 0xFF5FB8D0);
-        double rx = mapX + mapWidth - 16;
-        double ry = mapY + 22;
+        graphics.drawString(font, right, mapX + mapWidth - font.width(right) - 6, mapY + 5, 0xFF5FB8D0);
+        double rx = mapX + mapWidth - 18;
+        double ry = mapY + mapHeight - 20;
         double squash = Math.max(tilt, 0.55);
         StarMapGfx.ellipse(graphics, rx, ry, 9, squash, 1.0, 0, 2 * Math.PI, CYAN, 0.6);
         StarMapGfx.triangle(graphics, rx, ry - 9 * squash - 4, rx - 3, ry - 9 * squash + 2, rx + 3,
@@ -816,7 +816,7 @@ public final class HelmNavigationMapScreen extends Screen {
             String eta = option.preference().name() + "  " + NavText.duration(option.seconds());
             int mx = (int) ((ax + bx) / 2 - uy * (lane == 0 ? -14 : 14)) - font.width(eta) / 2;
             int my = (int) ((ay + by) / 2 + ux * (lane == 0 ? -14 : 14)) - 4;
-            HoloChrome.panel(graphics, mx - 4, my - 3, font.width(eta) + 8, 14, 0xFF000000 | colour, true);
+            card(graphics, mx - 4, my - 3, font.width(eta) + 8, 14, colour);
             graphics.drawString(font, eta, mx, my, 0xFF000000 | colour);
             lane++;
         }
@@ -859,7 +859,7 @@ public final class HelmNavigationMapScreen extends Screen {
         int h = lines.size() * 10 + 8;
         int x = Math.min(mouseX + 14, width - w - 4);
         int y = Math.min(mouseY + 10, height - h - 4);
-        HoloChrome.panel(graphics, x, y, w, h, 0xFF000000 | CYAN, true);
+        card(graphics, x, y, w, h, CYAN);
         for (int i = 0; i < lines.size(); i++) {
             graphics.drawString(font, lines.get(i), x + 5, y + 5 + i * 10, i == 0 ? 0xFFFFFFFF : 0xFFB0E0F0);
         }
@@ -883,7 +883,7 @@ public final class HelmNavigationMapScreen extends Screen {
                 }
                 case CONFIRMED -> confirmedCard(graphics, view.confirmed().orElseThrow(), card);
                 case HINT -> {
-                    HoloChrome.panel(graphics, sideX, card.y(), SIDE, card.height(), 0xFF000000 | CYAN, true);
+                    card(graphics, sideX, card.y(), SIDE, card.height(), CYAN);
                     drawLines(graphics, List.of(Component.translatable("screen.voidcraft.nav_map.hint").getString()),
                             sideX + 8, card.y() + 8, SIDE - 16, card.height() - 12, 0, 0xFFB0E0F0);
                 }
@@ -894,7 +894,7 @@ public final class HelmNavigationMapScreen extends Screen {
     private void selectionCard(GuiGraphics graphics, NavMapView.Selection selected, Card card) {
         int x = sideX;
         int y = card.y();
-        HoloChrome.panel(graphics, x, y, SIDE, card.height(), 0xFF000000 | GOLD, true);
+        card(graphics, x, y, SIDE, card.height(), GOLD);
         graphics.pose().pushPose();
         graphics.pose().translate(x + 8, y + 7, 0);
         graphics.pose().scale(1.3f, 1.3f, 1f);
@@ -937,7 +937,7 @@ public final class HelmNavigationMapScreen extends Screen {
     private void routeCard(GuiGraphics graphics, NavMapView.RouteOption option, int x, int y, int w, int h,
             double t) {
         int colour = option.preference() == RoutePreference.FASTEST ? AMBER : GREEN;
-        HoloChrome.panel(graphics, x, y, w, h, 0xFF000000 | colour, true);
+        card(graphics, x, y, w, h, colour);
         StarMapGfx.fill(graphics, x + 2, y + 2, x + w - 2, y + 14, StarMapGfx.argb(colour, 0.40),
                 StarMapGfx.argb(colour, 0.04));
         graphics.drawString(font, option.preference().name(), x + 6, y + 4, 0xFFFFFFFF);
@@ -1015,7 +1015,7 @@ public final class HelmNavigationMapScreen extends Screen {
         int colour = current ? GREEN : RED;
         int x = sideX;
         int y = card.y();
-        HoloChrome.panel(graphics, x, y, SIDE, card.height(), 0xFF000000 | colour, true);
+        card(graphics, x, y, SIDE, card.height(), colour);
         graphics.drawString(font, "ACTIVE ROUTE", x + 8, y + 5, 0xFF7FD8F0);
         chip(graphics, x + SIDE - 8 - chipWidth(confirmed.status().name()), y + 3, confirmed.status().name(), colour);
         graphics.drawString(font, font.plainSubstrByWidth("→ " + confirmed.destination().name() + "  •  "
@@ -1070,6 +1070,18 @@ public final class HelmNavigationMapScreen extends Screen {
             case DESCENT -> "v";
             case ASCENT -> "A";
         };
+    }
+
+    /**
+     * The star map's own glass: a dark gradient, a chamfered outline and a lit top edge, with no rule through its
+     * body, so a large figure can sit anywhere in it.
+     */
+    private void card(GuiGraphics graphics, int x, int y, int w, int h, int colour) {
+        StarMapGfx.fill(graphics, x, y, x + w, y + h, 0xEA071722, 0xEA030A12);
+        StarMapGfx.fill(graphics, x + 2, y + 1, x + w - 2, y + 3, StarMapGfx.argb(colour, 0.9),
+                StarMapGfx.argb(colour, 0.0));
+        HoloChrome.outline(graphics, x, y, w, h, 3, StarMapGfx.argb(colour, 0.85));
+        StarMapGfx.glow(graphics, x + w / 2.0, y, Math.min(w, 160) * 0.6, colour, 0.12);
     }
 
     private int chipWidth(String text) {
