@@ -9,9 +9,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Where Issue #745's {@code ship space} puts a ship, and whether she may go there: pure, so every refusal is testable
- * without a server. A ship keeps her rotation; her world anchor is the named point, or by default one in front of the
- * Cradle where {@code space go} arrives, each later default send this run moved along +x past the last one.
+ * Where Issue #745's {@code ship space} and {@code ship overworld} put a ship, and whether she may go there: pure, so
+ * every refusal is testable without a server. A ship keeps her rotation. Sent to space, her world anchor is the named
+ * point, or by default one in front of the Cradle where {@code space go} arrives, each later default send this run
+ * moved along +x past the last one; brought back, it is the point the caller names.
  */
 public final class SpaceRelocationPlanner {
 
@@ -50,7 +51,7 @@ public final class SpaceRelocationPlanner {
     private double nextOffset;
 
     /**
-     * Plans one send. Nothing changes until {@link #accept} is called with the answer.
+     * Plans one send to space. Nothing changes until {@link #accept} is called with the answer.
      *
      * @param current her frame now
      * @param extent her hull's block extent, in her own frame
@@ -64,16 +65,7 @@ public final class SpaceRelocationPlanner {
             Band band, Border border, int playersAboard) {
         Objects.requireNonNull(current, "current");
         Objects.requireNonNull(extent, "extent");
-        Objects.requireNonNull(space, "space");
         Objects.requireNonNull(requested, "requested");
-        Objects.requireNonNull(band, "band");
-        Objects.requireNonNull(border, "border");
-        if (current.dimension().equals(space)) {
-            return new Refused("she is already in " + space + "; fly her, or /vs teleport her, within it");
-        }
-        if (playersAboard > MAX_PLAYERS) {
-            return new Refused(playersAboard + " players are aboard; at most " + MAX_PLAYERS + " are carried");
-        }
         WorldPoint anchor;
         if (requested.isPresent()) {
             anchor = requested.orElseThrow(); // A WorldPoint is finite by construction.
@@ -84,18 +76,45 @@ public final class SpaceRelocationPlanner {
             anchor = new WorldPoint(DEFAULT_ARRIVAL.x() + nextOffset - fromAnchorToMinX, DEFAULT_ARRIVAL.y(),
                     DEFAULT_ARRIVAL.z());
         }
-        ShipFrame target = new ShipFrame(space, current.modelAnchor(), anchor, current.rotation(), current.scale());
+        return planAt(current, extent, space, anchor, requested.isEmpty(), band, border, playersAboard);
+    }
+
+    /**
+     * Plans one move to a named world anchor in any dimension ({@code ship overworld}). The default-arrival spacing
+     * is neither read nor advanced.
+     */
+    public Result planTo(ShipFrame current, BlockRegion extent, DimensionKey destination, WorldPoint anchor, Band band,
+            Border border, int playersAboard) {
+        Objects.requireNonNull(anchor, "anchor");
+        return planAt(current, extent, destination, anchor, false, band, border, playersAboard);
+    }
+
+    private static Result planAt(ShipFrame current, BlockRegion extent, DimensionKey destination, WorldPoint anchor,
+            boolean defaulted, Band band, Border border, int playersAboard) {
+        Objects.requireNonNull(current, "current");
+        Objects.requireNonNull(extent, "extent");
+        Objects.requireNonNull(destination, "destination");
+        Objects.requireNonNull(band, "band");
+        Objects.requireNonNull(border, "border");
+        if (current.dimension().equals(destination)) {
+            return new Refused("she is already in " + destination + "; fly her, or /vs teleport her, within it");
+        }
+        if (playersAboard > MAX_PLAYERS) {
+            return new Refused(playersAboard + " players are aboard; at most " + MAX_PLAYERS + " are carried");
+        }
+        ShipFrame target = new ShipFrame(destination, current.modelAnchor(), anchor, current.rotation(),
+                current.scale());
         Box there = box(target, extent);
         if (there.minY() < band.minY() || there.maxY() > band.maxYExclusive()) {
             return new Refused(String.format(java.util.Locale.ROOT,
-                    "her hull would span y %.1f to %.1f; %s holds y %d to %d", there.minY(), there.maxY(), space,
-                    band.minY(), band.maxYExclusive() - 1));
+                    "her hull would span y %.1f to %.1f; %s holds y %d to %d", there.minY(), there.maxY(),
+                    destination, band.minY(), band.maxYExclusive() - 1));
         }
         if (!border.contains(there.minX(), there.minZ()) || !border.contains(there.maxX(), there.maxZ())
                 || !border.contains(there.minX(), there.maxZ()) || !border.contains(there.maxX(), there.minZ())) {
-            return new Refused("her hull would cross " + space + "'s world border");
+            return new Refused("her hull would cross " + destination + "'s world border");
         }
-        return new Accepted(target, there, requested.isEmpty());
+        return new Accepted(target, there, defaulted);
     }
 
     /** Records a send that went ahead, so the next default send lands past her. */

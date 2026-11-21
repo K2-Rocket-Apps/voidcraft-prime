@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Issue #745's live check of `/voidcraftdev ship space`: a dedicated server and one real development client under
+# Issue #745's live check of `/voidcraftdev ship space` and `ship overworld`: a dedicated server and one real development client under
 # Xvfb. Judged by scripts/ship-space-judge.py from the server's own replies:
 #
 #   1. carried: a fixture plate is assembled in the Overworld, the client's player (creative: an open plate in space is
@@ -11,8 +11,11 @@
 #      other), and they do not die;
 #   2. console: a second plate, with nobody aboard, is sent from the console with `ship space <id> x y z`, and her pose
 #      in space is at the named point (to 1 m);
+#   1b. back: the same player runs `ship overworld here` in space; she returns to where she left (to 1 m) and the
+#      player stands on her deck again in the Overworld, alive;
 #   3. refused: sending her again is refused because she is already in space, and `ship space here` from the console
-#      is refused.
+#      is refused;
+#   4. home: `ship overworld <id>` from the console, with no point, returns the uncrewed ship to where she left.
 #
 # What it does NOT establish: a ship larger than the fixture plate, a crash mid-move (there is no recovery by design),
 # frame times.
@@ -179,6 +182,22 @@ drive() {
     sleep 2
     player_sample after3
 
+    # 1b. back: the same player, still aboard in space, brings her home with `ship overworld here`.
+    mark back-before
+    echo "voidcraftdev inspect flight ${carried}"
+    sleep 2
+    echo "execute as ${player} at @s run voidcraftdev ship overworld here"
+    sleep 15
+    mark back-status
+    echo "voidcraftdev ship space status"
+    sleep 2
+    mark back-pose
+    echo "voidcraftdev inspect flight ${carried}"
+    sleep 2
+    player_sample back1
+    sleep 4
+    player_sample back2
+
     # 2. console.
     echo "voidcraftdev ship spawnfixture ${second_x} ${plate_y} ${plate_z}"
     sleep 30
@@ -203,6 +222,16 @@ drive() {
     sleep 2
     mark refused-here
     echo "voidcraftdev ship space here"
+    sleep 2
+
+    # 4. home from the console: no point, so to where `ship space` took her from.
+    echo "voidcraftdev ship overworld ${uncrewed}"
+    sleep 15
+    mark home-status
+    echo "voidcraftdev ship space status"
+    sleep 2
+    mark home-pose
+    echo "voidcraftdev inspect flight ${uncrewed}"
     sleep 2
     mark done
     echo "stop"

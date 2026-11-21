@@ -27,10 +27,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code /voidcraftdev ship space} (Issue #745): each form reaches {@code shipSpace} with the ship typed and the
- * anchor typed or none, {@code status} reaches its own verb, {@code here} is refused from the console, a gateway
- * refusal reaches the sender, and the command sits behind the suite's permission-level-4 gate. What the relocation does
- * is {@code SpaceRelocationPlannerTest}'s and the live smoke's concern.
+ * {@code /voidcraftdev ship space} and {@code ship overworld} (Issue #745): each form reaches its verb with the ship
+ * typed and the anchor typed or none, {@code status} reaches its own verb, {@code here} is refused from the console, a
+ * gateway refusal reaches the sender, and the commands sit behind the suite's permission-level-4 gate. What the move
+ * does is {@code SpaceRelocationPlannerTest}'s and the live smoke's concern.
  */
 class DevCommandsShipSpaceTest {
 
@@ -54,6 +54,12 @@ class DevCommandsShipSpaceTest {
         assertEquals(1, run(dispatcher, "voidcraftdev ship space 12 1000 200 -3000.5"));
         assertEquals(List.of("resolveShip(12)", "shipSpace(ship#12, 1000.0 200.0 -3000.5)"), calls);
 
+        assertEquals(1, run(dispatcher, "voidcraftdev ship overworld 12"));
+        assertEquals(List.of("resolveShip(12)", "shipOverworld(ship#12, default)"), calls);
+
+        assertEquals(1, run(dispatcher, "voidcraftdev ship overworld 12 8 -60 8"));
+        assertEquals(List.of("resolveShip(12)", "shipOverworld(ship#12, 8.0 -60.0 8.0)"), calls);
+
         assertEquals(1, run(dispatcher, "voidcraftdev ship space status"));
         assertEquals(List.of("shipSpaceStatus()"), calls);
         assertEquals(List.of("status line"), said);
@@ -65,6 +71,7 @@ class DevCommandsShipSpaceTest {
         CommandDispatcher<CommandSourceStack> dispatcher = dispatcher();
         assertEquals(0, run(dispatcher, "voidcraftdev ship space here"));
         assertEquals(List.of("'here' requires a player source; pass an explicit ship id from console"), said);
+        assertEquals(0, run(dispatcher, "voidcraftdev ship overworld here"));
         assertTrue(calls.isEmpty(), "nothing reached the gateway: " + calls);
     }
 
@@ -81,7 +88,8 @@ class DevCommandsShipSpaceTest {
     void permissionGate() {
         CommandDispatcher<CommandSourceStack> dispatcher = dispatcher();
         for (String line : List.of("voidcraftdev ship space 12", "voidcraftdev ship space here",
-                "voidcraftdev ship space 12 0 100 0", "voidcraftdev ship space status")) {
+                "voidcraftdev ship space 12 0 100 0", "voidcraftdev ship space status",
+                "voidcraftdev ship overworld 12", "voidcraftdev ship overworld here 0 64 0")) {
             ParseResults<CommandSourceStack> denied = dispatcher.parse(line, source(2));
             assertTrue(denied.getContext().getNodes().isEmpty(), "a level-2 operator does not reach the root: " + line);
             ParseResults<CommandSourceStack> allowed = dispatcher.parse(line, source(4));
@@ -109,6 +117,13 @@ class DevCommandsShipSpaceTest {
                         calls.add("shipSpace(" + ship.ship() + ", "
                                 + at.map(p -> p.x() + " " + p.y() + " " + p.z()).orElse("default") + ")");
                         yield List.of("sending");
+                    }
+                    case "shipOverworld" -> {
+                        @SuppressWarnings("unchecked")
+                        Optional<WorldPoint> at = (Optional<WorldPoint>) args[1];
+                        calls.add("shipOverworld(" + ((ShipHandle) args[0]).ship() + ", "
+                                + at.map(p -> p.x() + " " + p.y() + " " + p.z()).orElse("default") + ")");
+                        yield List.of("bringing back");
                     }
                     case "shipSpaceStatus" -> {
                         calls.add("shipSpaceStatus()");

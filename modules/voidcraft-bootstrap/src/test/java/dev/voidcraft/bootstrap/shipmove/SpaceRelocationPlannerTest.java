@@ -90,6 +90,28 @@ class SpaceRelocationPlannerTest {
     }
 
     @Test
+    @DisplayName("brought back, she goes to the named point in the Overworld, keeps her rotation, and moves no default")
+    void bringBack() {
+        SpaceRelocationPlanner planner = new SpaceRelocationPlanner();
+        Rotation yawed = Rotation.ofAxisAngle(0, 1, 0, Math.PI / 3);
+        ShipFrame inSpace = new ShipFrame(SPACE, MODEL_ANCHOR, new WorldPoint(150_000.5, 128.5, 3_000.5), yawed, 1.0);
+        SpaceRelocationPlanner.Band overworldBand = new SpaceRelocationPlanner.Band(-64, 320);
+        var back = assertInstanceOf(SpaceRelocationPlanner.Accepted.class, planner.planTo(inSpace, EXTENT, OVERWORLD,
+                new WorldPoint(40.5, 80.5, -12.5), overworldBand, OPEN, 1));
+        assertEquals(OVERWORLD, back.target().dimension());
+        assertEquals(new WorldPoint(40.5, 80.5, -12.5), back.target().worldAnchor());
+        assertEquals(yawed, back.target().rotation());
+        planner.accept(back);
+        var next = (SpaceRelocationPlanner.Accepted) planner.plan(overworld(Rotation.IDENTITY), EXTENT, SPACE,
+                Optional.empty(), BAND, OPEN, 0);
+        assertEquals(SpaceRelocationPlanner.DEFAULT_ARRIVAL.x(), next.box().minX(), 1e-9);
+        assertRefused(planner.planTo(overworld(Rotation.IDENTITY), EXTENT, OVERWORLD, new WorldPoint(0, 80, 0),
+                overworldBand, OPEN, 0), "already in minecraft:overworld");
+        assertRefused(planner.planTo(inSpace, EXTENT, OVERWORLD, new WorldPoint(0, 318, 0), overworldBand, OPEN, 0),
+                "holds y -64 to 319");
+    }
+
+    @Test
     @DisplayName("sixteen players aboard are carried")
     void sixteenPlayersAreCarried() {
         assertInstanceOf(SpaceRelocationPlanner.Accepted.class, new SpaceRelocationPlanner().plan(

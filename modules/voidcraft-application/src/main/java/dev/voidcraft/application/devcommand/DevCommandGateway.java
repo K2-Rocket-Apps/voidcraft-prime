@@ -847,7 +847,20 @@ public interface DevCommandGateway {
         throw new DevCommandGatewayException("ship relocation is not composed on this server");
     }
 
-    /** How the last {@link #shipSpace} went, or the one in flight. */
+    /**
+     * Brings a ship, and every player standing aboard her, to the Overworld ({@code /voidcraftdev ship overworld},
+     * Issue #745), by the same move as {@link #shipSpace}.
+     *
+     * @param ship the ship
+     * @param anchor her world anchor in the Overworld, or empty for where {@link #shipSpace} took her from this run
+     * @return what was started
+     * @throws DevCommandGatewayException when she may not be moved, with the reason
+     */
+    default List<String> shipOverworld(ShipHandle ship, Optional<WorldPoint> anchor) {
+        throw new DevCommandGatewayException("ship relocation is not composed on this server");
+    }
+
+    /** How the last {@link #shipSpace} or {@link #shipOverworld} went, or the one in flight. */
     default List<String> shipSpaceStatus() {
         throw new DevCommandGatewayException("ship relocation is not composed on this server");
     }

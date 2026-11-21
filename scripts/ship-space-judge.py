@@ -97,6 +97,25 @@ def main():
           and hp_after is not None and hp_after >= hp_before,
           f"{hp_before} -> {hp_after}" + (f", {death.group(0)}" if death else ""))
 
+    back_status = section(log, "back-status", None)
+    back = re.search(r"ship (\d+) arrived in minecraft:overworld .* (\d+) player\(s\) put back aboard", back_status)
+    check("back: she returned to the Overworld with the player", back is not None and back.group(2) == "1",
+          back.group(0) if back else back_status.strip()[-200:])
+    back_pose = pose(section(log, "back-pose", None))
+    check("back: she is where she left (1 m)", back_pose is not None and ship_before is not None
+          and distance(back_pose, ship_before) <= 1.0, f"{back_pose} vs {ship_before}")
+    back_samples = [section(log, f"back{i}", None) for i in (1, 2)]
+    back_positions = [position(b) for b in back_samples]
+    if back_pose and player_before and back_positions[0] and ship_before:
+        drift = distance(tuple(p - s for p, s in zip(player_before, ship_before)),
+                         tuple(p - s for p, s in zip(back_positions[0], back_pose)))
+        check("back: the player is in the Overworld on her deck (1.5 m), not flung",
+              all(dimension(b) == "minecraft:overworld" for b in back_samples) and drift <= 1.5
+              and back_positions[1] is not None and distance(back_positions[0], back_positions[1]) <= 3.0,
+              f"{[dimension(b) for b in back_samples]}, {drift:.2f} m")
+    else:
+        check("back: the player is in the Overworld on her deck (1.5 m), not flung", False, f"{back_positions}")
+
     console = re.search(r"SHIPSPACE SHIP console (\d+)", log)
     console_status = section(log, "console-status", None)
     check("console: an uncrewed ship arrived", console is not None and re.search(
@@ -110,6 +129,14 @@ def main():
     check("refused: a ship already in space", "already in voidcraft:space" in again, again.strip()[-160:])
     here = section(log, "refused-here", None)
     check("refused: here from the console", "'here' requires a player source" in here, here.strip()[-160:])
+
+    home = section(log, "home-status", None)
+    check("home: the uncrewed ship returned to the Overworld", console is not None and re.search(
+        rf"ship {console.group(1) if console else 'x'} arrived in minecraft:overworld", home) is not None,
+          home.strip()[-200:])
+    home_pose = pose(section(log, "home-pose", None))
+    check("home: she is near where she left (fixture plate at x 40)", home_pose is not None
+          and abs(home_pose[0] - 40.5) <= 1.0 and abs(home_pose[2] - 8.5) <= 1.0, f"{home_pose}")
 
     passed = sum(results)
     print(f"{passed}/{len(results)} assertions passed")
