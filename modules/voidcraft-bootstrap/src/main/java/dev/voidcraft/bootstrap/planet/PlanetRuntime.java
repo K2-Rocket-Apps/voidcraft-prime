@@ -1463,8 +1463,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             WorldPoint at = passenger.kind() == PassengerKind.SHIPYARD
                     ? new WorldPoint(local.x(), local.y(), local.z()) : frame.toWorld(local);
             atSource.setDeltaMovement(0, 0, 0);
-            boolean moved = atSource.teleportTo(to.orElseThrow(), at.x(), at.y(), at.z(), java.util.Set.of(),
-                    atSource.getYRot(), atSource.getXRot());
+            atSource.teleportTo(to.orElseThrow(), at.x(), at.y(), at.z(), java.util.Set.of(), atSource.getYRot(),
+                    atSource.getXRot());
+            // Proved by lookup, not by teleportTo's answer (seen live: it answered false for a move that happened):
+            // the old entity is gone and one with her UUID is in the destination.
+            boolean moved = atSource.isRemoved() && to.orElseThrow().getEntity(passenger.id()) != null;
             if (!moved) {
                 note("passenger " + passenger.id() + " could not be moved; it stays in " + manifest.request().source()
                         .frame().dimension());
