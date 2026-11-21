@@ -1470,9 +1470,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             atSource.setDeltaMovement(0, 0, 0);
             atSource.teleportTo(to.orElseThrow(), at.x(), at.y(), at.z(), java.util.Set.of(), atSource.getYRot(),
                     atSource.getXRot());
-            // Proved by lookup, not by teleportTo's answer (seen live: it answered false for a move that happened):
-            // the old entity is gone and one with her UUID is in the destination.
-            boolean moved = atSource.isRemoved() && to.orElseThrow().getEntity(passenger.id()) != null;
+            // Proved by the old entity's removal for the dimension change, which teleportTo does only once the copy
+            // with her UUID is added. Not by its boolean (seen live: false for a move that happened), and not by a
+            // lookup in the destination, which cannot see an entity added to a chunk that has not loaded yet.
+            boolean moved = atSource.isRemoved()
+                    && atSource.getRemovalReason() == Entity.RemovalReason.CHANGED_DIMENSION;
             if (!moved) {
                 note("passenger " + passenger.id() + " could not be moved; it stays in " + manifest.request().source()
                         .frame().dimension());
