@@ -38,7 +38,9 @@ final class HoloReticle {
         double seconds = still ? 0.0 : nowMs / 1000.0;
         boolean degraded = lock == LockState.DEGRADED;
         boolean locked = lock == LockState.LOCKED;
-        int rgb = locked ? HoloPen.VIOLET : degraded ? HoloPen.AMBER : HoloPen.CYAN;
+        int rgb = lockRgb(lock, config);
+        // A degraded lock flickers and shakes, unless the viewer has asked for neither motion nor flashing.
+        boolean flicker = degraded && !still && !config.flashReduced();
         double cx = x;
         double cy = y;
         if (degraded && !still) {
@@ -54,7 +56,7 @@ final class HoloReticle {
         double width = small ? 0.8 : 1.2;
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sy = -1; sy <= 1; sy += 2) {
-                if (degraded && !still && ((nowMs / 90 + sx * 3 + sy) % 5 == 0)) {
+                if (flicker && ((nowMs / 90 + sx * 3 + sy) % 5 == 0)) {
                     continue;
                 }
                 double px = cx + sx * bracket;
@@ -107,7 +109,7 @@ final class HoloReticle {
             double r1 = r * 1.4;
             double turn = seconds * 0.5;
             for (int i = 0; i < cells; i++) {
-                if (degraded && !still && ((i * 7 + nowMs / 110) % 5) < 2) {
+                if (flicker && ((i * 7 + nowMs / 110) % 5) < 2) {
                     continue;
                 }
                 double from = turn + i * 2 * Math.PI / cells;
@@ -126,7 +128,35 @@ final class HoloReticle {
                     pen.bloom(cx, cy, r * 3.2, HoloPen.WHITE, 0.55 * (1 - snap / 0.24));
                 }
             }
+        } else if (lock == LockState.BROKEN) {
+            // A broken lock: a ring broken into eight pieces in the broken colour, still as the reticle is.
+            for (int i = 0; i < 8; i++) {
+                double from = i * Math.PI / 4;
+                pen.arc(cx, cy, r * 1.4, from, from + Math.PI / 10, rgb, 0.8, small ? 1.0 : 1.4);
+            }
         }
+    }
+
+    /**
+     * A lock's colour: violet once made, amber when degraded, red when broken, cyan otherwise; through the viewer's
+     * colour-safe palette when they have chosen it, as every other lock cue is.
+     */
+    static int lockRgb(LockState lock, AccessibilityConfig config) {
+        if (config.colorSafePalette()) {
+            dev.voidcraft.client.bridge.ConsoleState state = switch (lock) {
+                case LOCKED -> dev.voidcraft.client.bridge.ConsoleState.LOCKED;
+                case DEGRADED -> dev.voidcraft.client.bridge.ConsoleState.WARNING;
+                case BROKEN -> dev.voidcraft.client.bridge.ConsoleState.CRITICAL;
+                default -> dev.voidcraft.client.bridge.ConsoleState.NORMAL;
+            };
+            return dev.voidcraft.client.bridge.ConsolePalette.stateArgb(state, config) & 0xFFFFFF;
+        }
+        return switch (lock) {
+            case LOCKED -> HoloPen.VIOLET;
+            case DEGRADED -> HoloPen.AMBER;
+            case BROKEN -> HoloPen.RED;
+            default -> HoloPen.CYAN;
+        };
     }
 
     /**

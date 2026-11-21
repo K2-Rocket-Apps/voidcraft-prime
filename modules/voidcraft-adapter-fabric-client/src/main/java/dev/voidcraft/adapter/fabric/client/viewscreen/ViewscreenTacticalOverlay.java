@@ -145,8 +145,9 @@ final class ViewscreenTacticalOverlay {
                         TacticalPictureClientState.ticksSincePicture(), TacticalOverlay.LineOfSight.CLEAR, STRIP);
                 graphics.flush();
                 // The selected contact wears the Tactical console's own reticle (Issue #505), in the picture.
-                reticle.draw(graphics, minecraft.font, image.scale(), image.scale(), overlay.frame(), width, height,
-                        accessibility, 1.0, true);
+                // No word under it: the strip's second line already says the lock.
+                reticle.draw(graphics, minecraft.font, image.scale(), image.scale(), overlay.frame(), locks, width,
+                        height, accessibility, 1.0, false);
             }
             drawStrip(graphics, minecraft, status, zoom, accessibility, viewerView, track, width);
             graphics.flush();

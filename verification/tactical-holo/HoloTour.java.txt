@@ -73,10 +73,6 @@ public final class HoloTour {
     private static volatile boolean staged;
     private static volatile String failed = "";
     private static boolean started;
-    /** The seat's last real Science report, kept when it leaves the console, or null. */
-    private static dev.voidcraft.contract.sensor.ScienceProjection replay;
-    /** The Tactical seat's last report, for the Science console's second still. */
-    private static dev.voidcraft.contract.sensor.ScienceProjection tacticalReport;
 
     private HoloTour() {
     }
@@ -105,13 +101,6 @@ public final class HoloTour {
     }
 
     private static void tick(Minecraft client) {
-        if (replay != null) {
-            // The seat's last real report, handed back every tick to the HUD and the viewscreen, as the server keeps
-            // sending it while the player stays seated at Tactical (see the README: a harness substitution).
-            dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState.accept(replay);
-            dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState.accept(endeavourId,
-                    Optional.of(dev.voidcraft.contract.sensor.TacticalPictureProjection.of(replay)));
-        }
         if (waitTicks > 0) {
             waitTicks--;
             return;
@@ -400,47 +389,35 @@ public final class HoloTour {
         add("roof-next-shot", 30, () -> grab(client, "32-view-next-target"));
         add("roof-battlespace", 40, () -> page(client, HoloPage.BATTLESPACE));
         add("roof-battlespace-shot", 4, () -> grab(client, "33-battlespace-from-the-roof"));
-        // Issue #505's other surfaces. The seat's last report is kept as it leaves the console and replayed, so the
-        // HUD and the viewscreen have the picture they show while somebody is seated at Tactical.
-        add("keep-report", 2, () -> {
-            dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState.current().ifPresent(report -> {
-                replay = report;
-                tacticalReport = report;
-                LOGGER.info("{} kept the seat's report: {} contacts, solution {}", TAG,
-                        report.progress().size(), report.solution().isPresent());
-            });
-        });
-        add("roof-close", 10, () -> client.player.closeContainer());
+        // Issue #505's other surfaces, with live reports: the console's screen is put away with setScreen(null), which
+        // tells the server nothing, so the seat stays at Tactical and keeps being sent its picture, as when a player
+        // looks up from the console (verification/hud-cleanup does the same).
+        add("hud-hide", 10, () -> client.setScreen(null));
         add("hud-face", 30, () -> faceTarget(client));
         add("hud-shot", 20, () -> grab(client, "34-hud-holotank"));
-        // The main viewscreen across the bridge's front wall, with the reticle in its own picture.
-        add("screen-stand", 60, () -> stand(client, new double[] {0.5, 2.0, 11.5},
-                new double[] {0.5, 4.0, 19.0}));
-        add("screen-shot", 60, () -> grab(client, "35-viewscreen-reticle"));
-        add("screen-shot-2", 40, () -> grab(client, "35b-viewscreen-reticle-later"));
+        add("roof-close", 10, () -> client.player.closeContainer());
+        // The main viewscreen across the bridge's front wall, with the reticle in its own picture, while the player
+        // is seated at the bridge's Tactical console and looks up at the screen.
+        add("screen-tactical", 40, () -> stand(client, new double[] {2.5, 2.0, 15.2},
+                new double[] {2.5, 2.5, 16.5}));
+        add("screen-open", 60, () -> use(client, new int[] {2, 2, 16}, Direction.NORTH));
+        add("screen-designate", 60, () -> key(client, GLFW.GLFW_KEY_T));
+        add("screen-hide", 10, () -> client.setScreen(null));
+        add("screen-look", 60, () -> stand(client, new double[] {2.5, 2.0, 14.6},
+                new double[] {0.5, 3.8, 19.0}));
+        add("screen-shot", 40, () -> grab(client, "35-viewscreen-reticle"));
+        add("screen-shot-2", 80, () -> grab(client, "35b-viewscreen-reticle-later"));
+        add("screen-close", 10, () -> client.player.closeContainer());
         // The Tactical console's own monitor face, from where its operator would walk up to it.
         add("monitor-stand", 40, () -> stand(client, new double[] {2.5, 2.0, 14.2},
                 new double[] {2.5, 2.7, 16.5}));
         add("monitor-shot", 30, () -> grab(client, "36-tactical-monitor"));
-        // The Science console: its rows and the target card, first from its own report, then with the Tactical
-        // seat's report handed to it as above.
-        add("science-stand", 40, () -> {
-            replay = null;
-            stand(client, new double[] {-3.3, 2.0, 14.5}, new double[] {-5.0, 2.6, 14.5});
-        });
-        add("science-open", 60, () -> use(client, new int[] {-5, 2, 14}, Direction.EAST));
+        // The Science console from its own seat's report.
+        add("science-stand", 40, () -> stand(client, new double[] {-3.3, 2.0, 14.5},
+                new double[] {-5.0, 2.6, 14.5}));
+        add("science-open", 80, () -> use(client, new int[] {-5, 2, 14}, Direction.EAST));
         add("science-shot", 40, () -> grab(client, "37-science-console"));
         add("science-close", 10, () -> client.player.closeContainer());
-        add("science-replay", 2, () -> {
-            replay = tacticalReport;
-            LOGGER.info("{} science with the Tactical seat's report", TAG);
-        });
-        add("science-open-2", 60, () -> use(client, new int[] {-5, 2, 14}, Direction.EAST));
-        add("science-shot-2", 40, () -> grab(client, "37b-science-console-target"));
-        add("science-close-2", 10, () -> {
-            replay = null;
-            client.player.closeContainer();
-        });
     }
 
     /** Turns the player's head to the designated contact's believed position, as a drag on the view would. */

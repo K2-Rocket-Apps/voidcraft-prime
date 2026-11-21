@@ -19,7 +19,6 @@ import dev.voidcraft.model.lock.LockState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -42,10 +41,11 @@ final class ClientHoloFrame {
      * @param unit real pixels per surface unit
      * @param config the viewer's settings
      * @param tank the surface's own tank state, whose motion, trails and fire effects this frame advances
+     * @param uses what the surface draws, so nothing else is gathered for it
      * @return the frame
      */
     TacticalHoloFrame gather(GuiGraphics graphics, Minecraft minecraft, double unit, AccessibilityConfig config,
-            HoloTank tank) {
+            HoloTank tank, Uses uses) {
         TacticalHoloFrame f = new TacticalHoloFrame();
         f.pen = new HoloPen(graphics, minecraft.font, unit, minecraft.getWindow().getGuiScale());
         f.nowMs = Util.getMillis();
@@ -71,12 +71,22 @@ final class ClientHoloFrame {
         f.ship = minecraft.player == null ? Optional.empty() : VsClientShipTransforms.shipCarrying(minecraft.player);
         f.readiness = f.ship.flatMap(TacticalReadinessClientState::report);
         f.latest = f.ship.flatMap(FireResultClientState::latest);
-        Window window = new Window(minecraft);
-        Optional<ViewPose> pose = CameraViewPose.of(minecraft, window.width, window.height);
-        Optional<TargetStatus.Viewpoint> eye = pose.map(p -> new TargetStatus.Viewpoint(p.eyeX(), p.eyeY(), p.eyeZ(),
-                p.observerVelocityKnown(), p.observerVelocityX(), p.observerVelocityY(), p.observerVelocityZ()));
-        f.target = TargetPageModel.of(f.science, readouts, eye, f.reportHeldTicks);
-        TacticalHoloScreen.ownShip(minecraft, f);
+        if (uses == Uses.TARGET_CARD) {
+            Window window = new Window(minecraft);
+            Optional<ViewPose> pose = CameraViewPose.of(minecraft, window.width, window.height);
+            Optional<TargetStatus.Viewpoint> eye = pose.map(p -> new TargetStatus.Viewpoint(p.eyeX(), p.eyeY(),
+                    p.eyeZ(), p.observerVelocityKnown(), p.observerVelocityX(), p.observerVelocityY(),
+                    p.observerVelocityZ()));
+            f.target = TargetPageModel.of(f.science, readouts, eye, f.reportHeldTicks);
+            // Ranges from the operator's eye, as the Target page words them; her own hull is not drawn on a card.
+            if (minecraft.player != null) {
+                f.ownX = minecraft.player.getX();
+                f.ownY = minecraft.player.getEyeY();
+                f.ownZ = minecraft.player.getZ();
+            }
+        } else {
+            TacticalHoloScreen.ownShip(minecraft, f);
+        }
         for (OverlayContact contact : contacts.contacts()) {
             if (contact.selected()) {
                 f.designated = contact;
@@ -92,12 +102,19 @@ final class ClientHoloFrame {
             }
         }
         long token = f.designated == null ? ReticleMotion.NONE : f.designated.token().value();
-        Set<ReticleMotion.Cue> cues = tank.motion.update(token, f.lock, f.nowMs);
-        if (cues.contains(ReticleMotion.Cue.DESIGNATED)) {
-            tank.swing(f);
-        }
+        tank.motion.update(token, f.lock, f.nowMs);
+        // The HUD's tank keeps north where it was: its legend words bearings north-up, and a corner of the screen
+        // that swings with every designation would be read as the contacts moving.
         tank.observe(f);
         return f;
+    }
+
+    /** What a surface draws from the frame. */
+    enum Uses {
+        /** A holotank: her own hull and every contact, placed. */
+        TANK,
+        /** The designated contact's card: the Target page's fold of it, and no hull of her own. */
+        TARGET_CARD
     }
 
     /** The window's size in GUI pixels, which the camera's view pose is taken at. */

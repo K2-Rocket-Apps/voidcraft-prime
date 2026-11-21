@@ -18,16 +18,14 @@ the harness goes aboard, and puts both source files back exactly as they were, w
    and over her, steps through her hull cameras, turns one, and ends on the operator's own eyes;
 4. sets the window to 1920x1080 and 960x540, switches to the classic console and back (H);
 5. sets a second Tactical console on her roof with `/setblock`, in the open, and works the View from it;
-6. leaves the console and photographs Issue #505's other surfaces (ADR-0135 Amendment 3 B8): the combat HUD's
-   miniature holotank (`34`), the main viewscreen with the console's reticle in its picture (`35`), the Tactical
-   console's monitor face (`36`), and the Science console's rows and target card (`37`, `37b`).
+6. photographs Issue #505's other surfaces (ADR-0135 Amendment 3 B8) with live reports: the combat HUD's miniature
+   holotank (`34`), the main viewscreen with the console's reticle in its picture (`35`, `35b`), the Tactical
+   console's monitor face (`36`) and the Science console's rows and target card (`37`). For `34` and `35` the console's
+   screen is put away with `setScreen(null)`, which tells the server nothing: the seat stays at Tactical and keeps
+   being sent its picture, as when a player looks up from the console (as `verification/hud-cleanup/` does).
 
-**A harness substitution, for the HUD, viewscreen and second Science stills only.** The server sends the HUD and the
-viewscreen the picture of a seat *at Tactical*, and one player cannot sit at Tactical and look at the bridge wall at
-once. So the harness keeps the last real Science report the Tactical seat was sent as it leaves the console, and hands
-that report back each tick: to `ScienceClientState` (the HUD's source) and, as the ship's Tactical picture, to
-`TacticalPictureClientState` (the viewscreen's). Every value is one the server sent; it is held, not made up. `37` is
-the Science console from its own seat's report, with nothing replayed.
+The seated pilot's canopy is not in this tour: `verification/command-cockpit/capture.sh` flies the Halcyon against the
+drone from her own seat, and its stills show the reticle there.
 
 Each step logs `HOLOTOUR step <name> screen=<class> state=[page designated lock contacts keys own camera cameras]`,
 and every named still is written by Minecraft's own `Screenshot.grab`.

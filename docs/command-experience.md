@@ -204,7 +204,7 @@ fade.
 | Top strip | Mode tabs; shields, power and cooling bars; NO POWER; the ship's alerts | Same feeds |
 | Lower left and right | The focus mode's displays | Same feeds |
 | Dash | A radar globe: positioned contacts at their positions with stalks, bearing-only contacts on the equator, your target ringed | Your seat's own sensor report |
-| Over the view | The Tactical console's conformal overlay (brackets, lock rings, lead pip, tags), the nose cross, the flight-path marker, and the last fire result | Your seat's own sensor report and fire results |
+| Over the view | The Tactical console's conformal overlay (brackets, lead pip, tags), the selected contact in the holographic console's reticle with its lock word (Issue #505), the nose cross, the flight-path marker, and the last fire result | Your seat's own sensor report and fire results |
 
 - Each sheet says **LIVE**, or **NO FEED** when its report has not arrived. Nothing is shown as zero for want of a
   report.

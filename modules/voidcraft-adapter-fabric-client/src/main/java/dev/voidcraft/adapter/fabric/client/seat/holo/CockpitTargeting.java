@@ -83,8 +83,9 @@ final class CockpitTargeting {
         ink.end();
         // The selected contact wears the console's reticle: the same sequence on every surface that marks it.
         double guiScale = minecraft.getWindow().getGuiScale();
-        RETICLE.draw(graphics, minecraft.font, guiScale, guiScale, FRAME, pose.width(), pose.height(), accessibility,
-                alpha, false);
+        // Its lock word under it: the canopy's tags carry none, and with motion reduced colour alone would not do.
+        RETICLE.draw(graphics, minecraft.font, guiScale, guiScale, FRAME, ScienceClientState.locks(), pose.width(),
+                pose.height(), accessibility, alpha, true);
         for (int i = 0; i < FRAME.size(); i++) {
             tag(ink, FRAME.mark(i));
         }
@@ -154,11 +155,6 @@ final class CockpitTargeting {
             }
         }
         double ring = Math.min(h, 11.0) + 5.0;
-        if (mark.emphasis() == OverlayMark.Emphasis.SELECTED) {
-            double top = y - h - 4.0;
-            ink.line(x - 3.0, top - 3.0, x, top, rgb, s);
-            ink.line(x, top, x + 3.0, top - 3.0, rgb, s);
-        }
         LockState lock = mark.lockOrNull();
         if (lock == LockState.LOCKED) {
             // Locked: a diamond round the position, turning slowly, in red whatever the relation.

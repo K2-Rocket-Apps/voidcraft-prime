@@ -213,11 +213,14 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
                 left, topPos + CONTACTS_LABEL_OFFSET);
         // The rows on the left, each led by its contact's mark in its relation's colour, as every holographic
         // Tactical surface marks it; the target card on the right (Issue #505).
-        int rowsWidth = TEXT_WIDTH - ScienceTargetCard.WIDTH - CARD_GAP - GLYPH_WIDTH;
+        // The card only while a contact is designated: otherwise the rows keep the section's whole width.
+        decodeMarks(ownReport.orElse(null));
+        boolean card = marks.contacts().stream().anyMatch(dev.voidcraft.client.hud.OverlayContact::selected);
+        int rowsWidth = TEXT_WIDTH - GLYPH_WIDTH - (card ? ScienceTargetCard.WIDTH + CARD_GAP : 0);
         List<List<Component>> contactEntries = contacts.stream().map(row -> contactLines(row, rowsWidth)).toList();
-        drawContactRows(graphics, contacts, contactEntries, ownReport.orElse(null), accessibility, left,
-                topPos + CONTACTS_START_OFFSET, rowsWidth);
-        if (minecraft != null) {
+        drawContactRows(graphics, contacts, contactEntries, accessibility, left, topPos + CONTACTS_START_OFFSET,
+                rowsWidth);
+        if (card && minecraft != null) {
             ScienceTargetCard.draw(graphics, minecraft, left + TEXT_WIDTH - ScienceTargetCard.WIDTH + 4,
                     topPos + CONTACTS_LABEL_OFFSET - 3, CONTACTS_END_OFFSET - CONTACTS_LABEL_OFFSET + 1, accessibility);
         }
@@ -295,17 +298,11 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
      * designated one ringed. The relation is the report's own, decoded as every Tactical surface decodes it.
      */
     private void drawContactRows(GuiGraphics graphics, List<ScienceHudPresentation.ContactRow> contacts,
-            List<List<Component>> entries, ScienceProjection report, AccessibilityConfig config, int x, int y,
-            int width) {
+            List<List<Component>> entries, AccessibilityConfig config, int x, int y, int width) {
         if (entries.isEmpty()) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
                     Component.translatable("voidcraft.science.no_contacts"), x, y);
             return;
-        }
-        if (report != marksDecoded) {
-            marksDecoded = report;
-            marks = report == null ? dev.voidcraft.client.hud.OverlayContacts.EMPTY
-                    : dev.voidcraft.client.hud.OverlayContacts.of(report);
         }
         List<List<String>> text = entries.stream()
                 .map(entry -> entry.stream().map(Component::getString).toList())
@@ -339,6 +336,15 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
             }
         } finally {
             pen.reset();
+        }
+    }
+
+    /** Decodes the report's contacts once a report, as every Tactical surface decodes them. */
+    private void decodeMarks(ScienceProjection report) {
+        if (report != marksDecoded) {
+            marksDecoded = report;
+            marks = report == null ? dev.voidcraft.client.hud.OverlayContacts.EMPTY
+                    : dev.voidcraft.client.hud.OverlayContacts.of(report);
         }
     }
 

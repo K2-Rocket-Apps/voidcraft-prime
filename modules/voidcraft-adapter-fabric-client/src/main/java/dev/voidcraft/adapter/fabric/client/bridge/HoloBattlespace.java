@@ -197,6 +197,11 @@ final class HoloBattlespace {
                         HoloPen.CENTRE);
             }
         }
+        if (mini && boot >= 1.0 && cam.project(0, 0, -range * 1.12, A)) {
+            // North, small, so a tank seen from any side still says which way the bearings run.
+            pen.caption(Component.translatable("voidcraft.tactical.holo.north"), A[0], A[1] - pen.captionHeight() / 2,
+                    HoloPen.AMBER, HoloPen.CENTRE);
+        }
         // Her heading, laid on the plane.
         HoloSolids.apply(f.ownRotation, 0, 0, 1, V);
         double level = Math.hypot(V[0], V[2]);

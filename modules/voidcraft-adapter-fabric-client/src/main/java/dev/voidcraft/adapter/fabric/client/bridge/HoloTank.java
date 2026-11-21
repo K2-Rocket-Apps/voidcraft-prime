@@ -38,6 +38,9 @@ final class HoloTank {
     long launchedAt = Long.MIN_VALUE / 2;
     private long resultSeen = Long.MIN_VALUE;
     private long lastFrameMs = Long.MIN_VALUE;
+    private long lastObservedMs = Long.MIN_VALUE;
+    /** How long a tank may go undrawn before what arrived meanwhile is history, ms. */
+    private static final long AWAY_MS = 1_500;
 
     /** The camera swings to put a newly designated contact on the far side of the seat's own ship. */
     void swing(TacticalHoloFrame f) {
@@ -91,18 +94,22 @@ final class HoloTank {
 
     /**
      * What this seat's newest fire result says just happened: a shot fired, a round launched at the designated
-     * contact, a wave across its shell or a flash of its hull. What was answered before the tank was first drawn is
-     * history, not something to replay.
+     * contact, a wave across its shell or a flash of its hull. What was answered before the tank was first drawn, or
+     * while it went undrawn, is history, not something to replay.
      */
     void observe(TacticalHoloFrame f) {
         targetRipples.removeIf(ripple -> f.nowMs - ripple.atMs() > HoloSolids.Ripple.LIFE_MS);
+        // A tank not drawn for a while (the HUD's under an open console, the Science card's while that console was
+        // shut) treats whatever arrived meanwhile as history too: only a result it was drawn through is shown.
+        boolean away = lastObservedMs == Long.MIN_VALUE || f.nowMs - lastObservedMs > AWAY_MS;
+        lastObservedMs = f.nowMs;
         f.latest.ifPresent(result -> {
             if (result.sequence() == resultSeen) {
                 return;
             }
-            boolean first = resultSeen == Long.MIN_VALUE;
+            boolean history = resultSeen == Long.MIN_VALUE || away;
             resultSeen = result.sequence();
-            if (first) {
+            if (history) {
                 return;
             }
             FireOutcome outcome = result.outcome();

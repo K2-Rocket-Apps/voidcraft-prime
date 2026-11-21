@@ -95,7 +95,7 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
                     boolean holo = station.role().equals(StationRoles.TACTICAL);
                     rect(geometry, matrix, 2, 2, 178, 134, 0.002f, holo ? HOLO_GLASS : PANEL);
                     if (holo) {
-                        holoGlass(geometry, matrix, level.getGameTime() + partialTick);
+                        holoGrid(geometry, matrix);
                     }
                     rect(geometry, matrix, 3, 3, 177, 16, 0.003f, BACK);
                     rect(geometry, matrix, 3, 3, 22, 6, 0.004f, profile.accent());
@@ -120,6 +120,10 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
                         bar(geometry, matrix, 4, 108, 172, 7, present ? barValue(station, words, true) : 0, CYAN);
                     }
                     rect(geometry, matrix, 4, 121, 176, 132, 0.003f, BACK);
+                    if (holo) {
+                        // Last, over the header and panels they frame.
+                        holoCorners(geometry, matrix);
+                    }
                 } finally {
                     if (began) {
                         Tesselator.getInstance().end();
@@ -443,16 +447,21 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
      * The Tactical monitor's face in the holographic console's style (Issue #505, ADR-0135 Amendment 3): a faint grid
      * on dark glass and the console's corner ticks. A restyle only: every word and number on it is unchanged.
      */
-    private static void holoGlass(BufferBuilder geometry, Matrix4f matrix, float tick) {
+    private static void holoGrid(BufferBuilder geometry, Matrix4f matrix) {
         for (int x = 12; x < 178; x += 12) {
             line(geometry, matrix, x, 3, x, 133, 0.25f, 0.0025f, HOLO_GRID);
         }
         for (int y = 12; y < 134; y += 12) {
             line(geometry, matrix, 3, y, 177, y, 0.25f, 0.0025f, HOLO_GRID);
         }
+    }
+
+    /** The four corners: where each tick starts and which way it runs. */
+    private static final float[][] CORNERS = {{3, 3, 1, 1}, {177, 3, -1, 1}, {3, 133, 1, -1}, {177, 133, -1, -1}};
+
+    private static void holoCorners(BufferBuilder geometry, Matrix4f matrix) {
         float t = 9;
-        float[][] corners = {{3, 3, 1, 1}, {177, 3, -1, 1}, {3, 133, 1, -1}, {177, 133, -1, -1}};
-        for (float[] c : corners) {
+        for (float[] c : CORNERS) {
             line(geometry, matrix, c[0], c[1], c[0] + c[2] * t, c[1], 0.8f, 0.006f, CYAN);
             line(geometry, matrix, c[0], c[1], c[0], c[1] + c[3] * t, 0.8f, 0.006f, CYAN);
         }
@@ -469,13 +478,14 @@ public final class BridgeMonitorRenderer implements BlockEntityRenderer<BridgeSt
                 double a0 = step * Math.PI / 16;
                 double a1 = (step + 1) * Math.PI / 16;
                 line(geometry, matrix, (float) (cx + Math.cos(a0) * rx), (float) (cy + Math.sin(a0) * ry),
-                        (float) (cx + Math.cos(a1) * rx), (float) (cy + Math.sin(a1) * ry), 0.35f, 0.0045f,
+                        (float) (cx + Math.cos(a1) * rx), (float) (cy + Math.sin(a1) * ry), 0.35f, 0.0034f,
                         HOLO_RING);
             }
         }
-        double sweep = tick * 0.05;
+        // Beneath the hull and its crosshair; still when the viewer has asked for reduced motion.
+        double sweep = AccessibilityHolder.get().motionReduced() ? -Math.PI / 4 : tick * 0.05;
         line(geometry, matrix, cx, cy, (float) (cx + Math.cos(sweep) * 31.5f), (float) (cy + Math.sin(sweep) * 10.8f),
-                0.5f, 0.0046f, CYAN);
+                0.5f, 0.0036f, CYAN);
     }
 
     /** A bar in cells, as every holographic Tactical bar is: the same value, the same colour. */

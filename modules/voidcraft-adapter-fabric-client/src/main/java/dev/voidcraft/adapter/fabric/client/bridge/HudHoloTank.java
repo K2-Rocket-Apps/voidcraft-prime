@@ -35,7 +35,7 @@ public final class HudHoloTank {
      */
     public static void draw(GuiGraphics graphics, Minecraft minecraft, int x, int y, int size, double unit,
             AccessibilityConfig config) {
-        TacticalHoloFrame f = FRAME.gather(graphics, minecraft, unit, config, TANK);
+        TacticalHoloFrame f = FRAME.gather(graphics, minecraft, unit, config, TANK, ClientHoloFrame.Uses.TANK);
         TANK.ease(f);
         HoloPen pen = f.pen;
         try {
@@ -43,6 +43,9 @@ public final class HudHoloTank {
             HoloBattlespace.tank(TANK, f, new HoloLayout.Box(x + 2, y + 2, size - 4, size - 4), true, 0.0);
             pen.additive();
             HoloBattlespace.corners(pen, new HoloLayout.Box(x, y, size, size));
+            // The plane's scale, which steps with the farthest contact, as the console's caption says it.
+            pen.caption(TacticalHoloFrame.range(HoloBattlespace.rangeOf(f)), x + 4, y + size - pen.captionHeight() - 3,
+                    HoloPen.DIM, HoloPen.LEFT);
             pen.flushText();
         } finally {
             pen.reset();

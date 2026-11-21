@@ -237,7 +237,12 @@ with the image's own pose and field of view, so the reticle sits on the ship in 
 in the full-screen view, and at every zoom:
 
 - **Marks:** the conformal overlay's brackets, strobes, edge chevrons (off-screen and behind the camera),
-  lock rings, lead pips and tags ([tactical-overlay.md](tactical-overlay.md)), in a compact layout.
+  lock rings, lead pips and tags ([tactical-overlay.md](tactical-overlay.md)), in a compact layout. The **selected**
+  contact wears the holographic Tactical console's reticle instead of the overlay's bracket, hull box, selection ticks
+  and lock ring (Issue #505, ADR-0135 Amendment 3 B8): it flies to a new target, its brackets slam shut, its rings close
+  as the lock fills, it flashes when made, turns amber and shakes when degraded, shows a broken ring when broken and
+  shatters when lost. It fades as the overlay's mark would for an old or failing fix, and a loose fix keeps a broken
+  ring as wide as the fix is loose. Its pip and tag are the overlay's.
 - **Status strip** across the top, under the line naming the view (see *The header*): `> #7 HOSTILE · locked 80% · 1.2 km  bearing 45°  closing 20 m/s`, or
   `NO TARGET`, or `TACTICAL UNMANNED` when no one is seated at Tactical.
 - **Full-screen view:** the full read-out under the picture — target, lock state and acquisition or

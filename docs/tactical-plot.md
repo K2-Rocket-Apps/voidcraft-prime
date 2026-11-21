@@ -97,6 +97,12 @@ always matches a line beside it, and a crowded sky is not buried in names.
 **Width.** Each line is cut to 300 scaled pixels with an ellipsis. Beside the plot, that makes the panel
 418 pixels wide, which fits a 1280×720 window at GUI scale 3.
 
+**The corner HUD now draws the holographic console's holotank, small, in the plot's square** (Issue #505,
+ADR-0135 Amendment 3 B8, `HudHoloTank`), with the plot's legend beside it as below. The tank places every positioned
+contact and fans a bearing-only one to the rim; a contact with only a range, or a band of range on a bearing, keeps
+its words in the legend but has no place in a tank. North and the plane's scale are marked on it. The flat plot
+described here is still the classic Tactical console's plot view.
+
 **The corner HUD is compact by default** ([ADR-0094](decisions/0094-a-compact-combat-hud.md)). Everything above
 is the Tactical console's plot view, which always draws in full. Over the bridge, where the crew have to see
 past it, the HUD draws less:

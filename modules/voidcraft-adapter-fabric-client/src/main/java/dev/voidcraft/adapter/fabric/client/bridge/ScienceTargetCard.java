@@ -35,7 +35,7 @@ final class ScienceTargetCard {
      */
     static void draw(GuiGraphics graphics, Minecraft minecraft, int x, int y, int height, AccessibilityConfig config) {
         double unit = minecraft.getWindow().getGuiScale();
-        TacticalHoloFrame f = FRAME.gather(graphics, minecraft, unit, config, TANK);
+        TacticalHoloFrame f = FRAME.gather(graphics, minecraft, unit, config, TANK, ClientHoloFrame.Uses.TARGET_CARD);
         HoloPen pen = f.pen;
         try {
             pen.panel(x, y, WIDTH, height, Component.translatable("voidcraft.tactical.holo.target"), HoloPen.VIOLET);
