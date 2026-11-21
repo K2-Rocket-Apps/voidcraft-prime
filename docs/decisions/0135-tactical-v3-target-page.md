@@ -628,6 +628,16 @@ Voidcraft's rules.
 - **The marks are projected through the camera the pixels came from** (`ViewscreenRenderer.seatPose`), by the same
   `TacticalOverlay.compute`, and the line of sight is tested from that camera's eye, so a contact behind her own hull
   from the chase camera is drawn as seen through it.
+- **The mock's motion** (the owner, 2026-11-21: "the next target on view smoothly moves your camera to it"): for 1.6 s
+  after a new designation, and when the View page opens, the view glides onto the designated contact by
+  `1 - exp(-3.2 dt)` a frame, exactly the mock's rate: the operator's own head (turned on this client, as a mouse
+  turns it), or a hull camera within its gimbal; the chase camera already turns on the target. A drag ends the glide.
+  The mock's page wash, boot flicker, red flash on the View when she is hit (a face's charge falls), and a ping ring
+  when a contact is first drawn are drawn too. The reticle's timings (slam 0.5 s, fly 0.38 s, snap 0.55 s, shards
+  0.6 s, the ring speeds and radii) are the mock's own numbers.
+- **The exterior picture refreshes at the viewscreen pass's own rate** (ADR-0083 D1, ADR-0092: up to 20 a second
+  near, slowed only to keep the passes under a tenth of the frame). The marks, the reticle and the glide are drawn
+  every frame over it, projected through the pose the last picture was taken from, so they never disagree with it.
 - The **Target page's TRACK CAM** is the same observer turned on the designated contact
   (`ViewscreenPose.chaseToward`), under the same rule, with a crosshair where the contact is believed to be. Only one
   local observer exists, and the two pages never show at once.
