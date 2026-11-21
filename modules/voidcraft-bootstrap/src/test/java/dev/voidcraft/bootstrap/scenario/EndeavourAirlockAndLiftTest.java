@@ -200,6 +200,8 @@ class EndeavourAirlockAndLiftTest {
         List<ComponentRecord> lifters = read.components(endeavour.key(), ThrusterTypes.LIFT_ENGINE);
         assertEquals(EndeavourHull.LIFT_ENGINES.size(), lifters.size(), "every lift engine was discovered");
         CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
+        // ADR-0064 D9 and D10 are FINE HOVER's law since Amendment 1; the Endeavours fit out FULL.
+        assertTrue(ctx.crew().vertical(helm, dev.voidcraft.model.helm.HoverVertical.FINE).accepted());
         // Weigh her as the engine does: her own blocks' mass about their own centre. The plate's
         // centre and 500 kg a block let a lift bank 1.4 m off her real centre pass here and put her
         // on her back on a live server.

@@ -25,6 +25,7 @@ import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmResult;
 import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.helm.HelmThrottle;
+import dev.voidcraft.model.helm.HoverVertical;
 import dev.voidcraft.model.helm.KinematicsSample;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.power.PowerDistribution;
@@ -420,6 +421,43 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
     }
 
     /**
+     * Sets how hover's Up and Down are flown if the token, holder and lifecycle checks pass (ADR-0064 Amendment 1).
+     *
+     * <p>A lever, as the throttle is: it belongs to the ship's Helm, a relieving pilot finds it where the last one
+     * left it, and only a retired ship forgets it.
+     *
+     * @param ship the incarnation
+     * @param actor the authenticated actor claiming the token
+     * @param tokenId the claimed token
+     * @param vertical the new mode
+     * @param tick the admitting tick
+     * @return the mode as now set
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    HelmResult<HoverVertical> setVertical(
+            ShipHandle ship, ActorKey actor, long tokenId, HoverVertical vertical, TickStamp tick) {
+        Objects.requireNonNull(vertical, "vertical");
+        Objects.requireNonNull(tick, "tick");
+        HelmResult<Session> held = requireHolder(ship, actor, tokenId);
+        if (!held.isAvailable()) {
+            return HelmResult.unavailable(held.fault().orElseThrow());
+        }
+        held.orElseThrow().vertical = vertical;
+        return HelmResult.of(vertical);
+    }
+
+    /**
+     * How the ship's hover flies Up and Down.
+     *
+     * @param ship the ship
+     * @return the mode, {@link HoverVertical#FINE} for a ship whose Helm has never been touched
+     */
+    public HoverVertical verticalOf(ShipKey ship) {
+        Session session = sessions.get(ship);
+        return session == null ? HoverVertical.FINE : session.vertical;
+    }
+
+    /**
      * Sets the Helm's power distribution if the token, holder and lifecycle checks pass (task #35, ADR-0098).
      *
      * <p>A lever, as the throttle is: it belongs to the ship's Helm, a relieving pilot finds it where the last one
@@ -643,7 +681,10 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
                 && !session.intent.assists().weightSupport()
                 ? AccelerationRequest.ZERO
                 : FlightController.demand(session.intent, bound.kinematics(), session.gains,
-                        session.lockedHeading, stickOf(session).fraction());
+                        session.lockedHeading, stickOf(session).fraction(),
+                        // The autopilot plans its vertical on FINE's climb rate (AutopilotGuidance), so it is
+                        // flown on that law whatever the pilot's keys use (ADR-0064 Amendment 1).
+                        session.autopilot.isPresent() ? HoverVertical.FINE : session.vertical);
         var submitted = propulsionCommands.requestAcceleration(
                 PropulsionCommandOrigin.SERVER, ship, demand);
         if (!submitted.isAvailable()) {
@@ -1120,6 +1161,7 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         private long journalSequence;
         private JournalKey lastJournaled;
         private HelmThrottle throttle = HelmThrottle.FULL;
+        private HoverVertical vertical = HoverVertical.FINE;
         private PowerDistribution power = PowerDistribution.BALANCED;
         private Optional<AutopilotRun> autopilot = Optional.empty();
         private Optional<AutopilotRelease> lastRelease = Optional.empty();

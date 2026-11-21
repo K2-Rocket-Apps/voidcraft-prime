@@ -407,7 +407,9 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                 autopilot,
                 keypad,
                 navTarget,
-                tow);
+                tow,
+                (menu.status(BridgeStationBlockEntity.HELM_IDX_ASSISTS)
+                        & BridgeStationBlockEntity.HELM_ASSIST_FINE_HOVER) != 0);
     }
 
     private HelmNavReadings.Axis axis(int flags, int axis, int index) {

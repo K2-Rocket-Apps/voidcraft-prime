@@ -223,6 +223,7 @@ public final class DevInspections {
         ShipResult<ShipFrame> where = shipState.frameOf(handle);
         lines.add("1a nav: lever=" + helm.throttlePermille() / 10.0 + "% " + helm.autopilot()
                 + " power=" + helmCommands.distributionOf(ship)
+                + " vertical=" + helmCommands.verticalOf(ship)
                 + " env=" + (where.isAvailable()
                         ? dev.voidcraft.model.helm.FlightEnvironment.of(where.orElseThrow().dimension()) : "UNKNOWN"));
         propulsionInspector.inspect(ship).ifPresentOrElse(propulsion -> {

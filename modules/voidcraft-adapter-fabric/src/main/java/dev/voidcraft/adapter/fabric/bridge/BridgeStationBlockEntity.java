@@ -192,6 +192,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * linear damping and weight support. Existing bits retain their legacy meanings.
      */
     public static final int HELM_IDX_ASSISTS = 21;
+    /**
+     * The bit of {@link #HELM_IDX_ASSISTS} that says her hover flies Up and Down on the FINE 10 m/s climb rather than
+     * at full power (ADR-0064 Amendment 1). Above the seven assist flags' bits.
+     */
+    public static final int HELM_ASSIST_FINE_HOVER = 0x80;
     /** Actuators excluded for {@code ActuatorExclusionReason.DESTROYED}. */
     public static final int HELM_IDX_EXCL_DESTROYED = 22;
     /** Actuators excluded for {@code ActuatorExclusionReason.INOPERATIVE}. */
@@ -1612,6 +1617,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (set.isPresent()) {
             return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.HELM_SET_THROTTLE,
                     new CommandPayload.HelmThrottlePayload(set.getAsInt(), false)));
+        }
+        // ADR-0064 Amendment 1: FINE HOVER toggles Up and Down between full power and the 10 m/s hover.
+        if (buttonId == HelmNavKeys.VERTICAL_MODE) {
+            return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.HELM_SET_VERTICAL_MODE,
+                    CommandPayload.HelmVerticalPayload.toggle()));
         }
         // ADR-0098: the power distribution's pips, and BALANCE.
         Optional<HelmNavKeys.PowerSetting> power = HelmNavKeys.powerSet(buttonId);

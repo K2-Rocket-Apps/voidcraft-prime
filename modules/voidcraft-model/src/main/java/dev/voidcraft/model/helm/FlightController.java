@@ -79,6 +79,34 @@ public final class FlightController {
             AssistGains gains,
             Optional<WorldVector> lockedHeading,
             double stickScale) {
+        return demand(intent, kinematics, gains, lockedHeading, stickScale, HoverVertical.FINE);
+    }
+
+    /**
+     * Compute the acceleration request for one tick with the Helm's throttle and vertical mode.
+     *
+     * <p>{@code vertical} decides only what a held Up or Down asks for under hover ({@link HoverVertical}): in
+     * {@link HoverVertical#FULL} everything her lift and downward thrust can give, toward
+     * {@link #FULL_CLIMB_METRES_PER_SECOND}; in {@link HoverVertical#FINE} a steady
+     * {@link #HOVER_CLIMB_METRES_PER_SECOND}. Released, both hold her altitude (ADR-0064 Amendment 1). The older
+     * overloads fly {@code FINE}, the law they were written against.
+     *
+     * @param intent the last admitted intent; idle when none
+     * @param kinematics the tick's bound physics view
+     * @param gains configurable scales
+     * @param lockedHeading world heading captured when heading-hold armed without a target
+     * @param stickScale the Helm's throttle as a fraction, {@code [0, 1]}
+     * @param vertical how hover's Up and Down are flown
+     * @return the demand fed to {@code PropulsionCommands}
+     */
+    public static AccelerationRequest demand(
+            HelmIntent intent,
+            ShipKinematics kinematics,
+            AssistGains gains,
+            Optional<WorldVector> lockedHeading,
+            double stickScale,
+            HoverVertical vertical) {
+        Objects.requireNonNull(vertical, "vertical");
         Objects.requireNonNull(intent, "intent");
         Objects.requireNonNull(kinematics, "kinematics");
         Objects.requireNonNull(gains, "gains");
@@ -147,8 +175,10 @@ public final class FlightController {
                 // It rides with the weight support, not the maneuver: it is not a direction the
                 // pilot asked to go, and in the maneuver it tipped a Forward press out of the main
                 // engines' alignment cone whenever she was climbing or sinking (ADR-0064 D10).
-                ModelVector climb = climb(
-                        frame, linearVelocity, intent.translation().y() * intent.throttle() * stickScale, gains);
+                double verticalStick = intent.translation().y() * intent.throttle() * stickScale;
+                ModelVector climb = vertical == HoverVertical.FULL
+                        ? fullClimb(frame, linearVelocity, verticalStick, gains)
+                        : climb(frame, linearVelocity, verticalStick, gains);
                 if (FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE) {
                     // Weightless (Issue #37): there is no weight to carry and no gravity to let a
                     // rising hull fall back, so the hold pushes either way, on whatever thrusters
@@ -288,8 +318,50 @@ public final class FlightController {
      */
     static ModelVector climb(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains) {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
-        return up.scaled(gains.dampingLinearPerSecond()
-                * (stick * HOVER_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity)));
+        return up.scaled(bounded(gains.dampingLinearPerSecond()
+                * (stick * HOVER_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity)), FULL_CLIMB_ACCELERATION));
+    }
+
+    /**
+     * The fastest climb or sink a held Up or Down asks for in {@link HoverVertical#FULL}: the Helm's admitted velocity
+     * envelope ({@link HelmIntent#MAX_VELOCITY_METRES_PER_SECOND}). It is far beyond what any hull reaches in a
+     * pilot's hold of a key, so in practice she climbs on everything her lift gives; it exists so a key held for
+     * minutes approaches a bound the rest of the Helm already admits rather than none.
+     */
+    public static final double FULL_CLIMB_METRES_PER_SECOND = HelmIntent.MAX_VELOCITY_METRES_PER_SECOND;
+
+    /**
+     * The most vertical acceleration hover asks for, in m/s²: the controller's own linear ceiling. A full Up asks for
+     * this on top of her weight, which is more than any Endeavour's lift can give, so the allocator delivers her full
+     * lift; the throttle scales it down for a gentler climb.
+     */
+    public static final double FULL_CLIMB_ACCELERATION = MAX_LINEAR_METRES_PER_SECOND_SQUARED;
+
+    /**
+     * Hover's vertical in {@link HoverVertical#FULL}: a held key asks for up to {@link #FULL_CLIMB_ACCELERATION}
+     * (scaled by the stick) toward {@code stick} times {@link #FULL_CLIMB_METRES_PER_SECOND}; a released one is the
+     * same altitude hold as {@link #climb}, braking as hard as {@link #FULL_CLIMB_ACCELERATION} allows. Under gravity
+     * braking a climb faster than gravity, or sinking faster than a fall, asks for downward support
+     * ({@link #carried}), which the hull's downward thrust meets if she has any.
+     *
+     * @param frame the tick's frame
+     * @param linearVelocity the hull's velocity on ship axes
+     * @param stick the Up/Down stick, throttle applied: +1 climbs, -1 sinks
+     * @param gains linear damping gain, which approaches the target speed
+     * @return the linear acceleration on ship axes
+     */
+    static ModelVector fullClimb(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains) {
+        if (stick == 0.0) {
+            return climb(frame, linearVelocity, 0.0, gains);
+        }
+        ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
+        double error = stick * FULL_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity);
+        return up.scaled(bounded(gains.dampingLinearPerSecond() * error,
+                Math.abs(stick) * FULL_CLIMB_ACCELERATION));
+    }
+
+    private static double bounded(double value, double limit) {
+        return Math.max(-limit, Math.min(limit, value));
     }
 
     /**
@@ -313,9 +385,13 @@ public final class FlightController {
     }
 
     /**
-     * Weight support with hover's climb term on top, along the world's vertical and never pointing
-     * down: lift engines only push up, and slowing a climb faster than gravity would is not a thing
-     * they can be asked for — cutting the lift and letting gravity take it is.
+     * Weight support with hover's climb term on top, along the world's vertical.
+     *
+     * <p>When the climb term asks for more downward acceleration than gravity gives (braking a fast climb, or a full
+     * Down), the support points down by the difference (ADR-0064 Amendment 1). Lift engines only push up and are not
+     * used for it; the propulsion solve admits whatever does push down (a dorsal main engine, a thruster), and a hull
+     * with nothing that does is asked for no support at all, which is the old behaviour: cut the lift and let gravity
+     * take it.
      *
      * @param frame the tick's frame
      * @param climb {@link #climb}'s acceleration on ship axes
@@ -324,7 +400,7 @@ public final class FlightController {
     static ModelVector carried(ShipFrame frame, ModelVector climb) {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
         double lift = DimensionGravity.metresPerSecondSquared(frame.dimension()) + up.dot(climb);
-        return lift <= 0.0 ? ModelVector.ZERO : up.scaled(lift);
+        return lift == 0.0 ? ModelVector.ZERO : up.scaled(lift);
     }
 
     private static ModelVector headingDemand(

@@ -360,6 +360,7 @@ final class CascadeCombat {
         NavigableContacts navigable = new NavigableContacts(harness.knowledge, new NavTargetRegistry());
         bus.register(new HelmThrottleHandler(harness.helmCommands));
         bus.register(new HelmPowerDistributionHandler(harness.helmCommands));
+        bus.register(new dev.voidcraft.domain.station.HelmVerticalModeHandler(harness.helmCommands));
         bus.register(new AutopilotHandler(
                 harness.helmCommands, ObserverDirectory.ofLedger(harness.knowledge), navigable));
         bus.register(new NavTargetHandler(ObserverDirectory.ofLedger(harness.knowledge), navigable));

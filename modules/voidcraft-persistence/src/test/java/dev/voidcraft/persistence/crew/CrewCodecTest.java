@@ -69,7 +69,7 @@ class CrewCodecTest {
             // Issue #727 adds EngageAllNullstarTogglePayload, also an additive, name-encoded sealed variant.
             // Issue #42 (ADR-0169 D6) adds RoutePayload, additive in the same way: no old file names it.
             // Issue #41 (ADR-0170) adds PlanetTransitionPayload, additive in the same way.
-            "83098934322293fba4c0dd81a93b6b2f4d216bea5130b2fee8873f6f4c925499";
+            "bcda856d255658f34f0387f26701b34656d7d5b49cb911f72f237c2e98e863f6";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

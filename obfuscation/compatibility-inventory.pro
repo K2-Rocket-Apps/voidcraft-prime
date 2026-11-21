@@ -155,6 +155,7 @@
 -keep class dev.voidcraft.model.helm.AutopilotOrder { *; }
 -keep class dev.voidcraft.model.helm.HelmIntent { *; }
 -keep class dev.voidcraft.model.helm.HelmIntent$Handling { *; }
+-keep class dev.voidcraft.model.helm.HoverVertical { *; }
 -keep class dev.voidcraft.model.hullfield.StealthMode { *; }
 -keep class dev.voidcraft.model.lock.TargetRef { *; }
 -keep class dev.voidcraft.model.navigation.RoutePreference { *; }
@@ -192,6 +193,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$EwarModePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$HelmIntentPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$HelmThrottlePayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$HelmVerticalPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$InvoluntaryAuthorizationPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$LauncherFireRequestPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$NavTargetPayload { *; }
