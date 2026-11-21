@@ -786,6 +786,28 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A planet transition the Helm asks for (Issue #41, ADR-0170): enter a body's orbit from its rendezvous range,
+     * leave it from upper orbit, or cancel. The body is named by its stable key and an optional chart target; the
+     * server resolves every coordinate and dimension itself, so nothing here can choose where the hull goes.
+     *
+     * @param intent what is asked
+     * @param body the body, by its stable celestial key
+     * @param target an explicit chart point to be inserted above; empty for the point beneath the ship
+     */
+    record PlanetTransitionPayload(dev.voidcraft.model.planet.PlanetTransition.Intent intent,
+            dev.voidcraft.model.celestial.CelestialKey body,
+            Optional<dev.voidcraft.model.planet.PlanetTransition.Target> target) implements CommandPayload {
+        public PlanetTransitionPayload {
+            Objects.requireNonNull(intent, "intent");
+            Objects.requireNonNull(body, "body");
+            Objects.requireNonNull(target, "target");
+            if (target.isPresent() && intent != dev.voidcraft.model.planet.PlanetTransition.Intent.ENTER_ORBIT) {
+                throw new IllegalArgumentException("only an orbit entry takes a chart target");
+            }
+        }
+    }
+
+    /**
      * The Helm seat's navigation target: the raw value of the seat's own contact token, or none to
      * clear it. Resolved against the submitting seat, exactly as {@link TargetSelectionPayload} is,
      * so a token from anybody else's plot names nothing.

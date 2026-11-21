@@ -1,0 +1,5 @@
+PASS corrupt journal: the world is refused before it opens
+PASS corrupt journal: left byte for byte
+PASS newer journal: the world is refused before it opens
+PASS newer journal: left byte for byte
+4/4 passed

@@ -1,0 +1,163 @@
+# ADR-0170: Production planet handoff (orbit, atmosphere, surface and back)
+
+- Status: Accepted for Issue #41.
+- Date: 2026-11-21.
+- Owning issue: [#41](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/41).
+- Builds on [ADR-0163](0163-planet-orbit-and-surface-transitions.md) (#39's staged transfer contract) and
+  [ADR-0168](0168-planet-category-visuals-lod-and-diagnostics.md) (#40's planet visuals). Keeps the Ship API boundary
+  (ADR-0002 D1): nothing here names a Valkyrien Skies type outside the adapter.
+
+## Context
+
+ADR-0163 built and proved a recoverable transfer between `voidcraft:space` and a planet's surface world: one
+journalled native move at capture and one at release, a census and digests that prove which world owns the hull, crew
+placed by UUID, a scoped save, recovery at every durable stage and quarantine when ownership cannot be proved. It left
+the production handoff to #41: admission was developer-only, a hull reached the planet only by a fixture teleport
+(Earth moves about 7.8 km/s through the space dimension), non-player passengers were refused, a destination inside a
+build band was refused rather than walked, nothing told the crew what was happening, and no system was asked whether
+its state could cross. This record decides those, and keeps every ADR-0163 invariant: one owner per transfer, one
+native move, observe before deciding, never a blind retry, quarantine on doubt.
+
+## Decision
+
+### D1. One validated request, through the Helm
+
+A crossing is asked for, not triggered by position alone. `voidcraft:nav.planet_transition` (NAVIGATION, an action)
+carries an intent (`ENTER_ORBIT`, `LEAVE_ORBIT`, `CANCEL`), a body by its stable `CelestialKey` and, for an entry, an
+optional chart target `(face, u, v)`. No coordinate or dimension is ever supplied by a client. It is submitted like
+every other station command: a seated pilot types `/helm orbit enter [<face> <u> <v>]`, `/helm orbit leave` or
+`/helm orbit cancel` at a Helm console whose lease they hold, and automation, AI crew and the later navigation and warp
+systems (#42, #43) submit the same envelope from a server seat (`/voidcraftdev planet request` does exactly that), so
+human and AI operators use one command and one set of checks. The station pipeline decides identity, crew, role,
+lease, replay and lifecycle; `PlanetTransitionHandler` hands the request to the runtime's `PlanetTransitionRequests`
+port, and `PlanetTransitionValidator` (pure) decides, in order: runtime usable, requests enabled, body known and bound,
+ship ACTIVE, the request's epoch is the ship's current epoch (`STALE_EPOCH` otherwise), nothing already in hand for
+her (`BUSY`), not destroyed (ADR-0121), no policy hold (a match ship), the route stage (D2), the crew and passengers
+aboard (D4), state compatibility (D6) and backpressure (D3). Every refusal has a name (`PlanetTransition.Refusal`)
+that reaches the crew and the log; the handler also folds it onto the station fault vocabulary so the press is never
+acknowledged `APPLIED`. A press is identified by its session and sequence; the same press seen again is answered as a
+duplicate, never queued twice.
+
+### D2. Route stages and orbital insertion
+
+`ENTER_ORBIT` is valid from the body's space dimension within its **rendezvous range**: Chebyshev height above the
+face at most `max(100 km, 2R)` (290 km for Earth). A hull cannot match a body moving at orbital speed, so it is
+**inserted**: `PlanetInsertion.insert` takes ADR-0163's capture projection of her own motion at the move's tick and
+places her at 44 km above the point beneath her (or the requested target), inside upper orbit and 2.4 km under the
+capture line, with ADR-0163 D4's assistance policy unchanged: her own velocity rotated into the chart, none of the
+body's orbital or spin carry, and her attitude to the local vertical kept. `LEAVE_ORBIT` is valid from the surface
+world in upper orbit (chart height at least 23,200 m) and releases her at the body's pose at the release tick.
+ADR-0163's band capture remains the developer approach (`planet approach`). On the surface leg the hull flies
+ordinary physics; touchdown is terrain contact, never a threshold; automated landing is a non-goal.
+
+### D3. Every ship on a surface world is classified; one transfer at a time, a bounded queue behind it
+
+Every active ship on a bound surface world is classified by chart height into upper orbit, low orbit, atmosphere and
+surface (ADR-0163 D3's bands and hysteresis), 64 ships a tick, and a change of region is told to her crew. Climbing
+past the release height (46,528 m) asks for her release through the same request path a press uses (requester
+`release-height`); a refused automatic release is not asked again for 200 ticks. ADR-0163's coordinator stays
+single-flight: accepted requests wait in `PlanetTransitionDesk`, one a ship and eight in all, each re-validated from
+current state when its turn comes. Queued crews are told their place once a second (visible backpressure). The queue
+is not durable: a request that has not begun a transfer is withdrawn by a restart; a transfer that has begun is in
+the journal and recovers exactly as ADR-0163 D5 says.
+
+### D4. Non-player passengers cross exactly once
+
+The roster now carries every entity aboard, not only players: in the world within the hull's envelope (`MOB`, `ITEM`)
+and in her shipyard cells (`SHIPYARD`: an item frame, an armour stand, a command seat's seat entity), by UUID and
+ship-local position, at most 16 players and 64 passengers in all. `SHIPYARD` is appended to the journal's
+append-only `PassengerKind` ordinals, so schema 1 still reads ADR-0163's journals. A seated player is stood up for the
+crossing (a seat's STAND is a lifecycle request nothing refuses) and her seat entity crosses beside her. A
+non-player entity riding or carrying another refuses the crossing by name; an entity type Minecraft never saves is
+left and named in the log. After ownership is proved at the destination, placement moves each non-player passenger
+by Minecraft's own cross-dimension teleport, which keeps the UUID and removes the old entity; one already at the
+destination is left; one found in both worlds (a world killed between the two levels' saves) keeps the destination's
+copy and the source copy is discarded; one found in neither is waited for, bounded (40 observations), while its
+chunk loads, then named as not having survived to the move. The world chunks under the hull at the source are held by
+the transfer's own tickets (and recovery's) so an unloaded chunk is never mistaken for a lost passenger. When any
+entity was moved, both levels are saved once more, destination first, before the receipt. Players keep ADR-0163's
+placement and the durable crew record: a player who logged out aboard any ship that could cross is placed aboard on
+rejoin only if her ship crossed while she was away; otherwise she wakes where she was saved.
+
+### D5. The arrival obstruction walk
+
+A crossing never clears, generates or writes a block. Blocks and space content stand only inside a dimension's build
+band, so `ArrivalClearance` moves an arrival box that overlaps the band vertically out of it by the nearer side, with
+a 16 m margin, then steps 32 m further away (16 candidates) until no other hull occupies it (the Ship API's
+`shipsIntersecting`). The walk runs at preparation, at readiness and again at the native move's own tick, because the
+body has moved since the request was sampled. If a hull flies into the box in the tick or two between readiness and
+the move, the move goes ahead outside the band and the log says so: a durable intent is never quarantined for that. At the
+move nothing is re-validated: the insertion is placed without its range and chart checks (`insertAtMove`, the body may
+have carried her past 290 km while the transfer was prepared), and if the arrival cannot be worked out at all the
+request's recorded arrival is used rather than an exception raised.
+If no candidate is clear before the move, the transfer is refused `OBSTRUCTED` before any mutation.
+
+### D6. State compatibility is declared, never assumed
+
+`TransferCompatibility` is where each system that keeps ship state says how it crosses: `KEYED` (state keyed by the
+stable `ShipKey`, untouched by the move: components, power, shields, damage, combat status, crew tasks, automation,
+ownership, cargo, hangar), `DERIVED` (rebuilt from the moved blocks: atmosphere topology) or `BLOCKS_WHILE` (while it
+holds something only one dimension can hold, it refuses the crossing by name: an engaged autopilot's course, a tractor
+link either way, a transport in flight, and block appearances, which live in chunk attachments the engine's move does
+not copy). A participant that throws is reported as blocking. ADR-0163's digests still prove components, power and
+cargo unchanged across the move. `/voidcraftdev planet compat <ship>` and `/vcadmin planet compat <ship>` print the
+whole report.
+
+### D7. Presentation: crew-only progress, the loading screen, never ahead of the server
+
+`voidcraft:planet_transition` carries one `PlanetTransition.Progress` record (versioned, strict, at most 892 bytes):
+request number, body key, intent, phase (`QUEUED`, `SURVEYING`, `PREPARING`, `FENCED`, `CROSSING`, `ARRIVING`,
+`ARRIVED`, `RETURNED`, `CANCELLED`, `REFUSED`, `QUARANTINED`), refusal, queue position, the stage's bounded work
+(`done/total`: chunk tickets, census sides), region and a detail line. It is sent only to the crossing ship's crew:
+every rostered player online and every player now aboard. Nobody else is told that a crossing exists. It carries no
+coordinate, dimension or ship identity. The client (`PlanetTransitionView`, read only) shows the headline, detail and
+a progress bar on the HUD and, while Minecraft's level-loading screen is up during the dimension change, on that
+screen, so the wait says what it is waiting for. A record is held at most 15 s without news, a terminal one 5 s,
+an older request's record never replaces a newer one's, and everything is forgotten on disconnect, join or a
+quarantine. The crossing itself remains staged (ADR-0163 D6): the client still changes dimension; a seamless,
+second-client-world handoff is not built and remains a later representation behind the same contracts. Region
+feedback stays on the action bar from committed state, to the players aboard only; observers left behind see the hull removed exactly once and
+those at the destination see it added at a valid epoch, as ADR-0163's two-client run proved.
+
+### D8. Operator switches
+
+`config/voidcraft-planets.properties`: `enabled` (default true) admits requests, `autobind` (default true) binds Earth
+to the Overworld on the first tick its body frame is known, once, exactly as `planet bind-earth` would (ADR-0163 D1:
+frozen when made). `-Dvoidcraft.planets=off` switches requests off regardless. An unreadable file keeps the defaults
+and says so. Recovery of an unresolved transfer always runs.
+
+### D9. Diagnostics
+
+`/vcadmin planet status` (the journal, the transfer in flight, the queue, the last 16 answers with their refusals,
+the switches and their origin, measured costs) and `/vcadmin planet compat <ship>`, read only, under `/vcadmin`'s
+permission node and level. The server logs `PLANET-REQUEST` for every answer, `PLANET-PROGRESS` for every record sent
+(with its recipient count), `PLANET-PASSENGER` for every entity placed, and ADR-0163's `PLANET-COST`, `PLANET-TICKS`,
+`PLANET-MOTION` and `PLANET-EVIDENCE` lines; the client logs `PLANET-CLIENT` for every record received.
+
+### D10. Hull limits
+
+The engine's cross-dimension move and the scoped save are opaque blocking calls in one tick (ADR-0163 D7). They
+remain measured, not called incremental, and ADR-0163's limits stand: at most 512 hull blocks in four occupied
+shipyard columns. A larger hull is refused `HULL_LIMIT` by name before any mutation. Capital and mega hulls cannot
+cross until the engine offers an incremental move; the census, tickets, checkpoints and observation are already
+bounded per tick, so that is the one remaining blocker, and it is recorded rather than hidden.
+
+## Consequences
+
+- #42 and #43 submit `nav.planet_transition` from a server seat and read `PlanetTransitionRequests.Answer`; they add
+  no parallel path.
+- A seamless client handoff, if ever built, replaces D7's presentation behind the same progress record and ADR-0163's
+  journal and recovery, without changing D1 to D6.
+- A system that adds ship state must register a `TransferCompatibility` participant; one that holds dimension-bound
+  state must block by name rather than be silently reset.
+- The transporter's planetary phase (T17) can resolve surface targets through `PlanetBinding` and the surface world.
+
+## Evidence
+
+Unit: `PlanetProductionTest` (validator, insertion, clearance, compatibility, desk), `PlanetTransitionHandlerTest`,
+`PlanetTransitionCodecTest`, `PlanetTransitionViewTest`, `PlanetJournalTest`
+(`aManifestOfSixtyFourPassengersWithShipyardEntitiesRoundTrips`), and ADR-0163's tests unchanged. Live:
+`python3 scripts/planet-transition-smoke.py --production` judged by
+`python3 scripts/planet-transition-judge.py production`, and ADR-0163's `--round-trip`, `--fault-matrix` and
+`--boot-guard` re-run on this code; results in
+[`verification/issue-41-planet-handoff/README.md`](../../verification/issue-41-planet-handoff/README.md).

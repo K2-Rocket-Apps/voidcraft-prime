@@ -68,7 +68,8 @@ class CrewCodecTest {
             // variant, and Amendment 23 the beacon payload variant, each additive in the same way.
             // Issue #727 adds EngageAllNullstarTogglePayload, also an additive, name-encoded sealed variant.
             // Issue #42 (ADR-0169 D6) adds RoutePayload, additive in the same way: no old file names it.
-            "51f2cdedbc60781b702138e32a7ae4a866e1afc5a4563455ff5c855f707cee4c";
+            // Issue #41 (ADR-0170) adds PlanetTransitionPayload, additive in the same way.
+            "83098934322293fba4c0dd81a93b6b2f4d216bea5130b2fee8873f6f4c925499";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

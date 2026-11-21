@@ -206,7 +206,16 @@ it, and returns to it when sent:
 /helm cruise                    # keep going ahead, level, until told otherwise
 /helm autopilot approach [standoff]
 /helm autopilot follow [standoff]   # standoff in metres, 10 to 2000, 60 by default
+/helm orbit enter [<face> <u> <v>]  # within 290 km of Earth's face: be inserted into upper orbit (Issue #41)
+/helm orbit leave                   # in Earth's upper orbit (23.2 km and up): be released into space
+/helm orbit cancel                  # withdraw the request, or cancel the crossing before it moves her
 ```
+
+`/helm orbit` submits `voidcraft:nav.planet_transition` ([ADR-0170](decisions/0170-production-planet-handoff.md)).
+The server decides where she goes; a refusal (out of range, wrong region, an engaged autopilot or a tractor link, a
+transport in flight, restyled blocks, too many aboard, another crossing in hand) is named in a panel at the top of
+the screen, which also shows each stage of the crossing and its progress, and on the loading screen while the world
+changes. Climbing past 46,528 m above a face releases her into space on its own.
 
 `/helm` is not a developer command: any player may use it, but only while seated at a Helm console
 and holding its lease, and it goes through the same station pipeline as the keys.

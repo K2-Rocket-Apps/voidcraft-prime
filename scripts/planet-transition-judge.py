@@ -8,6 +8,7 @@ assertion is decided from the server's own replies and log lines and from each c
   planet-transition-judge.py round-trip [dir]
   planet-transition-judge.py fault-matrix [dir]
   planet-transition-judge.py boot-guard [dir]
+  planet-transition-judge.py production [dir]     (Issue #41, ADR-0170)
 
 Exit status is non-zero when any assertion fails or any evidence file is missing.
 """
@@ -242,6 +243,9 @@ def judge_faults(directory: Path) -> None:
             counts = cargo_counts(rig, after, item)
             check(sum(counts.values()) == expected and sum(1 for c in counts.values() if c) == 1,
                   f"{point}: {expected} {item} exactly once after recovery", f"{counts}")
+        stand = next((l for l in rig if l.startswith(f"PASSENGER {after} ")), "")
+        counts = [int(n) for n in re.findall(r"=(\d+)", stand)]
+        check(sum(counts) == 1, f"{point}: the shipyard passenger exactly once after recovery (Issue #41)", stand)
     check(not any("could not be contained" in l for l in log), "no fault left ownership uncontained")
 
 
@@ -257,10 +261,127 @@ def judge_guard(directory: Path) -> None:
         check(any(l == f"GUARD {label} bytes-unchanged=True" for l in rig), f"{label} journal: left byte for byte")
 
 
+def judge_production(directory: Path) -> None:
+    """Issue #41: production requests, refusals by name, insertion, passengers, release, cancel, crew-only progress."""
+    rig = read(directory / "rig.txt")
+    server = read(directory / "server.log")
+    clients = {name: read(directory / f"client-{name}.log") for name in ("PlanetA", "PlanetB")}
+    if not rig or not server:
+        return
+    ship = next((l.split()[1] for l in rig if l.startswith("SHIP ")), None)
+    check(ship is not None, "a hull was assembled in voidcraft:space")
+    check(any("autobind: Earth bound" in l for l in server), "Earth bound itself on the first tick its frame was known "
+          "(no bind-earth command)")
+    check(any(l.startswith("ADMIN ") and "requests enabled" in l for l in rig), "/vcadmin planet status answers the "
+          "operator")
+    compat = [l for l in rig if l.startswith("ADMIN ") and ("KEYED" in l or "DERIVED" in l or "BLOCKS_WHILE" in l)]
+    check(len(compat) >= 10, "/vcadmin planet compat lists every participant and how its state crosses",
+          f"{len(compat)} lines")
+
+    def answer(label: str) -> str:
+        return next((l for l in rig if l.startswith(f"REQUEST {label} ")), "")
+
+    for label, refusal in (("out-of-range", "OUT_OF_RANGE"), ("crowd", "CREW"), ("wrong-region", "WRONG_REGION")):
+        line = answer(label)
+        check(f"refused {refusal}" in line and "submit=ACCEPTED voidcraft:nav.planet_transition" in line,
+              f"{label}: pressed through the Helm station and refused by name ({refusal})", line[-200:])
+    check("65 other entities" in answer("crowd"), "the crew refusal counts the 65 entities aboard",
+          answer("crowd")[-160:])
+    check("accepted" in answer("insertion") and "submit=ACCEPTED voidcraft:nav.planet_transition" in answer(
+        "insertion"), "the insertion request was accepted at the Helm", answer("insertion")[-200:])
+    second = answer("second-press")
+    check("refused BUSY" in second or "DUPLICATE" in second, "a second press while one is in hand is answered, not "
+          "queued", second[-200:])
+
+    transfers = {l.split()[1]: l for l in rig if l.startswith("TRANSFER ")}
+    for label in ("insertion", "leave", "climb-insertion", "climb-release"):
+        check("ended DESTINATION" in transfers.get(label, ""), f"{label} ended DESTINATION",
+              transfers.get(label, "missing")[:160])
+    cancel = transfers.get("cancel", "")
+    check(re.search(r"ended CANCELLED|ended SOURCE|during the survey|withdrawn", cancel) is not None,
+          "a cancel before the native move left the hull where she was", cancel[:200])
+    auto = next((l for l in rig if l.startswith("AUTO climb ")), "")
+    check("by release-height: accepted" in auto, "climbing past the release height asked for her release through the "
+          "same request path", auto[-160:])
+    natives = [l for l in server if "planet native transfer ship=" in l]
+    ended = [l for l in server if re.search(r"PLANET planet transfer \d+ (DESCEND|ASCEND) ended DESTINATION", l)]
+    check(len(natives) == len(ended) == 4, "one native engine move per completed crossing, four in all",
+          f"{len(natives)} native, {len(ended)} completed")
+    check(not any("QUARANTINE" in l or "could not be contained" in l for l in server), "nothing was quarantined")
+
+    height = next((l for l in rig if l.startswith("HEIGHT inserted ")), "")
+    try:
+        value = float(height.split()[-1])
+    except ValueError:
+        value = float("nan")
+    check(23_328 <= value <= 46_400, "she arrived in upper orbit, under the capture line (inserted at 44 km and "
+          "falling)", height)
+    motions = [l for l in server if "PLANET-MOTION" in l and "destination=Motion[frame=ShipFrame[dimension=minecraft:"
+               "overworld" in l]
+    check(bool(motions), "the insertion's motion was logged")
+    for line in motions[:1]:
+        linear = vector(line.split("destination=", 1)[1], "linearVelocity")
+        check(linear is not None and norm(linear) < 100, "the insertion carried the pilot's own velocity, none of "
+              "Earth's 7.8 km/s", f"{linear}")
+
+    # ---- passengers: exactly once, in the hull's world --------------------------------------------------------
+    # The rig's fixture parks (the surface leg) move the hull without anyone standing in the world aboard, so only
+    # the shipyard stand is still aboard for the later crossings; all three are aboard for the insertion.
+    for label, dimension, names in (("inserted", "minecraft:overworld", ("item", "stand", "yard")),
+                                    ("left", "voidcraft:space", ("yard",))):
+        for name in names:
+            line = next((l for l in rig if l.startswith(f"ENTITY {label} {name} ")), "")
+            check(f" in={dimension}x1 " in line, f"{label}: the {name} crossed with the hull, exactly once, into "
+                  f"{dimension}", line[-160:])
+    moved = [l for l in server if "PLANET-PASSENGER" in l]
+    first = [l for l in moved if "transfer=1 " in l]
+    check(len(first) == 3, "the insertion placed all three non-player passengers by UUID", f"{len(first)}")
+    yard = [l for l in moved if " SHIPYARD " in l]
+    check(len(yard) == 4, "the shipyard stand was placed on each of the four crossings", f"{len(yard)}")
+    roster = [l for l in server if "PLANET-ROSTER" in l]
+    print("INFO " + (roster[0].split("PLANET-ROSTER ", 1)[1] if roster else "no roster line"))
+    check(any(" SHIPYARD " in l for l in moved), "a shipyard entity crossed as a SHIPYARD passenger")
+    end_yard = next((l for l in rig if l.startswith("ENTITY end yard ")), "")
+    check(" in=voidcraft:space" in end_yard and "," not in end_yard.split(" in=")[1].split()[0], "the shipyard stand is back in space after the climb release",
+          end_yard[-160:])
+
+    # ---- cargo and identity -----------------------------------------------------------------------------------
+    for line in (l for l in rig if l.startswith("SHIPS ")):
+        check(re.findall(r"ship#(\d+)", line) == [ship], f"{line.split()[1]}: exactly one ship, ship#{ship}",
+              line[:160])
+    for label in dict.fromkeys(l.split()[1] for l in rig if l.startswith("CARGO ")):
+        for item, expected in (("diamond", 13), ("iron", 5)):
+            counts = cargo_counts(rig, label, item)
+            check(sum(counts.values()) == expected and sum(1 for c in counts.values() if c) == 1,
+                  f"{label}: {expected} {item} in exactly one dimension", f"{counts}")
+    for line in (l for l in rig if l.startswith("INVENTORY ") and " PlanetA " in l):
+        check(re.search(r'minecraft:emerald".*?[Cc]ount: 7b?|[Cc]ount: 7b?.*?minecraft:emerald', line) is not None,
+              f"{line.split()[1]}: PlanetA holds exactly 7 emerald", line[-120:])
+
+    # ---- presentation: the crew sees the stages; the observer sees nothing --------------------------------------
+    a_progress = [l for l in clients["PlanetA"] if "PLANET-CLIENT " in l]
+    phases = [re.search(r"phase=(\w+)", l).group(1) for l in a_progress if re.search(r"phase=(\w+)", l)]
+    for phase in ("REFUSED", "SURVEYING", "PREPARING", "ARRIVED", "RETURNED"):
+        check(phase in phases, f"PlanetA (crew) was shown {phase} from the server's own record")
+    check(any("refusal=OUT_OF_RANGE" in l for l in a_progress), "PlanetA was told the out-of-range refusal by name")
+    b_progress = [l for l in clients["PlanetB"] if "PLANET-CLIENT " in l]
+    check(not b_progress, "PlanetB, never aboard, received no planet progress record (no disclosure to observers)",
+          f"{len(b_progress)} lines")
+    sent = [l for l in server if "PLANET-PROGRESS" in l]
+    check(bool(sent) and all("to=" in l for l in sent), "every progress record logged its recipient count")
+    for name, lines in clients.items():
+        check(not any("already loaded ship" in l or "Received ship create packet" in l for l in lines),
+              f"{name}: no duplicate ship create on the client")
+    for line in server:
+        if "PLANET-COST" in line or "PLANET-TICKS" in line:
+            print("INFO " + line.split("PLANET-", 1)[1])
+
+
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "round-trip"
     directory = Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT
-    {"round-trip": judge_round_trip, "fault-matrix": judge_faults, "boot-guard": judge_guard}[mode](directory)
+    {"round-trip": judge_round_trip, "fault-matrix": judge_faults, "boot-guard": judge_guard,
+     "production": judge_production}[mode](directory)
     failed = [name for ok, name in results if not ok]
     print(f"{len(results) - len(failed)}/{len(results)} passed")
     return 1 if failed or not results else 0

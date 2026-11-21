@@ -13,6 +13,7 @@ import dev.voidcraft.model.planet.PlanetBinding;
 import dev.voidcraft.model.planet.PlanetFrames.BodyFrame;
 import dev.voidcraft.model.planet.PlanetFrames.Motion;
 import dev.voidcraft.model.planet.PlanetFrames.SurfaceMotion;
+import dev.voidcraft.model.planet.PlanetTransfer;
 import dev.voidcraft.model.planet.PlanetTransfer.Bytes;
 import dev.voidcraft.model.planet.PlanetTransfer.Checkpoint;
 import dev.voidcraft.model.planet.PlanetTransfer.Direction;
@@ -70,6 +71,40 @@ class PlanetJournalTest {
                 () -> codec.decode(new Bytes(java.util.Arrays.copyOf(encoded, encoded.length - 1))));
         assertThrows(IllegalArgumentException.class,
                 () -> codec.decode(new Bytes(java.util.Arrays.copyOf(encoded, encoded.length + 1))));
+    }
+
+    /**
+     * Issue #41, ADR-0170 D4: a production manifest carries up to 64 passengers, SHIPYARD entities among them, and
+     * the schema-1 codec round-trips it (SHIPYARD is appended, so ADR-0163's journals still read).
+     */
+    @Test
+    void aManifestOfSixtyFourPassengersWithShipyardEntitiesRoundTrips() {
+        Manifest base = manifest(List.of());
+        ModelPoint anchor = base.request().source().frame().modelAnchor();
+        List<Passenger> passengers = new ArrayList<>();
+        for (int i = 0; i < PlanetTransfer.MAX_PASSENGERS; i++) {
+            PassengerKind kind = i < PlanetTransfer.MAX_PLAYERS ? PassengerKind.PLAYER
+                    : i % 3 == 0 ? PassengerKind.SHIPYARD : i % 3 == 1 ? PassengerKind.MOB : PassengerKind.ITEM;
+            passengers.add(new Passenger(new UUID(41, i), kind, anchor,
+                    kind == PassengerKind.PLAYER ? Optional.empty() : Optional.of("minecraft:armor_stand")));
+        }
+        Manifest manifest = new Manifest(base.request(), base.requestFingerprint(), base.fenced(), base.hullBlocks(),
+                base.occupiedColumns(), base.hullFingerprint(), passengers, List.of());
+        JournalState state = new JournalState(SERVER, 2, 1, 0, 0, Optional.of(new Record(manifest, Stage.ADMITTED,
+                true, 0)), List.of());
+        PlanetJournalCodec codec = new PlanetJournalCodec();
+        assertEquals(state, codec.decode(codec.encode(state)));
+        assertEquals(3, PassengerKind.SHIPYARD.ordinal());
+        List<Passenger> tooManyPlayers = new ArrayList<>(passengers.subList(0, PlanetTransfer.MAX_PLAYERS));
+        tooManyPlayers.add(new Passenger(new UUID(41, 999), PassengerKind.PLAYER, anchor, Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> new Manifest(base.request(), base.requestFingerprint(),
+                base.fenced(), base.hullBlocks(), base.occupiedColumns(), base.hullFingerprint(), tooManyPlayers,
+                List.of()));
+        List<Passenger> tooMany = new ArrayList<>(passengers);
+        tooMany.add(new Passenger(new UUID(41, 1_000), PassengerKind.MOB, anchor, Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> new Manifest(base.request(), base.requestFingerprint(),
+                base.fenced(), base.hullBlocks(), base.occupiedColumns(), base.hullFingerprint(), tooMany,
+                List.of()));
     }
 
     @Test

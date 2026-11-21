@@ -108,6 +108,21 @@ the file says.
 A Fleet Battle match turns collision gates off whatever this file says. `/voidcraftdev collision config` shows the
 effective values and where each came from, and `... config reload` re-reads the file.
 
+## Planet transitions
+
+Issue #41 ([ADR-0170](decisions/0170-production-planet-handoff.md)): a pilot asks to enter or leave Earth's orbit from
+a Helm console (`/helm orbit`), and the server decides. `config/voidcraft-planets.properties` is optional:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Admit requests. `false` (or `-Dvoidcraft.planets=off`) refuses them all by name; a transfer the last run left unresolved still recovers. |
+| `autobind` | `true` | Bind Earth to the Overworld on the first tick its frame is known, once. A binding is frozen when made (ADR-0163 D1). |
+
+`/vcadmin planet status` shows the journal, the transfer in flight, the queue, the last answers with their refusals,
+the switches and where they came from, and the measured costs; `/vcadmin planet compat <ship>` shows how each
+system's state would cross for one ship. Both are read only. A quarantined transfer (ADR-0163 D5) keeps the world
+closed until an operator resolves it by hand; nothing here unquarantines.
+
 ## Run a match
 
 All `/vcadmin` subcommands use `voidcraft.admin.operator` with vanilla

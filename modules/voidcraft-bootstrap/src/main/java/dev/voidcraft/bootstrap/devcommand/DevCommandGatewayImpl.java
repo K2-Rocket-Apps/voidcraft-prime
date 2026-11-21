@@ -89,7 +89,38 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     public List<String> planet(String request) {
         dev.voidcraft.bootstrap.planet.PlanetRuntime runtime = planets.get();
         if (runtime == null) { throw new DevCommandGatewayException("planet transfers are not composed"); }
+        String[] words = request.trim().split("\\s+");
+        if (words.length >= 3 && words[0].equalsIgnoreCase("request")) {
+            return List.of(planetRequest(words));
+        }
         return runtime.execute(request);
+    }
+
+    /**
+     * {@code planet request <ship> enter-orbit [<face> <u> <v>] | leave-orbit | cancel}, for Earth: Issue #41's
+     * production request, submitted through the ship's own Helm station from a server seat (ADR-0170 D1), so the
+     * station pipeline, the handler and the planet runtime decide it exactly as they decide a seated pilot's press.
+     */
+    private String planetRequest(String[] words) {
+        dev.voidcraft.model.ship.ShipKey key = new dev.voidcraft.model.ship.ShipKey(Long.parseLong(words[1]));
+        ShipHandle ship = ctx.shipDirectory().resolve(key).value().orElseThrow(
+                () -> new DevCommandGatewayException("no active ship " + key.value()));
+        String word = words[2].toLowerCase(java.util.Locale.ROOT);
+        dev.voidcraft.model.planet.PlanetTransition.Intent intent = switch (word) {
+            case "enter-orbit", "enter" -> dev.voidcraft.model.planet.PlanetTransition.Intent.ENTER_ORBIT;
+            case "leave-orbit", "leave" -> dev.voidcraft.model.planet.PlanetTransition.Intent.LEAVE_ORBIT;
+            case "cancel" -> dev.voidcraft.model.planet.PlanetTransition.Intent.CANCEL;
+            default -> throw new DevCommandGatewayException("expected enter-orbit, leave-orbit or cancel");
+        };
+        Optional<dev.voidcraft.model.planet.PlanetTransition.Target> target = Optional.empty();
+        if (words.length >= 6) {
+            target = Optional.of(new dev.voidcraft.model.planet.PlanetTransition.Target(
+                    dev.voidcraft.model.planet.CubeFace.valueOf(words[3].toUpperCase(java.util.Locale.ROOT)),
+                    Double.parseDouble(words[4]), Double.parseDouble(words[5])));
+        }
+        var payload = new dev.voidcraft.model.station.CommandPayload.PlanetTransitionPayload(intent,
+                dev.voidcraft.bootstrap.planet.PlanetRuntime.EARTH, target);
+        return translating(() -> ctx.stationCommands().planetTransition(ctx, ship, new ActorKey(1L), payload));
     }
 
     private java.util.function.Supplier<dev.voidcraft.bootstrap.navigation.NavigationRuntime> navigations = () -> null;

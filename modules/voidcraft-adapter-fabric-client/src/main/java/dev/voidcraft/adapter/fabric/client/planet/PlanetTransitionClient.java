@@ -1,0 +1,105 @@
+package dev.voidcraft.adapter.fabric.client.planet;
+
+import dev.voidcraft.adapter.fabric.planet.PlanetTransitionPacket;
+import dev.voidcraft.client.planet.PlanetTransitionView;
+import dev.voidcraft.model.planet.PlanetTransition.Phase;
+import dev.voidcraft.model.planet.PlanetTransition.Progress;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ReceivingLevelScreen;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Issue #41, ADR-0170 D7: the crew's presentation of a planet crossing. A panel at the top of the HUD shows the
+ * stage, its bounded work and any refusal by name; while the client is on Minecraft's level-loading screen during the
+ * crossing, the same lines are drawn on it, so the wait says what it is waiting for. Every line comes from the
+ * server's own progress record ({@code voidcraft:planet_transition}); nothing here predicts an outcome.
+ * {@code PLANET-CLIENT} log lines record what was received, for the live harness.
+ */
+public final class PlanetTransitionClient {
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/planet-client");
+    private static final int CYAN = 0x6FE3FF;
+    private static final int AMBER = 0xFFC24D;
+    private static final int RED = 0xFF5A5A;
+    private static final PlanetTransitionView VIEW = new PlanetTransitionView();
+
+    private PlanetTransitionClient() { }
+
+    public static void registerAll() {
+        ClientPlayNetworking.registerGlobalReceiver(PlanetTransitionPacket.CHANNEL,
+                (client, handler, buffer, sender) -> {
+            Progress progress;
+            try {
+                progress = PlanetTransitionPacket.read(buffer);
+            } catch (RuntimeException malformed) {
+                LOGGER.warn("Rejected a malformed planet progress record", malformed);
+                return;
+            }
+            client.execute(() -> {
+                if (client.getConnection() != handler) { return; }
+                LOGGER.info("PLANET-CLIENT request={} phase={} refusal={} queue={} work={}/{} region={} {}",
+                        progress.request(), progress.phase(), progress.refusal(), progress.queuePosition(),
+                        progress.done(), progress.total(), progress.region(), progress.detail());
+                if (progress.phase() == Phase.QUARANTINED) {
+                    VIEW.invalidate();
+                }
+                VIEW.accept(progress, System.nanoTime());
+            });
+        });
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(VIEW::invalidate));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(VIEW::invalidate));
+        HudRenderCallback.EVENT.register(PlanetTransitionClient::renderHud);
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof ReceivingLevelScreen) {
+                ScreenEvents.afterRender(screen).register((s, graphics, mouseX, mouseY, delta) -> renderLoading(
+                        graphics, width, height));
+            }
+        });
+    }
+
+    private static void renderHud(GuiGraphics graphics, float partialTick) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.options.hideGui) { return; }
+        Optional<Progress> shown = VIEW.shown(System.nanoTime());
+        if (shown.isEmpty()) { return; }
+        int width = minecraft.getWindow().getGuiScaledWidth();
+        panel(graphics, minecraft, shown.orElseThrow(), width / 2, 28);
+    }
+
+    private static void renderLoading(GuiGraphics graphics, int width, int height) {
+        Optional<Progress> shown = VIEW.shown(System.nanoTime());
+        if (shown.isEmpty()) { return; }
+        panel(graphics, Minecraft.getInstance(), shown.orElseThrow(), width / 2, height / 2 + 30);
+    }
+
+    private static void panel(GuiGraphics graphics, Minecraft minecraft, Progress progress, int centreX, int y) {
+        String headline = PlanetTransitionView.headline(progress);
+        String detail = PlanetTransitionView.detail(progress);
+        int colour = progress.phase() == Phase.REFUSED || progress.phase() == Phase.QUARANTINED ? RED
+                : progress.phase() == Phase.QUEUED || progress.phase() == Phase.CANCELLED ? AMBER : CYAN;
+        int line = minecraft.font.lineHeight;
+        int textWidth = Math.max(minecraft.font.width(headline), minecraft.font.width(detail));
+        int barWidth = Math.max(textWidth, 120);
+        int left = centreX - barWidth / 2;
+        boolean bar = progress.total() > 0;
+        int bottom = y + line * 2 + 6 + (bar ? 6 : 0);
+        graphics.fill(left - 6, y - 4, left + barWidth + 6, bottom, 0xB0000814);
+        graphics.renderOutline(left - 6, y - 4, barWidth + 12, bottom - y + 4, 0xFF000000 | colour);
+        graphics.drawCenteredString(minecraft.font, headline, centreX, y, 0xFF000000 | colour);
+        if (!detail.isEmpty()) {
+            graphics.drawCenteredString(minecraft.font, detail, centreX, y + line + 2, 0xFFD8E8F0);
+        }
+        if (bar) {
+            int barY = y + line * 2 + 4;
+            graphics.fill(left, barY, left + barWidth, barY + 3, 0xFF203040);
+            graphics.fill(left, barY, left + (int) ((long) barWidth * progress.done() / progress.total()), barY + 3,
+                    0xFF000000 | colour);
+        }
+    }
+}

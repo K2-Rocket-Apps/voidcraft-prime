@@ -66,7 +66,58 @@ public final class HelmChatCommands {
                         .then(Commands.literal("hold").executes(ctx -> order(ctx, AutopilotOrder.HOLD)))
                         .then(Commands.literal("cruise").executes(ctx -> order(ctx, AutopilotOrder.CRUISE)))
                         .then(standoffOrder("approach", true))
-                        .then(standoffOrder("follow", false)));
+                        .then(standoffOrder("follow", false)))
+                .then(orbit());
+    }
+
+    /** Earth, the one bound body today; the payload names a body so a later binding needs no new command. */
+    private static final dev.voidcraft.model.celestial.CelestialKey EARTH =
+            new dev.voidcraft.model.celestial.CelestialKey("voidcraft", "sol/earth");
+
+    /**
+     * {@code /helm orbit enter [<face> <u> <v>]}, {@code /helm orbit leave} and {@code /helm orbit cancel}
+     * (Issue #41, ADR-0170 D1): the Helm's {@code nav.planet_transition}. The server decides the route stage and the
+     * destination; a refusal is answered by name on the crew's planet channel and in chat.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> orbit() {
+        var target = Commands.argument("face", com.mojang.brigadier.arguments.StringArgumentType.word())
+                .suggests((context, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+                        java.util.Arrays.stream(dev.voidcraft.model.planet.CubeFace.values()).map(Enum::name),
+                        builder))
+                .then(Commands.argument("u", DoubleArgumentType.doubleArg())
+                        .then(Commands.argument("v", DoubleArgumentType.doubleArg())
+                                .executes(ctx -> enterAt(ctx))));
+        return Commands.literal("orbit")
+                .then(Commands.literal("enter").executes(ctx -> planet(ctx,
+                                dev.voidcraft.model.planet.PlanetTransition.Intent.ENTER_ORBIT, Optional.empty()))
+                        .then(target))
+                .then(Commands.literal("leave").executes(ctx -> planet(ctx,
+                        dev.voidcraft.model.planet.PlanetTransition.Intent.LEAVE_ORBIT, Optional.empty())))
+                .then(Commands.literal("cancel").executes(ctx -> planet(ctx,
+                        dev.voidcraft.model.planet.PlanetTransition.Intent.CANCEL, Optional.empty())));
+    }
+
+    private static int enterAt(CommandContext<CommandSourceStack> ctx) {
+        dev.voidcraft.model.planet.CubeFace face;
+        try {
+            face = dev.voidcraft.model.planet.CubeFace.valueOf(
+                    com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "face").toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            ctx.getSource().sendFailure(Component.literal("Unknown face; expected one of POS_X, NEG_X, POS_Y, NEG_Y,"
+                    + " POS_Z, NEG_Z"));
+            return 0;
+        }
+        return planet(ctx, dev.voidcraft.model.planet.PlanetTransition.Intent.ENTER_ORBIT, Optional.of(
+                new dev.voidcraft.model.planet.PlanetTransition.Target(face, DoubleArgumentType.getDouble(ctx, "u"),
+                        DoubleArgumentType.getDouble(ctx, "v"))));
+    }
+
+    private static int planet(CommandContext<CommandSourceStack> ctx,
+            dev.voidcraft.model.planet.PlanetTransition.Intent intent,
+            Optional<dev.voidcraft.model.planet.PlanetTransition.Target> target) {
+        return submit(ctx, StationCommandKinds.NAV_PLANET_TRANSITION,
+                new CommandPayload.PlanetTransitionPayload(intent, EARTH, target),
+                Component.literal("planet transition: " + intent.word() + " Earth's orbit"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> standoffOrder(String name, boolean approach) {
@@ -95,6 +146,12 @@ public final class HelmChatCommands {
     }
 
     private static int order(CommandContext<CommandSourceStack> ctx, AutopilotOrder order) {
+        return submit(ctx, StationCommandKinds.NAV_SET_AUTOPILOT, new CommandPayload.AutopilotPayload(order),
+                describe(order));
+    }
+
+    private static int submit(CommandContext<CommandSourceStack> ctx,
+            dev.voidcraft.model.station.StationCommandKind kind, CommandPayload payload, Component what) {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = source.getPlayer();
         Optional<BridgeStationBlockEntity> console = player != null
@@ -109,8 +166,7 @@ public final class HelmChatCommands {
             source.sendFailure(Component.translatable("message.voidcraft.helm.command.no_lease"));
             return 0;
         }
-        Optional<CommandAcknowledgement> ack = console.get().submitAsHelm(
-                player, StationCommandKinds.NAV_SET_AUTOPILOT, new CommandPayload.AutopilotPayload(order));
+        Optional<CommandAcknowledgement> ack = console.get().submitAsHelm(player, kind, payload);
         if (ack.isEmpty()) {
             source.sendFailure(Component.translatable("message.voidcraft.helm.command.not_seated"));
             return 0;
@@ -120,8 +176,7 @@ public final class HelmChatCommands {
                     ack.get().reason().map(BridgeStationBlockEntity::refusalText).orElse(Component.empty())));
             return 0;
         }
-        source.sendSuccess(() -> Component.translatable("message.voidcraft.helm.command.sent", describe(order)),
-                false);
+        source.sendSuccess(() -> Component.translatable("message.voidcraft.helm.command.sent", what), false);
         return 1;
     }
 
