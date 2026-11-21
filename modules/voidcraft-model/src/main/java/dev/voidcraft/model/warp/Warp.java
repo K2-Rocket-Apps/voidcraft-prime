@@ -216,8 +216,8 @@ public final class Warp {
     }
 
     /**
-     * What an observer near a warping ship is told (ADR-0171 D8): what happened, where, how big the bubble was and which
-     * way it went. Nothing about the route, the destination or the ship's name.
+     * What an observer near a warping ship is told (ADR-0171 D8): what happened, where, how big the bubble was and
+     * which way it went. Nothing about the route, the destination or the ship's name.
      *
      * @param kind what happened
      * @param x world x of the bubble's centre

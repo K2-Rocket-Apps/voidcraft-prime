@@ -22,10 +22,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Issue #43, ADR-0171 D8: the versioned, strict wire forms of the warp drive's two records. {@code voidcraft:warp_state}
- * carries one ship's {@link Progress} to her own crew and nobody else; it names systems by their charted names only, and
- * carries no coordinate or ship identity. {@code voidcraft:warp_event} carries a {@link Warp.Event} to observers near
- * it: what happened, where and which way, and nothing about the route or the ship.
+ * Issue #43, ADR-0171 D8: the versioned, strict wire forms of the warp drive's two records.
+ * {@code voidcraft:warp_state} carries one ship's {@link Progress} to her own crew and nobody else; it names systems by
+ * their charted names only, and carries no coordinate or ship identity. {@code voidcraft:warp_event} carries a
+ * {@link Warp.Event} to observers near it: what happened, where and which way, and nothing about the route or the ship.
  */
 public final class WarpCodec {
 
