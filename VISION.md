@@ -198,9 +198,9 @@ Commands are validated, systems simulate in a documented order, authoritative ch
 
 ### Galaxy navigation and warp
 
-- [ ] Destination hierarchy: Galaxy → Region/Sector → Star System → Planet/Moon → Orbit → Surface Target.
-- [ ] Helm map exposes distance, travel time, warp/power requirement, hazards, security/faction context, anomalies, and obstacles when known.
-- [ ] Route calculation uses data-driven celestial relationships and sensor/navigation knowledge.
+- [x] Destination hierarchy: Galaxy → Region/Sector → Star System → Planet/Moon → Orbit → Surface Target.
+- [x] Helm map exposes distance, travel time, warp/power requirement, hazards, security/faction context, anomalies, and obstacles when known.
+- [x] Route calculation uses data-driven celestial relationships and sensor/navigation knowledge.
 - [ ] Warp is a state machine distinct from ordinary thruster physics and checks core power, route validity, ship condition, and synchronized crew state.
 - [ ] Transit, abort, arrival, failure recovery, hazards, and future interdiction have extension points without pretending to simulate relativity.
 
@@ -312,7 +312,7 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 
 ### Phase 14 — Navigation and warp
 
-- [ ] [#42 Implement galaxy-to-surface destination data, routes, and Helm navigation](https://github.com/CrazyMan28/voidcraft-prime/issues/42)
+- [x] [#42 Implement galaxy-to-surface destination data, routes, and Helm navigation](https://github.com/CrazyMan28/voidcraft-prime/issues/42) — ADR-0169: the Galaxy-to-Surface hierarchy as validated, versioned charts over the celestial registry (Sol with Earth and its Moon, three more systems and five lanes in the shipped data), per-ship charts that disclose hazards, obstacles, anomalies, security and faction only as surveyed (suspected or unknown otherwise), a bounded server-side A* that compares FASTEST and SAFEST routes with distance, time, warp and energy hooks, a server-owned route plan confirmed under the Helm lease and checked by its consumers (`RoutePlanBook.check`) for #43, and the Helm's star map with a text alternative. Warp transit itself is #43
 - [ ] [#43 Implement the warp state machine, transit, abort, arrival, power/condition checks, and hazard hooks](https://github.com/CrazyMan28/voidcraft-prime/issues/43)
 
 ### Phase 15 — NPC crew and solo automation

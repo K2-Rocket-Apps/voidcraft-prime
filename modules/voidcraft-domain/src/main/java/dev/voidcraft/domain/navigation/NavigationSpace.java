@@ -36,6 +36,24 @@ public interface NavigationSpace {
      */
     Optional<SystemDescriptor> system(CelestialKey system);
 
+    /** No space at all: every body is unplaceable. A server whose space did not start, and tests, use it. */
+    NavigationSpace NONE = new NavigationSpace() {
+        @Override
+        public Optional<WorldPoint> worldPositionOf(CelestialKey body, long tick) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<CelestialPoint> registryPositionOf(CelestialKey body, long tick) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<SystemDescriptor> system(CelestialKey system) {
+            return Optional.empty();
+        }
+    };
+
     /**
      * The registry read through the layout.
      *

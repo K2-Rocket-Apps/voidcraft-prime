@@ -1656,6 +1656,25 @@ target), `ram` (stern impacts), and `owner` (the Tempest pitches down before an 
 `scripts/ship-launch-judge.py` reads the server output. See
 [`verification/issue-599-ship-launch/`](../verification/issue-599-ship-launch/README.md) for the measured runs.
 
+## Navigation (`nav`)
+
+Issue #42's destinations, charts and routes ([ADR-0169](decisions/0169-navigation-destinations-routes-and-helm-map.md)),
+on the same `NavigationService` the Helm's star map and `nav.set_route` use. Behind the developer flag and permission
+level 4.
+
+| Command | What it does |
+|---|---|
+| `nav status` | catalog revision, destination, lane and system counts, refusals, charts and plans held, whether saving is on |
+| `nav reload` | reads `data/voidcraft/navigation/charts.json` and `<world>/voidcraft/navigation-charts.json` again |
+| `nav where <ship>` | the route origin the server holds for her: system and position, the body she is at, or a surface world |
+| `nav route <ship> <destination> [fastest\|safest]` | plans both routes (or one) and prints every leg and the search's expansions |
+| `nav plan <ship>` | her confirmed route, `CURRENT` or `STALE` with its reason, and what `RoutePlanBook.check` answers |
+| `nav plan <ship> confirm <destination> [preference]` | confirms a route **without** the Helm lease (tests and live checks only) |
+| `nav plan <ship> clear` | clears her route |
+| `nav chart <ship> <key> <charted\|surveyed>` | raises her charts of one destination or lane |
+
+A key without a namespace is read as `voidcraft:`. What each answer means is in [`navigation.md`](navigation.md).
+
 ## Planet transitions (`planet`)
 
 Issue #39's staged space-to-surface prototype ([ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md)).
