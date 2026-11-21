@@ -536,6 +536,12 @@ permission node and needs no dev flag ([`docs/fleet-battle.md`](docs/fleet-battl
 
 ## Repository and release status
 
+- **Pull-request verification.** [CI](.github/workflows/ci.yml) is triggered by pull requests into
+  `develop`, `main`, or `qa`, including documentation-only changes. It can also run
+  manually from GitHub Actions, but it does not rerun on merge pushes. See
+  [`CONTRIBUTING.md`](CONTRIBUTING.md) for the automated build gate and
+  [`docs/RUNNERS.md`](docs/RUNNERS.md) for self-hosted runner constraints. Passing CI
+  does not replace gameplay's required live-client qualification evidence.
 - **Private repository.** `fabric.mod.json` declares `LicenseRef-Voidcraft-Prime`; see Licensing below.
 - **Release channels.** `release.yml` publishes `0.1.0` SemVer prereleases on pushes to
   `main`, `develop`, and `qa` on a self-hosted Voidcraft runner, with the full build gate.
