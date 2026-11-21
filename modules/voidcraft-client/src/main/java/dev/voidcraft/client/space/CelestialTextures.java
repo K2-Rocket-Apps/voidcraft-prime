@@ -167,12 +167,27 @@ public final class CelestialTextures {
         return detail > 0.5 ? 0x002E2724 : 0x00383029;
     }
 
+    /** The barren palette, darkest first: the ground's four tones and a floor and a rim either side of them. */
+    private static final int[] BARREN = {0x00524F4B, 0x005E5B57, 0x006B6863, 0x007C7974, 0x008E8B85, 0x00A3A099,
+        0x00B4B1AA};
+
     private static int barren(double e, double detail, double crater) {
-        if (crater > 0.0) {
-            return crater > 0.75 ? 0x00B4B1AA : 0x005E5B57;
-        }
         double tone = 0.55 * e + 0.45 * detail;
-        return tone > 0.6 ? 0x00A3A099 : tone > 0.5 ? 0x008E8B85 : tone > 0.42 ? 0x007C7974 : 0x006B6863;
+        int step = tone > 0.6 ? 5 : tone > 0.5 ? 4 : tone > 0.42 ? 3 : 2;
+        if (crater > 0.0 && crater < 1.0) {
+            // A crater is the ground it was dug in, a little darker on its floor and a little brighter on its rim,
+            // not a stamped grey disc: its floor keeps the ground's own mottling, and its rim is broken where the
+            // detail is low, so no two read the same.
+            if (crater > 0.8) {
+                step += detail > 0.42 ? 1 : 0;
+            } else {
+                step -= crater < 0.45 || detail < 0.5 ? 2 : 1;
+            }
+        } else if (crater >= 1.0 && detail > 0.55) {
+            // Ejecta just outside the larger rims: brighter flecks, not a ring.
+            step += 1;
+        }
+        return BARREN[Math.max(0, Math.min(BARREN.length - 1, step))];
     }
 
     private static int irradiated(double e, double detail, long seed, double x, double y, double z) {
@@ -238,17 +253,28 @@ public final class CelestialTextures {
             }
         }
 
-        /** 0 outside every crater; inside one, how far toward its rim, so a rim reads brighter than a floor. */
+        /** How far out a large crater's ejecta reach, in crater radii. */
+        private static final double EJECTA = 1.3;
+
+        /**
+         * 0 outside every crater; inside one, how far toward its rim (under 1), so a rim reads brighter than a floor;
+         * from 1 to {@link #EJECTA} in the ejecta of a larger one. The crater a point is nearest the centre of
+         * decides, so a small crater dug into a larger one's floor keeps its own rim.
+         */
         double depth(double x, double y, double z) {
-            double best = 0.0;
+            double inside = 2.0;
+            double ejecta = 0.0;
             for (int i = 0; i < COUNT; i++) {
                 double dot = x * cx[i] + y * cy[i] + z * cz[i];
                 double angle = StrictMath.acos(Math.max(-1.0, Math.min(1.0, dot)));
-                if (angle < size[i]) {
-                    best = Math.max(best, Math.max(0.01, angle / size[i]));
+                double ratio = angle / size[i];
+                if (ratio < 1.0) {
+                    inside = Math.min(inside, Math.max(0.01, ratio));
+                } else if (ratio < EJECTA && size[i] > 0.09) {
+                    ejecta = Math.max(ejecta, ratio);
                 }
             }
-            return best;
+            return inside < 2.0 ? inside : ejecta;
         }
     }
 }

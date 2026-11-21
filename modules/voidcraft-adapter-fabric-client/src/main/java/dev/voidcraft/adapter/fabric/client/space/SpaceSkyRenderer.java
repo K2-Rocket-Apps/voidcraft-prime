@@ -64,6 +64,8 @@ public final class SpaceSkyRenderer {
     /** How opaque a glowing disc's corona is where it leaves the disc, before a pulse scales it. */
     private static final float CORONA_ALPHA = 0.55f;
     private static final double AMBIENT = 0.2;
+    /** How much the plain disc's edge is lifted above its night side. */
+    private static final double LIMB = 0.3;
 
     private static final SkySceneCache SCENES = new SkySceneCache();
 
@@ -439,7 +441,8 @@ public final class SpaceSkyRenderer {
         }
         double z = Math.sqrt(Math.max(0.0, 1.0 - x * x - y * y));
         double lambert = Math.max(0.0, x * lightRight + y * lightUp + z * lightToward);
-        double brightness = AMBIENT + (1.0 - AMBIENT) * lambert;
+        // A faint lit limb, so a body seen from its night side is a dark ball with an edge, not a hole in the sky.
+        double brightness = Math.min(1.0, AMBIENT + (1.0 - AMBIENT) * lambert + LIMB * (1.0 - z));
         int r = (int) Math.round(((rgb >> 16) & 0xFF) * brightness);
         int g = (int) Math.round(((rgb >> 8) & 0xFF) * brightness);
         int b = (int) Math.round((rgb & 0xFF) * brightness);

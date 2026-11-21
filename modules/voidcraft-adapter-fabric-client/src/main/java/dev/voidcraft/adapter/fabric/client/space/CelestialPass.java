@@ -338,9 +338,14 @@ final class CelestialPass {
         return settings.pixelAngleRadians() * 4.0;
     }
 
-    /** Whether a face is big enough on screen that its texels should be drawn as crisp pixels. */
+    /**
+     * Whether a face is big enough on screen that its texels should be drawn as crisp pixels: from about where a
+     * body is drawn at full detail (a face of 128 texels across 96 pixels), so the ground is crisp wherever the cloud
+     * deck's own cells are, and a close body never shows a blurred map under sharp clouds. Below that a texel is
+     * well under a pixel and filtering keeps it from shimmering as the body turns.
+     */
     private boolean sharpTexels(SkyDraw.Celestial body, SpaceTextures.Atlas atlas) {
-        return 2.0 * body.radiusRadians() / settings.pixelAngleRadians() > atlas.width() / 3.0 * 1.5;
+        return 2.0 * body.radiusRadians() / settings.pixelAngleRadians() > atlas.width() / 3.0 * 0.75;
     }
 
     /**

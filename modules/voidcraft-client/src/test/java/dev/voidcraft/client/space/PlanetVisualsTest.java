@@ -793,7 +793,7 @@ class PlanetVisualsTest {
             pinned.put(SurfaceCategory.FROZEN, "8d62fac886135188ffd5b79ca4b29494059bd03039d3d3cc36ed9f25e2a8a2e6");
             pinned.put(SurfaceCategory.VOLCANIC, "6ff8ce3465ce93ecf672892fc35374829e1fd1a6c3bbd0f73b287c00407a4887");
             pinned.put(SurfaceCategory.OCEANIC, "2ddccd47f8563787b598e05635280a8ace3921f2073e4a883f02505b34cb272f");
-            pinned.put(SurfaceCategory.BARREN, "1c99ec25ac8aa9f519b6aca7ee8956843470fabc41891f09b62c3f61af20da15");
+            pinned.put(SurfaceCategory.BARREN, "139a2906ed6f0ff3c9da231a0f08a9febb2060b4bd9cf331ccd89cbaf538534d");
             pinned.put(SurfaceCategory.IRRADIATED, "f36011ca61cb03b920547dc25e1585dc95c3f1f763af63b485f16160b00263dc");
             pinned.put(SurfaceCategory.GAS_GIANT, "6750630619d9b791ec5df769ef95dd2f576bac59adea266c55ba0a38aa17e4cd");
             pinned.put(SurfaceCategory.STELLAR, "d3871b7034891f924d3a4aa2728e7b71c9989f5b2c683cb1aa1d20c849318b1b");

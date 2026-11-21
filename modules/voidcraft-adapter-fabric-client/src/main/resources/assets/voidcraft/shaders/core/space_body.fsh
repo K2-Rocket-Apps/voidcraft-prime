@@ -226,15 +226,18 @@ void main() {
         } else if (hitsSurface) {
             // Over the ground the haze thickens toward the limb.
             vec3 n = normalize(o + d * surface.x);
-            thickness = pow(1.0 - clamp(dot(n, -d), 0.0, 1.0), 2.2) * 0.85 + 0.08;
+            thickness = pow(1.0 - clamp(dot(n, -d), 0.0, 1.0), 1.8) * 1.05 + 0.10;
         } else {
-            thickness = pow(1.0 - height, 2.4);
+            // Beyond the ground the air is a glowing limb: brightest where the ray grazes the surface, fading out to
+            // the air's top, so a planet with air reads as a ball with a halo rather than a bare cube.
+            thickness = pow(1.0 - height, 1.7) * 1.35;
         }
         vec3 tint = airColour(sunDot) * SunColor;
         // Light scattered forward when looking through the air toward the star: the ring of fire of an eclipse.
         float forward = hasLight > 0.5 ? pow(max(dot(d, light), 0.0), 10.0) : 0.0;
         tint += vec3(1.0, 0.55, 0.25) * forward * 0.9 * (1.0 - smoothstep(0.0, 0.25, sunDot));
-        float alpha = clamp(thickness * Atmosphere.a * mix(0.25, 1.0, smoothstep(-0.3, 0.1, sunDot) + forward), 0.0, 1.0);
+        float alpha = clamp(thickness * Atmosphere.a * mix(0.25, 1.0, smoothstep(-0.3, 0.1, sunDot) + forward), 0.0,
+                0.95);
         if (insideAir && !hitsSurface) {
             alpha = clamp(Atmosphere.a * thickness * smoothstep(-0.3, 0.15, sunDot), 0.0, 0.92);
         }
@@ -245,11 +248,17 @@ void main() {
         vec3 p = o + d * surface.x;
         vec4 texel = texture(Sampler0, atlasUv(p, h));
         vec3 fn = faceNormal(p);
-        vec3 n = normalize(mix(fn, normalize(p), 0.55));
+        // Mostly the face's own normal, so each face of the cube is lit as a face and the cube reads as a solid block
+        // rather than a flat card; a little of the sphere's keeps the terminator from being a hard line along an edge.
+        vec3 n = normalize(mix(fn, normalize(p), 0.35));
         float lit = hasLight > 0.5 ? lightAt(n, light) : 1.0;
+        // The cube's edges, shaded a little, as a Minecraft block's are: what shows its depth face-on.
+        vec3 pa = abs(p) / h;
+        float toEdge = 1.0 - max(min(pa.x, pa.y), min(max(pa.x, pa.y), pa.z));
+        float bevel = mix(0.72, 1.0, smoothstep(0.0, 0.07, toEdge));
         // A faint per-pixel grain at four times the map's resolution, so a near face is not flat.
         float grain = full ? 0.94 + 0.12 * hash3(floor(p / h * Texel.x * 0.666) + 0.5) : 1.0;
-        vec3 ground = texel.rgb * grain * lit * SunColor + texel.rgb * texel.a * 1.4;
+        vec3 ground = texel.rgb * grain * lit * bevel * SunColor + texel.rgb * texel.a * 1.4;
 
         if (Clouds.x > 0.0 && !full) {
             // Too small on screen to show a bank's edge: the deck as an even veil over the surface.
@@ -270,7 +279,16 @@ void main() {
             g = mix(g, onFace, abs(onFace));
             vec3 q = vec3(c * g.x - s * g.z, g.y, s * g.x + c * g.z);
             float cover = cloudCover(q, Clouds.x);
-            float cloudLit = hasLight > 0.5 ? lightAt(n, light) : 1.0;
+            float cloudLit = (hasLight > 0.5 ? lightAt(n, light) : 1.0) * bevel;
+            if (hasLight > 0.5) {
+                // The deck's shadow: the cloud a little toward the star from this point darkens the ground under it, so
+                // the deck reads as floating above the surface.
+                vec3 toward = (g - light * 0.05) * cells;
+                vec3 sg = (floor(toward) + 0.5) / cells;
+                sg = mix(sg, onFace, abs(onFace));
+                vec3 sq = vec3(c * sg.x - s * sg.z, sg.y, s * sg.x + c * sg.z);
+                ground *= 1.0 - 0.45 * cloudCover(sq, Clouds.x) * (1.0 - cover);
+            }
             // Thick decks (Venus) take the atmosphere's tint; thin ones are white.
             vec3 deck = mix(vec3(0.94, 0.95, 0.97), mix(Atmosphere.rgb, vec3(1.0), 0.45), smoothstep(0.6, 0.95, Clouds.x));
             float shade = 0.82 + 0.18 * valueNoise(q * 18.0);

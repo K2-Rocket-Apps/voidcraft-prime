@@ -168,6 +168,27 @@ wrong-size pack map is ignored and named once; a failed painting leaves the body
 programs off and says `DISC_SETTING`. The accessibility settings (colour-safe palette, reduced motion, reduced flashing)
 act as before: reduced motion stops the cloud deck's drift, reduced flashing caps a star's glare.
 
+### D9. Review polish of the picture (2026-11-21)
+
+The owner looked at the live frames and asked for every visual weakness a review named to be fixed. Each is a change of
+presentation only, inside the cube look of ADR-0126, and none touches the wire, the plan or the server:
+
+| What looked wrong | What changed |
+|---|---|
+| A star's face blew out to a flat white square and its corona was a square too | `space_star.fsh`: only the very heart whitens and the face darkens toward its edges, so the granulation and the cube show; the corona falls off by angle from the centre, so it is round however the cube turns. The glare was already round |
+| A close planet's ground was blurred under crisp cloud cells | `CelestialPass.sharpTexels` draws whole texels from about where full detail begins (a face's 128 texels across 96 pixels) instead of from 192 pixels |
+| The atmosphere was a faint line | `space_body.fsh`: the limb beyond the ground is a stronger, wider glow, and the haze over the ground thickens sooner toward the limb |
+| A moon face-on read as a flat card | `space_body.fsh`: each face is lit mostly by its own normal (35% of the sphere's, not 55%), and the cube's edges are shaded within 7% of a face, as a block's are |
+| Craters were stamped grey discs with bright rings | `CelestialTextures`: a crater is its ground a step or two darker on the floor and a step brighter on a broken rim, with ejecta flecks round the larger ones, and the deepest-in crater decides where two overlap. The barren golden digest changes deliberately |
+| A small body seen from its night side was a black hole in the sky | `SpaceSkyRenderer.shade`: the plain disc's limb is lifted by up to 30% of daylight |
+| The cloud deck was paint on the ground | `space_body.fsh`: at full detail the deck casts a shadow, the cloud a little toward the star darkening the ground under it |
+
+A suspected fault was checked and is not one: a star drawn over a planet beside it is the server's depth order (the
+planet is the farther), and the star adds light rather than covering.
+
+These were judged on frames from a software renderer in a Linux container (`verification/issue-40-planets/live/
+linux-llvmpipe-polish/`), not on a GPU; the owner's eye on a real GPU decides whether they are better.
+
 ## What this does not do
 
 - No spherical voxel terrain, no surface transfer (#41), no city lights, storms or weather, no civilisation.

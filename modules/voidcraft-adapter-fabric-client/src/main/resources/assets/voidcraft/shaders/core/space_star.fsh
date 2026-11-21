@@ -25,6 +25,11 @@ float maxAbs(vec3 p) {
     return max(q.x, max(q.y, q.z));
 }
 
+// The middle of three magnitudes: on a face, how far toward the face's edge a point is.
+float secondLargest(vec3 q) {
+    return max(min(q.x, q.y), min(max(q.x, q.y), q.z));
+}
+
 vec2 boxHits(vec3 origin, vec3 dir, float extent) {
     vec3 inv = 1.0 / dir;
     vec3 a = (-extent - origin) * inv;
@@ -90,13 +95,19 @@ void main() {
     if (hit.x <= hit.y && hit.y > 0.0) {
         // The photosphere: the face's granulation, brightening to white toward the cube's heart.
         vec3 p = o + d * max(hit.x, 0.0);
+        // Only the very heart goes white, and the face darkens toward its edges (limb darkening), so the face keeps
+        // its granulation and its cube shape instead of blowing out to a flat white square.
         vec3 granules = texture(Sampler0, atlasUv(p, h)).rgb;
         float core = 1.0 - clamp(closest, 0.0, 1.0);
-        light = mix(granules * CoreColor, vec3(1.0), smoothstep(0.15, 0.9, core) * 0.85) * 1.15;
+        float edgeOf = maxAbs(p) > 0.0 ? 1.0 - smoothstep(0.55, 1.0, secondLargest(abs(p)) / h) : 1.0;
+        light = mix(granules * CoreColor, vec3(1.0), smoothstep(0.55, 1.0, core) * 0.55) * (0.78 + 0.22 * edgeOf);
         alpha = 1.0;
     } else {
-        // The corona: a falloff with distance from the surface, in the star's own colours.
-        float beyond = max(closest - 1.0, 0.0);
+        // The corona: a falloff with angle from the star's centre, so it is round whatever way the cube is turned,
+        // in the star's own colours. It starts at the cube's inscribed size, inside its corners.
+        float apparent = atan(h);
+        float fromCentre = acos(clamp(dot(rayW, normalize(BodyCentre)), -1.0, 1.0));
+        float beyond = max(fromCentre / max(apparent, 1.0e-6) - 1.0, 0.0);
         float corona = exp(-beyond / max(CoronaColor.a, 0.02) * 2.2);
         light = CoronaColor.rgb * corona * 0.95 + CoreColor * corona * corona * 0.6;
         alpha = corona;
