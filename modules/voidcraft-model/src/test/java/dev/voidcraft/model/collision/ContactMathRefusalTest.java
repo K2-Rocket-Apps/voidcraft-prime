@@ -55,6 +55,10 @@ class ContactMathRefusalTest {
         assertEquals(Refusal.NON_POSITIVE_MASS, refused(against(withMass(0))));
         assertEquals(Refusal.NON_POSITIVE_MASS, refused(against(withMass(-1))));
         assertEquals(Refusal.OUT_OF_RANGE, refused(against(withMass(ContactMath.MAX_MASS_KG * 1.01))));
+        // So small that 1/m overflows: refused, not carried into the trace as an infinite inverse mass.
+        assertEquals(Refusal.OUT_OF_RANGE, refused(against(withMass(Double.MIN_VALUE))));
+        assertEquals(Refusal.OUT_OF_RANGE, refused(against(withMass(ContactMath.MIN_MASS_KG / 2))));
+        assertTrue(ContactMath.solve(against(withMass(ContactMath.MIN_MASS_KG))) instanceof ContactSolution.Solved);
         assertTrue(ContactMath.solve(against(withMass(ContactMath.MAX_MASS_KG))) instanceof ContactSolution.Solved);
     }
 
@@ -83,6 +87,15 @@ class ContactMathRefusalTest {
         // Symmetric with a positive diagonal but not positive definite: det < 0.
         assertEquals(Refusal.INVALID_INERTIA,
                 refused(against(withTensor(InertiaTensor.rowMajor(1, 2, 0, 2, 1, 0, 0, 0, 1)))));
+        // Review finding: an asymmetry inside the tolerance made the stored matrix's leading minor positive while its
+        // symmetric part (what the quadratic forms read) has eigenvalues (-0.001, -0.001, 1). It gave a negative
+        // tangential mass and a negative rotational kinetic energy before the check read the symmetric part.
+        InertiaTensor indefinite = InertiaTensor.rowMajor(9.996344030316351e-17, 4.9e-10, 0.03162277660168537,
+                -4.9e-10, -0.001, 0, 0.03162277660168537, 0, 0.999);
+        var tricked = new ContactBody.Free(1, new WorldPoint(0, 0, 0), new WorldVector(-10, 0, 5), WorldVector.ZERO,
+                Rotation.IDENTITY, indefinite, 1);
+        assertEquals(Refusal.INVALID_INERTIA, refused(ContactInput.of(tricked, new ContactBody.Fixed(),
+                new WorldPoint(0, 1, 0), new WorldVector(1, 0, 0), 0, 1)));
         // Vanishingly small relative to its own scale.
         assertEquals(Refusal.INVALID_INERTIA,
                 refused(against(withTensor(ContactFixtures.diagonal(1e10, 1e10, 1e-30)))));
@@ -126,6 +139,18 @@ class ContactMathRefusalTest {
                 new ContactObservation(a, new ContactBody.Fixed(), Double.POSITIVE_INFINITY))));
         assertEquals(Refusal.NON_POSITIVE_MASS, refused(against(a).withObservation(
                 new ContactObservation(withMass(-3), new ContactBody.Fixed(), 0))));
+    }
+
+    @Test
+    void anImpliedRestitutionThatOverflowsIsReportedOutsideWithNoValue() {
+        // A valid but tiny tensor struck off-axis: m_eff is about 1e-100 kg, so 1e300 N s implies e = infinity.
+        var feather = free(1, new WorldPoint(0, 0, 0), new WorldVector(10, 0, 0), WorldVector.ZERO, Rotation.IDENTITY,
+                ContactFixtures.diagonal(1e-100, 1e-100, 1e-100));
+        ContactTrace trace = solved(ContactInput.of(feather, new ContactBody.Fixed(), new WorldPoint(1, 1, 0), WEST, 0,
+                1).withMeasuredNormalImpulse(1e300));
+        assertEquals(ContactTrace.ImpulseAgreement.OUTSIDE_RESTITUTION_RANGE, trace.impulseCheck().agreement());
+        assertTrue(trace.impulseCheck().impliedRestitution().isEmpty());
+        assertEquals(1e300, trace.impulseCheck().measuredNormalImpulse().getAsDouble());
     }
 
     @Test
@@ -178,11 +203,37 @@ class ContactMathRefusalTest {
                 for (double value : values) {
                     assertTrue(Double.isFinite(value) && value >= 0, () -> "bad value in " + solved.trace());
                 }
+                assertFinite(solved.trace());
                 assertTrue(ledger.authorizedDissipated() <= ledger.idealDissipated());
                 assertTrue(ledger.authorizedJoules().value() <= Math.ceil(ledger.authorizedDissipated()));
             }
         }
         assertTrue(solvedCount > 500, "the fuzz must also reach the arithmetic: " + solvedCount);
+    }
+
+    /** Every double the trace carries is finite, and every mass, compliance and energy is non-negative. */
+    private static void assertFinite(ContactTrace t) {
+        var sides = new ContactTrace.Side[] {t.bodyA(), t.bodyB()};
+        for (var side : sides) {
+            assertTrue(Double.isFinite(side.inverseMass()) && side.inverseMass() >= 0, t::toString);
+            assertTrue(Double.isFinite(side.angularCompliance()) && side.angularCompliance() >= 0, t::toString);
+            side.massKg().ifPresent(m -> assertTrue(Double.isFinite(m) && m > 0, t::toString));
+        }
+        double[] values = {t.signedNormalVelocity(), t.slipSpeed(), t.reducedMassKg(), t.effectiveTangentialMassKg(),
+            t.restitution()};
+        for (double value : values) {
+            assertTrue(Double.isFinite(value), t::toString);
+        }
+        assertTrue(t.reducedMassKg() > 0 && t.effectiveTangentialMassKg() >= 0, t::toString);
+        t.impulseCheck().impliedRestitution().ifPresent(e -> assertTrue(Double.isFinite(e), t::toString));
+        t.ledger().observed().ifPresent(o -> {
+            double[] observed = {o.preKinetic(), o.postKinetic(), o.externalWork(), o.observedDissipated(),
+                o.tolerance(), o.unattributed()};
+            for (double value : observed) {
+                assertTrue(Double.isFinite(value), t::toString);
+            }
+            assertTrue(o.preKinetic() >= 0 && o.postKinetic() >= 0 && o.unattributed() >= 0, t::toString);
+        });
     }
 
     private static ContactInput garbage(Random random, double[] wild) {
@@ -209,7 +260,8 @@ class ContactMathRefusalTest {
 
     private static ContactBody garbageBody(Random random, double[] wild) {
         double mass = random.nextInt(3) == 0 ? wild[random.nextInt(wild.length)] : 1 + 1e6 * random.nextDouble();
-        InertiaTensor tensor = random.nextInt(3) == 0
+        InertiaTensor tensor = random.nextInt(5) == 0 ? nearlySymmetricIndefinite(random)
+                : random.nextInt(3) == 0
                 ? InertiaTensor.rowMajor(pick(random, wild, 1), pick(random, wild, 0), pick(random, wild, 0),
                         pick(random, wild, 0), pick(random, wild, 1), pick(random, wild, 0), pick(random, wild, 0),
                         pick(random, wild, 0), pick(random, wild, 1))
@@ -221,6 +273,15 @@ class ContactMathRefusalTest {
         return new ContactBody.Free(mass, new WorldPoint(100 * random.nextGaussian(), 64 + 10 * random.nextGaussian(),
                 random.nextInt(6) == 0 ? 1e9 : 10 * random.nextGaussian()), velocity, spin,
                 ContactMathRotationTest.randomRotation(random), tensor, random.nextInt(5) == 0 ? 0 : 1);
+    }
+
+    /** A symmetric indefinite tensor nudged by an asymmetry inside the symmetry tolerance. */
+    private static InertiaTensor nearlySymmetricIndefinite(Random random) {
+        double small = 1e-3 * random.nextDouble();
+        double off = Math.sqrt(small * (1 - small)) * random.nextDouble() * 1.2;
+        double skew = 0.99e-9 * random.nextDouble();
+        return InertiaTensor.rowMajor(random.nextDouble() * 1e-16, skew / 2, off, -skew / 2, -small, 0, off, 0,
+                1 - small);
     }
 
     /** A finite wild value (a tensor cannot hold a non-finite one), or the fallback. */

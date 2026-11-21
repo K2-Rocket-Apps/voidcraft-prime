@@ -61,8 +61,9 @@ import java.util.OptionalDouble;
  * Doubles throughout. Inputs are bounded ({@link #MAX_MASS_KG}, {@link #MAX_SPEED}, {@link #MAX_ANGULAR_SPEED},
  * {@link #MAX_LEVER_ARM}, {@link #MAX_COORDINATE}), so every intermediate is finite: the largest point speed is
  * {@code 1e4 + 100 * 1e5 ~ 1e7} m/s, the largest energy about {@code 1e26} J and the largest impulse about
- * {@code 2e19} N·s. A damaged Cosco (1.2e9 kg) at 1,000 m/s is 1.3e12 J, sixteen orders of magnitude inside double
- * range, with relative error near {@code 1e-15}. Joules floor toward less damage and saturate at
+ * {@code 2e19} N·s. A damaged Cosco (1.2e9 kg) at 1,000 m/s onto rock is 6e14 J, far inside double range, with relative
+ * error near {@code 1e-15}. A measured impulse whose implied restitution is not finite is reported as outside, with no
+ * implied value. Joules floor toward less damage and saturate at
  * {@code Long.MAX_VALUE}, flagged. Lever arms are differences of world points: at 3e7 m from the origin a coordinate
  * carries about 4e-9 m of rounding, so even at 100 rad/s a point speed carries under 1e-6 m/s of it, well below
  * {@link #RESTING_NOISE_FLOOR}. One solve is about 300 floating-point operations and allocates only its immutable
@@ -77,6 +78,12 @@ public final class ContactMath {
      * witness is always far above this.
      */
     public static final double RESTING_NOISE_FLOOR = 6.0e-5;
+
+    /**
+     * The lightest body accepted, kg. A tenth of a gram: far below any hull (one block is hundreds of kilograms), and
+     * far above the masses whose inverse overflows a double.
+     */
+    public static final double MIN_MASS_KG = 1.0e-4;
 
     /** The heaviest body accepted, kg: about 800 times a damaged Cosco. */
     public static final double MAX_MASS_KG = 1.0e12;
@@ -172,7 +179,13 @@ public final class ContactMath {
             double ux = tx / slip;
             double uy = ty / slip;
             double uz = tz / slip;
-            tangentialMass = 1 / (inverseA + inverseB + compliance(a, rA, ux, uy, uz) + compliance(b, rB, ux, uy, uz));
+            double tangentialA = compliance(a, rA, ux, uy, uz);
+            double tangentialB = compliance(b, rB, ux, uy, uz);
+            if (!(tangentialA >= 0) || !(tangentialB >= 0) || !Double.isFinite(tangentialA + tangentialB)) {
+                return new Refused(Refusal.INVALID_INERTIA,
+                        "tangential compliance " + tangentialA + ", " + tangentialB);
+            }
+            tangentialMass = 1 / (inverseA + inverseB + tangentialA + tangentialB);
             tangentialAvailable = 0.5 * tangentialMass * slip * slip;
         }
 
@@ -229,9 +242,10 @@ public final class ContactMath {
         if (input.measuredNormalImpulseOnA().isPresent() && u > 0) {
             double measured = input.measuredNormalImpulseOnA().getAsDouble();
             double implied = measured / (effectiveMass * u) - 1;
-            check = new ContactTrace.ImpulseCheck(OptionalDouble.of(measured), OptionalDouble.of(implied),
-                    implied >= -RESTITUTION_REPORT_TOLERANCE && implied <= 1 + RESTITUTION_REPORT_TOLERANCE
-                            ? ImpulseAgreement.WITHIN_RESTITUTION_RANGE : ImpulseAgreement.OUTSIDE_RESTITUTION_RANGE);
+            boolean within = implied >= -RESTITUTION_REPORT_TOLERANCE && implied <= 1 + RESTITUTION_REPORT_TOLERANCE;
+            check = new ContactTrace.ImpulseCheck(OptionalDouble.of(measured),
+                    Double.isFinite(implied) ? OptionalDouble.of(implied) : OptionalDouble.empty(),
+                    within ? ImpulseAgreement.WITHIN_RESTITUTION_RANGE : ImpulseAgreement.OUTSIDE_RESTITUTION_RANGE);
         } else {
             check = new ContactTrace.ImpulseCheck(input.measuredNormalImpulseOnA(), OptionalDouble.empty(),
                     ImpulseAgreement.NOT_MEASURED);
@@ -372,7 +386,7 @@ public final class ContactMath {
         if (mass <= 0) {
             return new Refused(Refusal.NON_POSITIVE_MASS, label + " mass " + mass);
         }
-        if (mass > MAX_MASS_KG) {
+        if (mass < MIN_MASS_KG || mass > MAX_MASS_KG) {
             return new Refused(Refusal.OUT_OF_RANGE, label + " mass " + mass);
         }
         if (free.frameVersion() <= 0) {
@@ -394,7 +408,11 @@ public final class ContactMath {
         return tensor == null ? null : new Refused(Refusal.INVALID_INERTIA, label + " " + tensor);
     }
 
-    /** Symmetric within tolerance and positive definite by Sylvester's criterion, and invertible at its own scale. */
+    /**
+     * Symmetric within tolerance, and its symmetric part positive definite by Sylvester's criterion and invertible at
+     * its own scale. The quadratic forms read only the symmetric part {@code (I + I^T)/2}, so that is the matrix
+     * tested: a tiny permitted asymmetry must not turn an indefinite tensor's leading minor positive.
+     */
     private static String tensorFault(InertiaTensor t) {
         double scale = Math.abs(t.trace());
         if (!(scale > 0) || !Double.isFinite(scale)) {
@@ -405,8 +423,14 @@ public final class ContactMath {
         if (!(asymmetry <= SYMMETRY_RELATIVE_TOLERANCE * scale)) {
             return "inertia asymmetric by " + asymmetry;
         }
-        double minor = t.ixx() * t.iyy() - t.ixy() * t.iyx();
-        if (!(t.ixx() > 0) || !(minor > 0) || !(t.determinant() > 0) || !t.invertible()) {
+        // Halved before adding, so two components near Double.MAX_VALUE cannot overflow to infinity.
+        double xy = t.ixy() / 2 + t.iyx() / 2;
+        double xz = t.ixz() / 2 + t.izx() / 2;
+        double yz = t.iyz() / 2 + t.izy() / 2;
+        var symmetric = InertiaTensor.rowMajor(t.ixx(), xy, xz, xy, t.iyy(), yz, xz, yz, t.izz());
+        double minor = t.ixx() * t.iyy() - xy * xy;
+        if (!(t.ixx() > 0) || !(t.iyy() > 0) || !(t.izz() > 0) || !(minor > 0)
+                || !(symmetric.determinant() > 0) || !symmetric.invertible() || !t.invertible()) {
             return "inertia not positive definite or singular: " + t;
         }
         return null;

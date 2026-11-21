@@ -270,18 +270,25 @@ between patches is C4 #671's constrained solver: never sum traces.
 
 `ContactSolution.Refused` with a `Refusal`: `PHYSICS_VIEW_ABSENT`, `NO_FREE_BODY`, `NON_FINITE_INPUT`,
 `NON_POSITIVE_MASS`, `OUT_OF_RANGE`, `DEGENERATE_NORMAL` (zero, or more than 1e-8 from unit length: never normalised),
-`INVALID_INERTIA` (asymmetric beyond 1e-9 of the trace, singular at its own scale, or not positive definite by
-Sylvester's criterion), `RESTITUTION_OUT_OF_RANGE`, `INVALID_STEP`, `OBSERVATION_INCONSISTENT`, and
+`INVALID_INERTIA` (asymmetric beyond 1e-9 of the trace, singular at its own scale, its symmetric part not positive
+definite by Sylvester's criterion, or a negative normal or tangential compliance), `RESTITUTION_OUT_OF_RANGE`, `INVALID_STEP`, `OBSERVATION_INCONSISTENT`, and
 `WITNESS_INCONSISTENT` (a witness whose point velocity or closing speed does not follow from its own bodies). The
 kernel never throws for bad numbers and never returns a NaN, an infinity or a negative energy (`ContactMathRefusalTest`
-fuzzes 20,000 hostile inputs).
+fuzzes 20,000 hostile inputs, nearly-symmetric indefinite tensors among them, and checks every double in the trace). An
+implied restitution that is not finite (an enormous measured impulse on a tiny effective mass) is reported as outside
+the range with no implied value.
+
+**One known approximation.** When A2's response arrives a physics step after first contact, the witness's derived
+impulse was taken with the response sample's mass, while the kernel reads the first-contact sample. A mass change in
+that one step makes the impulse comparison slightly off; it changes nothing authorized, because the impulse is
+reported, never used.
 
 ### Numeric policy
 
 | Bound | Value | Why |
 |---|---|---|
 | Resting noise floor | 6.0e-5 m/s | A1's measurement, not a choice: a hull resting 1,200 ticks on the pad showed at most 0.00006 m/s on Krunch Classic (ADR-0166, "Resting"). A2 admits a witness only above 0.35 m/s, so validated witnesses are far above it |
-| Mass | ≤ 1e12 kg | about 800 times a damaged Cosco (1.2e9 kg) |
+| Mass | 1e-4 to 1e12 kg | the top is about 800 times a damaged Cosco (1.2e9 kg); the bottom keeps 1/m finite |
 | Centre-of-mass speed | ≤ 1e4 m/s | ten times the fastest A6 launch |
 | Spin | ≤ 100 rad/s | |
 | Lever arm | ≤ 1e5 m | |
@@ -315,5 +322,6 @@ measurement and an impulse) over 1,000,000 solves; on the development container 
 * `CollisionWitnessTrackerTest.aValidatedWitnessIsWhatTheContactMathReads` (adapter-fake): a witness the A2 tracker
   produced is solved, agrees with its own closing speed and point velocity, reads its 1,020 N·s derived impulse, and a
   tampered witness is refused.
-* `python3 scripts/collision-contact-golden.py`: the same golden table and hand cases in exact rational arithmetic,
-  independent of the kernel.
+* `python3 scripts/collision-contact-golden.py`: the issue's golden table and the hand cases recomputed from their
+  closed forms in exact rational arithmetic, independent of the kernel (some rows, such as the cos² fractions and the
+  e-identity, check the formulas themselves rather than the kernel).
