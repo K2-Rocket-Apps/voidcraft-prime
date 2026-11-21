@@ -121,12 +121,39 @@ final class HoloDefensePage {
                 pen.bloom(B[0], B[1], 26 * k + 4, HoloPen.WHITE, 0.9 * k);
             }
         }
+        // The shell's middle and reach on the glass, so a face's label is set beyond its edge, never on it: a face
+        // turned towards the camera would otherwise project inside the shell.
+        double middleX = Double.NaN;
+        double middleY = 0;
+        double reach = 0;
+        if (cam.project(centreX, centreY, centreZ, B)) {
+            middleX = B[0];
+            middleY = B[1];
+            for (double[] axis : AXES) {
+                if (cam.project(centreX + axis[0] * rx, centreY + axis[1] * ry, centreZ + axis[2] * rz, B)) {
+                    reach = Math.max(reach, Math.hypot(B[0] - middleX, B[1] - middleY));
+                }
+            }
+        }
         for (ShieldRegion region : ShieldRegion.values()) {
             double[] axis = AXES[region.ordinal()];
             // Well clear of the shell, and kept inside the glass.
             if (!cam.project(centreX + axis[0] * rx * 1.8, centreY + axis[1] * ry * 1.9, centreZ + axis[2] * rz * 1.7,
                     A)) {
                 continue;
+            }
+            if (!Double.isNaN(middleX)) {
+                double dx = A[0] - middleX;
+                double dy = A[1] - middleY;
+                double out = Math.hypot(dx, dy);
+                double least = reach + 18;
+                if (out < least) {
+                    // Along its own direction from the middle; straight up for the face that points at the camera.
+                    double ux = out > 1.0e-6 ? dx / out : 0.0;
+                    double uy = out > 1.0e-6 ? dy / out : -1.0;
+                    A[0] = middleX + ux * least;
+                    A[1] = middleY + uy * least;
+                }
             }
             A[0] = Math.max(hero.x() + 30, Math.min(hero.right() - 30, A[0]));
             A[1] = Math.max(hero.y() + 14, Math.min(hero.bottom() - 30, A[1]));

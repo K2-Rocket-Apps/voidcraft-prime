@@ -643,10 +643,18 @@ final class HoloWeaponsPage {
         // The columns' headings, as the mock's board has them, each column as wide as its widest word.
         Component headMount = Component.translatable("voidcraft.tactical.holo.mounts.head.mount");
         Component headSide = Component.translatable("voidcraft.tactical.holo.mounts.head.side");
-        int sideX = box.x() + 8 + Math.max(pen.captionWidth(headMount),
-                pen.width(Component.translatable("voidcraft.tactical.holo.mount.short.weapon", 64))) + 8;
-        int stateX = sideX + Math.max(pen.captionWidth(headSide),
-                pen.width(Component.translatable("voidcraft.tactical.holo.side.ventral"))) + 8;
+        // Each column as wide as the words this list holds, so the state, which a row is read for, has the rest.
+        int mountWidth = pen.captionWidth(headMount);
+        int sideWidth = pen.captionWidth(headSide);
+        for (WeaponsBoard.Mount mount : board.mounts()) {
+            mountWidth = Math.max(mountWidth, pen.width(slotLabel(mount)));
+            if (mount.sector() != null) {
+                sideWidth = Math.max(sideWidth, pen.width(Component.translatable("voidcraft.tactical.holo.side."
+                        + mount.sector().name().toLowerCase(Locale.ROOT))));
+            }
+        }
+        int sideX = box.x() + 8 + mountWidth + 8;
+        int stateX = sideX + sideWidth + 8;
         pen.caption(headMount, box.x() + 8, y, HoloPen.DIM, HoloPen.LEFT);
         pen.caption(headSide, sideX, y, HoloPen.DIM, HoloPen.LEFT);
         // The state is what a row is read for: the bank's charge bar has the column only when every state still
