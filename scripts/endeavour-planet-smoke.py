@@ -15,6 +15,10 @@ on the Overworld's ground with `ship spawn`:
   4. the DESCENT is flown in Fine Hover (full power's Down is a free fall): Down held from 44 km on the clear-air
      corridor to terrain contact, then All Stop.
 
+A spawned ship is a developer fixture its spawn run removes when the server stops, so persistence is not read back
+after a clean restart here: `--faults` kills an Endeavour mid-crossing with SIGKILL and judges what the next boot
+recovers from disk.
+
 Every stage records where she is, how fast she climbs or sinks and what the Helm allows (`inspect flight` line 1a's
 climbLimit and line 9's velocity), where both players are, both players' inventories, the chest's contents in each
 dimension, and her power networks. scripts/endeavour-planet-judge.py decides every assertion from the server's own
@@ -401,32 +405,6 @@ def main() -> int:
                 client.stop()
             record(f"server exit {server.stop()}")
 
-    # ---- persistence: the world as she was left, after a clean restart ------------------------------------------
-    again = Server("voidcraft-endeavour-planet", REPORT / "server.log", free_port())
-    again.write_properties(fresh=False)
-    again.start()
-    if not again.wait(r"For help, type|VOIDCRAFT_PLANET_STARTUP_REFUSED", 1500):
-        record("RESTART did not boot")
-        return 2
-    time.sleep(10)
-    # Nobody stands at her landing site after a restart: hold its chunks loaded, as a player arriving there would.
-    for ship in ships:
-        if ship.landed:
-            x, z = int(ship.landed[0]), int(ship.landed[2])
-            again.ask(f"forceload add {x - 40} {z - 40} {x + 40} {z + 40}", r"Marked|already|loaded", 60)
-    time.sleep(30)
-    found = again.ask("voidcraftdev ship list", r"active ships: (.*)", 20)
-    record(f"RESTART ships {found.group(1) if found else 'none'}")
-    for ship in ships:
-        at = again.ask("voidcraftdev planet where " + ship.number, r"ship \d+ epoch (\d+) in ([a-z_:]+) " + WORLD_ANCHOR, 20)
-        record(f"RESTART where {ship.kind} " + (f"dim={at.group(2)} at={at.group(3)},{at.group(4)},{at.group(5)}"
-                                                 if at else "unreadable"))
-        x, y, z = ship.chest
-        for dim in (OVERWORLD, SPACE):
-            box = again.ask(f"execute in {dim} run data get block {x} {y} {z} Items",
-                            r"has the following block data: (.*)|is not a block entity|not loaded|Cannot|Could not", 10)
-            record(f"RESTART cargo {ship.kind} {dim} {box.group(0)[:240] if box else 'no reply'}")
-    record(f"RESTART server exit {again.stop()}")
     return 0
 
 
@@ -464,7 +442,17 @@ def faults(kind: str, points: list[str]) -> int:
     ship.chest = (yx, yy, yz)
     record(f"FAULTRIG ship {kind} ship#{ship.number} chest={ship.chest} diamonds={ship.diamonds}")
     server.ask("save-all flush", r"Saved the game", 60)
-    record(f"FAULTRIG server exit {server.stop()}")
+    # Killed, not stopped: a clean stop gives a spawned ship back with the rest of her spawn's resources.
+    server.kill()
+    record("FAULTRIG server killed after a flushed save, so the spawned hull stays a saved ship")
+    mx, mz = int(ship.model[0]), int(ship.model[2])
+    yard = f"forceload add {mx - 40} {mz - 40} {mx + 40} {mz + 40}"
+
+    def hold_yard(s: Server) -> None:
+        # Valkyrien Skies loads a ship while her own shipyard chunks are loaded (ADR-0163's fault matrix does this).
+        for dim in (OVERWORLD, SPACE):
+            s.ask(f"execute in {dim} run {yard}", r"Marked|already|loaded", 30)
+        time.sleep(15)
 
     def census(s: Server, label: str) -> None:
         at = s.ask("voidcraftdev planet where " + ship.number, r"ship \d+ epoch (\d+) in ([a-z_:]+) " + WORLD_ANCHOR, 20)
@@ -486,7 +474,7 @@ def faults(kind: str, points: list[str]) -> int:
             record(f"FAULT {point} world refused to start before the run")
             faulted.kill()
             break
-        time.sleep(20)
+        hold_yard(faulted)
         at = faulted.ask("voidcraftdev planet where " + ship.number, r"ship \d+ epoch \d+ in ([a-z_:]+)", 20)
         dim = at.group(1) if at else ""
         faulted.ask("save-all flush", r"Saved the game", 60)
@@ -494,8 +482,9 @@ def faults(kind: str, points: list[str]) -> int:
         if dim == SPACE:
             faulted.ask(f"voidcraftdev planet request {ship.number} enter-orbit", r"ACCEPTED .*|refused.*", 20)
         else:
-            # Climbing past the release height: the production runtime asks for her release by itself.
-            faulted.ask(f"voidcraftdev planet park {ship.number} POS_Y 0 0 46450 0 60 0", r"parked ship .*|planet: .*", 20)
+            # Above the release height: the production runtime asks for her release by itself on its next sweep.
+            # (Parked below it climbing, a freshly booted Helm's altitude hold could brake her short of it.)
+            faulted.ask(f"voidcraftdev planet park {ship.number} POS_Y 0 0 46560 0 0 0", r"parked ship .*|planet: .*", 20)
         reached = faulted.wait(r"PLANET-FAULT-POINT (\w+)", 180, mark)
         record(f"FAULT {point} from={dim} reached={reached.group(1) if reached else 'NO'}")
         faulted.kill()
@@ -509,10 +498,19 @@ def faults(kind: str, points: list[str]) -> int:
         if not recovered.alive() or recovered.wait(r"stopping the server with every file kept", 5):
             record(f"FAULT {point} server stopped itself")
             break
-        time.sleep(15)
+        hold_yard(recovered)
         census(recovered, point)
+        at = recovered.ask("voidcraftdev planet where " + ship.number, r"ship \d+ epoch \d+ in ([a-z_:]+) "
+                           + WORLD_ANCHOR, 20)
+        if at and at.group(1) == OVERWORLD and float(at.group(3)) > 200:
+            # Proved high in the Overworld with nobody at her Helm she would fall 46 km into the ground before the
+            # next point (as #39's fault matrix found): set her down first, by the fixture.
+            recovered.ask(f"voidcraftdev planet park {ship.number} POS_Y 0 0 80", r"parked ship .*|planet: .*", 20)
+            time.sleep(25)
+            record(f"FAULT {point} landed her before the next point")
         recovered.ask("save-all flush", r"Saved the game", 60)
-        record(f"FAULT {point} server exit {recovered.stop()}")
+        recovered.kill()
+        record(f"FAULT {point} server killed after a flushed save")
     return 0
 
 

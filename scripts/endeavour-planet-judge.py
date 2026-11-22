@@ -6,7 +6,7 @@ PASS/FAIL per assertion. The rig's own lines are only the server's replies it re
 decided from those replies, the server's log (PLANET-EVIDENCE, PLANET-REQUEST, the native move lines) and each
 client's witness lines.
 
-  python3 scripts/endeavour-planet-judge.py [dir]           the two-client round trips and the restart
+  python3 scripts/endeavour-planet-judge.py [dir]           the two-client round trips
   python3 scripts/endeavour-planet-judge.py faults [dir]    `endeavour-planet-smoke.py --faults`
 
 Exit status is non-zero when any assertion fails or any evidence file is missing.
@@ -270,24 +270,6 @@ def main() -> int:
     check(not any("QUARANTINE" in l and "PLANET" in l for l in server), "nothing was quarantined")
     end = next((l for l in rig if l.startswith("SHIPS end ")), "")
     check(all(f"ship#{n}" in end for n in ships.values()), "every Endeavour still stands at the end", end[:200])
-
-    restart = [l for l in rig if l.startswith("RESTART ")]
-    if restart:
-        listed = next((l for l in restart if l.startswith("RESTART ships ")), "")
-        check(all(f"ship#{n}" in listed for n in ships.values()), "after a clean restart every Endeavour is loaded",
-              listed[:200])
-        for kind, number in ships.items():
-            where = next((l for l in restart if l.startswith(f"RESTART where {kind} ")), "")
-            check("dim=minecraft:overworld" in where, f"[{kind}] after the restart she is still on the Overworld",
-                  where[len("RESTART where "):][:120])
-            box = {d: diamonds(l) for l in restart for d in ("minecraft:overworld", "voidcraft:space")
-                   if l.startswith(f"RESTART cargo {kind} {d} ")}
-            expected = int(re.search(r"diamonds=(\d+)", next((l for l in rig if l.startswith(f"CHEST {kind} ")),
-                                                             "diamonds=0")).group(1))
-            check(box.get("minecraft:overworld") == expected and box.get("voidcraft:space") == 0,
-                  f"[{kind}] after the restart the chest still holds its {expected} diamonds, once", str(box))
-    else:
-        check(False, "the rig restarted the server and read every Endeavour back")
 
     for line in costs:
         print("  measured " + line.split("PLANET-COST ", 1)[-1][:200])
