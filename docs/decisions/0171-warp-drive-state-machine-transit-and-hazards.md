@@ -155,10 +155,16 @@ several smaller ones. Each fix below is in the follow-up pull request:
   measured from the system the warp left (it was mirrored on a lane flown against the catalog's direction); MAN
   OVERBOARD is told once; at most 32 players ride a bubble, as D1 says.
 
-Left for the owner's decision: who counts as a ship's crew for `warp_state` and the drive's messages (anyone she
-carries, including a boarder on an owned ship), and whether a cloaked ship's departure flash is shown to observers
-(it is). The star map's contacts merge every observer seat's picture, as `CrewSensorPicture` already does. Overboard
-markers are not saved: they are gone after a restart.
+The star map's contacts merge every observer seat's picture, as `CrewSensorPicture` already does. Overboard markers
+are not saved: they are gone after a restart.
+
+## Amendment 2 (2026-11-22): the owner's rulings on the review's open questions
+
+- Anyone a ship carries is told her warp progress and the drive's messages, as built.
+- **A cloaked ship cannot go to warp.** A cloak that is engaging, up or disengaging is a warp blocker (`cloak engaged`),
+  so ARM and ENGAGE are refused and a charging drive holds while it stands. A ship in warp cannot raise her cloak: the
+  request is refused `IN_WARP` (`HullFieldSystem.refuseStealthWhere`). Camouflage is not covered by the ruling and is
+  unchanged. With no cloaked warp, a departure's flash never gives a cloaked ship away.
 
 ## Consequences
 

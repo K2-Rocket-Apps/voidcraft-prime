@@ -1249,6 +1249,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         discovery.useVacantCells(hullFieldSystem::ownsHole);
         // The owner's ruling: a Fleet Battle allows neither camouflage nor the cloak; survival allows both.
         hullFieldSystem.forbidStealthWhere(ship -> matchSides.sideOf(ship).isPresent());
+        // Issue #43 (the owner, 2026-11-22): a cloaked ship cannot go to warp (a warp blocker below), and a ship in
+        // warp cannot raise her cloak.
+        hullFieldSystem.refuseStealthWhere((ship, mode) -> {
+            dev.voidcraft.bootstrap.warp.WarpRuntime drive = warp;
+            return mode == dev.voidcraft.model.hullfield.StealthMode.CLOAK && drive != null && drive.inWarp(ship)
+                    ? Optional.of(dev.voidcraft.model.hullfield.HullFieldFaultCode.IN_WARP) : Optional.empty();
+        });
         hullShells = exteriorShells;
         // Issue #661, ADR-0164: the hull surface index. Nothing is read until somebody demands a hull (A2's broad
         // phase, `voidcraftdev surface ... demand`); ordinary commits and damage plans, which commit without a
@@ -2762,6 +2769,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 if (ops != null && ops.viewsOf(ship).stream()
                                         .anyMatch(view -> view.stage().isPresent())) {
                                     blockers.add("transport in flight");
+                                }
+                                // The owner's ruling (2026-11-22): a ship cannot go to warp while cloaked.
+                                dev.voidcraft.domain.hullfield.HullFieldSystem fields = hullFields;
+                                if (fields != null && fields.hidingMode(ship)
+                                        == dev.voidcraft.model.hullfield.StealthMode.CLOAK) {
+                                    blockers.add("cloak engaged");
                                 }
                                 return blockers;
                             },

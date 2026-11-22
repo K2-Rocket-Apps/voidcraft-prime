@@ -91,7 +91,7 @@ public final class DefenseCommandHandler implements StationCommandHandler {
             case NO_EMITTER, NO_DEVICE, EMITTER_LOST, NOT_COVERED, TOO_LARGE, CLUSTER_LIMIT ->
                     StationFaultCode.COMPONENT_UNAVAILABLE;
             case UNPOWERED, OVERHEATED, INTEGRITY_EXHAUSTED, UNSTABLE -> StationFaultCode.INSUFFICIENT_RESOURCE;
-            case SHIELDS_STILL_UP, IN_RECOVERY, MODE_EXCLUSIVE, CLEARED, CLOAKED, MATCH_FORBIDS ->
+            case SHIELDS_STILL_UP, IN_RECOVERY, MODE_EXCLUSIVE, CLEARED, CLOAKED, MATCH_FORBIDS, IN_WARP ->
                     StationFaultCode.WRONG_CONTEXT;
             case INVALID_VALUE -> StationFaultCode.MALFORMED;
         };

@@ -28,8 +28,8 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
    it fills.
 3. **CONFIRM** (Engineering, or the Captain). The Helm confirms only when nobody is at Engineering or the Captain's
    console.
-4. **ENGAGE** (the Helm), once the field is full and she is slow enough (40 m/s), in open space and out of a gravity
-   well. A 3 s spin-up, then the bubble forms and she is in subspace.
+4. **ENGAGE** (the Helm), once the field is full and she is slow enough (40 m/s), in open space, out of a gravity
+   well and not cloaked (a cloaked ship cannot go to warp, and a ship in warp cannot raise her cloak). A 3 s spin-up, then the bubble forms and she is in subspace.
 5. **Transit.** The tunnel is on every window and the viewscreen; the HUD strip and the warp panel show the lane, the
    run and the ETA. Weapons, flight, tractors and transporters are off while in warp.
 6. **Arrival.** She drops out short of the destination (120 km by default), coasting down the lane at 120 m/s. The
