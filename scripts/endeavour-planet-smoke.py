@@ -6,13 +6,14 @@ A dedicated server (developer flag on, for the spawn and the server-seat Helm on
 on the Overworld's ground with `ship spawn`:
 
   1. a chest of a known count is set in an empty cell of her bridge, and both players are put aboard on her bridge;
-  2. the ASCENT is flown: the Helm's lever at 100% and Up held through a server seat (`voidcraftdev helm`, the stick a
-     console key holds), from the ground through the clear-air corridor to the release height, where the runtime asks
+  2. the ASCENT is flown at full power (ADR-0064 Amendment 1, the Endeavours' fit-out): the Helm's lever at 100% and
+     Up held through a server seat (`voidcraftdev helm`, the stick a console key holds), to the release height, where the runtime asks
      for her release by itself (`release-height`) and she crosses into space by one native move. No fixture moves her;
   3. in space, `planet request <ship> enter-orbit` (the server seat at her Helm submitting
      voidcraft:nav.planet_transition, the command a seated pilot's `/helm orbit enter` submits) inserts her into upper
      orbit by one native move;
-  4. the DESCENT is flown: Down held from 44 km to terrain contact, then All Stop.
+  4. the DESCENT is flown in Fine Hover (full power's Down is a free fall): Down held from 44 km on the clear-air
+     corridor to terrain contact, then All Stop.
 
 Every stage records where she is, how fast she climbs or sinks and what the Helm allows (`inspect flight` line 1a's
 climbLimit and line 9's velocity), where both players are, both players' inventories, the chest's contents in each
@@ -138,7 +139,9 @@ def main() -> int:
         limit = re.search(r"climbLimit=([0-9.]+)m/s", nav)
         vy = re.search(r"\| v \(([-+0-9.]+), ([-+0-9.]+), ([-+0-9.]+)\) m/s", pose)
         at = re.search(r"at \(([-0-9.]+), ([-0-9.]+), ([-0-9.]+)\)", pose)
-        record(f"FLIGHT {ship.kind} {label} t={time.monotonic():.1f} y={at.group(2) if at else '?'} "
+        mode = re.search(r"vertical=(\w+)", nav)
+        record(f"FLIGHT {ship.kind} {label} mode={mode.group(1) if mode else '?'} t={time.monotonic():.1f} "
+               f"y={at.group(2) if at else '?'} "
                f"vy={vy.group(2) if vy else '?'} limit={limit.group(1) if limit else '?'} "
                f"env={re.search(r'env=(\w+)', nav).group(1) if 'env=' in nav else '?'}")
 
@@ -295,6 +298,8 @@ def main() -> int:
                 mark = server.mark()
                 record("HELM " + str((reply(f"voidcraftdev helm {ship.number} throttle 100", r".*throttle.*|.*refus.*")
                                       or re.match("x", "x")).group(0))[:200])
+                record("HELM " + str((reply(f"voidcraftdev helm {ship.number} vertical full", r".*")
+                                      or re.match("x", "x")).group(0))[:200])
                 record("HELM " + str((reply(f"voidcraftdev helm {ship.number} up", r".*") or re.match("x", "x"))
                                      .group(0))[:200])
                 started = time.monotonic()
@@ -347,7 +352,11 @@ def main() -> int:
                 cargo(ship, "inserted")
 
                 # ---- the descent, flown ---------------------------------------------------------------------------
+                # Full power's Down is a free fall (ADR-0064 Amendment 1): the descent is flown in Fine Hover, whose
+                # clear-air corridor brings her down from 44 km and lands her at 10 m/s (ADR-0170 Amendment 1).
                 say(f"{ship.kind}-descent")
+                record("HELM " + str((reply(f"voidcraftdev helm {ship.number} vertical fine", r".*")
+                                      or re.match("x", "x")).group(0))[:200])
                 reply(f"voidcraftdev helm {ship.number} down", r".*")
                 started = time.monotonic()
                 last, still = None, 0
