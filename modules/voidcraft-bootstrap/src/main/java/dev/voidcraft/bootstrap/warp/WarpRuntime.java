@@ -223,10 +223,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<ShipKey, Integer> waitingForChunk = new HashMap<>();
     /** The most a move waits for its destination chunk before it goes ahead and says so. */
     public static final int CHUNK_WAIT_TICKS = 200;
+    /** Chunks of margin ticketed round a destination beyond the hull's own radius. */
+    public static final int PREPARE_MARGIN_CHUNKS = 2;
+    /** The most chunks of radius a destination is ticketed for, whatever the hull. */
+    public static final int PREPARE_MAX_RADIUS_CHUNKS = 8;
     /** Ticks an arrival's chunks stay ticketed after she is placed. */
     public static final int ARRIVAL_HOLD_TICKS = 100;
     /** Ticks after a move before the bubble's riders are judged, while the published frame catches up. */
     public static final int BUBBLE_GRACE_TICKS = 40;
+    /** The warp clock at which each rider was first seen outside her bubble, while she still is. */
+    private final Map<UUID, Long> outsideSince = new HashMap<>();
+    /** Riders whose first in-bubble sighting after a move has been logged (diagnostic, cleared each move). */
+    private final java.util.Set<UUID> driftLogged = new java.util.HashSet<>();
     private final Map<ShipKey, Warp.Progress> lastSent = new HashMap<>();
     /** Metres within which an observer is told of a warp event. */
     public static final double EVENT_RANGE = 16_000;
@@ -394,8 +402,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 && facts.drive().servedWatts() > 0) {
             eta = Math.max(0, required - r.chargeWattTicks()) / facts.drive().servedWatts();
         }
-        List<Warp.Check> checks = facts == null || !r.state().busy() && r.state() != State.IDLE ? List.of()
-                : machine.checklist(r, facts);
+        // The checklist is the arming checklist: what stops her going to warp. Once she is going (ENGAGING onward)
+        // it has nothing to say, and a failed "no route" or "field not full" under way read live as an alarm.
+        boolean arming = r.state() == State.IDLE || r.state() == State.VALIDATING || r.state() == State.CHARGING
+                || r.state() == State.READY;
+        List<Warp.Check> checks = facts == null || !arming ? List.of() : machine.checklist(r, facts);
         int reached = r.state() == State.TRANSIT ? WarpMachine.reachedAt(r, clock) : r.reachedPermille();
         Optional<WorldVector> heading = r.leg().flatMap(this::direction);
         return new Warp.Progress(r.request(), r.state(), r.refusal(), r.dropCause(),
@@ -595,6 +606,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
     }
 
+    /**
+     * Tickets every chunk the hull and her riders will stand in at {@code at}: her bounding radius and a margin of
+     * {@link #PREPARE_MARGIN_CHUNKS} chunks, capped at {@link #PREPARE_MAX_RADIUS_CHUNKS}. Seen live (2026-11-21): a
+     * rider's own movement packets ran collision checks against chunks still being built, and the server thread waited
+     * on them for seconds; a chunk of {@code voidcraft:space} is 64 sections tall, so building one is not cheap. The
+     * tickets load the chunks off the server thread, and {@link #prepared} says when all of them are built.
+     */
     private void prepare(ShipKey ship, String purpose, WorldPoint at) {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         Map<String, List<ChunkPos>> held = prepared.computeIfAbsent(ship, ignored -> new HashMap<>());
@@ -602,16 +620,42 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         ChunkPos centre = new ChunkPos(net.minecraft.core.BlockPos.containing(at.x(), 0, at.z()));
+        int reach = prepareRadiusChunks(ships.directory().resolve(ship).value()
+                .flatMap(handle -> ships.blocks().extentOf(handle).value()).map(WarpRuntime::radiusOf).orElse(48f));
         List<ChunkPos> tickets = new ArrayList<>();
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dz = -reach; dz <= reach; dz++) {
                 ChunkPos pos = new ChunkPos(centre.x + dx, centre.z + dz);
                 level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
                 tickets.add(pos);
             }
         }
         held.put(purpose, tickets);
-        LOGGER.info("WARP-PREPARE ship={} {} chunks round {}", ship, purpose, centre);
+        LOGGER.info("WARP-PREPARE ship={} {} {} chunks round {}", ship, purpose, tickets.size(), centre);
+    }
+
+    /** @return the chunk radius ticketed round a destination for a hull of this bounding radius, in metres */
+    static int prepareRadiusChunks(float radiusMetres) {
+        int hull = (int) Math.ceil(Math.max(0f, radiusMetres) / 16.0);
+        return Math.min(PREPARE_MAX_RADIUS_CHUNKS, hull + PREPARE_MARGIN_CHUNKS);
+    }
+
+    /**
+     * Whether every chunk ticketed for a purpose is built, read without waiting: {@code getChunkNow} never blocks,
+     * where {@code hasChunk} on the server thread waits for a chunk that is scheduled but not yet built.
+     */
+    private boolean prepared(ShipKey ship, String purpose) {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        List<ChunkPos> tickets = prepared.getOrDefault(ship, Map.of()).get(purpose);
+        if (level == null || tickets == null) {
+            return false;
+        }
+        for (ChunkPos pos : tickets) {
+            if (level.getChunkSource().getChunkNow(pos.x, pos.z) == null) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void release(ShipKey ship, String purpose) {
@@ -626,12 +670,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (held.isEmpty()) {
             prepared.remove(ship);
         }
-    }
-
-    private boolean loaded(WorldPoint at) {
-        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
-        return level != null && level.getChunkSource().hasChunk(net.minecraft.core.SectionPos.blockToSectionCoord(
-                at.x()), net.minecraft.core.SectionPos.blockToSectionCoord(at.z()));
     }
 
     private void beginEngage(ShipHandle ship, WarpRecord record, TickStamp tick) {
@@ -718,17 +756,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             if (move.generation() > acknowledged && !store.savesRefused()) {
                 continue;
             }
-            // Destination preparation: the target's chunk is loaded before the hull is moved into it, so the engine
-            // and every client meet her there; past the wait, she goes anyway and the log says so.
+            // Destination preparation: every chunk she and her riders will stand in is built before the hull is
+            // moved into it, so the engine, the server's collision checks and every client meet her there; past the
+            // wait, she goes anyway and the log says so.
             WorldPoint at = move.target().frame().worldAnchor();
-            prepare(move.ship(), move.corridor() ? "corridor" : "arrival", at);
+            String purpose = move.corridor() ? "corridor" : "arrival";
+            prepare(move.ship(), purpose, at);
             int waited = waitingForChunk.merge(move.ship(), 1, Integer::sum);
-            if (!loaded(at) && waited < CHUNK_WAIT_TICKS) {
+            boolean ready = prepared(move.ship(), purpose);
+            if (!ready && waited < CHUNK_WAIT_TICKS) {
                 continue;
             }
-            if (waited >= CHUNK_WAIT_TICKS) {
-                LOGGER.warn("WARP-MOVE ship={} target chunk not loaded after {} ticks; moving anyway", move.ship(),
-                        CHUNK_WAIT_TICKS);
+            if (!ready) {
+                LOGGER.warn("WARP-MOVE ship={} {} chunks not built after {} ticks; moving anyway", move.ship(),
+                        purpose, CHUNK_WAIT_TICKS);
+            } else if (waited > 1) {
+                LOGGER.info("WARP-MOVE ship={} waited {} ticks for her {} chunks", move.ship(), waited, purpose);
             }
             waitingForChunk.remove(move.ship());
             pendingMoves.remove(move.ship());
@@ -807,6 +850,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             releaseTickets(s.tickets);
             return;
         }
+        driftLogged.clear();
         placeRiders(s.ship, frame.get());
         settledAt.put(s.ship, clock);
         WarpRecord record = recordOf(s.ship);
@@ -847,6 +891,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             if (rider.player()) {
                 ServerPlayer player = server.getPlayerList().getPlayer(rider.id());
                 if (player != null && !player.isPassenger()) {
+                    LOGGER.info("WARP-PLACE ship={} rider={} local={} at={} frame={} from=({}, {}, {})", ship,
+                            rider.name(), rider.local(), at, frame.worldAnchor(), Math.round(player.getX()),
+                            Math.round(player.getY()), Math.round(player.getZ()));
                     crew.place(player, level, frame, rider.local());
                     player.resetFallDistance();
                 }
@@ -901,9 +948,29 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 boolean outside = entity.level() != level || !inBubble(extent.get(),
                         frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ())));
                 if (!outside || entity.isPassenger()) {
+                    if (outsideSince.remove(rider.id()) == null && driftLogged.add(rider.id())) {
+                        ModelPoint now = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
+                                entity.getZ()));
+                        LOGGER.info("WARP-ABOARD ship={} rider={} placed={} now={}", ship, rider.name(),
+                                rider.local(), now);
+                    }
                     kept.add(rider);
                     continue;
                 }
+                // A rider falls out only after standing outside for a whole grace: one stale position, a client a
+                // tick behind its own placement, is not a step off the deck.
+                if (!outsideSince.containsKey(rider.id())) {
+                    LOGGER.info("WARP-OUTSIDE ship={} rider={} world=({}, {}, {}) local={} frame={}", ship,
+                            rider.name(), Math.round(entity.getX()), Math.round(entity.getY()),
+                            Math.round(entity.getZ()), frame.get().toModel(new WorldPoint(entity.getX(),
+                                    entity.getY(), entity.getZ())), frame.get().worldAnchor());
+                }
+                long since = outsideSince.computeIfAbsent(rider.id(), ignored -> clock);
+                if (clock - since < BUBBLE_GRACE_TICKS) {
+                    kept.add(rider);
+                    continue;
+                }
+                outsideSince.remove(rider.id());
                 fallOut(ship, record, rider, entity, level);
             }
             entry.setValue(kept);

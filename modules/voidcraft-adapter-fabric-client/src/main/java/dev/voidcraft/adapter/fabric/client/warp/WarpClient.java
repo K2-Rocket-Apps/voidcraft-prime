@@ -8,6 +8,8 @@ import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
@@ -36,6 +38,7 @@ public final class WarpClient {
     private static final WarpVisuals VISUALS = new WarpVisuals();
     private static final boolean VISUALS_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.visuals"));
     private static final boolean TUNNEL_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.tunnel"));
+    private static final boolean DIAGNOSTICS = Boolean.getBoolean("voidcraft.bridgeDiagnostics");
     private static final int CYAN = 0x7FE6FF;
     private static final int AMBER = 0xFFC24D;
     private static final int RED = 0xFF5A5A;
@@ -84,6 +87,18 @@ public final class WarpClient {
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WarpClient::forget));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(WarpClient::forget));
+        // Before the level drags its entities: a player placed aboard a hull that teleported (a warp jump, a drop-out)
+        // is not dragged by the jump as well (VsClientDragGuard).
+        ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            if (client.player != null) {
+                VsClientDragGuard.guard(client.player).ifPresent(ship -> LOGGER.info(
+                        "WARP-CLIENT drag guard: not dragged by ship {}'s teleport", ship));
+                if (DIAGNOSTICS && VISUALS.current().state() != Warp.State.IDLE
+                        && client.player.tickCount % 20 == 0) {
+                    VsClientDragGuard.describe(client).forEach(line -> LOGGER.info("WARP-CLIENT {}", line));
+                }
+            }
+        });
         HudRenderCallback.EVENT.register(WarpClient::renderHud);
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WarpEventEffects::render);
     }

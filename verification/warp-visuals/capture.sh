@@ -41,8 +41,8 @@ props="${WARP_VISUALS_PROPS:-}"
 mkdir -p "${report_dir}" "${run_dir}/config" "${client_dir}" "${evidence_dir}"
 rm -rf "${run_dir}/${level_name}" "${client_dir}/screenshots"
 printf 'eula=true\n' > "${run_dir}/eula.txt"
-# A fast transit for the capture: 2 s a standard-coil light-year (the Endeavour's light coils: about 12 s to Centauri).
-printf 'enabled=true\nseconds_per_light_year=2\narrival_standoff_metres=120000\narrival_speed=30\n' \
+# A fast transit for the capture (WARP_VISUALS_SPLY, default 2): 2 s a standard-coil light-year (the Endeavour's light coils: about 12 s to Centauri).
+printf 'enabled=true\nseconds_per_light_year=%s\narrival_standoff_metres=120000\narrival_speed=30\n' "${WARP_VISUALS_SPLY:-2}" \
     > "${run_dir}/config/voidcraft-warp.properties"
 : > "${client_log}"
 : > "${control_file}"
@@ -211,7 +211,16 @@ drive() {
     witness hidegui on || true
     shot 04-spin-up-stretch
     wait_for "${log_file}" "WARP-DEPART ship=ship#${ship}" 60 || true
+    witness report transit-0 || true
     sleep 2
+    witness report transit-2 || true
+    if [ "${WARP_VISUALS_YAWS:-0}" = "1" ]; then
+        for yaw in -135 -45 45 135; do
+            witness aim "${yaw}" 2 || true
+            sleep 0.8
+            shot "yaw${yaw}"
+        done
+    fi
     # Down the lane: Sol at (0, 0), Alpha Centauri at (5e6, -5e6), so the bow points at yaw -135 degrees.
     witness aim -135 2 || true
     sleep 2
@@ -223,6 +232,7 @@ drive() {
     witness aim -135 2 || true
     sleep 1
     shot 07-tunnel-hud
+    witness report transit-late || true
     witness hidegui on || true
     wait_for "${log_file}" "WARP-ARRIVE ship=ship#${ship}" 120 || true
     sleep 0.3
@@ -240,13 +250,6 @@ drive() {
         sleep 3
         grep -qE "warp ship#${ship}: IDLE" "${log_file}" && break
     done
-    echo "voidcraftdev inspect flight ${ship}"
-    sleep 3
-    read -r px py pz <<< "$(grep -oE '9 pose: at \([-0-9.]+, [-0-9.]+, [-0-9.]+\)' "${log_file}" | tail -1 \
-        | grep -oE '\([-0-9.]+, [-0-9.]+, [-0-9.]+\)' | tr -d '(),')"
-    # 170 m off her beam, a little above, looking at her.
-    echo "execute in voidcraft:space run tp ${player} ${px} $(python3 -c "print(${py} + 25)") $(python3 -c "print(${pz} + 170)") facing ${px} ${py} ${pz}"
-    sleep 8
     echo "voidcraftdev nav plan ${ship} confirm voidcraft:sol fastest"
     sleep 3
     echo "voidcraftdev warp ${ship} arm"
@@ -256,7 +259,15 @@ drive() {
         grep -cE "warp ship#${ship}: READY" "${log_file}" | grep -q '^[2-9]' && break
     done
     echo "voidcraftdev warp ${ship} confirm"
-    sleep 2
+    sleep 1
+    # Her pose last of all: she may still be coasting from her drop-out, so the observer is put beside her only now.
+    echo "voidcraftdev inspect flight ${ship}"
+    sleep 3
+    read -r px py pz <<< "$(grep -oE '9 pose: at \([-0-9.]+, [-0-9.]+, [-0-9.]+\)' "${log_file}" | tail -1 \
+        | grep -oE '\([-0-9.]+, [-0-9.]+, [-0-9.]+\)' | tr -d '(),')"
+    # 170 m off her beam, a little above, looking at her.
+    echo "execute in voidcraft:space run tp ${player} ${px} $(python3 -c "print(${py} + 25)") $(python3 -c "print(${pz} + 170)") facing ${px} ${py} ${pz}"
+    sleep 4
     shot 11-outside-before
     start_film 12-outside-departure
     echo "voidcraftdev warp ${ship} engage"
