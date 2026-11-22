@@ -183,6 +183,31 @@ class FullPowerHoverTest {
     }
 
     @Test
+    @DisplayName("tipping, the envelope gives way a second ahead; righting herself, she is judged as she is")
+    void theEnvelopeLooksAhead() {
+        Rotation tilt = pitched(2);
+        ShipKinematics still = at(OVERWORLD, tilt, WorldVector.ZERO);
+        double level = supportUp(ask(vertical(1), still, 1.0, HoverVertical.FULL), still) - G;
+        assertEquals(FlightController.FULL_CLIMB_ACCELERATION, level, 1e-6, "2 degrees and steady: everything");
+        // Pitched 2 degrees about ship +X, turning at 0.05 rad/s one way tips her further, the other way rights her.
+        double[] extra = new double[2];
+        double[] signs = {1, -1};
+        for (int i = 0; i < 2; i++) {
+            ShipKinematics turning = new ShipKinematics(still.ship(), still.frame(), still.mass(),
+                    still.momentOfInertia(), WorldVector.ZERO,
+                    still.frame().toWorld(new ModelVector(0.05 * signs[i], 0, 0)), still.sourceTick(),
+                    still.physTickIndex());
+            extra[i] = supportUp(ask(vertical(1), turning, 1.0, HoverVertical.FULL), turning) - G;
+        }
+        double tipping = Math.min(extra[0], extra[1]);
+        double righting = Math.max(extra[0], extra[1]);
+        assertEquals(FlightController.FULL_CLIMB_ACCELERATION, righting, 1e-6, "righting herself: everything");
+        double predicted = Math.toDegrees(Math.toRadians(2) + 0.05 * FlightController.FULL_TILT_LOOKAHEAD_SECONDS);
+        assertEquals(FlightController.FULL_CLIMB_ACCELERATION * (8.0 - predicted) / 5.0, tipping, 1e-6,
+                "tipping: judged at " + predicted + " degrees, a second ahead");
+    }
+
+    @Test
     @DisplayName("tilted, a held key that opposes her motion still brakes at full power")
     void tiltNeverTakesAwayTheBrake() {
         ShipKinematics sinkingTilted = at(OVERWORLD, pitched(9), new WorldVector(0, -150, 0));

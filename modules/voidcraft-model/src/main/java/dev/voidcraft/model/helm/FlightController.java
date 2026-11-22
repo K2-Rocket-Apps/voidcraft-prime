@@ -189,7 +189,8 @@ public final class FlightController {
                 boolean space = FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE;
                 if (vertical == HoverVertical.FULL) {
                     // ADR-0064 Amendment 1: the whole support, weight and climb, is decided in one place.
-                    support = fullSupport(frame, linearVelocity, verticalStick, gains, liftCapacity);
+                    support = fullSupport(frame, linearVelocity, angularVelocity, verticalStick, gains,
+                            liftCapacity);
                 } else {
                     ModelVector climb = climb(frame, linearVelocity, verticalStick, gains);
                     // Weightless (Issue #37): there is no weight to carry and no gravity to let a
@@ -368,13 +369,14 @@ public final class FlightController {
      *
      * @param frame the tick's frame
      * @param linearVelocity the hull's velocity on ship axes
+     * @param angularVelocity the hull's angular velocity on ship axes, which the tilt envelope looks ahead with
      * @param stick the Up/Down stick, throttle applied: +1 climbs, -1 sinks
      * @param gains linear damping gain, which approaches the target speed
      * @param liftCapacity m/s² her feasible actuators can push along the world's up; infinite when unknown
      * @return the support on ship axes
      */
-    static ModelVector fullSupport(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains,
-            double liftCapacity) {
+    static ModelVector fullSupport(ShipFrame frame, ModelVector linearVelocity, ModelVector angularVelocity,
+            double stick, AssistGains gains, double liftCapacity) {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
         double gravity = DimensionGravity.metresPerSecondSquared(frame.dimension());
         double rising = up.dot(linearVelocity);
@@ -386,7 +388,7 @@ public final class FlightController {
             // Envelope protection: tilted, she stops asking for more than her weight, which frees the lift engines to
             // push unevenly and level her. Not FINE's law: at speed that brakes, cuts every lift engine and leaves no
             // couple at all (live, she oscillated to 13.5 degrees).
-            climb *= fullPowerAuthority(up);
+            climb *= fullPowerAuthority(predictedTilt(up, angularVelocity));
         }
         double lift = gravity + climb;
         double ceiling = Math.max(gravity, LIFT_HEADROOM_SHARE * liftCapacity);
@@ -425,14 +427,40 @@ public final class FlightController {
     public static final double FULL_TILT_END_RADIANS = Math.toRadians(8.0);
 
     /**
-     * How much of the full-power climb's authority a hull at this attitude is given.
+     * How far ahead, in seconds, the tilt envelope looks at the rate she is tipping at. Live, the Endeavour 2's capital
+     * lift tipped her faster than an envelope on the tilt alone could answer, and she overshot to 13 degrees.
+     */
+    public static final double FULL_TILT_LOOKAHEAD_SECONDS = 1.0;
+
+    /**
+     * Her tilt off the world's vertical {@link #FULL_TILT_LOOKAHEAD_SECONDS} from now at the rate she is tipping, never
+     * less than her tilt now: a hull already righting herself is judged where she is.
      *
      * @param up the world's up on ship axes
+     * @param angularVelocity her angular velocity on ship axes
+     * @return the tilt to judge, radians
+     */
+    static double predictedTilt(ModelVector up, ModelVector angularVelocity) {
+        double now = tilt(up);
+        ModelVector axis = SHIP_UP.cross(up);
+        double sine = axis.length();
+        if (sine < 1.0e-9) {
+            return now;
+        }
+        // The world's up seen from the hull turns at -omega x up, so the tilt grows at -omega . (SHIP_UP x up) / |..|.
+        double rate = -angularVelocity.dot(axis) / sine;
+        return now + Math.max(0.0, rate) * FULL_TILT_LOOKAHEAD_SECONDS;
+    }
+
+    /**
+     * How much of the full-power climb's authority a hull at this tilt is given.
+     *
+     * @param tilt her tilt off the world's vertical, radians ({@link #predictedTilt})
      * @return 1 up to {@link #FULL_TILT_START_RADIANS}, falling linearly to 0 at {@link #FULL_TILT_END_RADIANS}
      */
-    static double fullPowerAuthority(ModelVector up) {
+    static double fullPowerAuthority(double tilt) {
         return Math.max(0.0, Math.min(1.0,
-                (FULL_TILT_END_RADIANS - tilt(up)) / (FULL_TILT_END_RADIANS - FULL_TILT_START_RADIANS)));
+                (FULL_TILT_END_RADIANS - tilt) / (FULL_TILT_END_RADIANS - FULL_TILT_START_RADIANS)));
     }
 
     private static double bounded(double value, double limit) {
