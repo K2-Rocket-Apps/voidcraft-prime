@@ -1004,6 +1004,21 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 move.cause()));
     }
 
+    /**
+     * The motion a hull is put at her lane point with. With anyone aboard she drops out at rest: seen live (owner
+     * playtest, 2026-11-22), a hull put there at 40 m/s (an emergency drop-out) or 120 m/s (an arrival) left every
+     * player she carried behind, because the crew are placed at her settled pose with their drag state forgotten for
+     * {@link ShipCrewCarrier#SETTLE_TICKS} ticks, and a weightless player is carried by nothing in between: she was
+     * 6 m away the next tick and gone in seconds. ADR-0170 Amendment 1 found the same of a planet crossing and delivers
+     * a crewed hull at rest the same way. With nobody aboard she keeps the lane's velocity.
+     */
+    static Motion laneMotion(Motion target, List<?> aboard) {
+        if (aboard.isEmpty()) {
+            return target;
+        }
+        return new Motion(target.frame(), WorldVector.ZERO, WorldVector.ZERO);
+    }
+
     private double speedFor(WarpEffect.MoveToLanePoint move) {
         return move.arrival() ? config.arrivalSpeed() : DROP_OUT_SPEED;
     }
@@ -1116,20 +1131,23 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
         }
         List<ChunkPos> tickets = List.of();
+        Motion target = move.target();
         if (!move.corridor()) {
-            // She is let go before the placement, so the engine rebuilds her body moving at the drop-out velocity.
+            // She is let go before the placement, so the engine rebuilds her body at the velocity she is given.
             ships.holdStill(move.ship(), false);
+            target = laneMotion(move.target(), aboard);
         }
         Optional<ShipFrame> before = ships.state().frameOf(handle.get()).value();
         WorldPoint source = before.map(ShipFrame::worldAnchor).orElse(move.target().frame().worldAnchor());
         float radius = ships.blocks().extentOf(handle.get()).value().map(WarpRuntime::radiusOf).orElse(16f);
         try {
-            ShipHandle fenced = ships.beginWarpMove(handle.get(), move.target());
-            settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), move.target(),
+            ShipHandle fenced = ships.beginWarpMove(handle.get(), target);
+            settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), target,
                     tickets, source, radius));
             lastMoveClock = clock;
-            LOGGER.info("WARP-MOVE ship={} request={} into={} at={}", move.ship(), move.request(),
-                    move.corridor() ? "corridor" : "lane", move.target().frame().worldAnchor());
+            LOGGER.info("WARP-MOVE ship={} request={} into={} at={} velocity={} riders={}", move.ship(),
+                    move.request(), move.corridor() ? "corridor" : "lane", target.frame().worldAnchor(),
+                    target.linearVelocity(), aboard.size());
         } catch (RuntimeException refused) {
             LOGGER.error("WARP-MOVE ship={} was refused by the engine: {}", move.ship(), refused.getMessage());
             releaseTickets(tickets);

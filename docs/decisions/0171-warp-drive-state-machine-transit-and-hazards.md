@@ -166,6 +166,16 @@ are not saved: they are gone after a restart.
   request is refused `IN_WARP` (`HullFieldSystem.refuseStealthWhere`). Camouflage is not covered by the ruling and is
   unchanged. With no cloaked warp, a departure's flash never gives a cloaked ship away.
 
+## Amendment 3 (2026-11-22): a crewed hull drops out at rest
+
+The owner's playtest: after an emergency drop-out and after an arrival, the player was put aboard and the hull flew on
+without them. Root cause: the second move rebuilt her body at the lane's velocity (40 m/s on a drop-out, 120 m/s on
+arrival), and the riders were placed at her settled pose with their drag state forgotten for
+`ShipCrewCarrier.SETTLE_TICKS`. Nothing carries a weightless player in that gap, so she was metres away the next tick
+and gone in seconds. ADR-0170 Amendment 1 found the same of a planet crossing. Now a hull whose roster holds anyone is
+put at her lane point at rest (`WarpRuntime.laneMotion`, `WarpLaneMotionTest`); an empty hull keeps the lane's
+velocity, as D2 says. `WARP-MOVE` logs the velocity she was given and how many riders she carried.
+
 ## Consequences
 
 - A warp costs two native moves and the chunks prepared for her; the space between systems is never loaded.

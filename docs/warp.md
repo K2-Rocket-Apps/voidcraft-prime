@@ -32,8 +32,9 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
    well and not cloaked (a cloaked ship cannot go to warp, and a ship in warp cannot raise her cloak). A 3 s spin-up, then the bubble forms and she is in subspace.
 5. **Transit.** The tunnel is on every window and the viewscreen; the HUD strip and the warp panel show the lane, the
    run and the ETA. Weapons, flight, tractors and transporters are off while in warp.
-6. **Arrival.** She drops out short of the destination (120 km by default), coasting down the lane at 120 m/s. The
-   coils cool down before the next warp.
+6. **Arrival.** She drops out short of the destination (120 km by default). With anyone aboard she drops out at
+   rest, so her crew stay on her deck; an empty hull coasts down the lane at 120 m/s (40 m/s after an emergency
+   drop-out). The coils cool down before the next warp.
 
 Every order is a key on the **warp panel** (WARP on the Helm's NAV page, WARP on Engineering, W on the Captain's
 console) or `/warp <order>` typed at that console. Each refusal says what is wrong and how to fix it; the panel lists
