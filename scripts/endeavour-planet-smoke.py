@@ -64,6 +64,7 @@ class Ship:
         self.model = (0.0, 0.0, 0.0)
         self.world = (0.0, 0.0, 0.0)
         self.chest = None
+        self.landed = None
         self.stands: list[tuple[float, float, float]] = []
 
     def yard(self, cell: tuple[int, int, int]) -> tuple[int, int, int]:
@@ -141,7 +142,31 @@ def main() -> int:
                f"vy={vy.group(2) if vy else '?'} limit={limit.group(1) if limit else '?'} "
                f"env={re.search(r'env=(\w+)', nav).group(1) if 'env=' in nav else '?'}")
 
+    def settle(ship: Ship, label: str, timeout: float = 60) -> None:
+        """All Stop and wait for her to come to rest, so a crew check reads her and her crew at one moment."""
+        reply(f"voidcraftdev helm {ship.number} stop", r".*")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            mark = server.mark()
+            server.send("voidcraftdev inspect flight " + ship.number)
+            time.sleep(2.5)
+            pose = next((l for l in server.lines[mark:mark + 40] if " 9 pose:" in l), "")
+            v = re.search(r"\| v \(([-+0-9.]+), ([-+0-9.]+), ([-+0-9.]+)\) m/s", pose)
+            speed = math.sqrt(sum(float(v.group(i)) ** 2 for i in (1, 2, 3))) if v else None
+            if speed is not None and speed < 1.0:
+                record(f"REST {ship.kind} {label} speed={speed:.2f}")
+                return
+            time.sleep(3)
+        record(f"REST {ship.kind} {label} not reached")
+
     def crew(ship: Ship, label: str) -> None:
+        mark = server.mark()
+        server.send("voidcraftdev gravity")
+        time.sleep(2)
+        for line in server.lines[mark:mark + 12]:
+            m = re.search(r"  (PlanetA|PlanetB): held=(\S+) settled=(\S+)", line)
+            if m:
+                record(f"FIELD {ship.kind} {label} {m.group(1)} held={m.group(2)} settled={m.group(3)}")
         for name in players:
             dims = []
             for dim in (OVERWORLD, SPACE):
@@ -280,7 +305,7 @@ def main() -> int:
                     if done:
                         break
                     if int(time.monotonic() - started) % 60 < 10:
-                        crew(ship, "ascent")
+                        crew(ship, "ascent")  # under way: the FIELD lines decide, positions are read in turn
                     time.sleep(6)
                 if not done:
                     done = ended(mark, "ASCEND", 5)
@@ -294,7 +319,7 @@ def main() -> int:
                     return 2
                 time.sleep(8)
                 flight(ship, "space")
-                reply(f"voidcraftdev helm {ship.number} stop", r".*")
+                settle(ship, "space")
                 where(ship, "space")
                 crew(ship, "space")
                 cargo(ship, "space")
@@ -314,8 +339,9 @@ def main() -> int:
                     record(f"FAIL {ship.kind} was not inserted")
                     return 2
                 time.sleep(8)
-                where(ship, "inserted")
                 flight(ship, "inserted")
+                settle(ship, "inserted")
+                where(ship, "inserted")
                 crew(ship, "inserted")
                 cargo(ship, "inserted")
 
@@ -338,9 +364,8 @@ def main() -> int:
                         crew(ship, "descent")
                     time.sleep(6)
                 record(f"TOUCHDOWN {ship.kind} y={last} after {time.monotonic() - started:.0f}s")
-                reply(f"voidcraftdev helm {ship.number} stop", r".*")
-                time.sleep(5)
-                where(ship, "landed")
+                settle(ship, "landed")
+                _, ship.landed = where(ship, "landed")
                 flight(ship, "landed")
                 crew(ship, "landed")
                 cargo(ship, "landed")
@@ -373,7 +398,13 @@ def main() -> int:
     if not again.wait(r"For help, type|VOIDCRAFT_PLANET_STARTUP_REFUSED", 1500):
         record("RESTART did not boot")
         return 2
-    time.sleep(20)
+    time.sleep(10)
+    # Nobody stands at her landing site after a restart: hold its chunks loaded, as a player arriving there would.
+    for ship in ships:
+        if ship.landed:
+            x, z = int(ship.landed[0]), int(ship.landed[2])
+            again.ask(f"forceload add {x - 40} {z - 40} {x + 40} {z + 40}", r"Marked|already|loaded", 60)
+    time.sleep(30)
     found = again.ask("voidcraftdev ship list", r"active ships: (.*)", 20)
     record(f"RESTART ships {found.group(1) if found else 'none'}")
     for ship in ships:

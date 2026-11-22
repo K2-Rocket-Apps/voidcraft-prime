@@ -138,9 +138,16 @@ def main() -> int:
             if m:
                 anchors[m.group(1)] = (m.group(3), point(m.group(4)), int(m.group(2)))
 
+        engines = {m.group(1) for l in rig for m in [re.match(rf"FIELD {kind} ground \S+ held=(\d+)", l)] if m}
+
         def aboard(stage: str, dim: str) -> None:
             where = anchors.get(stage)
             for name in ("PlanetA", "PlanetB"):
+                field = next((l for l in rig if l.startswith(f"FIELD {kind} {stage} {name} ")), "")
+                held = re.search(r"held=(\S+)", field)
+                check(held is not None and len(engines) == 1 and held.group(1) in engines,
+                      f"{label} {name} is held by her own artificial gravity at '{stage}'",
+                      field[len("FIELD "):] + f" (her engine id {sorted(engines)})")
                 crew = next((l for l in rig if l.startswith(f"CREW {kind} {stage} {name} ")), "")
                 at = point(crew.split("pos=", 1)[1]) if "pos=" in crew else None
                 ok = where is not None and where[0] == dim and f"dim={dim}" in crew and at is not None \
