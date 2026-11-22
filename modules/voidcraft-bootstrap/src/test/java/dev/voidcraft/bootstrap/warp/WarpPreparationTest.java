@@ -18,10 +18,11 @@ class WarpPreparationTest {
 
     @Test
     void theTrackFollowsHerCoastWithoutGapsOrRepeats() {
-        // 30 m/s down +x for TRACK_SECONDS: 300 m, chunks 0 to 18.
+        // 30 m/s down +x for TRACK_SECONDS.
         List<ChunkPos> track = WarpRuntime.trackChunks(0.5, 0.5, 30, 0);
         assertEquals(new ChunkPos(0, 0), track.get(0));
-        assertEquals(new ChunkPos(18, 0), track.get(track.size() - 1));
+        int last = (int) Math.floor((0.5 + 30 * WarpRuntime.TRACK_SECONDS) / 16);
+        assertEquals(new ChunkPos(last, 0), track.get(track.size() - 1));
         assertEquals(track.size(), new HashSet<>(track).size());
         for (int i = 1; i < track.size(); i++) {
             ChunkPos a = track.get(i - 1);

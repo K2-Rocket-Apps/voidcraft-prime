@@ -226,11 +226,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** The most a move waits for its destination chunk before it goes ahead and says so. */
     public static final int CHUNK_WAIT_TICKS = 200;
     /** Chunks of margin ticketed round a destination beyond the hull's own radius. */
-    public static final int PREPARE_MARGIN_CHUNKS = 2;
+    public static final int PREPARE_MARGIN_CHUNKS = 1;
     /** Seconds of a drop-out's coast whose chunks are built before she is placed. */
-    public static final double TRACK_SECONDS = 10;
+    public static final double TRACK_SECONDS = 4;
     /** The most chunks one destination is ticketed for, square and track together. */
-    public static final int PREPARE_MAX_CHUNKS = 1_024;
+    public static final int PREPARE_MAX_CHUNKS = 256;
+    /**
+     * The most warp tickets given back a tick. Seen live (2026-11-22): every ticketed chunk holds a halo of partly
+     * built chunks about twelve chunks round it, and in {@code voidcraft:space} each is 64 sections tall; giving a few
+     * hundred tickets back in one tick had the server save thousands of fresh chunks on its own thread at once, and
+     * the watchdog stopped it. Given back a few a tick, the unloads spread out.
+     */
+    public static final int RELEASES_PER_TICK = 16;
+    /** Tickets waiting to be given back, a few a tick. */
+    private final java.util.ArrayDeque<ChunkPos> releasing = new java.util.ArrayDeque<>();
     /** The most chunks of radius a destination is ticketed for, whatever the hull. */
     public static final int PREPARE_MAX_RADIUS_CHUNKS = 8;
     /** Ticks an arrival's chunks stay ticketed after she is placed. */
@@ -1436,6 +1445,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             saveNow();
         }
         sendProgress();
+        releaseSome();
         chunkDiagnostics();
         clock++;
     }
@@ -1793,11 +1803,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (level == null) {
             return;
         }
-        for (ChunkPos pos : tickets) {
-            level.getChunkSource().removeRegionTicket(TICKET, pos, 1, pos);
-        }
+        releasing.addAll(tickets);
         if (!tickets.isEmpty()) {
-            LOGGER.info("WARP-RELEASE {} chunk tickets", tickets.size());
+            LOGGER.info("WARP-RELEASE {} chunk tickets queued ({} waiting)", tickets.size(), releasing.size());
+        }
+    }
+
+    /** Gives back at most {@link #RELEASES_PER_TICK} queued tickets. Called once a tick. */
+    private void releaseSome() {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        if (level == null) {
+            releasing.clear();
+            return;
+        }
+        for (int i = 0; i < RELEASES_PER_TICK && !releasing.isEmpty(); i++) {
+            ChunkPos pos = releasing.poll();
+            level.getChunkSource().removeRegionTicket(TICKET, pos, 1, pos);
         }
     }
 
