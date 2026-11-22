@@ -75,6 +75,8 @@ public final class HelmNavigationMapScreen extends Screen {
     private int mapHeight;
     private int sideX;
     private final List<Card> cards = new ArrayList<>();
+    /** The view the side panel's cards were laid out for. */
+    private NavMapView cardsView;
     /** Whether a system or body is drawn on a tilted plane (T), and how far it is tilted: 1 is flat. */
     private boolean threeD = true;
     private double tilt = 1.0;
@@ -194,6 +196,7 @@ public final class HelmNavigationMapScreen extends Screen {
 
     private void layoutCards(Optional<NavMapView> view) {
         cards.clear();
+        cardsView = view.orElse(null);
         if (view.isEmpty()) {
             return;
         }
@@ -1087,20 +1090,24 @@ public final class HelmNavigationMapScreen extends Screen {
     // ------------------------------------------------------------------ the side panel
 
     private void drawSide(GuiGraphics graphics, NavMapView view, double t) {
-        if (cards.isEmpty()) {
+        // A view can arrive between two ticks, and the screen draws every frame but rebuilds its keys on the next
+        // tick: the cards are laid out again for the view drawn now, so a view with no selection (one glided back
+        // out of, say) never meets cards laid out for the selection before it. A crash in owner testing, build 282.
+        if (cards.isEmpty() || cardsView != view) {
             layoutCards(Optional.of(view));
         }
         for (Card card : cards) {
             switch (card.kind()) {
-                case SELECTION -> selectionCard(graphics, view.selection().orElseThrow(), card);
+                case SELECTION -> view.selection().ifPresent(selected -> selectionCard(graphics, selected, card));
                 case ROUTES -> {
-                    List<NavMapView.RouteOption> options = view.selection().orElseThrow().options();
+                    List<NavMapView.RouteOption> options = view.selection().map(NavMapView.Selection::options)
+                            .orElse(List.of());
                     int half = (SIDE - 4) / 2;
                     for (int i = 0; i < options.size() && i < 2; i++) {
                         routeCard(graphics, options.get(i), sideX + i * (half + 4), card.y(), half, card.height(), t);
                     }
                 }
-                case CONFIRMED -> confirmedCard(graphics, view.confirmed().orElseThrow(), card);
+                case CONFIRMED -> view.confirmed().ifPresent(confirmed -> confirmedCard(graphics, confirmed, card));
                 case HINT -> {
                     card(graphics, sideX, card.y(), SIDE, card.height(), CYAN);
                     drawLines(graphics, List.of(Component.translatable("screen.voidcraft.nav_map.hint").getString()),
