@@ -65,7 +65,9 @@ public final class WarpClient {
                             progress.state(), progress.request(), progress.refusal(), progress.dropCause(),
                             progress.chargePermille(), progress.progressPermille(), progress.etaTicks());
                 }
+                Warp.Progress before = VISUALS.current();
                 VISUALS.accept(progress, System.nanoTime());
+                WarpAudio.onRecord(before, progress);
             });
         });
         ClientPlayNetworking.registerGlobalReceiver(WarpPackets.EVENT, (client, handler, buffer, sender) -> {
@@ -83,6 +85,7 @@ public final class WarpClient {
                 LOGGER.info(String.format(Locale.ROOT, "WARP-CLIENT event=%s at=(%.1f, %.1f, %.1f) radius=%.1f",
                         event.kind(), event.x(), event.y(), event.z(), event.radius()));
                 WarpEventEffects.add(event, System.nanoTime());
+                WarpAudio.onEvent(event);
             });
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WarpClient::forget));
@@ -104,6 +107,7 @@ public final class WarpClient {
     }
 
     private static void forget() {
+        WarpAudio.reset();
         VISUALS.invalidate();
         WarpEventEffects.clear();
     }

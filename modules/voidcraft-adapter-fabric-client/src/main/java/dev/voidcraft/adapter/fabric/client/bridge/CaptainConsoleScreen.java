@@ -352,10 +352,31 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        drawWarpLine(graphics);
         if (!viewerPage && !crewPage && inHologram(mouseX, mouseY)) {
             schematic.hoverAt(mouseX, mouseY)
                     .ifPresent(lines -> graphics.renderComponentTooltip(font, lines, mouseX, mouseY));
         }
+    }
+
+    /**
+     * The drive's state over the display's top edge while she has one to show (Issue #43): the same headline as the
+     * crew's HUD strip, from the same record, so the Captain sees the field charge and the lane run without leaving the
+     * systems display. W opens the warp panel.
+     */
+    private void drawWarpLine(GuiGraphics graphics) {
+        dev.voidcraft.client.warp.WarpVisuals warp = dev.voidcraft.adapter.fabric.client.warp.WarpClient.visuals();
+        if (!warp.strip(System.nanoTime())) {
+            return;
+        }
+        String line = "WARP \u00b7 " + warp.headline() + "  [W]";
+        int x = leftPos + imageWidth - font.width(line) - 6;
+        int y = topPos - font.lineHeight - 2;
+        if (y < 0) {
+            y = topPos + 3;
+        }
+        graphics.fill(x - 3, y - 2, x + font.width(line) + 3, y + font.lineHeight + 1, 0xC0001020);
+        graphics.drawString(font, line, x, y, 0xFF7FE6FF);
     }
 
     @Override
@@ -430,6 +451,12 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         // otherwise page shortcuts (V, 1-8, arrows). Without this, typing a name like Player2 leaves Crew.
         if (crewPage && getFocused() == crew.field(font) && crew.fieldFocused()) {
             return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+        if (keyCode == GLFW.GLFW_KEY_W) {
+            // The warp panel (Issue #43): the Captain's own CONFIRM and ABORT, over this console as the star map is.
+            minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen(this,
+                    dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen.From.CAPTAIN));
+            return true;
         }
         if (keyCode == GLFW.GLFW_KEY_0 || keyCode == GLFW.GLFW_KEY_KP_0) {
             setCrewPage(!crewPage);

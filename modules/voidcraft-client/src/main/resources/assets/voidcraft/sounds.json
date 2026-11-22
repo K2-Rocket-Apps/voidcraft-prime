@@ -874,5 +874,68 @@
         "attenuation_distance": 96
       }
     ]
+  },
+  "combat.warp_arm": {
+    "subtitle": "subtitles.voidcraft.combat.warp_arm",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_arm",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.warp_ready": {
+    "subtitle": "subtitles.voidcraft.combat.warp_ready",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_ready",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.warp_engage": {
+    "subtitle": "subtitles.voidcraft.combat.warp_engage",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_engage",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.warp_abort": {
+    "subtitle": "subtitles.voidcraft.combat.warp_abort",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_abort",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.warp_transit": {
+    "subtitle": "subtitles.voidcraft.combat.warp_transit",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_transit",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.warp_jump": {
+    "subtitle": "subtitles.voidcraft.combat.warp_jump",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_jump",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "combat.warp_drop_out": {
+    "subtitle": "subtitles.voidcraft.combat.warp_drop_out",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_drop_out",
+        "attenuation_distance": 160
+      }
+    ]
   }
 }

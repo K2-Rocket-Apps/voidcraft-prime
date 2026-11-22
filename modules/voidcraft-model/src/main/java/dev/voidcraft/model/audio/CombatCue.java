@@ -300,7 +300,28 @@ public enum CombatCue {
     SYSTEM_STARTUP("combat.system_startup", false),
 
     /** A reactor core going cold. */
-    SYSTEM_SHUTDOWN("combat.system_shutdown", false);
+    SYSTEM_SHUTDOWN("combat.system_shutdown", false),
+
+    /** Issue #43: the warp field begins to charge (the crew hear it, from the drive's committed state). */
+    WARP_ARM("combat.warp_arm", false),
+
+    /** Issue #43: the warp field is full. */
+    WARP_READY("combat.warp_ready", false),
+
+    /** Issue #43: the spin-up, from ENGAGE to the jump. */
+    WARP_ENGAGE("combat.warp_engage", false),
+
+    /** Issue #43: the bubble forming at departure, heard by the crew and at the hull by anyone in earshot. */
+    WARP_JUMP("combat.warp_jump", false),
+
+    /** Issue #43: the bubble collapsing at a drop-out or arrival, heard as the jump is. */
+    WARP_DROP_OUT("combat.warp_drop_out", false),
+
+    /** Issue #43: a warp aborted, refused at spin-up or dropped by a fault. */
+    WARP_ABORT("combat.warp_abort", false),
+
+    /** Issue #43: subspace transit, a loop the crew hear for the whole transit (WarpAudioClient). */
+    WARP_TRANSIT("combat.warp_transit", true);
 
     private final String eventPath;
     private final boolean looping;
