@@ -36,8 +36,11 @@ most 32 players and 64 entities) are placed at their own ship-local points after
 ### D2. Destinations are prepared before she is put there
 
 A drive that starts charging tickets its corridor slot's chunks; departure tickets the arrival's. Each is the hull's
-own bounding radius plus two chunks, and, for an arrival, the track she coasts down in her first 10 s at her drop-out
-velocity, at most 1,024 chunks. A move waits until every ticketed chunk is built (`getChunkNow`, which never blocks;
+own bounding radius plus one chunk, and, for an arrival, the track she coasts down in her first 4 s at her drop-out
+velocity, at most 256 chunks; tickets are given back 16 a tick. Every ticketed chunk holds a halo of partly built
+chunks about twelve chunks round it, and a `voidcraft:space` chunk is 64 sections: a wider preparation, given back in
+one tick, had the server save thousands of fresh chunks on its own thread at once (live, 2026-11-22: 7,740 chunks
+loaded at a jump against a baseline of a few hundred), and the watchdog stopped it. A move waits until every ticketed chunk is built (`getChunkNow`, which never blocks;
 `hasChunk` on the server thread waits for a scheduled chunk), up to 200 ticks, and says so if it goes anyway.
 Seen live: riders whose movement packets reached unbuilt chunks of the 64-section `voidcraft:space` stalled the server
 thread for seconds. A rider is judged out of the bubble only after 40 consecutive ticks outside it.
@@ -131,9 +134,9 @@ logs `WARP-CLIENT` (and, with `-Dvoidcraft.bridgeDiagnostics=true`, each ship's 
   `MAN_OVERBOARD` (critical, announced) and told who and where, and the star map marks the point on the lane
   (`NavMapView` markers, at most 8).
 - The Conn seat does not open the star map yet (it has no console menu).
-- Known open defect at the time of writing: on this repository's four-core container, with a real client and a
-  recorder running, a few real-client captures ended in a server watchdog kill shortly after an arrival, in the chunk
-  ticket propagation. It is tracked by the pull request and is not claimed fixed here.
+- A server watchdog kill shortly after an arrival was seen in several real-client captures before D2's preparation
+  was narrowed and its release spread out; whether that removes it is for the live runs to show, and the pull request
+  says what they found.
 
 ## Evidence
 

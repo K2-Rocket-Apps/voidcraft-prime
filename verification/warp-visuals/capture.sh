@@ -203,15 +203,23 @@ ui_warp() {
     witness click NAV || true
     sleep 1
     witness click STAR_MAP || true
-    sleep 4
+    # The 3D map opens on the sighted Earth: the camera settles on the system, then glides down to her.
+    sleep 1
     witness screen star-map || true
-    shot 18-star-map-earth-selected
-    sleep 2
-    shot 19-star-map-model-turning
-    witness click OPEN || true
-    sleep 4
-    shot 19b-star-map-into-earth
-    sleep 2
+    shot 18a-star-map-3d-system
+    sleep 1.2
+    shot 18b-star-map-gliding-down
+    sleep 2.5
+    shot 18c-star-map-earth-close-up
+    sleep 3
+    shot 18d-star-map-earth-turning
+    # A press on empty space (bottom left, clear of the cards): she glides back out.
+    witness mouse 12 290 || true
+    sleep 1
+    shot 19a-star-map-gliding-out
+    sleep 2.5
+    shot 19b-star-map-system-again
+    sleep 1
     stop_film
     witness close || true
     sleep 0.5
@@ -342,6 +350,10 @@ drive() {
     witness report transit-0 || true
     sleep 2
     witness report transit-2 || true
+    # A hazard, fired now: turbulence (the tunnel shudders red and the alarm sounds).
+    echo "voidcraftdev warp ${ship} hazard turbulence 150000"
+    sleep 0.4
+    shot 07a-turbulence
     if [ "${WARP_VISUALS_YAWS:-0}" = "1" ]; then
         for yaw in -135 -45 45 135; do
             witness aim "${yaw}" 2 || true
