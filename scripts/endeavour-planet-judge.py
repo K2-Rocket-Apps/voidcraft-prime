@@ -256,13 +256,8 @@ def main() -> int:
               f"{label} at each crossing she was held still until both players' clients were back aboard, then let go",
               " / ".join(l.split("PLANET-CREW-HOLD ", 1)[-1] for l in holds))
         lets = [l.split("let go ", 1)[-1] for l in server if f"planet crew hold ship=ship#{number} let go" in l]
-        speeds = []
-        for line in lets:
-            v = re.search(r"velocity=\(\s*([-0-9.E+]+)\s+([-0-9.E+]+)\s+([-0-9.E+]+)\)", line)
-            speeds.append(math.sqrt(sum(float(v.group(i)) ** 2 for i in (1, 2, 3))) if v else -1)
-        check(len(lets) == 2 and all("restored=true" in l for l in lets) and all(s > 1 for s in speeds),
-              f"{label} each time she was let go, the velocity she arrived with was given back",
-              " / ".join(f"{s:.1f} m/s" for s in speeds))
+        check(len(lets) == 2 and all("at rest" in l for l in lets),
+              f"{label} each time she was let go at rest, her crew held aboard", " / ".join(l[:90] for l in lets))
         epochs = sorted({v[2] for v in anchors.values()})
         check(len(epochs) >= 3, f"{label} one ship identity, a new epoch at each crossing", str(epochs))
 

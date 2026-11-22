@@ -638,8 +638,8 @@ public final class VsShipAdapter {
      * rest: her own pose with zero velocity, through the same qualified teleport route as the crossing, and then
      * {@code setStatic}, on the public {@code ServerShip} API, so that nothing integrates her. Holding her static
      * alone was tried live: the engine kept reporting her 180 m/s, her crew's clients drew her moving, and her field
-     * never took one of them. Let go, she is given back the velocity she was held with by the same route, so the
-     * crossing's ADR-0163 D4 velocity still arrives, a few seconds late.
+     * never took one of them. Let go, she stays at rest: a crossing that carries players delivers her at rest
+     * (ADR-0170 Amendment 1, A3), where one with nobody aboard keeps ADR-0163 D4's velocity.
      *
      * @param ship the ship, by key: the crossing gives her a new epoch while she is held
      * @param still whether to hold her
@@ -662,11 +662,11 @@ public final class VsShipAdapter {
         }
         Vector3d[] held = crewHolds.remove(ship);
         engine.setStatic(false);
-        boolean restored = held != null && teleportInPlace(record, engine,
-                new WorldVector(held[0].x(), held[0].y(), held[0].z()),
-                new WorldVector(held[1].x(), held[1].y(), held[1].z()));
-        LOGGER.info("planet crew hold ship={} let go with velocity={} restored={}", ship,
-                held == null ? "none" : held[0], restored);
+        // Let go at rest. Given back in one step (live: 180 m/s through the teleport route), her velocity left both
+        // players behind within ten seconds, their field's hold lost with their clients' reports; the Helm's hover
+        // would have damped it within seconds anyway.
+        LOGGER.info("planet crew hold ship={} let go at rest (arrived with velocity={})", ship,
+                held == null ? "none" : held[0]);
         return true;
     }
 

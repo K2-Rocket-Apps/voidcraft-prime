@@ -223,15 +223,19 @@ So, when a crossing places any online player who is changing dimension, the runt
 placing them (`VsShipAdapter.holdForCrew`: her own pose with zero velocity through the crossing's qualified teleport
 route, then `setStatic`, inside the adapter), places each player with her eye along the ship's up
 (`ShipCrewCarrier.standingAt`, the inverse of the field's reading), tells the gravity hook where their feet were put
-(the turbolift arrival path, so the field takes them there and their client lands on those feet), and lets her go,
-with the velocity she arrived with, 40 ticks after the field holds every player she carries who is still online (one
+(the turbolift arrival path, so the field takes them there and their client lands on those feet), and lets her go
+at rest 40 ticks after the field holds every player she carries who is still online (one
 who drops out of the field again starts the 40 ticks over); 600 ticks at the most. A held hull is refused a new
 crossing (`BUSY`) until she is let go, and each held hull has her own hold, so the next ship's crossing can run while
 an earlier hull is still held. The hold is written to `crew-hold.properties` beside the journal before it takes effect and
-removed when it ends; a later boot lets go every hull it names (at rest: her arrival velocity is not kept across a
-crash), and a clean stop lets go every hull held. The velocity
-D2 and ADR-0163 D4 deliver still arrives, a couple of seconds late; the PLANET-EVIDENCE observation that proves it is
-taken before the hold. `PLANET-CREW-HOLD` and `PLANET-CREW-WAIT` (with the field's own verdict) are logged, and
+removed when it ends; a later boot lets go every hull it names at rest), and a clean stop lets go every hull held.
+
+**A crossing that carries players therefore delivers her at rest** (amends D2 and ADR-0163 D4 for crewed crossings).
+Her velocity was first given back on release, in one step through the same route: both players' clients stopped
+reporting their feet within ten seconds of the 180 m/s step, their field let them go, and she left them behind. A
+hovering hull's Helm damps that velocity within seconds anyway, so nothing a pilot flies is lost. ADR-0163 D4's
+velocity still crosses the native move itself (`PLANET-EVIDENCE` and `PLANET-MOTION` observe it before the hold, as
+#39's judge reads them), and a crossing with no player aboard is never held and keeps it. `PLANET-CREW-HOLD` and `PLANET-CREW-WAIT` (with the field's own verdict) are logged, and
 `/voidcraftdev gravity` now shows each player's last verdict.
 
 ### A4. What else the live runs settled
