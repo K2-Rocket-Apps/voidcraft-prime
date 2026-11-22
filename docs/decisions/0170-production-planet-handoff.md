@@ -249,3 +249,7 @@ velocity still crosses the native move itself (`PLANET-EVIDENCE` and `PLANET-MOT
   asks at once.
 - Apart from A3's placement, D1 to D9 ran unchanged for a hull this size: the roster, insertion, obstruction walk,
   compatibility and progress, on all three ships with two crew aboard.
+- Crash recovery reactivates a hull while her chunks are still being ticketed one a tick (ADR-0163 D7). Her ADR-0121
+  combat status was then derived from the part of her that had loaded (549 of 2,423 blocks) and latched `DESTROYED`,
+  refusing every later crossing `SHIP_DESTROYED`. The VS adapter's block count is now unknown until every column the
+  engine records her in is loaded, so status waits for her whole hull.
