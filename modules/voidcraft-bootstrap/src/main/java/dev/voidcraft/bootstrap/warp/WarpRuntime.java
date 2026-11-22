@@ -1360,7 +1360,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             ModelPoint local = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ()));
             if (inBubble(extent.get(), local) && !entity.isPassenger() && entity.shouldBeSaved()
                     && others < MAX_ENTITIES) {
-                riders.add(new Rider(entity.getUUID(), false, entity.getName().getString(), local));
+                // Named by its type's key, not getName(): that returns a chat Component, which the composition root
+                // may not reference (ADR-0002; checkArchitectureBytecode sees it where the source check cannot).
+                riders.add(new Rider(entity.getUUID(), false,
+                        net.minecraft.world.entity.EntityType.getKey(entity.getType()).getPath(), local));
                 others++;
             }
         }
