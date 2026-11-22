@@ -71,7 +71,9 @@ class CrewCodecTest {
             // Issue #41 (ADR-0170) adds PlanetTransitionPayload, additive in the same way.
             // ADR-0064 Amendment 1 adds HelmVerticalPayload (and the HoverVertical enum it carries), additive in the
             // same way.
-            "bcda856d255658f34f0387f26701b34656d7d5b49cb911f72f237c2e98e863f6";
+            // Issue #43 (ADR-0171 D4) adds WarpPayload (and the Warp.Intent enum it carries), additive in the same
+            // way.
+            "67760f930967c6894a6908586a91ef251470253367140a48f141a5082443a42d";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
