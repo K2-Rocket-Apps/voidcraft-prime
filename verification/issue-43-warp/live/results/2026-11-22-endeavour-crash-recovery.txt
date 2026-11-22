@@ -1,0 +1,52 @@
+PASS [spinup] the hull was built
+PASS [spinup] reached the stage
+PASS [spinup] the server was killed with SIGKILL: 30346
+PASS [spinup] the drive recovered by observation: WARP-RECOVER ship=ship#1
+PASS [spinup] the drive settled with its journal clear: IDLE
+PASS [spinup] every component is still there, once: 363 -> 363
+PASS [corridor-intent] the hull was built
+PASS [corridor-intent] reached the stage
+PASS [corridor-intent] the server was killed with SIGKILL: 30852
+PASS [corridor-intent] the drive recovered by observation: WARP-RECOVER ship=ship#1
+PASS [corridor-intent] the drive settled with its journal clear: COOLDOWN
+PASS [corridor-intent] every component is still there, once: 363 -> 363
+PASS [corridor] the hull was built
+PASS [corridor] reached the stage
+PASS [corridor] the server was killed with SIGKILL: 31362
+PASS [corridor] the drive recovered by observation: WARP-RECOVER ship=ship#1
+PASS [corridor] the drive settled with its journal clear: IDLE
+PASS [corridor] every component is still there, once: 363 -> 363
+PASS [arrival] the hull was built
+PASS [arrival] reached the stage
+PASS [arrival] the server was killed with SIGKILL: 31912
+PASS [arrival] the drive recovered by observation: WARP-RECOVER ship=ship#1
+PASS [arrival] the drive settled with its journal clear: COOLDOWN
+PASS [arrival] every component is still there, once: 363 -> 363
+24/24 checks passed
+
+[03:06:23] [Server thread/INFO] (voidcraft/warp) WARP-LOAD no warp.dat yet (0 ships, 0 crew records, clock 0)
+[03:07:31] [Server thread/INFO] (voidcraft/warp) WARP-ENGAGE ship=ship#1 request=1 spent=152871 riders=0
+[03:08:05] [Server thread/INFO] (voidcraft/warp) WARP-LOAD read (1 ships, 0 crew records, clock 1339)
+[03:08:06] [Server thread/INFO] (voidcraft/warp) WARP-RECOVER ship=ship#1 not loaded; ticketed 9 chunks for her hull saved at WorldPoint[x=600.4368706345558, y=69.37078472111361, z=40051.483019193634]
+[03:08:09] [Server thread/INFO] (voidcraft/warp) WARP-RECOVER ship=ship#1 state=ENGAGING stage=NONE seen=ELSEWHERE action=CANCEL_ENGAGE: she was spinning up and no move was journalled; the field vented
+[03:08:53] [Server thread/INFO] (voidcraft/warp) WARP-LOAD no warp.dat yet (0 ships, 0 crew records, clock 0)
+[03:10:06] [Server thread/INFO] (voidcraft/warp) WARP-ENGAGE ship=ship#1 request=1 spent=152871 riders=0
+[03:10:09] [Server thread/WARN] (voidcraft/warp) WARP-FAULTPAUSE ship=ship#1 request=1 move=corridor journalled and acknowledged; held
+[03:10:41] [Server thread/INFO] (voidcraft/warp) WARP-LOAD read (1 ships, 0 crew records, clock 1497)
+[03:10:42] [Server thread/INFO] (voidcraft/warp) WARP-RECOVER ship=ship#1 not loaded; ticketed 9 chunks for her hull saved at WorldPoint[x=600.4368706345558, y=69.37078472111361, z=40051.483019193634]
+[03:10:45] [Server thread/INFO] (voidcraft/warp) WARP-RECOVER ship=ship#1 state=ENGAGING stage=CORRIDOR_INTENT seen=ELSEWHERE action=CANCEL_ENGAGE: the corridor move never happened; she is where she was and the field vented
+[03:11:23] [Server thread/INFO] (voidcraft/warp) WARP-LOAD no warp.dat yet (0 ships, 0 crew records, clock 0)
+[03:12:31] [Server thread/INFO] (voidcraft/warp) WARP-ENGAGE ship=ship#1 request=1 spent=152871 riders=0
+[03:12:34] [Server thread/INFO] (voidcraft/warp) WARP-MOVE ship=ship#1 request=1 into=corridor at=WorldPoint[x=5600000.5, y=128.5, z=5600000.5]
+[03:12:34] [Server thread/INFO] (voidcraft/warp) WARP-DEPART ship=ship#1 request=1 slot=0
+[03:13:04] [Server thread/INFO] (voidcraft/warp) WARP-LOAD read (1 ships, 0 crew records, clock 1401)
+[03:13:05] [Server thread/INFO] (voidcraft/warp) WARP-RECOVER ship=ship#1 not loaded; ticketed 9 chunks for her hull saved at WorldPoint[x=600.4368706345558, y=69.37078472111361, z=40051.483019193634]
+[03:13:08] [Server thread/INFO] (voidcraft/warp) WARP-RECOVER ship=ship#1 state=TRANSIT stage=IN_CORRIDOR seen=ELSEWHERE action=SETTLE_WHERE_SHE_IS: she was journalled in the corridor but is in open space; her warp ends where she is
+[03:13:48] [Server thread/INFO] (voidcraft/warp) WARP-LOAD no warp.dat yet (0 ships, 0 crew records, clock 0)
+[03:15:01] [Server thread/INFO] (voidcraft/warp) WARP-ENGAGE ship=ship#1 request=1 spent=152871 riders=0
+[03:15:04] [Server thread/INFO] (voidcraft/warp) WARP-MOVE ship=ship#1 request=1 into=corridor at=WorldPoint[x=5600000.5, y=128.5, z=5600000.5]
+[03:15:04] [Server thread/INFO] (voidcraft/warp) WARP-DEPART ship=ship#1 request=1 slot=0
+[03:15:17] [Server thread/WARN] (voidcraft/warp) WARP-FAULTPAUSE ship=ship#1 request=1 move=arrival journalled and acknowledged; held
+[03:15:47] [Server thread/INFO] (voidcraft/warp) WARP-LOAD read (1 ships, 0 crew records, clock 1749)
+[03:15:48] [Server thread/INFO] (voidcraft/warp) WARP-RECOVER ship=ship#1 not loaded; ticketed 9 chunks for her hull saved at WorldPoint[x=600.4368706345558, y=69.37078472111361, z=40051.483019193634]
+[03:15:51] [Server thread/INFO] (voidcraft/warp) WARP-RECOVER ship=ship#1 state=ARRIVING stage=PLACE_INTENT seen=ELSEWHERE action=SETTLE_WHERE_SHE_IS: she is in open space away from her target; her warp ends where she is

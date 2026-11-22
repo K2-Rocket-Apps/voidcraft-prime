@@ -1,0 +1,33 @@
+PASS the hull was built in voidcraft:space
+PASS ENGAGE with nothing armed is refused NO_ROUTE
+PASS ARM with no route is refused NO_ROUTE
+FAIL a route to Alpha Centauri was confirmed: [22:32:22] [Server thread/INFO] (Minecraft) confirmed (developer, no station lease): 1 legs, 35 s, warp=REQUIRED, known=0, suspected=1, unsurveyed=1, catalog=1, digest=4e5ecc930ed8d791
+PASS ARM is accepted
+PASS the drive validated and is charging: CHARGING
+PASS the field charged to READY from the coils' own power: after 27 s; READY
+PASS the coils were served real watts: served 96 W
+PASS ENGAGE before Engineering confirms is refused NOT_CONFIRMED
+PASS Engineering's CONFIRM is accepted
+PASS ENGAGE is accepted
+PASS spin-up held her and took the bubble's roster
+PASS the bubble carried her into a corridor slot
+PASS she is in transit: TRANSIT
+PASS she arrived
+PASS she dropped out about the standoff short of Alpha Centauri: 120.0 km from the star
+PASS she dropped out moving down the lane: 8 kinematicsOf: 119.8340 m/s
+PASS every component crossed: ['363'] -> ['363']
+PASS the drive is cooling down and the journal is clear: IDLE
+PASS the field was spent once: spent 152871 watt-ticks
+19/20 checks passed
+[22:32:03] [Server thread/INFO] (voidcraft/warp) WARP-LOAD no warp.dat yet (0 ships, 0 crew records, clock 0)
+[22:32:16] [Server thread/INFO] (voidcraft/warp) WARP-COMMAND ship=ship#1 intent=ENGAGE actor=HELM state=IDLE answer=NO_ROUTE
+[22:32:19] [Server thread/INFO] (voidcraft/warp) WARP-COMMAND ship=ship#1 intent=ARM actor=HELM state=IDLE answer=NO_ROUTE
+[22:32:26] [Server thread/INFO] (voidcraft/warp) WARP-COMMAND ship=ship#1 intent=ARM actor=HELM state=IDLE answer=NONE
+[22:32:59] [Server thread/INFO] (voidcraft/warp) WARP-COMMAND ship=ship#1 intent=ENGAGE actor=HELM state=READY answer=NOT_CONFIRMED
+[22:33:02] [Server thread/INFO] (voidcraft/warp) WARP-COMMAND ship=ship#1 intent=CONFIRM actor=ENGINEERING state=READY answer=NONE
+[22:33:05] [Server thread/INFO] (voidcraft/warp) WARP-COMMAND ship=ship#1 intent=ENGAGE actor=HELM state=READY answer=NONE
+[22:33:05] [Server thread/INFO] (voidcraft/warp) WARP-ENGAGE ship=ship#1 request=1 spent=152871 riders=0
+[22:33:08] [Server thread/INFO] (voidcraft/warp) WARP-MOVE ship=ship#1 request=1 into=corridor at=WorldPoint[x=5600000.5, y=128.5, z=5600000.5]
+[22:33:08] [Server thread/INFO] (voidcraft/warp) WARP-DEPART ship=ship#1 request=1 slot=0
+[22:33:20] [Server thread/INFO] (voidcraft/warp) WARP-MOVE ship=ship#1 request=1 into=lane at=WorldPoint[x=4915147.186257615, y=128.5, z=-4915147.186257615]
+[22:33:20] [Server thread/INFO] (voidcraft/warp) WARP-ARRIVE ship=ship#1 request=1 reached=1000 at=WorldPoint[x=4915147.186257615, y=128.5, z=-4915147.186257615]
