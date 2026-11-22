@@ -75,9 +75,11 @@ cannot read is set aside and warp is held off for that run. Client switches: `-D
 
 - `python3 verification/issue-43-warp/live/warp_live.py [hull]`: a dedicated server warps the hull Sol to Alpha
   Centauri and checks every step from the server's own log.
-- `python3 verification/issue-43-warp/live/warp_crash.py [hull] [spinup corridor arrival]`: kills the server with
-  SIGKILL at each journalled stage of a warp and checks, on the next boot, that the drive recovered by observation,
-  settled with its journal clear, and kept every component.
+- `python3 verification/issue-43-warp/live/warp_crash.py [hull] [spinup corridor-intent corridor arrival]`: kills the
+  server with SIGKILL at each journalled stage of a warp and checks, on the next boot, that the drive recovered by
+  observation, settled with its journal clear, and kept every component. The two "journalled but not made" stages use
+  `-Dvoidcraft.warp.faultPause=corridor|arrival` (developer commands only), which holds that move once its journal
+  entry is on disk: a move is otherwise made, and an arrival settled, within the tick it is acknowledged.
 - `verification/warp-visuals/capture.sh` (Xvfb, one real client; `WARP_VISUALS_UI=1` gives every order through the
   panels): stills and film of the bridge, the tunnel, the drop-out, the departure seen from outside, the panels and the
   star map. Run nothing else under Gradle meanwhile.
