@@ -110,3 +110,52 @@ Full build and CI status must be reported separately from the focused and real-c
 review found a correction-recovery defect, which was fixed and re-executed. The singleplayer run also exposed
 render scope crossing into the server thread; its cross-thread regression failed before the `ThreadLocal` fix
 and passed afterwards, followed by the passing real singleplayer run.
+
+## Full-power vertical flight (ADR-0064 Amendment 1)
+
+`--vertical` flies the same checks in the overworld (a superflat world on a dedicated server, or the client's
+own integrated server with `--integrated`) with the Helm in FULL. With the walker aboard and walking, Up is held at
+full throttle for 15 s, then Emergency Stop brings her to rest. For each speed, the throttle sets her full-power climb
+envelope (500 m/s × lever) and Up is held. Once she is at speed, a thread reverses Up and Down every 30 s while the
+walker places ten blocks in Survival, sits in a `voidcraft:command_chair` set on her deck (aims and presses the use
+key, stays seated 120 ticks, stands up with sneak, and must be held by her field again), and opens and works every
+console. `--ship endeavour2|endeavour3` flies the other two Endeavours. The judge adds the full-power peak, that the
+climb was braked to rest, that a reversal was flown, the chair, and that no sampled pose tilted more than 10°.
+`--trace-use` also logs each use packet's arrival and every use in the air.
+
+```text
+python3 scripts/moving-endeavour-smoke.py --tag fix-e1 --ship endeavour --vertical --actions --trace-use --speeds "50 100 0"
+python3 scripts/moving-endeavour-smoke.py --tag fix-e2 --ship endeavour2 --vertical --actions --trace-use --speeds "100 0"
+python3 scripts/moving-endeavour-smoke.py --tag fix-e3 --ship endeavour3 --vertical --actions --trace-use --speeds "50 0"
+python3 scripts/moving-endeavour-smoke.py --tag fix-sp --ship endeavour --vertical --actions --integrated --speeds "50 0"
+```
+
+The runs used Linux in a 4-core container, Xvfb `:70` with software rendering, Java 17.0.21, and commit `75666b029`.
+Speeds are measured by `inspect flight`; a phase's target is 50 or 100 m/s and the throttle is set to reach 60 or
+110 m/s. These are functional checks, with no performance claim.
+
+| Run (evidence) | Full-power peak, 15 s | Max tilt | Placements and inventory | Chair | Consoles | Verdict |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| Endeavour, dedicated ([`vertical-e1-dedicated`](evidence/vertical-e1-dedicated/acceptance.json)) | 87.8 m/s | 6.75° | 10/10 at 60, 110 and 0 m/s | pass ×3 | 13/13 ×3 | PASS |
+| Endeavour 2, dedicated ([`vertical-e2-dedicated`](evidence/vertical-e2-dedicated/acceptance.json)) | 274.5 m/s | 8.08° | 10/10 at 110 and 0 m/s | pass ×2 | 13/13 ×2 | PASS |
+| Endeavour 3, dedicated ([`vertical-e3-dedicated`](evidence/vertical-e3-dedicated/acceptance.json)) | 87.2 m/s | 6.75° | 10/10 at 60 and 0 m/s | pass ×2 | 13/13 ×2 | PASS |
+| Endeavour, singleplayer ([`vertical-e1-singleplayer`](evidence/vertical-e1-singleplayer/acceptance.json)) | 85.1 m/s | 6.75° | 10/10 at 60 and 0 m/s | pass ×2 | 13/13 ×2 | PASS |
+
+In the dedicated runs the server accepted every use packet's reach (84, 56 and 56 of them), and no use in the air was
+sent. No gravity release happened during travel: `voidcraftdev gravity` showed `releases={}`, with 0 to 1 refused poses
+out of 7,356 to 13,796. The walk-off, floor-removal and generator-removal controls released the walker as designed.
+
+The live runs found three defects, each fixed and then re-run:
+
+1. **Attitude in a full-power climb.** The first climb pitched her to 22.3° and pushed her across the world at
+   59 m/s ([`vertical-before-envelope`](evidence/vertical-before-envelope/acceptance.json)). The cause and fix are in
+   ADR-0064 A3a. A first fix still reached 13.5°, a second 6.8° on the Endeavour.
+2. **The envelope against capital lift.** The Endeavour 2 still overshot to 13.3°
+   ([`vertical-e2-before-pick-fix`](evidence/vertical-e2-before-pick-fix/acceptance.json)), fixed by A3b.
+3. **Clicks on a fast ship's deck.** Before A3c, placements were 9/10 at 60 m/s and 8/10 at 110 m/s
+   ([`vertical-e1-before-pick-fix`](evidence/vertical-e1-before-pick-fix/acceptance.json)), and 5/10 on the Endeavour 2,
+   which also missed a console. The use trace showed the client had spent a sequence number on each missed click, but no
+   `UseItemOn` packet ever reached the server: the client had sent a use in the air.
+
+What this does not establish: no frame-time or GPU claim (software rendering), no run with two players on the ship at
+once, and Down at full power near the ground was not flown (FINE is the landing mode).

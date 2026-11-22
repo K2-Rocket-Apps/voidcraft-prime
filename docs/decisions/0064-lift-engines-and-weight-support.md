@@ -166,9 +166,24 @@ recorded in `verification/moving-endeavour/` re-checked at full-power vertical s
   showed that cut a marginal hull's sink arrest and the Tempest's space brake, so it moved into FULL. Another gave way
   to FINE's law, which at speed brakes, cuts every lift engine and leaves no couple; live she oscillated to 13.5
   degrees. The cost is a little climb: about 10 m/s² net on the Endeavour instead of 14.
+- **A3b. The envelope looks a second ahead (found live).** The Endeavour 2's capital lift (a 347 m/s climb in 15 s)
+  tipped her faster than an envelope on her tilt alone could answer, and she overshot to 13.3 degrees.
+  `FlightController.predictedTilt` judges her tilt `FULL_TILT_LOOKAHEAD_SECONDS` (1 s) ahead at the rate she is
+  tipping (−ω·n̂, with n̂ the axis she is tilted about); a hull already righting herself is judged where she is.
+- **A3c. A client's crosshair finds a fast ship's deck (found live).** At 110 m/s vertical up to five of ten Survival
+  placements never reached the server: the client had sent a use in the air, because its crosshair pick missed the
+  deck 1.6 m below the player's eye. Valkyrien Skies 2.4.11's `clipIncludeShips` casts the pick into each ship through
+  her render transform, but first keeps only the ships whose world box, from her newest network transform, meets the
+  ray; on a client that box leads the drawn ship by her speed times the interpolation delay. A long hull flying forward
+  still overlaps it; a 10 m-tall hull climbing does not. `RaycastRenderBoundsMixin` (`voidcraft-adapter-vs-client`)
+  makes both filters judge a client ship by her drawn box (`VsPickBounds`; `ClientShip.getRenderAABB`); a server pick
+  is unchanged. It names its target and the two call sites by string, recorded in `module-rules.txt` beside the
+  ADR-0145, ADR-0146 and ADR-0148 exceptions and pinned by `VsPickBoundsContractTest`. It helps every player looking at
+  a moving ship, not only her crew.
 - **A4. The tests.** `FullPowerHoverTest` (the law, FINE unchanged, the headroom and a marginal hull, the throttle,
-  braking both ways, Down at rest and an inverted hull never pushed down, space, the tilt envelope and braking while
-  tilted, and a point-mass flight with and without downward thrust), `EndeavourFullPowerVerticalTest` (all three Endeavours under
+  braking both ways, Down at rest and an inverted hull never pushed down, space, the tilt envelope, its look-ahead and
+  braking while tilted, and a point-mass flight with and without downward thrust), `VsPickBoundsTest` and
+  `VsPickBoundsContractTest` (A3c), `EndeavourFullPowerVerticalTest` (all three Endeavours under
   gravity and in space through the Helm's keys: a full-power climb far past 10 m/s, braked to a held altitude, a
   full-power sink arrested, FINE at 10 m/s both ways; the Strake keeps FINE), `HoldAdmissionTest` (downward support under gravity admits the
   downward main), `HelmNavigationStationTest` (the command under the lease only, and two toggles in a tick).
