@@ -14,6 +14,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.planet.PlanetBinding;
 import dev.voidcraft.model.planet.PlanetFrames.BodyFrame;
 import dev.voidcraft.model.planet.PlanetFrames.Motion;
+import dev.voidcraft.model.planet.PlanetTransfer;
 import dev.voidcraft.model.planet.PlanetTransfer.Direction;
 import dev.voidcraft.model.planet.PlanetTransfer.Fault;
 import dev.voidcraft.model.planet.PlanetTransfer.Id;
@@ -49,29 +50,34 @@ class VsShipTransferTest {
             1, SURFACE, 145_000, 5_800, 0, 0);
 
     @Test
-    void surveyCountsActualBlocksWithinEachBudgetAndAccepts512AcrossFourColumns() {
-        Rig rig = new Rig(512, 4);
+    void surveyCountsActualBlocksWithinEachBudgetAndAcceptsTheLimitAcrossSixteenColumns() {
+        // ADR-0170 Amendment 1: 4,096 blocks in 16 occupied columns, an Endeavour-class hull with room to spare.
+        Rig rig = new Rig(PlanetTransfer.MAX_HULL_BLOCKS, PlanetTransfer.MAX_COLUMNS);
         assertEquals(Progress.PENDING,
                 rig.port.inspect(ID, rig.record.handle(), WorkBudget.cachedOnly(), TICK).progress());
         assertEquals(0, rig.reads);
         Inspection result = rig.inspectAll();
         assertEquals(Progress.READY, result.progress());
-        assertEquals(512, result.hullBlocks());
-        assertEquals(4, result.occupiedColumns());
+        assertEquals(4_096, result.hullBlocks());
+        assertEquals(16, result.occupiedColumns());
         assertEquals(64, result.hullFingerprint().length());
-        assertEquals(512, rig.reads);
-        rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), new TickStamp(20));
-        assertEquals(512, rig.reads, "unchanged completed survey is cached");
+        assertEquals(4_096, rig.reads);
+        assertEquals(4, rig.ticksInspected, "1,024 cells a tick walk 4,096 cells in four ticks");
+        rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), new TickStamp(200));
+        assertEquals(4_096, rig.reads, "unchanged completed survey is cached");
     }
 
     @Test
-    void rejects513BlocksFiveColumnsScaledAndConstrainedHullsWithoutInvokingEngine() {
+    void rejectsOneBlockOverTheLimitSeventeenColumnsScaledAndConstrainedHullsWithoutInvokingEngine() {
         for (int mode = 0; mode < 5; mode++) {
-            Rig rig = new Rig(mode == 0 ? 513 : mode == 1 ? 65 : 50, mode == 1 ? 5 : 4);
+            Rig rig = new Rig(mode == 0 ? PlanetTransfer.MAX_HULL_BLOCKS + 1 : mode == 1 ? 17 * 16 : 50,
+                    mode == 0 ? PlanetTransfer.MAX_COLUMNS : mode == 1 ? 17 : 4);
             if (mode == 2) { rig.scale = 2; }
             if (mode == 3) { rig.constraints = VsTransferConstraints.State.ATTACHED; }
             if (mode == 4) { rig.constraints = VsTransferConstraints.State.UNKNOWN; }
-            assertEquals(Progress.REFUSED, rig.inspectAll().progress(), "case " + mode);
+            Inspection result = rig.inspectAll();
+            assertEquals(Progress.REFUSED, result.progress(), "case " + mode);
+            if (mode < 2) { assertEquals(Fault.CAPACITY, result.fault(), "case " + mode); }
             assertEquals(0, rig.nativeCalls);
             if (mode > 1) { assertEquals(0, rig.reads, "cached refusal must not scan the hull"); }
         }
@@ -79,12 +85,12 @@ class VsShipTransferTest {
 
     @Test
     void nativeActiveSetIncludesEmptyResidentColumnsAndCannotStandInForOccupiedColumns() {
-        Rig rig = new Rig(512, 4);
-        rig.nativeColumns = 14;
+        Rig rig = new Rig(2_374, 12);
+        rig.nativeColumns = 30;
         Inspection result = rig.inspectAll();
         assertEquals(Progress.READY, result.progress());
-        assertEquals(4, result.occupiedColumns());
-        assertEquals(512, result.hullBlocks());
+        assertEquals(12, result.occupiedColumns());
+        assertEquals(2_374, result.hullBlocks());
         rig.nativeColumns = 65;
         assertEquals(Progress.REFUSED, rig.port.inspect(ID, rig.record.handle(), WorkBudget.cachedOnly(),
                 new TickStamp(21)).progress(), "native work must still stay within the total column budget");
@@ -105,10 +111,10 @@ class VsShipTransferTest {
 
     @Test
     void duplicateInspectionWithinOneTickCannotMultiplyTheCellBudget() {
-        Rig rig = new Rig(512, 4);
+        Rig rig = new Rig(PlanetTransfer.MAX_HULL_BLOCKS, PlanetTransfer.MAX_COLUMNS);
         rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), TICK);
         rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), TICK);
-        assertEquals(128, rig.reads);
+        assertEquals(WorkBudget.MAX_CELLS, rig.reads);
     }
 
     @Test
@@ -222,6 +228,7 @@ class VsShipTransferTest {
         final List<ShipLifecycleTransition> transitions = new ArrayList<>();
         int reads;
         int nativeCalls;
+        int ticksInspected;
         long version;
         double scale = 1;
         boolean resident = true;
@@ -275,7 +282,8 @@ class VsShipTransferTest {
             Inspection result = null;
             for (int i = 0; i < 10; i++) {
                 result = port.inspect(ID, record.handle(), WorkBudget.standard(), new TickStamp(10 + i));
-                assertTrue(result.usage().cells() <= 128);
+                ticksInspected++;
+                assertTrue(result.usage().cells() <= WorkBudget.MAX_CELLS);
                 if (result.progress() != Progress.PENDING || !resident) { break; }
             }
             return result;

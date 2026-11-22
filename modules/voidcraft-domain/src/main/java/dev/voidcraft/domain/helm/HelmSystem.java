@@ -16,9 +16,13 @@ import dev.voidcraft.model.helm.AutopilotOrder;
 import dev.voidcraft.model.helm.AutopilotRelease;
 import dev.voidcraft.model.helm.AutopilotTarget;
 import dev.voidcraft.model.helm.AutopilotView;
+import dev.voidcraft.model.helm.ClearAirCorridor;
+import dev.voidcraft.model.helm.DimensionGravity;
+import dev.voidcraft.model.helm.AutopilotGuidance;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.FlightController;
+import dev.voidcraft.model.helm.FlightEnvironment;
 import dev.voidcraft.model.helm.HelmFault;
 import dev.voidcraft.model.helm.HelmFaultCode;
 import dev.voidcraft.model.helm.HelmIntent;
@@ -43,7 +47,9 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.telemetry.CausalConsumer;
 import dev.voidcraft.model.telemetry.CausalKind;
@@ -98,6 +104,8 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
     private final Map<ShipKey, ShipLifecycleState> lifecycle = new LinkedHashMap<>();
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
     private final Map<ShipKey, Session> sessions = new LinkedHashMap<>();
+    /** Where each dimension's clear air begins (ADR-0170 Amendment 1); nowhere until the world says. */
+    private java.util.function.ToDoubleFunction<DimensionKey> clearAirFloor = dimension -> ClearAirCorridor.NONE;
 
     /**
      * @param propulsion the allocator this Helm feeds
@@ -135,6 +143,55 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         this.journal = Objects.requireNonNull(journal, "journal");
         this.fixes = Objects.requireNonNull(fixes, "fixes");
     }
+
+    /**
+     * Where each dimension's clear air begins, the world y above which hover's Up and Down fly
+     * {@link ClearAirCorridor}'s faster climb rate (ADR-0170 Amendment 1). The composition root supplies it from
+     * each level's build height; it must be cheap and answer {@link ClearAirCorridor#NONE} for a dimension it
+     * does not know.
+     *
+     * @param floors the clear-air floor of a dimension
+     */
+    public void useClearAirFloors(java.util.function.ToDoubleFunction<DimensionKey> floors) {
+        this.clearAirFloor = Objects.requireNonNull(floors, "floors");
+    }
+
+    /**
+     * @param ship a ship the Helm has a bound view of
+     * @return the most hover climbs or sinks where she is now, m/s; empty without a view
+     */
+    public Optional<Double> verticalLimitOf(ShipKey ship) {
+        BoundView bound = views.get(Objects.requireNonNull(ship, "ship"));
+        if (bound == null) {
+            return Optional.empty();
+        }
+        ShipFrame frame = bound.kinematics().frame();
+        if (FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE) {
+            return Optional.of(FlightController.HOVER_CLIMB_METRES_PER_SECOND);
+        }
+        Session session = sessionOf(ship);
+        if (session.vertical == HoverVertical.FULL && session.autopilot.isEmpty()) {
+            return Optional.of(FlightController.FULL_CLIMB_METRES_PER_SECOND);
+        }
+        return Optional.of(ClearAirCorridor.verticalLimit(frame.worldAnchor().y(), corridorFloor(ship, session),
+                ClearAirCorridor.plannedBraking(liftCapacity(ship, bound.kinematics()),
+                        DimensionGravity.metresPerSecondSquared(frame.dimension()))));
+    }
+
+    /**
+     * Her dimension's clear-air floor, or none while the autopilot flies her: its guidance plans its vertical
+     * braking on the terrain-layer rate (AutopilotGuidance), and a corridor under it would multiply its every
+     * vertical command by up to twenty.
+     */
+    private double corridorFloor(ShipKey ship, Session session) {
+        if (session.autopilot.isPresent()) {
+            return ClearAirCorridor.NONE;
+        }
+        BoundView bound = views.get(ship);
+        return bound == null ? ClearAirCorridor.NONE
+                : clearAirFloor.applyAsDouble(bound.kinematics().frame().dimension());
+    }
+
 
     /**
      * Records active incarnations and binds the physics view this tick's controller must use.
@@ -686,7 +743,7 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
                         // The autopilot plans its vertical on FINE's climb rate (AutopilotGuidance), so it is
                         // flown on that law whatever the pilot's keys use (ADR-0064 Amendment 1).
                         session.autopilot.isPresent() ? HoverVertical.FINE : session.vertical,
-                        liftCapacity(ship.ship(), bound.kinematics()));
+                        liftCapacity(ship.ship(), bound.kinematics()), corridorFloor(ship.ship(), session));
         var submitted = propulsionCommands.requestAcceleration(
                 PropulsionCommandOrigin.SERVER, ship, demand);
         if (!submitted.isAvailable()) {

@@ -113,6 +113,36 @@ public final class FlightController {
             double stickScale,
             HoverVertical vertical,
             double liftCapacity) {
+        return demand(intent, kinematics, gains, lockedHeading, stickScale, vertical, liftCapacity,
+                ClearAirCorridor.NONE);
+    }
+
+    /**
+     * As {@link #demand(HelmIntent, ShipKinematics, AssistGains, Optional, double, HoverVertical, double)}, with
+     * {@link HoverVertical#FINE}'s Up and Down flying {@link ClearAirCorridor}'s faster climb rate above her
+     * dimension's clear-air floor (ADR-0170 Amendment 1), on a curve planned on the braking her {@code liftCapacity}
+     * allows ({@link ClearAirCorridor#plannedBraking}). {@link HoverVertical#FULL} and a weightless dimension ignore
+     * the floor.
+     *
+     * @param intent the last admitted intent; idle when none
+     * @param kinematics the tick's bound physics view
+     * @param gains configurable scales
+     * @param lockedHeading world heading captured when heading-hold armed without a target
+     * @param stickScale the Helm's throttle as a fraction, {@code [0, 1]}
+     * @param vertical how hover's Up and Down are flown
+     * @param liftCapacity m/s² her feasible actuators can push along the world's up; infinite when unknown
+     * @param clearAirFloorY the world y her dimension's clear air begins at, or {@link ClearAirCorridor#NONE}
+     * @return the demand fed to {@code PropulsionCommands}
+     */
+    public static AccelerationRequest demand(
+            HelmIntent intent,
+            ShipKinematics kinematics,
+            AssistGains gains,
+            Optional<WorldVector> lockedHeading,
+            double stickScale,
+            HoverVertical vertical,
+            double liftCapacity,
+            double clearAirFloorY) {
         Objects.requireNonNull(vertical, "vertical");
         if (Double.isNaN(liftCapacity) || liftCapacity < 0.0) {
             throw new IllegalArgumentException("lift capacity must be non-negative, got " + liftCapacity);
@@ -192,7 +222,12 @@ public final class FlightController {
                     support = fullSupport(frame, linearVelocity, angularVelocity, verticalStick, gains,
                             liftCapacity);
                 } else {
-                    ModelVector climb = climb(frame, linearVelocity, verticalStick, gains);
+                    // FINE: ten metres a second among terrain, ClearAirCorridor's curve in clear air.
+                    double limit = space ? HOVER_CLIMB_METRES_PER_SECOND
+                            : ClearAirCorridor.verticalLimit(frame.worldAnchor().y(), clearAirFloorY,
+                                    ClearAirCorridor.plannedBraking(liftCapacity,
+                                            DimensionGravity.metresPerSecondSquared(frame.dimension())));
+                    ModelVector climb = climb(frame, linearVelocity, verticalStick, gains, limit);
                     // Weightless (Issue #37): there is no weight to carry and no gravity to let a
                     // rising hull fall back, so the hold pushes either way, on whatever thrusters
                     // point that way. It still rides as support rather than maneuver, for the reason
@@ -328,9 +363,17 @@ public final class FlightController {
      * @return the linear acceleration on ship axes
      */
     static ModelVector climb(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains) {
+        return climb(frame, linearVelocity, stick, gains, HOVER_CLIMB_METRES_PER_SECOND);
+    }
+
+    /**
+     * As {@link #climb(ShipFrame, ModelVector, double, AssistGains)}, with a full stick commanding {@code limit}
+     * rather than the terrain-layer rate ({@link ClearAirCorridor}).
+     */
+    static ModelVector climb(ShipFrame frame, ModelVector linearVelocity, double stick, AssistGains gains,
+            double limit) {
         ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
-        return up.scaled(gains.dampingLinearPerSecond()
-                * (stick * HOVER_CLIMB_METRES_PER_SECOND - up.dot(linearVelocity)));
+        return up.scaled(gains.dampingLinearPerSecond() * (stick * limit - up.dot(linearVelocity)));
     }
 
     /**

@@ -92,6 +92,8 @@ public final class CrewGravityHook {
     /** How many position packets this server has sent each player on this connection. */
     private final Map<UUID, Long> moves = new HashMap<>();
     private final Map<UUID, String> lastRelease = new HashMap<>();
+    /** What the last evaluation of each online player found, for the operator lines. */
+    private final Map<UUID, String> lastJudged = new HashMap<>();
     private final EnumMap<CrewHoldDecision.Release, Long> releases = new EnumMap<>(CrewHoldDecision.Release.class);
     private long accepted;
     private long refused;
@@ -143,6 +145,9 @@ public final class CrewGravityHook {
             if (evaluate) {
                 Optional<Long> before = ledger.told(id);
                 Evaluated evaluated = evaluate(player);
+                lastJudged.put(id, evaluated.evaluation().ship().map(ship -> "ship " + ship + " ").orElse("")
+                        + evaluated.evaluation().verdict().map(Enum::name)
+                                .orElse(evaluated.evaluation().withoutShip().name()) + " from " + evaluated.source());
                 CrewHoldDecision.Outcome outcome = poses ? decision.decide(id, before, evaluated.evaluation())
                         : withoutGrace(before, evaluated.evaluation());
                 if (outcome.graced()) {
@@ -179,7 +184,26 @@ public final class CrewGravityHook {
         interactionPoses.retain(online);
         lastLogged.keySet().retainAll(online);
         lastRelease.keySet().retainAll(online);
+        lastJudged.keySet().retainAll(online);
         moves.keySet().retainAll(online);
+    }
+
+    /**
+     * Which ship's field holds a player now (ADR-0170 Amendment 1 waits for it before letting an arrived hull go).
+     *
+     * @param player a player
+     * @return the engine id of the ship whose field holds them, empty when none does
+     */
+    public Optional<Long> holding(UUID player) {
+        return ledger.told(Objects.requireNonNull(player, "player"));
+    }
+
+    /**
+     * @param player a player
+     * @return what their last evaluation found: the ship and verdict, or why no ship was judged, and from what
+     */
+    public String judged(UUID player) {
+        return lastJudged.getOrDefault(Objects.requireNonNull(player, "player"), "not yet");
     }
 
     /**
@@ -359,9 +383,10 @@ public final class CrewGravityHook {
                     ? String.format(Locale.ROOT, "report age=%dt feet=(%.2f, %.2f, %.2f)", ticks - report.tick(),
                             report.feet().x(), report.feet().y(), report.feet().z())
                     : "world position";
-            lines.add(String.format(Locale.ROOT, "  %s: held=%s settled=%s from %s; last release: %s",
+            lines.add(String.format(Locale.ROOT, "  %s: held=%s settled=%s from %s; judged %s; last release: %s",
                     player.getGameProfile().getName(), ledger.told(id).map(String::valueOf).orElse("no"),
-                    ledger.settled(id), source, lastRelease.getOrDefault(id, "none")));
+                    ledger.settled(id), source, lastJudged.getOrDefault(id, "not yet"),
+                    lastRelease.getOrDefault(id, "none")));
         }
         return lines;
     }

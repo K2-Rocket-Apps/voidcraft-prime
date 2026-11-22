@@ -585,7 +585,8 @@ class PlanetTransferCoordinatorTest {
             if (unsupportedHull) {
                 return new Preparation(Progress.REFUSED, Optional.empty(), Usage.none(), Fault.CAPACITY);
             }
-            Usage used = budget.cells() == 0 ? Usage.none() : new Usage(exceedBudget ? 129 : 128, 1, 64);
+            Usage used = budget.cells() == 0 ? Usage.none()
+                    : new Usage(exceedBudget ? WorkBudget.MAX_CELLS + 1 : WorkBudget.MAX_CELLS, 1, 64);
             if (destinationUnavailable && budget.cells() > 0) {
                 return new Preparation(Progress.REFUSED, Optional.empty(), used, Fault.UNKNOWN);
             }
@@ -610,7 +611,8 @@ class PlanetTransferCoordinatorTest {
                 manifest = new Manifest(manifest.request(), manifest.requestFingerprint(), manifest.fenced(),
                         49, 1, "cd".repeat(32), manifest.passengers(), manifest.checkpoints());
             }
-            return new Preparation(Progress.READY, Optional.of(manifest), new Usage(128, 0, 64), Fault.NONE);
+            return new Preparation(Progress.READY, Optional.of(manifest), new Usage(WorkBudget.MAX_CELLS, 0, 64),
+                    Fault.NONE);
         }
         Completion ready(Manifest manifest, ShipHandle handle) {
             return new Completion(manifest.request().id(), handle, Progress.READY, Usage.none(), Fault.NONE);
@@ -642,7 +644,7 @@ class PlanetTransferCoordinatorTest {
             call("observe", TickPhase.P8_COMMIT);
             return new OwnershipEvidence(manifest.request().id(), handle, manifest.request().adapterBinding(),
                     engine, stored, tick.tick(), Map.of("components", 17L, "power", 11L), true, true, true,
-                    new Usage(excessObservation ? 129 : 128, 0, 64));
+                    new Usage(excessObservation ? WorkBudget.MAX_CELLS + 1 : WorkBudget.MAX_CELLS, 0, 64));
         }
         @Override public Completion placeCrew(Manifest manifest, ShipHandle handle, Ownership owner,
                 WorkBudget budget, TickStamp tick) {

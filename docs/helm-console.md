@@ -255,6 +255,13 @@ one gravity straight up in the world, on top of whatever the key asks for, so:
   because a fast climb carried her pilot out of the Helm's reach; crew reach, gravity holds and block use are now
   measured in her own frame (ADR-0079 Amendment 1), and the live runs in `verification/moving-endeavour/` walk,
   place blocks and work every console while she climbs and sinks at speed.
+  **In Fine Hover, in clear air, the 10 m/s rises** ([ADR-0170](decisions/0170-production-planet-handoff.md)
+  Amendment 1, `ClearAirCorridor`): above the world's build height and 256 m (y 576 in the Overworld), where no block
+  can stand, a held Up or Down flies `min(200, sqrt(10² + 2·B·h))` m/s at `h` metres above that floor, a braking curve
+  that brings a descending hull back to 10 m/s exactly at the floor, so a descent from an orbital insertion at 44 km
+  takes about six minutes and lands at 10 m/s. `B` is at most 1 m/s² and never more than half the lift she has to
+  spare (a hull with none keeps 10 m/s). Full power ignores it, the autopilot does not fly it, and space is unchanged.
+  `inspect flight` line `1a nav:` ends `climbLimit=` with the limit where she is.
 - **Up** from rest on a pad lifts her straight off — no forward speed needed — as long as she has
   something that pushes up (the Endeavour has twenty-four ventral lift engines in her keel,
   `voidcraft:lift_engine`, 60 MN against about 24.5 MN of weight).
