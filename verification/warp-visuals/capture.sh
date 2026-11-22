@@ -265,9 +265,11 @@ drive() {
     sleep 3
     read -r px py pz <<< "$(grep -oE '9 pose: at \([-0-9.]+, [-0-9.]+, [-0-9.]+\)' "${log_file}" | tail -1 \
         | grep -oE '\([-0-9.]+, [-0-9.]+, [-0-9.]+\)' | tr -d '(),')"
-    # 170 m off her beam, a little above, looking at her.
-    echo "execute in voidcraft:space run tp ${player} ${px} $(python3 -c "print(${py} + 25)") $(python3 -c "print(${pz} + 170)") facing ${px} ${py} ${pz}"
-    sleep 4
+    # 170 m from her toward Alpha Centauri's star (down the lane, +x -z), a little above, looking back at her: the star
+    # is behind the observer, so she is seen on her sunlit side.
+    echo "execute in voidcraft:space run tp ${player} $(python3 -c "print(${px} + 120)") $(python3 -c "print(${py} + 25)") $(python3 -c "print(${pz} - 120)") facing ${px} ${py} ${pz}"
+    # Long enough for her hull to reach the observer's client after the teleport.
+    sleep 10
     shot 11-outside-before
     start_film 12-outside-departure
     echo "voidcraftdev warp ${ship} engage"

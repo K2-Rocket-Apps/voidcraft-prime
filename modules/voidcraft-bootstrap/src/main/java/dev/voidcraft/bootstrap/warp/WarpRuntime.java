@@ -225,6 +225,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final int CHUNK_WAIT_TICKS = 200;
     /** Chunks of margin ticketed round a destination beyond the hull's own radius. */
     public static final int PREPARE_MARGIN_CHUNKS = 2;
+    /** Seconds of a drop-out's coast whose chunks are built before she is placed. */
+    public static final double TRACK_SECONDS = 10;
+    /** The most chunks one destination is ticketed for, square and track together. */
+    public static final int PREPARE_MAX_CHUNKS = 1_024;
     /** The most chunks of radius a destination is ticketed for, whatever the hull. */
     public static final int PREPARE_MAX_RADIUS_CHUNKS = 8;
     /** Ticks an arrival's chunks stay ticketed after she is placed. */
@@ -614,6 +618,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * tickets load the chunks off the server thread, and {@link #prepared} says when all of them are built.
      */
     private void prepare(ShipKey ship, String purpose, WorldPoint at) {
+        prepare(ship, purpose, at, 0, 0);
+    }
+
+    /**
+     * As {@link #prepare(ShipKey, String, WorldPoint)}, and along the track she coasts down after a drop-out: every
+     * chunk within the same radius of where she will be over her first {@link #TRACK_SECONDS} seconds at this
+     * velocity, at most {@link #PREPARE_MAX_CHUNKS} in all. Seen live (2026-11-22): a hull dropping out at speed into
+     * space nobody had visited carried her riders out of the ticketed square within seconds, and their movement
+     * packets waited on the server thread for chunks still being built until the watchdog stopped the server.
+     */
+    private void prepare(ShipKey ship, String purpose, WorldPoint at, double velocityX, double velocityZ) {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         Map<String, List<ChunkPos>> held = prepared.computeIfAbsent(ship, ignored -> new HashMap<>());
         if (level == null || held.containsKey(purpose)) {
@@ -622,16 +637,43 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         ChunkPos centre = new ChunkPos(net.minecraft.core.BlockPos.containing(at.x(), 0, at.z()));
         int reach = prepareRadiusChunks(ships.directory().resolve(ship).value()
                 .flatMap(handle -> ships.blocks().extentOf(handle).value()).map(WarpRuntime::radiusOf).orElse(48f));
-        List<ChunkPos> tickets = new ArrayList<>();
-        for (int dx = -reach; dx <= reach; dx++) {
-            for (int dz = -reach; dz <= reach; dz++) {
-                ChunkPos pos = new ChunkPos(centre.x + dx, centre.z + dz);
-                level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
-                tickets.add(pos);
+        java.util.LinkedHashSet<ChunkPos> wanted = new java.util.LinkedHashSet<>();
+        for (ChunkPos step : trackChunks(at.x(), at.z(), velocityX, velocityZ)) {
+            for (int dx = -reach; dx <= reach && wanted.size() < PREPARE_MAX_CHUNKS; dx++) {
+                for (int dz = -reach; dz <= reach && wanted.size() < PREPARE_MAX_CHUNKS; dz++) {
+                    wanted.add(new ChunkPos(step.x + dx, step.z + dz));
+                }
             }
+        }
+        List<ChunkPos> tickets = new ArrayList<>(wanted);
+        for (ChunkPos pos : tickets) {
+            level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
         }
         held.put(purpose, tickets);
         LOGGER.info("WARP-PREPARE ship={} {} {} chunks round {}", ship, purpose, tickets.size(), centre);
+    }
+
+    /**
+     * @return the chunks her centre passes over in {@link #TRACK_SECONDS} at this velocity, from {@code (x, z)},
+     *     the first being the one she starts in
+     */
+    static List<ChunkPos> trackChunks(double x, double z, double velocityX, double velocityZ) {
+        List<ChunkPos> track = new ArrayList<>();
+        track.add(new ChunkPos(net.minecraft.core.SectionPos.blockToSectionCoord(x),
+                net.minecraft.core.SectionPos.blockToSectionCoord(z)));
+        double speed = Math.hypot(velocityX, velocityZ);
+        if (!(speed > 0)) {
+            return track;
+        }
+        double length = speed * TRACK_SECONDS;
+        for (double d = 8; d <= length; d += 8) {
+            ChunkPos step = new ChunkPos(net.minecraft.core.SectionPos.blockToSectionCoord(x + velocityX / speed * d),
+                    net.minecraft.core.SectionPos.blockToSectionCoord(z + velocityZ / speed * d));
+            if (!step.equals(track.get(track.size() - 1))) {
+                track.add(step);
+            }
+        }
+        return track;
     }
 
     /** @return the chunk radius ticketed round a destination for a hull of this bounding radius, in metres */
@@ -761,7 +803,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             // wait, she goes anyway and the log says so.
             WorldPoint at = move.target().frame().worldAnchor();
             String purpose = move.corridor() ? "corridor" : "arrival";
-            prepare(move.ship(), purpose, at);
+            prepare(move.ship(), purpose, at, move.corridor() ? 0 : move.target().linearVelocity().x(),
+                    move.corridor() ? 0 : move.target().linearVelocity().z());
             int waited = waitingForChunk.merge(move.ship(), 1, Integer::sum);
             boolean ready = prepared(move.ship(), purpose);
             if (!ready && waited < CHUNK_WAIT_TICKS) {
@@ -861,7 +904,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     journal.target(), journal.moveGeneration()));
             apply(handle, machine.departed(record, s.request, clock), tick);
             announce(s.ship, Warp.EventKind.DEPART, s.source, s.radius, record);
-            record.leg().flatMap(leg -> lanePoint(leg, 1000, true)).ifPresent(at -> prepare(s.ship, "arrival", at));
+            record.leg().ifPresent(leg -> lanePoint(leg, 1000, true).ifPresent(at -> {
+                WorldVector along = direction(leg).orElse(new WorldVector(0, 0, 0));
+                prepare(s.ship, "arrival", at, along.x() * config.arrivalSpeed(), along.z() * config.arrivalSpeed());
+            }));
             LOGGER.info("WARP-DEPART ship={} request={} slot={}", s.ship, s.request, journal.slot());
         } else {
             ships.holdStill(s.ship, false);
