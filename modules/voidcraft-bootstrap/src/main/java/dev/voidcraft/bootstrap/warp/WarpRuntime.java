@@ -244,6 +244,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final double EVENT_RANGE = 16_000;
     /** Ticks between progress records while a drive is busy (4 a second). */
     public static final int PROGRESS_INTERVAL = 5;
+    /** Issue #43, ADR-0171 D7: the hazards the server knows, jar and operator overlay. */
+    private List<dev.voidcraft.domain.warp.WarpHazards.Spec> hazards = List.of();
     private long clock;
     private long saveGeneration;
     private boolean dirty;
@@ -276,6 +278,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WarpRuntime runtime = new WarpRuntime(Objects.requireNonNull(server, "server"),
                 Objects.requireNonNull(ships, "ships"), Objects.requireNonNull(sources, "sources"), store,
                 Objects.requireNonNull(config, "config"));
+        runtime.hazards = WarpHazardCatalog.load(worldDirectory.resolve("voidcraft"));
         FileWarpStore.Load load = store.load();
         runtime.loadOutcome = load.outcome() + ": " + load.detail();
         load.saved().ifPresent(runtime::restore);
@@ -385,6 +388,26 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** @return everyone who fell out of a bubble this run, oldest first */
     public List<Overboard> overboard() {
         return List.copyOf(overboard);
+    }
+
+    /**
+     * Where she is for navigation while her hull is in a corridor slot (Issue #43): the point she has reached along her
+     * lane, so the star map shows her gliding down it and nothing plans from the corridor sector. Empty when her hull
+     * is where she is.
+     *
+     * @param ship the ship
+     * @return her place on the lane, while in the corridor
+     */
+    public Optional<WorldPoint> lanePositionOf(ShipKey ship) {
+        WarpRecord record = recordOf(ship);
+        WarpJournal journal = journalOf(ship);
+        boolean inCorridor = journal.stage() == WarpJournal.Stage.IN_CORRIDOR
+                || journal.stage() == WarpJournal.Stage.PLACE_INTENT;
+        if (!inCorridor || record.leg().isEmpty()) {
+            return Optional.empty();
+        }
+        int reached = record.state() == State.TRANSIT ? WarpMachine.reachedAt(record, clock) : record.reachedPermille();
+        return lanePoint(record.leg().get(), Math.min(1000, reached), false);
     }
 
     /**
@@ -519,7 +542,117 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         WarpFacts facts = gather(ship, record);
         apply(ship, machine.tick(record, facts, clock), tick);
+        meetHazards(ship, tick);
         projectCoils(ship, recordOf(key));
+    }
+
+    /**
+     * Issue #43, ADR-0171 D7: fires each hazard of her lane her run has crossed since the last one fired, in order,
+     * and records how far she has passed in the same record, so a hazard fires exactly once against what is saved.
+     */
+    private void meetHazards(ShipHandle ship, TickStamp tick) {
+        ShipKey key = ship.ship();
+        WarpRecord record = recordOf(key);
+        if (record.state() != State.TRANSIT || record.leg().isEmpty() || hazards.isEmpty()) {
+            return;
+        }
+        WarpLeg leg = record.leg().get();
+        int before = Math.max(record.reachedPermille(), leg.startPermille());
+        int now = WarpMachine.reachedAt(record, clock);
+        List<dev.voidcraft.domain.warp.WarpHazards.Planned> crossed = dev.voidcraft.domain.warp.WarpHazards.crossed(
+                dev.voidcraft.domain.warp.WarpHazards.plan(record.request(), leg.lane().toString(),
+                        leg.startPermille(), hazards), before, now);
+        for (dev.voidcraft.domain.warp.WarpHazards.Planned hazard : crossed) {
+            fireHazard(ship, hazard.spec(), hazard.atPermille(), tick);
+            if (recordOf(key).state() != State.TRANSIT) {
+                return;
+            }
+        }
+        if (!crossed.isEmpty()) {
+            records.put(key, machine.passed(recordOf(key), now));
+            dirty = true;
+        }
+    }
+
+    private void fireHazard(ShipHandle ship, dev.voidcraft.domain.warp.WarpHazards.Spec spec, int at,
+            TickStamp tick) {
+        ShipKey key = ship.ship();
+        WarpRecord record = recordOf(key);
+        LOGGER.info("WARP-HAZARD ship={} request={} id={} kind={} magnitude={} at={}", key, record.request(),
+                spec.id(), spec.kind(), spec.magnitude(), at);
+        switch (spec.kind()) {
+            case TURBULENCE -> {
+                apply(ship, machine.turbulence(record, spec.magnitude()), tick);
+                crewEvent(key, Warp.EventKind.TURBULENCE, record);
+                sources.crewMessage().accept(key, String.format(Locale.ROOT, "Turbulence in the lane. The coils took"
+                        + " a heat spike of %d%%.", spec.magnitude() / 10_000));
+            }
+            case DRAG -> {
+                apply(ship, machine.drag(record, spec.magnitude(), clock), tick);
+                sources.crewMessage().accept(key, String.format(Locale.ROOT, "The lane is dragging at the field."
+                        + " The rest of the transit will take %d%% longer.", spec.magnitude()));
+            }
+            case INTERDICTION -> {
+                sources.crewMessage().accept(key, "Interdiction! Something has pulled us out of warp.");
+                apply(ship, machine.interdict(record, clock), tick);
+            }
+            case DISCLOSE -> {
+                dev.voidcraft.model.celestial.CelestialKey lane = record.leg().orElseThrow().lane();
+                boolean raised = sources.navigation().get().map(nav -> {
+                    boolean changed = nav.knowledge().raise(key, lane,
+                            dev.voidcraft.model.navigation.ChartLevel.SURVEYED);
+                    nav.plans().revalidate(nav.catalog(), nav.knowledge());
+                    return changed;
+                }).orElse(false);
+                sources.crewMessage().accept(key, raised ? "Sensors map the lane as we pass: our charts are"
+                        + " updated." : "Sensors sweep the lane; our charts already hold what they see.");
+            }
+        }
+        dirty = true;
+    }
+
+    /** A warp event told to her own crew only, where the shared events are told to everyone else nearby. */
+    private void crewEvent(ShipKey ship, Warp.EventKind kind, WarpRecord record) {
+        Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+        Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+        if (frame.isEmpty()) {
+            return;
+        }
+        WorldPoint at = frame.get().worldAnchor();
+        WorldVector heading = record.leg().flatMap(this::direction).orElse(new WorldVector(0, 0, 1));
+        Warp.Event event = new Warp.Event(kind, at.x(), at.y(), at.z(), 32f, (float) heading.x(),
+                (float) heading.z());
+        for (Rider rider : rosters.getOrDefault(ship, List.of())) {
+            ServerPlayer player = rider.player() ? server.getPlayerList().getPlayer(rider.id()) : null;
+            if (player != null) {
+                dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, event);
+            }
+        }
+    }
+
+    /**
+     * A hazard ordered by an operator (Issue #43's {@code voidcraftdev warp <ship> hazard <kind> [magnitude]}): fired
+     * now, as if her run had crossed it, while she is in transit.
+     *
+     * @param ship the ship
+     * @param kind what it does
+     * @param magnitude how much
+     * @return what happened
+     */
+    public String fireHazardNow(ShipKey ship, dev.voidcraft.domain.warp.WarpHazards.Kind kind, int magnitude) {
+        WarpRecord record = recordOf(ship);
+        if (record.state() != State.TRANSIT || record.leg().isEmpty()) {
+            return "warp " + ship + " is " + record.state() + ", not in transit";
+        }
+        Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+        if (handle.isEmpty()) {
+            return "ship " + ship + " is not active";
+        }
+        dev.voidcraft.domain.warp.WarpHazards.Spec spec = new dev.voidcraft.domain.warp.WarpHazards.Spec(
+                "operator-" + kind.name().toLowerCase(Locale.ROOT), record.leg().get().lane().toString(), kind,
+                magnitude, java.util.OptionalInt.empty());
+        fireHazard(handle.get(), spec, WarpMachine.reachedAt(record, clock), new TickStamp(clock));
+        return "fired " + kind + " on " + ship + ": now " + recordOf(ship).state();
     }
 
     /** Writes her coils' glow from her drive's committed state (ADR-0171 D9). */

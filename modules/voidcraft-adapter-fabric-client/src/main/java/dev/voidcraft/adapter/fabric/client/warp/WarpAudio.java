@@ -50,6 +50,11 @@ final class WarpAudio {
         CombatAudioClient.play(client.level, play(cue), event.x(), event.y(), event.z());
     }
 
+    /** Turbulence: the field shook; the alarm sounds where the crew stand. */
+    static void onShudder() {
+        CombatAudioClient.playToViewer(Optional.of(play(CombatCue.WARP_ABORT)));
+    }
+
     /** Disconnect or join: the hum stops. */
     static void reset() {
         if (hum != null) {

@@ -80,6 +80,16 @@ public final class HelmNavigationMapScreen extends Screen {
     private double tilt = 1.0;
     /** The focus last drawn, so a new level flies in. */
     private Optional<CelestialKey> drawnFocus = Optional.empty();
+    /**
+     * Issue #43: each body's look as the views have shown it (its surface and tint), so a body zoomed into is drawn
+     * as it was among its system's children. Bounded by the catalog: one entry a body seen.
+     */
+    private final java.util.Map<CelestialKey, NavMapView.MapNode> looks = new java.util.HashMap<>();
+    /** The model panel's turn added by a drag, radians. */
+    private float modelDrag;
+    private int modelX;
+    private int modelY;
+    private int modelSize;
 
     /** One card of the side panel, laid out once a view so its keys and its drawing agree. */
     private record Card(Kind kind, int y, int height, Optional<NavMapView.RouteOption> option) {
@@ -148,6 +158,7 @@ public final class HelmNavigationMapScreen extends Screen {
                 }
                 case ROUTES -> {
                     List<NavMapView.RouteOption> options = view.get().selection().orElseThrow().options();
+                    goThere(view.get(), options);
                     int half = (SIDE - 4) / 2;
                     for (int i = 0; i < options.size() && i < 2; i++) {
                         NavMapView.RouteOption option = options.get(i);
@@ -303,6 +314,9 @@ public final class HelmNavigationMapScreen extends Screen {
                 focus = Optional.of(view.focus().key());
                 selection = view.selection().map(s -> s.place().key());
                 page = view.page();
+                if (looks.size() < 4_096) {
+                    view.children().forEach(node -> looks.put(node.place().key(), node));
+                }
             });
             rebuildWidgets();
         }
@@ -413,9 +427,11 @@ public final class HelmNavigationMapScreen extends Screen {
             boolean hovered = hover.filter(index -> index == placed.index()).isPresent();
             body(graphics, view, node, placed, cx, cy, selected, hovered, t);
         }
+        contacts(graphics, view, cx, cy, t);
         ship(graphics, view, t);
         reticle(graphics, view, t);
         overlay(graphics, view, t);
+        modelPanel(graphics, view, t);
         graphics.disableScissor();
         hover.ifPresent(index -> tooltip(graphics, view.children().get(index), mouseX, mouseY));
     }
@@ -560,8 +576,12 @@ public final class HelmNavigationMapScreen extends Screen {
             double orbit = frame.placed().stream().mapToInt(NavMapLayout.Placed::ringPixels).filter(r -> r > 0)
                     .min().orElse(30);
             double radius = Math.max(8, orbit * 0.82);
-            StarMapGfx.glow(graphics, cx, cy, radius * 1.5, 0x4FA8FF, 0.25);
-            StarMapGfx.disc(graphics, cx, cy, radius, 0x4FA0C8, 0x08141E, -1, -0.6, 0x9FE0FF);
+            // Issue #43: the body as it really looks, its painted cube turning, where it once was a flat disc.
+            NavMapView.MapNode look = looks.get(view.focus().key());
+            int tint = look == null ? 0x4FA0C8 : look.tintRgb();
+            StarMapGfx.glow(graphics, cx, cy, radius * 1.6, tint, 0.3);
+            PlanetModel.draw(graphics, view.focus().key(), look == null ? Optional.empty() : look.category(), tint,
+                    cx, cy, (float) (radius * 0.62), (float) (t * 0.25) + modelDrag, -0.42f);
             label(graphics, view.focus().name(), (int) (cx - font.width(view.focus().name()) / 2.0),
                     (int) (cy + radius + 4), 0x9FE0FF);
         }
@@ -739,6 +759,96 @@ public final class HelmNavigationMapScreen extends Screen {
     }
 
     /** The ship: a glowing chevron, or, while she is on a planet's surface, a badge on that planet. */
+    /**
+     * The selected body's own look, big and turning (Issue #43): its painted cube in a panel in the map's corner, with
+     * its name, what it is and what its surface is. Drag in the panel to turn it.
+     */
+    private void modelPanel(GuiGraphics graphics, NavMapView view, double t) {
+        modelSize = 0;
+        Optional<NavMapView.Selection> selected = view.selection();
+        if (selected.isEmpty() || selected.get().place().tier() != DestinationTier.BODY) {
+            return;
+        }
+        NavMapView.Place place = selected.get().place();
+        NavMapView.MapNode look = looks.get(place.key());
+        int size = Math.max(90, Math.min(150, Math.min(mapWidth, mapHeight) / 3));
+        modelSize = size;
+        modelX = mapX + mapWidth - size - 8;
+        modelY = mapY + 22;
+        card(graphics, modelX, modelY, size, size + 26, CYAN);
+        int tint = look == null ? 0x7FB8E0 : look.tintRgb();
+        float cx = modelX + size / 2f;
+        float cy = modelY + size / 2f + 2;
+        StarMapGfx.glow(graphics, cx, cy, size * 0.48, tint, 0.35);
+        PlanetModel.draw(graphics, place.key(), look == null ? Optional.empty() : look.category(), tint, cx, cy,
+                size * 0.24f, (float) (t * 0.35) + modelDrag, -0.45f);
+        String name = font.plainSubstrByWidth(place.name().toUpperCase(Locale.ROOT), size - 10);
+        graphics.drawString(font, name, modelX + 6, modelY + size - 6, 0xFFFFFFFF);
+        String kind = look == null || look.category().isEmpty() ? tierWord(place.tier())
+                : capital(look.category().get().name().toLowerCase(Locale.ROOT).replace('_', ' '));
+        graphics.drawString(font, font.plainSubstrByWidth(kind, size - 10), modelX + 6, modelY + size + 5,
+                0xFF7FD8F0);
+    }
+
+    private boolean inModel(double mouseX, double mouseY) {
+        return modelSize > 0 && mouseX >= modelX && mouseX < modelX + modelSize && mouseY >= modelY
+                && mouseY < modelY + modelSize;
+    }
+
+    /**
+     * GO THERE (Issue #43): confirms the fastest route the server offered and, when it crosses a warp lane, arms the
+     * drive. Both are the console's own orders: the route through {@code nav.set_route}, the arm through {@code /warp
+     * arm}, which the station pipeline decides like any press; they reach the server in that order.
+     */
+    private void goThere(NavMapView view, List<NavMapView.RouteOption> options) {
+        Optional<NavMapView.RouteOption> best = options.stream().filter(option -> option.fault().isEmpty())
+                .filter(option -> option.preference() == RoutePreference.FASTEST).findFirst()
+                .or(() -> options.stream().filter(option -> option.fault().isEmpty()).findFirst());
+        if (best.isEmpty()) {
+            return;
+        }
+        NavMapView.RouteOption option = best.get();
+        CelestialKey destination = view.selection().orElseThrow().place().key();
+        long revision = view.catalogRevision();
+        boolean warp = option.legs().stream().anyMatch(leg -> leg.mode() == LegMode.WARP);
+        int w = 90;
+        addRenderableWidget(ConsoleButton.command(Component.translatable(warp ? "screen.voidcraft.nav_map.go_warp"
+                : "screen.voidcraft.nav_map.go"), b -> {
+                    NavMapClient.order(new CommandPayload.RoutePayload(Optional.of(destination), option.preference(),
+                            revision, option.digest()));
+                    if (warp && minecraft != null && minecraft.player != null) {
+                        minecraft.player.connection.sendCommand("warp arm");
+                    }
+                }).accent(GREEN).bounds(mapX + mapWidth - w - 8, mapY + mapHeight - 22, w, 16).build());
+    }
+
+    /**
+     * The ships her own sensors hold (Issue #43), where their positions are disclosed: a diamond each, red hostile,
+     * green friendly, amber neutral, grey unknown, at the same scale and tilt as the bodies.
+     */
+    private void contacts(GuiGraphics graphics, NavMapView view, int cx, int cy, double t) {
+        if (view.contacts().isEmpty() || frame.metresPerPixel() <= 0) {
+            return;
+        }
+        double pixelsPerMetre = 1.0 / frame.metresPerPixel();
+        for (NavMapView.MapContact contact : view.contacts()) {
+            double x = cx + contact.at().x() * pixelsPerMetre;
+            double y = cy + contact.at().z() * pixelsPerMetre * tilt;
+            int rgb = switch (contact.relation()) {
+                case HOSTILE -> RED;
+                case FRIENDLY -> GREEN;
+                case NEUTRAL -> AMBER;
+                case UNKNOWN -> 0xA0A8B0;
+            };
+            double pulse = 0.5 + 0.5 * Math.sin(t * 3.0 + x * 0.05);
+            StarMapGfx.glow(graphics, x, y, 9, rgb, 0.25 + 0.2 * pulse);
+            StarMapGfx.triangle(graphics, x, y - 4, x - 4, y, x + 4, y, 0xFF000000 | rgb);
+            StarMapGfx.triangle(graphics, x, y + 4, x - 4, y, x + 4, y, 0xFF000000 | rgb);
+        }
+        label(graphics, Component.translatable("screen.voidcraft.nav_map.contacts", view.contacts().size())
+                .getString(), mapX + 6, mapY + mapHeight - 12, 0xA0C8D8);
+    }
+
     private void ship(GuiGraphics graphics, NavMapView view, double t) {
         Optional<double[]> at = frame.ship().map(ship -> new double[] {ship[0], ship[1]});
         if (at.isEmpty() && view.shipPlace().isPresent()) {
@@ -1147,6 +1257,10 @@ public final class HelmNavigationMapScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        // The model panel turns its body under a drag; a click in it selects nothing behind it.
+        if (!list && inModel(mouseX, mouseY) && button == 0) {
+            return true;
+        }
         if (super.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
@@ -1162,6 +1276,10 @@ public final class HelmNavigationMapScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (!list && inModel(mouseX, mouseY)) {
+            modelDrag += (float) (dragX * 0.03);
+            return true;
+        }
         if (!list && inMap(mouseX, mouseY)) {
             panX += (int) Math.round(dragX);
             panY += (int) Math.round(dragY);

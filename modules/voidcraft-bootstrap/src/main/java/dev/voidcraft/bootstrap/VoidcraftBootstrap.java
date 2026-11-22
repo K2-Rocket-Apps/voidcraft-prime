@@ -2470,6 +2470,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         (ship, tick) -> navigationOrigin(ships, ship, tick),
                         () -> server.overworld().getGameTime());
         navigation = navigationRuntime;
+        // Issue #43: the star map draws the ships her own sensors hold, as disclosed to her crew.
+        navigationRuntime.useContacts(new dev.voidcraft.bootstrap.navigation.NavigationContacts(knowledge));
         stationBus.register(new dev.voidcraft.domain.station.RouteHandler(navigationRuntime.service()));
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
@@ -4813,8 +4815,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             return Optional.empty();
         }
         if (frame.get().dimension().equals(dev.voidcraft.adapter.fabric.space.SpaceDimension.KEY)) {
+            // Issue #43: a hull in a warp corridor slot is, for navigation, where she has reached along her lane.
+            dev.voidcraft.bootstrap.warp.WarpRuntime drive = warp;
+            dev.voidcraft.model.space.WorldPoint at = drive == null ? frame.get().worldAnchor()
+                    : drive.lanePositionOf(ship).orElse(frame.get().worldAnchor());
             return dev.voidcraft.domain.navigation.RouteOrigin.inSpace(running.service().catalog(), running.space(),
-                    frame.get().worldAnchor(), tick);
+                    at, tick);
         }
         dev.voidcraft.bootstrap.planet.PlanetRuntime planets = planet;
         if (planets == null) {

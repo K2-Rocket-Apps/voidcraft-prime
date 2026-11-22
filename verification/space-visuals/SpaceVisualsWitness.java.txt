@@ -44,6 +44,9 @@ import org.slf4j.LoggerFactory;
  *   key code                send a GLFW key code to the open screen (87 is W, 256 is Escape)
  *   close                   close the open screen, as Escape would
  *   screen tag              log the open screen's class and its buttons' labels
+ *   sight                   press Issue #43's sight key (N) as a player would, sighting the body in view
+ *   mouse x y               click the open screen at GUI-scaled (x, y), as a left click
+ *   drag x y dx dy          drag the left button on the open screen from (x, y) by (dx, dy)
  * </pre>
  */
 public final class SpaceVisualsWitness {
@@ -220,6 +223,33 @@ public final class SpaceVisualsWitness {
                 LOGGER.info("{} SCREEN {} {}{}", TAG, tag,
                         client.screen == null ? "none" : client.screen.getClass().getSimpleName(), labels);
                 return "screen";
+            }
+            case "sight":
+                net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.getKey(
+                        org.lwjgl.glfw.GLFW.GLFW_KEY_N, 0));
+                return "sight pressed";
+            case "mouse": {
+                if (client.screen == null) {
+                    return "NO SCREEN";
+                }
+                double x = Double.parseDouble(parts[2]);
+                double y = Double.parseDouble(parts[3]);
+                boolean clicked = client.screen.mouseClicked(x, y, 0);
+                client.screen.mouseReleased(x, y, 0);
+                return "mouse " + x + " " + y + " -> " + clicked;
+            }
+            case "drag": {
+                if (client.screen == null) {
+                    return "NO SCREEN";
+                }
+                double x = Double.parseDouble(parts[2]);
+                double y = Double.parseDouble(parts[3]);
+                double dx = Double.parseDouble(parts[4]);
+                double dy = Double.parseDouble(parts[5]);
+                for (int step = 1; step <= 10; step++) {
+                    client.screen.mouseDragged(x + dx * step / 10, y + dy * step / 10, 0, dx / 10, dy / 10);
+                }
+                return "dragged";
             }
             default:
                 return "UNKNOWN";

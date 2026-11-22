@@ -396,6 +396,73 @@ public final class WarpMachine {
     }
 
     /**
+     * Records that she has passed her hazards up to a fraction of the lane (Issue #43, ADR-0171 D7): a hazard fires
+     * once, when her run crosses it, and this is what was crossed. Saved with the hazard's own effect.
+     *
+     * @param record the ship's drive
+     * @param reached how far along the lane her hazards have fired, permille
+     * @return the record; unchanged when she is not in transit or has already passed that far
+     */
+    public WarpRecord passed(WarpRecord record, int reached) {
+        if (record.state() != State.TRANSIT || reached <= record.reachedPermille()) {
+            return record;
+        }
+        WarpRecord.Builder b = record.edit();
+        b.reached = Math.min(1000, reached);
+        return b.build();
+    }
+
+    /**
+     * Turbulence (Issue #43, ADR-0171 D7): the field shakes and her coils take heat at once, up to the record's
+     * ceiling. Past the coils' limit, her next tick drops her out as an overheat would.
+     *
+     * @param record the ship's drive
+     * @param heatMicro the heat taken, millionths of the coils' limit
+     * @return the record with the heat; unchanged when she is not in transit
+     */
+    public Step turbulence(WarpRecord record, long heatMicro) {
+        if (record.state() != State.TRANSIT || heatMicro <= 0) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpRecord.Builder b = record.edit();
+        b.heat = Math.min(WarpRecord.HEAT_CEILING, record.heatMicro() + heatMicro);
+        return new Step(b.build(), Refusal.NONE, List.of());
+    }
+
+    /**
+     * Drag (Issue #43, ADR-0171 D7): the rest of the transit lasts {@code percent} longer. Her place on the lane is
+     * kept: the leg is rebased at the fraction she has reached, transit restarts on this tick, and only what remains
+     * is lengthened, so progress never runs backwards.
+     *
+     * @param record the ship's drive
+     * @param percent how much longer, 1 to 200
+     * @param tick the server tick
+     * @return the record with the longer transit; unchanged when she is not in transit
+     */
+    public Step drag(WarpRecord record, int percent, long tick) {
+        if (record.state() != State.TRANSIT || percent <= 0) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpLeg leg = record.leg().orElseThrow();
+        long total = Math.max(1, record.transitTicks());
+        long elapsed = Math.min(total, Math.max(0, tick - record.transitStartTick()));
+        int reached = reachedAt(record, tick);
+        if (reached >= 999) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        // The leg is rebased at her place: it starts where she is, transit restarts on this tick, and only the rest
+        // is lengthened. Her place is the same on this tick and runs on from it, so progress never runs backwards.
+        long remaining = total - elapsed;
+        WarpRecord.Builder b = record.edit();
+        b.leg = Optional.of(new WarpLeg(leg.lane(), leg.from(), leg.to(), leg.routeDigest(), leg.distanceMetres(),
+                reached, leg.fromName(), leg.toName()));
+        b.transitStart = tick;
+        b.transitTicks = Math.max(1, remaining + remaining * Math.min(200, percent) / 100);
+        b.reached = reached;
+        return new Step(b.build(), Refusal.NONE, List.of());
+    }
+
+    /**
      * The runtime moved her into her corridor slot: transit begins on this tick.
      *
      * @param record the ship's drive

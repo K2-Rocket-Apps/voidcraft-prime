@@ -84,8 +84,14 @@ public final class WarpClient {
                 }
                 LOGGER.info(String.format(Locale.ROOT, "WARP-CLIENT event=%s at=(%.1f, %.1f, %.1f) radius=%.1f",
                         event.kind(), event.x(), event.y(), event.z(), event.radius()));
-                WarpEventEffects.add(event, System.nanoTime());
-                WarpAudio.onEvent(event);
+                if (event.kind() == Warp.EventKind.TURBULENCE) {
+                    // Her own crew's: the tunnel shudders and reddens, and the alarm sounds where they stand.
+                    VISUALS.shudder(System.nanoTime());
+                    WarpAudio.onShudder();
+                } else {
+                    WarpEventEffects.add(event, System.nanoTime());
+                    WarpAudio.onEvent(event);
+                }
             });
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WarpClient::forget));
@@ -137,7 +143,15 @@ public final class WarpClient {
             return 0;
         }
         boolean fancy = Minecraft.getInstance().options.graphicsMode().get() != GraphicsStatus.FAST;
-        WarpTunnel.draw(pose, heading, tunnel, stretch, VISUALS.progress(now), seconds, fancy,
+        double shudder = VISUALS.shudder(now, access.motionReduced());
+        Matrix4f drawn = pose;
+        if (shudder > 0 && !access.motionReduced()) {
+            // Turbulence: the tunnel is jolted a little off its axis, hardest at first.
+            double phase = now / 1e9 * 31.0;
+            drawn = new Matrix4f(pose).rotateX((float) (Math.sin(phase) * 0.02 * shudder))
+                    .rotateY((float) (Math.cos(phase * 1.3) * 0.02 * shudder));
+        }
+        WarpTunnel.draw(drawn, heading, tunnel, stretch, VISUALS.progress(now), seconds, fancy,
                 access.motionReduced(), access.colorSafePalette());
         return tunnel;
     }
@@ -151,6 +165,13 @@ public final class WarpClient {
         long now = System.nanoTime();
         int width = minecraft.getWindow().getGuiScaledWidth();
         int height = minecraft.getWindow().getGuiScaledHeight();
+        double shudder = VISUALS.shudder(now, AccessibilityHolder.get().motionReduced());
+        if (shudder > 0 && !AccessibilityHolder.get().flashReduced()) {
+            // Turbulence: a red flicker over the view, fading with the shudder.
+            double flicker = 0.5 + 0.5 * Math.sin(now / 1e9 * 40.0);
+            int alpha = (int) Math.round(70 * shudder * flicker);
+            graphics.fill(0, 0, width, height, (alpha << 24) | 0xC01010);
+        }
         double flash = VISUALS.flash(now, AccessibilityHolder.get().flashReduced());
         if (flash > 0) {
             int alpha = (int) (flash * 200);

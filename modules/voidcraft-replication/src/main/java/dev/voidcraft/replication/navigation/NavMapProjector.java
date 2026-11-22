@@ -159,7 +159,47 @@ public final class NavMapProjector {
                 breadcrumb, children, page, pages, origin.flatMap(where -> frame.ship(where, tick)),
                 shipPlace.map(key -> place(catalog.destination(key).orElseThrow(),
                         knowledge.levelOf(ship, catalog.destination(key).orElseThrow()))),
-                lanes, selection.map(key -> selection(ship, key)), confirmed(ship));
+                lanes, selection.map(key -> selection(ship, key)), confirmed(ship), contacts(ship, frame));
+    }
+
+    /**
+     * One ship her own sensors hold, as the crew's picture discloses it (Issue #43): its position estimate, only where
+     * that is disclosed at its tier, and its IFF, or unknown.
+     *
+     * @param at the estimated world position
+     * @param relation what the crew believe it is
+     */
+    public record Sensed(WorldPoint at, NavMapView.ContactRelation relation) {
+        public Sensed {
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(relation, "relation");
+        }
+    }
+
+    private volatile java.util.function.Function<ShipKey, List<Sensed>> sensed = ship -> List.of();
+
+    /**
+     * Gives the map her crew's sensor picture (Issue #43). Contacts are drawn only in a space frame, nearest first, at
+     * most {@link NavMapView#MAX_CONTACTS}.
+     *
+     * @param source the ships each ship's crew hold, with disclosed positions only
+     */
+    public void useContacts(java.util.function.Function<ShipKey, List<Sensed>> source) {
+        this.sensed = Objects.requireNonNull(source, "source");
+    }
+
+    private List<NavMapView.MapContact> contacts(ShipKey ship, Frame frame) {
+        if (frame.kind != NavMapView.Frame.SPACE || frame.centre.isEmpty()) {
+            return List.of();
+        }
+        WorldPoint centre = frame.centre.get();
+        return sensed.apply(ship).stream()
+                .sorted(java.util.Comparator.comparingDouble(contact -> Math.hypot(contact.at().x() - centre.x(),
+                        contact.at().z() - centre.z())))
+                .limit(NavMapView.MAX_CONTACTS)
+                .map(contact -> new NavMapView.MapContact(new NavMapView.MapPoint(contact.at().x() - centre.x(),
+                        contact.at().z() - centre.z()), contact.relation()))
+                .toList();
     }
 
     private Destination focusOf(NavigationCatalog catalog, NavigationKnowledge knowledge, ShipKey ship,

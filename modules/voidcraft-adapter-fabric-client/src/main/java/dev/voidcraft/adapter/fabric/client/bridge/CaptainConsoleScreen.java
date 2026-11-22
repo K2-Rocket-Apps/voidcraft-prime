@@ -451,6 +451,11 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         if (crewPage && getFocused() == crew.field(font) && crew.fieldFocused()) {
             return super.keyPressed(keyCode, scanCode, modifiers);
         }
+        if (keyCode == GLFW.GLFW_KEY_M) {
+            // Issue #43: the Helm's star map, over this console, to look at (ships, planets, routes).
+            minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.navigation.HelmNavigationMapScreen(this));
+            return true;
+        }
         if (keyCode == GLFW.GLFW_KEY_W) {
             // The warp panel (Issue #43): the Captain's own CONFIRM and ABORT, over this console as the star map is.
             minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen(this,

@@ -503,4 +503,29 @@ class WarpMachineTest {
         assertTrue(checks.stream().anyMatch(c -> c.check() == Refusal.NOT_CONFIRMED && !c.passes()));
         assertTrue(checks.size() <= dev.voidcraft.model.warp.Warp.Progress.MAX_CHECKS);
     }
+
+    @Test
+    void turbulenceHeatsTheCoilsAndPastTheirLimitDropsHerOut() {
+        At transit = inTransit();
+        WarpRecord r = machine.turbulence(transit.record(), 2 * WarpRecord.HEAT_LIMIT).record();
+        assertEquals(WarpRecord.HEAT_CEILING, r.heatMicro(), "capped at the ceiling");
+        Step next = machine.tick(r, good(), transit.tick() + 1);
+        assertEquals(State.DROPPING_OUT, next.record().state());
+        assertEquals(DropCause.COIL_OVERHEAT, next.record().dropCause());
+    }
+
+    @Test
+    void dragLengthensTheRestOfTheTransitWithoutMovingHerBack() {
+        At transit = inTransit();
+        long halfway = transit.tick() + TRANSIT / 2;
+        int before = WarpMachine.reachedAt(transit.record(), halfway);
+        WarpRecord dragged = machine.drag(transit.record(), 50, halfway).record();
+        assertEquals(before, WarpMachine.reachedAt(dragged, halfway), "her place on the lane is kept");
+        assertEquals(TRANSIT / 2 * 3 / 2, dragged.transitTicks(), "the rest, half again as long");
+        long tick = halfway;
+        while (WarpMachine.reachedAt(dragged, tick) < 1000) {
+            tick++;
+        }
+        assertEquals(TRANSIT / 2 * 3 / 2, tick - halfway, "the remaining half takes half again as long");
+    }
 }

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "hazards": [
+    {"id": "sol-centauri-radiation-turbulence", "lane": "voidcraft:lane/sol-centauri", "kind": "TURBULENCE",
+     "magnitude": 250000},
+    {"id": "sol-barnard-shear-drag", "lane": "voidcraft:lane/sol-barnard", "kind": "DRAG", "magnitude": 40},
+    {"id": "centauri-barnard-debris-turbulence", "lane": "voidcraft:lane/centauri-barnard", "kind": "TURBULENCE",
+     "magnitude": 150000},
+    {"id": "sol-vael-collapse-interdiction", "lane": "voidcraft:lane/sol-vael", "kind": "INTERDICTION", "at": 500},
+    {"id": "barnard-vael-minefield-disclosed", "lane": "voidcraft:lane/barnard-vael", "kind": "DISCLOSE", "at": 400}
+  ]
+}

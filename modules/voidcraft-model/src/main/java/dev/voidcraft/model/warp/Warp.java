@@ -251,6 +251,8 @@ public final class Warp {
         /** A ship arrived at the end of her lane. */
         ARRIVE,
         /** A ship dropped out of warp early. */
-        DROP_OUT
+        DROP_OUT,
+        /** Issue #43's hazards: the field shook in transit; told to her own crew only, for the tunnel's shudder. */
+        TURBULENCE
     }
 }

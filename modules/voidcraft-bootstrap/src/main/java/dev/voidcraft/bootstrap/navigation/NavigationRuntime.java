@@ -250,6 +250,16 @@ public final class NavigationRuntime {
     }
 
     /**
+     * Gives the star map her crew's sensor picture (Issue #43).
+     *
+     * @param source the ships each ship's crew hold, with disclosed positions only
+     */
+    public void useContacts(java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            java.util.List<dev.voidcraft.replication.navigation.NavMapProjector.Sensed>> source) {
+        projector.useContacts(source);
+    }
+
+    /**
      * @param ship whose charts
      * @param request what the seat asked for
      * @return the seat's view

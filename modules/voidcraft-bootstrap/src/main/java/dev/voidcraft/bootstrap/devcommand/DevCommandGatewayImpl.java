@@ -142,7 +142,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         }
         if (words.length < 2) {
             throw new DevCommandGatewayException("expected: warp status | <ship> inspect|arm|confirm|engage|abort|"
-                    + "resume|return");
+                    + "resume|return|hazard");
         }
         dev.voidcraft.model.ship.ShipKey key = new dev.voidcraft.model.ship.ShipKey(Long.parseLong(words[0]));
         ShipHandle ship = ctx.shipDirectory().resolve(key).value().orElseThrow(
@@ -150,6 +150,20 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         String word = words[1].toLowerCase(java.util.Locale.ROOT);
         if (word.equals("inspect")) {
             return dev.voidcraft.bootstrap.warp.WarpInspection.lines(runtime, key);
+        }
+        if (word.equals("hazard")) {
+            if (words.length < 3) {
+                throw new DevCommandGatewayException("expected: warp <ship> hazard"
+                        + " turbulence|drag|interdiction|disclose [magnitude]");
+            }
+            dev.voidcraft.domain.warp.WarpHazards.Kind kind = dev.voidcraft.domain.warp.WarpHazards.Kind.valueOf(
+                    words[2].toUpperCase(java.util.Locale.ROOT));
+            int magnitude = words.length > 3 ? Integer.parseInt(words[3]) : switch (kind) {
+                case TURBULENCE -> 250_000;
+                case DRAG -> 40;
+                case INTERDICTION, DISCLOSE -> 0;
+            };
+            return List.of(runtime.fireHazardNow(key, kind, magnitude));
         }
         dev.voidcraft.model.warp.Warp.Intent intent = switch (word) {
             case "arm" -> dev.voidcraft.model.warp.Warp.Intent.ARM;

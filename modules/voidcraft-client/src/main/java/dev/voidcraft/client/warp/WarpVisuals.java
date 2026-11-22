@@ -122,6 +122,32 @@ public final class WarpVisuals {
         return (1 - t) * (1 - t);
     }
 
+    /** How long the field's shudder lasts after turbulence, nanoseconds. */
+    public static final long SHUDDER_NANOS = 1_600_000_000L;
+    private long shudderAt = Long.MIN_VALUE;
+
+    /**
+     * Issue #43's turbulence: the crew were told the field shook.
+     *
+     * @param now the clock
+     */
+    public void shudder(long now) {
+        shudderAt = now;
+    }
+
+    /**
+     * @param now the clock
+     * @param reducedMotion whether motion is reduced: the shudder is then only a tint, never a shake
+     * @return how hard the field shudders, 0 to 1, fading over {@link #SHUDDER_NANOS}
+     */
+    public double shudder(long now, boolean reducedMotion) {
+        if (shudderAt == Long.MIN_VALUE || now < shudderAt || now - shudderAt >= SHUDDER_NANOS) {
+            return 0;
+        }
+        double t = (now - shudderAt) / (double) SHUDDER_NANOS;
+        return (reducedMotion ? 0.5 : 1.0) * (1 - t);
+    }
+
     /** @return whether the last flash was an emergency drop-out's, so it is drawn red */
     public boolean flashRed() {
         return flashRed;

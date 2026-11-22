@@ -183,6 +183,38 @@ open_console() {
 
 # WARP_VISUALS_UI=1: every order through the warp panel's own keys, from the console that gives it, as a crew would.
 ui_warp() {
+    echo "==> the star map: a contact, a sighted planet, its model and GO THERE" >&2
+    # A drone 400 m off her starboard side, for her sensors to hold and the map to draw.
+    echo "execute in voidcraft:space run voidcraftdev ship spawn drone $((cx + 400)) ${cy} ${cz}"
+    sleep 12
+    # Aboard, the camera keeps to the ship's frame and a harness cannot turn it; above her, in open space, it can.
+    echo "execute in voidcraft:space run tp ${player} ${cx}.5 $((cy + 30)) $((cz + 10)).5 0 0"
+    sleep 4
+    witness look voidcraft:sol/earth || true
+    sleep 2
+    witness hidegui off || true
+    shot 16-earth-bracketed
+    witness sight || true
+    sleep 1
+    shot 17-earth-sighted
+    witness aim 0 4 || true
+    open_console -2 2 16 -2 14
+    witness click NAV || true
+    sleep 1
+    witness click STAR_MAP || true
+    sleep 4
+    witness screen star-map || true
+    shot 18-star-map-earth-selected
+    sleep 2
+    shot 19-star-map-model-turning
+    witness click OPEN || true
+    sleep 4
+    shot 19b-star-map-into-earth
+    witness close || true
+    sleep 0.5
+    witness close || true
+    sleep 1
+
     echo "==> the Helm: ARM from the warp panel" >&2
     open_console -2 2 16 -2 14
     witness screen helm || true
@@ -240,16 +272,17 @@ ui_warp() {
     witness click WARP || true
     sleep 1
     shot 30-warp-panel-helm-ready
+    # In front of the Captain's chair, facing her bow and the main viewscreen, before ENGAGE: still within the Helm
+    # console's reach, so the panel's order is the seat's, and nobody is moved after she has gone.
+    echo "execute in voidcraft:space run tp ${player} ${cx}.5 $((cy + 2)) $((cz + 10)).5 0 4"
+    sleep 1
     start_film 10-sol-to-centauri
     witness click ENGAGE || true
-    sleep 0.6
+    sleep 0.4
     shot 31-warp-panel-engaging
     witness close || true
-    sleep 0.3
+    sleep 0.2
     witness close || true
-    # Back in front of the Captain's chair, facing her bow and the main viewscreen, for the spin-up.
-    echo "execute in voidcraft:space run tp ${player} ${cx}.5 $((cy + 2)) $((cz + 10)).5 0 4"
-    sleep 0.6
 }
 
 drive() {
