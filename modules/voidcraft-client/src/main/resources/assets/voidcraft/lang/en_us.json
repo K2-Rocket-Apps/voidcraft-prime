@@ -3231,6 +3231,7 @@
   "voidcraft.tactical.holo.page.view": "VIEW",
   "voidcraft.tactical.holo.page.tooltip": "%s (key %s)",
   "voidcraft.tactical.holo.token": "#%s",
+  "voidcraft.tactical.holo.ship_target": "SHIP'S TARGET %s",
   "voidcraft.tactical.holo.percent": "%s%%",
   "voidcraft.tactical.holo.more": "+%s MORE",
   "voidcraft.tactical.holo.answer": "\u00bb %s",

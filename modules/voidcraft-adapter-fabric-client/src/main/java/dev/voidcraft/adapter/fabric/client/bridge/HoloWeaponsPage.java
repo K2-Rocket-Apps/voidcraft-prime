@@ -283,11 +283,11 @@ final class HoloWeaponsPage {
                 pen.dashed(cx, cy, markX, markY, HoloPen.VIOLET, 0.55, 5, f.config.motionReduced() ? 0
                         : f.nowMs / 35.0);
                 // Only its number beside the mark; where it is goes in the corner, where nothing else stands.
-                pen.text(TacticalHoloFrame.tokenLabel(f.designated), markX + (markX < cx ? 9 : -9), markY - 13,
+                pen.text(f.designatedLabel(), markX + (markX < cx ? 9 : -9), markY - 13,
                         rgb, markX < cx ? HoloPen.LEFT : HoloPen.RIGHT);
                 long elevation = Math.round(Math.toDegrees(Math.atan2(V[1], level)));
                 long bearing = Math.round((Math.toDegrees(Math.atan2(-V[0], V[2])) % 360 + 360) % 360) % 360;
-                Component where = Component.empty().append(TacticalHoloFrame.tokenLabel(f.designated)).append("  ")
+                Component where = Component.empty().append(f.designatedLabel()).append("  ")
                         .append(TacticalHoloFrame.range(f.rangeOf(f.designated))).append("  ")
                         .append(Component.translatable("voidcraft.tactical.holo.bearing",
                                 String.format(Locale.ROOT, "%03d", bearing))).append("  ")
@@ -571,7 +571,7 @@ final class HoloWeaponsPage {
                 TacticalConsolePanel.componentOf(banks.phasers().tooltip()));
         // PURSUE & DESTROY (ADR-0106): chase the designated ship and fire only at it, under ENGAGE ALL's own order.
         f.command(new HoloLayout.Box(x1, y, keyWidth, 18),
-                Component.translatable("voidcraft.tactical.holo.key.pursue"), HoloPen.RED, f.designated != null,
+                Component.translatable("voidcraft.tactical.holo.key.pursue"), HoloPen.RED, f.seatDesignates(),
                 false, BridgeStationBlockEntity.BUTTON_TACTICAL_PURSUE,
                 Component.translatable("voidcraft.tactical.holo.key.pursue.tooltip"));
         y += 21;
@@ -609,8 +609,7 @@ final class HoloWeaponsPage {
         y += 20;
         // The target and the lock, as the board's own line, under the keys that fire at it.
         if (f.designated != null) {
-            Component target = Component.translatable("voidcraft.tactical.holo.weapons.target",
-                    TacticalHoloFrame.tokenLabel(f.designated));
+            Component target = Component.translatable("voidcraft.tactical.holo.weapons.target", f.designatedLabel());
             pen.text(target, x0, y, f.relationRgb(f.designated.relation().orElse(null)), HoloPen.LEFT);
             pen.text(f.lockWord(), x0 + pen.width(target) + 8, y, f.lockRgb(), HoloPen.LEFT);
         }
