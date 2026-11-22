@@ -19,6 +19,10 @@ public final class WarpCoilBlock extends ComponentClassBlock {
 
     /** The direction the coil's rings run along. */
     public static final EnumProperty<Direction.Axis> AXIS = BlockStateProperties.AXIS;
+    /** The coil's look, projected from committed warp state (declared here so ship copies classify it, ADR-0144). */
+    public static final EnumProperty<WarpCoilGlow> GLOW = WarpCoilGlow.PROPERTY;
+    /** The field's charge in quarters, projected the same way. */
+    public static final net.minecraft.world.level.block.state.properties.IntegerProperty CHARGE = WarpCoilGlow.CHARGE;
 
     /**
      * @param properties the block's properties

@@ -369,7 +369,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         if (!warp.strip(System.nanoTime())) {
             return;
         }
-        String line = "WARP \u00b7 " + warp.headline() + "  [W]";
+        String line = Component.translatable("voidcraft.captain.warp_line", warp.headline()).getString();
         // Under the panel, right-aligned: the header has the mode's title and the left of the strip under the panel
         // carries the ship's alerts.
         int x = leftPos + imageWidth - font.width(line) - 4;
