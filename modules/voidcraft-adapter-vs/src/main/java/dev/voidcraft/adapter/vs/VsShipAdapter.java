@@ -1623,6 +1623,22 @@ public final class VsShipAdapter {
      * which would leave this ship in {@code QUIESCING} — refusing commands — for the rest of the
      * session with no path back out, even after the executor's dead worker thread is replaced.
      */
+    /**
+     * Writes the identity map now, off the game thread, as a quiescing ship's write does. Identities are otherwise
+     * written only when a ship unloads and at shutdown, so a ship that never unloaded loses her key to a crash; a
+     * caller about to make a move it must recover from after a crash (Issue #43: a warp) asks for the write first.
+     */
+    public void persistIdentities() {
+        ShipIdentitySnapshot snapshot = buildIdentitySnapshot();
+        persistenceWriter.execute(() -> {
+            try {
+                identityStore.save(snapshot);
+            } catch (RuntimeException | Error e) {
+                LOGGER.warn("ship identity write failed: {}", e.toString());
+            }
+        });
+    }
+
     private void enqueuePersistenceWrite(VsShipRecord quiescingRecord) {
         ShipIdentitySnapshot snapshot = buildIdentitySnapshot();
         ShipKey key = quiescingRecord.key();

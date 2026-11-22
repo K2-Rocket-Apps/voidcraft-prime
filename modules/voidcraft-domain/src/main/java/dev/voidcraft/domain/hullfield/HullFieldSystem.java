@@ -403,6 +403,8 @@ public final class HullFieldSystem
 
     private final Map<ShipKey, Ship> ships = new LinkedHashMap<>();
     private java.util.function.Predicate<ShipKey> stealthForbidden = ship -> false;
+    private java.util.function.BiFunction<ShipKey, StealthMode, Optional<HullFieldFaultCode>> stealthRefused =
+            (ship, mode) -> Optional.empty();
     private final Map<ShipKey, Presented> presented = new HashMap<>();
     private final Map<ShipKey, HullFieldSnapshot> pendingInstall = new LinkedHashMap<>();
     private final Set<ShipKey> retired = new LinkedHashSet<>();
@@ -501,6 +503,18 @@ public final class HullFieldSystem
         this.stealthForbidden = Objects.requireNonNull(rule, "rule");
     }
 
+    /**
+     * Refuses a request to raise a stealth field, by name, where another system forbids it now (Issue #43, the owner's
+     * ruling: a ship in warp may not raise her cloak). Unlike {@link #forbidStealthWhere}, a field already up is left
+     * alone. Composition-root wiring, before the first tick.
+     *
+     * @param rule the fault a ship's request for a mode is refused with now, or empty to allow it
+     */
+    public void refuseStealthWhere(
+            java.util.function.BiFunction<ShipKey, StealthMode, Optional<HullFieldFaultCode>> rule) {
+        this.stealthRefused = Objects.requireNonNull(rule, "rule");
+    }
+
     public Result<StealthMode> setStealth(ShipHandle ship, StealthMode mode, TickStamp tick) {
         Objects.requireNonNull(mode, "mode");
         Ship state = live(ship, tick);
@@ -521,6 +535,10 @@ public final class HullFieldSystem
         if (stealthForbidden.test(state.handle.ship())) {
             // A Fleet Battle allows neither camouflage nor the cloak; anywhere else (survival) both are allowed.
             return refuseStealth(state, HullFieldFaultCode.MATCH_FORBIDS);
+        }
+        Optional<HullFieldFaultCode> refused = stealthRefused.apply(state.handle.ship(), mode);
+        if (refused.isPresent()) {
+            return refuseStealth(state, refused.get());
         }
         if (state.phase == StealthPhase.RECOVERY || state.phase == StealthPhase.DISENGAGING) {
             return refuseStealth(state, HullFieldFaultCode.IN_RECOVERY);
