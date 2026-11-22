@@ -320,18 +320,27 @@ class WarpMachineTest {
     }
 
     @Test
-    void theCorridorMoveIsAskedForExactlyOnceAtTheEndOfSpinUp() {
+    void theCorridorMoveIsAskedForFromTheEndOfSpinUpUntilSheDeparts() {
         At ready = ready();
         WarpRecord r = machine.command(ready.record(), Intent.CONFIRM, Actor.ENGINEERING, false, good(),
                 ready.tick()).record();
         r = machine.command(r, Intent.ENGAGE, Actor.HELM, false, good(), ready.tick()).record();
+        long engaged = r.sinceTick();
+        long first = -1;
         int moves = 0;
         for (long t = ready.tick() + 1; t < ready.tick() + 200; t++) {
             Step step = machine.tick(r, good(), t);
-            moves += (int) step.effects().stream().filter(e -> e instanceof WarpEffect.MoveToCorridor).count();
+            int here = (int) step.effects().stream().filter(e -> e instanceof WarpEffect.MoveToCorridor).count();
+            if (here > 0 && first < 0) {
+                first = t;
+            }
+            moves += here;
             r = step.record();
         }
-        assertEquals(1, moves);
+        // Asked for on every tick from the end of the spin-up, so a tick the runtime missed is not a spin-up stuck
+        // for ever; the runtime queues it once.
+        assertEquals(engaged + WarpTuning.standard().spinUpTicks(), first);
+        assertEquals(ready.tick() + 200 - first, moves);
         assertEquals(State.ENGAGING, r.state(), "she stays engaging until the runtime reports the move");
         assertEquals(State.ENGAGING, machine.departed(r, r.request() + 1, 300).record().state(),
                 "a report for another warp is ignored");

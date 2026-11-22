@@ -167,4 +167,31 @@ class DefaultChartsTest {
                 "the uncharted region is not disclosed by the breadcrumb");
         assertEquals(key("vael"), view.shipPlace().orElseThrow().key());
     }
+    @Test
+    @DisplayName("Issue #43 review: a man-overboard marker is measured from the system the warp left, either way")
+    void overboardMarkerFollowsTheWarpsDirection() throws Exception {
+        catalog();
+        WorldPoint earth = space.worldPositionOf(key("sol/earth"), 0L).orElseThrow();
+        where.put(SHIP, RouteOrigin.inSpace(service.catalog(), space, earth, 0L).orElseThrow());
+        var projector = new dev.voidcraft.replication.navigation.NavMapProjector(service);
+        NavMapRequest region = new NavMapRequest(Optional.of(key("orion_arm/local_bubble")), Optional.empty(), 0);
+        NavMapView plain = projector.project(SHIP, region);
+        NavMapView.MapPoint sol = plain.children().stream().filter(n -> n.place().key().equals(key("sol")))
+                .findFirst().orElseThrow().at();
+        NavMapView.MapPoint centauri = plain.children().stream()
+                .filter(n -> n.place().key().equals(key("centauri"))).findFirst().orElseThrow().at();
+
+        projector.useOverboard(ship -> List.of(new dev.voidcraft.replication.navigation.NavMapProjector.Overboard(
+                key("lane/sol-centauri"), key("sol"), 200, "Outbound")));
+        NavMapView.MapPoint outbound = projector.project(SHIP, region).markers().get(0).at();
+        assertEquals(sol.x() + (centauri.x() - sol.x()) * 0.2, outbound.x(), 1e-6, "20% out from Sol");
+        assertEquals(sol.z() + (centauri.z() - sol.z()) * 0.2, outbound.z(), 1e-6);
+
+        projector.useOverboard(ship -> List.of(new dev.voidcraft.replication.navigation.NavMapProjector.Overboard(
+                key("lane/sol-centauri"), key("centauri"), 200, "Homebound")));
+        NavMapView.MapPoint homebound = projector.project(SHIP, region).markers().get(0).at();
+        assertEquals(centauri.x() + (sol.x() - centauri.x()) * 0.2, homebound.x(), 1e-6,
+                "a warp flown Centauri to Sol fell 20% out from Centauri, not from Sol");
+        assertEquals(centauri.z() + (sol.z() - centauri.z()) * 0.2, homebound.z(), 1e-6);
+    }
 }

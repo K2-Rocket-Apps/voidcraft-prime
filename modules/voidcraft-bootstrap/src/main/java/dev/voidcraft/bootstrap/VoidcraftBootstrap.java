@@ -2784,7 +2784,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 navigating.useOverboard(ship -> composedWarp.overboard().stream()
                         .filter(fallen -> fallen.ship().equals(ship))
                         .map(fallen -> new dev.voidcraft.replication.navigation.NavMapProjector.Overboard(
-                                fallen.lane(), fallen.permille(), fallen.name()))
+                                fallen.lane(), fallen.from(), fallen.permille(), fallen.name()))
                         .toList());
             }
         } catch (RuntimeException failure) {

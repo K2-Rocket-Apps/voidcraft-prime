@@ -405,8 +405,12 @@ public final class HelmNavigationMapScreen extends Screen {
         String right = frameWords
                 + (view.pages() > 1 ? "  •  page " + (view.page() + 1) + "/" + view.pages() : "")
                 + "  •  T: " + (threeD ? "3D" : "2D");
-        graphics.drawString(font, font.plainSubstrByWidth(right, mapWidth - 120),
-                mapX + mapWidth - Math.min(font.width(right), mapWidth - 120), y + 1, 0xFF7FB8D0);
+        // In the 3D view the scene fills the screen under the side panel; the line ends where the panel begins, or
+        // it was drawn over the panel's CLEAR ROUTE key.
+        int edge = scene3d(view) ? Math.min(mapX + mapWidth, sideX - 8) : mapX + mapWidth;
+        int room = Math.max(40, edge - mapX - 120);
+        graphics.drawString(font, font.plainSubstrByWidth(right, room), edge - Math.min(font.width(right), room), y + 1,
+                0xFF7FB8D0);
     }
 
     private void drawMap(GuiGraphics graphics, NavMapView view, int mouseX, int mouseY, double t) {

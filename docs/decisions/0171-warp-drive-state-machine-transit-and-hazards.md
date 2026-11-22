@@ -127,6 +127,39 @@ resume|return|hazard` and `/voidcraftdev ship jump <ship> x y z`. Log lines: `WA
 `WARP-MOVE`, `WARP-DEPART`, `WARP-ARRIVE`, `WARP-HAZARD`, `WARP-PLACE`, `WARP-OVERBOARD`, `WARP-PREPARE`; the client
 logs `WARP-CLIENT` (and, with `-Dvoidcraft.bridgeDiagnostics=true`, each ship's transforms beside the player).
 
+## Amendment 1 (2026-11-22): the independent review's findings
+
+One independent review (a separate agent, read-only) of the merged change found seven defects in the runtime and
+several smaller ones. Each fix below is in the follow-up pull request:
+
+- **The bubble is who is aboard at each move.** The roster is taken again, from who stands inside her bubble and where,
+  as each of the two moves is made, not once at ENGAGE: a rider who walked aft in transit was put back on the bridge,
+  one who stepped off in the spin-up was carried into the corridor, and after a restart or a rejoin in transit the lane
+  move carried nobody. A rider put back aboard on rejoining joins the bubble.
+- **A spin-up aborted lets the hull go.** ABORT before the bubble forms released the drive but left the hull held still
+  for good.
+- **Destinations are prepared where she actually goes.** A preparation is keyed by its centre chunk: a drop-out short of
+  the lane's end, or an arrival stepped clear of another hull, gives the old tickets back and builds the new place.
+- **Tickets are counted.** The chunk system does not count region tickets, so the runtime does: a chunk held by two
+  purposes or two ships is given back when the last lets it go, and a queued release no longer removes a ticket taken
+  again since (ARM, ABORT, ARM; two ships bound for one system).
+- **She is never left in the corridor.** A lane move with no published pose is tried again each tick; one whose lane can
+  no longer be worked out (its systems gone from the charts) puts her back where she left normal space, or at the space
+  dimension's default arrival. The machine names the corridor move on every tick from the end of the spin-up until she
+  departs (queued once), and a journal entry not acknowledged on disk after 100 ticks is saved again.
+- **Every ending lets go.** Recovery's endings, a failed engage and a ship no longer active release her tickets, roster
+  and pending move; a ship that is no longer active while arming stands down and gives her slot back, and an idle one is
+  forgotten.
+- **An accepted command keeps the coils' power.** Only the drive's own tick replaces its power demand.
+- A rider who died or left the dimension is dropped from the bubble, not counted overboard; the overboard marker is
+  measured from the system the warp left (it was mirrored on a lane flown against the catalog's direction); MAN
+  OVERBOARD is told once; at most 32 players ride a bubble, as D1 says.
+
+Left for the owner's decision: who counts as a ship's crew for `warp_state` and the drive's messages (anyone she
+carries, including a boarder on an owned ship), and whether a cloaked ship's departure flash is shown to observers
+(it is). The star map's contacts merge every observer seat's picture, as `CrewSensorPicture` already does. Overboard
+markers are not saved: they are gone after a restart.
+
 ## Consequences
 
 - A warp costs two native moves and the chunks prepared for her; the space between systems is never loaded.

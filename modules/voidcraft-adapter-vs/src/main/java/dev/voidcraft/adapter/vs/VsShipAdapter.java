@@ -922,6 +922,18 @@ public final class VsShipAdapter {
     }
 
     /**
+     * The native binding a ship is saved under ({@code vs-2.4.11/<engine id>}), read from the persisted identity map,
+     * so a recovery can read her saved pose with {@link VsSavedTransfer} while the engine has not loaded her (Issue
+     * #43: after a restart Valkyrien Skies loads a ship only while a player is near her or her chunks hold tickets).
+     *
+     * @param ship the Voidcraft key
+     * @return her binding, when the identity map holds her
+     */
+    public Optional<String> savedBindingOf(ShipKey ship) {
+        return identityRegistry.engineIdOf(ship).map(id -> VsSavedTransfer.BINDING + id);
+    }
+
+    /**
      * Every engine id the world has, loaded or not. A ship the assembler just created is in this set before it is
      * loaded, which is the set {@link #loadedEngineIds()} reads.
      *

@@ -42,7 +42,7 @@ import net.minecraft.nbt.Tag;
 
 /** Pinned VS 2.4.11 saved-format inspection, without deserializing any native engine object or starting physics. */
 public final class VsSavedTransfer implements ShipSavedTransferPort {
-    private static final String BINDING = "vs-2.4.11/";
+    static final String BINDING = "vs-2.4.11/";
     private static final int MAX_COMPRESSED = 4 << 20;
     private static final int MAX_PIPELINE = 8 << 20;
     private static final int MAX_SHIPS = 4_096;

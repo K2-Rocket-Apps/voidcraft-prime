@@ -193,12 +193,14 @@ public final class NavMapProjector {
      * Where someone fell out of her warp bubble (Issue #43): the lane, how far along it, and who.
      *
      * @param lane the lane's key
-     * @param permille how far from its {@code from} system
+     * @param from the system the warp left, which may be either end of the lane
+     * @param permille how far from {@code from}
      * @param name who fell
      */
-    public record Overboard(CelestialKey lane, int permille, String name) {
+    public record Overboard(CelestialKey lane, CelestialKey from, int permille, String name) {
         public Overboard {
             Objects.requireNonNull(lane, "lane");
+            Objects.requireNonNull(from, "from");
             Objects.requireNonNull(name, "name");
         }
     }
@@ -228,7 +230,10 @@ public final class NavMapProjector {
                 Optional<NavMapView.MapPoint> from = pointOf(children, lane.from());
                 Optional<NavMapView.MapPoint> to = pointOf(children, lane.to());
                 if (from.isPresent() && to.isPresent()) {
-                    double f = Math.max(0, Math.min(1000, one.permille())) / 1000.0;
+                    // Her run is measured from the system she left, which is the lane's far end on a warp flown
+                    // against the catalog's direction (Issue #43 review: the marker was mirrored).
+                    double run = Math.max(0, Math.min(1000, one.permille())) / 1000.0;
+                    double f = one.from().equals(lane.to()) ? 1.0 - run : run;
                     String label = one.name().length() > NavMapView.MAX_MARKER_LABEL
                             ? one.name().substring(0, NavMapView.MAX_MARKER_LABEL) : one.name();
                     markers.add(new NavMapView.MapMarker(new NavMapView.MapPoint(

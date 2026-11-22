@@ -44,8 +44,8 @@ She also drops out on her own if her coils overheat, lose power for 3 s, are des
 
 ## Who goes with her
 
-Everyone and everything saved inside her bubble at ENGAGE goes with her (at most 32 players and 64 entities), placed
-back on their own deck at each move. **Stepping out of the bubble in transit** (walking off the hull, a teleport, a
+Everyone and everything saved inside her bubble as each move is made goes with her (at most 32 players and 64
+entities), placed back where they stood on her deck. **Stepping out of the bubble in transit** (walking off the hull, a teleport, a
 portal) leaves you in deep space at the point on the lane where she was, with a message, an alert and a marker on the
 map. A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
 
