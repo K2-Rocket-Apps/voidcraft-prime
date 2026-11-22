@@ -50,6 +50,7 @@ import java.util.Set;
 public final class ConsoleTools {
 
     private static final List<String> REGIONS = List.of("forward", "aft", "port", "starboard", "dorsal", "ventral");
+    private static final List<String> WARP_ORDERS = List.of("arm", "engage", "abort", "resume", "return");
 
     private ConsoleTools() {
     }
@@ -116,6 +117,19 @@ public final class ConsoleTools {
                         Set.of(CommandDomain.TRANSPORTER), ToolSchema.none(),
                         c -> withInstallation(c, installation -> submit(StationCommandKinds.TRANSPORTER_ABORT,
                                 CommandTarget.NONE, new CommandPayload.TransporterCorePayload(installation.core())))),
+                // Issue #43 (ADR-0171 D4): the warp drive's orders, the station commands the warp panel sends.
+                tool("warp_order", "Give the warp drive an order as the Helm: arm (check her systems and charge the"
+                        + " field for the confirmed route's warp leg), engage (go to warp once the field is full and"
+                        + " Engineering has confirmed), abort (drop out now), resume (carry on down the lane after"
+                        + " dropping out) or return (go back along it). Every refusal says what is wrong.",
+                        Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
+                                .choice("order", "the order", WARP_ORDERS, true).build(),
+                        c -> submit(StationCommandKinds.WARP_HELM, CommandTarget.NONE,
+                                new CommandPayload.WarpPayload(warpIntent(c)))),
+                tool("warp_confirm", "Engineering confirms the armed warp drive, which the Helm needs before it"
+                        + " engages.", Set.of(CommandDomain.POWER), ToolSchema.none(),
+                        c -> submit(StationCommandKinds.WARP_ENGINEERING, CommandTarget.NONE,
+                                new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.CONFIRM))),
                 tool("transporter_recall_crew", "Beam a crew member home by their communicator's number from"
                         + " transporter_status. They are asked first unless they agreed in advance; an emergency"
                         + " extraction needs their emergency consent and a real emergency.",
@@ -133,6 +147,10 @@ public final class ConsoleTools {
                         c -> submit(StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW, CommandTarget.NONE,
                                 new CommandPayload.TransportWindowPayload(region(c),
                                         (int) longValue(c, "seconds") * 20))));
+    }
+
+    private static dev.voidcraft.model.warp.Warp.Intent warpIntent(ConsoleActionTool.Context c) {
+        return dev.voidcraft.model.warp.Warp.Intent.valueOf(string(c, "order").toUpperCase(Locale.ROOT));
     }
 
     /**
