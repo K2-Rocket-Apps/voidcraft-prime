@@ -717,6 +717,7 @@ public final class SandboxScenario implements ScenarioDefinition {
                         StationRoles.OPERATIONS, StationRoles.COMPUTER, StationRoles.AUTOMATION,
                         StationRoles.DEFENSE, StationRoles.TRANSPORTER),
                 PowerTypes.GENERATOR, EndeavourHull.WARP_CORE.size(),
+                dev.voidcraft.domain.warp.WarpCoilTypes.COIL, EndeavourHull.WARP_COILS.size(),
                 PowerTypes.STORAGE, EndeavourHull.STORAGE.size(),
                 PowerTypes.BREAKER, 1,
                 ShieldEmitterTypes.EMITTER, 6,

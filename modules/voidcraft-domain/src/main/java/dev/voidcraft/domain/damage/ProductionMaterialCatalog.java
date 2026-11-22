@@ -240,6 +240,10 @@ public final class ProductionMaterialCatalog {
         catalog.register(new BlockTypeId("voidcraft", "gravity_generator"), system);
         // Its capital class (Issue #279) is priced like it, as every class variant is its family's.
         catalog.register(new BlockTypeId("voidcraft", "gravity_generator_capital"), system);
+        // ADR-0171: a warp coil is a ship system; a hit that takes one out drops her out of warp.
+        catalog.register(new BlockTypeId("voidcraft", "warp_coil_light"), system);
+        catalog.register(new BlockTypeId("voidcraft", "warp_coil"), system);
+        catalog.register(new BlockTypeId("voidcraft", "warp_coil_capital"), system);
         // ADR-0076: a hangar console is a bridge fitting like any other console.
         catalog.register(new BlockTypeId("voidcraft", "hangar_console"), system);
         // ADR-0136: a computer core carries a 100-point health record, like the hull camera, so a hit can leave it

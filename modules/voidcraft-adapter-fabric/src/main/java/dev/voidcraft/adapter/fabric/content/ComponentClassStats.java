@@ -207,6 +207,13 @@ public final class ComponentClassStats {
         return tooltip(grade, stats);
     }
 
+    /** A warp coil (ADR-0171): its charging and sustaining draw and its speed against the standard coil. */
+    public static ComponentClassTooltip warpCoil(ComponentGrade grade) {
+        var tuning = dev.voidcraft.model.warp.WarpCoilRatings.tuningFor(grade);
+        return tooltip(grade, stat("tooltip.voidcraft.stat.warp_coil", tuning.chargeWatts(), tuning.sustainWatts(),
+                factor((int) Math.round(tuning.speedFactor() * 1000))));
+    }
+
     /** An artificial-gravity generator: its field's reach and its draw (ADR-0079). */
     public static ComponentClassTooltip gravityGenerator(ComponentGrade grade) {
         return tooltip(grade, stat("tooltip.voidcraft.stat.gravity_field", GravityFieldRatings.radiusBlocks(grade),

@@ -1023,6 +1023,17 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   reads and drives it ([`docs/dev-commands.md`](docs/dev-commands.md), "Navigation").
   `verification/issue-42-star-map/capture.sh` is the real-client check of the star map (Xvfb; run nothing else under
   Gradle meanwhile), judged by its `judge.py`.
+- **Warp drive** (Issue #43, [ADR-0171](docs/decisions/0171-warp-drive-state-machine-transit-and-hazards.md),
+  [`docs/warp.md`](docs/warp.md)): `WarpMachine` (pure) decides, `WarpRuntime` carries out two fenced native moves
+  through a subspace corridor at (5.6M, 128, 5.6M), journalled in `<world>/voidcraft/warp/warp.dat` and recovered by
+  observation. Orders are `warp.helm|engineering|command` station commands: the warp panel (Helm NAV, Engineering, the
+  Captain's W) and `/warp <order>`. `/voidcraftdev warp status | <ship> inspect|arm|confirm|engage|abort|resume|return|
+  hazard <kind>` and `/voidcraftdev ship jump`; `config/voidcraft-warp.properties`; hazards in
+  `data/voidcraft/warp/hazards.json` with an operator overlay. `VsClientDragGuard` keeps VS's client dragger from moving
+  a player placed aboard a teleported hull. `python3 verification/issue-43-warp/live/warp_live.py` (dedicated server)
+  and `verification/warp-visuals/capture.sh` (`WARP_VISUALS_UI=1`: every order through the panels) are the live
+  checks; run nothing else under Gradle meanwhile. `python3 scripts/render-warp-sounds.py` and
+  `scripts/render-warp-blocks.py` regenerate the cues and the coil models.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).

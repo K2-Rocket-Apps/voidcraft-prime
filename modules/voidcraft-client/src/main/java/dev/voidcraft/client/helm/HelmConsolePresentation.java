@@ -482,6 +482,7 @@ public final class HelmConsolePresentation {
             case EMERGENCY_STOP -> "voidcraft.helm.autopilot.release.emergency_stop";
             case CONTROL_LOST -> "voidcraft.helm.autopilot.release.control_lost";
             case SHIP_UNLOADED -> "voidcraft.helm.autopilot.release.ship_unloaded";
+            case WARP -> "voidcraft.helm.autopilot.release.warp";
         });
     }
 

@@ -39,14 +39,15 @@ import java.util.OptionalDouble;
 public final class NavMapCodec {
 
     /** The format this build writes, and the only one it reads. */
-    public static final int WIRE_VERSION = 1;
+    public static final int WIRE_VERSION = 2;
     /** The largest request a client may send. */
     public static final int MAX_REQUEST_BYTES = 512;
     /**
      * The largest view the server sends one seat: under ADR-0003 D5's 16 KiB hard per-tick ceiling, with room for
      * the frame around it. A view that does not fit is sent {@link NavMapView#withoutLegs()} instead.
      */
-    public static final int MAX_VIEW_BYTES = 14_336;
+    public static final int MAX_VIEW_BYTES = 14_336 + 1 + NavMapView.MAX_CONTACTS * 17 + 1
+            + NavMapView.MAX_MARKERS * (16 + 2 + 3 * NavMapView.MAX_MARKER_LABEL);
 
     private NavMapCodec() {
     }
@@ -181,6 +182,16 @@ public final class NavMapCodec {
                 out.writeLong(confirmed.seconds());
                 out.writeLong(confirmed.digest());
             }
+            out.writeByte(view.contacts().size());
+            for (NavMapView.MapContact contact : view.contacts()) {
+                writePoint(out, contact.at());
+                out.writeByte(contact.relation().ordinal());
+            }
+            out.writeByte(view.markers().size());
+            for (NavMapView.MapMarker marker : view.markers()) {
+                writePoint(out, marker.at());
+                out.writeUTF(marker.label());
+            }
             out.flush();
             return bounded(bytes.toByteArray(), MAX_VIEW_BYTES, "view");
         } catch (IOException impossible) {
@@ -244,8 +255,24 @@ public final class NavMapCodec {
                 confirmed = Optional.of(new NavMapView.Confirmed(destination, preference, status, reason, legs,
                         in.readLong(), in.readLong()));
             }
+            int contactCount = count(in.readUnsignedByte(), NavMapView.MAX_CONTACTS, "contacts");
+            List<NavMapView.MapContact> contacts = new ArrayList<>(contactCount);
+            for (int i = 0; i < contactCount; i++) {
+                contacts.add(new NavMapView.MapContact(readPoint(in),
+                        readEnum(in, NavMapView.ContactRelation.class)));
+            }
+            int markerCount = count(in.readUnsignedByte(), NavMapView.MAX_MARKERS, "markers");
+            List<NavMapView.MapMarker> markers = new ArrayList<>(markerCount);
+            for (int i = 0; i < markerCount; i++) {
+                NavMapView.MapPoint at = readPoint(in);
+                String label = in.readUTF();
+                if (label.length() > NavMapView.MAX_MARKER_LABEL) {
+                    throw new IllegalArgumentException("marker label too long");
+                }
+                markers.add(new NavMapView.MapMarker(at, label));
+            }
             return new NavMapView(catalogRevision, chartsRevision, focus, frame, worldScale, breadcrumb, children,
-                    page, pages, shipAt, shipPlace, lanes, selection, confirmed);
+                    page, pages, shipAt, shipPlace, lanes, selection, confirmed, contacts, markers);
         });
     }
 

@@ -140,11 +140,26 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         if (page == HelmConsolePanel.Page.NAV) {
             // Issue #42 (ADR-0169 D7): the star map, over the console, as the chat line is.
             HelmConsolePanel.Slot map = HelmConsolePanel.starMapKey();
+            // Issue #43 (ADR-0171 D9): the star map key gives the end of its row to the warp drive's panel, which opens
+            // over the console as the map does.
+            int warpWidth = Math.max(40, map.width() / 3);
             addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.helm.star_map"),
                     b -> openStarMap())
-                    .bounds(leftPos + map.x(), topPos + map.y(), map.width(), map.height())
+                    .bounds(leftPos + map.x(), topPos + map.y(), map.width() - warpWidth - 3, map.height())
                     .tooltip(Tooltip.create(Component.translatable("voidcraft.helm.star_map.tooltip")))
                     .build());
+            addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.warp.panel.key"),
+                    b -> openWarp())
+                    .bounds(leftPos + map.x() + map.width() - warpWidth, topPos + map.y(), warpWidth, map.height())
+                    .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.key.tooltip")))
+                    .build());
+        }
+    }
+
+    private void openWarp() {
+        if (minecraft != null) {
+            minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen(this,
+                    dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen.From.HELM));
         }
     }
 

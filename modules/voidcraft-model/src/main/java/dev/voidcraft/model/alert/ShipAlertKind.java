@@ -215,7 +215,15 @@ public enum ShipAlertKind {
      */
     UNAUTHORIZED_TRANSPORT_SIGNATURE(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 200,
             Visibility.ANNOUNCED, CommandDomain.COMMAND, CommandDomain.WEAPONS, CommandDomain.TRANSPORTER,
-            CommandDomain.DEFENSE);
+            CommandDomain.DEFENSE),
+
+    /**
+     * Someone fell out of her warp bubble in transit (Issue #43, ADR-0171): left in deep space at the point on the lane
+     * where she was. Announced to everyone aboard and routed to the Captain and the Helm, naming no one; the crew's
+     * message and the star map's marker say who and where. Declared last so no existing kind's wire number moves.
+     */
+    MAN_OVERBOARD(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 400, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.FLIGHT);
 
     /** The translation key prefix every kind's display name is under. */
     public static final String TRANSLATION_PREFIX = "voidcraft.ship_alert.";

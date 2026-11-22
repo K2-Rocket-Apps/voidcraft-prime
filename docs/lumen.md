@@ -111,6 +111,12 @@ still pairs two pads of her own; then `transporter_lock`, `transporter_energize`
 `transporter_recall_crew` by communicator number. No tool takes coordinates, and none starts an involuntary transport
 (ADR-0152 Amendments 10 and 25).
 
+Lumen gives the warp drive its orders as the crew do (Issue #43, [ADR-0171](decisions/0171-warp-drive-state-machine-transit-and-hazards.md)):
+`warp_order` with `arm`, `engage`, `abort`, `resume` or `return` is the Helm's `warp.helm` command, and `warp_confirm`
+is Engineering's `warp.engineering`. Both go through the station pipeline like a press on the warp panel, so a refusal
+(no confirmed route, the field not full, Engineering not yet confirmed, going too fast) comes back in the drive's own
+words. The route a warp flies is the one confirmed on the Helm's star map.
+
 ### The typed console
 
 A line starting with `/`, and every line when no model is set up, is a tool command, run with no model:

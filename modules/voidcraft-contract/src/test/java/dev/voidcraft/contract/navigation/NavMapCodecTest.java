@@ -71,7 +71,28 @@ class NavMapCodecTest {
         return new NavMapView(9, 4, place("sol", 3), NavMapView.Frame.SPACE, 100_000, crumbs, children, 1, 3,
                 Optional.of(new NavMapView.MapPoint(5, 6)), Optional.of(place("sol/earth", 5)), lanes,
                 Optional.of(selection), Optional.of(new NavMapView.Confirmed(place("sol/selected", 24),
-                        RoutePreference.SAFEST, PlanStatus.STALE, StaleReason.LANE_MISSING, legs, 2600, 78L)));
+                        RoutePreference.SAFEST, PlanStatus.STALE, StaleReason.LANE_MISSING, legs, 2600, 78L)),
+                contacts(), markers());
+    }
+
+    /** Issue #43: a full view's overboard markers, at the cap, with the longest labels. */
+    private static java.util.List<NavMapView.MapMarker> markers() {
+        java.util.List<NavMapView.MapMarker> markers = new java.util.ArrayList<>();
+        for (int i = 0; i < NavMapView.MAX_MARKERS; i++) {
+            markers.add(new NavMapView.MapMarker(new NavMapView.MapPoint(i * 1e15, -i * 1e15),
+                    "\u00e9".repeat(NavMapView.MAX_MARKER_LABEL)));
+        }
+        return markers;
+    }
+
+    /** Issue #43: a full view's contacts, every relation, at the cap. */
+    private static java.util.List<NavMapView.MapContact> contacts() {
+        java.util.List<NavMapView.MapContact> contacts = new java.util.ArrayList<>();
+        for (int i = 0; i < NavMapView.MAX_CONTACTS; i++) {
+            contacts.add(new NavMapView.MapContact(new NavMapView.MapPoint(-1e9 + i, 3e8 - i),
+                    NavMapView.ContactRelation.values()[i % NavMapView.ContactRelation.values().length]));
+        }
+        return contacts;
     }
 
     @Test
@@ -98,7 +119,7 @@ class NavMapCodecTest {
         byte[] longer = Arrays.copyOf(bytes, bytes.length + 1);
         assertThrows(IllegalArgumentException.class, () -> NavMapCodec.decodeRequest(longer));
         byte[] version = bytes.clone();
-        version[0] = 2;
+        version[0] = (byte) (NavMapCodec.WIRE_VERSION + 1);
         assertThrows(IllegalArgumentException.class, () -> NavMapCodec.decodeRequest(version));
         byte[] orderBytes = NavMapCodec.encodeOrder(order);
         int preference = orderBytes.length - 17;

@@ -204,6 +204,11 @@ public final class NavMapNetworking {
         if (player.containerMenu instanceof HelmConsoleMenu menu) {
             return menu.console();
         }
+        // Issue #43: the Captain's console opens the same map, to look at; a route pressed there is the station
+        // pipeline's to decide, as any press is.
+        if (player.containerMenu instanceof dev.voidcraft.adapter.fabric.bridge.CaptainConsoleMenu menu) {
+            return menu.console();
+        }
         return Optional.empty();
     }
 

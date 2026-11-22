@@ -86,7 +86,8 @@ class ComponentClassAssetsTest {
             PointDefenseIds.class, PropulsionIds.class, PowerIds.class, ShieldIds.class, SensorIds.class,
             AtmosphereIds.class, EwarIds.class, HullIds.class, GravityIds.class, TractorIds.class,
             dev.voidcraft.adapter.fabric.defense.DefenseIds.class,
-            dev.voidcraft.adapter.fabric.transporter.TransporterIds.class);
+            dev.voidcraft.adapter.fabric.transporter.TransporterIds.class,
+            dev.voidcraft.adapter.fabric.warp.WarpIds.class);
 
     private static Map<BlockTypeId, Set<ComponentGrade>> families() {
         Map<BlockTypeId, Set<ComponentGrade>> families = new LinkedHashMap<>();
@@ -110,6 +111,8 @@ class ComponentClassAssetsTest {
         families.put(EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.GRADES);
         families.put(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.GRADES);
         families.put(GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
+        families.put(dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK,
+                dev.voidcraft.domain.warp.WarpCoilTypes.GRADES);
         families.put(TractorTypes.EMITTER_BLOCK, TractorTypes.GRADES);
         families.put(dev.voidcraft.domain.hullfield.HullFieldTypes.EMITTER_BLOCK,
                 dev.voidcraft.domain.hullfield.HullFieldTypes.GRADES);
@@ -151,8 +154,8 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(50, expectedVariants.size(), "twenty-three families in two classes; spinal mounts, gravity "
-                + "generators, pattern buffers and projector tables in one");
+        assertEquals(52, expectedVariants.size(), "twenty-four families in two classes (the warp coil, ADR-0171, "
+                + "among them); spinal mounts, gravity generators, pattern buffers and projector tables in one");
     }
 
     @Test
@@ -169,6 +172,7 @@ class ComponentClassAssetsTest {
         LauncherDiscoveryRules.registerInto(discovery);
         PointDefenseDiscoveryRules.registerInto(discovery);
         GravityGeneratorDiscoveryRules.registerInto(discovery);
+        dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(discovery);
         TractorDiscoveryRules.registerInto(discovery);
         dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(discovery);
         dev.voidcraft.domain.transporter.TransporterDiscoveryRules.registerInto(discovery);

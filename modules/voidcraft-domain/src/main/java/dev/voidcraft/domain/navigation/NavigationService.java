@@ -39,6 +39,7 @@ public final class NavigationService {
     private final LongSupplier celestialTick;
     private NavigationCatalog catalog = NavigationCatalog.empty();
     private NavigationCharts charts = NavigationCharts.EMPTY;
+    private java.util.function.Function<ShipKey, RouteCostModel> shipCosts;
 
     /**
      * @param space where bodies are
@@ -52,6 +53,18 @@ public final class NavigationService {
         this.costs = Objects.requireNonNull(costs, "costs");
         this.locator = Objects.requireNonNull(locator, "locator");
         this.celestialTick = Objects.requireNonNull(celestialTick, "celestialTick");
+        this.shipCosts = ignored -> this.costs;
+    }
+
+    /**
+     * Each ship's own estimate hooks (Issue #43, ADR-0171 D2): her warp drive's speed and field energy, so the star map
+     * shows what <em>she</em> would take. A ship with no drive model gets the standard one.
+     *
+     * @param byShip a ship's model; never null for a ship
+     */
+    public void useShipCosts(java.util.function.Function<ShipKey, RouteCostModel> byShip) {
+        Objects.requireNonNull(byShip, "byShip");
+        this.shipCosts = ship -> Objects.requireNonNullElse(byShip.apply(ship), costs);
     }
 
     /**
@@ -138,7 +151,7 @@ public final class NavigationService {
      */
     public RoutePlanner.Result plan(ShipKey ship, CelestialKey destination, RoutePreference preference) {
         long now = tick();
-        return planner().plan(ship, locator.originOf(ship, now), destination, preference, now);
+        return planner(ship).plan(ship, locator.originOf(ship, now), destination, preference, now);
     }
 
     /**
@@ -148,12 +161,20 @@ public final class NavigationService {
      */
     public List<RoutePlanner.Result> compare(ShipKey ship, CelestialKey destination) {
         long now = tick();
-        return planner().compare(ship, locator.originOf(ship, now), destination, now);
+        return planner(ship).compare(ship, locator.originOf(ship, now), destination, now);
     }
 
     /** @return a planner over the state now */
     public RoutePlanner planner() {
         return new RoutePlanner(catalog, knowledge, space, costs);
+    }
+
+    /**
+     * @param ship whose drive estimates the costs
+     * @return a planner over the state now with her own estimate hooks
+     */
+    public RoutePlanner planner(ShipKey ship) {
+        return new RoutePlanner(catalog, knowledge, space, shipCosts.apply(Objects.requireNonNull(ship, "ship")));
     }
 
     /**

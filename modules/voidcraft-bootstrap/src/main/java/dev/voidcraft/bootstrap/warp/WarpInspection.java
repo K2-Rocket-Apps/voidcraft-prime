@@ -1,0 +1,64 @@
+package dev.voidcraft.bootstrap.warp;
+
+import dev.voidcraft.domain.warp.WarpFacts;
+import dev.voidcraft.domain.warp.WarpJournal;
+import dev.voidcraft.domain.warp.WarpRecord;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.warp.Warp;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * {@code /voidcraftdev warp <ship> inspect} (Issue #43, ADR-0171 D9): one ship's drive on one screen, in the order a
+ * warp travels it: the record, the drive's numbers, the journal, the crew's progress line and every guard. Read only.
+ */
+public final class WarpInspection {
+
+    private WarpInspection() {
+    }
+
+    /**
+     * @param runtime the warp runtime
+     * @param ship a ship
+     * @return the lines
+     */
+    public static List<String> lines(WarpRuntime runtime, ShipKey ship) {
+        List<String> lines = new ArrayList<>();
+        WarpRecord r = runtime.recordOf(ship);
+        WarpJournal j = runtime.journalOf(ship);
+        lines.add(String.format(Locale.ROOT, "warp %s: %s since clock %d (now %d), request %d, refusal %s, drop %s",
+                ship, r.state(), r.sinceTick(), runtime.clock(), r.request(), r.refusal(), r.dropCause()));
+        lines.add("leg: " + r.leg().map(l -> String.format(Locale.ROOT, "%s -> %s on %s, %.3f ly from %d permille,"
+                + " route digest %d", l.fromName(), l.toName(), l.lane(), l.distanceMetres() / 9.4607304725808e15,
+                l.startPermille(), l.routeDigest())).orElse("none"));
+        lines.add(String.format(Locale.ROOT, "field: charge %d, served %d, spent %d watt-ticks; coil heat %.1f%%;"
+                        + " confirmed %s; low-power ticks %d", r.chargeWattTicks(), r.servedWattTicks(),
+                r.spentWattTicks(), r.heatMicro() / 10_000.0, r.confirmed(), r.lowPowerTicks()));
+        lines.add(String.format(Locale.ROOT, "transit: from clock %d for %d ticks, reached %d permille",
+                r.transitStartTick(), r.transitTicks(), r.reachedPermille()));
+        lines.add("interrupted: " + r.interrupted().map(l -> l.fromName() + " -> " + l.toName() + " at "
+                + l.startPermille() + " permille").orElse("none"));
+        lines.add(String.format(Locale.ROOT, "journal: %s, slot %d, target %s, move generation %d", j.stage(),
+                j.slot(), j.target().map(Object::toString).orElse("none"), j.moveGeneration()));
+        Optional<WarpFacts> facts = runtime.lastFacts(ship);
+        facts.ifPresent(f -> lines.add(String.format(Locale.ROOT, "drive: %d coils (%d damaged), charge %d W,"
+                        + " sustain %d W, served %d W, field %d watt-ticks, transit %d ticks; core producing=%s"
+                        + " overheated=%s coolingFailed=%s; speed %.1f m/s; space=%s well=%s; route %s",
+                f.drive().coils(), f.drive().damaged(), f.drive().chargeWatts(), f.drive().sustainWatts(),
+                f.drive().servedWatts(), f.drive().requiredWattTicks(), f.drive().transitTicks(),
+                f.core().producing(), f.core().overheated(), f.core().coolingFailed(), f.speedMetresPerSecond(),
+                f.inSpace(), f.inGravityWell(), f.route().status())));
+        Warp.Progress p = runtime.progressOf(ship);
+        lines.add(String.format(Locale.ROOT, "crew sees: %s %s -> %s, charge %d%%, heat %d%%, progress %d%%, eta %d"
+                        + " ticks, confirmed %s", p.state(), p.fromName(), p.toName(), p.chargePermille() / 10,
+                p.coilHeatPermille() / 10, p.progressPermille() / 10, p.etaTicks(), p.confirmed()));
+        for (Warp.Check check : p.checks()) {
+            lines.add("  [" + (check.passes() ? "PASS" : "FAIL") + "] " + check.check().name().toLowerCase(
+                    Locale.ROOT) + (check.passes() ? "" : ": " + check.check().text()
+                    + (check.check().fix().isEmpty() ? "" : " (" + check.check().fix() + ")")));
+        }
+        return lines;
+    }
+}

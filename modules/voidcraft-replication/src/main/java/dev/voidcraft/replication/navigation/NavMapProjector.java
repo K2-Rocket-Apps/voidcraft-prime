@@ -159,7 +159,104 @@ public final class NavMapProjector {
                 breadcrumb, children, page, pages, origin.flatMap(where -> frame.ship(where, tick)),
                 shipPlace.map(key -> place(catalog.destination(key).orElseThrow(),
                         knowledge.levelOf(ship, catalog.destination(key).orElseThrow()))),
-                lanes, selection.map(key -> selection(ship, key)), confirmed(ship));
+                lanes, selection.map(key -> selection(ship, key)), confirmed(ship), contacts(ship, frame),
+                markers(ship, children));
+    }
+
+    /**
+     * One ship her own sensors hold, as the crew's picture discloses it (Issue #43): its position estimate, only where
+     * that is disclosed at its tier, and its IFF, or unknown.
+     *
+     * @param at the estimated world position
+     * @param relation what the crew believe it is
+     */
+    public record Sensed(WorldPoint at, NavMapView.ContactRelation relation) {
+        public Sensed {
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(relation, "relation");
+        }
+    }
+
+    private volatile java.util.function.Function<ShipKey, List<Sensed>> sensed = ship -> List.of();
+
+    /**
+     * Gives the map her crew's sensor picture (Issue #43). Contacts are drawn only in a space frame, nearest first, at
+     * most {@link NavMapView#MAX_CONTACTS}.
+     *
+     * @param source the ships each ship's crew hold, with disclosed positions only
+     */
+    public void useContacts(java.util.function.Function<ShipKey, List<Sensed>> source) {
+        this.sensed = Objects.requireNonNull(source, "source");
+    }
+
+    /**
+     * Where someone fell out of her warp bubble (Issue #43): the lane, how far along it, and who.
+     *
+     * @param lane the lane's key
+     * @param permille how far from its {@code from} system
+     * @param name who fell
+     */
+    public record Overboard(CelestialKey lane, int permille, String name) {
+        public Overboard {
+            Objects.requireNonNull(lane, "lane");
+            Objects.requireNonNull(name, "name");
+        }
+    }
+
+    private volatile java.util.function.Function<ShipKey, List<Overboard>> overboard = ship -> List.of();
+
+    /**
+     * Gives the map where each ship's people fell out of her warp bubble (Issue #43).
+     *
+     * @param source each ship's overboard records, newest last
+     */
+    public void useOverboard(java.util.function.Function<ShipKey, List<Overboard>> source) {
+        this.overboard = Objects.requireNonNull(source, "source");
+    }
+
+    /** Each overboard point on a lane whose two systems are both on this page, at its fraction between them. */
+    private List<NavMapView.MapMarker> markers(ShipKey ship, List<NavMapView.MapNode> children) {
+        List<Overboard> fallen = overboard.apply(ship);
+        if (fallen.isEmpty()) {
+            return List.of();
+        }
+        NavigationCatalog catalog = navigation.catalog();
+        List<NavMapView.MapMarker> markers = new java.util.ArrayList<>();
+        for (int i = fallen.size() - 1; i >= 0 && markers.size() < NavMapView.MAX_MARKERS; i--) {
+            Overboard one = fallen.get(i);
+            catalog.lane(one.lane()).ifPresent(lane -> {
+                Optional<NavMapView.MapPoint> from = pointOf(children, lane.from());
+                Optional<NavMapView.MapPoint> to = pointOf(children, lane.to());
+                if (from.isPresent() && to.isPresent()) {
+                    double f = Math.max(0, Math.min(1000, one.permille())) / 1000.0;
+                    String label = one.name().length() > NavMapView.MAX_MARKER_LABEL
+                            ? one.name().substring(0, NavMapView.MAX_MARKER_LABEL) : one.name();
+                    markers.add(new NavMapView.MapMarker(new NavMapView.MapPoint(
+                            from.get().x() + (to.get().x() - from.get().x()) * f,
+                            from.get().z() + (to.get().z() - from.get().z()) * f), label));
+                }
+            });
+        }
+        return markers;
+    }
+
+    private static Optional<NavMapView.MapPoint> pointOf(List<NavMapView.MapNode> children, CelestialKey key) {
+        return children.stream().filter(node -> node.place().key().equals(key)).map(NavMapView.MapNode::at)
+                .findFirst();
+    }
+
+    private List<NavMapView.MapContact> contacts(ShipKey ship, Frame frame) {
+        if (frame.kind != NavMapView.Frame.SPACE || frame.centre.isEmpty()) {
+            return List.of();
+        }
+        WorldPoint centre = frame.centre.get();
+        return sensed.apply(ship).stream()
+                .sorted(java.util.Comparator.comparingDouble(contact -> Math.hypot(contact.at().x() - centre.x(),
+                        contact.at().z() - centre.z())))
+                .limit(NavMapView.MAX_CONTACTS)
+                .map(contact -> new NavMapView.MapContact(new NavMapView.MapPoint(contact.at().x() - centre.x(),
+                        contact.at().z() - centre.z()), contact.relation()))
+                .toList();
     }
 
     private Destination focusOf(NavigationCatalog catalog, NavigationKnowledge knowledge, ShipKey ship,

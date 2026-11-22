@@ -204,6 +204,10 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.game.ships.ShipP
 # applies the whole teleport to her as motion (VsEntityDragging; the two exact classes only).
 permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.EntityDraggingInformation
 permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider
+# ADR-0171 / Issue #43: the same two classes on the client, where the dragger moved a player placed aboard a warped
+# hull by the whole jump a second time (VsClientDragGuard).
+permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.util.EntityDraggingInformation
+permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider
 # Qualification constructs real joints and round-trips the engine's command conversion; tests only.
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSFixedJoint
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSJointMaxForceTorque

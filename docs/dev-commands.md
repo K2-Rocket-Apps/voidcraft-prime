@@ -1676,6 +1676,24 @@ level 4.
 
 A key without a namespace is read as `voidcraft:`; `here` as the ship is the ship you stand on. What each answer means is in [`navigation.md`](navigation.md).
 
+## Warp (`warp`, `ship jump`)
+
+Issue #43's warp drive ([ADR-0171](decisions/0171-warp-drive-state-machine-transit-and-hazards.md)), through the
+same station pipeline a console uses: each order is a server seat's press at the ship's own Helm (or Engineering, for
+CONFIRM), so the lease, role and every check still apply. Behind the developer flag and permission level 4.
+
+| Command | What it does |
+|---|---|
+| `warp status` | every ship with a drive record: state, request, refusal, drop cause |
+| `warp <ship> inspect` | her record, leg, field, heat, transit, journal, drive facts and the arming checklist with each check's words |
+| `warp <ship> arm\|confirm\|engage\|abort\|resume\|return` | that order, as the Helm (CONFIRM as Engineering when she has one) |
+| `warp <ship> hazard <turbulence\|drag\|interdiction\|disclose> [magnitude]` | fires a hazard now, while she is in transit |
+| `ship jump <here\|id> x y z` | moves a ship within its dimension by the warp's own fenced native move (no journal) |
+
+`here` is the ship you stand on. A warp needs a confirmed route whose next leg is a warp leg (`nav plan <ship> confirm
+<system>`). Fast transits for testing: `seconds_per_light_year` in `config/voidcraft-warp.properties`. What each
+answer means is in [`warp.md`](warp.md).
+
 ## Planet transitions (`planet`)
 
 Issue #39's staged space-to-surface transfer ([ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md)) and

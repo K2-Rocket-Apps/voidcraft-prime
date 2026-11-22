@@ -98,6 +98,10 @@ public record CombatCueProfile(
             case NULLSTAR_DETONATION -> 256;
             case NULLSTAR_WAVE -> 128;
             case HULL_IMPACT_LIGHT -> 32;
+            // Issue #43: the crew's cues are played to them where they stand; the jump and the drop-out are also heard
+            // at the hull, as far as the flash is seen to matter.
+            case WARP_ARM, WARP_READY, WARP_ENGAGE, WARP_ABORT, WARP_TRANSIT -> 16;
+            case WARP_JUMP, WARP_DROP_OUT -> 160;
             case HULL_IMPACT_HEAVY -> 64;
             // Alerts sound at the listener, so their reach only has to cover the camera's own offset.
             case ALERT_CAUTION, ALERT_WARNING, ALERT_CRITICAL -> 16;
@@ -238,6 +242,16 @@ public record CombatCueProfile(
             case TRANSPORTER_INTRUDER_ALERT -> new CombatCueProfile(1.0, 1.0, 25, 1, 2);
             // An inhibitor's refusal, for the operator: 0.60 s -> 13 ticks.
             case TRANSPORTER_INHIBITOR_BLOCKED -> new CombatCueProfile(0.7, 1.0, 13, 1, 2);
+            // Issue #43's warp cues, at pitch 1.0, each file's length rounded up a tick; one ship's drive at a time a
+            // viewer, so two voices at most.
+            case WARP_ARM -> new CombatCueProfile(0.7, 1.0, 27, 1, 2);
+            case WARP_READY -> new CombatCueProfile(0.6, 1.0, 17, 1, 2);
+            case WARP_ENGAGE -> new CombatCueProfile(0.9, 1.0, 62, 1, 2);
+            case WARP_JUMP -> new CombatCueProfile(1.0, 1.0, 35, 2, 3);
+            case WARP_DROP_OUT -> new CombatCueProfile(1.0, 1.0, 31, 2, 3);
+            case WARP_ABORT -> new CombatCueProfile(0.8, 1.0, 23, 1, 2);
+            case WARP_TRANSIT -> throw new IllegalArgumentException(
+                    "subspace transit is a loop the warp client starts and stops, not a one-shot");
             case THRUSTER_LOOP -> throw new IllegalArgumentException(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
             case TRACTOR_LOOP -> throw new IllegalArgumentException(

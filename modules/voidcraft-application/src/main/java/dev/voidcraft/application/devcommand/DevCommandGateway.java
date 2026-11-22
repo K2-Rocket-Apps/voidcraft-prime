@@ -871,6 +871,19 @@ public interface DevCommandGateway {
         throw new DevCommandGatewayException("ship relocation is not composed on this server");
     }
 
+    /**
+     * Moves a ship, and every player standing aboard her, to a point in her own dimension ({@code /voidcraftdev ship
+     * jump}, Issue #43), by the same fenced move as {@link #shipSpace}. The warp drive's own move, without the drive.
+     *
+     * @param ship the ship
+     * @param anchor her new world anchor
+     * @return what was started
+     * @throws DevCommandGatewayException when she may not be moved, with the reason
+     */
+    default List<String> shipJump(ShipHandle ship, WorldPoint anchor) {
+        throw new DevCommandGatewayException("ship relocation is not composed on this server");
+    }
+
     /** How the last {@link #shipSpace} or {@link #shipOverworld} went, or the one in flight. */
     default List<String> shipSpaceStatus() {
         throw new DevCommandGatewayException("ship relocation is not composed on this server");
@@ -890,6 +903,18 @@ public interface DevCommandGateway {
      */
     default List<String> nav(String request) {
         throw new DevCommandGatewayException("navigation is not composed on this server");
+    }
+
+    /**
+     * {@code /voidcraftdev warp status | <ship> inspect | <ship> arm|confirm|engage|abort|resume|return} (Issue #43,
+     * ADR-0171 D4): every order goes through the ship's own Helm, Engineering or Captain station from a server seat,
+     * so the pipeline, the handler and the warp runtime decide it exactly as they decide a seated crew's press.
+     *
+     * @param request the words after {@code warp}
+     * @return the reply lines
+     */
+    default List<String> warp(String request) {
+        throw new DevCommandGatewayException("warp is not composed on this server");
     }
     /**
      * Permission-4, developer-only: the effective collision configuration and where each value came from (Issue #660).

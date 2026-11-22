@@ -84,6 +84,8 @@ public final class EndeavourThreeHull {
         family(table, SensorTypes.SURVEY_ARRAY_BLOCK, SensorTypes.GRADES);
         family(table, AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, AtmosphereTypes.LIFE_SUPPORT_GRADES);
         family(table, GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
+        family(table, dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK,
+                dev.voidcraft.domain.warp.WarpCoilTypes.GRADES);
         family(table, HullFieldTypes.EMITTER_BLOCK, HullFieldTypes.GRADES);
         family(table, CloakingDeviceTypes.DEVICE_BLOCK, CloakingDeviceTypes.GRADES);
         family(table, ComputerCoreTypes.CORE_BLOCK, ComputerCoreTypes.GRADES);

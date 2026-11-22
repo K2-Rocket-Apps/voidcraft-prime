@@ -250,6 +250,26 @@ public final class NavigationRuntime {
     }
 
     /**
+     * Gives the star map her crew's sensor picture (Issue #43).
+     *
+     * @param source the ships each ship's crew hold, with disclosed positions only
+     */
+    public void useContacts(java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            java.util.List<dev.voidcraft.replication.navigation.NavMapProjector.Sensed>> source) {
+        projector.useContacts(source);
+    }
+
+    /**
+     * Gives the star map where each ship's people fell out of her warp bubble (Issue #43).
+     *
+     * @param source each ship's overboard records, newest last
+     */
+    public void useOverboard(java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            java.util.List<dev.voidcraft.replication.navigation.NavMapProjector.Overboard>> source) {
+        projector.useOverboard(source);
+    }
+
+    /**
      * @param ship whose charts
      * @param request what the seat asked for
      * @return the seat's view

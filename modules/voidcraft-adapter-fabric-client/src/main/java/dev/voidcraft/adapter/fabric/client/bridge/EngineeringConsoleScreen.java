@@ -198,6 +198,17 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 Tooltip.create(Component.translatable("voidcraft.engineering.transporters.tooltip")));
         transportersKey.visible = TransporterStatusClient.status().map(status -> !status.loads().isEmpty())
                 .orElse(false);
+        // Issue #43 (ADR-0171 D9): the warp drive's panel, where Engineering confirms the drive or drops her out.
+        addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.warp.panel.key"),
+                b -> {
+                    if (minecraft != null) {
+                        minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen(this,
+                                dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen.From.ENGINEERING));
+                    }
+                })
+                .bounds(leftPos + imageWidth - 48, topPos + 4, 44, 14)
+                .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.key.tooltip")))
+                .build());
         drawnStatus = TransporterStatusClient.received();
     }
 

@@ -44,6 +44,8 @@ import java.util.OptionalDouble;
  * @param lanes the charted lanes among this page's systems
  * @param selection the selected destination, when it is charted
  * @param confirmed the ship's confirmed route, when she has one
+ * @param contacts the ships her own sensors hold in this frame, where their positions are disclosed (Issue #43)
+ * @param markers places her crew must find again in this frame: someone who fell out of her warp bubble (Issue #43)
  */
 public record NavMapView(
         long catalogRevision,
@@ -59,7 +61,58 @@ public record NavMapView(
         Optional<Place> shipPlace,
         List<MapLane> lanes,
         Optional<Selection> selection,
-        Optional<Confirmed> confirmed) {
+        Optional<Confirmed> confirmed,
+        List<MapContact> contacts,
+        List<MapMarker> markers) {
+
+    /** The most contacts one view draws. */
+    public static final int MAX_CONTACTS = 32;
+    /** The most markers one view draws. */
+    public static final int MAX_MARKERS = 8;
+    /** The longest marker label. */
+    public static final int MAX_MARKER_LABEL = 24;
+
+    /** A view with no contacts: a frame her sensors are not drawn in. */
+    public NavMapView(long catalogRevision, long chartsRevision, Place focus, Frame frame, long worldScale,
+            List<Place> breadcrumb, List<MapNode> children, int page, int pages, Optional<MapPoint> shipAt,
+            Optional<Place> shipPlace, List<MapLane> lanes, Optional<Selection> selection,
+            Optional<Confirmed> confirmed) {
+        this(catalogRevision, chartsRevision, focus, frame, worldScale, breadcrumb, children, page, pages, shipAt,
+                shipPlace, lanes, selection, confirmed, List.of(), List.of());
+    }
+
+    /**
+     * A place her crew must find again (Issue #43): where someone fell out of her warp bubble, in the view's frame.
+     *
+     * @param at where, in the frame
+     * @param label who, at most {@link #MAX_MARKER_LABEL} characters
+     */
+    public record MapMarker(MapPoint at, String label) {
+        public MapMarker {
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(label, "label");
+            if (label.length() > MAX_MARKER_LABEL) {
+                throw new IllegalArgumentException("a marker's label is at most " + MAX_MARKER_LABEL + " characters");
+            }
+        }
+    }
+
+    /** What her crew believe a contact to be, where its IFF is disclosed. <b>Append-only.</b> */
+    public enum ContactRelation { UNKNOWN, FRIENDLY, NEUTRAL, HOSTILE }
+
+    /**
+     * One ship her own sensors hold (Issue #43): its disclosed position estimate in the view's frame, and its IFF
+     * where that is disclosed. Nothing names it: the map shows that a ship is there and what the crew believe it is.
+     *
+     * @param at its estimated position in the frame
+     * @param relation its IFF, or {@link ContactRelation#UNKNOWN}
+     */
+    public record MapContact(MapPoint at, ContactRelation relation) {
+        public MapContact {
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(relation, "relation");
+        }
+    }
 
     /** The most children one page holds. */
     public static final int MAX_CHILDREN = 40;
@@ -293,7 +346,10 @@ public record NavMapView(
         lanes = List.copyOf(Objects.requireNonNull(lanes, "lanes"));
         Objects.requireNonNull(selection, "selection");
         Objects.requireNonNull(confirmed, "confirmed");
-        if (breadcrumb.size() > MAX_BREADCRUMB || children.size() > MAX_CHILDREN || lanes.size() > MAX_LANES) {
+        contacts = List.copyOf(Objects.requireNonNull(contacts, "contacts"));
+        markers = List.copyOf(Objects.requireNonNull(markers, "markers"));
+        if (breadcrumb.size() > MAX_BREADCRUMB || children.size() > MAX_CHILDREN || lanes.size() > MAX_LANES
+                || contacts.size() > MAX_CONTACTS || markers.size() > MAX_MARKERS) {
             throw new IllegalArgumentException("a view is bounded");
         }
         if (page < 0 || pages < 1 || page >= pages || worldScale < 0) {

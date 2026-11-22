@@ -644,6 +644,30 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
     }
 
     /**
+     * Lets go of whatever course the autopilot flies and centres the stick, because the warp drive engaged (Issue #43,
+     * ADR-0171 D3). Not a command: the drive's ENGAGE was the crew's order, already admitted and leased; this is its
+     * consequence, so it checks no token. A ship with no Helm session or no autopilot is left as she is.
+     *
+     * @param ship the ship
+     * @param tick the tick
+     */
+    public void releaseForWarp(ShipKey ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Session session = sessions.get(ship);
+        if (session == null) {
+            return;
+        }
+        boolean flying = session.autopilot.isPresent();
+        release(session, AutopilotRelease.WARP);
+        session.intent = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 0.0, AssistFlags.HOVER, false);
+        session.lockedHeading = Optional.empty();
+        if (flying) {
+            journalTransition(ship, tick, session, "helm:autopilot-warp");
+        }
+    }
+
+    /**
      * The Helm's throttle lever.
      *
      * @param ship the ship

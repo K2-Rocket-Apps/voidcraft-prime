@@ -694,6 +694,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.RACK_CAPABILITY, extra)) {
             addReserved(loads, ranks, extra, record, PowerPriority.LOW);
         }
+        // ADR-0171: a warp coil draws only what the warp drive reserved this tick, charging the field or sustaining
+        // the bubble, and sheds with the ship's ordinary systems (NORMAL): charging is the crew's choice to spend
+        // power, and Engineering can raise the coils with power.set_priority when a starved bubble would drop her
+        // out of warp.
+        for (ComponentRecord record : reserving(ship, dev.voidcraft.domain.warp.WarpCoilTypes.COIL_CAPABILITY,
+                extra)) {
+            addReserved(loads, ranks, extra, record, PowerPriority.NORMAL);
+        }
         // A gravity generator is a continuous load for the same reason (ADR-0079): its field is on
         // only while it is served, so a brown-out that drops it is a crew that loses the deck.
         for (ComponentRecord record
@@ -1008,7 +1016,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(record.typeId())
                 || dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())
                 || dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.isRack(record)
-                || dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId());
+                || dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId())
+                || dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record);
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
@@ -1022,6 +1031,10 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         }
         if (dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())) {
             return PowerPriority.HIGH;
+        }
+        if (dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record)) {
+            // ADR-0171: a warp coil sheds with the ship's ordinary systems; Engineering can raise it.
+            return PowerPriority.NORMAL;
         }
         if (dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId())) {
             // ADR-0152: a transporter core and its buffers shed with the ship's ordinary systems.
