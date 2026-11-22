@@ -760,7 +760,9 @@ was not in scope.
 - **The wheel moves the chase camera the other way:** wheel up pulls it back from her, wheel down brings it in.
   The hull cameras' zoom and the holotank's zoom are unchanged.
 - **A contact's hull in the holotank is drawn at the whole disclosed shell** (`ContactMeshes.of(shell, true)`), not
-  the 12-cell miniature, which the small tanks (the View page's corner, the combat HUD) keep. The shell is what
+  the 12-cell miniature, which only the small tanks' icons (the View page's corner, the combat HUD) keep. Every
+  target picture (the Target page, the Battlespace's TARGET card and the Science console's card) draws the whole
+  shell too. The shell is what
   ADR-0134 sends: 16 cells at BETTER and 32 at DEEP, so a contact the survey array has analysed to DEEP is drawn as
   finely as her own 26-cell outline, and one held only at BETTER at 16. A finer shell would need ADR-0134 changed on
   the server. Its size comes from the size band against her own hull's length: a band her own length falls in is her

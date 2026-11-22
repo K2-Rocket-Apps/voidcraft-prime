@@ -262,7 +262,9 @@ final class HoloTargetPage {
                 shapeAt = f.nowMs;
             }
             int rgb = f.relationRgb(f.designated.relation().orElse(null));
-            BoxMesh mesh = shell.map(found -> ContactMeshes.of(found, big)).orElse(ContactMeshes.GLYPH);
+            // The whole disclosed hull on every target picture, the Battlespace's card and Science's included: the
+            // 12-cell miniature merged her into a few boxes there. Only the tanks' tiny icons keep the miniature.
+            BoxMesh mesh = shell.map(found -> ContactMeshes.of(found, true)).orElse(ContactMeshes.GLYPH);
             double strength = f.reportHeldTicks > 40 ? 0.55 : 1.0;
             double flash = Math.max(0.0, 1.0 - (f.nowMs - tank.targetStruckAt) / 300.0);
             HoloSolids.Look look = HoloSolids.Look.holo(shell.isPresent() ? 0.2 : 0.05, strength, big ? 1.0 : 0.6)
