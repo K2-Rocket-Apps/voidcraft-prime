@@ -283,6 +283,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final int ARRIVAL_HOLD_TICKS = 100;
     /** Ticks after a move before the bubble's riders are judged, while the published frame catches up. */
     public static final int BUBBLE_GRACE_TICKS = 40;
+    /**
+     * Ticks after a move for which the players it placed are kept aboard (ADR-0171 Amendment 3). Seen live: a second
+     * after an arrival, a client that had lost her transform dragged its player 85 km back along the lane, and the
+     * server took that position; for this long, a player the server finds off her hull is put back where they stood.
+     */
+    public static final int PLACEMENT_WATCH_TICKS = 200;
+    /** The most times one player is put back aboard after one move, and the fewest ticks between two. */
+    public static final int PLACEMENT_WATCH_TRIES = 5;
+    public static final int PLACEMENT_WATCH_SPACING = 10;
+    /** One move's placed players, watched until {@code until}: how often each was put back, and when last. */
+    private record Watch(List<Rider> riders, long until, Map<UUID, long[]> tries) { }
+    private final Map<ShipKey, Watch> watches = new HashMap<>();
     /** The warp clock at which each rider was first seen outside her bubble, while she still is. */
     private final Map<UUID, Long> outsideSince = new HashMap<>();
     /** Riders whose first in-bubble sighting after a move has been logged (diagnostic, cleared each move). */
@@ -1105,6 +1117,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         for (Settling s : List.copyOf(settling.values())) {
             settle(s, tick);
         }
+        keepAboard();
         checkBubbles();
         placeRejoined();
         crew.settle(server);
@@ -1222,6 +1235,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (level == null) {
             return;
         }
+        List<Rider> players = rosters.getOrDefault(ship, List.of()).stream().filter(Rider::player).toList();
+        if (!players.isEmpty()) {
+            watches.put(ship, new Watch(players, clock + PLACEMENT_WATCH_TICKS, new HashMap<>()));
+        }
         for (Rider rider : rosters.getOrDefault(ship, List.of())) {
             WorldPoint at = frame.toWorld(rider.local());
             if (rider.player()) {
@@ -1239,6 +1256,57 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     entity.teleportTo(at.x(), at.y(), at.z());
                     entity.setDeltaMovement(0, 0, 0);
                 }
+            }
+        }
+    }
+
+    /**
+     * For {@link #PLACEMENT_WATCH_TICKS} after a move, a player it placed whom the server finds off her hull is put
+     * back where they stood (ADR-0171 Amendment 3): the server decides where her crew are, not a client's drag.
+     */
+    private void keepAboard() {
+        if (watches.isEmpty()) {
+            return;
+        }
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        for (Map.Entry<ShipKey, Watch> entry : List.copyOf(watches.entrySet())) {
+            ShipKey ship = entry.getKey();
+            Watch watch = entry.getValue();
+            if (level == null || clock > watch.until()) {
+                watches.remove(ship);
+                continue;
+            }
+            if (settling.containsKey(ship) || pendingMoves.containsKey(ship)) {
+                continue;
+            }
+            Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+            Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+            Optional<BlockRegion> extent = handle.flatMap(h -> ships.blocks().extentOf(h).value());
+            if (frame.isEmpty() || extent.isEmpty()) {
+                continue;
+            }
+            for (Rider rider : watch.riders()) {
+                ServerPlayer player = server.getPlayerList().getPlayer(rider.id());
+                if (player == null || player.isPassenger() || !player.isAlive() || player.level() != level) {
+                    continue;
+                }
+                WorldPoint now = new WorldPoint(player.getX(), player.getY(), player.getZ());
+                if (ShipCrewCarrier.inside(extent.get(), ShipCrewCarrier.feetOf(frame.get(), now,
+                        player.getEyeHeight()))) {
+                    continue;
+                }
+                long[] tried = watch.tries().computeIfAbsent(rider.id(),
+                        ignored -> new long[] {0, -PLACEMENT_WATCH_SPACING});
+                if (tried[0] >= PLACEMENT_WATCH_TRIES || clock - tried[1] < PLACEMENT_WATCH_SPACING) {
+                    continue;
+                }
+                tried[0]++;
+                tried[1] = clock;
+                LOGGER.warn("WARP-REPLACE ship={} rider={} was {} m from her after the move; put back aboard ({}/{})",
+                        ship, rider.name(), Math.round(distance(now, frame.get().toWorld(rider.local()))), tried[0],
+                        PLACEMENT_WATCH_TRIES);
+                crew.place(player, level, frame.get(), rider.local());
+                player.resetFallDistance();
             }
         }
     }
