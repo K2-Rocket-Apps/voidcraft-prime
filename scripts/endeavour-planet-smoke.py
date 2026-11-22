@@ -80,8 +80,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ships", default="endeavour,endeavour2,endeavour3")
     parser.add_argument("--stage-timeout", type=float, default=1200)
+    parser.add_argument("--faults", nargs="?", const=",".join(FAULT_POINTS), default=None,
+                        help="headless: SIGKILL an Endeavour at each of these stages (default: six) instead")
+    parser.add_argument("--fault-ship", default="endeavour2")
     args = parser.parse_args()
     kinds = [k for k in args.ships.split(",") if k]
+    if args.faults is not None:
+        REPORT.mkdir(parents=True, exist_ok=True)
+        (REPORT / "faults.log").unlink(missing_ok=True)
+        (REPORT / "faults-rig.txt").unlink(missing_ok=True)
+        global record
+
+        def fault_record(line: str) -> None:
+            with (REPORT / "faults-rig.txt").open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+            print(line, flush=True)
+        record = fault_record
+        return faults(args.fault_ship, [p for p in args.faults.split(",") if p])
     shutil.rmtree(REPORT, ignore_errors=True)
     REPORT.mkdir(parents=True, exist_ok=True)
     port = free_port()
@@ -350,6 +365,113 @@ def main() -> int:
             for client in (a, b):
                 client.stop()
             record(f"server exit {server.stop()}")
+
+    # ---- persistence: the world as she was left, after a clean restart ------------------------------------------
+    again = Server("voidcraft-endeavour-planet", REPORT / "server.log", free_port())
+    again.write_properties(fresh=False)
+    again.start()
+    if not again.wait(r"For help, type|VOIDCRAFT_PLANET_STARTUP_REFUSED", 1500):
+        record("RESTART did not boot")
+        return 2
+    time.sleep(20)
+    found = again.ask("voidcraftdev ship list", r"active ships: (.*)", 20)
+    record(f"RESTART ships {found.group(1) if found else 'none'}")
+    for ship in ships:
+        at = again.ask("voidcraftdev planet where " + ship.number, r"ship \d+ epoch (\d+) in ([a-z_:]+) " + WORLD_ANCHOR, 20)
+        record(f"RESTART where {ship.kind} " + (f"dim={at.group(2)} at={at.group(3)},{at.group(4)},{at.group(5)}"
+                                                 if at else "unreadable"))
+        x, y, z = ship.chest
+        for dim in (OVERWORLD, SPACE):
+            box = again.ask(f"execute in {dim} run data get block {x} {y} {z} Items",
+                            r"has the following block data: (.*)|is not a block entity|not loaded|Cannot|Could not", 10)
+            record(f"RESTART cargo {ship.kind} {dim} {box.group(0)[:240] if box else 'no reply'}")
+    record(f"RESTART server exit {again.stop()}")
+    return 0
+
+
+FAULT_POINTS = ["PREPARING", "INTENT_DURABLE", "INVOKING", "RECONCILING", "DESTINATION_READY", "SAVED"]
+
+
+def faults(kind: str, points: list[str]) -> int:
+    """Headless: an Endeavour killed with SIGKILL at each durable stage of a production crossing, and recovered."""
+    world = "voidcraft-endeavour-faults"
+    log = REPORT / "faults.log"
+    server = Server(world, log, free_port())
+    server.write_properties(fresh=True)
+    server.start()
+    if not server.wait(r"For help, type", 1500):
+        record("FAULTRIG did not boot")
+        return 2
+    server.ask("forceload add -48 -16 48 112", r"Marked|already", 60)
+    time.sleep(3)
+    mark = server.mark()
+    server.send(f"voidcraftdev ship spawn {kind} 0 -60 0")
+    built = server.wait(r"spawned as ship#(\d+) at cell\((-?\d+), (-?\d+), (-?\d+)\)", 1200, mark)
+    if not built:
+        record("FAULTRIG spawn failed")
+        return 2
+    ship = Ship(kind, built.group(1), tuple(int(built.group(i)) for i in (2, 3, 4)))
+    time.sleep(8)
+    frame = server.ask("voidcraftdev inspect ship " + ship.number,
+                       r"modelAnchor=ModelPoint\[x=([-0-9.E]+), y=([-0-9.E]+), z=([-0-9.E]+)\], "
+                       r"worldAnchor=WorldPoint\[x=([-0-9.E]+), y=([-0-9.E]+), z=([-0-9.E]+)\]", 30)
+    ship.model = tuple(float(frame.group(i)) for i in (1, 2, 3))
+    ship.world = tuple(float(frame.group(i)) for i in (4, 5, 6))
+    yx, yy, yz = ship.yard(BRIDGE[0])
+    server.send(f"execute in {OVERWORLD} run setblock {yx} {yy} {yz} minecraft:chest"
+                + "{Items:[{Slot:3b,id:\"minecraft:diamond\",Count:" + str(ship.diamonds) + "b}]}")
+    ship.chest = (yx, yy, yz)
+    record(f"FAULTRIG ship {kind} ship#{ship.number} chest={ship.chest} diamonds={ship.diamonds}")
+    server.ask("save-all flush", r"Saved the game", 60)
+    record(f"FAULTRIG server exit {server.stop()}")
+
+    def census(s: Server, label: str) -> None:
+        at = s.ask("voidcraftdev planet where " + ship.number, r"ship \d+ epoch (\d+) in ([a-z_:]+) " + WORLD_ANCHOR, 20)
+        record(f"FAULT {label} where " + (f"dim={at.group(2)} y={at.group(4)}" if at else "unreadable"))
+        for dim in (OVERWORLD, SPACE):
+            box = s.ask(f"execute in {dim} run data get block {yx} {yy} {yz} Items",
+                        r"has the following block data: (.*)|is not a block entity|not loaded|Cannot|Could not", 10)
+            record(f"FAULT {label} cargo {dim} {box.group(0)[:240] if box else 'no reply'}")
+        listed = s.ask("voidcraftdev ship list", r"active ships: (.*)", 20)
+        record(f"FAULT {label} ships {listed.group(1) if listed else 'none'}")
+
+    for point in points:
+        port = free_port()
+        faulted = Server(world, log, port, ["-Dvoidcraft.planet.faultPause=" + point])
+        faulted.write_properties(fresh=False)
+        faulted.start()
+        if not faulted.wait(r"For help, type|VOIDCRAFT_PLANET_STARTUP_REFUSED", 1500) \
+                or faulted.wait(r"VOIDCRAFT_PLANET_STARTUP_REFUSED", 1):
+            record(f"FAULT {point} world refused to start before the run")
+            faulted.kill()
+            break
+        time.sleep(20)
+        at = faulted.ask("voidcraftdev planet where " + ship.number, r"ship \d+ epoch \d+ in ([a-z_:]+)", 20)
+        dim = at.group(1) if at else ""
+        faulted.ask("save-all flush", r"Saved the game", 60)
+        mark = faulted.mark()
+        if dim == SPACE:
+            faulted.ask(f"voidcraftdev planet request {ship.number} enter-orbit", r"ACCEPTED .*|refused.*", 20)
+        else:
+            # Climbing past the release height: the production runtime asks for her release by itself.
+            faulted.ask(f"voidcraftdev planet park {ship.number} POS_Y 0 0 46450 0 60 0", r"parked ship .*|planet: .*", 20)
+        reached = faulted.wait(r"PLANET-FAULT-POINT (\w+)", 180, mark)
+        record(f"FAULT {point} from={dim} reached={reached.group(1) if reached else 'NO'}")
+        faulted.kill()
+        record(f"FAULT {point} killed with SIGKILL")
+        recovered = Server(world, log, port)
+        recovered.write_properties(fresh=False)
+        recovered.start()
+        recovered.wait(r"For help, type|VOIDCRAFT_PLANET_STARTUP_REFUSED", 1500)
+        settled = recovered.wait(ENDED + r"|QUARANTINE|could not be contained|stopping the server", 300)
+        record(f"FAULT {point} recovery={settled.group(0) if settled else 'none'}")
+        if not recovered.alive() or recovered.wait(r"stopping the server with every file kept", 5):
+            record(f"FAULT {point} server stopped itself")
+            break
+        time.sleep(15)
+        census(recovered, point)
+        recovered.ask("save-all flush", r"Saved the game", 60)
+        record(f"FAULT {point} server exit {recovered.stop()}")
     return 0
 
 

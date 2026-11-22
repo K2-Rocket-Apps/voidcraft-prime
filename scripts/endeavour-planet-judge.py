@@ -6,7 +6,8 @@ PASS/FAIL per assertion. The rig's own lines are only the server's replies it re
 decided from those replies, the server's log (PLANET-EVIDENCE, PLANET-REQUEST, the native move lines) and each
 client's witness lines.
 
-  python3 scripts/endeavour-planet-judge.py [dir]
+  python3 scripts/endeavour-planet-judge.py [dir]           the two-client round trips and the restart
+  python3 scripts/endeavour-planet-judge.py faults [dir]    `endeavour-planet-smoke.py --faults`
 
 Exit status is non-zero when any assertion fails or any evidence file is missing.
 """
@@ -52,7 +53,46 @@ def diamonds(text: str) -> int:
     return sum(int(a or b) for a, b in re.findall(r"count: (\d+)|Count: (\d+)b", text))
 
 
+def judge_faults(directory: Path) -> int:
+    """`--faults`: at each stage an Endeavour killed mid-crossing recovers to one owner, block for block."""
+    rig = read(directory / "faults-rig.txt")
+    log = read(directory / "faults.log")
+    if not rig:
+        return 1
+    head = next((l for l in rig if l.startswith("FAULTRIG ship ")), "")
+    m = re.search(r"ship#(\d+) .*diamonds=(\d+)", head)
+    check(bool(m), "the fault rig spawned an Endeavour and set her chest", head[:160])
+    if not m:
+        return 1
+    number, expected = m.group(1), int(m.group(2))
+    points = [re.match(r"FAULT (\w+) from=", l).group(1) for l in rig if re.match(r"FAULT \w+ from=", l)]
+    check(len(points) >= 6, "every fault point was run", str(points))
+    for point in points:
+        reached = next((l for l in rig if l.startswith(f"FAULT {point} from=")), "")
+        check(f"reached={point}" in reached, f"[{point}] the crossing stopped at that durable stage and was killed",
+              reached[len("FAULT "):])
+        recovery = next((l for l in rig if l.startswith(f"FAULT {point} recovery=")), "")
+        check("ended SOURCE" in recovery or "ended DESTINATION" in recovery,
+              f"[{point}] recovery proved one owner and settled it", recovery[len("FAULT "):][:160])
+        where = next((l for l in rig if l.startswith(f"FAULT {point} where ")), "")
+        dim = re.search(r"dim=(\S+)", where)
+        box = {d: diamonds(l) for l in rig for d in ("minecraft:overworld", "voidcraft:space")
+               if l.startswith(f"FAULT {point} cargo {d} ")}
+        other = "voidcraft:space" if dim and dim.group(1) == "minecraft:overworld" else "minecraft:overworld"
+        check(dim is not None and box.get(dim.group(1)) == expected and box.get(other) == 0,
+              f"[{point}] the hull and her chest are in exactly one world afterwards", f"{where[6:]} {box}")
+        listed = next((l for l in rig if l.startswith(f"FAULT {point} ships ")), "")
+        check(listed.count("ship#") == 1 and f"ship#{number}" in listed, f"[{point}] one ship, the same identity",
+              listed[len("FAULT "):][:120])
+    check(not any("QUARANTINE" in l and "PLANET" in l for l in log), "no fault point quarantined the world")
+    failed = results.count(False)
+    print(f"{len(results) - failed}/{len(results)} assertions passed")
+    return 1 if failed else 0
+
+
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "faults":
+        return judge_faults(Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT)
     directory = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT
     rig = read(directory / "rig.txt")
     server = read(directory / "server.log")
@@ -220,6 +260,24 @@ def main() -> int:
     check(not any("QUARANTINE" in l and "PLANET" in l for l in server), "nothing was quarantined")
     end = next((l for l in rig if l.startswith("SHIPS end ")), "")
     check(all(f"ship#{n}" in end for n in ships.values()), "every Endeavour still stands at the end", end[:200])
+
+    restart = [l for l in rig if l.startswith("RESTART ")]
+    if restart:
+        listed = next((l for l in restart if l.startswith("RESTART ships ")), "")
+        check(all(f"ship#{n}" in listed for n in ships.values()), "after a clean restart every Endeavour is loaded",
+              listed[:200])
+        for kind, number in ships.items():
+            where = next((l for l in restart if l.startswith(f"RESTART where {kind} ")), "")
+            check("dim=minecraft:overworld" in where, f"[{kind}] after the restart she is still on the Overworld",
+                  where[len("RESTART where "):][:120])
+            box = {d: diamonds(l) for l in restart for d in ("minecraft:overworld", "voidcraft:space")
+                   if l.startswith(f"RESTART cargo {kind} {d} ")}
+            expected = int(re.search(r"diamonds=(\d+)", next((l for l in rig if l.startswith(f"CHEST {kind} ")),
+                                                             "diamonds=0")).group(1))
+            check(box.get("minecraft:overworld") == expected and box.get("voidcraft:space") == 0,
+                  f"[{kind}] after the restart the chest still holds its {expected} diamonds, once", str(box))
+    else:
+        check(False, "the rig restarted the server and read every Endeavour back")
 
     for line in costs:
         print("  measured " + line.split("PLANET-COST ", 1)[-1][:200])

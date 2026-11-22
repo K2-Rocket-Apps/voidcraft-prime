@@ -634,11 +634,12 @@ public final class VsShipAdapter {
      * Holds a ship still for her crew, or lets her go (ADR-0170 Amendment 1). A crossing places each player aboard at
      * the hull's arrived pose, but the player's client then shows a loading screen while it changes dimension and
      * moves nobody; a hull that arrived at 200 m/s was a kilometre away when her crew's clients came back. While a
-     * player she carries is still changing dimension she is held: {@code setStatic}, on the public
-     * {@code ServerShip} API, stops the engine integrating her, so neither her velocity, gravity nor thrust moves her.
-     * Let go, she is given back the velocity she was held with if the engine did not keep it, through the same
-     * qualified teleport route as the crossing (to her own pose, with that velocity), so the crossing's ADR-0163 D4
-     * velocity still arrives, a few seconds late.
+     * player she carries is still changing dimension, and until her artificial gravity holds them, she is held at
+     * rest: her own pose with zero velocity, through the same qualified teleport route as the crossing, and then
+     * {@code setStatic}, on the public {@code ServerShip} API, so that nothing integrates her. Holding her static
+     * alone was tried live: the engine kept reporting her 180 m/s, her crew's clients drew her moving, and her field
+     * never took one of them. Let go, she is given back the velocity she was held with by the same route, so the
+     * crossing's ADR-0163 D4 velocity still arrives, a few seconds late.
      *
      * @param ship the ship, by key: the crossing gives her a new epoch while she is held
      * @param still whether to hold her
@@ -653,31 +654,32 @@ public final class VsShipAdapter {
                 crewHolds.put(ship, new Vector3d[] {new Vector3d(engine.getVelocity()),
                         new Vector3d(engine.getAngularVelocity())});
             }
+            boolean stopped = teleportInPlace(record, engine, WorldVector.ZERO, WorldVector.ZERO);
             engine.setStatic(true);
-            LOGGER.info("planet crew hold ship={} held velocity={} omega={}", ship, crewHolds.get(ship)[0],
-                    crewHolds.get(ship)[1]);
+            LOGGER.info("planet crew hold ship={} held at rest={} velocity={} omega={}", ship, stopped,
+                    crewHolds.get(ship)[0], crewHolds.get(ship)[1]);
             return true;
         }
         Vector3d[] held = crewHolds.remove(ship);
         engine.setStatic(false);
-        Vector3dc kept = engine.getVelocity();
-        boolean restore = held != null && held[0].length() > 0.5 && kept.length() < 0.5 * held[0].length();
-        if (restore) {
-            DimensionKey dimension = dimensionKeyOf(engine.getChunkClaimDimension());
-            ServerLevel level = levelOf(dimension);
-            var frame = VsConversions.frameOf(record.handle(), dimension, engine.getTransform());
-            if (level != null && frame.isAvailable()) {
-                Motion motion = new Motion(frame.orElseThrow(), new WorldVector(held[0].x(), held[0].y(), held[0].z()),
-                        new WorldVector(held[1].x(), held[1].y(), held[1].z()));
-                server.getCommands().performPrefixedCommand(
-                        server.createCommandSourceStack().withLevel(level).withPermission(4).withSuppressedOutput(),
-                        VsTransferCommand.encode(record.engineId(), motion));
-            } else {
-                restore = false;
-            }
-        }
-        LOGGER.info("planet crew hold ship={} let go velocity kept={} held={} restored={}", ship, kept,
-                held == null ? "none" : held[0], restore);
+        boolean restored = held != null && teleportInPlace(record, engine,
+                new WorldVector(held[0].x(), held[0].y(), held[0].z()),
+                new WorldVector(held[1].x(), held[1].y(), held[1].z()));
+        LOGGER.info("planet crew hold ship={} let go with velocity={} restored={}", ship,
+                held == null ? "none" : held[0], restored);
+        return true;
+    }
+
+    /** Her own pose, with the given velocities, through the qualified teleport route; false when it cannot be read. */
+    private boolean teleportInPlace(VsShipRecord record, LoadedServerShip engine, WorldVector linear,
+            WorldVector angular) {
+        DimensionKey dimension = dimensionKeyOf(engine.getChunkClaimDimension());
+        ServerLevel level = levelOf(dimension);
+        var frame = VsConversions.frameOf(record.handle(), dimension, engine.getTransform());
+        if (level == null || !frame.isAvailable()) { return false; }
+        server.getCommands().performPrefixedCommand(
+                server.createCommandSourceStack().withLevel(level).withPermission(4).withSuppressedOutput(),
+                VsTransferCommand.encode(record.engineId(), new Motion(frame.orElseThrow(), linear, angular)));
         return true;
     }
 

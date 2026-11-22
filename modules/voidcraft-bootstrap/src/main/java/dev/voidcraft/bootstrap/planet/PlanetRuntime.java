@@ -152,6 +152,21 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     private CrewHold crewHold;
     /** Holds a previous run wrote down and did not release (a crash while held): let go once each ship loads. */
     private final java.util.Set<ShipKey> staleHolds = new java.util.LinkedHashSet<>();
+    /**
+     * Whether a player is carried by a ship: held by her artificial gravity, the one thing that keeps a crew member on
+     * a deck in a weightless world (ADR-0079). The composition root supplies it from the crew gravity hook.
+     */
+    private java.util.function.BiPredicate<ServerPlayer, ShipKey> carriedBy = (player, ship) -> false;
+    /** What the field found for a player, for the wait log. */
+    private java.util.function.Function<ServerPlayer, String> fieldSays = player -> "unknown";
+    /** Tells artificial gravity where a player's feet were put aboard a ship, so her field takes them there. */
+    private CrewPlaced crewPlaced = (player, ship, feet) -> { };
+
+    /** Where a crossing put a crew member's feet, in her ship's own frame. */
+    @FunctionalInterface
+    public interface CrewPlaced {
+        void placed(ServerPlayer player, ShipKey ship, ModelPoint feet);
+    }
     /** The longest a hull is held for her crew, however long a client takes to come back. */
     static final int CREW_HOLD_MAX_TICKS = 600;
     /** Ticks a hull stays held after the last of her crew's clients is back, while each lands on her deck. */
@@ -1569,12 +1584,24 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             ServerPlayer player = server.getPlayerList().getPlayer(member.getKey());
             if (player == null) { continue; }
             if (!hold.replaced && frame.isPresent() && levelKey(player.level()).equals(frame.get().dimension())) {
-                // Her pose when she was placed was the last one before the engine stopped integrating her.
+                // Her pose when she was placed was the last one before the engine stopped integrating her. Her
+                // field is told the feet it put them at, as a turbolift arrival tells it, and takes them there.
                 place(player, frame.get(), member.getValue());
+                crewPlaced.placed(player, hold.ship, member.getValue());
             }
-            if (player.isChangingDimension() || !frame.map(f -> levelKey(player.level()).equals(f.dimension()))
-                    .orElse(false)) {
+            boolean here = frame.map(f -> levelKey(player.level()).equals(f.dimension())).orElse(false);
+            // Carried: held by her field, or, under real gravity, standing on her (Valkyrien Skies drags whoever
+            // stands on a deck). Weightless, only the field carries anyone; a player beside the deck is left.
+            boolean carried = carriedBy.test(player, hold.ship) || here && player.onGround()
+                    && dev.voidcraft.model.helm.DimensionGravity.metresPerSecondSquared(frame.get().dimension()) > 0;
+            if (player.isChangingDimension() || !here || !carried) {
                 waiting = true;
+            }
+            if ((tick.tick() - hold.since) % 20 == 0) {
+                LOGGER.info("PLANET-CREW-WAIT ship={} player={} changingDimension={} here={} held={} onGround={}"
+                        + " field={}", hold.ship.value(), player.getGameProfile().getName(),
+                        player.isChangingDimension(), here, carriedBy.test(player, hold.ship), player.onGround(),
+                        fieldSays.apply(player));
             }
         }
         if (frame.isPresent()) { hold.replaced = true; }
@@ -1590,6 +1617,18 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (!released) { staleHolds.add(hold.ship); }
         crewHold = null;
         saveCrewHold();
+    }
+
+    /**
+     * How an arrived hull's hold knows a crew member is carried by her (ADR-0170 Amendment 1).
+     *
+     * @param carried whether a player is held by a ship's artificial gravity
+     */
+    public void useCrewCarriage(java.util.function.BiPredicate<ServerPlayer, ShipKey> carried,
+            java.util.function.Function<ServerPlayer, String> says, CrewPlaced placed) {
+        this.carriedBy = Objects.requireNonNull(carried, "carried");
+        this.fieldSays = Objects.requireNonNull(says, "says");
+        this.crewPlaced = Objects.requireNonNull(placed, "placed");
     }
 
     /** {@code crew-hold.properties}: every ship held for her crew and not yet let go, one key a line. */

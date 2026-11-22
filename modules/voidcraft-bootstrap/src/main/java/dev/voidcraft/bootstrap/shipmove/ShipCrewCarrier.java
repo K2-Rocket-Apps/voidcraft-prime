@@ -64,9 +64,18 @@ public final class ShipCrewCarrier {
         player.setDeltaMovement(0, 0, 0);
     }
 
-    /** Puts a player at a ship-local point of a ship's frame in {@code level}, at rest, keeping her facing. */
+    /**
+     * Puts a player with her feet at a ship-local point of a ship's frame in {@code level}, at rest, keeping her
+     * facing. Her eye is put her eye height above those feet along the ship's own up, and her position her eye height
+     * below that eye in the world, which is how artificial gravity reads feet back from a player (ADR-0079,
+     * {@code CrewGravityService.positionAt}). On a level hull that is the point itself; on one that arrived tilted
+     * (ADR-0170 Amendment 1: a hull released into space wears Earth's orientation there), putting the point itself
+     * left a weightless player's feet beside her deck, and her field never took them.
+     */
     public void place(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local) {
-        WorldPoint at = frame.toWorld(local);
+        double eyeHeight = player.getEyeHeight();
+        WorldPoint eye = frame.toWorld(new ModelPoint(local.x(), local.y() + eyeHeight / frame.scale(), local.z()));
+        WorldPoint at = new WorldPoint(eye.x(), eye.y() - eyeHeight, eye.z());
         VsEntityDragging.forget(player);
         player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
         player.setDeltaMovement(0, 0, 0);

@@ -1005,6 +1005,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   passengers by UUID, the arrival walk, `TransferCompatibility` participants (`planet compat`, `/vcadmin planet
   compat`), crew-only progress on `voidcraft:planet_transition`, `config/voidcraft-planets.properties`.
   `python3 scripts/planet-transition-smoke.py --production` judged by `... judge.py production`; same Gradle rule.
+- **Endeavour-class planet crossings** ([ADR-0170](docs/decisions/0170-production-planet-handoff.md) Amendment 1):
+  the hull limit is 4,096 blocks in 16 shipyard columns (all three Endeavours cross; the Strake does not), hover climbs
+  and sinks on `ClearAirCorridor`'s curve above a world's build height + 256 m (up to 200 m/s; `inspect flight` 1a's
+  `climbLimit=`), and an arrived hull is held still (`VsShipAdapter.holdForCrew`, `crew-hold.properties`) until the
+  players she carries have finished changing dimension. `python3 scripts/endeavour-planet-smoke.py` flies all three
+  up and down with two real clients and restarts (judged by `scripts/endeavour-planet-judge.py`); `--faults` kills an
+  Endeavour at six durable stages (`... judge.py faults`). Same Gradle rule. See
+  [`verification/endeavour-planet/README.md`](verification/endeavour-planet/README.md).
 - **Navigation** (Issue #42, [ADR-0169](docs/decisions/0169-navigation-destinations-routes-and-helm-map.md),
   [`docs/navigation.md`](docs/navigation.md)): `data/voidcraft/navigation/charts.json` (and an operator's
   `<world>/voidcraft/navigation-charts.json`) is the Galaxy-to-Surface hierarchy over the celestial registry;

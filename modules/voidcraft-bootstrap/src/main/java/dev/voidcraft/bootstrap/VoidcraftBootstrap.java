@@ -2684,6 +2684,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     ship -> matchSides.sideOf(ship).isPresent()
                             ? Optional.of("she is fighting a match") : Optional.empty(),
                     dev.voidcraft.adapter.fabric.planet.PlanetTransitionPacket::send));
+            // ADR-0170 Amendment 1: an arrived hull is held still until her field holds every player she carries.
+            composedPlanets.useCrewCarriage((player, ship) -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                Optional<Long> engine = ships.engineIdFor(ship);
+                return gravity != null && engine.isPresent()
+                        && gravity.holding(player.getUUID()).equals(engine);
+            }, player -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                return gravity == null ? "no gravity hook" : gravity.judged(player.getUUID());
+            }, (player, ship, feet) -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                if (gravity != null) {
+                    gravity.placed(player, ship, feet);
+                }
+            });
             dev.voidcraft.bootstrap.planet.PlanetCompatibility.register(composedPlanets.compatibility(),
                     new dev.voidcraft.bootstrap.planet.PlanetCompatibility.Sources(
                             ship -> helm.autopilotOrderOf(ship).filter(order -> order.mode()
