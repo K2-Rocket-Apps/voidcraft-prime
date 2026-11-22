@@ -440,8 +440,15 @@ public final class HelmNavigationMapScreen extends Screen {
                 }
             }
             graphics.enableScissor(mapX, mapY, mapX + mapWidth, mapY + mapHeight);
+            // The starfield turns with the camera, so the space behind the system reads as deep.
+            int keptX = panX;
+            int keptY = panY;
+            panX = (int) Math.round(-scene.yaw() * mapWidth * 0.6);
+            panY = (int) Math.round(scene.pitch() * mapHeight * 0.4);
             backdrop(graphics, t);
-            scene.draw(graphics, font, view, looks, selection, mapX, mapY, mapWidth, mapHeight, t);
+            panX = keptX;
+            panY = keptY;
+            scene.draw(graphics, font, view, looks, selection, mapX, mapY, mapWidth, mapHeight, t, mouseX, mouseY);
             graphics.disableScissor();
             scene.flownTo().flatMap(key -> view.children().stream().filter(node -> node.place().key().equals(key))
                     .findFirst()).ifPresent(node -> closeUpTitle(graphics, node, t));

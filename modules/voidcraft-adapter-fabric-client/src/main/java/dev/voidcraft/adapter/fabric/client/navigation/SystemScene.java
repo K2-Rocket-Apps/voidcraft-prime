@@ -175,7 +175,7 @@ final class SystemScene {
      * @param t the screen's clock, seconds
      */
     void draw(GuiGraphics graphics, Font font, NavMapView view, Map<CelestialKey, NavMapView.MapNode> looks,
-            Optional<CelestialKey> selected, int x0, int y0, int w, int h, double t) {
+            Optional<CelestialKey> selected, int x0, int y0, int w, int h, double t, double mouseX, double mouseY) {
         step(t);
         drawn.clear();
         double scale = scale(view);
@@ -234,6 +234,8 @@ final class SystemScene {
             } else {
                 NavMapView.MapNode look = looks.get(place.key());
                 int tint = look == null ? 0x7FB8E0 : look.tintRgb();
+                // Full detail only where her charts hold the body surveyed; otherwise its silhouette in its tint.
+                boolean surveyed = place.level() == dev.voidcraft.model.navigation.ChartLevel.SURVEYED;
                 double atmosphere = Math.max(6, pr * 1.7);
                 StarMapGfx.glow(graphics, px, py, atmosphere, tint, 0.28 * dim);
                 if (isFlown) {
@@ -241,8 +243,20 @@ final class SystemScene {
                 }
                 float half = (float) Math.max(3, pr * 0.62);
                 float spin = (float) (t * (isFlown ? 0.32 : 0.45) + index * 1.7) + (isFlown ? spinDrag : 0);
-                PlanetModel.draw(graphics, place.key(), look == null ? Optional.empty() : look.category(), tint,
-                        (float) px, (float) py, half, spin, -0.38f);
+                PlanetModel.draw(graphics, place.key(), look == null || !surveyed ? Optional.empty()
+                        : look.category(), surveyed ? tint : StarMapGfx.mix(tint, 0x101820, 0.55), (float) px,
+                        (float) py, half, spin, -0.38f);
+                boolean hovered = Math.hypot(mouseX - px, mouseY - py) <= Math.max(8, pr) + 4 && !isFlown;
+                if (hovered) {
+                    double r = Math.max(10, pr) + 5 + 2 * Math.sin(t * 6);
+                    corners(graphics, px, py, r, 0xFF7FE6FF);
+                    graphics.drawString(font, "PRESS TO FLY", (int) (px - font.width("PRESS TO FLY") / 2.0),
+                            (int) (py + r + 4), 0xC07FE6FF);
+                }
+                if (!surveyed) {
+                    graphics.drawString(font, "UNSURVEYED", (int) (px + Math.max(6, pr * 0.8) + 3), (int) py + 6,
+                            0xA0FFC870);
+                }
                 if (isSelected && !isFlown) {
                     double pulse = 1 + 0.08 * Math.sin(t * 4);
                     StarMapGfx.arc(graphics, px, py, (pr + 6) * pulse, 1.2, 0, 2 * Math.PI, 0xFFC24D, 0.9);
@@ -279,6 +293,32 @@ final class SystemScene {
                 StarMapGfx.triangle(graphics, p[0], p[1] + 3, p[0] - 3, p[1], p[0] + 3, p[1], 0xFF000000 | rgb);
             });
         }
+    }
+
+    private static void corners(GuiGraphics graphics, double x, double y, double r, int argb) {
+        int x0 = (int) Math.round(x - r);
+        int x1 = (int) Math.round(x + r);
+        int y0 = (int) Math.round(y - r);
+        int y1 = (int) Math.round(y + r);
+        int arm = Math.max(4, (int) Math.round(r / 2.5));
+        graphics.fill(x0, y0, x0 + arm, y0 + 1, argb);
+        graphics.fill(x0, y0, x0 + 1, y0 + arm, argb);
+        graphics.fill(x1 - arm, y0, x1, y0 + 1, argb);
+        graphics.fill(x1 - 1, y0, x1, y0 + arm, argb);
+        graphics.fill(x0, y1 - 1, x0 + arm, y1, argb);
+        graphics.fill(x0, y1 - arm, x0 + 1, y1, argb);
+        graphics.fill(x1 - arm, y1 - 1, x1, y1, argb);
+        graphics.fill(x1 - 1, y1 - arm, x1, y1, argb);
+    }
+
+    /** @return the camera's turn, radians, for the backdrop's parallax */
+    double yaw() {
+        return yaw;
+    }
+
+    /** @return the camera's tilt, radians, for the backdrop's parallax */
+    double pitch() {
+        return pitch;
     }
 
     /** @return the body drawn nearest the camera under a point, if any */

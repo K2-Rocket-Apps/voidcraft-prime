@@ -96,6 +96,9 @@ final class PlanetModel {
         }
         BufferUploader.drawWithShader(buffer.end());
         RenderSystem.enableCull();
+        // The cube's own faces needed depth; what is drawn after it (labels, cards, a nearer body, painted far to
+        // near) must not be hidden by it.
+        RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, net.minecraft.client.Minecraft.ON_OSX);
         RenderSystem.disableDepthTest();
     }
 
