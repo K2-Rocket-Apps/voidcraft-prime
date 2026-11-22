@@ -317,6 +317,9 @@ drive() {
     shot 01-bridge-at-sol
     witness hidegui off || true
 
+    echo "voidcraftdev residency"
+    echo "voidcraftdev space activity"
+    echo "execute in voidcraft:space run forceload query"
     echo "voidcraftdev nav plan ${ship} confirm voidcraft:centauri fastest"
     sleep 3
     if [ "${WARP_VISUALS_UI:-0}" = "1" ]; then
@@ -360,6 +363,10 @@ drive() {
     witness report transit-late || true
     witness hidegui on || true
     wait_for "${log_file}" "WARP-ARRIVE ship=ship#${ship}" 120 || true
+    # Who holds the space level's chunks after an arrival (Issue #43's post-arrival stalls).
+    echo "voidcraftdev residency"
+    echo "voidcraftdev space activity"
+    echo "execute in voidcraft:space run forceload query"
     sleep 0.3
     shot 08-drop-out
     sleep 3

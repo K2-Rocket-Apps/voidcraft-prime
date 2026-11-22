@@ -997,6 +997,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             ShipHandle fenced = ships.beginWarpMove(handle.get(), move.target());
             settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), move.target(),
                     tickets, source, radius));
+            lastMoveClock = clock;
             LOGGER.info("WARP-MOVE ship={} request={} into={} at={}", move.ship(), move.request(),
                     move.corridor() ? "corridor" : "lane", move.target().frame().worldAnchor());
         } catch (RuntimeException refused) {
@@ -1435,7 +1436,28 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             saveNow();
         }
         sendProgress();
+        chunkDiagnostics();
         clock++;
+    }
+
+    /** The warp clock of the last move, for {@link #chunkDiagnostics}. */
+    private long lastMoveClock = Long.MIN_VALUE / 2;
+
+    /**
+     * For a minute after each move, once a second: the space level's loaded chunks and pending chunk tasks
+     * ({@code WARP-CHUNKS}), so a stall after a warp can be put on the chunk system or cleared of it.
+     */
+    private void chunkDiagnostics() {
+        long since = clock - lastMoveClock;
+        if (since < 0 || since > 1_200 || since % 20 != 0) {
+            return;
+        }
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        if (level != null) {
+            LOGGER.info("WARP-CHUNKS +{}t loaded={} pending={} tickets={}", since,
+                    level.getChunkSource().getLoadedChunksCount(), level.getChunkSource().getPendingTasksCount(),
+                    prepared.values().stream().mapToInt(m -> m.values().stream().mapToInt(List::size).sum()).sum());
+        }
     }
 
     /**
@@ -1773,6 +1795,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         for (ChunkPos pos : tickets) {
             level.getChunkSource().removeRegionTicket(TICKET, pos, 1, pos);
+        }
+        if (!tickets.isEmpty()) {
+            LOGGER.info("WARP-RELEASE {} chunk tickets", tickets.size());
         }
     }
 
