@@ -52,7 +52,8 @@ public final class ShipCrewCarrier {
     public static List<Aboard> aboard(ServerLevel level, ShipFrame frame, BlockRegion extent) {
         List<Aboard> aboard = new ArrayList<>();
         for (ServerPlayer player : level.players()) {
-            ModelPoint local = frame.toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
+            ModelPoint local = feetOf(frame, new WorldPoint(player.getX(), player.getY(), player.getZ()),
+                    player.getEyeHeight());
             if (inside(extent, local)) { aboard.add(new Aboard(player, local)); }
         }
         return aboard;
@@ -94,6 +95,24 @@ public final class ShipCrewCarrier {
     public static WorldPoint standingAt(ShipFrame frame, ModelPoint feet, double eyeHeight) {
         WorldPoint eye = frame.toWorld(new ModelPoint(feet.x(), feet.y() + eyeHeight / frame.scale(), feet.z()));
         return new WorldPoint(eye.x(), eye.y() - eyeHeight, eye.z());
+    }
+
+    /** A standing player's eye height, for a player known only by where she was (a logout record). */
+    public static final double STANDING_EYE_HEIGHT = 1.62;
+
+    /**
+     * Where a player's feet are in a ship's frame, read as artificial gravity reads them: her eye in the world, then
+     * her eye height down the ship's own up ({@code CrewGravityService.feetFromEye}). {@link #standingAt} is its
+     * inverse, so a crew member recorded here and placed there stands where she stood, on a tilted hull too.
+     *
+     * @param frame the ship's frame
+     * @param position the player's entity position in the world
+     * @param eyeHeight her eye height, metres
+     * @return her feet, in the ship's frame
+     */
+    public static ModelPoint feetOf(ShipFrame frame, WorldPoint position, double eyeHeight) {
+        ModelPoint eye = frame.toModel(new WorldPoint(position.x(), position.y() + eyeHeight, position.z()));
+        return new ModelPoint(eye.x(), eye.y() - eyeHeight / frame.scale(), eye.z());
     }
 
     /** Once a tick: a placed player's drag state is forgotten until the hull's teleport is behind her. */

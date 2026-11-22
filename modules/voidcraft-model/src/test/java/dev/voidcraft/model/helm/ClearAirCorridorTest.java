@@ -56,6 +56,11 @@ class ClearAirCorridorTest {
                 .supportMetresPerSecondSquared().y();
     }
 
+    private static double lift(HelmIntent key, double y, double vy, double braking) {
+        return FlightController.demand(key, at(OVERWORLD, y, vy), AssistGains.STANDARD, Optional.empty(), 1.0, FLOOR,
+                braking).supportMetresPerSecondSquared().y();
+    }
+
     @Test
     @DisplayName("below the floor, at it, and with no floor, Up and Down fly the terrain layer's ten metres a second")
     void theTerrainLayerIsUnchanged() {
@@ -111,8 +116,10 @@ class ClearAirCorridorTest {
         double vy = fromVy;
         double t = 0;
         double fastest = 0;
+        // The Helm plans the curve on what this hull's own lift can give (HelmSystem.corridorBraking).
+        double braking = ClearAirCorridor.plannedBraking(liftG * G, G);
         while (key == UP ? y < toY : y > toY) {
-            double asked = lift(key, OVERWORLD, y, vy, FLOOR);
+            double asked = lift(key, y, vy, braking);
             double lift = Math.max(0, Math.min(liftG * G, asked));
             vy += (lift - G) * dt;
             y += vy * dt;
@@ -136,9 +143,11 @@ class ClearAirCorridorTest {
     @Test
     @DisplayName("from the orbital insertion, Down held brings her to the floor at the terrain layer's rate")
     void aWholeDescentArrivesAtTheFloorAtTenMetresASecond() {
-        for (double liftG : new double[] {2.4, 1.15}) {
+        for (double liftG : new double[] {2.4, 1.15, 1.02}) {
             Flight descent = fly(DOWN, INSERTED_Y, 0, FLOOR, liftG);
-            assertTrue(descent.seconds() < 600, liftG + " g: insertion to floor " + descent.seconds() + " s");
+            if (liftG > 2) {
+                assertTrue(descent.seconds() < 600, liftG + " g: insertion to floor " + descent.seconds() + " s");
+            }
             // The hold chases the curve proportionally, so it trails it by the curve's braking over the gain.
             double lag = ClearAirCorridor.PLANNED_BRAKING_METRES_PER_SECOND_SQUARED
                     / AssistGains.STANDARD.dampingLinearPerSecond();
@@ -147,5 +156,20 @@ class ClearAirCorridorTest {
             Flight landing = fly(DOWN, FLOOR, -descent.arrivalSpeed(), -59, liftG);
             assertTrue(landing.arrivalSpeed() <= 10.5, "and meets the ground at " + landing.arrivalSpeed());
         }
+    }
+
+    @Test
+    @DisplayName("the curve plans on half her spare lift, at most 1 m/s^2; with none to spare she keeps 10 m/s")
+    void theCurveIsPlannedOnHerOwnLift() {
+        assertEquals(1.0, ClearAirCorridor.plannedBraking(2.4 * G, G), 1e-12, "an Endeavour gets the whole metre");
+        assertEquals(0.75, ClearAirCorridor.plannedBraking(1.15 * G, G), 1e-12);
+        assertEquals(0.0, ClearAirCorridor.plannedBraking(0.99 * G, G), 1e-12, "a hull that cannot hover");
+        assertEquals(0.0, ClearAirCorridor.plannedBraking(Double.NaN, G), 1e-12);
+        double y = FLOOR + 20_000;
+        assertEquals(10.0, ClearAirCorridor.verticalLimit(y, FLOOR, 0.0), 1e-12, "no lift to spare, no corridor");
+        assertEquals(Math.sqrt(100 + 2 * 0.25 * 20_000), ClearAirCorridor.verticalLimit(y, FLOOR, 0.25), 1e-9);
+        assertEquals(G, lift(UP, y, 10, 0.0), 1e-9, "Up at 10 m/s carries her weight and no more");
+        assertTrue(ClearAirCorridor.verticalLimit(y, FLOOR, 5.0) == ClearAirCorridor.verticalLimit(y, FLOOR),
+                "never more than the planned metre");
     }
 }

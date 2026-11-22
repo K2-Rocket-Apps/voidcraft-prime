@@ -249,7 +249,9 @@ one gravity straight up in the world, on top of whatever the key asks for, so:
   stand, a held Up or Down flies `min(200, sqrt(10² + 2·1·h))` m/s at `h` metres above that floor, a braking
   curve that brings a descending hull back to 10 m/s exactly at the floor. Earth's release height (46.5 km)
   is about six and a half minutes' climb from the ground on it instead of 77, and a descent from an orbital
-  insertion as long. The throttle still scales it; space is unchanged. `inspect flight` line `1a nav:` ends
+  insertion as long. The curve plans on at most 1 m/s² of braking and never more than half the lift she has to spare (a hull with
+  none keeps 10 m/s), and the autopilot does not fly it (it still climbs at 10 m/s). The throttle still scales it;
+  space is unchanged. `inspect flight` line `1a nav:` ends
   `climbLimit=` with the limit where she is.
 - **Up** from rest on a pad lifts her straight off — no forward speed needed — as long as she has
   something that pushes up (the Endeavour has twenty-four ventral lift engines in her keel,

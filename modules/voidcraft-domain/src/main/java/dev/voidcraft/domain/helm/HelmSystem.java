@@ -17,6 +17,8 @@ import dev.voidcraft.model.helm.AutopilotRelease;
 import dev.voidcraft.model.helm.AutopilotTarget;
 import dev.voidcraft.model.helm.AutopilotView;
 import dev.voidcraft.model.helm.ClearAirCorridor;
+import dev.voidcraft.model.helm.DimensionGravity;
+import dev.voidcraft.model.helm.AutopilotGuidance;
 import dev.voidcraft.model.helm.ControlAuthoritySnapshot;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.FlightController;
@@ -166,7 +168,33 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
             return Optional.of(FlightController.HOVER_CLIMB_METRES_PER_SECOND);
         }
         return Optional.of(ClearAirCorridor.verticalLimit(frame.worldAnchor().y(),
-                clearAirFloor.applyAsDouble(frame.dimension())));
+                corridorFloor(ship, sessionOf(ship)), corridorBraking(ship, bound)));
+    }
+
+    /**
+     * Her dimension's clear-air floor, or none while the autopilot flies her: its guidance plans its vertical
+     * braking on the terrain-layer rate (AutopilotGuidance), and a corridor under it would multiply its every
+     * vertical command by up to twenty.
+     */
+    private double corridorFloor(ShipKey ship, Session session) {
+        if (session.autopilot.isPresent()) {
+            return ClearAirCorridor.NONE;
+        }
+        BoundView bound = views.get(ship);
+        return bound == null ? ClearAirCorridor.NONE
+                : clearAirFloor.applyAsDouble(bound.kinematics().frame().dimension());
+    }
+
+    /** The braking her own working lift allows the corridor to plan on (ClearAirCorridor.plannedBraking). */
+    private double corridorBraking(ShipKey ship, BoundView bound) {
+        ShipFrame frame = bound.kinematics().frame();
+        Optional<PropulsionSolution> solution = propulsion.solutionOf(ship);
+        if (solution.isEmpty()) {
+            return 0.0;
+        }
+        double up = AutopilotGuidance.achievableAcceleration(solution.get(),
+                frame.toModel(new WorldVector(0.0, 1.0, 0.0)), bound.kinematics().mass().massKg());
+        return ClearAirCorridor.plannedBraking(up, DimensionGravity.metresPerSecondSquared(frame.dimension()));
     }
 
     /**
@@ -678,8 +706,8 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
                 && !session.intent.assists().weightSupport()
                 ? AccelerationRequest.ZERO
                 : FlightController.demand(session.intent, bound.kinematics(), session.gains,
-                        session.lockedHeading, stickOf(session).fraction(),
-                        clearAirFloor.applyAsDouble(bound.kinematics().frame().dimension()));
+                        session.lockedHeading, stickOf(session).fraction(), corridorFloor(ship.ship(), session),
+                        corridorBraking(ship.ship(), bound));
         var submitted = propulsionCommands.requestAcceleration(
                 PropulsionCommandOrigin.SERVER, ship, demand);
         if (!submitted.isAvailable()) {

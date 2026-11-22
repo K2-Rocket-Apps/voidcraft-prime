@@ -317,18 +317,19 @@ def main() -> int:
                 if not done or "ended DESTINATION" not in done.group(0):
                     record(f"FAIL {ship.kind} did not reach space")
                     return 2
+                # Earth moves about 7.8 km/s through space and a released hull does not carry that (ADR-0163 D4), so
+                # she is out of the 290 km rendezvous range within a minute: check her quickly, then ask at once.
+                # Under way the crew are judged by her field (FIELD), not by positions read one after another.
                 time.sleep(8)
                 flight(ship, "space")
-                settle(ship, "space")
                 where(ship, "space")
                 crew(ship, "space")
                 cargo(ship, "space")
-                inventory(f"{ship.kind}-space")
                 power(ship, "space")
+                inventory(f"{ship.kind}-space")
 
                 # ---- orbital insertion, requested through her Helm ------------------------------------------------
                 say(f"{ship.kind}-insertion")
-                time.sleep(4)
                 mark = server.mark()
                 submitted = reply(f"voidcraftdev planet request {ship.number} enter-orbit",
                                   r"ACCEPTED .*|refused.*|planet: .*", 20)

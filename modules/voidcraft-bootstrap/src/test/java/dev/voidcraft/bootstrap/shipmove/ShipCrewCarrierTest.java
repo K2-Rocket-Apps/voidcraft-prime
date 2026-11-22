@@ -49,6 +49,10 @@ class ShipCrewCarrierTest {
             assertEquals(FEET.x(), back.x(), 1e-6);
             assertEquals(FEET.y(), back.y(), 1e-6);
             assertEquals(FEET.z(), back.z(), 1e-6);
+            // What the roster records of a player standing there is the feet she is put back at.
+            ModelPoint recorded = ShipCrewCarrier.feetOf(tilted, at, EYE);
+            assertEquals(0.0, Math.hypot(Math.hypot(recorded.x() - FEET.x(), recorded.y() - FEET.y()),
+                    recorded.z() - FEET.z()), 1e-6, "recorded and placed by one rule");
             // The point itself, as before, is read back off the deck by up to her eye height.
             ModelPoint old = feetReadBack(tilted, tilted.toWorld(FEET));
             double off = Math.hypot(Math.hypot(old.x() - FEET.x(), old.y() - FEET.y()), old.z() - FEET.z());

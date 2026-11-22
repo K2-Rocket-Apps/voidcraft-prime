@@ -102,6 +102,31 @@ public final class FlightController {
             Optional<WorldVector> lockedHeading,
             double stickScale,
             double clearAirFloorY) {
+        return demand(intent, kinematics, gains, lockedHeading, stickScale, clearAirFloorY,
+                ClearAirCorridor.PLANNED_BRAKING_METRES_PER_SECOND_SQUARED);
+    }
+
+    /**
+     * As {@link #demand(HelmIntent, ShipKinematics, AssistGains, Optional, double, double)}, with the corridor's
+     * curve planned on {@code corridorBraking} ({@link ClearAirCorridor#plannedBraking}).
+     *
+     * @param intent the last admitted intent; idle when none
+     * @param kinematics the tick's bound physics view
+     * @param gains configurable scales
+     * @param lockedHeading world heading captured when heading-hold armed without a target
+     * @param stickScale the Helm's throttle as a fraction, {@code [0, 1]}
+     * @param clearAirFloorY the world y her dimension's clear air begins at, or {@link ClearAirCorridor#NONE}
+     * @param corridorBraking the braking the corridor may plan on for her, m/s^2
+     * @return the demand fed to {@code PropulsionCommands}
+     */
+    public static AccelerationRequest demand(
+            HelmIntent intent,
+            ShipKinematics kinematics,
+            AssistGains gains,
+            Optional<WorldVector> lockedHeading,
+            double stickScale,
+            double clearAirFloorY,
+            double corridorBraking) {
         Objects.requireNonNull(intent, "intent");
         Objects.requireNonNull(kinematics, "kinematics");
         Objects.requireNonNull(gains, "gains");
@@ -172,7 +197,7 @@ public final class FlightController {
                 // engines' alignment cone whenever she was climbing or sinking (ADR-0064 D10).
                 boolean weightless = FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE;
                 double limit = weightless ? HOVER_CLIMB_METRES_PER_SECOND
-                        : ClearAirCorridor.verticalLimit(frame.worldAnchor().y(), clearAirFloorY);
+                        : ClearAirCorridor.verticalLimit(frame.worldAnchor().y(), clearAirFloorY, corridorBraking);
                 ModelVector climb = climb(frame, linearVelocity,
                         intent.translation().y() * intent.throttle() * stickScale, gains, limit);
                 if (weightless) {

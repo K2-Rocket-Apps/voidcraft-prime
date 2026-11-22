@@ -146,10 +146,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     /** ADR-0163's crew placement and drag settling, shared with Issue #745's developer relocation. */
     private final ShipCrewCarrier crew = new ShipCrewCarrier();
     /**
-     * ADR-0170 Amendment 1: the arrived hull held still while the players just placed aboard her finish changing
-     * dimension, then let go with her velocity. At most one, as at most one transfer is in hand.
+     * ADR-0170 Amendment 1: each arrived hull held still while the players just placed aboard her finish changing
+     * dimension, then let go with her velocity. One a ship; a hold outlives its transfer, so the next ship's crossing
+     * can begin, and end, while an earlier hull is still held.
      */
-    private CrewHold crewHold;
+    private final Map<ShipKey, CrewHold> crewHolds = new LinkedHashMap<>();
     /** Holds a previous run wrote down and did not release (a crash while held): let go once each ship loads. */
     private final java.util.Set<ShipKey> staleHolds = new java.util.LinkedHashSet<>();
     /**
@@ -380,7 +381,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
      * and a hull parked at Earth's distance has neither: recovery's fence would wait for good. Her saved pose and
      * shipyard extent are read from VS's own save (read-only, {@code VsSavedTransfer}) and exactly her chunks are
      * ticketed in both worlds the transfer touches, ticking, so the engine loads her wherever she was saved. Bounded by
-     * the prototype's four columns; released with the transfer's other tickets.
+     * the manifest's occupied columns ({@code PlanetTransfer.MAX_COLUMNS}, 16 since ADR-0170 Amendment 1, so at most
+     * a few dozen tickets once, at boot); released with the transfer's other tickets.
      */
     private void loadForRecovery(Path world, Manifest manifest) {
         var saved = new dev.voidcraft.adapter.vs.VsSavedTransfer().inspect(world, manifest.request().adapterBinding());
@@ -475,7 +477,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 Optional<ShipFrame> frame = ships.state().frameOf(handle).value();
                 Optional<BlockRegion> extent = ships.blocks().extentOf(handle).value();
                 if (frame.isEmpty() || extent.isEmpty()) { continue; }
-                ModelPoint local = frame.orElseThrow().toModel(at);
+                ModelPoint local = ShipCrewCarrier.feetOf(frame.orElseThrow(), at, ShipCrewCarrier.STANDING_EYE_HEIGHT);
                 if (!inside(extent.orElseThrow(), local)) { continue; }
                 arrivals.remove(departure.player());
                 arrivals.put(departure.player(), new Arrival(departure.player(), handle.ship(), local,
@@ -809,6 +811,10 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     /** P8 before submission: the hull census within its per-tick cap, then the roster, then the request. */
     private void survey(TickStamp tick) {
         Transfer t = transfer;
+        if (heldForCrew(t.ship)) {
+            abandon("she is still held at rest for her crew from her last crossing", Refusal.BUSY);
+            return;
+        }
         if (t.surveyStarted < 0) { t.surveyStarted = tick.tick(); }
         if (tick.tick() - t.surveyStarted > SURVEY_TICKS) {
             abandon("hull census did not finish within " + SURVEY_TICKS + " ticks; refused before admission",
@@ -1003,8 +1009,9 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                     player.stopRiding();
                 }
                 players++;
-                passengers.add(new Passenger(player.getUUID(), PassengerKind.PLAYER, frame.toModel(
-                        new WorldPoint(player.getX(), player.getY(), player.getZ())), Optional.empty()));
+                passengers.add(new Passenger(player.getUUID(), PassengerKind.PLAYER, ShipCrewCarrier.feetOf(frame,
+                        new WorldPoint(player.getX(), player.getY(), player.getZ()), player.getEyeHeight()),
+                        Optional.empty()));
                 continue;
             }
             String type = String.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
@@ -1546,7 +1553,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
      */
     private void holdForCrew(Manifest manifest, ShipFrame frame, TickStamp tick) {
         ShipKey ship = manifest.fenced().ship();
-        if (crewHold != null && crewHold.ship.equals(ship)) { return; }
+        // A held hull is refused a new crossing (survey), so a hold here is this transfer's own, already taken.
+        if (crewHolds.containsKey(ship)) { return; }
         Map<UUID, ModelPoint> moving = new LinkedHashMap<>();
         for (Passenger passenger : manifest.passengers()) {
             if (passenger.kind() != PassengerKind.PLAYER) { continue; }
@@ -1555,34 +1563,61 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 moving.put(passenger.id(), passenger.localPosition());
             }
         }
-        if (moving.isEmpty() || !ships.holdForCrew(ship, true)) { return; }
-        crewHold = new CrewHold(ship, moving, tick.tick());
+        if (moving.isEmpty()) { return; }
+        // Written down before it takes effect: a crash between the two leaves a record of a hold never taken, which
+        // the next boot lets go harmlessly, never a hull held with no record.
+        CrewHold hold = new CrewHold(ship, moving, tick.tick());
+        crewHolds.put(ship, hold);
         saveCrewHold();
+        if (!ships.holdForCrew(ship, true)) {
+            crewHolds.remove(ship);
+            saveCrewHold();
+            return;
+        }
         note("held ship " + ship.value() + " still while " + moving.size() + " crew change dimension");
     }
 
+    /** Whether a hull is held for her crew now: she is refused a new crossing until she is let go. */
+    private boolean heldForCrew(ShipKey ship) {
+        return crewHolds.containsKey(ship);
+    }
+
     /**
-     * P8: once the hold is in force her crew are put back on her deck at her held pose; she is let go when every one
-     * of their clients is back in her world (no longer changing dimension) and a moment more has passed for each to
-     * land on her deck, when a held player leaves, or after {@link #CREW_HOLD_MAX_TICKS} at the most.
+     * P8: once a hold is in force her crew are put back on her deck at her held pose; she is let go
+     * {@link #CREW_HOLD_SETTLE_TICKS} after her field holds every one of them who is still online, or after
+     * {@link #CREW_HOLD_MAX_TICKS} at the most.
      */
     private void tendCrewHold(TickStamp tick) {
         if (!staleHolds.isEmpty()) {
+            // Never one a hold of this run has taken since: letting that go would end its hold and lose its velocity.
             staleHolds.removeIf(ship -> {
+                if (crewHolds.containsKey(ship)) { return true; }
                 boolean released = ships.holdForCrew(ship, false);
                 if (released) { note("let go ship " + ship.value() + ", held when the last run stopped"); }
                 return released;
             });
-            if (staleHolds.isEmpty() && crewHold == null) { saveCrewHold(); }
+            if (staleHolds.isEmpty()) { saveCrewHold(); }
         }
-        CrewHold hold = crewHold;
-        if (hold == null) { return; }
+        if (crewHolds.isEmpty()) { return; }
+        boolean changed = false;
+        for (var entries = crewHolds.values().iterator(); entries.hasNext(); ) {
+            CrewHold hold = entries.next();
+            if (tendCrewHold(hold, tick)) {
+                entries.remove();
+                changed = true;
+            }
+        }
+        if (changed) { saveCrewHold(); }
+    }
+
+    /** One hold's tick; true when she was let go (or could not be, and is now a stale hold). */
+    private boolean tendCrewHold(CrewHold hold, TickStamp tick) {
         Optional<ShipFrame> frame = ships.directory().resolve(hold.ship).value()
                 .flatMap(handle -> ships.state().frameOf(handle).value());
         boolean waiting = false;
         for (Map.Entry<UUID, ModelPoint> member : hold.crew.entrySet()) {
             ServerPlayer player = server.getPlayerList().getPlayer(member.getKey());
-            if (player == null) { continue; }
+            if (player == null) { continue; } // Gone: nobody to wait for; she is owed a placement on rejoin.
             if (!hold.replaced && frame.isPresent() && levelKey(player.level()).equals(frame.get().dimension())) {
                 // Her pose when she was placed was the last one before the engine stopped integrating her. Her
                 // field is told the feet it put them at, as a turbolift arrival tells it, and takes them there.
@@ -1605,18 +1640,18 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             }
         }
         if (frame.isPresent()) { hold.replaced = true; }
-        if (!waiting && hold.back < 0) { hold.back = tick.tick(); }
+        // A crew member who drops out of her field again starts the settling over.
+        hold.back = waiting ? -1 : hold.back < 0 ? tick.tick() : hold.back;
         long held = tick.tick() - hold.since;
         boolean settled = hold.back >= 0 && tick.tick() - hold.back >= CREW_HOLD_SETTLE_TICKS;
-        if (!settled && held < CREW_HOLD_MAX_TICKS) { return; }
+        if (!settled && held < CREW_HOLD_MAX_TICKS) { return false; }
         boolean released = ships.holdForCrew(hold.ship, false);
         LOGGER.info("PLANET-CREW-HOLD ship={} heldTicks={} crew={} settled={} released={}", hold.ship.value(), held,
                 hold.crew.size(), settled, released);
-        note((settled ? "her crew is back aboard; " : "her crew took too long; ") + "let go ship "
+        note((settled ? "her crew is held aboard; " : "her crew took too long; ") + "let go ship "
                 + hold.ship.value() + " after " + held + " ticks");
         if (!released) { staleHolds.add(hold.ship); }
-        crewHold = null;
-        saveCrewHold();
+        return true;
     }
 
     /**
@@ -1634,7 +1669,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     /** {@code crew-hold.properties}: every ship held for her crew and not yet let go, one key a line. */
     private void saveCrewHold() {
         java.util.Set<ShipKey> held = new java.util.LinkedHashSet<>(staleHolds);
-        if (crewHold != null) { held.add(crewHold.ship); }
+        held.addAll(crewHolds.keySet());
         Path file = directory.resolve("crew-hold.properties");
         Path temporary = directory.resolve("crew-hold.properties.tmp");
         try {
@@ -2501,11 +2536,9 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     /** Stops the journal writer; an unresolved record stays on disk for the next start. */
     public void stop() {
         if (transfer != null) { releaseTickets(transfer); }
-        if (crewHold != null && ships.holdForCrew(crewHold.ship, false)) {
-            // A clean stop never saves a hull held: her velocity is given back and the record removed.
-            crewHold = null;
-            saveCrewHold();
-        }
+        // A clean stop never saves a hull held: her velocity is given back and the record removed.
+        crewHolds.keySet().removeIf(ship -> ships.holdForCrew(ship, false));
+        saveCrewHold();
         journal.close();
     }
 }

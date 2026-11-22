@@ -1009,7 +1009,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   the hull limit is 4,096 blocks in 16 shipyard columns (all three Endeavours cross; the Strake does not), hover climbs
   and sinks on `ClearAirCorridor`'s curve above a world's build height + 256 m (up to 200 m/s; `inspect flight` 1a's
   `climbLimit=`), and an arrived hull is held still (`VsShipAdapter.holdForCrew`, `crew-hold.properties`) until the
-  players she carries have finished changing dimension. `python3 scripts/endeavour-planet-smoke.py` flies all three
+  players she carries have changed dimension and her artificial gravity holds them. `python3 scripts/endeavour-planet-smoke.py` flies all three
   up and down with two real clients and restarts (judged by `scripts/endeavour-planet-judge.py`); `--faults` kills an
   Endeavour at six durable stages (`... judge.py faults`). Same Gradle rule. See
   [`verification/endeavour-planet/README.md`](verification/endeavour-planet/README.md).

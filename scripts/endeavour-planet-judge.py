@@ -140,6 +140,8 @@ def main() -> int:
 
         engines = {m.group(1) for l in rig for m in [re.match(rf"FIELD {kind} ground \S+ held=(\d+)", l)] if m}
 
+        rested = {m.group(1) for l in rig for m in [re.match(rf"REST {kind} (\S+) speed=", l)] if m}
+
         def aboard(stage: str, dim: str) -> None:
             where = anchors.get(stage)
             for name in ("PlanetA", "PlanetB"):
@@ -150,9 +152,12 @@ def main() -> int:
                       field[len("FIELD "):] + f" (her engine id {sorted(engines)})")
                 crew = next((l for l in rig if l.startswith(f"CREW {kind} {stage} {name} ")), "")
                 at = point(crew.split("pos=", 1)[1]) if "pos=" in crew else None
+                # Positions are read one command after another: compared only where she is at rest (REST) or on
+                # the ground; under way the FIELD check above decides.
+                still = stage in rested or stage == "ground"
                 ok = where is not None and where[0] == dim and f"dim={dim}" in crew and at is not None \
-                    and distance(at, where[1]) < 40
-                check(ok, f"{label} {name} is aboard in {dim} at '{stage}'",
+                    and (not still or distance(at, where[1]) < 40)
+                check(ok, f"{label} {name} is in {dim}" + (" beside her anchor" if still else "") + f" at '{stage}'",
                       f"{crew[len('CREW '):][:120]} vs anchor {where[1] if where else None}")
 
         aboard("ground", "minecraft:overworld")
@@ -178,7 +183,7 @@ def main() -> int:
         seconds = re.search(r"after (\d+)s", transfer)
         check("ended DESTINATION" in transfer and seconds and int(seconds.group(1)) < 900,
               f"{label} the flown ascent reached space by itself in minutes", transfer[len("TRANSFER "):])
-        auto = next((l for l in rig if l.startswith(f"AUTO {kind} ")), "")
+        auto = next((l for l in server if f"PLANET-REQUEST request leave-orbit" in l and f" ship {number} by release-height: accepted" in l), "")
         check("by release-height: accepted" in auto, f"{label} the runtime asked for her release at the release height",
               auto[:160])
 
@@ -251,8 +256,13 @@ def main() -> int:
               f"{label} at each crossing she was held still until both players' clients were back aboard, then let go",
               " / ".join(l.split("PLANET-CREW-HOLD ", 1)[-1] for l in holds))
         lets = [l.split("let go ", 1)[-1] for l in server if f"planet crew hold ship=ship#{number} let go" in l]
+        speeds = []
         for line in lets:
-            print(f"  [{kind}] let go: {line[:200]}")
+            v = re.search(r"velocity=\(\s*([-0-9.E+]+)\s+([-0-9.E+]+)\s+([-0-9.E+]+)\)", line)
+            speeds.append(math.sqrt(sum(float(v.group(i)) ** 2 for i in (1, 2, 3))) if v else -1)
+        check(len(lets) == 2 and all("restored=true" in l for l in lets) and all(s > 1 for s in speeds),
+              f"{label} each time she was let go, the velocity she arrived with was given back",
+              " / ".join(f"{s:.1f} m/s" for s in speeds))
         epochs = sorted({v[2] for v in anchors.values()})
         check(len(epochs) >= 3, f"{label} one ship identity, a new epoch at each crossing", str(epochs))
 
@@ -262,7 +272,7 @@ def main() -> int:
         check(bool(lines) and not any("already loaded ship" in l for l in lines),
               f"{name}'s client logged no duplicate ship create")
         phases = {m.group(1) for l in lines for m in [re.search(r"PLANET-CLIENT .*phase=(\w+)", l)] if m}
-        check({"ARRIVED", "RETURNED"} <= phases or {"ARRIVED"} <= phases,
+        check({"SURVEYING", "PREPARING", "ARRIVED", "RETURNED"} <= phases,
               f"{name}'s client was shown each crossing's progress from the server's records", str(sorted(phases)))
     check(not any("QUARANTINE" in l and "PLANET" in l for l in server), "nothing was quarantined")
     end = next((l for l in rig if l.startswith("SHIPS end ")), "")
