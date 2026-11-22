@@ -1,6 +1,6 @@
 # ADR-0170: Production planet handoff (orbit, atmosphere, surface and back)
 
-- Status: Accepted for Issue #41.
+- Status: Accepted for Issue #41. Amendment 1 (2026-11-22, the owner's request for the three Endeavours) accepted.
 - Date: 2026-11-21.
 - Owning issue: [#41](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/41).
 - Builds on [ADR-0163](0163-planet-orbit-and-surface-transitions.md) (#39's staged transfer contract) and
@@ -161,3 +161,91 @@ Unit: `PlanetProductionTest` (validator, insertion, clearance, compatibility, de
 `python3 scripts/planet-transition-judge.py production`, and ADR-0163's `--round-trip`, `--fault-matrix` and
 `--boot-guard` re-run on this code; results in
 [`verification/issue-41-planet-handoff/README.md`](../../verification/issue-41-planet-handoff/README.md).
+
+## Amendment 1 (2026-11-21): Endeavour-class crossings and the clear-air corridor
+
+The owner asked for all three Endeavours (the Endeavour, Endeavour 2 and Endeavour 3) to fly from the Overworld to
+space and back through this production path, keeping their ships, crew and systems. Live runs on the code above found
+two blockers; this amendment decides both and keeps every other decision (one owner, one native move, observe before
+deciding, never a blind retry, quarantine on doubt) unchanged. Evidence:
+[`verification/endeavour-planet/README.md`](../../verification/endeavour-planet/README.md).
+
+### A1. The hull limit is an Endeavour-class hull (supersedes D10's numbers)
+
+All three Endeavours share one layout: 2,374 blueprint blocks (2,422 as `ship spawn` builds them) in a 27 by 48 by
+10 box that straddles at most 3 by 4 shipyard columns. D10 refused them `HULL_LIMIT` (512 blocks in four columns).
+The native move and the scoped save were then measured live on an Endeavour, which D10 asked for before any raise:
+both stay opaque blocking calls in one tick, and their cost is recorded in the evidence, not called bounded. The limit
+is now **4,096 blocks in 16 occupied columns** (`PlanetTransfer.MAX_HULL_BLOCKS`, `MAX_COLUMNS`): an Endeavour with
+room for her crew to build on her. The Strake (about 10,000 blocks) and every capital hull are still refused by name
+before any mutation; incremental engine moves remain their one blocker. Raising the constants only widens what a
+journal may hold, so every earlier journal still reads; a journal written by this build with a hull over 512 blocks is
+refused as unreadable by an older build, which keeps its world closed (ADR-0163 D5) rather than guessing.
+
+The census budget is raised with it, from 128 to **1,024 cells a tick** (`WorkBudget.MAX_CELLS`, for the survey and
+each destination census), so an Endeavour's ~13,000-cell box is walked in 13 ticks a census rather than about a
+hundred; it remains a fixed per-tick slice. Tickets keep their 64: an Endeavour wants at most 60 at any yaw (the world
+chunks under her source box and her shipyard columns in both worlds). `EndeavourPlanetLimitsTest` decides each of
+these numbers from the three blueprints.
+
+### A2. Hover's clear-air corridor (the ascent and descent themselves)
+
+Every hull flies the surface leg under hover, whose Up and Down command a climb rate capped at 10 m/s (ADR-0064 D9).
+That cap is right among terrain; on a planet it made a crossing unflyable: an Endeavour climbed to the release height
+(46,528 m above the surface datum) in about 77 minutes, and the descent from an orbital insertion at 44 km took as
+long. The autopilot flies through the same stick and the same cap. No block can stand above a dimension's build height
+(D5), so above it and a 256 m margin, the **clear-air floor** (y 576 in the Overworld), hover's Up and Down fly
+`ClearAirCorridor`'s braking curve: `min(200, sqrt(10² + 2·B·h))` m/s at `h` metres above the floor, with
+`B` at most 1 m/s² and never more than half of what her own working lift can give beyond her weight
+(`ClearAirCorridor.plannedBraking`, from the allocator's feasible set each tick, as the autopilot measures its braking).
+Sinking with Down held, the curve itself slows her at `B` and she arrives at the floor at the terrain
+layer's rate (plus the proportional hold's lag, `B` over its gain), then sinks at 10 m/s to the ground as before. The
+Endeavours, with about 2.4 g of lift, get the whole metre; a hull with no lift to spare (or one that has lost it) keeps
+10 m/s everywhere, so the corridor never asks a hull for braking she cannot give. The autopilot does not fly the
+corridor: its guidance plans its vertical braking on the 10 m/s stick, and under it the corridor multiplied every
+vertical command by up to twenty (found in review), so while the autopilot holds the stick the floor is ignored.
+200 m/s is inside the speeds crew gravity holds a walker at (Issue #513). Each level's floor is read once at boot from
+its build height (`HelmSystem.useClearAirFloors`); a dimension without gravity, and every height below the floor, is
+exactly as before. `inspect flight` line `1a nav:` ends `climbLimit=`.
+
+### A3. An arrived hull is held at rest until her field holds her crew (amends D4's player placement)
+
+At the corridor's speeds the crossing lost its crew. A hull released into space arrived doing about 180 m/s (her own
+velocity, D2 and ADR-0163 D4), each player was placed aboard once at the arrived pose, and their clients, behind
+Minecraft's loading screen while they changed dimension, moved nobody: the hull was a kilometre and a half away when
+they came back. Two further things were found on the way to the fix. Holding the body static on its own
+(`ServerShip.setStatic`) kept her velocity in the engine, so her crew's clients drew her moving and her field never
+took them. And a hull released into space wears Earth's orientation there, while ADR-0163's carrier put a player's
+position at the feet point itself, upright in the world: weightless, the player never settled onto the tilted deck,
+and her artificial gravity, which reads feet back from the eye along her own up, judged them `NO_DECK`.
+
+So, when a crossing places any online player who is changing dimension, the runtime holds the hull at rest before
+placing them (`VsShipAdapter.holdForCrew`: her own pose with zero velocity through the crossing's qualified teleport
+route, then `setStatic`, inside the adapter), places each player with her eye along the ship's up
+(`ShipCrewCarrier.standingAt`, the inverse of the field's reading), tells the gravity hook where their feet were put
+(the turbolift arrival path, so the field takes them there and their client lands on those feet), and lets her go
+at rest 40 ticks after the field holds every player she carries who is still online (one
+who drops out of the field again starts the 40 ticks over); 600 ticks at the most. A held hull is refused a new
+crossing (`BUSY`) until she is let go, and each held hull has her own hold, so the next ship's crossing can run while
+an earlier hull is still held. The hold is written to `crew-hold.properties` beside the journal before it takes effect and
+removed when it ends; a later boot lets go every hull it names at rest), and a clean stop lets go every hull held.
+
+**A crossing that carries players therefore delivers her at rest** (amends D2 and ADR-0163 D4 for crewed crossings).
+Her velocity was first given back on release, in one step through the same route: both players' clients stopped
+reporting their feet within ten seconds of the 180 m/s step, their field let them go, and she left them behind. A
+hovering hull's Helm damps that velocity within seconds anyway, so nothing a pilot flies is lost. ADR-0163 D4's
+velocity still crosses the native move itself (`PLANET-EVIDENCE` and `PLANET-MOTION` observe it before the hold, as
+#39's judge reads them), and a crossing with no player aboard is never held and keeps it. `PLANET-CREW-HOLD` and `PLANET-CREW-WAIT` (with the field's own verdict) are logged, and
+`/voidcraftdev gravity` now shows each player's last verdict.
+
+### A4. What else the live runs settled
+
+- An engaged autopilot still refuses a crossing by name (D6's autopilot participant, unit-tested in
+  `PlanetProductionTest`), and does not fly the corridor (A2), so it climbs at 10 m/s. The runs fly the ascent and
+  descent on the Helm's keys, which nothing refuses. A release that ends an autopilot course is not built.
+- Earth moves about 7.8 km/s through `voidcraft:space` and a released hull does not carry that (D2), so a hull
+  released at the release height leaves the 290 km rendezvous range within about 40 s; asked later, a re-entry is
+  refused `OUT_OF_RANGE` by name (seen live when the rig waited a minute). A pilot who means to come straight back
+  asks at once.
+- Apart from A3's placement, D1 to D9 ran unchanged for a hull this size: the roster, insertion, obstruction walk,
+  compatibility and progress, on all three ships with two crew aboard.

@@ -5,6 +5,7 @@ import dev.voidcraft.model.helm.AutopilotOrder;
 import dev.voidcraft.model.helm.AutopilotTarget;
 import dev.voidcraft.model.helm.ControlToken;
 import dev.voidcraft.model.helm.HelmThrottle;
+import dev.voidcraft.model.helm.HoverVertical;
 import dev.voidcraft.model.helm.HelmFault;
 import dev.voidcraft.model.helm.HelmFaultCode;
 import dev.voidcraft.model.helm.HelmIntent;
@@ -189,6 +190,41 @@ public final class HelmCommands {
             return HelmResult.unavailable(HelmFault.of(HelmFaultCode.UNAUTHORIZED_ORIGIN, ship));
         }
         return system.setPowerDistribution(ship, actor, tokenId, distribution, tick);
+    }
+
+    /**
+     * Sets how hover's Up and Down are flown if {@code origin} is allowed to (ADR-0064 Amendment 1). Server-only, as
+     * {@link #setThrottle} is.
+     *
+     * @param origin where the command came from
+     * @param ship the incarnation
+     * @param actor the authenticated actor claiming the token
+     * @param tokenId the claimed token
+     * @param vertical the new mode
+     * @param tick the admitting tick
+     * @return the mode as set, or {@code UNAUTHORIZED_ORIGIN} and the token refusals
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public HelmResult<HoverVertical> setVertical(
+            HelmCommandOrigin origin,
+            ShipHandle ship,
+            ActorKey actor,
+            long tokenId,
+            HoverVertical vertical,
+            TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        if (origin == HelmCommandOrigin.CLIENT) {
+            return HelmResult.unavailable(HelmFault.of(HelmFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        return system.setVertical(ship, actor, tokenId, vertical, tick);
+    }
+
+    /**
+     * @param ship the ship
+     * @return how her hover flies Up and Down
+     */
+    public HoverVertical verticalOf(ShipKey ship) {
+        return system.verticalOf(Objects.requireNonNull(ship, "ship"));
     }
 
     /**

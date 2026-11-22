@@ -52,7 +52,8 @@ public final class ShipCrewCarrier {
     public static List<Aboard> aboard(ServerLevel level, ShipFrame frame, BlockRegion extent) {
         List<Aboard> aboard = new ArrayList<>();
         for (ServerPlayer player : level.players()) {
-            ModelPoint local = frame.toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
+            ModelPoint local = feetOf(frame, new WorldPoint(player.getX(), player.getY(), player.getZ()),
+                    player.getEyeHeight());
             if (inside(extent, local)) { aboard.add(new Aboard(player, local)); }
         }
         return aboard;
@@ -64,14 +65,54 @@ public final class ShipCrewCarrier {
         player.setDeltaMovement(0, 0, 0);
     }
 
-    /** Puts a player at a ship-local point of a ship's frame in {@code level}, at rest, keeping her facing. */
+    /**
+     * Puts a player with her feet at a ship-local point of a ship's frame in {@code level}, at rest, keeping her
+     * facing. Her eye is put her eye height above those feet along the ship's own up, and her position her eye height
+     * below that eye in the world, which is how artificial gravity reads feet back from a player (ADR-0079,
+     * {@code CrewGravityService.positionAt}). On a level hull that is the point itself; on one that arrived tilted
+     * (ADR-0170 Amendment 1: a hull released into space wears Earth's orientation there), putting the point itself
+     * left a weightless player's feet beside her deck, and her field never took them.
+     */
     public void place(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local) {
-        WorldPoint at = frame.toWorld(local);
+        WorldPoint at = standingAt(frame, local, player.getEyeHeight());
         VsEntityDragging.forget(player);
         player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
         player.setDeltaMovement(0, 0, 0);
         VsEntityDragging.forget(player);
         settling.put(player.getUUID(), SETTLE_TICKS);
+    }
+
+    /**
+     * The entity position of a player whose feet are at a ship-local point: her eye her eye height above those feet
+     * along the ship's own up, and her position that height below the eye in the world. It is the inverse of how
+     * artificial gravity reads feet back ({@code CrewGravityService.feetFromEye}), whatever the ship's attitude.
+     *
+     * @param frame the ship's frame
+     * @param feet where the feet go, in her frame
+     * @param eyeHeight the player's eye height, metres
+     * @return the world position to put the player at
+     */
+    public static WorldPoint standingAt(ShipFrame frame, ModelPoint feet, double eyeHeight) {
+        WorldPoint eye = frame.toWorld(new ModelPoint(feet.x(), feet.y() + eyeHeight / frame.scale(), feet.z()));
+        return new WorldPoint(eye.x(), eye.y() - eyeHeight, eye.z());
+    }
+
+    /** A standing player's eye height, for a player known only by where she was (a logout record). */
+    public static final double STANDING_EYE_HEIGHT = 1.62;
+
+    /**
+     * Where a player's feet are in a ship's frame, read as artificial gravity reads them: her eye in the world, then
+     * her eye height down the ship's own up ({@code CrewGravityService.feetFromEye}). {@link #standingAt} is its
+     * inverse, so a crew member recorded here and placed there stands where she stood, on a tilted hull too.
+     *
+     * @param frame the ship's frame
+     * @param position the player's entity position in the world
+     * @param eyeHeight her eye height, metres
+     * @return her feet, in the ship's frame
+     */
+    public static ModelPoint feetOf(ShipFrame frame, WorldPoint position, double eyeHeight) {
+        ModelPoint eye = frame.toModel(new WorldPoint(position.x(), position.y() + eyeHeight, position.z()));
+        return new ModelPoint(eye.x(), eye.y() - eyeHeight / frame.scale(), eye.z());
     }
 
     /** Once a tick: a placed player's drag state is forgotten until the hull's teleport is behind her. */

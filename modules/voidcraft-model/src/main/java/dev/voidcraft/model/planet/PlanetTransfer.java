@@ -21,8 +21,16 @@ public final class PlanetTransfer {
     /** Of those, players. */
     public static final int MAX_PLAYERS = 16;
     public static final int MAX_CHECKPOINTS = 32;
-    public static final int MAX_HULL_BLOCKS = 512;
-    public static final int MAX_COLUMNS = 4;
+    /**
+     * The largest hull a crossing moves: an Endeavour-class ship (Endeavour, Endeavour 2 and Endeavour 3 are 2,374
+     * blocks in at most 12 occupied shipyard columns) with room for her crew to build on her. ADR-0170 Amendment 1
+     * raised it from #39's 512 blocks in four columns after the move and the scoped save were measured live on all
+     * three; escorts and capital hulls (the Strake's ~10,000 blocks and up) are still refused {@code HULL_LIMIT}.
+     * Raising it only widens what a journal may hold, so every earlier journal still reads.
+     */
+    public static final int MAX_HULL_BLOCKS = 4_096;
+    /** Occupied 16-by-16 shipyard columns: the Endeavour's 27-by-48 footprint straddles at most 3 by 4. */
+    public static final int MAX_COLUMNS = 16;
 
     private PlanetTransfer() { }
 

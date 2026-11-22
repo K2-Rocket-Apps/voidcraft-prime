@@ -370,6 +370,9 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         out[BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT] = degradedActuatorCount(ship);
         out[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         out[BridgeStationBlockEntity.HELM_IDX_THROTTLE_PERMILLE] = helm.throttleOf(ship).permille();
+        if (helm.verticalOf(ship) == dev.voidcraft.model.helm.HoverVertical.FINE) {
+            out[BridgeStationBlockEntity.HELM_IDX_ASSISTS] |= BridgeStationBlockEntity.HELM_ASSIST_FINE_HOVER;
+        }
         out[BridgeStationBlockEntity.HELM_IDX_POWER] = BridgeStationBlockEntity.packPower(helm.distributionOf(ship));
         writeAutopilot(out, helm.autopilotOf(ship));
         return Optional.of(out);

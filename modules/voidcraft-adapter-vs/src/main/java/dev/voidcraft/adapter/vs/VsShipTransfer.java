@@ -75,7 +75,7 @@ final class VsShipTransfer implements ShipTransferPort {
             inspectionTick = tick.tick(); inspectedThisTick = 0;
         }
         int used = 0;
-        int allowance = Math.min(budget.cells(), 128 - inspectedThisTick);
+        int allowance = Math.min(budget.cells(), WorkBudget.MAX_CELLS - inspectedThisTick);
         while (!survey.complete() && used < allowance) {
             BlockCell cell = survey.nextCell();
             String state = host.cell(sample.motion().frame().dimension(), cell);

@@ -198,6 +198,7 @@ import dev.voidcraft.domain.station.AutopilotHandler;
 import dev.voidcraft.domain.station.HelmIntentHandler;
 import dev.voidcraft.domain.station.HelmPowerDistributionHandler;
 import dev.voidcraft.domain.station.HelmThrottleHandler;
+import dev.voidcraft.domain.station.HelmVerticalModeHandler;
 import dev.voidcraft.domain.station.NavTargetHandler;
 import dev.voidcraft.domain.navigation.NavTargetRegistry;
 import dev.voidcraft.domain.navigation.NavigableContacts;
@@ -1040,6 +1041,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         NavTargetRegistry navTargets = new NavTargetRegistry();
         NavigableContacts navigableContacts = new NavigableContacts(knowledge, navTargets);
         HelmSystem helm = new HelmSystem(propulsion, propulsionCommands, Optional.empty(), navigableContacts);
+        // ADR-0170 Amendment 1: hover climbs and sinks faster in clear air, above each level's build height and a
+        // margin, where no block can stand. The levels are fixed for the run, so the floors are read once.
+        java.util.Map<DimensionKey, Double> clearAirFloors = new java.util.HashMap<>();
+        for (ServerLevel level : server.getAllLevels()) {
+            clearAirFloors.put(dimensionKeyOf(level),
+                    dev.voidcraft.model.helm.ClearAirCorridor.floorAbove(level.getMaxBuildHeight()));
+        }
+        java.util.Map<DimensionKey, Double> floors = java.util.Map.copyOf(clearAirFloors);
+        helm.useClearAirFloors(dimension -> floors.getOrDefault(dimension,
+                dev.voidcraft.model.helm.ClearAirCorridor.NONE));
         PhysicsResultIngestor ingest = new PhysicsResultIngestor(propulsion);
         FlightTickDriver flight = new FlightTickDriver(helm, propulsion, ingest);
         // ADR-0069: each ship is solved under the smallest ADR-0003 tier its graph fits, so a patrol
@@ -2435,6 +2446,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ViewerRequestHandler(viewerSelections));
         // Issue #283 (ADR-0077): the Helm's throttle lever, its autopilot, and its own navigation target.
         stationBus.register(new HelmThrottleHandler(helmCommands));
+        stationBus.register(new HelmVerticalModeHandler(helmCommands));
         stationBus.register(new HelmPowerDistributionHandler(helmCommands));
         stationBus.register(new AutopilotHandler(
                 helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
@@ -2674,6 +2686,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     ship -> matchSides.sideOf(ship).isPresent()
                             ? Optional.of("she is fighting a match") : Optional.empty(),
                     dev.voidcraft.adapter.fabric.planet.PlanetTransitionPacket::send));
+            // ADR-0170 Amendment 1: an arrived hull is held still until her field holds every player she carries.
+            composedPlanets.useCrewCarriage((player, ship) -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                Optional<Long> engine = ships.engineIdFor(ship);
+                return gravity != null && engine.isPresent()
+                        && gravity.holding(player.getUUID()).equals(engine);
+            }, player -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                return gravity == null ? "no gravity hook" : gravity.judged(player.getUUID());
+            }, (player, ship, feet) -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                if (gravity != null) {
+                    gravity.placed(player, ship, feet);
+                }
+            });
             dev.voidcraft.bootstrap.planet.PlanetCompatibility.register(composedPlanets.compatibility(),
                     new dev.voidcraft.bootstrap.planet.PlanetCompatibility.Sources(
                             ship -> helm.autopilotOrderOf(ship).filter(order -> order.mode()

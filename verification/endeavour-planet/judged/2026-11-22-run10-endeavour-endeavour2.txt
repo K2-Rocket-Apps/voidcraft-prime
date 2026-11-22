@@ -1,0 +1,78 @@
+PASS [endeavour] a chest and two standing cells were found on her bridge
+PASS [endeavour] both players were put aboard on her bridge
+PASS [endeavour] PlanetA is held by her own artificial gravity at 'ground' -- endeavour ground PlanetA held=4 settled=true (her engine id ['4'])
+PASS [endeavour] PlanetA is in minecraft:overworld beside her anchor at 'ground' -- endeavour ground PlanetA dim=minecraft:overworld pos=1.4969462373963411,-57.00002114757575,62.50740449055749 vs anchor (0.4, -54.6, 51.5)
+PASS [endeavour] PlanetB is held by her own artificial gravity at 'ground' -- endeavour ground PlanetB held=4 settled=true (her engine id ['4'])
+PASS [endeavour] PlanetB is in minecraft:overworld beside her anchor at 'ground' -- endeavour ground PlanetB dim=minecraft:overworld pos=-0.503053665495008,-57.000020128445115,62.50741394395261 vs anchor (0.4, -54.6, 51.5)
+PASS [endeavour] below the clear-air floor the Helm allows 10 m/s and she climbs no faster -- 7 samples, fastest 9.9
+PASS [endeavour] high in clear air she climbs at up to the corridor's 200 m/s, flown by her own Helm -- fastest 200.0 m/s, highest sample y=45716
+PASS [endeavour] the flown ascent reached space by itself in minutes -- endeavour ascent PLANET planet transfer 1 ASCEND ended DESTINATION after 412s
+PASS [endeavour] the runtime asked for her release at the release height -- [01:15:43] [Server thread/INFO] (voidcraft/planet) PLANET-REQUEST request leave-orbit sol/earth ship 1 by release-height: accepted #1
+PASS [endeavour] PlanetA is held by her own artificial gravity at 'space' -- endeavour space PlanetA held=4 settled=true (her engine id ['4'])
+PASS [endeavour] PlanetA is in voidcraft:space at 'space' -- endeavour space PlanetA dim=voidcraft:space pos=-1493459.325827483,176644.81658992634,-25622.522592802827 vs anchor (-1493467.0, 176650.3, -25629.5)
+PASS [endeavour] PlanetB is held by her own artificial gravity at 'space' -- endeavour space PlanetB held=4 settled=true (her engine id ['4'])
+PASS [endeavour] PlanetB is in voidcraft:space at 'space' -- endeavour space PlanetB dim=voidcraft:space pos=-1493460.885867465,176644.31897462351,-25621.37426592963 vs anchor (-1493467.0, 176650.3, -25629.5)
+PASS [endeavour] in space the chest holds its 13 diamonds exactly once -- {'minecraft:overworld': 0, 'voidcraft:space': 13}
+PASS [endeavour] enter-orbit was pressed through her Helm station -- endeavour enter-orbit ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command 
+PASS [endeavour] she was inserted into upper orbit -- endeavour insertion PLANET planet transfer 2 DESCEND ended DESTINATION
+PASS [endeavour] the insertion put her in upper orbit -- chart height 43135.3
+PASS [endeavour] PlanetA is held by her own artificial gravity at 'inserted' -- endeavour inserted PlanetA held=4 settled=true (her engine id ['4'])
+PASS [endeavour] PlanetA is in minecraft:overworld beside her anchor at 'inserted' -- endeavour inserted PlanetA dim=minecraft:overworld pos=-81663.51853946057,43196.96560352031,-44428.564078398165 vs anchor (-81653.4, 43199.3, -44433.1)
+PASS [endeavour] PlanetB is held by her own artificial gravity at 'inserted' -- endeavour inserted PlanetB held=4 settled=true (her engine id ['4'])
+PASS [endeavour] PlanetB is in minecraft:overworld beside her anchor at 'inserted' -- endeavour inserted PlanetB dim=minecraft:overworld pos=-81664.15765260154,43196.96621471138,-44430.4589477269 vs anchor (-81653.4, 43199.3, -44433.1)
+PASS [endeavour] in clear air she sinks at up to the corridor's 200 m/s -- fastest -200.0 m/s
+PASS [endeavour] below the floor she sinks at the terrain layer's 10 m/s (never faster than 12.5) -- 10 samples, fastest -10.0
+PASS [endeavour] she touched down on the ground by ordinary physics, flown -- endeavour y=-55.62996634934095 after 404s
+PASS [endeavour] PlanetA is held by her own artificial gravity at 'landed' -- endeavour landed PlanetA held=4 settled=true (her engine id ['4'])
+PASS [endeavour] PlanetA is in minecraft:overworld beside her anchor at 'landed' -- endeavour landed PlanetA dim=minecraft:overworld pos=-81662.62949640419,-57.99370456498956,-44425.92486628108 vs anchor (-81652.5, -55.6, -44430.4)
+PASS [endeavour] PlanetB is held by her own artificial gravity at 'landed' -- endeavour landed PlanetB held=4 settled=true (her engine id ['4'])
+PASS [endeavour] PlanetB is in minecraft:overworld beside her anchor at 'landed' -- endeavour landed PlanetB dim=minecraft:overworld pos=-81663.26628421947,-57.9931564182743,-44427.82051316187 vs anchor (-81652.5, -55.6, -44430.4)
+PASS [endeavour] landed, the chest holds its 13 diamonds exactly once -- {'minecraft:overworld': 13, 'voidcraft:space': 0}
+PASS [endeavour] her power networks are the same on the ground, in space and landed -- {'ground': 1, 'space': 1, 'landed': 1}
+PASS [endeavour] two crossings, by exactly two native moves -- 2 moves
+PASS [endeavour] each crossing proved one owner, digest-verified components, power and cargo, and the crew -- transfer=1 engine=DESTINATION storage=DESTINATION sourceBlocks=0 destinationBlocks=2423 generations={component / transfer=2 engine=DESTINATION storage=DESTINATION sourceBlocks=0 destinationBlocks=2423 generations={component
+PASS [endeavour] the same hull, block for block, inside the crossing's hull limit -- [2423, 2423]
+PASS [endeavour] at each crossing she was held still until both players' clients were back aboard, then let go -- ship=1 heldTicks=41 crew=2 settled=true released=true / ship=1 heldTicks=41 crew=2 settled=true released=true
+PASS [endeavour] each time she was let go at rest, her crew held aboard -- at rest (arrived with velocity=(-1.956E+0  1.807E+2  7.562E+1)) / at rest (arrived with velocity=( 0.000E+0 -1.315E+2  0.000E+0))
+PASS [endeavour] one ship identity, a new epoch at each crossing -- [3, 5, 7]
+PASS [endeavour2] a chest and two standing cells were found on her bridge
+PASS [endeavour2] both players were put aboard on her bridge
+PASS [endeavour2] PlanetA is held by her own artificial gravity at 'ground' -- endeavour2 ground PlanetA held=5 settled=true (her engine id ['5'])
+PASS [endeavour2] PlanetA is in minecraft:overworld beside her anchor at 'ground' -- endeavour2 ground PlanetA dim=minecraft:overworld pos=401.49717072302843,-57.00002114757521,62.50732726959461 vs anchor (400.4, -54.6, 51.5)
+PASS [endeavour2] PlanetB is held by her own artificial gravity at 'ground' -- endeavour2 ground PlanetB held=5 settled=true (her engine id ['5'])
+PASS [endeavour2] PlanetB is in minecraft:overworld beside her anchor at 'ground' -- endeavour2 ground PlanetB dim=minecraft:overworld pos=399.4971709239005,-57.00002012844459,62.50738017986969 vs anchor (400.4, -54.6, 51.5)
+PASS [endeavour2] below the clear-air floor the Helm allows 10 m/s and she climbs no faster -- 7 samples, fastest 9.9
+PASS [endeavour2] high in clear air she climbs at up to the corridor's 200 m/s, flown by her own Helm -- fastest 200.0 m/s, highest sample y=45980
+PASS [endeavour2] the flown ascent reached space by itself in minutes -- endeavour2 ascent PLANET planet transfer 3 ASCEND ended DESTINATION after 403s
+PASS [endeavour2] the runtime asked for her release at the release height -- [01:30:48] [Server thread/INFO] (voidcraft/planet) PLANET-REQUEST request leave-orbit sol/earth ship 2 by release-height: accepted #1
+PASS [endeavour2] PlanetA is held by her own artificial gravity at 'space' -- endeavour2 space PlanetA held=5 settled=true (her engine id ['5'])
+PASS [endeavour2] PlanetA is in voidcraft:space at 'space' -- endeavour2 space PlanetA dim=voidcraft:space pos=167308.68970959954,176075.9233248087,1562881.7275447387 vs anchor (167299.2, 176076.0, 1562887.2)
+PASS [endeavour2] PlanetB is held by her own artificial gravity at 'space' -- endeavour2 space PlanetB held=5 settled=true (her engine id ['5'])
+PASS [endeavour2] PlanetB is in voidcraft:space at 'space' -- endeavour2 space PlanetB dim=voidcraft:space pos=167309.54147270267,176075.20368714773,1562883.3878523167 vs anchor (167299.2, 176076.0, 1562887.2)
+PASS [endeavour2] in space the chest holds its 21 diamonds exactly once -- {'minecraft:overworld': 0, 'voidcraft:space': 21}
+PASS [endeavour2] enter-orbit was pressed through her Helm station -- endeavour2 enter-orbit ACCEPTED voidcraft:nav.planet_transition on ship#2 at station#14 (voidcraft:helm) (enter-orbit sol/earth); the comman
+PASS [endeavour2] she was inserted into upper orbit -- endeavour2 insertion PLANET planet transfer 4 DESCEND ended DESTINATION
+PASS [endeavour2] the insertion put her in upper orbit -- chart height 43579.0
+PASS [endeavour2] PlanetA is held by her own artificial gravity at 'inserted' -- endeavour2 inserted PlanetA held=5 settled=true (her engine id ['5'])
+PASS [endeavour2] PlanetA is in minecraft:overworld at 'inserted' -- endeavour2 inserted PlanetA dim=minecraft:overworld pos=-313140.49680377776,43640.61895089648,-141856.71197684965 vs anchor (-313118.8, 43643.0, -141799.7)
+PASS [endeavour2] PlanetB is held by her own artificial gravity at 'inserted' -- endeavour2 inserted PlanetB held=5 settled=true (her engine id ['5'])
+PASS [endeavour2] PlanetB is in minecraft:overworld at 'inserted' -- endeavour2 inserted PlanetB dim=minecraft:overworld pos=-313149.29546604905,43640.61899634262,-141874.4442519171 vs anchor (-313118.8, 43643.0, -141799.7)
+PASS [endeavour2] in clear air she sinks at up to the corridor's 200 m/s -- fastest -200.0 m/s
+PASS [endeavour2] below the floor she sinks at the terrain layer's 10 m/s (never faster than 12.5) -- 10 samples, fastest -10.0
+PASS [endeavour2] she touched down on the ground by ordinary physics, flown -- endeavour2 y=-55.62996637319063 after 413s
+PASS [endeavour2] PlanetA is held by her own artificial gravity at 'landed' -- endeavour2 landed PlanetA held=5 settled=true (her engine id ['5'])
+PASS [endeavour2] PlanetA is in minecraft:overworld beside her anchor at 'landed' -- endeavour2 landed PlanetA dim=minecraft:overworld pos=-316441.5252926351,-57.997299614934064,-150447.54772948433 vs anchor (-316443.4, -55.6, -150458.4)
+PASS [endeavour2] PlanetB is held by her own artificial gravity at 'landed' -- endeavour2 landed PlanetB held=5 settled=true (her engine id ['5'])
+PASS [endeavour2] PlanetB is in minecraft:overworld beside her anchor at 'landed' -- endeavour2 landed PlanetB dim=minecraft:overworld pos=-316443.5194106441,-57.99726075067535,-150447.39385215857 vs anchor (-316443.4, -55.6, -150458.4)
+PASS [endeavour2] landed, the chest holds its 21 diamonds exactly once -- {'minecraft:overworld': 21, 'voidcraft:space': 0}
+PASS [endeavour2] her power networks are the same on the ground, in space and landed -- {'ground': 1, 'space': 1, 'landed': 1}
+PASS [endeavour2] two crossings, by exactly two native moves -- 2 moves
+PASS [endeavour2] each crossing proved one owner, digest-verified components, power and cargo, and the crew -- transfer=3 engine=DESTINATION storage=DESTINATION sourceBlocks=0 destinationBlocks=2423 generations={component / transfer=4 engine=DESTINATION storage=DESTINATION sourceBlocks=0 destinationBlocks=2423 generations={component
+PASS [endeavour2] the same hull, block for block, inside the crossing's hull limit -- [2423, 2423]
+PASS [endeavour2] at each crossing she was held still until both players' clients were back aboard, then let go -- ship=2 heldTicks=41 crew=2 settled=true released=true / ship=2 heldTicks=41 crew=2 settled=true released=true
+PASS [endeavour2] each time she was let go at rest, her crew held aboard -- at rest (arrived with velocity=(-2.853E+0  1.813E+2  8.004E+1)) / at rest (arrived with velocity=( 0.000E+0 -6.000E+0  0.000E+0))
+PASS [endeavour2] one ship identity, a new epoch at each crossing -- [3, 5, 7]
+  measured transfer=1 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=37 invokeToTerminalTicks=30 nativeMs=594.170349 scopedSaveMs=969.932068 journalBytes=198 wallMs=13790.509911
+  measured transfer=2 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=43 invokeToTerminalTicks=31 nativeMs=173.505229 scopedSaveMs=926.773543 journalBytes=299 wallMs=24508.623299
+  measured transfer=3 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=30 invokeToTerminalTicks=34 nativeMs=72.363596 scopedSaveMs=847.004632 journalBytes=400 wallMs=6540.884821
+  measured transfer=4 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=48 invokeToTerminalTicks=33 nativeMs=68.77903 scopedSaveMs=1203.198562 journalBytes=501 wallMs=9753.581078

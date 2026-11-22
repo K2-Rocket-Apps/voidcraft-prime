@@ -346,7 +346,9 @@ public final class HelmConsolePresentation {
             targetState = ConsoleState.WARNING;
         }
         return new HelmNavView(
-                ConsoleText.of("voidcraft.console.permille_percent", nav.throttlePermille() / 10),
+                nav.fineHover()
+                        ? ConsoleText.of("voidcraft.helm.throttle.fine", nav.throttlePermille() / 10)
+                        : ConsoleText.of("voidcraft.console.permille_percent", nav.throttlePermille() / 10),
                 nav.throttlePermille(),
                 ConsoleText.of("voidcraft.helm.altitude_line", tenths(nav.altitudeMetres()),
                         signedTenths(nav.verticalSpeedMetresPerSecond())),

@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.scenario;
 
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.application.damage.DamageClaim;
 import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.domain.atmosphere.AirlockRequestResult;
@@ -30,6 +31,7 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationRoles;
 import java.util.ArrayList;
+import dev.voidcraft.model.helm.HoverVertical;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -657,19 +659,55 @@ public final class SandboxScenario implements ScenarioDefinition {
                         + r.context().systems().registry().recordsOf(endeavour.ship(r.context()).key()).size()
                         + " components discovered, " + EndeavourHull.CONSOLES + " consoles bound")));
 
-        // The one moment anybody sits aboard: cap the cores, then stand down.
+        // The one moment anybody sits aboard: cap the cores, set her Helm to full-power vertical, then stand down.
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, label(prefix, "setup-engineer"), endeavour,
-                EnumSet.of(CombatSteps.Station.ENGINEERING)));
+                EnumSet.of(CombatSteps.Station.ENGINEERING, CombatSteps.Station.HELM)));
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, label(prefix, "endeavour-cores"), endeavour,
                 CORE_CAP_WATTS));
+        steps.add(fullPowerVertical(label(prefix, "endeavour-vertical"), endeavour));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "setup-engineer-leaves"),
                 "stand the setup engineer down", r -> {
                     ScenarioContext ctx = r.context();
                     ctx.crew().release(endeavour.engineer(), ctx.now());
                     endeavour.engineer = null;
+                    ctx.crew().release(endeavour.pilot(), ctx.now());
+                    endeavour.pilot = null;
                     r.beat(name + ": the setup engineer stood down; every console is free");
                 }));
         return steps;
+    }
+
+    /**
+     * The Endeavour's setup pilot sets her Helm to full-power vertical (ADR-0064 Amendment 1), through the station
+     * pipeline as the Fine Hover key would, pressing again until the Helm's readout says it landed.
+     *
+     * @param label the step's label
+     * @param endeavour her crew record, whose pilot is seated
+     * @return the step
+     */
+    static ScenarioStep fullPowerVertical(String label, CrewedShip endeavour) {
+        long[] pressed = {Long.MIN_VALUE / 2};
+        return ScenarioStep.of(ScenarioLifecycle.SETUP, label,
+                endeavour + "'s setup pilot to set her Helm to full-power vertical (ADR-0064 Amendment 1)", 600,
+                run -> pressed[0] = Long.MIN_VALUE / 2,
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    boolean fine = ctx.systems().bridge().helmStatus(endeavour.ship(ctx).key())
+                            .map(words -> (words[BridgeStationBlockEntity.HELM_IDX_ASSISTS]
+                                    & BridgeStationBlockEntity.HELM_ASSIST_FINE_HOVER) != 0)
+                            .orElse(true);
+                    if (!fine) {
+                        run.beat(endeavour + ": Up and Down fly at full power; FINE HOVER on her Helm is the"
+                                + " 10 m/s hover");
+                        return StepOutcome.DONE;
+                    }
+                    if (run.elapsedTicks() - pressed[0] >= 20) {
+                        pressed[0] = run.elapsedTicks();
+                        ctx.crew().vertical(endeavour.pilot(), HoverVertical.FULL);
+                    }
+                    return StepOutcome.CONTINUE;
+                },
+                run -> endeavour + "'s Helm never left FINE HOVER");
     }
 
     static ScenarioBuild.Fitted fitted() {

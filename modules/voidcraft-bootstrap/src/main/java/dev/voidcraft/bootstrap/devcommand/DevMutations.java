@@ -429,6 +429,39 @@ final class DevMutations {
     }
 
     /**
+     * Sets how hover flies Up and Down (ADR-0064 Amendment 1), with the same server-origin grant {@link #helmManeuver}
+     * uses and bypassing the same station lease and nothing else, as a console's {@code helm.set_vertical_mode} does.
+     *
+     * @param ctx the dev context
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param mode {@code full} or {@code fine}
+     * @return what happened
+     */
+    static String helmVertical(DevCommandContext ctx, ShipHandle ship, ActorKey actor, String mode) {
+        dev.voidcraft.model.helm.HoverVertical vertical;
+        try {
+            vertical = dev.voidcraft.model.helm.HoverVertical.valueOf(mode.toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            throw new DevCommandException("vertical is full or fine, got " + mode);
+        }
+        TickStamp now = ctx.tick();
+        HelmResult<ControlToken> token = developerToken(ctx, ship, actor, now);
+        if (!token.isAvailable()) {
+            return "refused, " + token.fault().orElseThrow().code();
+        }
+        HelmResult<dev.voidcraft.model.helm.HoverVertical> set = ctx.helmCommands().setVertical(
+                HelmCommandOrigin.SERVER, ship, actor, token.orElseThrow().id(), vertical, now);
+        if (!set.isAvailable()) {
+            return "refused, " + set.fault().orElseThrow().code();
+        }
+        return "ok, vertical " + vertical + " on " + ship.ship()
+                + (vertical == dev.voidcraft.model.helm.HoverVertical.FULL
+                ? "; Up and Down ask for her full lift and downward thrust" : "; Up and Down fly a steady 10 m/s")
+                + ". This bypasses the station lease a console would hold.";
+    }
+
+    /**
      * Moves the Helm's power distribution (ADR-0098) with the same server-origin grant
      * {@link #helmManeuver} uses and bypassing the same station lease and nothing else: the
      * distribution is {@code HelmSystem}'s own and every consumer (the shields' recharge demand, the
