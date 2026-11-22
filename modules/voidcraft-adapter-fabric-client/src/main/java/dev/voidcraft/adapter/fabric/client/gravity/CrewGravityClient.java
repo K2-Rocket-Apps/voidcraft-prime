@@ -60,6 +60,14 @@ public final class CrewGravityClient {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/gravity");
 
+    /**
+     * The most a held player is carried in one tick, blocks (400 m/s, the fastest a hull drops out of warp). A bigger
+     * step is a teleport of her hull, not motion: the owner's playtest (2026-11-22) and its live check saw a warp
+     * arrival move her 10,500 km between two client ticks, the hold carry its player that far, keep the step as his
+     * velocity, and let him go with it when her transform went missing, so he flew off at thousands of km/s.
+     */
+    static final double MAX_CARRIED_PER_TICK = 20.0;
+
     /** How many ticks in a row her transform may be missing before a held player is let go. */
     static final int TRANSFORM_GRACE_TICKS = 10;
     /**
@@ -520,6 +528,10 @@ public final class CrewGravityClient {
         LOGGER.info("Issue #513: the local player was let go: {}", lastRelease);
         Optional<Matrix4dc> transform = VsClientShipTransforms.tickShipToWorld(player.level(), ship);
         if (transform.isEmpty()) {
+            // No hull to read a velocity from: they leave with what they had, never with a teleport's step.
+            if (player.getDeltaMovement().length() > MAX_CARRIED_PER_TICK) {
+                player.setDeltaMovement(0, 0, 0);
+            }
             return;
         }
         Vector3d world = transform.get().transformDirection(new Vector3d(velocity), new Vector3d());
@@ -688,7 +700,9 @@ public final class CrewGravityClient {
         double z = eye.z();
         Vec3 before = player.position();
         player.setPos(x, y, z);
-        player.setDeltaMovement(x - before.x, y - before.y, z - before.z);
+        Vec3 step = new Vec3(x - before.x, y - before.y, z - before.z);
+        // A step longer than a hull can fly in a tick is her teleport (a warp move): not motion to keep.
+        player.setDeltaMovement(step.length() > MAX_CARRIED_PER_TICK ? Vec3.ZERO : step);
         player.setOnGround(onGround);
         player.resetFallDistance();
         faceWorld(player, shipToWorld);

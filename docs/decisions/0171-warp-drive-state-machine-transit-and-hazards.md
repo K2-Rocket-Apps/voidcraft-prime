@@ -176,6 +176,20 @@ and gone in seconds. ADR-0170 Amendment 1 found the same of a planet crossing. N
 put at her lane point at rest (`WarpRuntime.laneMotion`, `WarpLaneMotionTest`); an empty hull keeps the lane's
 velocity, as D2 says. `WARP-MOVE` logs the velocity she was given and how many riders she carried.
 
+The live check (`verification/warp-crew/capture.sh`, a real client in survival on the Endeavour's bridge) then showed a
+second way off her. A second after an arrival, the client had lost her transform (`TRANSFORM_MISSING`), dragged its
+player 85 km back along the lane, and the server took that position. It came right by itself within seconds, but it
+is a player off his ship. So for `PLACEMENT_WATCH_TICKS` (200) after each move, the server watches the players it
+placed. One it finds outside her hull is put back where they stood (`WARP-REPLACE`), at most 5 times, 10 ticks
+apart. A player who steps off on purpose in that time is pulled back up to 5 times before the bubble lets them go.
+
+A second run showed why the client went off: the player was flung 12,000 km to the world border. While a field holds a
+player, `CrewGravityClient.place` carries them with her hull each tick and sets their velocity to the tick's step.
+At the arrival her client transform moved 10,500 km in one tick, so the step became their velocity. The hold then let
+them go (`TRANSFORM_MISSING`) with no transform to read a velocity from, and kept it. Weightless in space, nothing
+slowed them. A step over `MAX_CARRIED_PER_TICK` (20 blocks, 400 m/s) is now a teleport, not motion: it is not kept as
+velocity, and a release with no transform drops any such velocity.
+
 ## Consequences
 
 - A warp costs two native moves and the chunks prepared for her; the space between systems is never loaded.
