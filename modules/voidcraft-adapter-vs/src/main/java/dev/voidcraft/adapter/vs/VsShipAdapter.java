@@ -564,6 +564,8 @@ public final class VsShipAdapter {
             "voidcraft/dev-relocation".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     /** The fence each developer relocation holds, by ship; server thread only. */
     private final Map<ShipKey, dev.voidcraft.model.planet.PlanetTransfer.Id> developerRelocations = new HashMap<>();
+    /** ADR-0170 Amendment 1: hulls held still for their crew, and the velocity each had when she was held. */
+    private final Map<ShipKey, Vector3d[]> crewHolds = new HashMap<>();
     private long developerRelocationSequence;
 
     /**
@@ -690,6 +692,59 @@ public final class VsShipAdapter {
         developerRelocations.remove(record.key());
         LOGGER.info("dev relocation ship={} resumed in {} as {}", record.key(), actual, record.handle());
         return VsConversions.frameOf(record.handle(), actual, ship.getTransform()).value();
+    }
+
+    /**
+     * Holds a ship still for her crew, or lets her go (ADR-0170 Amendment 1). A crossing places each player aboard at
+     * the hull's arrived pose, but the player's client then shows a loading screen while it changes dimension and
+     * moves nobody; a hull that arrived at 200 m/s was a kilometre away when her crew's clients came back. While a
+     * player she carries is still changing dimension, and until her artificial gravity holds them, she is held at
+     * rest: her own pose with zero velocity, through the same qualified teleport route as the crossing, and then
+     * {@code setStatic}, on the public {@code ServerShip} API, so that nothing integrates her. Holding her static
+     * alone was tried live: the engine kept reporting her 180 m/s, her crew's clients drew her moving, and her field
+     * never took one of them. Let go, she stays at rest: a crossing that carries players delivers her at rest
+     * (ADR-0170 Amendment 1, A3), where one with nobody aboard keeps ADR-0163 D4's velocity.
+     *
+     * @param ship the ship, by key: the crossing gives her a new epoch while she is held
+     * @param still whether to hold her
+     * @return whether the engine has her loaded, so the request was applied
+     */
+    public boolean holdForCrew(ShipKey ship, boolean still) {
+        VsShipRecord record = byKey.get(Objects.requireNonNull(ship, "ship"));
+        LoadedServerShip engine = record == null ? null : engineShipOf(record);
+        if (engine == null) { return false; }
+        if (still) {
+            if (!crewHolds.containsKey(ship)) {
+                crewHolds.put(ship, new Vector3d[] {new Vector3d(engine.getVelocity()),
+                        new Vector3d(engine.getAngularVelocity())});
+            }
+            boolean stopped = teleportInPlace(record, engine, WorldVector.ZERO, WorldVector.ZERO);
+            engine.setStatic(true);
+            LOGGER.info("planet crew hold ship={} held at rest={} velocity={} omega={}", ship, stopped,
+                    crewHolds.get(ship)[0], crewHolds.get(ship)[1]);
+            return true;
+        }
+        Vector3d[] held = crewHolds.remove(ship);
+        engine.setStatic(false);
+        // Let go at rest. Given back in one step (live: 180 m/s through the teleport route), her velocity left both
+        // players behind within ten seconds, their field's hold lost with their clients' reports; the Helm's hover
+        // would have damped it within seconds anyway.
+        LOGGER.info("planet crew hold ship={} let go at rest (arrived with velocity={})", ship,
+                held == null ? "none" : held[0]);
+        return true;
+    }
+
+    /** Her own pose, with the given velocities, through the qualified teleport route; false when it cannot be read. */
+    private boolean teleportInPlace(VsShipRecord record, LoadedServerShip engine, WorldVector linear,
+            WorldVector angular) {
+        DimensionKey dimension = dimensionKeyOf(engine.getChunkClaimDimension());
+        ServerLevel level = levelOf(dimension);
+        var frame = VsConversions.frameOf(record.handle(), dimension, engine.getTransform());
+        if (level == null || !frame.isAvailable()) { return false; }
+        server.getCommands().performPrefixedCommand(
+                server.createCommandSourceStack().withLevel(level).withPermission(4).withSuppressedOutput(),
+                VsTransferCommand.encode(record.engineId(), new Motion(frame.orElseThrow(), linear, angular)));
+        return true;
     }
 
     /** Transfer indexes require explicit rebuilt-epoch evidence; the normal no-discovery-job gate is insufficient. */

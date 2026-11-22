@@ -63,6 +63,8 @@ public final class HelmNavKeys {
     public static final int POWER_SET_BASE = 84;
     /** Every family back to its balanced four pips, id 122. */
     public static final int POWER_BALANCE = 122;
+    /** FINE HOVER: toggle Up and Down between full power and the 10 m/s hover (ADR-0064 Amendment 1), id 123. */
+    public static final int VERTICAL_MODE = 123;
     private static final int POWER_PIP_SETTINGS =
             PowerDistribution.MAX_PIPS - PowerDistribution.MIN_PIPS + 1;
 
@@ -89,6 +91,8 @@ public final class HelmNavKeys {
     public static final Key THROTTLE_UP_ONE = new Key("voidcraft.helm.throttle.up_one", THROTTLE_BASE + 2);
     /** +10 % throttle. */
     public static final Key THROTTLE_UP_TEN = new Key("voidcraft.helm.throttle.up_ten", THROTTLE_BASE + 3);
+    /** Toggle FINE HOVER. */
+    public static final Key FINE_HOVER = new Key("voidcraft.helm.fine_hover", VERTICAL_MODE);
     /** Autopilot off. */
     public static final Key OFF = new Key("voidcraft.helm.autopilot.key.off", AUTOPILOT_OFF);
     /** Autopilot hold. */

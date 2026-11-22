@@ -115,6 +115,15 @@ final class HoloViewPage {
                 previous = mark;
             }
         }
+        if (selected == null && f.shipTarget && !f.foreignTarget) {
+            // Following the ship's target: this seat's own mark for the same hull carries the reticle.
+            for (int index = 0; index < MARKS.size(); index++) {
+                OverlayMark mark = MARKS.mark(index);
+                if (mark.token().equals(f.designated.token()) && mark.kind() == OverlayMark.Kind.BRACKET) {
+                    selected = mark;
+                }
+            }
+        }
         for (int index = 0; index < MARKS.size(); index++) {
             OverlayMark mark = MARKS.mark(index);
             if (mark != selected) {
@@ -385,9 +394,7 @@ final class HoloViewPage {
         int rgb = f.relationRgb(contact.relation().orElse(null));
         int textX = (int) cardX + 7;
         int textY = (int) cardY + 5;
-        pen.text(Component.empty().append(TacticalHoloFrame.tokenLabel(contact)).append(" ")
-                .append(Component.translatable(OverlayKeys.relationKey(contact.relation().orElse(null)))), textX,
-                textY, rgb, HoloPen.LEFT);
+        pen.text(f.designatedLabel(), textX, textY, rgb, HoloPen.LEFT);
         TargetPageModel.Readings readings = f.target.readings();
         pen.fitted(Component.empty().append(f.words(readings.range())).append("  ")
                 .append(f.words(readings.closing())), textX, textY + 11, cardWidth - 14, HoloPen.TEXT, HoloPen.LEFT);

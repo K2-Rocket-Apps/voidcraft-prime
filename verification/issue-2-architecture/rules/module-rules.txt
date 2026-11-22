@@ -240,6 +240,13 @@ permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.hooks.VSGameEve
 permit voidcraft-adapter-vs-client org.valkyrienskies.core.util.events.EventEmitterImpl
 # VsShipHide reaches the Sodium render-list map by the duck method's name; the contract test names the duck to pin it.
 permit-test voidcraft-adapter-vs-client org.valkyrienskies.mod.mixinducks.mod_compat.sodium.RenderSectionManagerDuck
+# ADR-0064 Amendment 1: a client crosshair pick judges each ship by where she is drawn. Valkyrien Skies'
+# clipIncludeShips casts through a client ship's render transform but filters ships by her newest world box, which a
+# fast vertical climb carries metres clear of the ray. RaycastRenderBoundsMixin names its target and the two call sites
+# it wraps (VSGameUtilsKt.getShipsIntersecting, Ship.getWorldAABB) by string; VsPickBoundsContractTest pins both
+# against 2.4.11.
+permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.world.RaycastUtilsKt
+permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.VSGameUtilsKt
 # Issue #324, ADR-0002: read-only boot preflight copies the two active server distances into plain values.
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreConfig
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreConfig$Server

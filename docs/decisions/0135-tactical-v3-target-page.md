@@ -748,6 +748,45 @@ hull through the Master Systems Display's bounded scan, as the console does, whe
 on a GPU is the owner's to measure. The issue's Tactical Tractor page is the Operations console's since ADR-0073 and
 was not in scope.
 
+### B9. After the owner's first GPU run (2026-11-21)
+
+- **The View page's picture and the Target page's TRACK CAM are as sharp as the glass they fill.** Both are ADR-0083's
+  local seat view, which had always been drawn at the smallest viewscreen picture (512 by 288) and stretched to the
+  window. Each frame the console now asks for the picture its box needs at the viewer's coverage setting
+  (`ViewscreenImage.guiCoverage`, `forCoverage`): the whole window for the View page, half of it for the TRACK CAM,
+  never above the player's own viewscreen cap (Voidcraft's graphics preset: 1280 by 720 at Medium, the default; 1920
+  by 1080 at High). The pass's adaptive rate and its pool's limit are unchanged, so a large picture costs what a large
+  main viewscreen costs.
+- **The wheel moves the chase camera the other way:** wheel up pulls it back from her, wheel down brings it in.
+  The hull cameras' zoom and the holotank's zoom are unchanged.
+- **A contact's hull in the holotank is drawn at the whole disclosed shell** (`ContactMeshes.of(shell, true)`), not
+  the 12-cell miniature, which only the small tanks' icons (the View page's corner, the combat HUD) keep. Every
+  target picture (the Target page, the Battlespace's TARGET card and the Science console's card) draws the whole
+  shell too. The shell is what
+  ADR-0134 sends: 16 cells at BETTER and 32 at DEEP, so a contact the survey array has analysed to DEEP is drawn as
+  finely as her own 26-cell outline, and one held only at BETTER at 16. A finer shell would need ADR-0134 changed on
+  the server. Its size comes from the size band against her own hull's length: a band her own length falls in is her
+  size, so a sister ship is drawn as large as she is; a band above or below is drawn at its middle length against
+  hers, held to between 0.3 and 3 times her size. A contact with no size band, or a ship whose own hull is not yet
+  sampled, keeps the old banded icon. The band says how big and never where, so this discloses nothing it did not.
+- **The console follows the ship's target when its own seat designates nothing.** With ENGAGE ALL fighting, the
+  ship's Tactical picture (ADR-0066) is its server seat's, so the main viewscreen showed the target locked while the
+  console, which drew only the player's own seat (ADR-0096's consequence), said NO TARGET. Now, while this seat has no
+  designation and the ship's picture this client is already sent has one, the Target page, the Battlespace's target
+  card and reticle, and the track camera show that target, titled SHIP'S TARGET, with its lock, range, rate, shield and
+  hull from the ship's picture. A contact number resolves only against the seat that minted it, so the console finds
+  the same hull in its own report by place (`SameContact`: the nearest own positioned contact within both fixes'
+  quanta and 4 m; two hulls never stand in one place) and draws it under its own number with its own disclosed shell;
+  with no such contact it is named by its relation and drawn as its class glyph, and its number is given to nothing
+  that looks contacts up (the reticle's motion and the cameras' follow get a reserved value). The two pictures are
+  sent on cadences of their own, so the match allows for how far the target's disclosed velocity carries it in 0.4 s
+  and holds the contact it matched while it stays within twice that reach, so it does not flap. The View page draws
+  the reticle on this seat's own mark for the matched hull. Nothing new is disclosed, and every key still acts for
+  this seat alone, as ADR-0096 D5 has it: the keys that act on a designation (RELEASE, PURSUE, a bank row's fire)
+  stay dark under the ship's target, since pressing one would only take the console back from ENGAGE ALL. If the
+  player's own seat is the ship's picture source (it was opened before ENGAGE ALL's seat), the picture carries this
+  seat's empty designation and there is nothing to follow: which seat is the source is ADR-0066's server rule.
+
 ### Review
 
 Four independent reviews by separate agents, each with a different brief: code (correctness, rules, threading),

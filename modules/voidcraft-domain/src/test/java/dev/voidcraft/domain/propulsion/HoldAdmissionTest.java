@@ -82,10 +82,21 @@ class HoldAdmissionTest {
     }
 
     @Test
-    @DisplayName("under gravity the support is her weight, and nothing changes")
+    @DisplayName("under gravity a support that carries her weight admits nothing new")
     void nothingChangesUnderGravity() {
         ActuatorFeasibility reduced = ActuatorFeasibility.reduce(SAMPLES, ModelVector.ZERO);
-        assertSame(reduced, PropulsionSystem.admittedForTheHold(reduced, SAMPLES, DOWN.scaled(5.0),
+        assertSame(reduced, PropulsionSystem.admittedForTheHold(reduced, SAMPLES, DOWN.scaled(-10.0),
                 levelIn(new DimensionKey("minecraft", "overworld"))));
+    }
+
+    @Test
+    @DisplayName("ADR-0064 Amendment 1: under gravity a support that points down admits the engines that push down")
+    void aDownwardSupportUnderGravityAdmitsTheDorsalMains() {
+        ActuatorFeasibility reduced = ActuatorFeasibility.reduce(SAMPLES, ModelVector.ZERO);
+        ActuatorFeasibility admitted = PropulsionSystem.admittedForTheHold(reduced, SAMPLES, DOWN.scaled(5.0),
+                levelIn(new DimensionKey("minecraft", "overworld")));
+        assertEquals(List.of(new ComponentKey(2)), admitted.feasible().stream()
+                .map(actuator -> actuator.descriptor().key()).toList(), "the downward main brakes her climb");
+        assertEquals(1, admitted.exclusions().size(), "the forward main is still outside its cone");
     }
 }

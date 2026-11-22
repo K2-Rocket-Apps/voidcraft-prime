@@ -68,6 +68,9 @@ public final class MovingShipActions {
     private static long routeBoardings;
     private static long routeMoves;
     private static final Map<BlockPos, BlockState> controlFloor = new LinkedHashMap<>();
+    private static BlockPos chair;
+    private static int seatedTicks;
+    private static int satAt;
 
     public static void register() {
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> heard(message.getString()));
@@ -188,6 +191,7 @@ public final class MovingShipActions {
                 log(mc, "CONSOLES discovered=" + consoles.size());
             }
             if (mode.equals("WALKOFF") || mode.equals("FLOOR")) prepareReleaseControl(mc);
+            if (mode.equals("SEAT")) prepareSeat(mc);
         }
         if (mode.isEmpty()) return;
         tick++;
@@ -205,6 +209,83 @@ public final class MovingShipActions {
             }
         }
         if (mode.equals("WALKOFF") || mode.equals("FLOOR")) releaseControl(mc);
+        if (mode.equals("SEAT")) seat(mc);
+    }
+
+    /** ADR-0064 Amendment 1's live check: a command chair on her deck, sat in and left while she flies. */
+    private static void prepareSeat(Minecraft mc) {
+        var held = CrewGravityClient.status();
+        if (held.isEmpty()) { log(mc, "SEAT FAIL no_hold_before_seat"); finish(mc); return; }
+        origin = placementDeck(mc, held.get());
+        if (origin == null) { log(mc, "SEAT FAIL no_clear_plating_row"); finish(mc); return; }
+        chair = origin.offset(2, 0, 0);
+        seatedTicks = 0;
+        satAt = -1;
+        command(mc, "setblock " + coords(chair) + " voidcraft:command_chair");
+        stageAt(mc, origin.getX() + .5, origin.getY() + .01, origin.getZ() + .5);
+        log(mc, "SEAT SETUP chair=" + coords(chair) + " speed=" + speed(mc));
+    }
+
+    private static void seat(Minecraft mc) {
+        if (tick < 40) {
+            CrewGravityClient.status().ifPresent(pose ->
+                    aim(mc, chair.getX() + .5, chair.getY() + .45, chair.getZ() + .5));
+            return;
+        }
+        if (tick == 40) {
+            String block = BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(chair).getBlock()).toString();
+            log(mc, "SEAT CLICK block=" + block + " actual=" + describe(mc.hitResult) + " speed=" + speed(mc));
+            KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(1));
+            return;
+        }
+        var vehicle = mc.player.getVehicle();
+        boolean sitting = vehicle != null && vehicle.getClass().getSimpleName().equals("VoidcraftSeatEntity");
+        if (satAt < 0) {
+            if (sitting) {
+                satAt = tick;
+                log(mc, "SEAT SAT tick=" + tick + " speed=" + speed(mc));
+            } else if (tick > 120) {
+                log(mc, "SEAT FAIL never_seated actual=" + describe(mc.hitResult)); cleanupSeat(mc); finish(mc);
+            }
+            return;
+        }
+        int since = tick - satAt;
+        if (since <= 120) {
+            if (!sitting) {
+                log(mc, "SEAT FAIL thrown_out after=" + since + " speed=" + speed(mc)); cleanupSeat(mc); finish(mc);
+                return;
+            }
+            double drift = vehicle.position().distanceTo(net.minecraft.world.phys.Vec3.atBottomCenterOf(chair));
+            if (drift > 1.5) {
+                log(mc, "SEAT FAIL seat_left_chair drift=" + drift); cleanupSeat(mc); finish(mc);
+                return;
+            }
+            seatedTicks++;
+            if (since == 60) shot(mc, "seated");
+            return;
+        }
+        // Stand up the way a pilot does: hold sneak until the seat's failsafe lets go.
+        mc.options.keyShift.setDown(sitting);
+        if (!sitting) {
+            mc.options.keyShift.setDown(false);
+            if (CrewGravityClient.status().isPresent() && CrewGravityClient.serverHolds()) {
+                log(mc, "SEAT PASS seated=" + seatedTicks + " speed=" + speed(mc));
+                cleanupSeat(mc);
+                finish(mc);
+            } else if (since > 400) {
+                log(mc, "SEAT FAIL not_held_after_standing cause=" + CrewGravityClient.lastRelease());
+                cleanupSeat(mc);
+                finish(mc);
+            }
+        } else if (since > 300) {
+            mc.options.keyShift.setDown(false);
+            log(mc, "SEAT FAIL could_not_stand"); cleanupSeat(mc); finish(mc);
+        }
+    }
+
+    private static void cleanupSeat(Minecraft mc) {
+        mc.options.keyShift.setDown(false);
+        if (chair != null) command(mc, "setblock " + coords(chair) + " minecraft:air");
     }
 
     private static void placement(Minecraft mc) {
@@ -792,7 +873,8 @@ public final class MovingShipActions {
                         for (BlockPos cell : List.of(feet.offset(dx, 0, 0), feet.offset(0, 0, dx))) {
                             String floor = BuiltInRegistries.BLOCK.getKey(
                                     mc.level.getBlockState(cell.below()).getBlock()).toString();
-                            clear &= (floor.equals("voidcraft:hull_plating") || floor.equals("voidcraft:hull_plate"))
+                            // Endeavour 2 and 3 are plated in their graded plates (capital_hull_plate and the like).
+                            clear &= (floor.equals("voidcraft:hull_plating") || floor.endsWith("hull_plate"))
                                     && mc.level.getBlockState(cell).isAir()
                                     && mc.level.getBlockState(cell.above()).isAir();
                         }

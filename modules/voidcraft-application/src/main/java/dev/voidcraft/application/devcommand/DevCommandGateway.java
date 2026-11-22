@@ -267,6 +267,17 @@ public interface DevCommandGateway {
     String helmThrottle(ShipHandle ship, ActorKey actor, int percent);
 
     /**
+     * Sets how hover flies Up and Down, full power or the FINE 10 m/s hover (ADR-0064 Amendment 1), with the same
+     * server-origin grant as {@link #helmManeuver}.
+     *
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param mode {@code full} or {@code fine}
+     * @return what happened
+     */
+    String helmVertical(ShipHandle ship, ActorKey actor, String mode);
+
+    /**
      * Moves the Helm's power distribution (Issue #283, ADR-0098) with the same server-origin grant as
      * {@link #helmManeuver}: one family set to this many pips and the other two rebalanced, or all three
      * back to four.

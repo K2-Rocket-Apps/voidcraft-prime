@@ -17,12 +17,21 @@ public interface PlanetTransferPorts {
     enum Progress { PENDING, READY, REFUSED }
 
     record WorkBudget(int cells, int newChunks, int totalTickets) {
+        /**
+         * Census cells read in one tick, by the survey and by each destination census: one loaded block state each.
+         * 1,024 (ADR-0170 Amendment 1, raised from #39's 128) walks an Endeavour's ~13,000-cell shipyard box in
+         * 13 ticks instead of about a hundred, and is still a bounded slice of one tick.
+         */
+        public static final int MAX_CELLS = 1_024;
+        public static final int MAX_TICKETS = 64;
+
         public WorkBudget {
-            if (cells < 0 || cells > 128 || newChunks < 0 || newChunks > 1 || totalTickets < 0 || totalTickets > 64) {
-                throw new IllegalArgumentException("planet work budget exceeds prototype limits");
+            if (cells < 0 || cells > MAX_CELLS || newChunks < 0 || newChunks > 1 || totalTickets < 0
+                    || totalTickets > MAX_TICKETS) {
+                throw new IllegalArgumentException("planet work budget exceeds its limits");
             }
         }
-        public static WorkBudget standard() { return new WorkBudget(128, 1, 64); }
+        public static WorkBudget standard() { return new WorkBudget(MAX_CELLS, 1, MAX_TICKETS); }
         public static WorkBudget cachedOnly() { return new WorkBudget(0, 0, 64); }
     }
 

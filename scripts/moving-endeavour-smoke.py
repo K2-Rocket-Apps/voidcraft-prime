@@ -9,6 +9,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 
@@ -22,8 +23,16 @@ parser.add_argument('--route-only', action='store_true', help='Compare an identi
 parser.add_argument('--with-route', action='store_true', help='Also measure the walking loop before each placement phase')
 parser.add_argument('--trace-use', action='store_true', help='Observe server packet gates and actual use results')
 parser.add_argument('--speeds', default='35 50 100 0')
+parser.add_argument('--ship', default='endeavour', choices=['endeavour', 'endeavour2', 'endeavour3'],
+                    help='Which Endeavour to spawn; all three share the deck plan the drivers walk')
+parser.add_argument('--vertical', action='store_true',
+                    help='ADR-0064 Amendment 1: fly her in the overworld, climbing at full power first, then hold each'
+                         ' speed vertically (throttle-set full-power hover), reversing up and down while the crew acts')
+parser.add_argument('--reverse-every', type=float, default=30.0,
+                    help='Seconds between Up/Down reversals in --vertical phases')
 args = parser.parse_args()
 args.actions = args.actions or args.placement_only or args.route_only
+dimension = 'minecraft:overworld' if args.vertical else 'voidcraft:space'
 root = args.repo.resolve()
 report = root / 'build/reports/runtime/moving-endeavour' / args.tag
 report.mkdir(parents=True, exist_ok=True)
@@ -118,7 +127,15 @@ def wait_for(pattern, seconds=120, since=0):
     raise TimeoutError(pattern)
 
 
+command_lock = threading.Lock()
+
+
 def command(text):
+    with command_lock:
+        send_command(text)
+
+
+def send_command(text):
     if args.integrated:
         with command_file.open('a') as stream:
             stream.write(text + '\n')
@@ -168,13 +185,13 @@ try:
             command('gamemode creative CrewWalker')
             command('effect give CrewWalker minecraft:resistance infinite 255 true')
             command('effect give CrewWalker minecraft:water_breathing infinite 0 true')
-            command('execute in voidcraft:space run forceload add -8064 -9120 -7936 -8880')
+            command('execute in ' + dimension + ' run forceload add -8064 -9120 -7936 -8880')
             time.sleep(5)
-            command('execute in voidcraft:space run voidcraftdev ship spawn endeavour -8000 100 -9000')
+            command('execute in ' + dimension + ' run voidcraftdev ship spawn ' + args.ship + ' -8000 100 -9000')
             ship = wait_for(r'spawned as ship#(\d+)', 900).group(1)
             command('say MOVING SHIP ' + ship)
             time.sleep(20)
-            command('execute in voidcraft:space run tp CrewWalker -7960 120 -9040')
+            command('execute in ' + dimension + ' run tp CrewWalker -7960 120 -9040')
             command('voidcraftdev helm ' + ship + ' up')
             time.sleep(1)
             command('voidcraftdev helm ' + ship + ' stop')
@@ -183,14 +200,53 @@ try:
             wait_for(r'CREWSPEED BOARDED', 90)
             time.sleep(3)
             command('say CREWSPEED DO WALK')
+            reverser = None
+            if args.vertical:
+                # Full power, crew aboard and walking: the climb nothing capped before (it was 10 m/s).
+                command('voidcraftdev helm ' + ship + ' vertical full')
+                command('voidcraftdev helm ' + ship + ' throttle 100')
+                command('say CREWSPEED MARK endeavour-fullpower-climb')
+                command('voidcraftdev helm ' + ship + ' up')
+                peak = 0.0
+                end = time.monotonic() + 15
+                while time.monotonic() < end:
+                    peak = max(peak, speed(ship))
+                command('say CREWSPEED FULLPOWER peak=' + format(peak, '.3f'))
+                command('voidcraftdev gravity')
+                # All Stop holds her altitude and lets her coast across the world; Emergency Stop damps every
+                # axis, so the run starts each phase from rest.
+                command('voidcraftdev helm ' + ship + ' estop')
+                end = time.monotonic() + 600
+                while speed(ship) > .5:
+                    if time.monotonic() > end:
+                        raise TimeoutError('full-power climb braking')
+                command('say CREWSPEED FULLPOWER stopped')
+                command('voidcraftdev inspect flight ' + ship)
             for target in map(int, args.speeds.split()):
-                if not target:
-                    command('voidcraftdev helm ' + ship + ' stop')
+                if reverser is not None:
+                    reverser[0].set()
+                    reverser[1].join()
+                    reverser = None
+                if args.vertical and target:
+                    # The throttle sets the full-power climb's envelope: 500 m/s times the lever (FlightController).
+                    command('voidcraftdev helm ' + ship + ' estop')
+                    end = time.monotonic() + 600
+                    while speed(ship) > 1.0:
+                        if time.monotonic() > end:
+                            raise TimeoutError('vertical stop before ' + str(target))
+                    command('voidcraftdev helm ' + ship + ' throttle ' + str(target // 5 + 2))
+                    command('voidcraftdev helm ' + ship + ' up')
+                    end = time.monotonic() + 240
+                    while speed(ship) < target:
+                        if time.monotonic() > end:
+                            raise TimeoutError('vertical speed ramp ' + str(target))
+                elif not target:
+                    command('voidcraftdev helm ' + ship + (' estop' if args.vertical else ' stop'))
                     end = time.monotonic() + 900
                     while speed(ship) > .1:
                         if time.monotonic() > end:
                             raise TimeoutError('stationary control braking')
-                if target:
+                if target and not args.vertical:
                     if speed(ship) > target * 1.1:
                         command('voidcraftdev helm ' + ship + ' stop')
                         end = time.monotonic() + 900
@@ -209,6 +265,18 @@ try:
                 command('say CREWSPEED SPEED endeavour ' + str(target) + ' ' + str(speed(ship)))
                 command('say CREWSPEED DO SHOT endeavour-' + str(target))
                 command('voidcraftdev gravity')
+                if args.vertical and target:
+                    stop = threading.Event()
+
+                    def reverse(stop=stop):
+                        up = False
+                        while not stop.wait(args.reverse_every):
+                            command('voidcraftdev helm ' + ship + (' up' if up else ' down'))
+                            command('say CREWSPEED REVERSED ' + ('up' if up else 'down'))
+                            up = not up
+                    worker = threading.Thread(target=reverse, daemon=True)
+                    worker.start()
+                    reverser = (stop, worker)
                 if args.actions:
                     command('say CREWSPEED DO STILL')
                     time.sleep(2)
@@ -224,6 +292,11 @@ try:
                     since = server_log.stat().st_size
                     command('say MOVING DO ' + ('ROUTE' if args.route_only else 'PLACE'))
                     wait_for('MOVING ' + ('ROUTE' if args.route_only else 'PLACE') + ' DONE', 120, since)
+                    if args.vertical and not args.route_only:
+                        # Sit in a command chair on her deck and stand up again while she climbs and sinks.
+                        since = server_log.stat().st_size
+                        command('say MOVING DO SEAT')
+                        wait_for('MOVING SEAT DONE', 120, since)
                     command('gamemode creative CrewWalker')
                     command('item replace entity CrewWalker weapon.mainhand with minecraft:air')
                     if not args.placement_only and not args.route_only:
@@ -231,7 +304,7 @@ try:
                         command('say MOVING DO CONSOLES')
                         wait_for('MOVING CONSOLES DONE', 1200, since)
                     command('say CREWSPEED DO WALK')
-                if target == 35:
+                if target == 35 and not args.vertical:
                     command('say CREWSPEED MARK endeavour-turn-35')
                     command('voidcraftdev helm ' + ship + ' yawleft')
                     time.sleep(1)
@@ -251,6 +324,10 @@ try:
                     command('say MOVING DO REBOARD')
                     wait_for('MOVING REBOARD DONE', 45, since)
                     time.sleep(2)
+            if reverser is not None:
+                reverser[0].set()
+                reverser[1].join()
+                reverser = None
             command('say CREWSPEED MARK endeavour-control')
             command('say CREWSPEED DO NOFIELD')
             time.sleep(6)
@@ -295,4 +372,6 @@ if args.actions:
         judge_args.append('--placement-only')
     if args.route_only:
         judge_args.append('--route-only')
+    if args.vertical:
+        judge_args.append('--vertical')
     subprocess.run(judge_args, check=True)

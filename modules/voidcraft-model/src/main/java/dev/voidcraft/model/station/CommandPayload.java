@@ -752,6 +752,23 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * How hover flies Up and Down (ADR-0064 Amendment 1): set outright, or, with no mode, toggled from where it stands
+     * when the command drains (a console key is a toggle, and the mode is server state).
+     *
+     * @param mode the mode to set; empty to toggle
+     */
+    record HelmVerticalPayload(Optional<dev.voidcraft.model.helm.HoverVertical> mode) implements CommandPayload {
+        public HelmVerticalPayload {
+            Objects.requireNonNull(mode, "mode");
+        }
+
+        /** @return the toggle a console key sends */
+        public static HelmVerticalPayload toggle() {
+            return new HelmVerticalPayload(Optional.empty());
+        }
+    }
+
+    /**
      * The Helm's power distribution (task #35, ADR-0098): one family set to a number of pips, the other two
      * rebalanced by the server from where they stand; or, with no family, every family put back to balanced.
      *

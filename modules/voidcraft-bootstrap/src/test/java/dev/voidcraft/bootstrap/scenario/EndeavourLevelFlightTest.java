@@ -50,6 +50,8 @@ class EndeavourLevelFlightTest {
         ScenarioContext ctx = run.context();
         ScenarioShip endeavour = ctx.ship(SandboxScenario.ENDEAVOUR);
         CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
+        // ADR-0064 D9 and D10 are FINE HOVER's law since Amendment 1; the Endeavours fit out FULL.
+        assertTrue(ctx.crew().vertical(helm, dev.voidcraft.model.helm.HoverVertical.FINE).accepted());
         harness.world.recentreOnBlocks(endeavour.key(), KG_PER_BLOCK);
         // And turned as she really turns: her own blocks' inertia, not the fake plate's.
         harness.world.setMomentOfInertia(endeavour.key(), inertiaOfBlocks());
@@ -249,6 +251,8 @@ class EndeavourLevelFlightTest {
             ScenarioContext ctx = run.context();
             ScenarioShip endeavour = ctx.ship(SandboxScenario.ENDEAVOUR);
             CrewSeat helm = ctx.crew().seat("player at Helm", endeavour, StationRoles.HELM, true);
+            // ADR-0064 D9 and D10 are FINE HOVER's law since Amendment 1; the Endeavours fit out FULL.
+            assertTrue(ctx.crew().vertical(helm, dev.voidcraft.model.helm.HoverVertical.FINE).accepted());
             harness.world.recentreOnBlocks(endeavour.key(), KG_PER_BLOCK);
             harness.world.setMomentOfInertia(endeavour.key(), inertiaOfBlocks());
             harness.world.integrateRotation(true);

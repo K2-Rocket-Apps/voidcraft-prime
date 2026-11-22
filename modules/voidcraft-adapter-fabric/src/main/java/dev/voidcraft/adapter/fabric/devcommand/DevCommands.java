@@ -592,6 +592,15 @@ public final class DevCommands {
                             return gateway.helmThrottle(
                                     handle, actorFor(ctx), IntegerArgumentType.getInteger(ctx, "percent"));
                         })));
+        // ADR-0064 Amendment 1: full-power or FINE hover, with the same grant and nothing more.
+        LiteralArgumentBuilder<CommandSourceStack> vertical = Commands.literal("vertical");
+        for (String mode : List.of("full", "fine")) {
+            vertical.then(Commands.literal(mode).executes(ctx -> runReporting(ctx, () -> {
+                DevCommandGateway gateway = requireGateway();
+                ShipHandle handle = resolveShipArgument(ctx, gateway, "ship");
+                return gateway.helmVertical(handle, actorFor(ctx), mode);
+            })));
+        }
         // ADR-0098: the Helm's power distribution, with the same grant and nothing more.
         LiteralArgumentBuilder<CommandSourceStack> power = Commands.literal("power");
         for (String family : List.of("engines", "shields", "weapons")) {
@@ -632,6 +641,7 @@ public final class DevCommands {
                                         }))))));
         return Commands.literal("helm").then(Commands.argument("ship", StringArgumentType.word())
                 .then(throttle)
+                .then(vertical)
                 .then(power)
                 .then(autopilot)
                 .then(maneuverArg));
