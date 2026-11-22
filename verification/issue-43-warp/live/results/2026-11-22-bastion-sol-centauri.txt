@@ -1,0 +1,21 @@
+PASS the hull was built in voidcraft:space
+PASS ENGAGE with nothing armed is refused NO_ROUTE
+PASS ARM with no route is refused NO_ROUTE
+PASS a route to Alpha Centauri was confirmed: [03:19:41] [Server thread/INFO] (Minecraft) confirmed (developer, no station lease): 1 legs, 57 s, warp=REQUIRED, known=0, suspected=1, unsurveyed=1, catalog=1, digest=4e5ecc930ed8d791
+PASS ARM is accepted
+PASS the drive validated and is charging: CHARGING
+PASS the field charged to READY from the coils' own power: after 45 s; READY
+PASS the coils were served real watts: served 800 W
+PASS ENGAGE before Engineering confirms is refused NOT_CONFIRMED
+PASS Engineering's CONFIRM is accepted
+PASS ENGAGE is accepted
+PASS spin-up held her and took the bubble's roster
+PASS the bubble carried her into a corridor slot
+PASS she is in transit: TRANSIT
+PASS she arrived
+PASS she dropped out about the standoff short of Alpha Centauri: 120.0 km from the star
+PASS she dropped out moving down the lane: 8 kinematicsOf: 109.6335 m/s
+PASS every component crossed: ['6430'] -> ['6430']
+PASS the drive is cooling down and the journal is clear: IDLE
+PASS the field was spent once: spent 3055710 watt-ticks
+20/20 checks passed
