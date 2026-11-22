@@ -162,6 +162,9 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     private java.util.function.Function<ServerPlayer, String> fieldSays = player -> "unknown";
     /** Tells artificial gravity where a player's feet were put aboard a ship, so her field takes them there. */
     private CrewPlaced crewPlaced = (player, ship, feet) -> { };
+    /** Where a ship's artificial gravity holds a player's feet in her frame, as the server last accepted them. */
+    private java.util.function.BiFunction<ServerPlayer, ShipKey, Optional<ModelPoint>> heldFeet =
+            (player, ship) -> Optional.empty();
 
     /** Where a crossing put a crew member's feet, in her ship's own frame. */
     @FunctionalInterface
@@ -1002,16 +1005,18 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (level == null) { abandon("source level unavailable", Refusal.UNAVAILABLE); return Optional.empty(); }
         List<Passenger> passengers = new ArrayList<>();
         int players = 0;
-        for (Entity entity : aboard(level, frame, extent)) {
+        for (Entity entity : aboardWithCrew(level, frame, extent, transfer.ship)) {
             if (entity instanceof ServerPlayer player) {
                 if (player.isPassenger()) {
                     note("stood " + player.getGameProfile().getName() + " up from her seat for the crossing");
                     player.stopRiding();
                 }
                 players++;
-                passengers.add(new Passenger(player.getUUID(), PassengerKind.PLAYER, ShipCrewCarrier.feetOf(frame,
-                        new WorldPoint(player.getX(), player.getY(), player.getZ()), player.getEyeHeight()),
-                        Optional.empty()));
+                // The owner's 2026-11-22 ascent: her field's word on where they stand, when it holds them. At 500
+                // m/s a world position a client's hitch left behind is tens of metres off her deck.
+                ModelPoint feet = heldFeet.apply(player, transfer.ship).orElseGet(() -> ShipCrewCarrier.feetOf(
+                        frame, new WorldPoint(player.getX(), player.getY(), player.getZ()), player.getEyeHeight()));
+                passengers.add(new Passenger(player.getUUID(), PassengerKind.PLAYER, feet, Optional.empty()));
                 continue;
             }
             String type = String.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
@@ -1085,6 +1090,24 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             }
         }
         return List.copyOf(found.values());
+    }
+
+    /**
+     * {@link #aboard}, and every player in that level whom the ship's own artificial gravity holds: her field is the
+     * server's word that they stand on her deck, whatever world position a stalled client last left them at while she
+     * flew on (the owner's 2026-11-22 ascent at 500 m/s, which crossed without him).
+     */
+    private List<Entity> aboardWithCrew(ServerLevel level, ShipFrame frame, BlockRegion extent, ShipKey ship) {
+        List<Entity> found = new ArrayList<>(aboard(level, frame, extent));
+        java.util.Set<UUID> seen = new java.util.HashSet<>();
+        found.forEach(entity -> seen.add(entity.getUUID()));
+        for (ServerPlayer player : level.players()) {
+            if (!seen.contains(player.getUUID()) && !player.isRemoved()
+                    && heldFeet.apply(player, ship).isPresent()) {
+                found.add(player);
+            }
+        }
+        return List.copyOf(found);
     }
 
     /** Whether the entity stands in the hull's own shipyard cells (raw coordinates, not her world pose). */
@@ -1666,6 +1689,16 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         this.crewPlaced = Objects.requireNonNull(placed, "placed");
     }
 
+    /**
+     * Where a ship's artificial gravity holds a player's feet (the gravity hook's last accepted feet), so the crew
+     * she carries is rostered from her field rather than from one tick's world position.
+     *
+     * @param feet a player and ship to her field's feet for them, empty when her field does not hold them
+     */
+    public void useHeldFeet(java.util.function.BiFunction<ServerPlayer, ShipKey, Optional<ModelPoint>> feet) {
+        this.heldFeet = Objects.requireNonNull(feet, "feet");
+    }
+
     /** {@code crew-hold.properties}: every ship held for her crew and not yet let go, one key a line. */
     private void saveCrewHold() {
         java.util.Set<ShipKey> held = new java.util.LinkedHashSet<>(staleHolds);
@@ -1990,7 +2023,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (extent.isEmpty() || level.isEmpty()) { return new PlanetTransitionValidator.Crew(0, 0); }
         int players = 0;
         int others = 0;
-        for (Entity entity : aboard(level.orElseThrow(), frame, extent.orElseThrow())) {
+        for (Entity entity : aboardWithCrew(level.orElseThrow(), frame, extent.orElseThrow(), handle.ship())) {
             if (entity instanceof ServerPlayer) { players++; } else { others++; }
         }
         return new PlanetTransitionValidator.Crew(players, others);
@@ -2142,7 +2175,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         Optional<BlockRegion> extent = handle.flatMap(h -> ships.blocks().extentOf(h).value());
         if (frame.isPresent() && extent.isPresent()) {
             levelOf(frame.orElseThrow().dimension()).ifPresent(level -> {
-                for (Entity entity : aboard(level, frame.orElseThrow(), extent.orElseThrow())) {
+                for (Entity entity : aboardWithCrew(level, frame.orElseThrow(), extent.orElseThrow(), ship)) {
                     if (entity instanceof ServerPlayer player && sent.add(player.getUUID())) {
                         hooks.progress().accept(player, record);
                     }
@@ -2462,7 +2495,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (frame.isEmpty() || extent.isEmpty()) { return; }
         // Review of #41: her crew only (players aboard), never every player within earshot (D7).
         levelOf(frame.orElseThrow().dimension()).ifPresent(level -> {
-            for (Entity entity : aboard(level, frame.orElseThrow(), extent.orElseThrow())) {
+            for (Entity entity : aboardWithCrew(level, frame.orElseThrow(), extent.orElseThrow(), ship)) {
                 if (entity instanceof ServerPlayer player) { PlanetPlayers.actionBar(player, line); }
             }
         });

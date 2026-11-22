@@ -2739,6 +2739,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     gravity.placed(player, ship, feet);
                 }
             });
+            composedPlanets.useHeldFeet((player, ship) -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                Optional<Long> engine = ships.engineIdFor(ship);
+                return gravity == null || engine.isEmpty() ? Optional.empty()
+                        : gravity.heldFeet(player, engine.get());
+            });
             dev.voidcraft.bootstrap.planet.PlanetCompatibility.register(composedPlanets.compatibility(),
                     new dev.voidcraft.bootstrap.planet.PlanetCompatibility.Sources(
                             ship -> helm.autopilotOrderOf(ship).filter(order -> order.mode()

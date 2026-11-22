@@ -1,0 +1,113 @@
+ASCENTTOUR harness installed mode=console
+ASCENTTOUR creating a superflat world
+ASCENTTOUR command /gamerule doDaylightCycle false
+ASCENTTOUR command /gamerule doMobSpawning false
+ASCENTTOUR command /time set noon
+ASCENTTOUR command /tp @s 0 -60 0 0 0
+ASCENTTOUR command /voidcraftdev ship spawn endeavour 0 -60 30
+ASCENTTOUR found Endeavour ship 4 origin=(-28669952,128,12290047)
+ASCENTTOUR step survival
+ASCENTTOUR command /gamemode survival
+ASCENTTOUR step stand
+ASCENTTOUR command /tp @s -1.500 -57.000 93.200 -0.00 40.75
+ASCENTTOUR step open
+ASCENTTOUR use BlockPos{x=-28669954, y=130, z=12290063} -> SUCCESS screen=none
+ASCENTTOUR step throttle-click
+ASCENTTOUR SLIDER click at 1.0 handled=true
+ASCENTTOUR step throttle-release
+ASCENTTOUR SLIDER release at 1.0 handled=true
+ASCENTTOUR HELM throttle=1000 token=1
+ASCENTTOUR step up
+ASCENTTOUR KEY voidcraft.helm.up pressed
+ASCENTTOUR step flight-view
+ASCENTTOUR HELM throttle=1000 token=1
+ASCENTTOUR shot 00-under-way
+ASCENTTOUR flight set; watching
+ASCENTTOUR STALL 1000 ms at y=44024
+ASCENTTOUR WATCH t=120.0 dim=minecraft:overworld pos=(-10.2, 44024.0, -2052.3) vy=-0.0 toHelm=2.0 shipsNear=1 nearestShip=12.1 screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44598
+ASCENTTOUR STALL 1000 ms at y=45115
+ASCENTTOUR WATCH t=121.0 dim=minecraft:overworld pos=(-10.4, 45114.6, -2095.5) vy=0.0 toHelm=405.0 shipsNear=1 nearestShip=12.1 screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=45631
+ASCENTTOUR STALL 1000 ms at y=46165
+PLANET planet transfer ASCEND admitted for ship 1
+ASCENTTOUR WATCH t=122.0 dim=minecraft:overworld pos=(-10.6, 46164.6, -2137.1) vy=-0.0 toHelm=425.2 shipsNear=1 nearestShip=12.1 screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=46693
+PLANET-ROSTER ship=1 players=1 passengers=1 [PLAYER:player:2a17739c-8096-3f15-9cf7-abffa922ad8e]
+PLANET-ROSTER-NEAR ship=1 player=Player299 world=WorldPoint[x=-10.671821062907599, y=46922.92855571646, z=-2167.1367872267183] local=ModelPoint[x=-2.8669953499912642E7, y=130.00000000239618, z=1.2290062199998843E7] extent=cell(-28669965, 128, 12290026)..cell(-28669939, 137, 12290073) inside=true box=AABB[-22.191525881346045, 46920.92768250325, -2203.345139865484] -> [4.8348838398736085, 46930.9292
+ASCENTTOUR STALL 1000 ms at y=47215
+ASCENTTOUR WATCH t=123.0 dim=minecraft:overworld pos=(-10.7, 47214.6, -2178.7) vy=-0.0 toHelm=366.4 shipsNear=1 nearestShip=12.1 screen=HelmConsoleScreen
+Issue #513: gravity released Player299: SHIP_GONE at tick 3118 from ship 4: feet unknown from waiting for report, world (-10.78, 47647.93, -2195.85), her speed unknown m/s
+Issue #513: the local player was let go: SERVER_RELEASED from ship 4 at feet (-28669953.50, 130.00, 12290062.20)
+ASCENTTOUR STALL 1000 ms at y=47748
+ASCENTTOUR STALL 1000 ms at y=176453
+ASCENTTOUR WATCH t=124.0 dim=minecraft:overworld pos=(1020997.0, 176452.9, 1168274.0) vy=-1.6 toHelm=576646.0 shipsNear=1 nearestShip=12.1 screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=176465
+ASCENTTOUR STALL 1000 ms at y=176468
+ASCENTTOUR WATCH t=125.0 dim=minecraft:overworld pos=(1021082.2, 176467.8, 1168371.6) vy=-3.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=125.25 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=none
+ASCENTTOUR WATCH t=125.5 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=none
+ASCENTTOUR WATCH t=125.75 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=126.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=126.25 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+PLANET planet transfer 1 ASCEND ended DESTINATION in 7747 ms
+PLANET-COST transfer=1 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=34 invokeToTerminalTicks=30 nativeMs=181.010574 scopedSaveMs=516.164271 journalBytes=198 wallMs=7754.590662
+ASCENTTOUR WATCH t=126.5 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=126.75 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=127.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=127.25 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=127.5 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=127.75 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+PLANET-CREW-HOLD ship=1 heldTicks=41 crew=1 settled=true released=true
+ASCENTTOUR WATCH t=128.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=128.25 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=128.5 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=128.75 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=129.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=129.25 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=129.5 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=129.75 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=130.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=130.25 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=130.5 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=130.75 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=131.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=131.25 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=131.5 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=131.75 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=132.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=132.25 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=132.5 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=132.75 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=133.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=133.25 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=133.5 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=133.75 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=134.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=134.25 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=134.5 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=134.75 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=135.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=136.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=137.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=138.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=139.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=140.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR shot 02-space-15s
+ASCENTTOUR WATCH t=141.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=142.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=143.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=144.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=145.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=146.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=147.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=148.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=149.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=150.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=151.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=152.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=153.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=154.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR WATCH t=155.0 dim=voidcraft:space pos=(1021003.0, 176453.4, 1168281.5) vy=-0.0 toHelm=0.7 shipsNear=1 nearestShip=12.0 screen=none
+ASCENTTOUR DONE spaceTicks=600 watchTicks=3100
+ASCENTTOUR command /voidcraftdev gravity
