@@ -265,14 +265,18 @@ public final class ScriptedCrew {
     }
 
     /**
-     * One of the Helm's Issue #283 keys that needs nothing typed — a throttle step, or the
-     * autopilot's Off, Hold, Approach or Follow — sent as the console sends it.
+     * One of the Helm's Issue #283 keys that needs nothing typed — a throttle step, FINE HOVER (ADR-0064
+     * Amendment 1), or the autopilot's Off, Hold, Approach or Follow — sent as the console sends it.
      *
      * @param pilot the Helm seat
      * @param key the key
      * @return what the press came to
      */
     public CrewAction helm(CrewSeat pilot, HelmNavKeys.Key key) {
+        if (key.buttonId() == HelmNavKeys.VERTICAL_MODE) {
+            return submit(pilot, "pressed " + key.translationKey(), StationCommandKinds.HELM_SET_VERTICAL_MODE,
+                    CommandTarget.NONE, CommandPayload.HelmVerticalPayload.toggle());
+        }
         OptionalInt step = HelmNavKeys.throttleStep(key.buttonId());
         if (step.isPresent()) {
             return submit(pilot, "pressed " + key.translationKey(), StationCommandKinds.HELM_SET_THROTTLE,
@@ -295,6 +299,19 @@ public final class ScriptedCrew {
     public CrewAction throttle(CrewSeat pilot, int percent) {
         return submit(pilot, "set the throttle to " + percent + " %", StationCommandKinds.HELM_SET_THROTTLE,
                 CommandTarget.NONE, new CommandPayload.HelmThrottlePayload(percent * 10, false));
+    }
+
+    /**
+     * How the Helm's hover flies Up and Down, set outright (ADR-0064 Amendment 1), as
+     * {@code /voidcraftdev helm <ship> vertical} sets it.
+     *
+     * @param pilot the Helm seat
+     * @param mode full power or the FINE 10 m/s hover
+     * @return what the press came to
+     */
+    public CrewAction vertical(CrewSeat pilot, dev.voidcraft.model.helm.HoverVertical mode) {
+        return submit(pilot, "set the vertical to " + mode, StationCommandKinds.HELM_SET_VERTICAL_MODE,
+                CommandTarget.NONE, new CommandPayload.HelmVerticalPayload(java.util.Optional.of(mode)));
     }
 
     /**

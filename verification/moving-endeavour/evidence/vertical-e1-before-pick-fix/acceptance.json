@@ -1,0 +1,41 @@
+{
+  "passed": false,
+  "speeds": [
+    {
+      "target": 50,
+      "measured": 59.999330021259404,
+      "placements": 9,
+      "inventory": 1,
+      "consoles": 13,
+      "discovered": 13
+    },
+    {
+      "target": 100,
+      "measured": 110.0001854725709,
+      "placements": 8,
+      "inventory": 0,
+      "consoles": 13,
+      "discovered": 13
+    },
+    {
+      "target": 0,
+      "measured": 0.0022360679774997894,
+      "placements": 10,
+      "inventory": 10,
+      "consoles": 13,
+      "discovered": 13
+    }
+  ],
+  "turn": null,
+  "fullpower_peak": {
+    "peak": 87.416,
+    "max_tilt_degrees": 6.81,
+    "samples": 151
+  },
+  "findings": [
+    "50 m/s incomplete exact-cell placement or inventory proof",
+    "100 m/s incomplete exact-cell placement or inventory proof",
+    "Action trace contains an explicit failure or unverified UI/path gap",
+    "Client aim, neighbors or single-item consumption not verified for every placement"
+  ]
+}

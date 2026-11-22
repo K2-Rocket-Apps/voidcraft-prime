@@ -259,6 +259,14 @@ public final class StationCommandKinds {
             "voidcraft", "helm.set_throttle", CommandDomain.FLIGHT, CommandDisposition.ACTION);
 
     /**
+     * How hover flies Up and Down (ADR-0064 Amendment 1): FULL power or the FINE 10 m/s hover. FLIGHT, beside the
+     * throttle it sits with, and an action: a toggle is meaningful only against where the mode stands when it drains,
+     * so two presses in one tick are two toggles.
+     */
+    public static final StationCommandKind HELM_SET_VERTICAL_MODE = new StationCommandKind(
+            "voidcraft", "helm.set_vertical_mode", CommandDomain.FLIGHT, CommandDisposition.ACTION);
+
+    /**
      * The Helm's power distribution (task #35, ADR-0098): how her power is divided between engines, shields and
      * weapons, in pips. FLIGHT, beside the throttle it sits with on the Helm's flight page, and an action: a
      * family set and the others rebalanced is a step from where they stood, as a throttle step is.
@@ -607,6 +615,7 @@ public final class StationCommandKinds {
                 TRANSPORTER_EXTRACT_BEACON,
                 WEAPON_REQUEST_BARRAGE,
                 NAV_PLANET_TRANSITION,
-                NAV_SET_ROUTE);
+                NAV_SET_ROUTE,
+                HELM_SET_VERTICAL_MODE);
     }
 }
