@@ -29,13 +29,16 @@ import org.joml.Vector3f;
  * side, turning slowly and turned further by a drag. The atlas's alpha is emitted light, not opacity, so the map keeps
  * its own opaque copy, painted off the render thread; until it is ready the cube is drawn in the body's tint.
  *
- * <p>Render thread only. At most {@link #MAX_TEXTURES} bodies are kept; the oldest is let go.
+ * <p>Render thread only. At most {@link #MAX_TEXTURES} bodies are kept, more than a map page holds (a page draws every
+ * surveyed body at once, so a smaller cache would close and repaint textures every frame); the oldest is let go. A
+ * body whose painting failed is drawn in its tint and not painted again.
  */
 final class PlanetModel {
 
-    static final int MAX_TEXTURES = 12;
+    static final int MAX_TEXTURES = 48;
     private static final Map<CelestialKey, DynamicTexture> TEXTURES = new LinkedHashMap<>();
     private static final Map<CelestialKey, CompletableFuture<int[]>> PAINTING = new HashMap<>();
+    private static final java.util.Set<CelestialKey> FAILED = new java.util.HashSet<>();
     /** The light's direction, toward the light: upper left and in front. */
     private static final Vector3f LIGHT = new Vector3f(-0.55f, 0.6f, 0.58f).normalize();
 
@@ -123,6 +126,9 @@ final class PlanetModel {
         if (done != null) {
             return Optional.of(done);
         }
+        if (FAILED.contains(key)) {
+            return Optional.empty();
+        }
         CompletableFuture<int[]> painting = PAINTING.computeIfAbsent(key, ignored -> CompletableFuture
                 .supplyAsync(() -> CelestialTextures.paint(key, category), Util.backgroundExecutor()));
         if (!painting.isDone()) {
@@ -130,6 +136,7 @@ final class PlanetModel {
         }
         PAINTING.remove(key);
         if (painting.isCompletedExceptionally() || painting.isCancelled()) {
+            FAILED.add(key);
             return Optional.empty();
         }
         int[] argb = painting.join();

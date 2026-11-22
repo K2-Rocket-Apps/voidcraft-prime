@@ -324,7 +324,9 @@ public final class WarpMachine {
     }
 
     private Step engaging(WarpRecord record, long tick) {
-        if (tick - record.sinceTick() == tuning.spinUpTicks()) {
+        // Named on every tick from the end of the spin-up until she has departed, so one tick the drive was not
+        // stepped on is not a spin-up stuck for ever; the runtime queues the move once (Issue #43 review).
+        if (tick - record.sinceTick() >= tuning.spinUpTicks()) {
             return new Step(record, Refusal.NONE, List.of(new WarpEffect.MoveToCorridor(record.request())));
         }
         return new Step(record, Refusal.NONE, List.of());

@@ -60,6 +60,23 @@ public final class ShipIdentityRegistry {
     }
 
     /**
+     * The engine id a key was bound to, this session or a persisted one: what a recovery reads a ship's saved state by
+     * before the engine has loaded her (Issue #43).
+     *
+     * @param key a Voidcraft key
+     * @return its engine id, if any is bound to it
+     */
+    public java.util.Optional<Long> engineIdOf(ShipKey key) {
+        Objects.requireNonNull(key, "key");
+        for (Map.Entry<Long, ShipKey> entry : keysByEngineId.entrySet()) {
+            if (entry.getValue().equals(key)) {
+                return java.util.Optional.of(entry.getKey());
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    /**
      * The counter the next minted key will use.
      *
      * <p>For assembling a {@link ShipIdentitySnapshot} to persist: a caller building the snapshot from
