@@ -42,7 +42,7 @@ class Server:
         self.lines = []
         self.fresh = queue.Queue()
 
-    def boot(self, world):
+    def boot(self, world, extra=()):
         RUN.mkdir(exist_ok=True)
         (RUN / "config").mkdir(exist_ok=True)
         LOG.parent.mkdir(parents=True, exist_ok=True)
@@ -60,7 +60,7 @@ class Server:
         self.log = LOG.open("a")
         self.proc = subprocess.Popen(
             ["./gradlew", "runServer", "--no-daemon", "--offline", "--console=plain",
-             "-Dvoidcraft.devCommands=true"],
+             "-Dvoidcraft.devCommands=true", *extra],
             cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         threading.Thread(target=self._pump, daemon=True).start()
         return self.wait(r"For help, type", 900)

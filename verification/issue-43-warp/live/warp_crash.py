@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Issue #43's crash recovery: a warp killed with SIGKILL at each journalled stage, and the world booted again.
 
-For each stage (spin-up, in the corridor, the arrival move), on a fresh world: spawn the hull in voidcraft:space,
+For each stage (spin-up; the corridor move journalled but not made; in the corridor; the arrival move journalled but
+not made), on a fresh world: spawn the hull in voidcraft:space,
 confirm a route to Alpha Centauri, ARM, CONFIRM and ENGAGE through the station pipeline, wait for the stage's own log
 line, kill the server's JVM with SIGKILL, boot the same world again, and check from the server's own output that:
 
@@ -12,7 +13,11 @@ line, kill the server's JVM with SIGKILL, boot the same world again, and check f
 Prints PASS/FAIL per check; exits non-zero on any FAIL. Run nothing else under Gradle meanwhile.
 
 Usage: python3 verification/issue-43-warp/live/warp_crash.py [hull] [stage ...]
-       stages: spinup corridor arrival (default: all three)
+       stages: spinup corridor-intent corridor arrival (default: all four)
+
+The two "journalled but not made" stages run the first boot with -Dvoidcraft.warp.faultPause, which holds that move
+once its journal entry is on disk (a move is otherwise made, and an arrival settled, within the tick it is
+acknowledged, too fast for a kill to land between them); the second boot runs without it.
 """
 
 import importlib.util
@@ -31,15 +36,18 @@ sys.argv = [sys.argv[0]]
 _spec.loader.exec_module(live)
 sys.argv = sys.argv_saved
 
-HULL = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] not in ("spinup", "corridor", "arrival") else "endeavour"
-STAGES = [a for a in sys.argv[1:] if a in ("spinup", "corridor", "arrival")] or ["spinup", "corridor", "arrival"]
+ALL = ("spinup", "corridor-intent", "corridor", "arrival")
+HULL = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] not in ALL else "endeavour"
+STAGES = [a for a in sys.argv[1:] if a in ALL] or list(ALL)
 # The log line each stage is killed on: the spin-up has begun; she is in her corridor slot; her arrival move is
 # journalled and the engine has been asked to place her.
 STAGE_LINE = {
     "spinup": r"WARP-ENGAGE ship=ship#{ship}\b",
+    "corridor-intent": r"WARP-FAULTPAUSE ship=ship#{ship}\b request=\d+ move=corridor",
     "corridor": r"WARP-DEPART ship=ship#{ship}\b",
-    "arrival": r"WARP-MOVE ship=ship#{ship}\b request=\d+ into=lane",
+    "arrival": r"WARP-FAULTPAUSE ship=ship#{ship}\b request=\d+ move=arrival",
 }
+PAUSE = {"corridor-intent": "corridor", "arrival": "arrival"}
 
 results = []
 
@@ -69,7 +77,8 @@ def run(stage):
     world = f"voidcraft-warp-crash-{stage}"
     subprocess.run(["rm", "-rf", str(live.RUN / world)], check=True)
     server = live.Server()
-    if not server.boot(world):
+    pause = PAUSE.get(stage)
+    if not server.boot(world, [f"-Dvoidcraft.warp.faultPause={pause}"] if pause else []):
         check(f"[{stage}] the server started", False)
         return
     server.send(f"execute in voidcraft:space run voidcraftdev ship spawn {HULL} {live.START[0]} {live.START[1]}"
