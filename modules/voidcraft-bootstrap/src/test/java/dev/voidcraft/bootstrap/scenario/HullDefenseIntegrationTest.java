@@ -434,6 +434,25 @@ class HullDefenseIntegrationTest {
     }
 
     /**
+     * Issue #43, the owner's ruling: a ship in warp may not raise her cloak. The rule the composition root installs
+     * refuses the cloak by name and leaves camouflage alone.
+     */
+    @Test
+    void aShipInWarpIsRefusedHerCloakByName() {
+        Rig rig = new Rig("strake");
+        rig.fields().refuseStealthWhere((ship, mode) -> mode == StealthMode.CLOAK
+                ? java.util.Optional.of(dev.voidcraft.model.hullfield.HullFieldFaultCode.IN_WARP)
+                : java.util.Optional.empty());
+        rig.run(5, () -> false);
+        var cloak = rig.fields().setStealth(rig.handle(), StealthMode.CLOAK, rig.harness.tick());
+        assertFalse(cloak.applied(), "the cloak is refused in warp");
+        assertEquals(java.util.Optional.of(dev.voidcraft.model.hullfield.HullFieldFaultCode.IN_WARP), cloak.fault());
+        assertEquals(StealthPhase.OFF, rig.report().stealth().phase(), "and no field is raised");
+        assertTrue(rig.fields().setStealth(rig.handle(), StealthMode.CAMOUFLAGE, rig.harness.tick()).applied(),
+                "camouflage is not covered by the ruling");
+    }
+
+    /**
      * ADR-0148 D6 on the real Strake: an unpolarized hull resists no tractor; polarized and fully charged her STANDARD
      * emitters take off their class's share of a beam and never all of it; resisting a beam drains the struck section,
      * so the share falls with it; and the camouflage's half charge halves it.

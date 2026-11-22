@@ -39,5 +39,7 @@ public enum HullFieldFaultCode {
     /** A full cloak forbids firing. */
     CLOAKED,
     /** The ship fights in a Fleet Battle, where camouflage and the cloak are not allowed (the owner's ruling). */
-    MATCH_FORBIDS
+    MATCH_FORBIDS,
+    /** The ship is in warp, where the cloak may not be raised (the owner's ruling, Issue #43). */
+    IN_WARP
 }

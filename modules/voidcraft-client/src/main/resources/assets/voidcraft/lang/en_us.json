@@ -1450,6 +1450,7 @@
   "voidcraft.systems.defense.fault.unstable": "unstable under the engine load",
   "voidcraft.systems.defense.fault.cloaked": "the cloak forbids firing",
   "voidcraft.systems.defense.fault.match_forbids": "not allowed in a Fleet Battle",
+  "voidcraft.systems.defense.fault.in_warp": "not allowed in warp",
   "voidcraft.systems.defense.emitters": "%s of %s emitters online",
   "voidcraft.systems.defense.emitter": "%s %s \u00b7 heat %s%%",
   "voidcraft.systems.defense.no_fields": "No breach field up",

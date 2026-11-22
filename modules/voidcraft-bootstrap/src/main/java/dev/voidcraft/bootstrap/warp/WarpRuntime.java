@@ -928,6 +928,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     private void beginEngage(ShipHandle ship, WarpRecord record, TickStamp tick) {
+        // Her key must survive a crash for recovery to find her: written before the spin-up's moves.
+        ships.persistIdentities();
         sources.helm().releaseForWarp(ship.ship(), tick);
         ships.holdStill(ship.ship(), true);
         rosters.put(ship.ship(), takeRoster(ship));
@@ -1492,7 +1494,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private void sweepRetired() {
         for (ShipKey ship : List.copyOf(records.keySet())) {
             WarpRecord record = records.get(ship);
-            if (recovering.containsKey(ship) || record.state().inWarp()
+            // A quarantined drive is the operator's to release, and one cooling down settles by itself.
+            if (recovering.containsKey(ship) || record.state().inWarp() || record.state() == State.QUARANTINED
+                    || record.state() == State.RECOVERING || record.state() == State.COOLDOWN
                     || ships.directory().resolve(ship).value().isPresent()
                     || ships.transfers().handleOf(ship).isPresent()) {
                 continue;

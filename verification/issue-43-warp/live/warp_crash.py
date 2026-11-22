@@ -84,6 +84,9 @@ def run(stage):
         server.stop()
         return
     before = components(server, ship)
+    # A live server has autosaved its world long before a warp: the hull and her identity are on disk. Without
+    # this, a kill minutes after the spawn loses the never-saved hull itself, and recovery rightly finds her gone.
+    server.ask("save-all flush", 15)
     server.ask(f"voidcraftdev nav plan {ship} confirm voidcraft:centauri fastest", 4)
     server.ask(f"voidcraftdev warp {ship} arm", 3)
     for _ in range(80):
