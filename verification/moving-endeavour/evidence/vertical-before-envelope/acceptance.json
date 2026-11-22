@@ -1,0 +1,46 @@
+{
+  "passed": false,
+  "speeds": [
+    {
+      "target": 50,
+      "measured": null,
+      "placements": 0,
+      "inventory": 0,
+      "consoles": 0,
+      "discovered": null
+    },
+    {
+      "target": 0,
+      "measured": null,
+      "placements": 0,
+      "inventory": 0,
+      "consoles": 0,
+      "discovered": null
+    }
+  ],
+  "turn": null,
+  "fullpower_peak": {
+    "peak": 111.552,
+    "max_tilt_degrees": 22.34,
+    "samples": 1229
+  },
+  "findings": [
+    "The full-power climb was not braked to rest",
+    "No Up/Down reversal was flown during a vertical phase",
+    "Hull tilted 22.34 degrees in vertical flight, over 10",
+    "Missing verified gravity-generator removal control",
+    "50 m/s missing a passed command-chair sit and stand",
+    "50 m/s missing measured speed",
+    "50 m/s incomplete exact-cell placement or inventory proof",
+    "50 m/s missing an installed Endeavour console",
+    "50 m/s incomplete console renewal, control or departure proof",
+    "0 m/s missing a passed command-chair sit and stand",
+    "0 m/s missing measured speed",
+    "0 m/s incomplete exact-cell placement or inventory proof",
+    "0 m/s missing an installed Endeavour console",
+    "0 m/s incomplete console renewal, control or departure proof",
+    "Client aim, neighbors or single-item consumption not verified for every placement",
+    "Missing verified walkoff control",
+    "Missing verified floor control"
+  ]
+}

@@ -198,6 +198,7 @@ import dev.voidcraft.domain.station.AutopilotHandler;
 import dev.voidcraft.domain.station.HelmIntentHandler;
 import dev.voidcraft.domain.station.HelmPowerDistributionHandler;
 import dev.voidcraft.domain.station.HelmThrottleHandler;
+import dev.voidcraft.domain.station.HelmVerticalModeHandler;
 import dev.voidcraft.domain.station.NavTargetHandler;
 import dev.voidcraft.domain.navigation.NavTargetRegistry;
 import dev.voidcraft.domain.navigation.NavigableContacts;
@@ -2445,6 +2446,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ViewerRequestHandler(viewerSelections));
         // Issue #283 (ADR-0077): the Helm's throttle lever, its autopilot, and its own navigation target.
         stationBus.register(new HelmThrottleHandler(helmCommands));
+        stationBus.register(new HelmVerticalModeHandler(helmCommands));
         stationBus.register(new HelmPowerDistributionHandler(helmCommands));
         stationBus.register(new AutopilotHandler(
                 helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));

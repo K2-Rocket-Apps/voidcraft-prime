@@ -90,6 +90,8 @@ class SpaceHoldIntegrationTest {
             harness.world.gravity(DimensionGravity.metresPerSecondSquared(DimensionGravity.SPACE));
             harness.world.linearDamping(0.0);
             CrewSeat helm = ctx.crew().seat("player at Helm", hull, StationRoles.HELM, true);
+            // ADR-0064 D9 and D10 are FINE HOVER's law since Amendment 1; the Endeavours fit out FULL.
+            assertTrue(ctx.crew().vertical(helm, dev.voidcraft.model.helm.HoverVertical.FINE).accepted());
             Flight flight = new Flight(harness, manager, ctx, hull, helm);
             flight.press(HelmManeuvers.ALL_STOP, SECOND);
             return flight;

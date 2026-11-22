@@ -25,6 +25,22 @@ public abstract class MovingUseTraceMixin {
     @Shadow public ServerPlayer player;
     @Shadow private Vec3 awaitingPositionFromClient;
 
+    @Inject(method = "handleUseItem", at = @At("HEAD"))
+    private void usedInAir(net.minecraft.network.protocol.game.ServerboundUseItemPacket packet, CallbackInfo ci) {
+        if (player.getGameProfile().getName().equals("CrewWalker")) {
+            LoggerFactory.getLogger("moving-endeavour").info("MOVING SERVER_USE AIR seq={} thread={}",
+                    packet.getSequence(), Thread.currentThread().getName());
+        }
+    }
+
+    @Inject(method = "handleUseItemOn", at = @At("HEAD"))
+    private void arrived(ServerboundUseItemOnPacket packet, CallbackInfo ci) {
+        if (player.getGameProfile().getName().equals("CrewWalker")) {
+            LoggerFactory.getLogger("moving-endeavour").info("MOVING SERVER_USE ARRIVED seq={} thread={}",
+                    packet.getSequence(), Thread.currentThread().getName());
+        }
+    }
+
     @Inject(method = "handleUseItemOn", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread("
                     + "Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;"

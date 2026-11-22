@@ -1,0 +1,28 @@
+{
+  "passed": true,
+  "speeds": [
+    {
+      "target": 100,
+      "measured": 110.00013447264507,
+      "placements": 10,
+      "inventory": 10,
+      "consoles": 13,
+      "discovered": 13
+    },
+    {
+      "target": 0,
+      "measured": 0.0,
+      "placements": 10,
+      "inventory": 10,
+      "consoles": 13,
+      "discovered": 13
+    }
+  ],
+  "turn": null,
+  "fullpower_peak": {
+    "peak": 274.474,
+    "max_tilt_degrees": 8.08,
+    "samples": 111
+  },
+  "findings": []
+}

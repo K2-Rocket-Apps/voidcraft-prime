@@ -51,14 +51,21 @@ class ClearAirCorridorTest {
                 new TickStamp(1), 1L);
     }
 
+    /** An Endeavour's lift, about 2.4 g, as the Helm measures it from her last propulsion solve. */
+    private static final double ENDEAVOUR_LIFT = 2.4 * G;
+
     private static double lift(HelmIntent key, DimensionKey dimension, double y, double vy, double floor) {
-        return FlightController.demand(key, at(dimension, y, vy), AssistGains.STANDARD, Optional.empty(), 1.0, floor)
-                .supportMetresPerSecondSquared().y();
+        return demand(key, dimension, y, vy, 1.0, ENDEAVOUR_LIFT, floor).supportMetresPerSecondSquared().y();
     }
 
-    private static double lift(HelmIntent key, double y, double vy, double braking) {
-        return FlightController.demand(key, at(OVERWORLD, y, vy), AssistGains.STANDARD, Optional.empty(), 1.0, FLOOR,
-                braking).supportMetresPerSecondSquared().y();
+    private static double liftWith(HelmIntent key, double y, double vy, double liftCapacity) {
+        return demand(key, OVERWORLD, y, vy, 1.0, liftCapacity, FLOOR).supportMetresPerSecondSquared().y();
+    }
+
+    private static dev.voidcraft.model.propulsion.AccelerationRequest demand(HelmIntent key, DimensionKey dimension,
+            double y, double vy, double throttle, double liftCapacity, double floor) {
+        return FlightController.demand(key, at(dimension, y, vy), AssistGains.STANDARD, Optional.empty(), throttle,
+                HoverVertical.FINE, liftCapacity, floor);
     }
 
     @Test
@@ -73,8 +80,9 @@ class ClearAirCorridorTest {
         assertEquals(G, lift(UP, OVERWORLD, 40_000, 10, ClearAirCorridor.NONE), 1e-9,
                 "the five-argument demand is exactly the old one");
         assertEquals(FlightController.demand(UP, at(OVERWORLD, 40_000, 3), AssistGains.STANDARD, Optional.empty(), 1.0),
-                FlightController.demand(UP, at(OVERWORLD, 40_000, 3), AssistGains.STANDARD, Optional.empty(), 1.0,
-                        ClearAirCorridor.NONE));
+                demand(UP, OVERWORLD, 40_000, 3, 1.0, Double.POSITIVE_INFINITY, ClearAirCorridor.NONE));
+        assertEquals(10.0, ClearAirCorridor.verticalLimit(40_000, FLOOR, ClearAirCorridor.plannedBraking(
+                Double.POSITIVE_INFINITY, G)), 1e-12, "a lift not yet measured gives no corridor");
     }
 
     @Test
@@ -100,10 +108,14 @@ class ClearAirCorridorTest {
         assertTrue(lift(UP, OVERWORLD, y, 10, FLOOR) > G, "at ten metres a second Up still climbs harder");
         assertEquals(G, lift(UP, OVERWORLD, y, limit, FLOOR), 1e-9, "and carries her weight at the limit");
         assertEquals(FlightController.demand(UP, at(SPACE, y, 4), AssistGains.STANDARD, Optional.empty(), 1.0),
-                FlightController.demand(UP, at(SPACE, y, 4), AssistGains.STANDARD, Optional.empty(), 1.0, FLOOR),
+                demand(UP, SPACE, y, 4, 1.0, ENDEAVOUR_LIFT, FLOOR),
                 "weightless, hover's hold is the terrain layer's");
-        assertEquals(G, FlightController.demand(UP, at(OVERWORLD, y, limit / 2), AssistGains.STANDARD,
-                Optional.empty(), 0.5, FLOOR).supportMetresPerSecondSquared().y(), 1e-9,
+        assertEquals(FlightController.demand(UP, at(OVERWORLD, y, 4), AssistGains.STANDARD, Optional.empty(), 1.0,
+                        HoverVertical.FULL, ENDEAVOUR_LIFT),
+                FlightController.demand(UP, at(OVERWORLD, y, 4), AssistGains.STANDARD, Optional.empty(), 1.0,
+                        HoverVertical.FULL, ENDEAVOUR_LIFT, FLOOR), "full power ignores the corridor");
+        assertEquals(G, demand(UP, OVERWORLD, y, limit / 2, 0.5, ENDEAVOUR_LIFT, FLOOR)
+                .supportMetresPerSecondSquared().y(), 1e-9,
                 "the throttle still scales what the stick asks for: half the lever, half the limit");
     }
 
@@ -116,10 +128,9 @@ class ClearAirCorridorTest {
         double vy = fromVy;
         double t = 0;
         double fastest = 0;
-        // The Helm plans the curve on what this hull's own lift can give (HelmSystem.corridorBraking).
-        double braking = ClearAirCorridor.plannedBraking(liftG * G, G);
+        // The Helm passes what this hull's own lift can give (HelmSystem.liftCapacity).
         while (key == UP ? y < toY : y > toY) {
-            double asked = lift(key, y, vy, braking);
+            double asked = liftWith(key, y, vy, liftG * G);
             double lift = Math.max(0, Math.min(liftG * G, asked));
             vy += (lift - G) * dt;
             y += vy * dt;
@@ -168,7 +179,7 @@ class ClearAirCorridorTest {
         double y = FLOOR + 20_000;
         assertEquals(10.0, ClearAirCorridor.verticalLimit(y, FLOOR, 0.0), 1e-12, "no lift to spare, no corridor");
         assertEquals(Math.sqrt(100 + 2 * 0.25 * 20_000), ClearAirCorridor.verticalLimit(y, FLOOR, 0.25), 1e-9);
-        assertEquals(G, lift(UP, y, 10, 0.0), 1e-9, "Up at 10 m/s carries her weight and no more");
+        assertEquals(G, liftWith(UP, y, 10, 0.95 * G), 1e-9, "without spare lift Up at 10 m/s carries her weight");
         assertTrue(ClearAirCorridor.verticalLimit(y, FLOOR, 5.0) == ClearAirCorridor.verticalLimit(y, FLOOR),
                 "never more than the planned metre");
     }

@@ -83,8 +83,13 @@ preparation rather than at admission (clean, before any mutation); the Endeavour
 
 ## Recorded runs
 
-The final judged runs on the final code are recorded here when they finish (2026-11-22, a 4 vCPU Xeon @ 2.10 GHz
-container, 15 GiB, OpenJDK 17.0.21, Xvfb software rendering, the server and both clients on one host). Measured so
-far on the Endeavour, per crossing: native move 42 to 392 ms, scoped save 0.55 to 0.89 s, admission to move 30 to 38
-ticks, move to receipt 30 to 35 ticks, worst tick during a crossing 1.1 to 1.2 s; flown ascent ground to release in
-412 to 416 s and descent insertion to touchdown in 416 s.
+2026-11-22, a 4 vCPU Xeon @ 2.10 GHz container, 15 GiB, OpenJDK 17.0.21, Xvfb software rendering, the server and
+both clients on one host.
+
+| Run | Result |
+|---|---|
+| Round trip, run 10 (code `55bbd8fd`, before the merge with PR #757) | **Endeavour 37/37, Endeavour 2 37/37** ([judged](judged/2026-11-22-run10-endeavour-endeavour2.txt)): each flew up under her own Helm from the ground, past 10 m/s below the floor to 200 m/s in clear air, released automatically at the release height in 403 to 412 s; both players held by her own artificial gravity on the ground, through the climb, in space, after the insertion, through the descent and landed; her chest exactly once in the hull's world at every stage; inventories unchanged; power networks unchanged; two native moves each, one owner proved each time with components, power and cargo digests; inserted into upper orbit through her Helm station; flown down to touchdown in 413 to 416 s, sinking at 10 m/s below the floor. **Endeavour 3 was not judged**: the server was killed by the container's memory limit (a concurrent build) during her ascent |
+| Endeavour 3, restart, `--faults`, full `./gradlew build` | to be run on the merged code (with PR #757's full-power mode, which `ship spawn` now sets on all three); recorded here when they finish |
+
+Measured per crossing (run 10 and the earlier runs on this code): native move 42 to 392 ms, scoped save 0.55 to 0.89 s,
+admission to move 30 to 38 ticks, move to receipt 30 to 35 ticks, worst server tick during a crossing 1.1 to 1.2 s.

@@ -523,6 +523,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String helmVertical(ShipHandle ship, ActorKey actor, String mode) {
+        return translating(() -> DevMutations.helmVertical(ctx, ship, actor, mode));
+    }
+
+    @Override
     public String helmPower(ShipHandle ship, ActorKey actor, String family, int pips) {
         return translating(() -> DevMutations.helmPower(ctx, ship, actor, family, pips));
     }

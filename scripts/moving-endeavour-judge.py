@@ -6,9 +6,29 @@ import re
 import sys
 
 
-def judge(server, client, speeds, placement_only=False, route_only=False):
+def judge(server, client, speeds, placement_only=False, route_only=False, vertical=False):
     findings = []
     rows = []
+    fullpower = None
+    if vertical:
+        # ADR-0064 Amendment 1: the full-power climb with the crew aboard, far past the old 10 m/s.
+        peak = re.search(r'CREWSPEED FULLPOWER peak=([\d.]+)', server)
+        fullpower = float(peak[1]) if peak else None
+        if fullpower is None or fullpower < 40.0:
+            findings.append(f'Full-power climb peaked at {fullpower} m/s, not past 40')
+        if 'CREWSPEED FULLPOWER stopped' not in server:
+            findings.append('The full-power climb was not braked to rest')
+        if not re.search(r'CREWSPEED REVERSED', server):
+            findings.append('No Up/Down reversal was flown during a vertical phase')
+        # She must stay a deck crew can stand on: every sampled pose from the full-power climb to the end of travel.
+        start = server.find('CREWSPEED MARK endeavour-fullpower-climb')
+        stop = server.find('CREWSPEED MARK endeavour-control')
+        flown = server[start:stop if stop >= 0 else None] if start >= 0 else ''
+        tilts = [max(abs(float(p)), abs(float(r))) for p, r in
+                 re.findall(r'9 pose: .*? pitch ([-+\d.]+) roll ([-+\d.]+) deg', flown)]
+        fullpower = dict(peak=fullpower, max_tilt_degrees=max(tilts) if tilts else None, samples=len(tilts))
+        if not tilts or max(tilts) > 10.0:
+            findings.append(f"Hull tilted {fullpower['max_tilt_degrees']} degrees in vertical flight, over 10")
     control = server.find('CREWSPEED MARK endeavour-exit-controls')
     if control < 0:
         control = server.find('CREWSPEED MARK endeavour-control')
@@ -34,6 +54,8 @@ def judge(server, client, speeds, placement_only=False, route_only=False):
         placements = set(re.findall(r'MOVING SERVER PLACE PASS (\d+)', segment))
         inventory = set(re.findall(r'MOVING SERVER INVENTORY PASS (\d+)', segment))
         consoles = set(re.findall(r'MOVING CONSOLES RESULT index=(\d+).*opened=true', segment))
+        if vertical and not route_only and 'MOVING SEAT PASS' not in segment:
+            findings.append(f'{target} m/s missing a passed command-chair sit and stand')
         discovered = re.search(r'MOVING CONSOLES discovered=(\d+)', segment)
         row = dict(target=target, measured=float(measured[1]) if measured else None,
                    placements=len(placements), inventory=len(inventory), consoles=len(consoles),
@@ -62,7 +84,7 @@ def judge(server, client, speeds, placement_only=False, route_only=False):
             'neighbors=true consumedOne=true aimed=true' not in line for line in results)):
         findings.append('Client aim, neighbors or single-item consumption not verified for every placement')
     turn = None
-    if 35 in speeds:
+    if 35 in speeds and not vertical:
         at = server.find('CREWSPEED MARK endeavour-turn-35')
         samples = re.findall(r'9 pose: .*heading ([-+\d.]+).*\| v \(([-+\d.]+), ([-+\d.]+), ([-+\d.]+)\)'
                              r'.*omega ship \(pitch [-+\d.]+, yaw ([-+\d.]+)', server[at:] if at >= 0 else '')
@@ -96,7 +118,7 @@ def judge(server, client, speeds, placement_only=False, route_only=False):
                 row.update(route_error=error, return_drift=float(loops[number]))
                 if error > .05:
                     findings.append(f"{row['target']} m/s walking differs from stationary by {error:.3f} m")
-    return dict(passed=not findings, speeds=rows, turn=turn, findings=findings)
+    return dict(passed=not findings, speeds=rows, turn=turn, fullpower_peak=fullpower, findings=findings)
 
 
 if __name__ == '__main__':
@@ -105,12 +127,14 @@ if __name__ == '__main__':
     parser.add_argument('--speeds', default='0 35 50 100')
     parser.add_argument('--placement-only', action='store_true')
     parser.add_argument('--route-only', action='store_true')
+    parser.add_argument('--vertical', action='store_true')
     args = parser.parse_args()
     server = (args.directory / 'server.log').read_text(encoding='utf-8', errors='replace')
     client = (args.directory / 'client.log').read_text(encoding='utf-8', errors='replace')
     if not client.strip():
         client = server
-    result = judge(server, client, list(map(int, args.speeds.split())), args.placement_only, args.route_only)
+    result = judge(server, client, list(map(int, args.speeds.split())), args.placement_only, args.route_only,
+                   args.vertical)
     output = json.dumps(result, indent=2)
     (args.directory / 'acceptance.json').write_text(output + '\n', encoding='utf-8')
     print(output)

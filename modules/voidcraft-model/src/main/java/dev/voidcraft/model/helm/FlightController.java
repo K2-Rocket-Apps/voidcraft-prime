@@ -79,19 +79,58 @@ public final class FlightController {
             AssistGains gains,
             Optional<WorldVector> lockedHeading,
             double stickScale) {
-        return demand(intent, kinematics, gains, lockedHeading, stickScale, ClearAirCorridor.NONE);
+        return demand(intent, kinematics, gains, lockedHeading, stickScale, HoverVertical.FINE,
+                Double.POSITIVE_INFINITY);
     }
 
     /**
-     * As {@link #demand(HelmIntent, ShipKinematics, AssistGains, Optional, double)}, with hover's Up and Down
-     * flying {@link ClearAirCorridor}'s faster climb rate above her dimension's clear-air floor (ADR-0170
-     * Amendment 1). Under gravity only: in a weightless dimension the floor is ignored.
+     * Compute the acceleration request for one tick with the Helm's throttle and vertical mode.
+     *
+     * <p>{@code vertical} decides only what a held Up or Down asks for under hover ({@link HoverVertical}): in
+     * {@link HoverVertical#FULL} everything her lift and downward thrust can give, toward
+     * {@link #FULL_CLIMB_METRES_PER_SECOND}; in {@link HoverVertical#FINE} a steady
+     * {@link #HOVER_CLIMB_METRES_PER_SECOND}. Released, both hold her altitude (ADR-0064 Amendment 1). The older
+     * overloads fly {@code FINE}, the law they were written against.
+     *
+     * <p>{@code liftCapacity} is how hard, in m/s², the actuators the allocator last found feasible can push her along
+     * the world's up ({@code AutopilotGuidance.achievableAcceleration}); {@code FULL} keeps a share of it in reserve
+     * for attitude ({@link #fullSupport}). {@link Double#POSITIVE_INFINITY} when unknown. {@code FINE} ignores it.
      *
      * @param intent the last admitted intent; idle when none
      * @param kinematics the tick's bound physics view
      * @param gains configurable scales
      * @param lockedHeading world heading captured when heading-hold armed without a target
      * @param stickScale the Helm's throttle as a fraction, {@code [0, 1]}
+     * @param vertical how hover's Up and Down are flown
+     * @param liftCapacity m/s² her feasible actuators can push along the world's up; infinite when unknown
+     * @return the demand fed to {@code PropulsionCommands}
+     */
+    public static AccelerationRequest demand(
+            HelmIntent intent,
+            ShipKinematics kinematics,
+            AssistGains gains,
+            Optional<WorldVector> lockedHeading,
+            double stickScale,
+            HoverVertical vertical,
+            double liftCapacity) {
+        return demand(intent, kinematics, gains, lockedHeading, stickScale, vertical, liftCapacity,
+                ClearAirCorridor.NONE);
+    }
+
+    /**
+     * As {@link #demand(HelmIntent, ShipKinematics, AssistGains, Optional, double, HoverVertical, double)}, with
+     * {@link HoverVertical#FINE}'s Up and Down flying {@link ClearAirCorridor}'s faster climb rate above her
+     * dimension's clear-air floor (ADR-0170 Amendment 1), on a curve planned on the braking her {@code liftCapacity}
+     * allows ({@link ClearAirCorridor#plannedBraking}). {@link HoverVertical#FULL} and a weightless dimension ignore
+     * the floor.
+     *
+     * @param intent the last admitted intent; idle when none
+     * @param kinematics the tick's bound physics view
+     * @param gains configurable scales
+     * @param lockedHeading world heading captured when heading-hold armed without a target
+     * @param stickScale the Helm's throttle as a fraction, {@code [0, 1]}
+     * @param vertical how hover's Up and Down are flown
+     * @param liftCapacity m/s² her feasible actuators can push along the world's up; infinite when unknown
      * @param clearAirFloorY the world y her dimension's clear air begins at, or {@link ClearAirCorridor#NONE}
      * @return the demand fed to {@code PropulsionCommands}
      */
@@ -101,32 +140,13 @@ public final class FlightController {
             AssistGains gains,
             Optional<WorldVector> lockedHeading,
             double stickScale,
+            HoverVertical vertical,
+            double liftCapacity,
             double clearAirFloorY) {
-        return demand(intent, kinematics, gains, lockedHeading, stickScale, clearAirFloorY,
-                ClearAirCorridor.PLANNED_BRAKING_METRES_PER_SECOND_SQUARED);
-    }
-
-    /**
-     * As {@link #demand(HelmIntent, ShipKinematics, AssistGains, Optional, double, double)}, with the corridor's
-     * curve planned on {@code corridorBraking} ({@link ClearAirCorridor#plannedBraking}).
-     *
-     * @param intent the last admitted intent; idle when none
-     * @param kinematics the tick's bound physics view
-     * @param gains configurable scales
-     * @param lockedHeading world heading captured when heading-hold armed without a target
-     * @param stickScale the Helm's throttle as a fraction, {@code [0, 1]}
-     * @param clearAirFloorY the world y her dimension's clear air begins at, or {@link ClearAirCorridor#NONE}
-     * @param corridorBraking the braking the corridor may plan on for her, m/s^2
-     * @return the demand fed to {@code PropulsionCommands}
-     */
-    public static AccelerationRequest demand(
-            HelmIntent intent,
-            ShipKinematics kinematics,
-            AssistGains gains,
-            Optional<WorldVector> lockedHeading,
-            double stickScale,
-            double clearAirFloorY,
-            double corridorBraking) {
+        Objects.requireNonNull(vertical, "vertical");
+        if (Double.isNaN(liftCapacity) || liftCapacity < 0.0) {
+            throw new IllegalArgumentException("lift capacity must be non-negative, got " + liftCapacity);
+        }
         Objects.requireNonNull(intent, "intent");
         Objects.requireNonNull(kinematics, "kinematics");
         Objects.requireNonNull(gains, "gains");
@@ -195,24 +215,29 @@ public final class FlightController {
                 // It rides with the weight support, not the maneuver: it is not a direction the
                 // pilot asked to go, and in the maneuver it tipped a Forward press out of the main
                 // engines' alignment cone whenever she was climbing or sinking (ADR-0064 D10).
-                boolean weightless = FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE;
-                double limit = weightless ? HOVER_CLIMB_METRES_PER_SECOND
-                        : ClearAirCorridor.verticalLimit(frame.worldAnchor().y(), clearAirFloorY, corridorBraking);
-                ModelVector climb = climb(frame, linearVelocity,
-                        intent.translation().y() * intent.throttle() * stickScale, gains, limit);
-                if (weightless) {
+                double verticalStick = intent.translation().y() * intent.throttle() * stickScale;
+                boolean space = FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE;
+                if (vertical == HoverVertical.FULL) {
+                    // ADR-0064 Amendment 1: the whole support, weight and climb, is decided in one place.
+                    support = fullSupport(frame, linearVelocity, angularVelocity, verticalStick, gains,
+                            liftCapacity);
+                } else {
+                    // FINE: ten metres a second among terrain, ClearAirCorridor's curve in clear air.
+                    double limit = space ? HOVER_CLIMB_METRES_PER_SECOND
+                            : ClearAirCorridor.verticalLimit(frame.worldAnchor().y(), clearAirFloorY,
+                                    ClearAirCorridor.plannedBraking(liftCapacity,
+                                            DimensionGravity.metresPerSecondSquared(frame.dimension())));
+                    ModelVector climb = climb(frame, linearVelocity, verticalStick, gains, limit);
                     // Weightless (Issue #37): there is no weight to carry and no gravity to let a
                     // rising hull fall back, so the hold pushes either way, on whatever thrusters
                     // point that way. It still rides as support rather than maneuver, for the reason
                     // above: in the maneuver it tipped Forward out of the mains' cone here too.
-                    support = climb;
-                    if (!assists.linearDamping() && stickTranslation.x() == 0.0 && stickTranslation.z() == 0.0) {
-                        // And nothing in space slows her across the world either, so with no translation
-                        // key held the hold keeps her at rest there too (see stationKeeping).
-                        linear = linear.plus(stationKeeping(frame, linearVelocity, gains));
-                    }
-                } else {
-                    support = carried(frame, climb);
+                    support = space ? climb : carried(frame, climb);
+                }
+                if (space && !assists.linearDamping() && stickTranslation.x() == 0.0 && stickTranslation.z() == 0.0) {
+                    // And nothing in space slows her across the world either, so with no translation
+                    // key held the hold keeps her at rest there too (see stationKeeping).
+                    linear = linear.plus(stationKeeping(frame, linearVelocity, gains));
                 }
             }
         }
@@ -352,6 +377,140 @@ public final class FlightController {
     }
 
     /**
+     * The fastest climb or sink a held Up or Down asks for in {@link HoverVertical#FULL}: the Helm's admitted velocity
+     * envelope ({@link HelmIntent#MAX_VELOCITY_METRES_PER_SECOND}). It is far beyond what any hull reaches in a
+     * pilot's hold of a key, so in practice she climbs on everything her lift gives; it exists so a key held for
+     * minutes approaches a bound the rest of the Helm already admits rather than none.
+     */
+    public static final double FULL_CLIMB_METRES_PER_SECOND = HelmIntent.MAX_VELOCITY_METRES_PER_SECOND;
+
+    /**
+     * The most vertical acceleration hover asks for, in m/s²: the controller's own linear ceiling. A full Up asks for
+     * this on top of her weight, which is more than any Endeavour's lift can give, so the allocator delivers her full
+     * lift; the throttle scales it down for a gentler climb.
+     */
+    public static final double FULL_CLIMB_ACCELERATION = MAX_LINEAR_METRES_PER_SECOND_SQUARED;
+
+    /**
+     * Hover's whole support in {@link HoverVertical#FULL}, along the world's vertical: her weight and the climb term.
+     *
+     * <ul>
+     *   <li>A held key asks for up to {@link #FULL_CLIMB_ACCELERATION} (times the stick) toward {@code stick} times
+     *       {@link #FULL_CLIMB_METRES_PER_SECOND}; a released one is {@link #climb}'s altitude hold, bounded at the
+     *       same {@link #FULL_CLIMB_ACCELERATION}.</li>
+     *   <li><b>Attitude headroom.</b> The support never asks for more than {@link #LIFT_HEADROOM_SHARE} of
+     *       {@code liftCapacity}, unless that is less than her weight. One-way lift engines all at full can make no
+     *       couple: live, a climb that asked for all of them pitched the Endeavour to 22 degrees.</li>
+     *   <li><b>Tilt envelope.</b> Accelerating her the way she is already moving (or from rest), the climb term gives
+     *       way to her weight alone between {@link #FULL_TILT_START_RADIANS} and {@link #FULL_TILT_END_RADIANS} of tilt
+     *       ({@link #fullPowerAuthority}). Braking never gives way.</li>
+     *   <li><b>Downward support</b>, which the propulsion solve meets with whatever pushes down (her dorsal mains), is
+     *       asked for only to brake a climb on a hull within {@link #DOWNWARD_TILT_LIMIT_RADIANS} of upright, never at
+     *       rest or sinking. A full-power Down is a free fall, and a landed hull is never pushed into the ground. In
+     *       space, with no ground and no weight, the support pushes either way.</li>
+     * </ul>
+     *
+     * @param frame the tick's frame
+     * @param linearVelocity the hull's velocity on ship axes
+     * @param angularVelocity the hull's angular velocity on ship axes, which the tilt envelope looks ahead with
+     * @param stick the Up/Down stick, throttle applied: +1 climbs, -1 sinks
+     * @param gains linear damping gain, which approaches the target speed
+     * @param liftCapacity m/s² her feasible actuators can push along the world's up; infinite when unknown
+     * @return the support on ship axes
+     */
+    static ModelVector fullSupport(ShipFrame frame, ModelVector linearVelocity, ModelVector angularVelocity,
+            double stick, AssistGains gains, double liftCapacity) {
+        ModelVector up = frame.toModel(new WorldVector(0.0, 1.0, 0.0));
+        double gravity = DimensionGravity.metresPerSecondSquared(frame.dimension());
+        double rising = up.dot(linearVelocity);
+        double target = stick * FULL_CLIMB_METRES_PER_SECOND;
+        double limit = stick == 0.0 ? FULL_CLIMB_ACCELERATION : Math.abs(stick) * FULL_CLIMB_ACCELERATION;
+        double climb = bounded(gains.dampingLinearPerSecond() * (target - rising), limit);
+        boolean braking = climb * rising < 0.0;
+        if (stick != 0.0 && !braking) {
+            // Envelope protection: tilted, she stops asking for more than her weight, which frees the lift engines to
+            // push unevenly and level her. Not FINE's law: at speed that brakes, cuts every lift engine and leaves no
+            // couple at all (live, she oscillated to 13.5 degrees).
+            climb *= fullPowerAuthority(predictedTilt(up, angularVelocity));
+        }
+        double lift = gravity + climb;
+        double ceiling = Math.max(gravity, LIFT_HEADROOM_SHARE * liftCapacity);
+        boolean mayPushDown = gravity == 0.0
+                || (rising > 0.0 && tilt(up) <= DOWNWARD_TILT_LIMIT_RADIANS);
+        lift = Math.min(lift, ceiling);
+        if (!mayPushDown) {
+            lift = Math.max(lift, 0.0);
+        }
+        return lift == 0.0 ? ModelVector.ZERO : up.scaled(lift);
+    }
+
+    /**
+     * The share of her measured lift capacity a full-power support may ask for (ADR-0064 Amendment 1): the rest is
+     * left to the allocator to push unevenly and hold her attitude.
+     */
+    public static final double LIFT_HEADROOM_SHARE = 0.85;
+
+    /** How far off upright a hull may be for full power to ask her to push down: her dorsal mains then point down. */
+    public static final double DOWNWARD_TILT_LIMIT_RADIANS = Math.toRadians(30.0);
+
+    private static double tilt(ModelVector up) {
+        return Math.atan2(SHIP_UP.cross(up).length(), SHIP_UP.dot(up));
+    }
+
+    /**
+     * The tilt, off the world's vertical, at which a full-power climb starts giving way to carrying her weight alone
+     * (ADR-0064 Amendment 1). One-way lift engines all at full can make no couple, so a hull pushed off level by
+     * whatever the solve does not see (the centre-of-mass difference D6 names, drag on her keel at speed) cannot be
+     * levelled while the climb asks for all of them. Live, the Endeavour pitched to 22 degrees in a full-throttle
+     * climb.
+     */
+    public static final double FULL_TILT_START_RADIANS = Math.toRadians(3.0);
+
+    /** The tilt at which a full-power climb has given way entirely: she carries her weight and asks no more. */
+    public static final double FULL_TILT_END_RADIANS = Math.toRadians(8.0);
+
+    /**
+     * How far ahead, in seconds, the tilt envelope looks at the rate she is tipping at. Live, the Endeavour 2's capital
+     * lift tipped her faster than an envelope on the tilt alone could answer, and she overshot to 13 degrees.
+     */
+    public static final double FULL_TILT_LOOKAHEAD_SECONDS = 1.0;
+
+    /**
+     * Her tilt off the world's vertical {@link #FULL_TILT_LOOKAHEAD_SECONDS} from now at the rate she is tipping, never
+     * less than her tilt now: a hull already righting herself is judged where she is.
+     *
+     * @param up the world's up on ship axes
+     * @param angularVelocity her angular velocity on ship axes
+     * @return the tilt to judge, radians
+     */
+    static double predictedTilt(ModelVector up, ModelVector angularVelocity) {
+        double now = tilt(up);
+        ModelVector axis = SHIP_UP.cross(up);
+        double sine = axis.length();
+        if (sine < 1.0e-9) {
+            return now;
+        }
+        // The world's up seen from the hull turns at -omega x up, so the tilt grows at -omega . (SHIP_UP x up) / |..|.
+        double rate = -angularVelocity.dot(axis) / sine;
+        return now + Math.max(0.0, rate) * FULL_TILT_LOOKAHEAD_SECONDS;
+    }
+
+    /**
+     * How much of the full-power climb's authority a hull at this tilt is given.
+     *
+     * @param tilt her tilt off the world's vertical, radians ({@link #predictedTilt})
+     * @return 1 up to {@link #FULL_TILT_START_RADIANS}, falling linearly to 0 at {@link #FULL_TILT_END_RADIANS}
+     */
+    static double fullPowerAuthority(double tilt) {
+        return Math.max(0.0, Math.min(1.0,
+                (FULL_TILT_END_RADIANS - tilt) / (FULL_TILT_END_RADIANS - FULL_TILT_START_RADIANS)));
+    }
+
+    private static double bounded(double value, double limit) {
+        return Math.max(-limit, Math.min(limit, value));
+    }
+
+    /**
      * Hover's hold across the world in {@link FlightEnvironment#SPACE}: the hull's velocity off the
      * world's vertical (which {@link #climb} holds), damped through the linear damping gain. It is
      * asked for only while no translation key is held, so it never tips a held Forward out of the main
@@ -374,7 +533,8 @@ public final class FlightController {
     /**
      * Weight support with hover's climb term on top, along the world's vertical and never pointing
      * down: lift engines only push up, and slowing a climb faster than gravity would is not a thing
-     * they can be asked for — cutting the lift and letting gravity take it is.
+     * they can be asked for — cutting the lift and letting gravity take it is. That is FINE HOVER's law;
+     * {@link #fullSupport} is FULL's.
      *
      * @param frame the tick's frame
      * @param climb {@link #climb}'s acceleration on ship axes
