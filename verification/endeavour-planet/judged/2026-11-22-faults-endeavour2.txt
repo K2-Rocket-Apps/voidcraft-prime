@@ -1,0 +1,28 @@
+PASS the fault rig spawned an Endeavour and set her chest -- FAULTRIG ship endeavour2 ship#1 chest=(-28669952, 130, 12290061) diamonds=21
+PASS every fault point was run -- ['PREPARING', 'INTENT_DURABLE', 'INVOKING', 'RECONCILING', 'DESTINATION_READY', 'SAVED']
+PASS [PREPARING] the crossing stopped at that durable stage and was killed -- PREPARING from=minecraft:overworld reached=PREPARING
+PASS [PREPARING] recovery proved one owner and settled it -- PREPARING recovery=PLANET planet transfer 1 ASCEND ended SOURCE
+PASS [PREPARING] the hull and her chest are in exactly one world afterwards -- PREPARING where dim=minecraft:overworld y=-54.62996732244399 {'minecraft:overworld': 21, 'voidcraft:space': 0}
+PASS [PREPARING] one ship, the same identity -- PREPARING ships ship#1@4
+PASS [INTENT_DURABLE] the crossing stopped at that durable stage and was killed -- INTENT_DURABLE from=minecraft:overworld reached=INTENT_DURABLE
+PASS [INTENT_DURABLE] recovery proved one owner and settled it -- INTENT_DURABLE recovery=PLANET planet transfer 2 ASCEND ended SOURCE
+PASS [INTENT_DURABLE] the hull and her chest are in exactly one world afterwards -- INTENT_DURABLE where dim=minecraft:overworld y=-54.62996732244399 {'minecraft:overworld': 21, 'voidcraft:space': 0}
+PASS [INTENT_DURABLE] one ship, the same identity -- INTENT_DURABLE ships ship#1@5
+PASS [INVOKING] the crossing stopped at that durable stage and was killed -- INVOKING from=minecraft:overworld reached=INVOKING
+PASS [INVOKING] recovery proved one owner and settled it -- INVOKING recovery=PLANET planet transfer 3 ASCEND ended SOURCE
+PASS [INVOKING] the hull and her chest are in exactly one world afterwards -- INVOKING where dim=minecraft:overworld y=-54.62996732244399 {'minecraft:overworld': 21, 'voidcraft:space': 0}
+PASS [INVOKING] one ship, the same identity -- INVOKING ships ship#1@5
+PASS [RECONCILING] the crossing stopped at that durable stage and was killed -- RECONCILING from=minecraft:overworld reached=RECONCILING
+PASS [RECONCILING] recovery proved one owner and settled it -- RECONCILING recovery=PLANET planet transfer 4 ASCEND ended DESTINATION
+PASS [RECONCILING] the hull and her chest are in exactly one world afterwards -- RECONCILING where dim=voidcraft:space y=175740.33254242907 {'minecraft:overworld': 0, 'voidcraft:space': 21}
+PASS [RECONCILING] one ship, the same identity -- RECONCILING ships ship#1@5
+PASS [DESTINATION_READY] the crossing stopped at that durable stage and was killed -- DESTINATION_READY from=voidcraft:space reached=DESTINATION_READY
+PASS [DESTINATION_READY] recovery proved one owner and settled it -- DESTINATION_READY recovery=PLANET planet transfer 5 DESCEND ended DESTINATION
+PASS [DESTINATION_READY] the hull and her chest are in exactly one world afterwards -- DESTINATION_READY where dim=minecraft:overworld y=11916.837094732611 {'minecraft:overworld': 21, 'voidcraft:space': 0}
+PASS [DESTINATION_READY] one ship, the same identity -- DESTINATION_READY ships ship#1@5
+PASS [SAVED] the crossing stopped at that durable stage and was killed -- SAVED from=minecraft:overworld reached=SAVED
+PASS [SAVED] recovery proved one owner and settled it -- SAVED recovery=PLANET planet transfer 6 ASCEND ended DESTINATION
+PASS [SAVED] the hull and her chest are in exactly one world afterwards -- SAVED where dim=voidcraft:space y=175739.69524916017 {'minecraft:overworld': 0, 'voidcraft:space': 21}
+PASS [SAVED] one ship, the same identity -- SAVED ships ship#1@5
+PASS no fault point quarantined the world
+27/27 assertions passed

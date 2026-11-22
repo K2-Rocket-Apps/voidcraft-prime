@@ -2941,6 +2941,20 @@ public final class VsShipAdapter {
                     || voxels.maxZ() <= voxels.minZ()) {
                 return java.util.OptionalInt.empty();
             }
+            // Every column the engine records her in must be loaded, not only those her box spans now: seen live,
+            // a crossed Endeavour reactivated by crash recovery (which tickets her chunks one a tick) while part of
+            // her was loaded, her box covered only that part, and 549 of her 2,423 blocks were counted. ADR-0121
+            // latched DESTROYED ("hull broken") from that count, and every later crossing was refused. Unknown
+            // until she is whole.
+            boolean[] whole = {true};
+            ship.getActiveChunksSet().forEach((chunkX, chunkZ) -> {
+                if (whole[0] && level.getChunkSource().getChunkNow(chunkX, chunkZ) == null) {
+                    whole[0] = false;
+                }
+            });
+            if (!whole[0]) {
+                return java.util.OptionalInt.empty();
+            }
             int minChunkX = voxels.minX() >> 4;
             int maxChunkX = (voxels.maxX() - 1) >> 4;
             int minChunkZ = voxels.minZ() >> 4;
