@@ -38,11 +38,11 @@ Annotation-based test-class and payload-channel counts are omitted rather than r
 | Measure | Count |
 |---|---|
 | Commits in the source snapshot | **1,344** through `671846992` (not recounted on Issue #505's branch, whose checkout is shallow) |
-| ADR Markdown files in `docs/decisions/` | **174** |
-| Java files under `modules/` | **3,262 production** (`src/main`) and **1,561 test-source** (`src/test`) |
+| ADR Markdown files in `docs/decisions/` | **175** |
+| Java files under `modules/` | **3,263 production** (`src/main`) and **1,564 test-source** (`src/test`) |
 | Blockstate JSON definitions | **138**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **151** |
-| Tracked files under `scripts/` | **171**, including nested files |
+| Top-level directories under `verification/` | **153** |
+| Tracked files under `scripts/` | **173**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|

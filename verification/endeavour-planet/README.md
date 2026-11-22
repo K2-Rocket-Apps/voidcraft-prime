@@ -83,4 +83,8 @@ preparation rather than at admission (clean, before any mutation); the Endeavour
 
 ## Recorded runs
 
-RESULTS
+The final judged runs on the final code are recorded here when they finish (2026-11-22, a 4 vCPU Xeon @ 2.10 GHz
+container, 15 GiB, OpenJDK 17.0.21, Xvfb software rendering, the server and both clients on one host). Measured so
+far on the Endeavour, per crossing: native move 42 to 392 ms, scoped save 0.55 to 0.89 s, admission to move 30 to 38
+ticks, move to receipt 30 to 35 ticks, worst tick during a crossing 1.1 to 1.2 s; flown ascent ground to release in
+412 to 416 s and descent insertion to touchdown in 416 s.
