@@ -253,3 +253,21 @@ velocity still crosses the native move itself (`PLANET-EVIDENCE` and `PLANET-MOT
   combat status was then derived from the part of her that had loaded (549 of 2,423 blocks) and latched `DESTROYED`,
   refusing every later crossing `SHIP_DESTROYED`. The VS adapter's block count is now unknown until every column the
   engine records her in is loaded, so status waits for her whole hull.
+
+### A5. A held crew member rides with her through a client's hitch (the owner's 2026-11-22 report)
+
+The owner flew the Endeavour up from her Helm console at full power in a singleplayer world; at the release height
+she "disappeared after a few seconds" and crossed into space without him. Reproduced in a real client
+(`verification/planet-ascent-helm/`): with the client's tick thread held 0.7 s or 1 s every half second from 44 km up,
+as a slower machine's frame hitch holds it, her field let him go at the first hitch and the crossing's roster read
+`players=0`. The cause: a held player's server copy is placed only from a fresh report of his feet (Issue #513), and
+Valkyrien Skies' dragging is switched off for him, so during a hitch nothing moved it. At 500 m/s it was hundreds of
+metres behind her within a second, the engine stopped sending her to that client, the client lost her transform
+(`TRANSFORM_MISSING`) and let go, and the server judged him `UNREADABLE`. The roster, which then read one tick's world
+position against her envelope with a 2-block margin, could not find him either.
+
+So, while her field holds a player and no fresh report has come, `CrewGravityHook` keeps his server copy at his last
+server-accepted feet (the interaction anchor) through her current transform, in her own dimension only, until a report
+comes or the hold's existing bounded grace ends. Reach is still granted from fresh reports only. A crossing's roster,
+its crew count and its crew-only progress also count every player her own field holds (`PlanetRuntime.aboardWithCrew`),
+and record the field's feet for him rather than a world position read back through her newer transform.

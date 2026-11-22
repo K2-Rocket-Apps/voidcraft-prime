@@ -530,17 +530,54 @@ public final class CrewGravityHook {
             return;
         }
         Optional<Report> report = freshReport(player);
-        if (report.isEmpty()) {
+        Optional<ShipHandle> handle;
+        Optional<ModelPoint> feet;
+        if (report.isPresent()) {
+            handle = activeHandle(report.get().ship());
+            feet = Optional.of(report.get().feet());
+        } else {
+            // The owner's 2026-11-22 ascent: no fresh report (the client's frame hitched, or its reports are behind
+            // a catch-up) while the field still holds them. Valkyrien Skies' dragging is switched off for a held
+            // player, so nothing else moves the server's copy: left where the last report put it while she flew
+            // on at 500 m/s, it was hundreds of metres behind her within a second, the engine stopped sending her
+            // to that client, the client lost her transform and let go, and a planet crossing's roster no longer
+            // found them aboard. Their last server-accepted feet ride with her through her current transform until
+            // a report comes or the hold's bounded grace ends; reach is still granted from fresh reports only.
+            Optional<Long> held = ledger.held(player.getUUID()) ? ledger.told(player.getUUID()) : Optional.empty();
+            net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
+            handle = held.flatMap(this::activeHandle).filter(active -> ships.state().frameOf(active).value()
+                    .map(frame -> frame.dimension().namespace().equals(level.getNamespace())
+                            && frame.dimension().path().equals(level.getPath()))
+                    .orElse(false));
+            feet = handle.flatMap(active -> interactionPoses.anchor(player.getUUID(), active));
+        }
+        if (handle.isEmpty() || feet.isEmpty()) {
             return;
         }
-        Optional<ShipHandle> handle = activeHandle(report.get().ship());
-        if (handle.isEmpty()) {
-            return;
-        }
-        service.positionAt(handle.get(), report.get().feet(), player.getEyeHeight()).ifPresent(at -> {
+        service.positionAt(handle.get(), feet.get(), player.getEyeHeight()).ifPresent(at -> {
             VsEntityDragging.forget(player);
             player.setPos(at.x(), at.y(), at.z());
         });
+    }
+
+    /**
+     * Where a player's feet are on a ship whose field holds them, as the server last accepted them (ADR-0170: a
+     * planet crossing's roster counts the crew her field holds, wherever a stalled client last put them).
+     *
+     * @param player a player
+     * @param engineId the ship's engine id
+     * @return their feet in her frame, empty when her field does not hold them or nothing is known
+     */
+    public Optional<ModelPoint> heldFeet(UUID player, long engineId) {
+        Objects.requireNonNull(player, "player");
+        if (!ledger.held(player) || !ledger.told(player).equals(Optional.of(engineId))) {
+            return Optional.empty();
+        }
+        Report report = reports.get(player);
+        if (report != null && report.ship() == engineId && ticks - report.tick() <= POSE_FRESH_TICKS) {
+            return Optional.of(report.feet());
+        }
+        return activeHandle(engineId).flatMap(handle -> interactionPoses.anchor(player, handle));
     }
 
     private Optional<ShipHandle> activeHandle(long engineId) {

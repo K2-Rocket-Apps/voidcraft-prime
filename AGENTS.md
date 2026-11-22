@@ -1013,6 +1013,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   up and down with two real clients and restarts (judged by `scripts/endeavour-planet-judge.py`); `--faults` kills an
   Endeavour at six durable stages (`... judge.py faults`). Same Gradle rule. See
   [`verification/endeavour-planet/README.md`](verification/endeavour-planet/README.md).
+  `verification/planet-ascent-helm/capture.sh` flies her up from her Helm console in a singleplayer client
+  (`ASCENT_STALL=<ms>` adds client frame hitches), the case that left the owner behind (A5). Same Gradle rule.
 - **Navigation** (Issue #42, [ADR-0169](docs/decisions/0169-navigation-destinations-routes-and-helm-map.md),
   [`docs/navigation.md`](docs/navigation.md)): `data/voidcraft/navigation/charts.json` (and an operator's
   `<world>/voidcraft/navigation-charts.json`) is the Galaxy-to-Surface hierarchy over the celestial registry;
