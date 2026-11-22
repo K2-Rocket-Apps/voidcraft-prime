@@ -43,14 +43,14 @@ final class CopiedBlockState {
 
     /** The properties of Voidcraft blocks that only present runtime state; never carried. */
     static final Set<String> RUNTIME_PROJECTIONS = Set.of("open", "heat", "load", "alert_level", "phase",
-            "condition", "motion", "charge", "signal");
+            "condition", "motion", "charge", "signal", "glow");
 
     /**
      * The configuration a Voidcraft block may carry besides its facing: set by a builder (the pilot's chair, a shield
      * emitter's {@code placed}, ADR-0048 Amendment 1) and read
      * by the simulation, never written by it.
      */
-    static final Set<String> CONFIGURATION = Set.of("flight_style", "flight_comparison", "placed");
+    static final Set<String> CONFIGURATION = Set.of("flight_style", "flight_comparison", "placed", "axis");
 
     private CopiedBlockState() {
     }

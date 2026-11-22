@@ -22,7 +22,7 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
 ## Going to warp
 
 1. **Route.** At the Helm, NAV page, STAR MAP: choose a destination in another system and confirm a route (or press
-   GO THERE, which confirms the fastest route and arms the drive). Look at a star or planet in the sky and press **N**
+   GO THERE, which confirms the fastest route and arms the drive). Look at a star or planet in the sky and press **Sight** (Right Shift by default)
    to sight it: the star map opens on it.
 2. **ARM** (the Helm). The drive checks her systems and starts charging the field from her coils. The coils glow up as
    it fills.

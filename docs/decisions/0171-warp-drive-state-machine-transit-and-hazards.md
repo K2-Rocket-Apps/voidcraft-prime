@@ -115,7 +115,7 @@ Everything the client draws or plays follows a received record or event; nothing
 the spin-up stretch, the tunnel in the sky pass (through every window, on the viewscreen's hull camera), a flash at
 the jump and the drop-out, the turbulence shudder, the warp panel (Helm's NAV page, Engineering, the Captain's W), and
 hear seven synthesised cues (`scripts/render-warp-sounds.py`). Observers see the bubble's flash, ring and streak.
-Look-to-pick (N) brackets the body in view and opens the Helm's star map on it; the map shows her contacts, a selected
+Look-to-pick (the Sight key, Right Shift by default) brackets the body in view and opens the Helm's star map on it; the map shows her contacts, a selected
 body's painted cube turning, and GO THERE. `-Dvoidcraft.warp.visuals=off` and `-Dvoidcraft.warp.tunnel=off` turn the
 visuals off for a frame-time comparison; reduced motion, reduced flash and the colour-safe palette are honoured.
 
