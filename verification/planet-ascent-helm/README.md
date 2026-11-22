@@ -47,7 +47,12 @@ transform and let go, and the server judged him `UNREADABLE`. At the release hei
 position against her envelope, found nobody, and she crossed alone.
 
 The fix (A5): while her field holds him and no fresh report has come, his server copy is kept at his last
-server-accepted feet through her current transform; and a crossing's roster counts every player her own field holds.
+server-accepted feet through her current transform, but only through a real hitch (a report was accepted for this
+hold and no movement packet has moved him since); and a crossing's roster counts every player her own field holds.
+The hold's grace is unchanged, so a hitch longer than about 1.2 s still ends it (ADR-0170 A5).
+
+The `after` runs are the first commit; an independent review then found the pin also fired when the client was moving
+(a refused report, a hold just acquired), and the `after2` runs are the code with that narrowed.
 
 ## Recorded runs
 
@@ -62,6 +67,8 @@ server-accepted feet through her current transform; and a crossing's roster coun
 | `before-console-stall1000` | before | **left behind**: the same, `LEFT BEHIND` after 60 s |
 | `after-console-stall700-run1` | fixed | carried through 15 hitches: rostered (`players=1`), crossed in 7.1 s, her field held him aboard in space, `PLANET-CREW-HOLD settled=true` |
 | `after-console-stall1000` | fixed | carried through 10 one-second hitches: the same |
+| `after2-console-stall1000` | fixed, after review | carried through 11 one-second hitches: the same |
+| `after2-console` | fixed, after review | carried (no hitch): boarding, the climb and the crossing unchanged |
 
 In every run the field's one release is `SHIP_GONE` at the native move's fence, which ADR-0170 A3's placement then
 answers.

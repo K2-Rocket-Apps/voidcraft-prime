@@ -88,6 +88,8 @@ public final class CrewGravityHook {
      */
     private final Set<UUID> owedRelease = new HashSet<>();
     private final Map<UUID, Report> reports = new HashMap<>();
+    /** Where this hook last put each held player's server copy, to tell a client hitch from a client moving. */
+    private final Map<UUID, WorldPoint> lastPlaced = new HashMap<>();
     private final Map<UUID, Long> lastLogged = new HashMap<>();
     /** How many position packets this server has sent each player on this connection. */
     private final Map<UUID, Long> moves = new HashMap<>();
@@ -181,6 +183,7 @@ public final class CrewGravityHook {
         owedRelease.retainAll(online);
         decision.retain(online);
         reports.keySet().retainAll(online);
+        lastPlaced.keySet().retainAll(online);
         interactionPoses.retain(online);
         lastLogged.keySet().retainAll(online);
         lastRelease.keySet().retainAll(online);
@@ -342,6 +345,7 @@ public final class CrewGravityHook {
         reports.remove(player.getUUID());
         interactionPoses.forget(player.getUUID());
         moves.remove(player.getUUID());
+        lastPlaced.remove(player.getUUID());
     }
 
     /**
@@ -477,7 +481,8 @@ public final class CrewGravityHook {
             if (lastFeet.isPresent()) {
                 // Catch-up ticks after a stall can outpace client reports. A world position from the older
                 // client transform cannot establish departure from the newer ship frame. Keep only the
-                // existing bounded unknown-data grace, without placing the player or granting stale reach.
+                // existing bounded unknown-data grace, without granting stale reach;
+                // placeFromReport keeps their server copy at these feet through a real hitch (ADR-0170 A5).
                 return new Evaluated(CrewHoldDecision.Evaluation.awaitingPose(heldShip.get(),
                         service.judgeAt(handle.get(), lastFeet.get())), lastFeet, "waiting for report");
             }
@@ -543,7 +548,18 @@ public final class CrewGravityHook {
             // to that client, the client lost her transform and let go, and a planet crossing's roster no longer
             // found them aboard. Their last server-accepted feet ride with her through her current transform until
             // a report comes or the hold's bounded grace ends; reach is still granted from fresh reports only.
-            Optional<Long> held = ledger.held(player.getUUID()) ? ledger.told(player.getUUID()) : Optional.empty();
+            // Only a real hitch: a report was accepted for this hold (not a hold just acquired, whose client has not
+            // yet been told), and no movement packet has moved them since this hook last placed them (a refused
+            // report after a knockback, or a client that let go by itself, still sends where it really is).
+            Optional<Long> held = ledger.told(player.getUUID());
+            Report last = reports.get(player.getUUID());
+            WorldPoint placedThere = lastPlaced.get(player.getUUID());
+            boolean hitch = held.isPresent() && last != null && last.ship() == held.get() && placedThere != null
+                    && placedThere.x() == player.getX() && placedThere.y() == player.getY()
+                    && placedThere.z() == player.getZ();
+            if (!hitch) {
+                return;
+            }
             net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
             handle = held.flatMap(this::activeHandle).filter(active -> ships.state().frameOf(active).value()
                     .map(frame -> frame.dimension().namespace().equals(level.getNamespace())
@@ -557,6 +573,7 @@ public final class CrewGravityHook {
         service.positionAt(handle.get(), feet.get(), player.getEyeHeight()).ifPresent(at -> {
             VsEntityDragging.forget(player);
             player.setPos(at.x(), at.y(), at.z());
+            lastPlaced.put(player.getUUID(), new WorldPoint(player.getX(), player.getY(), player.getZ()));
         });
     }
 
@@ -568,16 +585,16 @@ public final class CrewGravityHook {
      * @param engineId the ship's engine id
      * @return their feet in her frame, empty when her field does not hold them or nothing is known
      */
-    public Optional<ModelPoint> heldFeet(UUID player, long engineId) {
+    public Optional<ModelPoint> heldFeet(ServerPlayer player, long engineId) {
         Objects.requireNonNull(player, "player");
-        if (!ledger.held(player) || !ledger.told(player).equals(Optional.of(engineId))) {
+        if (!mayBeHeld(player) || !ledger.told(player.getUUID()).equals(Optional.of(engineId))) {
             return Optional.empty();
         }
-        Report report = reports.get(player);
+        Report report = reports.get(player.getUUID());
         if (report != null && report.ship() == engineId && ticks - report.tick() <= POSE_FRESH_TICKS) {
             return Optional.of(report.feet());
         }
-        return activeHandle(engineId).flatMap(handle -> interactionPoses.anchor(player, handle));
+        return activeHandle(engineId).flatMap(handle -> interactionPoses.anchor(player.getUUID(), handle));
     }
 
     private Optional<ShipHandle> activeHandle(long engineId) {

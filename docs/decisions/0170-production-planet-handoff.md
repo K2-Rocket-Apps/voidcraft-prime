@@ -266,8 +266,15 @@ metres behind her within a second, the engine stopped sending her to that client
 (`TRANSFORM_MISSING`) and let go, and the server judged him `UNREADABLE`. The roster, which then read one tick's world
 position against her envelope with a 2-block margin, could not find him either.
 
-So, while her field holds a player and no fresh report has come, `CrewGravityHook` keeps his server copy at his last
-server-accepted feet (the interaction anchor) through her current transform, in her own dimension only, until a report
-comes or the hold's existing bounded grace ends. Reach is still granted from fresh reports only. A crossing's roster,
+So, through a real hitch, `CrewGravityHook` keeps his server copy at his last server-accepted feet (the interaction
+anchor) through her current transform, in her own dimension only, until a report comes or the hold's existing bounded
+grace ends. A real hitch is one where a report was accepted for this hold and no movement packet has moved him since
+the hook last placed him: a hold just acquired, a refused report (a knockback past the movement budget) or a client
+that let go by itself still sends where it really is, and is not pinned. Reach is still granted from fresh reports only.
+The grace is what it was (a report is stale after 4 ticks, then 10 evaluations two ticks apart), so a hitch longer
+than about 1.2 s still ends the hold as `UNREADABLE`, and a crossing sampled after that can leave him behind; the live
+runs proved 0.7 s and 1 s hitches. A crossing's roster,
 its crew count and its crew-only progress also count every player her own field holds (`PlanetRuntime.aboardWithCrew`),
-and record the field's feet for him rather than a world position read back through her newer transform.
+and record the field's feet for him rather than a world position read back through her newer transform. A player
+her field still holds in its grace after his own client let go is rostered at those feet and carried: the server's
+hold is the authority, as it is for every other crew check.
