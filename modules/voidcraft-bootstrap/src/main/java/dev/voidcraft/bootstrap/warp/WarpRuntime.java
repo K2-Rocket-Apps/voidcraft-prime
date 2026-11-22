@@ -125,6 +125,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final int SETTLE_TICKS = 200;
     /** Ticks a move waits for its journal entry to be on disk before the journal is saved again. */
     public static final int SAVE_RETRY_TICKS = 100;
+    /**
+     * Test-only fault point ({@code -Dvoidcraft.warp.faultPause=corridor|arrival}, honoured only with the developer
+     * commands flag): a move of that kind whose journal entry is on disk is held, not made, and said so once
+     * ({@code WARP-FAULTPAUSE}), so a crash test can kill the server between the journal and the move. Both moves are
+     * otherwise made on the tick their entry is acknowledged, and the arrival settles in the same tick.
+     */
+    private final String faultPause = Boolean.getBoolean("voidcraft.devCommands")
+            ? System.getProperty("voidcraft.warp.faultPause", "").trim() : "";
+    private final java.util.Set<ShipKey> faultPaused = new java.util.HashSet<>();
     /** Ticks between sweeps for ships that are no longer active. */
     public static final int SWEEP_INTERVAL = 200;
     /** Metres within which an observed anchor is "at" a journalled target. */
@@ -1043,6 +1052,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             waitingForSave.remove(move.ship());
+            if (!faultPause.isEmpty() && faultPause.equals(move.corridor() ? "corridor" : "arrival")) {
+                if (faultPaused.add(move.ship())) {
+                    LOGGER.warn("WARP-FAULTPAUSE ship={} request={} move={} journalled and acknowledged; held",
+                            move.ship(), move.request(), faultPause);
+                }
+                continue;
+            }
             // Destination preparation: every chunk she and her riders will stand in is built before the hull is
             // moved into it, so the engine, the server's collision checks and every client meet her there; past the
             // wait, she goes anyway and the log says so.
