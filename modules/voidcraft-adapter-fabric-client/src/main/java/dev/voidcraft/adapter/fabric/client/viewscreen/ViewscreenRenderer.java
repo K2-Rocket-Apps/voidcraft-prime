@@ -321,7 +321,21 @@ public final class ViewscreenRenderer {
     /** One client-local exterior observer; never requests world data or supplies a tactical picture. */
     public static void submitSeatView(ViewscreenPose pose) {
         if (!ViewscreenWorldRenderer.isSecondaryPass()) {
-            TARGETS.submitVisual(pose);
+            TARGETS.submitVisual(pose, 0.0);
+        }
+    }
+
+    /**
+     * The local exterior observer, rendered as sharp as the box it fills on screen needs, up to the player's own
+     * viewscreen cap (their graphics preset), as a demanded viewscreen view is: a picture drawn over the whole window
+     * is not the smallest preset stretched to it.
+     *
+     * @param guiWidth the width it fills, GUI pixels
+     * @param guiHeight the height it fills, GUI pixels
+     */
+    public static void submitSeatView(ViewscreenPose pose, int guiWidth, int guiHeight) {
+        if (!ViewscreenWorldRenderer.isSecondaryPass()) {
+            TARGETS.submitVisual(pose, guiDemand(guiWidth, guiHeight));
         }
     }
 

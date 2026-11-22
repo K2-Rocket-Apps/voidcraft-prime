@@ -266,7 +266,7 @@ final class HoloBattlespace {
         if (rise <= 0.0) {
             return;
         }
-        double icon = range * 0.14;
+        double icon = range * OWN_ICON;
         if (f.own.isPresent()) {
             BoxMesh mesh = f.own.get().mesh();
             HoloSolids.Look look = HoloSolids.Look.holo(0.13, 0.95, mini ? 0.5 : 0.8);
@@ -308,7 +308,7 @@ final class HoloBattlespace {
                 if (contact.positioned() && contact.drawable()) {
                     place(f, contact, at);
                     if (cam.project(at[0], at[1], at[2], A)) {
-                        double reach = Math.max(7, iconOf(contact, range) * A[3] * 1.15);
+                        double reach = Math.max(7, iconOf(f, contact, range) * A[3] * 1.15);
                         labels.add(new double[] {A[0] - reach, A[1] - reach, reach * 2, reach * 2});
                     }
                 }
@@ -396,10 +396,10 @@ final class HoloBattlespace {
             }
             Optional<HullSilhouetteClientState.Shell> shell =
                     HullSilhouetteClientState.shown(contact.token(), f.science);
-            double icon = iconOf(contact, range);
+            double icon = iconOf(f, contact, range);
             double flash = target ? Math.max(0.0, 1.0 - (f.nowMs - tank.targetStruckAt) / 250.0) : 0.0;
             if (shell.isPresent()) {
-                HoloSolids.mesh(pen, cam, ContactMeshes.of(shell.get(), false), at[0], at[1], at[2], icon,
+                HoloSolids.mesh(pen, cam, ContactMeshes.of(shell.get(), !mini), at[0], at[1], at[2], icon,
                         HoloSolids.rotation(yaw, 0, 0), rgb,
                         HoloSolids.Look.holo(0.1, 0.9 * strength, mini ? 0.5 : 0.7).flash(flash));
             } else {
@@ -421,7 +421,7 @@ final class HoloBattlespace {
                 }
             }
             if (target && !tank.targetRipples.isEmpty()) {
-                BoxMesh hull = shell.isPresent() ? ContactMeshes.of(shell.get(), false) : ContactMeshes.GLYPH;
+                BoxMesh hull = shell.isPresent() ? ContactMeshes.of(shell.get(), !mini) : ContactMeshes.GLYPH;
                 double[] fit = HoloSolids.enclosing(hull, HoloSolids.rotation(yaw, 0, 0), icon, icon * 0.1);
                 HoloSolids.shell(pen, cam, at[0] + fit[0], at[1] + fit[1], at[2] + fit[2], fit[3], fit[4], fit[5],
                         HoloSolids.IDENTITY, HexShell.cells(1), new HoloSolids.ShellLook(HoloPen.CYAN, 0.15, null,
@@ -491,11 +491,28 @@ final class HoloBattlespace {
         return null;
     }
 
+    /** Her own hologram's size, a share of the tank's range. */
+    private static final double OWN_ICON = 0.14;
+
     /** How long the launch streak lasts, ms. */
     private static final long LAUNCH_MS = 1_100;
 
-    /** @return a contact's hologram size, its disclosed size band when it has one */
-    private static double iconOf(OverlayContact contact, double range) {
+    /**
+     * @return a contact's hologram size. With her own hull's length and the contact's disclosed size band both known,
+     *     it is drawn at the band's middle length against hers, so a ship of her class reads as her size; otherwise it
+     *     falls back to the band alone. The band says how big, never where, so this discloses nothing it did not.
+     */
+    private static double iconOf(TacticalHoloFrame f, OverlayContact contact, double range) {
+        if (contact.sized() && f.own.isPresent() && f.own.get().metres() > 0) {
+            double middle = 2.0 * contact.hullRadiusMetres();
+            double bucket = contact.sizeBucket() + 0.5;
+            double own = f.own.get().metres();
+            // A band her own length falls in is her size: a sister ship is drawn as large as she is, not at the band's
+            // middle, which may be half again longer.
+            boolean hers = own >= middle * (bucket - 0.5) / bucket && own <= middle * (bucket + 0.5) / bucket;
+            double ratio = hers ? 1.0 : middle / own;
+            return range * OWN_ICON * Math.max(0.3, Math.min(3.0, ratio));
+        }
         return range * 0.08 * (contact.sized()
                 ? 0.8 + 0.6 * (contact.sizeBucket() + 0.5) / contact.sizeBucketCount() : 1.0);
     }
@@ -708,7 +725,7 @@ final class HoloBattlespace {
             if (y + 10 > box.bottom() - 4) {
                 break;
             }
-            boolean live = row.fire().enabled() && f.designated != null;
+            boolean live = row.fire().enabled() && f.seatDesignates();
             // As the mock's rows: an arc of the bank's charge, and one word: CHG while it charges, RDY with no
             // target, BEAR when it bears on the target, a dash when it does not. All from the seat's own report.
             BankReadiness readiness = readinessOf(f, row);
@@ -772,9 +789,7 @@ final class HoloBattlespace {
         var readings = f.target.readings();
         if (f.designated != null) {
             int rgb = f.relationRgb(f.designated.relation().orElse(null));
-            pen.text(Component.empty().append(TacticalHoloFrame.tokenLabel(f.designated)).append(" ")
-                    .append(Component.translatable(OverlayKeys.relationKey(f.designated.relation().orElse(null)))),
-                    left, y, rgb, HoloPen.LEFT);
+            pen.fitted(f.designatedLabel(), left, y, box.w() - 16, rgb, HoloPen.LEFT);
         }
         y += 11;
         pen.text(f.lockWord(), left, y, f.lockRgb(), HoloPen.LEFT);

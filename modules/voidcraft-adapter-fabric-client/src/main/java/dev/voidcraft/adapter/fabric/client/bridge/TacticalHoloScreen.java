@@ -110,6 +110,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     private ScienceProjection decoded;
     private OverlayContacts contacts = OverlayContacts.EMPTY;
+    private ScienceProjection shipDecoded;
+    private OverlayContacts shipContacts = OverlayContacts.EMPTY;
+    /** The ship's target last followed, and this seat's own contact found for it, so the match holds frame to frame. */
+    private long followedShipTarget = ReticleMotion.NONE;
+    private dev.voidcraft.model.sensor.ContactToken followedOwn;
     private TacticalHoloFrame frame;
     private boolean dragging;
     private final Set<Integer> held = new HashSet<>();
@@ -226,6 +231,55 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     // ------------------------------------------------------------------------------------------ frame
 
+    /**
+     * While this seat designates nothing and the ship's Tactical seat has a target (ENGAGE ALL fighting from its own
+     * seat, or a crewmate at another Tactical console), the console shows that target, as the main viewscreen does
+     * (ADR-0066), titled as the ship's: its lock, range, rate, shield and hull from the ship's picture this client is
+     * already sent, and, when this seat holds the same hull, this seat's own number and disclosed shell for it
+     * (ADR-0135 Amendment 3 B9). Every key still acts for this seat alone.
+     */
+    private void followShipTarget(TacticalHoloFrame f, Optional<TargetStatus.Viewpoint> eye) {
+        Optional<ScienceProjection> picture = ClientHoloFrame.shipPicture(f.ship);
+        ScienceProjection current = picture.orElse(null);
+        if (current != shipDecoded) {
+            shipDecoded = current;
+            shipContacts = current == null ? OverlayContacts.EMPTY : OverlayContacts.of(current);
+        }
+        OverlayContact target = null;
+        for (OverlayContact contact : shipContacts.contacts()) {
+            if (contact.selected()) {
+                target = contact;
+            }
+        }
+        if (target == null) {
+            followedShipTarget = ReticleMotion.NONE;
+            followedOwn = null;
+            return;
+        }
+        if (target.token().value() != followedShipTarget) {
+            followedShipTarget = target.token().value();
+            followedOwn = null;
+        }
+        LockTracker shipLocks = dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState.locks();
+        List<Readout> readouts = new ArrayList<>(shipLocks.size());
+        f.lock = target.lock().orElse(LockState.UNLOCKED);
+        f.lockProgress = target.lockProgressPermille() / 1000.0;
+        for (int index = 0; index < shipLocks.size(); index++) {
+            LockTracker.Track track = shipLocks.track(index);
+            readouts.add(track.readout());
+            if (track.readout().contact().equals(target.token()) && f.lock == LockState.ACQUIRING) {
+                f.lockProgress = Math.max(0.0, Math.min(1.0, track.shownProgress()));
+            }
+        }
+        f.target = TargetPageModel.of(picture, readouts, eye,
+                dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState.ticksSincePicture());
+        Optional<OverlayContact> own = dev.voidcraft.client.hud.SameContact.in(contacts, target, followedOwn);
+        followedOwn = own.map(OverlayContact::token).orElse(null);
+        f.designated = own.orElse(target);
+        f.shipTarget = true;
+        f.foreignTarget = own.isEmpty();
+    }
+
     private TacticalHoloFrame gather(GuiGraphics graphics, int mouseX, int mouseY) {
         Window window = minecraft.getWindow();
         TacticalHoloFrame f = new TacticalHoloFrame();
@@ -288,7 +342,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 f.lockProgress = Math.max(0.0, Math.min(1.0, track.shownProgress()));
             }
         }
-        long token = f.designated == null ? ReticleMotion.NONE : f.designated.token().value();
+        if (f.designated == null) {
+            followShipTarget(f, eye);
+        }
+        long token = f.designatedToken();
         Set<ReticleMotion.Cue> cues = tank.motion.update(token, f.lock, f.nowMs);
         if (cues.contains(ReticleMotion.Cue.DESIGNATED) && f.designated != null && f.designated.positioned()) {
             tank.swing(f);
@@ -489,7 +546,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         HoloPen pen = f.pen;
         HoloLayout.Box row = f.layout.commands();
         pen.panel(row.x(), row.y(), row.w(), row.h(), null, HoloPen.CYAN);
-        boolean has = f.designated != null;
+        // RELEASE acts on this seat's own designation: under the ship's target it would only take the console back.
+        boolean has = f.seatDesignates();
         EngageAllWords.Status engage = engage();
         boolean engaged = engage.phase() != EngagementPhase.OFF;
         int count = 8;

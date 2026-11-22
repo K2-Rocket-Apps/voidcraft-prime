@@ -81,6 +81,16 @@ final class TacticalHoloFrame {
 
     /** The seat's designated contact, or null. */
     OverlayContact designated;
+    /**
+     * Whether {@link #designated} is the ship's Tactical seat's target (ENGAGE ALL's or a crewmate's), followed because
+     * this seat designates nothing (ADR-0135 Amendment 3 B9).
+     */
+    boolean shipTarget;
+    /**
+     * Whether this seat holds no contact at the ship target's place: its number is then another seat's, so it is named
+     * by its relation alone and its hull is not looked up.
+     */
+    boolean foreignTarget;
     LockState lock = LockState.UNLOCKED;
     double lockProgress;
 
@@ -174,6 +184,31 @@ final class TacticalHoloFrame {
     /** @return a contact's number as every Tactical surface prints it */
     static Component tokenLabel(OverlayContact contact) {
         return Component.translatable("voidcraft.tactical.holo.token", contact.token().value());
+    }
+
+    /** What the reticle's motion and the cameras' follow are given for a target whose number is another seat's. */
+    static final long FOREIGN_TOKEN = Long.MIN_VALUE + 1;
+
+    /**
+     * @return the designated contact's number as this seat may use it: {@link ReticleMotion#NONE} with none, and a
+     *     reserved value for the ship's target when this seat holds no contact at its place, so another seat's number
+     *     is never looked up among this seat's own contacts
+     */
+    long designatedToken() {
+        return designated == null ? ReticleMotion.NONE : foreignTarget ? FOREIGN_TOKEN : designated.token().value();
+    }
+
+    /** @return whether this seat designates a target of its own: the keys that act on its designation need one */
+    boolean seatDesignates() {
+        return designated != null && !shipTarget;
+    }
+
+    /** @return the designated contact's name: its number (never another seat's) and relation, and whose target it is */
+    Component designatedLabel() {
+        Component relation = Component.translatable(OverlayKeys.relationKey(designated.relation().orElse(null)));
+        Component name = foreignTarget ? relation : Component.empty().append(tokenLabel(designated)).append(" ")
+                .append(relation);
+        return shipTarget ? Component.translatable("voidcraft.tactical.holo.ship_target", name) : name;
     }
 
     /** @return a range in metres or kilometres, as the overlay's tags word it */

@@ -236,7 +236,8 @@ final class HoloExteriorView {
 
     /** The wheel moves the chase camera in and out, between the hull filling the picture and twice as far. */
     static void scroll(double delta) {
-        orbitRange = Math.max(0.6, Math.min(2.5, orbitRange * (delta > 0 ? 0.88 : 1.14)));
+        // Wheel up pulls the camera back from her, wheel down brings it in (the owner's direction, 2026-11-21).
+        orbitRange = Math.max(0.6, Math.min(2.5, orbitRange * (delta > 0 ? 1.14 : 0.88)));
     }
 
     /** The view glides onto the designated contact for the next 1.6 s. */
@@ -260,7 +261,7 @@ final class HoloExteriorView {
      * @return this frame's share of the remaining turn, {@code 1 - exp(-3.2 dt)}, or zero when not gliding
      */
     static double followShare(TacticalHoloFrame f) {
-        long token = f.designated == null ? Long.MIN_VALUE : f.designated.token().value();
+        long token = f.designatedToken();
         if (token != followToken) {
             followToken = token;
             if (f.designated != null) {
@@ -467,7 +468,11 @@ final class HoloExteriorView {
             return;
         }
         refused = false;
-        ViewscreenRenderer.submitSeatView(pose.get());
+        // As sharp as the glass it fills: the whole window for the View page, about half of it for the TRACK CAM.
+        int guiWidth = minecraft.getWindow().getGuiScaledWidth();
+        int guiHeight = minecraft.getWindow().getGuiScaledHeight();
+        ViewscreenRenderer.submitSeatView(pose.get(), trackRequest ? guiWidth / 2 : guiWidth,
+                trackRequest ? guiHeight / 2 : guiHeight);
     }
 
     private static void refuse() {
@@ -505,7 +510,7 @@ final class HoloExteriorView {
         double seconds = Math.max(0.0, Math.min(0.1, (now - easedAtMs) / 1000.0));
         easedAtMs = now;
         double share = f.config.motionReduced() ? 1.0 : 1.0 - Math.exp(-seconds * 3.5);
-        long token = f.designated == null ? Long.MIN_VALUE : f.designated.token().value();
+        long token = f.designatedToken();
         if (token != tracked) {
             tracked = token;
             tracking = true;
