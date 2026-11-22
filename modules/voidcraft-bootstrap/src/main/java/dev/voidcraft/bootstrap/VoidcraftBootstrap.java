@@ -2741,7 +2741,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             ship -> matchSides.sideOf(ship).isPresent(),
                             stationProtocol::sessionsOf,
                             (ship, text) -> dev.voidcraft.bootstrap.warp.WarpCrewMessages.send(server, ships, ship,
-                                    text)),
+                                    text),
+                            ship -> shipAlerts.raise(ship, dev.voidcraft.model.alert.ShipAlertKind.MAN_OVERBOARD,
+                                    Optional.empty(), dev.voidcraft.model.bridge.AlertLevel.CRITICAL,
+                                    BridgeStationBridge.simulationTick(server.getTickCount()))),
                     server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT),
                     dev.voidcraft.bootstrap.warp.WarpConfig.load(
                             net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
@@ -2750,6 +2753,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (navigating != null) {
                 // ADR-0169 D5's hook, as #43 was to supply it: each ship's star map plans with her own drive.
                 navigating.service().useShipCosts(composedWarp::costsOf);
+                // Issue #43: the star map marks where anyone fell out of her bubble.
+                navigating.useOverboard(ship -> composedWarp.overboard().stream()
+                        .filter(fallen -> fallen.ship().equals(ship))
+                        .map(fallen -> new dev.voidcraft.replication.navigation.NavMapProjector.Overboard(
+                                fallen.lane(), fallen.permille(), fallen.name()))
+                        .toList());
             }
         } catch (RuntimeException failure) {
             warp = null;

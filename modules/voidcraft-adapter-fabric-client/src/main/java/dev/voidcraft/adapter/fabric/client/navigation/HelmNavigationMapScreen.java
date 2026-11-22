@@ -428,6 +428,7 @@ public final class HelmNavigationMapScreen extends Screen {
             body(graphics, view, node, placed, cx, cy, selected, hovered, t);
         }
         contacts(graphics, view, cx, cy, t);
+        markers(graphics, view, cx, cy, t);
         ship(graphics, view, t);
         reticle(graphics, view, t);
         overlay(graphics, view, t);
@@ -765,11 +766,15 @@ public final class HelmNavigationMapScreen extends Screen {
      */
     private void modelPanel(GuiGraphics graphics, NavMapView view, double t) {
         modelSize = 0;
-        Optional<NavMapView.Selection> selected = view.selection();
-        if (selected.isEmpty() || selected.get().place().tier() != DestinationTier.BODY) {
+        // The selected body, or, at a body's own level with nothing chosen, that body.
+        Optional<NavMapView.Place> subject = view.selection().map(NavMapView.Selection::place)
+                .filter(place -> place.tier() == DestinationTier.BODY)
+                .or(() -> view.focus().tier() == DestinationTier.BODY && view.selection().isEmpty()
+                        ? Optional.of(view.focus()) : Optional.empty());
+        if (subject.isEmpty()) {
             return;
         }
-        NavMapView.Place place = selected.get().place();
+        NavMapView.Place place = subject.get();
         NavMapView.MapNode look = looks.get(place.key());
         int size = Math.max(90, Math.min(150, Math.min(mapWidth, mapHeight) / 3));
         modelSize = size;
@@ -847,6 +852,24 @@ public final class HelmNavigationMapScreen extends Screen {
         }
         label(graphics, Component.translatable("screen.voidcraft.nav_map.contacts", view.contacts().size())
                 .getString(), mapX + 6, mapY + mapHeight - 12, 0xA0C8D8);
+    }
+
+    /** Issue #43: where someone fell out of her bubble: a red ring that pulses, and their name. */
+    private void markers(GuiGraphics graphics, NavMapView view, int cx, int cy, double t) {
+        if (view.markers().isEmpty() || frame.metresPerPixel() <= 0) {
+            return;
+        }
+        double pixelsPerMetre = 1.0 / frame.metresPerPixel();
+        for (NavMapView.MapMarker marker : view.markers()) {
+            double x = cx + marker.at().x() * pixelsPerMetre;
+            double y = cy + marker.at().z() * pixelsPerMetre * tilt;
+            double wave = (t * 0.8) % 1.0;
+            StarMapGfx.arc(graphics, x, y, 4 + wave * 14, 1.4, 0, 2 * Math.PI, RED, 0.9 * (1 - wave));
+            StarMapGfx.glow(graphics, x, y, 10, RED, 0.55);
+            StarMapGfx.triangle(graphics, x, y - 4, x - 4, y + 3, x + 4, y + 3, 0xFF000000 | RED);
+            label(graphics, Component.translatable("screen.voidcraft.nav_map.overboard", marker.label()).getString(),
+                    (int) x + 8, (int) y - 4, RED);
+        }
     }
 
     private void ship(GuiGraphics graphics, NavMapView view, double t) {

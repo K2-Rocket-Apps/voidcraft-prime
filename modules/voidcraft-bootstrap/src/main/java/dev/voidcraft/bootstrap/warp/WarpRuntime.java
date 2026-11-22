@@ -142,7 +142,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Function<ShipKey, List<String>> blockers,
             Predicate<ShipKey> policyHold,
             Function<ShipKey, List<dev.voidcraft.model.station.StationSession>> sessions,
-            BiConsumer<ShipKey, String> crewMessage) {
+            BiConsumer<ShipKey, String> crewMessage,
+            java.util.function.Consumer<ShipKey> overboardAlert) {
         public Sources {
             Objects.requireNonNull(registry, "registry");
             Objects.requireNonNull(allocation, "allocation");
@@ -155,6 +156,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Objects.requireNonNull(policyHold, "policyHold");
             Objects.requireNonNull(sessions, "sessions");
             Objects.requireNonNull(crewMessage, "crewMessage");
+            Objects.requireNonNull(overboardAlert, "overboardAlert");
         }
     }
 
@@ -541,24 +543,28 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         WarpFacts facts = gather(ship, record);
+        // Where her run stood before this tick: the transit tick moves it on, and a hazard fires as it is crossed.
+        int before = record.state() == State.TRANSIT ? record.reachedPermille() : -1;
         apply(ship, machine.tick(record, facts, clock), tick);
-        meetHazards(ship, tick);
+        if (before >= 0) {
+            meetHazards(ship, before, tick);
+        }
         projectCoils(ship, recordOf(key));
     }
 
     /**
-     * Issue #43, ADR-0171 D7: fires each hazard of her lane her run has crossed since the last one fired, in order,
-     * and records how far she has passed in the same record, so a hazard fires exactly once against what is saved.
+     * Issue #43, ADR-0171 D7: fires each hazard of her lane her run crossed on this tick, in order. Her run is in her
+     * record and saved with it, and so is each hazard's effect, so a hazard fires exactly once against what is saved:
+     * a crash before the save replays the crossing from the record before it.
      */
-    private void meetHazards(ShipHandle ship, TickStamp tick) {
+    private void meetHazards(ShipHandle ship, int before, TickStamp tick) {
         ShipKey key = ship.ship();
         WarpRecord record = recordOf(key);
         if (record.state() != State.TRANSIT || record.leg().isEmpty() || hazards.isEmpty()) {
             return;
         }
         WarpLeg leg = record.leg().get();
-        int before = Math.max(record.reachedPermille(), leg.startPermille());
-        int now = WarpMachine.reachedAt(record, clock);
+        int now = record.reachedPermille();
         List<dev.voidcraft.domain.warp.WarpHazards.Planned> crossed = dev.voidcraft.domain.warp.WarpHazards.crossed(
                 dev.voidcraft.domain.warp.WarpHazards.plan(record.request(), leg.lane().toString(),
                         leg.startPermille(), hazards), before, now);
@@ -569,7 +575,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
         }
         if (!crossed.isEmpty()) {
-            records.put(key, machine.passed(recordOf(key), now));
             dirty = true;
         }
     }
@@ -1178,6 +1183,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
         }
         overboard.add(new Overboard(ship, rider.name(), leg.lane(), reached, at, clock));
+        // Issue #43: MAN OVERBOARD, for everyone still aboard, and the star map marks where.
+        sources.overboardAlert().accept(ship);
+        sources.crewMessage().accept(ship, String.format(Locale.ROOT, "MAN OVERBOARD: %s fell out of the bubble %d%%"
+                + " of the way from %s to %s. Their position is marked on the star map.", rider.name(), reached / 10,
+                leg.fromName(), leg.toName()));
         if (overboard.size() > 256) {
             overboard.remove(0);
         }

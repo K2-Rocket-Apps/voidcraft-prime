@@ -225,9 +225,8 @@ public final class SpaceVisualsWitness {
                 return "screen";
             }
             case "sight":
-                net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.getKey(
-                        org.lwjgl.glfw.GLFW.GLFW_KEY_N, 0));
-                return "sight pressed";
+                dev.voidcraft.adapter.fabric.client.navigation.CelestialSighting.sightNow(client);
+                return "sighted";
             case "mouse": {
                 if (client.screen == null) {
                     return "NO SCREEN";

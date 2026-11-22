@@ -46,7 +46,8 @@ public final class NavMapCodec {
      * The largest view the server sends one seat: under ADR-0003 D5's 16 KiB hard per-tick ceiling, with room for
      * the frame around it. A view that does not fit is sent {@link NavMapView#withoutLegs()} instead.
      */
-    public static final int MAX_VIEW_BYTES = 14_336 + 1 + NavMapView.MAX_CONTACTS * 17;
+    public static final int MAX_VIEW_BYTES = 14_336 + 1 + NavMapView.MAX_CONTACTS * 17 + 1
+            + NavMapView.MAX_MARKERS * (16 + 2 + 3 * NavMapView.MAX_MARKER_LABEL);
 
     private NavMapCodec() {
     }
@@ -186,6 +187,11 @@ public final class NavMapCodec {
                 writePoint(out, contact.at());
                 out.writeByte(contact.relation().ordinal());
             }
+            out.writeByte(view.markers().size());
+            for (NavMapView.MapMarker marker : view.markers()) {
+                writePoint(out, marker.at());
+                out.writeUTF(marker.label());
+            }
             out.flush();
             return bounded(bytes.toByteArray(), MAX_VIEW_BYTES, "view");
         } catch (IOException impossible) {
@@ -255,8 +261,18 @@ public final class NavMapCodec {
                 contacts.add(new NavMapView.MapContact(readPoint(in),
                         readEnum(in, NavMapView.ContactRelation.class)));
             }
+            int markerCount = count(in.readUnsignedByte(), NavMapView.MAX_MARKERS, "markers");
+            List<NavMapView.MapMarker> markers = new ArrayList<>(markerCount);
+            for (int i = 0; i < markerCount; i++) {
+                NavMapView.MapPoint at = readPoint(in);
+                String label = in.readUTF();
+                if (label.length() > NavMapView.MAX_MARKER_LABEL) {
+                    throw new IllegalArgumentException("marker label too long");
+                }
+                markers.add(new NavMapView.MapMarker(at, label));
+            }
             return new NavMapView(catalogRevision, chartsRevision, focus, frame, worldScale, breadcrumb, children,
-                    page, pages, shipAt, shipPlace, lanes, selection, confirmed, contacts);
+                    page, pages, shipAt, shipPlace, lanes, selection, confirmed, contacts, markers);
         });
     }
 

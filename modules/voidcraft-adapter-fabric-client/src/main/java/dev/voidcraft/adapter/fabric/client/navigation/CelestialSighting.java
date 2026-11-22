@@ -35,7 +35,8 @@ import org.lwjgl.glfw.GLFW;
  * here commands anything: a route is still confirmed at the Helm, under its lease.
  *
  * <p>The key does nothing while the player is seated, where {@code N} is a seat's own key (the Captain's claim on
- * Tactical), or while a screen is open.
+ * Tactical), or while a screen is open. It is read from the window rather than through the mapping table, which holds
+ * one mapping a key.
  */
 public final class CelestialSighting {
 
@@ -51,6 +52,7 @@ public final class CelestialSighting {
     private static Optional<CelestialKey> sighted = Optional.empty();
     private static Optional<String> sightedName = Optional.empty();
     private static long sightedAt;
+    private static boolean wasDown;
 
     private CelestialSighting() {
     }
@@ -60,9 +62,19 @@ public final class CelestialSighting {
         key = KeyBindingHelper.registerKeyBinding(new KeyMapping(KEY_NAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_N,
                 ContactPlotPaging.CATEGORY));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            // Read from the window, as the seat's flight keys are: Minecraft keeps one mapping a key, and the
+            // Captain's chair binds N too, so a click through the mapping table may never reach this one.
             while (key.consumeClick()) {
-                sight(client);
+                // Drained only; the edge below decides.
             }
+            InputConstants.Key bound = KeyBindingHelper.getBoundKeyOf(key);
+            boolean down = client.screen == null && bound.getType() == InputConstants.Type.KEYSYM
+                    && bound.getValue() != InputConstants.UNKNOWN.getValue()
+                    && InputConstants.isKeyDown(client.getWindow().getWindow(), bound.getValue());
+            if (down && !wasDown) {
+                sightNow(client);
+            }
+            wasDown = down;
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(CelestialSighting::clear));
         HudRenderCallback.EVENT.register(CelestialSighting::render);
@@ -85,7 +97,12 @@ public final class CelestialSighting {
         sightedName = Optional.empty();
     }
 
-    private static void sight(Minecraft client) {
+    /**
+     * Sights the body nearest the crosshair, as the key does; the live harnesses call it, having no key to press.
+     *
+     * @param client the client
+     */
+    public static void sightNow(Minecraft client) {
         if (client.player == null || client.screen != null || client.player.isPassenger()) {
             return;
         }

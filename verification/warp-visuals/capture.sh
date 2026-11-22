@@ -199,6 +199,7 @@ ui_warp() {
     shot 17-earth-sighted
     witness aim 0 4 || true
     open_console -2 2 16 -2 14
+    start_film 15-star-map
     witness click NAV || true
     sleep 1
     witness click STAR_MAP || true
@@ -210,6 +211,8 @@ ui_warp() {
     witness click OPEN || true
     sleep 4
     shot 19b-star-map-into-earth
+    sleep 2
+    stop_film
     witness close || true
     sleep 0.5
     witness close || true
@@ -272,10 +275,6 @@ ui_warp() {
     witness click WARP || true
     sleep 1
     shot 30-warp-panel-helm-ready
-    # In front of the Captain's chair, facing her bow and the main viewscreen, before ENGAGE: still within the Helm
-    # console's reach, so the panel's order is the seat's, and nobody is moved after she has gone.
-    echo "execute in voidcraft:space run tp ${player} ${cx}.5 $((cy + 2)) $((cz + 10)).5 0 4"
-    sleep 1
     start_film 10-sol-to-centauri
     witness click ENGAGE || true
     sleep 0.4
@@ -283,6 +282,9 @@ ui_warp() {
     witness close || true
     sleep 0.2
     witness close || true
+    # Still at the Helm (an order needs its console in reach), looking up over it at the main viewscreen.
+    echo "execute as ${player} at @s run tp @s ~ ~ ~ 0 -8"
+    sleep 0.4
 }
 
 drive() {

@@ -72,7 +72,17 @@ class NavMapCodecTest {
                 Optional.of(new NavMapView.MapPoint(5, 6)), Optional.of(place("sol/earth", 5)), lanes,
                 Optional.of(selection), Optional.of(new NavMapView.Confirmed(place("sol/selected", 24),
                         RoutePreference.SAFEST, PlanStatus.STALE, StaleReason.LANE_MISSING, legs, 2600, 78L)),
-                contacts());
+                contacts(), markers());
+    }
+
+    /** Issue #43: a full view's overboard markers, at the cap, with the longest labels. */
+    private static java.util.List<NavMapView.MapMarker> markers() {
+        java.util.List<NavMapView.MapMarker> markers = new java.util.ArrayList<>();
+        for (int i = 0; i < NavMapView.MAX_MARKERS; i++) {
+            markers.add(new NavMapView.MapMarker(new NavMapView.MapPoint(i * 1e15, -i * 1e15),
+                    "\u00e9".repeat(NavMapView.MAX_MARKER_LABEL)));
+        }
+        return markers;
     }
 
     /** Issue #43: a full view's contacts, every relation, at the cap. */

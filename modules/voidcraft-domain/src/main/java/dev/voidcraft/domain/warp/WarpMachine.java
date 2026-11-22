@@ -396,23 +396,6 @@ public final class WarpMachine {
     }
 
     /**
-     * Records that she has passed her hazards up to a fraction of the lane (Issue #43, ADR-0171 D7): a hazard fires
-     * once, when her run crosses it, and this is what was crossed. Saved with the hazard's own effect.
-     *
-     * @param record the ship's drive
-     * @param reached how far along the lane her hazards have fired, permille
-     * @return the record; unchanged when she is not in transit or has already passed that far
-     */
-    public WarpRecord passed(WarpRecord record, int reached) {
-        if (record.state() != State.TRANSIT || reached <= record.reachedPermille()) {
-            return record;
-        }
-        WarpRecord.Builder b = record.edit();
-        b.reached = Math.min(1000, reached);
-        return b.build();
-    }
-
-    /**
      * Turbulence (Issue #43, ADR-0171 D7): the field shakes and her coils take heat at once, up to the record's
      * ceiling. Past the coils' limit, her next tick drops her out as an overheat would.
      *
