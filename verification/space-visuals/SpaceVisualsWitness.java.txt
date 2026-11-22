@@ -17,6 +17,9 @@ import java.util.Optional;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,6 +39,11 @@ import org.slf4j.LoggerFactory;
  *   pixels tag              log the frame's lit pixels, mean colour and a coarse hash, so a blank frame fails
  *   hidegui on|off          hide or show the HUD
  *   report tag              log where the player is
+ *   usecross                right-click the block under the crosshair (a console on a ship), as a player would
+ *   click label             press the open screen's button whose label reads {@code label} (underscores for spaces)
+ *   key code                send a GLFW key code to the open screen (87 is W, 256 is Escape)
+ *   close                   close the open screen, as Escape would
+ *   screen tag              log the open screen's class and its buttons' labels
  * </pre>
  */
 public final class SpaceVisualsWitness {
@@ -156,6 +164,63 @@ public final class SpaceVisualsWitness {
                         client.player.getX(), client.player.getY(), client.player.getZ(),
                         client.level.dimension().location()));
                 return "reported";
+            case "usecross": {
+                if (!(client.hitResult instanceof BlockHitResult hit)
+                        || client.hitResult.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) {
+                    return "NOTHING UNDER THE CROSSHAIR";
+                }
+                // The hit's own location is in the world while a ship block's position is in her shipyard, and the
+                // server refuses a use whose location is far from its block: hit the block's face, as a player's
+                // own pick on a ship arrives.
+                var pos = hit.getBlockPos();
+                var face = hit.getDirection();
+                var at = net.minecraft.world.phys.Vec3.atCenterOf(pos).add(face.getStepX() * 0.5,
+                        face.getStepY() * 0.5, face.getStepZ() * 0.5);
+                var block = client.level.getBlockState(pos).getBlock().getDescriptionId();
+                var result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(at, face, pos, false));
+                client.player.swing(InteractionHand.MAIN_HAND);
+                return "used " + block + " at " + pos.toShortString() + " -> " + result;
+            }
+            case "click": {
+                if (client.screen == null) {
+                    return "NO SCREEN";
+                }
+                String label = tag.replace('_', ' ');
+                for (var child : client.screen.children()) {
+                    if (child instanceof AbstractButton button && button.active
+                            && button.getMessage().getString().trim().equalsIgnoreCase(label)) {
+                        button.onPress();
+                        return "clicked " + label + " on " + client.screen.getClass().getSimpleName();
+                    }
+                }
+                return "NO BUTTON " + label + " on " + client.screen.getClass().getSimpleName();
+            }
+            case "key":
+                if (client.screen == null) {
+                    return "NO SCREEN";
+                }
+                return "key " + tag + " -> " + client.screen.keyPressed(Integer.parseInt(tag), 0, 0);
+            case "close":
+                if (client.screen == null) {
+                    return "NO SCREEN";
+                }
+                client.screen.onClose();
+                return "closed, now " + (client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+            case "screen": {
+                StringBuilder labels = new StringBuilder();
+                if (client.screen != null) {
+                    for (var child : client.screen.children()) {
+                        if (child instanceof AbstractButton button) {
+                            labels.append(" [").append(button.getMessage().getString()).append(button.active ? "" : "*")
+                                    .append(']');
+                        }
+                    }
+                }
+                LOGGER.info("{} SCREEN {} {}{}", TAG, tag,
+                        client.screen == null ? "none" : client.screen.getClass().getSimpleName(), labels);
+                return "screen";
+            }
             default:
                 return "UNKNOWN";
         }

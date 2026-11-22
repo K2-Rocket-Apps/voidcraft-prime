@@ -312,6 +312,8 @@ public final class HelmNavigationMapScreen extends Screen {
     public void added() {
         super.added();
         NavMapClient.reset();
+        // Issue #43's look-to-pick: a body sighted in the sky opens selected, its routes compared.
+        CelestialSighting.take().ifPresent(key -> selection = Optional.of(key));
         send();
     }
 

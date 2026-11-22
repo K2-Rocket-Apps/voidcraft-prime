@@ -360,7 +360,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     }
 
     /**
-     * The drive's state over the display's top edge while she has one to show (Issue #43): the same headline as the
+     * The drive's state under the display's bottom edge while she has one to show (Issue #43): the same headline as the
      * crew's HUD strip, from the same record, so the Captain sees the field charge and the lane run without leaving the
      * systems display. W opens the warp panel.
      */
@@ -370,11 +370,10 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             return;
         }
         String line = "WARP \u00b7 " + warp.headline() + "  [W]";
-        int x = leftPos + imageWidth - font.width(line) - 6;
-        int y = topPos - font.lineHeight - 2;
-        if (y < 0) {
-            y = topPos + 3;
-        }
+        // Under the panel, right-aligned: the header has the mode's title and the left of the strip under the panel
+        // carries the ship's alerts.
+        int x = leftPos + imageWidth - font.width(line) - 4;
+        int y = topPos + imageHeight + 3;
         graphics.fill(x - 3, y - 2, x + font.width(line) + 3, y + font.lineHeight + 1, 0xC0001020);
         graphics.drawString(font, line, x, y, 0xFF7FE6FF);
     }

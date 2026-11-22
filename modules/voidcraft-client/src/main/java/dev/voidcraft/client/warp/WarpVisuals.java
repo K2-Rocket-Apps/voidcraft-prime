@@ -226,6 +226,39 @@ public final class WarpVisuals {
     }
 
     /**
+     * How one arming check reads on the warp panel: what is in order when it passes, the refusal's own words when it
+     * does not. A passing "no route" read as a fault live.
+     *
+     * @param check the check
+     * @param passes whether it passes
+     * @return the line's words, lower case
+     */
+    public static String checkLabel(Warp.Refusal check, boolean passes) {
+        if (!passes) {
+            return check.text();
+        }
+        return switch (check) {
+            case NO_ROUTE, ROUTE_STALE, ROUTE_SUPERSEDED -> "route confirmed";
+            case NO_WARP_LEG, NOT_AT_LEG_START -> "on the warp leg";
+            case NO_DRIVE -> "warp coils fitted";
+            case COIL_DAMAGED -> "coils intact";
+            case COIL_OVERHEATED -> "coil heat";
+            case CORE_OFFLINE, CORE_OVERHEATED, COOLING_FAILED -> "reactor";
+            case INSUFFICIENT_POWER -> "power";
+            case NAVIGATION_LOST -> "navigation";
+            case UNSAFE_CONDITION, DESTROYED -> "ship condition";
+            case DESTINATION_UNAVAILABLE -> "destination";
+            case BLOCKED -> "lane clear";
+            case IN_GRAVITY_WELL -> "clear of gravity wells";
+            case NOT_IN_SPACE -> "in space";
+            case TOO_FAST -> "speed";
+            case NOT_CONFIRMED -> "Engineering confirmed";
+            case NOT_CHARGED -> "field charged";
+            default -> check.name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        };
+    }
+
+    /**
      * @param ticks server ticks
      * @return {@code m:ss}
      */

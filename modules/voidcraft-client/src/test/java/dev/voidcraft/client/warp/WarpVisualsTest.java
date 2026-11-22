@@ -80,4 +80,11 @@ class WarpVisualsTest {
         assertEquals("0:01", WarpVisuals.time(1));
         assertEquals("2:05", WarpVisuals.time(2_500));
     }
+
+    @Test
+    void aPassingCheckReadsAsWhatIsInOrderAndAFailingOneAsItsRefusal() {
+        assertEquals("route confirmed", WarpVisuals.checkLabel(Warp.Refusal.NO_ROUTE, true));
+        assertEquals(Warp.Refusal.NO_ROUTE.text(), WarpVisuals.checkLabel(Warp.Refusal.NO_ROUTE, false));
+        assertEquals("Engineering confirmed", WarpVisuals.checkLabel(Warp.Refusal.NOT_CONFIRMED, true));
+    }
 }

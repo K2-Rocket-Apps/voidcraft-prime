@@ -5,7 +5,6 @@ import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
@@ -116,7 +115,7 @@ public final class WarpPanelScreen extends Screen {
             int rowY = y;
             for (Warp.Check check : p.checks()) {
                 int x = left + 10 + column * ((WIDTH - 20) / 2);
-                String name = check.check().name().toLowerCase(Locale.ROOT).replace('_', ' ');
+                String name = WarpVisuals.checkLabel(check.check(), check.passes());
                 graphics.drawString(font, (check.passes() ? "✔ " : "✕ ") + name, x, rowY,
                         check.passes() ? GREEN : RED);
                 column++;

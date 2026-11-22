@@ -161,6 +161,97 @@ stop_film() {
     film_pid=""
 }
 
+wait_ready() {
+    for _ in $(seq 1 30); do
+        echo "voidcraftdev warp ${ship} inspect"
+        sleep 3
+        grep -qE "warp ship#${ship}: READY" "${log_file}" && break
+    done
+}
+
+# Stands the player in front of one of her consoles at Sol, where she faces +z, so a model cell is the spawn cell
+# plus its own offset, and right-clicks it: model cell of the console, then the cell to stand in.
+open_console() {
+    local mx=$1 my=$2 mz=$3 sx=$4 sz=$5
+    # tp's "facing" aims from the feet: the target is lowered by the eye height (1.62 m) so the eyes look at the
+    # console's centre.
+    echo "execute in voidcraft:space run tp ${player} $((cx + sx)).5 $((cy + my)) $((cz + sz)).5 facing $((cx + mx)).5 $((cy + my - 2)).88 $((cz + mz)).5"
+    sleep 3
+    witness usecross || true
+    sleep 2
+}
+
+# WARP_VISUALS_UI=1: every order through the warp panel's own keys, from the console that gives it, as a crew would.
+ui_warp() {
+    echo "==> the Helm: ARM from the warp panel" >&2
+    open_console -2 2 16 -2 14
+    witness screen helm || true
+    shot 20-helm-console
+    witness click NAV || true
+    sleep 1
+    shot 21-helm-nav-page
+    witness click WARP || true
+    sleep 1
+    witness screen warp-helm || true
+    shot 22-warp-panel-before-arm
+    witness click ARM || true
+    sleep 5
+    shot 23-warp-panel-charging
+    witness close || true
+    sleep 0.5
+    witness close || true
+    sleep 1
+    shot 02-charging-hud
+
+    echo "==> the Captain: the systems display's warp line and W" >&2
+    open_console 0 2 12 0 10
+    witness screen captain || true
+    shot 24-captain-display-warp-line
+    witness key 87 || true
+    sleep 1
+    shot 25-warp-panel-captain
+    witness close || true
+    sleep 0.5
+    witness close || true
+    sleep 1
+
+    echo "==> Engineering: CONFIRM once the field is full" >&2
+    open_console 5 2 14 3 14
+    witness screen engineering || true
+    shot 26-engineering-console
+    witness click WARP || true
+    sleep 1
+    shot 27-warp-panel-engineering-charging
+    wait_ready
+    shot 28-warp-panel-engineering-ready
+    witness click CONFIRM || true
+    sleep 2
+    shot 29-warp-panel-engineering-confirmed
+    witness close || true
+    sleep 0.5
+    witness close || true
+    sleep 1
+    shot 03-field-ready-hud
+
+    echo "==> the Helm: ENGAGE" >&2
+    open_console -2 2 16 -2 14
+    witness click NAV || true
+    sleep 1
+    witness click WARP || true
+    sleep 1
+    shot 30-warp-panel-helm-ready
+    start_film 10-sol-to-centauri
+    witness click ENGAGE || true
+    sleep 0.6
+    shot 31-warp-panel-engaging
+    witness close || true
+    sleep 0.3
+    witness close || true
+    # Back in front of the Captain's chair, facing her bow and the main viewscreen, for the spin-up.
+    echo "execute in voidcraft:space run tp ${player} ${cx}.5 $((cy + 2)) $((cz + 10)).5 0 4"
+    sleep 0.6
+}
+
 drive() {
     wait_for "${log_file}" 'For help, type' 600 || { echo "stop"; return 0; }
     echo "==> spawning the Endeavour in voidcraft:space" >&2
@@ -193,21 +284,20 @@ drive() {
 
     echo "voidcraftdev nav plan ${ship} confirm voidcraft:centauri fastest"
     sleep 3
-    echo "voidcraftdev warp ${ship} arm"
-    sleep 6
-    shot 02-charging-hud
-    wait_for "${log_file}" "warp ship#${ship}: READY|intent=CONFIRM" 1 || true
-    for _ in $(seq 1 30); do
-        echo "voidcraftdev warp ${ship} inspect"
+    if [ "${WARP_VISUALS_UI:-0}" = "1" ]; then
+        ui_warp
+    else
+        echo "voidcraftdev warp ${ship} arm"
+        sleep 6
+        shot 02-charging-hud
+        wait_ready
+        shot 03-field-ready-hud
+        echo "voidcraftdev warp ${ship} confirm"
         sleep 3
-        grep -qE "warp ship#${ship}: READY" "${log_file}" && break
-    done
-    shot 03-field-ready-hud
-    echo "voidcraftdev warp ${ship} confirm"
-    sleep 3
-    start_film 10-sol-to-centauri
-    echo "voidcraftdev warp ${ship} engage"
-    sleep 1.6
+        start_film 10-sol-to-centauri
+        echo "voidcraftdev warp ${ship} engage"
+        sleep 1.6
+    fi
     witness hidegui on || true
     shot 04-spin-up-stretch
     wait_for "${log_file}" "WARP-DEPART ship=ship#${ship}" 60 || true
