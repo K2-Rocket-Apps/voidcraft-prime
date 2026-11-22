@@ -237,6 +237,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$TransporterVacuumPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransportersEnabledPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$ViewerRequestPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$WarpPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$WeaponFireRequestPayload { *; }
 -keep class dev.voidcraft.model.station.CommandTarget { *; }
 -keep class dev.voidcraft.model.station.CommandTarget$None { *; }
@@ -249,6 +250,7 @@
 -keep class dev.voidcraft.model.tractor.TractorMode { *; }
 -keep class dev.voidcraft.model.transporter.InhibitorMode { *; }
 -keep class dev.voidcraft.model.viewscreen.ViewerRequest { *; }
+-keep class dev.voidcraft.model.warp.Warp$Intent { *; }
 
 # 5. Records RecordJson renders for Lumen from ReadTools' projections: their component names are
 # the JSON keys. Class names may change; member names may not.
@@ -373,6 +375,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.transporter.TransporterConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenFullscreenScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.DevSettingsMenu
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.ScenarioCastMenu
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu
