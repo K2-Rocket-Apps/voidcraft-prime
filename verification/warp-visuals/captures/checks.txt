@@ -1,0 +1,42 @@
+PASS server: WARP-ENGAGE
+PASS server: WARP-DEPART
+PASS server: WARP-ARRIVE
+PASS client told CHARGING
+PASS client told READY
+PASS client told ENGAGING
+PASS client told TRANSIT
+PASS client told ARRIVING
+PASS client saw the departure from outside
+PASS frame 01-bridge-at-sol is not blank: lit 0.4537, mean rgb 44.7,47.2,48.5
+PASS frame 16-earth-bracketed is not blank: lit 0.0646, mean rgb 15.8,14.2,15.8
+PASS frame 17-earth-sighted is not blank: lit 0.0547, mean rgb 15.1,13.2,14.6
+PASS frame 18a-star-map-3d-system is not blank: lit 0.4821, mean rgb 36.8,58.1,65.0
+PASS frame 18b-star-map-gliding-down is not blank: lit 0.5115, mean rgb 36.7,58.5,66.5
+PASS frame 18c-star-map-earth-close-up is not blank: lit 0.5280, mean rgb 37.5,58.6,66.8
+PASS frame 18d-star-map-earth-turning is not blank: lit 0.4764, mean rgb 34.3,55.0,64.4
+PASS frame 19a-star-map-gliding-out is not blank: lit 0.1405, mean rgb 18.1,33.0,43.9
+PASS frame 19b-star-map-system-again is not blank: lit 0.1410, mean rgb 18.1,32.9,43.8
+PASS frame 20-helm-console is not blank: lit 0.1931, mean rgb 20.1,42.5,52.2
+PASS frame 21-helm-nav-page is not blank: lit 0.1892, mean rgb 20.1,42.5,52.2
+PASS frame 22-warp-panel-before-arm is not blank: lit 0.0449, mean rgb 16.0,22.3,27.7
+PASS frame 23-warp-panel-charging is not blank: lit 0.0978, mean rgb 20.1,27.1,30.7
+PASS frame 02-charging-hud is not blank: lit 0.4177, mean rgb 44.8,45.1,45.2
+PASS frame 24-captain-display-warp-line is not blank: lit 0.2260, mean rgb 33.5,42.0,48.5
+PASS frame 25-warp-panel-captain is not blank: lit 0.0877, mean rgb 20.0,26.6,30.1
+PASS frame 26-engineering-console is not blank: lit 0.1396, mean rgb 32.6,32.5,33.0
+PASS frame 27-warp-panel-engineering-charging is not blank: lit 0.0803, mean rgb 18.6,27.4,32.2
+PASS frame 28-warp-panel-engineering-ready is not blank: lit 0.0805, mean rgb 18.6,27.4,32.2
+PASS frame 29-warp-panel-engineering-confirmed is not blank: lit 0.0866, mean rgb 18.4,27.9,32.5
+PASS frame 03-field-ready-hud is not blank: lit 0.4830, mean rgb 46.3,47.7,46.0
+PASS frame 30-warp-panel-helm-ready is not blank: lit 0.0945, mean rgb 18.7,28.9,33.7
+PASS frame 31-warp-panel-engaging is not blank: lit 0.0715, mean rgb 17.1,23.4,28.5
+PASS frame 04-spin-up-stretch is not blank: lit 0.5700, mean rgb 55.4,57.9,57.8
+PASS frame 07a-turbulence is not blank: lit 0.5710, mean rgb 55.4,58.0,57.8
+PASS frame 05-tunnel-bow is not blank: lit 0.5685, mean rgb 55.1,57.5,57.3
+PASS frame 06-tunnel-port is not blank: lit 0.5712, mean rgb 55.5,58.0,58.0
+PASS frame 07-tunnel-hud is not blank: lit 0.4426, mean rgb 44.6,46.4,45.8
+PASS frame 08-drop-out is not blank: lit 0.5700, mean rgb 52.8,52.5,51.6
+PASS frame 09-arrived-centauri is not blank: lit 0.5697, mean rgb 52.8,52.5,51.6
+PASS frame 11-outside-before is not blank: lit 0.0789, mean rgb 10.8,10.7,10.0
+PASS frame 13-outside-departure-flash is not blank: lit 0.0788, mean rgb 10.7,10.7,10.0
+PASS frame 14-outside-departure-streak is not blank: lit 0.0823, mean rgb 11.3,11.5,10.9
