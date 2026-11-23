@@ -169,6 +169,8 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
                                     + material.type().path())
                             .collect(java.util.stream.Collectors.joining(" + "))
                     + " in your inventory").orElse(fault.name());
+            case DRONE_FLEET_BATTLE_DISABLED -> "repair drones are disabled during a Fleet Battle";
+            case GRADE_TOO_LOW -> "this needs a higher-grade drone";
             default -> fault.name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
     }

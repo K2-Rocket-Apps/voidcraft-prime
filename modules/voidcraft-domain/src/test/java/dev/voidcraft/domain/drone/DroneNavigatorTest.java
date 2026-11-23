@@ -1,0 +1,153 @@
+package dev.voidcraft.domain.drone;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** Spec section 12: bounded, resumable, cached drone navigation over the ship's airspace. */
+class DroneNavigatorTest {
+
+    private static final ShipKey SHIP = new ShipKey(7L);
+    private static final BlockCell ORIGIN = new BlockCell(0, 0, 0);
+
+    private static void assertWalkable(List<BlockCell> path, DroneRig.Airspace air, BlockCell target) {
+        for (int i = 1; i < path.size(); i++) {
+            BlockCell a = path.get(i - 1);
+            BlockCell b = path.get(i);
+            assertEquals(1, Math.abs(a.x() - b.x()) + Math.abs(a.y() - b.y()) + Math.abs(a.z() - b.z()),
+                    "face-adjacent steps");
+            assertFalse(air.blocked.contains(b), "never through a solid cell");
+        }
+        BlockCell end = path.get(path.size() - 1);
+        assertTrue(Math.max(Math.abs(end.x() - target.x()), Math.max(Math.abs(end.y() - target.y()),
+                Math.abs(end.z() - target.z()))) <= 1, "ends beside the target");
+    }
+
+    /** A solid shell around a cell, radius r (Chebyshev), so nothing reaches it. */
+    private static void shell(DroneRig.Airspace air, BlockCell c, int r) {
+        for (int x = -r; x <= r; x++) {
+            for (int y = -r; y <= r; y++) {
+                for (int z = -r; z <= r; z++) {
+                    if (Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z))) == r) {
+                        air.blocked.add(new BlockCell(c.x() + x, c.y() + y, c.z() + z));
+                    }
+                }
+            }
+        }
+        air.revision++;
+    }
+
+    @Test
+    @DisplayName("finds a path through the one gap in a wall")
+    void throughTheGap() {
+        DroneRig.Airspace air = new DroneRig.Airspace();
+        for (int y = -10; y <= 10; y++) {
+            for (int z = -10; z <= 10; z++) {
+                if (!(y == 4 && z == 4)) {
+                    air.blocked.add(new BlockCell(5, y, z));
+                }
+            }
+        }
+        DroneNavigator nav = new DroneNavigator(air);
+        BlockCell target = new BlockCell(10, 0, 0);
+        DroneNavigator.Plan plan = nav.plan(new DroneNavigator.Request(SHIP, ORIGIN, target), new TickStamp(1));
+        List<BlockCell> path = assertInstanceOf(DroneNavigator.Plan.Found.class, plan).path();
+        assertWalkable(path, air, target);
+        assertTrue(path.contains(new BlockCell(5, 4, 4)));
+    }
+
+    @Test
+    @DisplayName("a long search stops at 2,000 nodes a ship a tick, resumes next tick, and ends Unreachable")
+    void budgetAndResume() {
+        DroneRig.Airspace air = new DroneRig.Airspace();
+        BlockCell target = new BlockCell(12, 0, 0);
+        shell(air, target, 2);
+        DroneNavigator nav = new DroneNavigator(air);
+        DroneNavigator.Request request = new DroneNavigator.Request(SHIP, ORIGIN, target);
+        int pending = 0;
+        DroneNavigator.Plan plan = nav.plan(request, new TickStamp(1));
+        for (long t = 2; plan instanceof DroneNavigator.Plan.Pending && t < 100; t++) {
+            assertTrue(nav.used(SHIP) <= DroneNavigator.SHIP_NODES_PER_TICK);
+            pending++;
+            plan = nav.plan(request, new TickStamp(t));
+        }
+        assertTrue(pending >= 2, "the search spanned several ticks: " + pending);
+        DroneNavigator.Plan.Unreachable none = assertInstanceOf(DroneNavigator.Plan.Unreachable.class, plan);
+        assertFalse(none.unknownSeen());
+        assertTrue(nav.nodesExpanded() <= DroneNavigator.MAX_NODES_PER_SEARCH + DroneNavigator.SHIP_NODES_PER_TICK);
+        assertEquals(0, nav.searchesInProgress());
+    }
+
+    @Test
+    @DisplayName("the server budget of 8,000 nodes a tick is shared: four hungry ships use it up and the fifth waits")
+    void serverBudget() {
+        DroneRig.Airspace air = new DroneRig.Airspace();
+        BlockCell target = new BlockCell(12, 0, 0);
+        shell(air, target, 2);
+        DroneNavigator nav = new DroneNavigator(air);
+        TickStamp now = new TickStamp(5);
+        for (long ship = 1; ship <= 5; ship++) {
+            nav.plan(new DroneNavigator.Request(new ShipKey(ship), ORIGIN, target), now);
+        }
+        assertTrue(nav.serverUsed() <= DroneNavigator.SERVER_NODES_PER_TICK);
+        int fifth = nav.used(new ShipKey(5));
+        assertTrue(fifth < DroneNavigator.SHIP_NODES_PER_TICK / 10, "only the scraps are left for ship five: " + fifth);
+        nav.plan(new DroneNavigator.Request(new ShipKey(5), ORIGIN, target), new TickStamp(6));
+        assertTrue(nav.used(new ShipKey(5)) > DroneNavigator.SHIP_NODES_PER_TICK / 2, "its turn comes next tick");
+        assertTrue(nav.used(new ShipKey(5)) <= DroneNavigator.SHIP_NODES_PER_TICK);
+    }
+
+    @Test
+    @DisplayName("a repeated question is answered from cache until a block lands on the path, then replanned")
+    void cacheAndInvalidation() {
+        DroneRig.Airspace air = new DroneRig.Airspace();
+        DroneNavigator nav = new DroneNavigator(air);
+        BlockCell target = new BlockCell(9, 0, 0);
+        DroneNavigator.Request request = new DroneNavigator.Request(SHIP, ORIGIN, target);
+        List<BlockCell> first = ((DroneNavigator.Plan.Found) nav.plan(request, new TickStamp(1))).path();
+        long expanded = nav.nodesExpanded();
+        List<BlockCell> again = ((DroneNavigator.Plan.Found) nav.plan(request, new TickStamp(2))).path();
+        assertEquals(first, again);
+        assertEquals(1, nav.cacheHits());
+        assertEquals(expanded, nav.nodesExpanded(), "a cache hit expands nothing");
+
+        BlockCell placed = first.get(first.size() / 2);
+        air.block(placed);
+        assertFalse(nav.clear(SHIP, first, 0, new TickStamp(3)), "a flying drone sees the new block ahead");
+        List<BlockCell> replanned = ((DroneNavigator.Plan.Found) nav.plan(request, new TickStamp(3))).path();
+        assertFalse(replanned.contains(placed));
+        assertWalkable(replanned, air, target);
+        assertEquals(1, nav.cacheHits());
+    }
+
+    @Test
+    @DisplayName("unread airspace is never flown through; a path hidden by it reports unknownSeen for a retry")
+    void unknownIsNotOpen() {
+        DroneRig.Airspace air = new DroneRig.Airspace();
+        BlockCell target = new BlockCell(8, 0, 0);
+        for (int x = -2; x <= 2; x++) {
+            for (int y = -2; y <= 2; y++) {
+                for (int z = -2; z <= 2; z++) {
+                    if (Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z))) == 2) {
+                        air.unknown.add(new BlockCell(target.x() + x, y, z));
+                    }
+                }
+            }
+        }
+        DroneNavigator nav = new DroneNavigator(air);
+        DroneNavigator.Request request = new DroneNavigator.Request(SHIP, ORIGIN, target);
+        DroneNavigator.Plan plan = nav.plan(request, new TickStamp(1));
+        for (long t = 2; plan instanceof DroneNavigator.Plan.Pending; t++) {
+            plan = nav.plan(request, new TickStamp(t));
+        }
+        assertTrue(assertInstanceOf(DroneNavigator.Plan.Unreachable.class, plan).unknownSeen());
+    }
+}
