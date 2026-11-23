@@ -1,10 +1,11 @@
 package dev.voidcraft.adapter.fabric.drone;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import dev.voidcraft.model.space.ModelPoint;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class DroneRenderSamplesTest {
 

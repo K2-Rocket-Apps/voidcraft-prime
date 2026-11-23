@@ -108,6 +108,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.automation.AutomationClient.registerAll();
         dev.voidcraft.adapter.fabric.client.navigation.NavMapClient.registerAll();
         dev.voidcraft.adapter.fabric.client.defense.DefenseClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.drone.DroneConsoleClient.register();
         dev.voidcraft.adapter.fabric.client.transporter.TransporterClient.registerAll();
         dev.voidcraft.adapter.fabric.client.transporter.TransportEffects.registerAll();
         dev.voidcraft.adapter.fabric.client.defense.HullFieldClient.registerAll();

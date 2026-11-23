@@ -185,6 +185,15 @@ public final class SpaceVisualsWitness {
                 client.player.swing(InteractionHand.MAIN_HAND);
                 return "used " + block + " at " + pos.toShortString() + " -> " + result;
             }
+            case "drone-feedback": {
+                if (!(client.player.containerMenu instanceof dev.voidcraft.adapter.fabric.drone.DroneConsoleSeat menu)) {
+                    return "no drone console";
+                }
+                var state = menu.drones();
+                return state.report.map(r -> "ship=" + r.ship().value() + " locked=" + r.locked() + " auto="
+                        + r.behavior().auto() + " units=" + r.units().size() + " feedback=" + state.feedback)
+                        .orElse("waiting for fleet");
+            }
             case "click": {
                 if (client.screen == null) {
                     return "NO SCREEN";

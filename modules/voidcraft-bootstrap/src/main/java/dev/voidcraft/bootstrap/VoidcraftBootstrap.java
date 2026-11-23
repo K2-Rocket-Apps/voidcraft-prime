@@ -1540,7 +1540,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 registry, drones, matchSides, () -> survivalOwnership);
         droneProjection = new dev.voidcraft.bootstrap.presentation.RepairDroneProjection((ship, player) ->
                 hullFieldReplication != null && hullFieldReplication.hiddenFrom(ship, player));
-        dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.install(drones::consoleReport);
+        dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.install(ship -> drones.consoleReport(ship)
+                .map(report -> report.withObservedCargo(droneCargo.observedCargo(ship))));
         RepairTickDriver repairDriver = new RepairTickDriver(repairs, Optional.of(drones));
         RepairActionGateway repairActions = new RepairActionGateway(repairs, repairLocations);
         FabricRepairGateway repairGateway = new FabricRepairGateway(server, repairActions);

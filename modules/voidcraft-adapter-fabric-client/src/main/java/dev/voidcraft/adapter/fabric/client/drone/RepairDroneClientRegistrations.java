@@ -1,16 +1,21 @@
 package dev.voidcraft.adapter.fabric.client.drone;
 
+import dev.voidcraft.adapter.fabric.drone.DroneBayControllerBlock;
+import dev.voidcraft.adapter.fabric.drone.RepairDroneEntity;
 import dev.voidcraft.adapter.fabric.drone.RepairDroneRegistrations;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 
-/** Registers the repair drone feature's client renderers (ADR-0173): Stage 2's GeckoLib PoC stand. */
+/** Installs the fleet, installed bay, and development stand renderers. */
 public final class RepairDroneClientRegistrations {
 
     private RepairDroneClientRegistrations() {
     }
 
-    /** Registers the PoC stand's GeckoLib renderer, once. */
+    /** Registers the GeckoLib renderers once at client startup. */
     public static void registerAll() {
+        EntityRendererRegistry.register(RepairDroneEntity.type, RepairDroneRenderer::new);
+        BlockEntityRendererRegistry.register(DroneBayControllerBlock.type, context -> new DroneBayRenderer());
         BlockEntityRendererRegistry.register(RepairDroneRegistrations.pocBlockEntityType(),
                 context -> new RepairDronePocRenderer());
     }

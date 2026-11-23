@@ -4,18 +4,18 @@ import dev.voidcraft.model.component.ComponentGrade;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.util.Mth;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import software.bernie.geckolib.animatable.GeoBlockEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
-import software.bernie.geckolib.util.GeckoLibUtil;
 import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
+import software.bernie.geckolib.util.GeckoLibUtil;
 
 /** Persists and replicates the most recent observed actuator positions. Positions are percentages of full travel. */
 public final class DroneBayControllerBlockEntity extends BlockEntity implements GeoBlockEntity {
@@ -91,13 +91,11 @@ public final class DroneBayControllerBlockEntity extends BlockEntity implements 
         motion = next;
         setChanged();
         if (level != null && !level.isClientSide) {
-            if (next.outer > 0 && old.outer == 0 || next.inner > 0 && old.inner == 0) {
+            if ((next.outer > 0 && old.outer == 0) || (next.inner > 0 && old.inner == 0)) {
                 level.playSound(null, worldPosition, SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, .35f, .7f);
-            } else if (next.outer == 0 && old.outer > 0 || next.inner == 0 && old.inner > 0) {
+            } else if ((next.outer == 0 && old.outer > 0) || (next.inner == 0 && old.inner > 0)) {
                 level.playSound(null, worldPosition, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, .4f, .8f);
             }
-        }
-        if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
         }
     }

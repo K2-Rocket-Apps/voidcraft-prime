@@ -94,6 +94,29 @@ public final class FabricShipCargo {
         return count - left;
     }
 
+    /** A bounded observation of same-ship cargo that could actually be withdrawn, excluding tagged stacks. */
+    public List<RepairMaterial> observedCargo(ShipKey ship) {
+        List<Container> holds = containers(ship, false);
+        return holds == null ? List.of() : observe(holds, 256);
+    }
+
+    static List<RepairMaterial> observe(List<Container> holds, int slotBudget) {
+        Map<BlockTypeId, Integer> counts = new java.util.LinkedHashMap<>();
+        for (Container hold : holds) {
+            for (int slot = 0; slot < hold.getContainerSize() && slotBudget > 0; slot++, slotBudget--) {
+                ItemStack stack = hold.getItem(slot);
+                if (!stack.isEmpty() && !stack.hasTag()) {
+                    ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+                    counts.merge(new BlockTypeId(id.getNamespace(), id.getPath()), stack.getCount(), Integer::sum);
+                }
+            }
+            if (slotBudget == 0) {
+                break;
+            }
+        }
+        return counts.entrySet().stream().map(e -> new RepairMaterial(e.getKey(), e.getValue())).toList();
+    }
+
     /** Stocks the physical lockers of a freshly built preset. Container discovery never calls this. */
     public boolean stockStarterLockers(ShipKey ship, List<BlockCell> cells, List<RepairMaterial> manifest) {
         Site site = sites.apply(ship).orElse(null);

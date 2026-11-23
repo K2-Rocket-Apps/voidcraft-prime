@@ -44,7 +44,7 @@ class DroneConsoleWireTest {
                 ComponentGrade.CAPITAL, 22, STOCK, true);
         return new DroneConsoleReport(SHIP, true, DroneBehavior.DEFAULT, 6, 3200, STOCK,
                 List.of(new DroneConsoleReport.Bay(new DroneBayId(3), ComponentGrade.CAPITAL, Optional.empty(),
-                        0, false, Optional.empty())), List.of(u), List.of(t), 50);
+                        0, false, Optional.empty())), List.of(u), List.of(t), 50, STOCK);
     }
 
     @Test
@@ -69,7 +69,7 @@ class DroneConsoleWireTest {
                 rows.add(r.units().get(0));
             }
             DroneConsoleWire.write(buf, new DroneConsoleReport(SHIP, false, r.behavior(), 6, 128, STOCK, r.bays(), rows,
-                    List.of(), 0));
+                    List.of(), 0, STOCK));
             assertThrows(IllegalArgumentException.class, () -> DroneConsoleWire.read(buf));
         } finally {
             buf.release();
@@ -82,7 +82,8 @@ class DroneConsoleWireTest {
                 DroneConsoleAction.ASSIGN.order(report(), DRONE.slot(), TASK.value()).orElseThrow());
         assertTrue(DroneConsoleAction.ASSIGN.order(report(), 1, TASK.value()).isEmpty());
         var r = report();
-        var empty = new DroneConsoleReport(SHIP, false, r.behavior(), 1, 128, STOCK, r.bays(), List.of(), List.of(), 0);
+        var empty = new DroneConsoleReport(SHIP, false, r.behavior(), 1, 128, STOCK, r.bays(), List.of(),
+                List.of(), 0, List.of());
         assertEquals(new DroneCommand.Fabricate(new DroneBayId(3), ComponentGrade.LIGHT),
                 DroneConsoleAction.FABRICATE.order(empty, ComponentGrade.LIGHT.wireCode(), 3).orElseThrow());
         assertTrue(DroneConsoleAction.FABRICATE.order(empty, 0, 2).isEmpty());

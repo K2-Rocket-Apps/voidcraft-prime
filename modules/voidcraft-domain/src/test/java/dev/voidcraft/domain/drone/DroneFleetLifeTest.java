@@ -320,6 +320,25 @@ class DroneFleetLifeTest {
     }
 
     @Test
+    void aPlayerBuiltBayIsEmptyPersistsAndCannotBeFittedTwiceOrDuringABattle() {
+        DroneRig rig = new DroneRig();
+        var dock = new BlockCell(3, 4, -8);
+        var feed = new dev.voidcraft.model.component.ComponentKey(12);
+        assertTrue(rig.drones.fitEmptyBay(SHIP, dock, feed, ComponentGrade.STANDARD).isEmpty());
+        var saved = rig.drones.snapshot(SHIP.ship()).orElseThrow();
+        assertEquals(1, saved.bays().size());
+        assertTrue(saved.locker().isEmpty());
+        assertTrue(saved.drones().isEmpty());
+        assertEquals(List.of(saved), rig.drones.snapshotDirty());
+        rig.drones.install(saved);
+        assertEquals(Optional.of(DroneFaultCode.BAY_BUSY),
+                rig.drones.fitEmptyBay(SHIP, dock, feed, ComponentGrade.STANDARD));
+        rig.sides.assignShip(SHIP.ship(), new dev.voidcraft.domain.match.SideId("blue"));
+        assertEquals(Optional.of(DroneFaultCode.DRONE_FLEET_BATTLE_DISABLED),
+                rig.drones.fitEmptyBay(SHIP, dock.offset(4, 0, 0), feed, ComponentGrade.STANDARD));
+    }
+
+    @Test
     void heatDamagesOnlyDronesInTheBurningCellOfTheSameShip() {
         DroneRig rig = new DroneRig();
         DroneId parked = light(rig, true);

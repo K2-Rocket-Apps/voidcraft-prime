@@ -38,7 +38,8 @@ class DronePersistenceTest {
         var duplicate = List.of(saved.drones().get(0), saved.drones().get(0));
         var malformed = new DroneFleetSnapshot(saved.ship(), saved.behavior(), saved.locker(),
                 saved.lockerCapacity(), saved.bays(), duplicate, saved.nextActionSequence());
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> rig.drones.install(malformed));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> rig.drones.install(malformed));
         assertEquals(saved, rig.drones.snapshot(SHIP.ship()).orElseThrow());
         rig.drones.damage(id, 1);
         assertEquals(saved.drones().get(0).health() - 1, rig.drones.drone(id).orElseThrow().health());

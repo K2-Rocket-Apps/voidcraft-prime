@@ -43,12 +43,17 @@ public final class DroneNavigator {
     public static final int BOX_COST = 4;
 
     /** A work approach ends face-on, outside the target. A return ends at the exact bay mouth. */
-    public record Request(ShipKey ship, BlockCell from, BlockCell target, ComponentGrade grade, boolean docking) {
+    public record Request(ShipKey ship, BlockCell from, BlockCell target, ComponentGrade grade, boolean docking,
+            boolean limp) {
         public Request {
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(from, "from");
             Objects.requireNonNull(target, "target");
             Objects.requireNonNull(grade, "grade");
+        }
+
+        public Request(ShipKey ship, BlockCell from, BlockCell target, ComponentGrade grade, boolean docking) {
+            this(ship, from, target, grade, docking, false);
         }
 
         public Request(ShipKey ship, BlockCell from, BlockCell target) {
@@ -59,9 +64,14 @@ public final class DroneNavigator {
             int dx = Math.abs(cell.x() - target.x());
             int dy = Math.abs(cell.y() - target.y());
             int dz = Math.abs(cell.z() - target.z());
-            int dominant = Math.max(dx, Math.max(dy, dz));
-            int standOff = docking ? 0 : radius(grade) + 1;
-            return dx + dy + dz - dominant + Math.abs(dominant - standOff);
+            if (docking) {
+                return dx + dy + dz;
+            }
+            DroneEnvelope envelope = DroneEnvelope.of(grade, false);
+            int h = (int) Math.ceil(envelope.workDistance(0));
+            int v = (int) Math.ceil(envelope.workDistance(Integer.compare(cell.y(), target.y()) >= 0 ? 1 : -1));
+            return Math.min(dy + Math.min(Math.abs(dx - h) + dz, dx + Math.abs(dz - h)),
+                    dx + Math.abs(dy - v) + dz);
         }
     }
 
@@ -201,25 +211,32 @@ public final class DroneNavigator {
 
     /** Tests a flight segment or a taut bay retrieval line. Callers bound the reach to 32 m. */
     boolean clearSweep(ShipKey ship, ModelPoint from, ModelPoint to, ComponentGrade grade, TickStamp now) {
+        return clearSweep(ship, from, to, DroneEnvelope.of(grade, false), now);
+    }
+
+    boolean clearSweep(ShipKey ship, ModelPoint from, ModelPoint to, DroneEnvelope envelope, TickStamp now) {
         resetBudgets(now);
         Map<BlockCell, DroneAirspace.Box> boxes = flightBoxes.computeIfAbsent(ship, ignored -> new HashMap<>());
         double dx = to.x() - from.x();
         double dy = to.y() - from.y();
         double dz = to.z() - from.z();
         int spans = Math.max(1, (int) Math.ceil(2 * Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz)))));
-        // Cover the union of the swept AABBs, including both sides of diagonal cell crossings.
-        double width = switch (grade) { case LIGHT -> 1.0; case STANDARD -> 1.8; case CAPITAL -> 3.0; };
-        double height = switch (grade) { case LIGHT -> 0.8; case STANDARD -> 1.4; case CAPITAL -> 2.4; };
+        double r = envelope.radius;
         double x = from.x(), y = from.y(), z = from.z();
         for (int i = 1; i <= spans; i++) {
             double t = (double) i / spans;
             double nx = from.x() + dx * t, ny = from.y() + dy * t, nz = from.z() + dz * t;
-            int maxX = (int) Math.ceil(Math.max(x, nx) + width / 2) - 1;
-            int maxY = (int) Math.ceil(Math.max(y, ny) + height / 2) - 1;
-            int maxZ = (int) Math.ceil(Math.max(z, nz) + width / 2) - 1;
-            for (int cx = (int) Math.floor(Math.min(x, nx) - width / 2); cx <= maxX; cx++) {
-                for (int cy = (int) Math.floor(Math.min(y, ny) - height / 2); cy <= maxY; cy++) {
-                    for (int cz = (int) Math.floor(Math.min(z, nz) - width / 2); cz <= maxZ; cz++) {
+            int maxX = (int) Math.ceil(Math.max(x, nx) + r) - 1;
+            int maxY = (int) Math.ceil(Math.max(y, ny) + envelope.above) - 1;
+            int maxZ = (int) Math.ceil(Math.max(z, nz) + r) - 1;
+            for (int cx = (int) Math.floor(Math.min(x, nx) - r); cx <= maxX; cx++) {
+                for (int cy = (int) Math.floor(Math.min(y, ny) - envelope.below); cy <= maxY; cy++) {
+                    for (int cz = (int) Math.floor(Math.min(z, nz) - r); cz <= maxZ; cz++) {
+                        double gapX = Math.max(0, Math.max(cx - Math.max(x, nx), Math.min(x, nx) - cx - 1));
+                        double gapZ = Math.max(0, Math.max(cz - Math.max(z, nz), Math.min(z, nz) - cz - 1));
+                        if (gapX * gapX + gapZ * gapZ >= r * r) {
+                            continue;
+                        }
                         BlockCell cell = new BlockCell(cx, cy, cz);
                         if (cellState(ship, cell, boxes, now) != DroneAirspace.Passage.OPEN) {
                             return false;
@@ -236,7 +253,7 @@ public final class DroneNavigator {
 
     private boolean clearCell(ShipKey ship, BlockCell centre, ComponentGrade grade,
             Map<BlockCell, DroneAirspace.Box> boxes, TickStamp now) {
-        for (BlockCell offset : offsets(grade)) {
+        for (BlockCell offset : DroneEnvelope.of(grade, false).footprint) {
             BlockCell cell = centre.offset(offset.x(), offset.y(), offset.z());
             if (cellState(ship, cell, boxes, now) != DroneAirspace.Passage.OPEN) {
                 return false;
@@ -307,29 +324,28 @@ public final class DroneNavigator {
         return true;
     }
 
-    // The centred Light flight envelope fits in one voxel. A centred Standard or Capital body overlaps
-    // adjoining voxels in all axes. Deployed sizes from ADR-0172 are 1x0.8x1, 1.8x1.4x1.8 and 3x2.4x3.
-    private static int radius(ComponentGrade grade) {
-        return grade == ComponentGrade.LIGHT ? 0 : 1;
+    /** The fractional last approach leaves space for the turning body beside a vertical surface. */
+    static ModelPoint workStation(BlockCell target, BlockCell staging, ComponentGrade grade) {
+        int dx = Integer.compare(staging.x(), target.x()), dy = Integer.compare(staging.y(), target.y());
+        int dz = Integer.compare(staging.z(), target.z());
+        double d = DroneEnvelope.of(grade, false).workDistance(dy);
+        ModelPoint centre = target.centreInModel();
+        return new ModelPoint(centre.x() + dx * d, centre.y() + dy * d, centre.z() + dz * d);
     }
 
-    private static final List<BlockCell> LIGHT = List.of(new BlockCell(0, 0, 0));
-    private static final List<BlockCell> LARGE = largeOffsets();
-
-    private static List<BlockCell> offsets(ComponentGrade grade) {
-        return radius(grade) == 0 ? LIGHT : LARGE;
-    }
-
-    private static List<BlockCell> largeOffsets() {
-        List<BlockCell> offsets = new ArrayList<>();
-        for (int x = -1; x <= 1; x++) {
-            for (int y = -1; y <= 1; y++) {
-                for (int z = -1; z <= 1; z++) {
-                    offsets.add(new BlockCell(x, y, z));
-                }
+    /** Rejoin the flight grid from a subcell pose, including a pose restored from disk midway through work. */
+    BlockCell departure(ShipKey ship, ModelPoint pose, DroneEnvelope envelope, TickStamp now) {
+        BlockCell cell = pose.containingCell();
+        if (clearSweep(ship, pose, cell.centreInModel(), envelope, now)) {
+            return cell;
+        }
+        for (int[] face : FACES) {
+            BlockCell other = cell.offset(face[0], face[1], face[2]);
+            if (clearSweep(ship, pose, other.centreInModel(), envelope, now)) {
+                return other;
             }
         }
-        return List.copyOf(offsets);
+        return cell; // the search returns the physical reason if no neighbouring centre can be approached
     }
 
     private static BlockCell boxOrigin(BlockCell cell) {
@@ -423,16 +439,11 @@ public final class DroneNavigator {
         }
 
         private boolean passable(BlockCell centre, TickStamp now) {
-            // Leave space for the block the repair will restore, even if the target is currently a hole.
-            int clearance = radius(request.grade());
-            BlockCell target = request.target();
-            if (!request.docking() && Math.abs(centre.x() - target.x()) <= clearance
-                    && Math.abs(centre.y() - target.y()) <= clearance
-                    && Math.abs(centre.z() - target.z()) <= clearance) {
-                return false;
-            }
-            for (BlockCell offset : offsets(request.grade())) {
+            for (BlockCell offset : DroneEnvelope.of(request.grade(), request.limp()).footprint) {
                 BlockCell cell = centre.offset(offset.x(), offset.y(), offset.z());
+                if (!request.docking() && cell.equals(request.target())) {
+                    return false; // the route must also fit after the missing block has been restored
+                }
                 BlockCell key = boxOrigin(cell);
                 DroneAirspace.Box box = boxes.computeIfAbsent(key, origin -> {
                     charge(request.ship(), BOX_COST);
@@ -459,7 +470,7 @@ public final class DroneNavigator {
         Map<BlockCell, Long> revisions(List<BlockCell> path) {
             Map<BlockCell, Long> revisions = new LinkedHashMap<>();
             for (BlockCell centre : path) {
-                for (BlockCell offset : offsets(request.grade())) {
+                for (BlockCell offset : DroneEnvelope.of(request.grade(), request.limp()).footprint) {
                     BlockCell key = boxOrigin(centre.offset(offset.x(), offset.y(), offset.z()));
                     revisions.computeIfAbsent(key, k -> boxes.get(k).revision());
                 }

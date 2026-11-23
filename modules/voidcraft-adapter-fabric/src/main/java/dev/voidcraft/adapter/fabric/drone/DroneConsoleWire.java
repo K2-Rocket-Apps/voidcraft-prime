@@ -71,6 +71,7 @@ public final class DroneConsoleWire {
             buf.writeVarInt(row.maintenanceTotal());
             buf.writeOptional(row.fault(), FriendlyByteBuf::writeEnum);
         }
+        writeStock(buf, report.observedCargo());
         buf.writeVarInt(report.totalTasks());
         buf.writeVarInt(report.tasks().size());
         for (var task : report.tasks()) {
@@ -97,13 +98,14 @@ public final class DroneConsoleWire {
                 buf.readOptional(DroneConsoleWire::readGrade), buf.readVarInt(), buf.readBoolean(),
                 buf.readOptional(b -> b.readEnum(DroneFaultCode.class))));
         List<DroneConsoleReport.Unit> units = list(buf, DroneFleetSnapshot.MAX_BAYS, () -> readUnit(buf));
+        var cargo = readStock(buf);
         int total = buf.readVarInt();
         List<DroneConsoleReport.Task> tasks = list(buf, DroneConsoleReport.MAX_TASKS, () -> new DroneConsoleReport.Task(
                 new RepairTaskId(buf.readVarLong()), buf.readEnum(RepairKind.class),
                 buf.readEnum(RepairPriorityTier.class), readGrade(buf), buf.readVarInt(),
                 readStock(buf), buf.readBoolean()));
         return new DroneConsoleReport(ship, locked, behavior, capacity, lockerCapacity, locker, bays, units, tasks,
-                total);
+                total, cargo);
     }
 
     private static ComponentGrade readGrade(FriendlyByteBuf buf) {

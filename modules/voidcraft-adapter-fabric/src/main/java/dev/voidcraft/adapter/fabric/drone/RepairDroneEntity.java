@@ -20,10 +20,10 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
@@ -35,6 +35,7 @@ import org.joml.Vector3f;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
+import software.bernie.geckolib.core.animation.Animation;
 import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
@@ -49,6 +50,7 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
     private static final EntityDataAccessor<Integer> GRADE = key(EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> STATE = key(EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DESIGN = key(EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Long> RELEASE_TICK = key(EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Long> SINCE = key(EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Boolean> PAUSED = key(EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> WORK = key(EntityDataSerializers.INT);
@@ -95,6 +97,7 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
         entityData.define(STATE, DroneState.DOCKED_IDLE.ordinal());
         entityData.define(DESIGN, DroneBayDesign.LEGACY.ordinal());
         entityData.define(SINCE, 0L);
+        entityData.define(RELEASE_TICK, 0L);
         entityData.define(PAUSED, false);
         entityData.define(WORK, 0);
         entityData.define(RELEASED, 0);
@@ -165,6 +168,9 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
         entityData.set(SUPPORT, support);
         entityData.set(PART, part);
         entityData.set(WORK, work);
+        if (first || (entityData.get(RELEASED) == 100) != (released == 100)) {
+            entityData.set(RELEASE_TICK, level().getGameTime());
+        }
         entityData.set(RELEASED, released);
         entityData.set(BEARING, bearing);
         entityData.set(ELEVATION, elevation);
@@ -291,7 +297,8 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
             return "flight_hover";
         }
         return switch (state()) {
-            case DOCKED_IDLE, DOCKED_CHARGING, SERVICING -> "docked_idle";
+            case DOCKED_IDLE, SERVICING -> "docked_idle";
+            case DOCKED_CHARGING -> stateTicks() < 40 ? "shutdown" : "docked_idle";
             case POWERING_UP -> "startup";
             case PREFLIGHT -> entityData.get(RELEASED) == 100 ? "launch" : "docked_idle";
             case TRANSIT, RESUPPLY_RETURN, RETURN_APPROACH -> "flight_forward";
@@ -314,11 +321,40 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "mechanism", 4, state -> {
+        controllers.add(new AnimationController<RepairDroneEntity>(this, "mechanism", 4, state -> {
             String name = "animation.repair_drone_" + grade().id() + "." + clip();
-            RawAnimation clip = clips.computeIfAbsent(name, key -> RawAnimation.begin().thenPlay(key));
-            return state.setAndContinue(clip);
-        }));
+            RawAnimation animation = clips.computeIfAbsent(name, key -> RawAnimation.begin().thenPlay(key));
+            return state.setAndContinue(animation);
+        }) {
+            @Override
+            protected double adjustTick(double tick) {
+                double blended = super.adjustTick(tick);
+                if (getAnimationState() != State.RUNNING || currentAnimation == null) {
+                    return blended;
+                }
+                // Leave the crossfade to GeckoLib. After it, seek directly to the server's action age, even
+                // on a client's first look halfway through a weld or at a cradle stalled in its stroke.
+                Animation animation = currentAnimation.animation();
+                double length = animation.length();
+                if (!(length > 0) || !Double.isFinite(length)) {
+                    return blended;
+                }
+                double partial = tick - Math.floor(tick);
+                double elapsed = stateTicks() + partial;
+                String name = animation.name();
+                if (name.endsWith(".startup")) {
+                    elapsed *= length / (14 + DroneClass.of(grade()).rampTicks());
+                } else if (name.endsWith(".tool_deploy")) {
+                    elapsed = Math.max(0, elapsed - 10) * length / 10;
+                } else if (name.endsWith(".tool_retract")) {
+                    elapsed *= length / 10;
+                } else if (name.endsWith(".launch") || name.endsWith(".dock_clamp")) {
+                    elapsed = Math.max(0, level().getGameTime() - entityData.get(RELEASE_TICK) + partial);
+                }
+                return animation.loopType() == Animation.LoopType.LOOP ? elapsed % length
+                        : Math.min(elapsed, Math.nextDown(length));
+            }
+        });
     }
 
     @Override

@@ -11,7 +11,7 @@ import java.util.Optional;
 /** Authoritative, bounded seat telemetry. The return margin is a distance estimate, in seconds above reserve. */
 public record DroneConsoleReport(ShipKey ship, boolean locked, DroneBehavior behavior, int capacity,
         int lockerCapacity, List<RepairMaterial> locker, List<Bay> bays, List<Unit> units, List<Task> tasks,
-        int totalTasks) {
+        int totalTasks, List<RepairMaterial> observedCargo) {
 
     public static final int MAX_TASKS = 32;
 
@@ -20,6 +20,13 @@ public record DroneConsoleReport(ShipKey ship, boolean locked, DroneBehavior beh
         bays = List.copyOf(bays);
         units = List.copyOf(units);
         tasks = List.copyOf(tasks);
+        observedCargo = List.copyOf(observedCargo);
+    }
+
+    /** Adds the physical, withdrawable ship stores observed by the Fabric adapter. */
+    public DroneConsoleReport withObservedCargo(List<RepairMaterial> cargo) {
+        return new DroneConsoleReport(ship, locked, behavior, capacity, lockerCapacity, locker, bays, units, tasks,
+                totalTasks, cargo);
     }
 
     /** A physical cradle exists even before its first drone is fabricated. */

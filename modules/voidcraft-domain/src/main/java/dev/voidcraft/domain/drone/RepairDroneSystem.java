@@ -475,7 +475,8 @@ public final class RepairDroneSystem
         if (drone.route == null) {
             Assignment work = drone.assignment;
             DroneNavigator.Plan plan = navigator.plan(
-                    new DroneNavigator.Request(fleet.ship, drone.cell(), work.cell, drone.cls.grade(), false), now);
+                    new DroneNavigator.Request(fleet.ship, departure(fleet, drone, now), work.cell,
+                            drone.cls.grade(), false), now);
             if (plan instanceof DroneNavigator.Plan.Found found) {
                 drone.setRoute(found.path());
             } else if (plan instanceof DroneNavigator.Plan.Unreachable) {
@@ -485,7 +486,21 @@ public final class RepairDroneSystem
             return;
         }
         if (fly(fleet, drone, now)) {
-            enter(drone, DroneState.SCANNING);
+            BlockCell staging = drone.route.get(drone.route.size() - 1);
+            ModelPoint station = DroneNavigator.workStation(drone.assignment.cell, staging, drone.cls.grade());
+            if (!navigator.clearSweep(fleet.ship, drone.pose, station, drone.cls.grade(), now)) {
+                abandon(fleet, drone, DroneFaultCode.UNREACHABLE, tuning.unreachableCooldownTicks());
+                enter(drone, DroneState.HOLDING);
+                return;
+            }
+            var remaining = station.minus(drone.pose);
+            double distance = remaining.length();
+            if (distance > .08) {
+                drone.pose = drone.pose.plus(remaining.scaled(.08 / distance));
+            } else {
+                drone.pose = station;
+                enter(drone, DroneState.SCANNING);
+            }
         }
     }
 
@@ -537,8 +552,8 @@ public final class RepairDroneSystem
         }
         if (drone.route == null) {
             DroneNavigator.Plan plan = navigator.plan(
-                    new DroneNavigator.Request(fleet.ship, drone.cell(), bay.site.mouth(), drone.cls.grade(), true),
-                    now);
+                    new DroneNavigator.Request(fleet.ship, departure(fleet, drone, now), bay.site.mouth(),
+                            drone.cls.grade(), true, drone.state == DroneState.DAMAGED), now);
             if (plan instanceof DroneNavigator.Plan.Found found) {
                 drone.setRoute(found.path());
             } else if (plan instanceof DroneNavigator.Plan.Unreachable) {
@@ -552,6 +567,11 @@ public final class RepairDroneSystem
             drone.setRoute(List.of(bay.site.mouth(), bay.site.dock()));
             enter(drone, DroneState.DOCKING);
         }
+    }
+
+    private BlockCell departure(Fleet fleet, Drone drone, TickStamp now) {
+        return navigator.departure(fleet.ship, drone.pose, DroneEnvelope.of(drone.cls.grade(),
+                drone.state == DroneState.DAMAGED), now);
     }
 
     /** Moves along the route; returns whether it arrived at the route's end. */
@@ -575,7 +595,8 @@ public final class RepairDroneSystem
             return drone.routeIndex >= drone.route.size();
         }
         // Recheck the body swept from the actual pose before moving, including changes within the current box.
-        if (!navigator.clearSweep(fleet.ship, drone.pose, goal, drone.cls.grade(), now)) {
+        if (!navigator.clearSweep(fleet.ship, drone.pose, goal,
+                DroneEnvelope.of(drone.cls.grade(), drone.state == DroneState.DAMAGED), now)) {
             drone.route = null;
             drone.speed = 0;
             drone.fault = DroneFaultCode.UNREACHABLE;
@@ -871,7 +892,7 @@ public final class RepairDroneSystem
         RepairTask task = ranked.task;
         Bay bay = fleet.bays.get(drone.bay);
         boolean docked = drone.state.docked();
-        BlockCell from = docked ? bay.site.mouth() : drone.cell();
+        BlockCell from = docked ? bay.site.mouth() : departure(fleet, drone, now);
         BlockCell target = cellOf(task.target());
         DroneNavigator.Plan plan = navigator.plan(
                 new DroneNavigator.Request(fleet.ship, from, target, drone.cls.grade(), false), now);
@@ -1634,9 +1655,10 @@ public final class RepairDroneSystem
                 || !drone.assignment.task.equals(task.id())) {
             return Optional.of(RepairFaultCode.INTERRUPTED);
         }
-        var approach = new DroneNavigator.Request(ship, drone.cell(), cellOf(task.target()), drone.cls.grade(), false);
-        if (approach.estimate(drone.cell()) != 0
-                || !navigator.clearStep(ship, drone.cell(), drone.cls.grade(), lastTick)) {
+        BlockCell target = cellOf(task.target());
+        ModelPoint station = DroneNavigator.workStation(target, drone.cell(), drone.cls.grade());
+        if (drone.pose.minus(station).length() > .001
+                || !navigator.clearSweep(ship, drone.pose, drone.pose, drone.cls.grade(), lastTick)) {
             return Optional.of(RepairFaultCode.OUT_OF_RANGE);
         }
         ModelPoint centre = cellOf(task.target()).centreInModel();
@@ -1774,7 +1796,7 @@ public final class RepairDroneSystem
                 b.site.id(), b.site.largest(), Optional.ofNullable(b.order), b.orderTicks, b.powered,
                 Optional.ofNullable(b.fault))).toList();
         return Optional.of(new DroneConsoleReport(ship, lock.locked(ship), fleet.behavior, fleet.bays.size(),
-                fleet.lockerCapacity, materials(fleet.locker), bays, units, rows, tasks.size()));
+                fleet.lockerCapacity, materials(fleet.locker), bays, units, rows, tasks.size(), List.of()));
     }
 
     /** @return one ship's DRONES tab summary */

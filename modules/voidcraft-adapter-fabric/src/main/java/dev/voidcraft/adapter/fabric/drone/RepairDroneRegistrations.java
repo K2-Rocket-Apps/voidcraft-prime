@@ -12,8 +12,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 
 /**
- * Registers the repair drone feature's blocks (ADR-0172, ADR-0173). Stage 2 registers only the GeckoLib
- * proof-of-concept stand; later stages add the drone entities and the authoritative bays here.
+ * Registers repair drone tracking entities, bay anchors, and the development stand.
  */
 public final class RepairDroneRegistrations {
 
@@ -35,7 +34,7 @@ public final class RepairDroneRegistrations {
     private RepairDroneRegistrations() {
     }
 
-    /** Registers the PoC stand's block, item and block entity type, once. */
+    /** Registers the fleet and bay types once at startup. */
     public static void registerAll() {
         Registry.register(BuiltInRegistries.BLOCK, RepairDroneIds.BAY_FEED, BAY_FEED);
         Registry.register(BuiltInRegistries.ITEM, RepairDroneIds.BAY_FEED, new BlockItem(BAY_FEED,

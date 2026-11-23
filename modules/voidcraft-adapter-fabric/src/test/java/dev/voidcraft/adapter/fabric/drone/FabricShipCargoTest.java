@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.drone;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voidcraft.adapter.fabric.appearance.VanillaRegistries;
+import dev.voidcraft.model.repair.RepairMaterial;
 import java.util.List;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
@@ -48,6 +49,9 @@ class FabricShipCargoTest {
         second.setItem(0, new ItemStack(Items.IRON_INGOT, 20));
         List<Container> hold = List.of(first, second);
 
+        var iron = new dev.voidcraft.model.block.BlockTypeId("minecraft", "iron_ingot");
+        assertEquals(List.of(new RepairMaterial(iron, 5)), FabricShipCargo.observe(hold, 2));
+        assertEquals(List.of(new RepairMaterial(iron, 25)), FabricShipCargo.observe(hold, 4));
         assertEquals(16, FabricShipCargo.take(hold, Items.IRON_INGOT, 16));
         assertEquals(0, first.getItem(0).getCount());
         assertEquals(64, first.getItem(1).getCount(), "a tagged stack is somebody's, not cargo");
