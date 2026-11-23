@@ -627,6 +627,12 @@ public final class RepairSystem implements
         return emergencyCables.map(system -> system.expire(tick)).orElse(0);
     }
 
+    /** Whether the same physical target is still owed by a particular ship incarnation. */
+    public boolean retained(ShipHandle ship, RepairTaskId id, RepairTarget target) {
+        RepairTask task = tasks.get(id);
+        return task != null && task.ship().equals(ship) && task.target().equals(target);
+    }
+
     /** The current bounded work orders for one ship, suitable for tasks and station reports. */
     public List<RepairTask> tasks(ShipHandle ship) {
         Objects.requireNonNull(ship, "ship");

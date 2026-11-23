@@ -3,6 +3,7 @@ package dev.voidcraft.model.drone;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -14,6 +15,7 @@ import java.util.Optional;
  * @param largest the largest class its cradle holds (Endeavour 2's 3 × 3 bay holds a folded CAPITAL)
  * @param dock the cradle cell a docked drone occupies
  * @param mouth the first open cell outside the bay door, where flight paths start and end
+ * @param design the installed mechanism and handedness
  * @param powerConsumer the bay's consumer component on the ship's power network, once fitted (Stage 5)
  */
 public record DroneBaySite(
@@ -21,9 +23,30 @@ public record DroneBaySite(
         ComponentGrade largest,
         BlockCell dock,
         BlockCell mouth,
-        Optional<ComponentKey> powerConsumer) {
+        Optional<ComponentKey> powerConsumer,
+        DroneBayDesign design) {
+
+    public DroneBaySite(DroneBayId id, ComponentGrade largest, BlockCell dock, BlockCell mouth,
+            Optional<ComponentKey> powerConsumer) {
+        this(id, largest, dock, mouth, powerConsumer, DroneBayDesign.LEGACY);
+    }
+
+    /** Centre of the cradle, including the half-cell offset of an even-width shaft. */
+    public ModelPoint dockPosition() {
+        double offset = design == DroneBayDesign.BASTION ? 1.0 : 0.5;
+        return new ModelPoint(dock.x() + offset, dock.y() + 0.5, dock.z() + offset);
+    }
+
+    /** Centreline directly over the cradle at the safe open-flight waypoint. */
+    public ModelPoint mouthPosition() {
+        if (design != DroneBayDesign.BASTION) {
+            return mouth.centreInModel();
+        }
+        return new ModelPoint(mouth.x() + 1.0, mouth.y() + 0.5, mouth.z() + 1.0);
+    }
 
     public DroneBaySite {
+        Objects.requireNonNull(design, "design");
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(largest, "largest");
         Objects.requireNonNull(dock, "dock");

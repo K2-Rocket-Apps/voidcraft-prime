@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "voidcraft:block/hull_plate" }
+  }
+}

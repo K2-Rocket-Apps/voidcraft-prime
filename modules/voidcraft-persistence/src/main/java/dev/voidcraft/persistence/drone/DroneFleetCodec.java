@@ -3,6 +3,7 @@ package dev.voidcraft.persistence.drone;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.drone.DroneBayDesign;
 import dev.voidcraft.model.drone.DroneBayId;
 import dev.voidcraft.model.drone.DroneBaySite;
 import dev.voidcraft.model.drone.DroneBaySnapshot;
@@ -40,7 +41,7 @@ import java.util.zip.CRC32;
  */
 public final class DroneFleetCodec {
 
-    static final int VERSION = 1;
+    static final int VERSION = 2;
     static final int MAX_ENTRIES = 256;
     private static final int MAX_TEXT_BYTES = 256;
 
@@ -78,7 +79,7 @@ public final class DroneFleetCodec {
         verifyChecksum(bytes, payload);
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(payload))) {
             int version = in.readInt();
-            if (version != VERSION) {
+            if (version < 1 || version > VERSION) {
                 throw new UnsupportedDroneFleetSchemaException("unsupported drone fleet schema " + version);
             }
             ShipKey ship = new ShipKey(in.readLong());
@@ -88,7 +89,7 @@ public final class DroneFleetCodec {
             int bayCount = count(in);
             List<DroneBaySnapshot> bays = new ArrayList<>(bayCount);
             for (int i = 0; i < bayCount; i++) {
-                bays.add(readBay(in));
+                bays.add(readBay(in, version));
             }
             int droneCount = count(in);
             List<DroneSnapshot> drones = new ArrayList<>(droneCount);
@@ -130,6 +131,7 @@ public final class DroneFleetCodec {
         if (site.powerConsumer().isPresent()) {
             out.writeLong(site.powerConsumer().get().value());
         }
+        writeText(out, site.design().name());
         out.writeBoolean(bay.order().isPresent());
         if (bay.order().isPresent()) {
             writeText(out, bay.order().get().name());
@@ -137,17 +139,18 @@ public final class DroneFleetCodec {
         out.writeInt(bay.orderProgressTicks());
     }
 
-    private static DroneBaySnapshot readBay(DataInputStream in) throws IOException {
+    private static DroneBaySnapshot readBay(DataInputStream in, int version) throws IOException {
         DroneBayId id = new DroneBayId(in.readLong());
         ComponentGrade largest = ComponentGrade.valueOf(readText(in));
         BlockCell dock = readCell(in);
         BlockCell mouth = readCell(in);
         Optional<ComponentKey> consumer = in.readBoolean() ? Optional.of(new ComponentKey(in.readLong()))
                 : Optional.empty();
+        DroneBayDesign design = version >= 2 ? DroneBayDesign.valueOf(readText(in)) : DroneBayDesign.LEGACY;
         Optional<ComponentGrade> order = in.readBoolean() ? Optional.of(ComponentGrade.valueOf(readText(in)))
                 : Optional.empty();
         int progress = in.readInt();
-        return new DroneBaySnapshot(new DroneBaySite(id, largest, dock, mouth, consumer), order, progress);
+        return new DroneBaySnapshot(new DroneBaySite(id, largest, dock, mouth, consumer, design), order, progress);
     }
 
     private static void writeDrone(DataOutputStream out, DroneSnapshot drone) throws IOException {

@@ -461,6 +461,7 @@ public final class EndeavourHull {
         ship.name(new BlockCell(0, 2, BRIDGE_BULKHEAD + 2), "BRIDGE");
         ship.name(new BlockCell(0, 2, (ENGINEERING_BULKHEAD + BRIDGE_BULKHEAD) / 2), "MIDSHIPS");
         ship.name(new BlockCell(0, 2, ENGINEERING_BULKHEAD - 3), "ENGINEERING");
+        PresetDroneBays.ENDEAVOUR.install(ship);
         return ship;
     }
 

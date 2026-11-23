@@ -20,6 +20,23 @@ class FabricShipCargoTest {
     }
 
     @Test
+    void firstSpawnPackingHonoursItemStackLimitsAndRejectsTheEntireOversizedManifest() {
+        var boxes = List.of(new SimpleContainer(2), new SimpleContainer(2));
+        var pearls = new dev.voidcraft.model.repair.RepairMaterial(
+                new dev.voidcraft.model.block.BlockTypeId("minecraft", "ender_pearl"), 33);
+        var pick = new dev.voidcraft.model.repair.RepairMaterial(
+                new dev.voidcraft.model.block.BlockTypeId("minecraft", "iron_pickaxe"), 1);
+        var plan = FabricShipCargo.packStarterManifest(boxes, List.of(pearls, pick));
+        assertEquals(16, plan.get(0).getItem(0).getCount());
+        assertEquals(16, plan.get(0).getItem(1).getCount());
+        assertEquals(1, plan.get(1).getItem(0).getCount());
+        assertEquals(Items.IRON_PICKAXE, plan.get(1).getItem(1).getItem());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> FabricShipCargo.packStarterManifest(boxes, List.of(pearls, pick, pick)));
+        org.junit.jupiter.api.Assertions.assertTrue(boxes.stream().allMatch(Container::isEmpty));
+    }
+
+    @Test
     @DisplayName("withdrawal takes exactly what is asked across containers and never a named or tagged stack")
     void withdraw() {
         SimpleContainer first = new SimpleContainer(3);

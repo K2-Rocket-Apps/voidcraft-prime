@@ -34,7 +34,10 @@ public final class HullSurfaceAirspace implements DroneAirspace {
         SurfaceQuery query = answer.orElseThrow();
         if (!query.usable()) {
             index.demand(ship, box, now);
+            return Unknown.INSTANCE;
         }
+        // A long repair or return may outlast the surface index's idle eviction timeout.
+        index.demand(ship, now);
         return new Box() {
             @Override
             public long revision() {

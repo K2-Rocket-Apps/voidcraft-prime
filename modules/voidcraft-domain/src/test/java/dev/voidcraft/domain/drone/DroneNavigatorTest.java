@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.time.TickStamp;
@@ -43,6 +44,40 @@ class DroneNavigatorTest {
             }
         }
         air.revision++;
+    }
+
+    @Test
+    void preservesRealShipyardCoordinatesAndStopsFaceOn() {
+        DroneNavigator nav = new DroneNavigator(new DroneRig.Airspace());
+        BlockCell yard = new BlockCell(-28_000_012, 39, 28_000_614);
+        BlockCell target = yard.offset(8, 0, 0);
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            var work = new DroneNavigator.Request(SHIP, yard, target, grade, false);
+            var path = assertInstanceOf(DroneNavigator.Plan.Found.class, nav.plan(work, new TickStamp(1))).path();
+            assertEquals(yard, path.get(0));
+            int standOff = grade == ComponentGrade.LIGHT ? 1 : 2;
+            assertEquals(target.offset(-standOff, 0, 0), path.get(path.size() - 1));
+            var dock = new DroneNavigator.Request(SHIP, yard, target, grade, true);
+            var returning = assertInstanceOf(DroneNavigator.Plan.Found.class, nav.plan(dock, new TickStamp(2))).path();
+            assertEquals(target, returning.get(returning.size() - 1));
+        }
+    }
+
+    @Test
+    void classEnvelopeRejectsSmallApertureAndInvalidatesNeighbourBox() {
+        DroneRig.Airspace air = new DroneRig.Airspace();
+        DroneNavigator nav = new DroneNavigator(air);
+        BlockCell target = ORIGIN.offset(12, 0, 0);
+        var capital = new DroneNavigator.Request(SHIP, ORIGIN, target, ComponentGrade.CAPITAL, false);
+        var first = assertInstanceOf(DroneNavigator.Plan.Found.class, nav.plan(capital, new TickStamp(1))).path();
+        BlockCell near = new BlockCell(7, 0, 0);
+        assertTrue(first.contains(near));
+        air.block(near.offset(1, -1, 0)); // crosses an eight-cell section boundary, misses the centreline
+        assertTrue(nav.clearStep(SHIP, near, ComponentGrade.LIGHT, new TickStamp(2)));
+        assertFalse(nav.clearStep(SHIP, near, ComponentGrade.STANDARD, new TickStamp(2)));
+        assertFalse(nav.clearStep(SHIP, near, ComponentGrade.CAPITAL, new TickStamp(2)));
+        var again = assertInstanceOf(DroneNavigator.Plan.Found.class, nav.plan(capital, new TickStamp(3))).path();
+        assertFalse(again.contains(near));
     }
 
     @Test

@@ -1,0 +1,342 @@
+package dev.voidcraft.adapter.fabric.drone;
+
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.drone.DroneBayDesign;
+import dev.voidcraft.model.drone.DroneClass;
+import dev.voidcraft.model.drone.DroneState;
+import dev.voidcraft.model.drone.DroneView;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Predicate;
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricEntityTypeBuilder;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.core.animation.AnimatableManager;
+import software.bernie.geckolib.core.animation.AnimationController;
+import software.bernie.geckolib.core.animation.RawAnimation;
+import software.bernie.geckolib.util.GeckoLibUtil;
+
+/** A tracked visual of one fleet-owned machine. Only the fleet owns its lifecycle, movement, work and cargo. */
+public final class RepairDroneEntity extends Entity implements GeoEntity {
+
+    public static EntityType<RepairDroneEntity> type;
+    private static final EntityDataAccessor<Long> SHIP = key(EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<BlockPos> ANCHOR = key(EntityDataSerializers.BLOCK_POS);
+    private static final EntityDataAccessor<Vector3f> OFFSET = key(EntityDataSerializers.VECTOR3);
+    private static final EntityDataAccessor<Integer> GRADE = key(EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> STATE = key(EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DESIGN = key(EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Long> SINCE = key(EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Boolean> PAUSED = key(EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> WORK = key(EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> RELEASED = key(EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Optional<BlockPos>> TARGET = key(EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    private static final EntityDataAccessor<Vector3f> THRUST = key(EntityDataSerializers.VECTOR3);
+    private static final EntityDataAccessor<Optional<BlockPos>> SUPPORT = key(EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    private static final EntityDataAccessor<String> PART = key(EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Float> BEARING = key(EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> ELEVATION = key(EntityDataSerializers.FLOAT);
+    private static final DroneState[] STATES = DroneState.values();
+    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+    private final Map<String, RawAnimation> clips = new HashMap<>();
+    private Predicate<ServerPlayer> visible = player -> false;
+    private final DroneRenderSamples samples = new DroneRenderSamples();
+    private ModelPoint lastSample;
+    private float bearing;
+    private float elevation;
+    private float lastSpeed;
+
+    private static <T> EntityDataAccessor<T> key(net.minecraft.network.syncher.EntityDataSerializer<T> serializer) {
+        return SynchedEntityData.defineId(RepairDroneEntity.class, serializer);
+    }
+
+    static void register() {
+        type = Registry.register(BuiltInRegistries.ENTITY_TYPE, new ResourceLocation("voidcraft", "repair_drone"),
+                FabricEntityTypeBuilder.<RepairDroneEntity>create(MobCategory.MISC, RepairDroneEntity::new)
+                        .dimensions(EntityDimensions.fixed(2.5f, 2)).disableSaving().disableSummon()
+                        .fireImmune().trackRangeBlocks(96).trackedUpdateRate(2).build());
+    }
+
+    public RepairDroneEntity(EntityType<? extends RepairDroneEntity> type, Level level) {
+        super(type, level);
+        noPhysics = true;
+        setNoGravity(true);
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        entityData.define(SHIP, -1L);
+        entityData.define(ANCHOR, BlockPos.ZERO);
+        entityData.define(OFFSET, new Vector3f());
+        entityData.define(GRADE, ComponentGrade.STANDARD.wireCode());
+        entityData.define(STATE, DroneState.DOCKED_IDLE.ordinal());
+        entityData.define(DESIGN, DroneBayDesign.LEGACY.ordinal());
+        entityData.define(SINCE, 0L);
+        entityData.define(PAUSED, false);
+        entityData.define(WORK, 0);
+        entityData.define(RELEASED, 0);
+        entityData.define(TARGET, Optional.empty());
+        entityData.define(THRUST, new Vector3f());
+        entityData.define(SUPPORT, Optional.empty());
+        entityData.define(PART, "");
+        entityData.define(BEARING, 0f);
+        entityData.define(ELEVATION, 0f);
+    }
+
+    public void restrictTracking(Predicate<ServerPlayer> visible) {
+        this.visible = visible;
+    }
+
+    @Override
+    public boolean broadcastToPlayer(ServerPlayer player) {
+        return visible.test(player) && super.broadcastToPlayer(player);
+    }
+
+    public void sample(long ship, DroneView drone, BlockPos dock, ModelPoint pose, WorldPoint world,
+            Optional<BlockPos> target, int work, int released, DroneBayDesign design, boolean starboard,
+            Optional<BlockPos> support, String part) {
+        boolean first = lastSample == null;
+        boolean attending = drone.state() == DroneState.SCANNING || drone.state() == DroneState.REPAIRING
+                || drone.state() == DroneState.VERIFYING || drone.state() == DroneState.RETRACT_TOOLS;
+        Vec3 facing = attending && target.isPresent()
+                ? Vec3.atCenterOf(target.get()).subtract(pose.x(), pose.y(), pose.z())
+                : first ? Vec3.ZERO : new Vec3(pose.x() - lastSample.x(), pose.y() - lastSample.y(),
+                        pose.z() - lastSample.z());
+        float turn = switch (drone.grade()) {
+            case LIGHT -> 25;
+            case STANDARD -> 15;
+            case CAPITAL -> 8;
+        };
+        if (drone.state().docked() || drone.state() == DroneState.DOCKING) {
+            bearing += Mth.clamp(Mth.wrapDegrees((starboard ? 180 : 0) - bearing), -turn, turn);
+            elevation = Mth.approach(elevation, 0, turn);
+        } else if (facing.lengthSqr() > 1e-6) {
+            if (facing.horizontalDistanceSqr() > 1e-6) {
+                float aim = (float) Math.toDegrees(Math.atan2(-facing.x, -facing.z));
+                bearing += Mth.clamp(Mth.wrapDegrees(aim - bearing), -turn, turn);
+            }
+            float pitch = attending ? (float) Math.toDegrees(Math.atan2(facing.y, facing.horizontalDistance())) : 0;
+            elevation = Mth.approach(elevation, pitch, turn);
+        }
+        double speedLimit = DroneClass.of(drone.grade()).blocksPerTick(drone.state() == DroneState.DAMAGED);
+        float speed = first || !drone.state().flying() ? 0 : (float) Math.min(1,
+                pose.minus(lastSample).length() / speedLimit);
+        float vertical = first ? 0 : (float) Mth.clamp((pose.y() - lastSample.y()) / speedLimit, -1, 1);
+        entityData.set(THRUST, new Vector3f(quantize(speed), quantize(speed - lastSpeed), quantize(vertical)));
+        lastSpeed = speed;
+        lastSample = pose;
+        entityData.set(DESIGN, design.ordinal());
+        entityData.set(SHIP, ship);
+        entityData.set(ANCHOR, dock);
+        entityData.set(OFFSET, DroneRenderSamples.offset(dock, pose));
+        if (!first && state() != drone.state()) {
+            level().broadcastEntityEvent(this, (byte) (70 + drone.state().ordinal()));
+        }
+        if (first || state() != drone.state()) {
+            entityData.set(SINCE, level().getGameTime() - drone.progressTicks());
+        }
+        entityData.set(STATE, drone.state().ordinal());
+        entityData.set(GRADE, drone.grade().wireCode());
+        entityData.set(PAUSED, drone.paused());
+        entityData.set(TARGET, target);
+        entityData.set(SUPPORT, support);
+        entityData.set(PART, part);
+        entityData.set(WORK, work);
+        entityData.set(RELEASED, released);
+        entityData.set(BEARING, bearing);
+        entityData.set(ELEVATION, elevation);
+        setPos(world.x(), world.y(), world.z());
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> field) {
+        super.onSyncedDataUpdated(field);
+        if (field.equals(OFFSET)) {
+            samples.receive(entityData.get(OFFSET), level().getGameTime());
+        }
+    }
+
+    public Vec3 localPose(float partialTick) {
+        return samples.position(entityData.get(ANCHOR), level().getGameTime(), partialTick);
+    }
+
+    private static float quantize(float value) {
+        return Math.round(value * 32) / 32f;
+    }
+
+    /** Relative speed, change in speed and vertical rate as fractions of class-rated flight speed. */
+    public Vector3f thrust() {
+        return entityData.get(THRUST);
+    }
+
+    @Override
+    public void handleEntityEvent(byte event) {
+        int code = event - 70;
+        if (code < 0 || code >= STATES.length) {
+            super.handleEntityEvent(event);
+            return;
+        }
+        SoundEvent sound = switch (STATES[code]) {
+            case POWERING_UP -> SoundEvents.BEACON_ACTIVATE;
+            case PREFLIGHT, CLAMPED -> SoundEvents.IRON_TRAPDOOR_CLOSE;
+            case SCANNING -> SoundEvents.AMETHYST_BLOCK_CHIME;
+            case REPAIRING -> SoundEvents.GRINDSTONE_USE;
+            case RETRACT_TOOLS -> SoundEvents.PISTON_CONTRACT;
+            case EMERGENCY_RECALL, DISABLED_ADRIFT -> SoundEvents.BEACON_DEACTIVATE;
+            default -> null;
+        };
+        if (sound != null) {
+            float pitch = switch (grade()) {
+                case LIGHT -> 1.55f;
+                case STANDARD -> 1.15f;
+                case CAPITAL -> .8f;
+            };
+            level().playLocalSound(getX(), getY(), getZ(), sound, SoundSource.BLOCKS, .28f, pitch, false);
+        }
+    }
+
+    /** True for the drone assigned to this ship-local cradle. Other drones obstruct its occupied path. */
+    public boolean belongsTo(long carrier, BlockPos cradle) {
+        return ship() == carrier && entityData.get(ANCHOR).equals(cradle);
+    }
+
+    public long ship() {
+        return entityData.get(SHIP);
+    }
+
+    public ComponentGrade grade() {
+        return ComponentGrade.fromWireCode(entityData.get(GRADE)).orElse(ComponentGrade.STANDARD);
+    }
+
+    public DroneState state() {
+        return STATES[entityData.get(STATE)];
+    }
+
+    public int stateTicks() {
+        return (int) Math.max(0, Math.min(Integer.MAX_VALUE, level().getGameTime() - entityData.get(SINCE)));
+    }
+
+    public Optional<BlockPos> target() {
+        return entityData.get(TARGET);
+    }
+
+    public boolean componentWork() {
+        return entityData.get(WORK) == 1;
+    }
+
+    public boolean paused() {
+        return entityData.get(PAUSED);
+    }
+
+    public Optional<BlockPos> support() {
+        return entityData.get(SUPPORT);
+    }
+
+    public String reservedPart() {
+        return entityData.get(PART);
+    }
+
+    public boolean weldContact() {
+        return state() == DroneState.REPAIRING && !entityData.get(PAUSED) && entityData.get(WORK) == 0;
+    }
+
+    public DroneBayDesign design() {
+        return DroneBayDesign.values()[entityData.get(DESIGN)];
+    }
+
+    /** Full attachment at the cradle, tapered away above the aperture and off its vertical axis. */
+    public float cradleAlignment(float partial) {
+        Vec3 local = localPose(partial);
+        BlockPos dock = entityData.get(ANCHOR);
+        double center = design() == DroneBayDesign.BASTION ? 1 : .5;
+        double rise = design() == DroneBayDesign.BASTION ? 8 : 2;
+        double lateral = Math.hypot(local.x - dock.getX() - center, local.z - dock.getZ() - center);
+        return (float) (Mth.clamp(1.5 - lateral, 0, 1)
+                * Mth.clamp(rise + 1.5 - (local.y - dock.getY()), 0, 1));
+    }
+
+    public float bearing() {
+        return entityData.get(BEARING);
+    }
+
+    public float elevation() {
+        return entityData.get(ELEVATION);
+    }
+
+    private String clip() {
+        if (entityData.get(PAUSED) && state().flying()) {
+            return "flight_hover";
+        }
+        return switch (state()) {
+            case DOCKED_IDLE, DOCKED_CHARGING, SERVICING -> "docked_idle";
+            case POWERING_UP -> "startup";
+            case PREFLIGHT -> entityData.get(RELEASED) == 100 ? "launch" : "docked_idle";
+            case TRANSIT, RESUPPLY_RETURN, RETURN_APPROACH -> "flight_forward";
+            case SCANNING -> stateTicks() < 10 ? "inspect_scan" : "tool_deploy";
+            case REPAIRING -> switch (entityData.get(WORK)) {
+                case 1 -> "component_repair";
+                case 2 -> "inspect_scan";
+                default -> "weld_repair";
+            };
+            case VERIFYING -> "inspect_scan";
+            case RETRACT_TOOLS -> "tool_retract";
+            case HOLDING -> "flight_hover";
+            case EMERGENCY_RECALL -> "emergency_recall";
+            case DOCKING -> entityData.get(RELEASED) == 100 ? "dock_approach" : "dock_clamp";
+            case CLAMPED -> "dock_clamp";
+            case DAMAGED -> "damaged_limp";
+            case DISABLED_ADRIFT, RECOVERING, DESTROYED -> "shutdown";
+        };
+    }
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<>(this, "mechanism", 4, state -> {
+            String name = "animation.repair_drone_" + grade().id() + "." + clip();
+            RawAnimation clip = clips.computeIfAbsent(name, key -> RawAnimation.begin().thenPlay(key));
+            return state.setAndContinue(clip);
+        }));
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return cache;
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag tag) {
+        // A live fleet recreates its projections on the first tick following load.
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag tag) {
+    }
+
+    @Override
+    public boolean shouldBeSaved() {
+        return false;
+    }
+}

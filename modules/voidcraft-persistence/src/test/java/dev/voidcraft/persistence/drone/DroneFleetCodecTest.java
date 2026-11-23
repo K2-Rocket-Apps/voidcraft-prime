@@ -62,10 +62,10 @@ class DroneFleetCodecTest {
     }
 
     @Test
-    @DisplayName("schema 1 bytes are pinned so a format change must bump the version")
+    @DisplayName("schema 2 bytes are pinned and schema 1 loads with its original origin")
     void golden() {
         byte[] bytes = new DroneFleetCodec().encode(sample());
-        assertEquals(GOLDEN, HexFormat.of().formatHex(bytes));
+        assertEquals(GOLDEN_V2, HexFormat.of().formatHex(bytes));
         assertEquals(sample(), new DroneFleetCodec().decode(HexFormat.of().parseHex(GOLDEN)));
     }
 
@@ -77,7 +77,7 @@ class DroneFleetCodecTest {
         flipped[flipped.length - 1] ^= 0x01;
         assertThrows(CorruptDroneFleetDataException.class, () -> codec.decode(flipped));
         assertThrows(CorruptDroneFleetDataException.class, () -> codec.decode(new byte[3]));
-        byte[] future = reframe(codec.encode(sample()), 2);
+        byte[] future = reframe(codec.encode(sample()), DroneFleetCodec.VERSION + 1);
         assertThrows(UnsupportedDroneFleetSchemaException.class, () -> codec.decode(future));
     }
 
@@ -89,7 +89,7 @@ class DroneFleetCodecTest {
         String policy = HexFormat.of().formatHex("EMERGENCY".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         String bogus = HexFormat.of().formatHex("EMERGENCX".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         byte[] body = HexFormat.of().parseHex(hex.replace(policy, bogus));
-        assertThrows(CorruptDroneFleetDataException.class, () -> codec.decode(reframe(body, 1)));
+        assertThrows(CorruptDroneFleetDataException.class, () -> codec.decode(reframe(body, DroneFleetCodec.VERSION)));
     }
 
     @Test
@@ -107,6 +107,15 @@ class DroneFleetCodecTest {
         assertTrue(Files.list(dir).noneMatch(p -> p.toString().endsWith(".tmp")));
     }
 
+    @Test
+    void aCopiedFleetFileCannotRestoreTheOriginalCarrierTwice(@TempDir Path dir) throws Exception {
+        FileDroneFleetStore store = new FileDroneFleetStore(dir, new DroneFleetCodec());
+        store.save(sample());
+        Files.copy(dir.resolve("fleet-41.dat"), dir.resolve("fleet-42.dat"));
+        assertEquals(1, store.loadAll().stream().filter(f -> f.snapshot().isPresent()).count());
+        assertTrue(store.loadAll().stream().anyMatch(f -> f.file().equals("fleet-42.dat") && f.failure().isPresent()));
+    }
+
     /** Rewrites the version and recomputes the checksum, so only the schema check can refuse it. */
     static byte[] reframe(byte[] framed, int version) {
         byte[] payload = java.util.Arrays.copyOfRange(framed, Long.BYTES, framed.length);
@@ -115,6 +124,18 @@ class DroneFleetCodecTest {
         crc.update(payload);
         return ByteBuffer.allocate(Long.BYTES + payload.length).putLong(crc.getValue()).put(payload).array();
     }
+
+    private static final String GOLDEN_V2 = String.join("",
+            "00000000804586b80000000200000000000000290000000009454d455247454e43590000000700000003000000080000",
+            "0028000001b00000000200000009766f696463726166740000000d6361706974616c5f61726d6f720000000500000009",
+            "766f696463726166740000000f636f6d706f6e656e745f70617274730000000c00000002000000000000000100000005",
+            "4c4947485400000000000000000000000000000000000000000000000201000000000000004d000000064c4547414359",
+            "00000000000000000000000002000000074341504954414cfffffffc0000000100000000fffffffc0000000100000003",
+            "00000000064c454741435901000000074341504954414c000004b0000000010000000000000291000000000000000100",
+            "0000054c4947485400000008535452414b452d3100000007484f4c44494e470000002a000000000001e240400c000000",
+            "0000003fe000000000000040228000000000000000000100000009766f696463726166740000000c68756c6c5f706c61",
+            "74696e67000000030000000100000009766f696463726166740000000c68756c6c5f706c6174696e6700000001010000",
+            "000000000011");
 
     private static final String GOLDEN = String.join("",
             "00000000d237bd090000000100000000000000290000000009454d455247454e43590000000700000003000000080000",

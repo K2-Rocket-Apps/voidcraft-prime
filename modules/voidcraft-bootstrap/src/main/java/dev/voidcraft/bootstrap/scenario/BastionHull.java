@@ -691,6 +691,7 @@ public final class BastionHull {
         b.fittings();
         b.power = BastionPower.route(b);
         b.bridgeDressing();
+        PresetDroneBays.BASTION.install(b.ship);
         b.nameDecks();
         return b;
     }

@@ -287,7 +287,7 @@ gantry; the shafts make the cinematic "rise through the armour" launch physicall
 ## 8. First-spawn starting supplies (exact)
 
 Placed once in each ship's bay material locker(s) on first spawn of the preset; recorded in the ship's persisted
-fit-out record (`fitted_supplies=true`), so reload, chunk load, dock, recall, repair, ship copy and re-spawn of the
+fit-out record (the saved fleet for its ship key), so reload, chunk load, dock, recall, repair, ship copy and re-spawn of the
 *same* ship never refill. Ordinary Survival ships get none.
 
 | Ship | hull_plating | capital_hull_plate | capital_armor | power_conduit | component_parts | console_parts | coolant_conduit | fire_suppressant | emergency_cable |
@@ -298,8 +298,10 @@ fit-out record (`fitted_supplies=true`), so reload, chunk load, dock, recall, re
 | Endeavour 2 | 32 | 128 | 32 | 64 | 64 | 24 | 40 | 32 | 16 |
 | Endeavour 3 | 96 | — | — | 32 | 32 | 16 | 24 | 24 | 12 |
 
-Locker capacity per ship is sized to hold exactly this (Bastion 1,888 items = 30 stacks of 64 ⇒ a 36-slot locker;
-Strake 472 ⇒ 9 slots; E1/E3 236 ⇒ 4; E2 432 ⇒ 7). Fabricated or spawned preset drones are additional to supplies.
+Each material occupies its own stacks. Bastion requires 30 slots for 1,888 items, Strake 9 for 472,
+Endeavour and Endeavour 3 each 8 for 236, and Endeavour 2 requires 10 for 432. The installation uses two
+27-slot barrel lockers on Bastion and one on each other ship. The first-spawn step stocks these lockers at
+their surveyed cells. Drones transfer the materials on demand through the same-ship cargo port.
 
 ## 9. Grade-correct repair materials (Stage 4, slice 1 — players and drones)
 

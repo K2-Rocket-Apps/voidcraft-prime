@@ -405,6 +405,7 @@ public final class StrakeHull {
         ship.name(BRIDGE_STANDING, "BRIDGE");
         ship.name(new BlockCell(0, 2, 0), "MAIN HALL");
         ship.name(new BlockCell(0, 2, ENGINEERING_BULKHEAD - 4), "ENGINEERING");
+        PresetDroneBays.STRAKE.install(ship);
         return ship;
     }
 

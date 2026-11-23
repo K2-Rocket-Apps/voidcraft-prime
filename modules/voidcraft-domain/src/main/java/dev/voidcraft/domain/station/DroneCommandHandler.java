@@ -26,9 +26,17 @@ public final class DroneCommandHandler implements StationCommandHandler {
     private final StationCommandKind kind;
     private final Class<? extends DroneCommand> order;
     private final DroneCommandPort drones;
+    private final ResultObserver observer;
+
+    /** Delivers the committed drone result to the session that submitted this exact sequence. */
+    @FunctionalInterface
+    public interface ResultObserver {
+        void resolved(dev.voidcraft.model.station.SessionKey session, long sequence, Optional<DroneFaultCode> refusal);
+    }
 
     private DroneCommandHandler(StationCommandKind kind, Class<? extends DroneCommand> order,
-            DroneCommandPort drones) {
+            DroneCommandPort drones, ResultObserver observer) {
+        this.observer = observer;
         this.kind = Objects.requireNonNull(kind, "kind");
         this.order = Objects.requireNonNull(order, "order");
         this.drones = Objects.requireNonNull(drones, "drones");
@@ -39,23 +47,38 @@ public final class DroneCommandHandler implements StationCommandHandler {
      * @return a handler for every drone kind
      */
     public static List<StationCommandHandler> all(DroneCommandPort drones) {
+        return all(drones, (session, sequence, refusal) -> {});
+    }
+
+    public static List<StationCommandHandler> all(DroneCommandPort drones, ResultObserver observer) {
         return List.of(
-                new DroneCommandHandler(StationCommandKinds.DRONE_SET_AUTO, DroneCommand.SetAuto.class, drones),
+                new DroneCommandHandler(StationCommandKinds.DRONE_SET_AUTO, DroneCommand.SetAuto.class,
+                        drones, observer),
                 new DroneCommandHandler(StationCommandKinds.DRONE_SET_PRIORITY, DroneCommand.SetPriority.class,
-                        drones),
+                        drones, observer),
                 new DroneCommandHandler(StationCommandKinds.DRONE_SET_BEHAVIOR, DroneCommand.SetBehavior.class,
-                        drones),
-                new DroneCommandHandler(StationCommandKinds.DRONE_LAUNCH, DroneCommand.Launch.class, drones),
-                new DroneCommandHandler(StationCommandKinds.DRONE_RECALL, DroneCommand.Recall.class, drones),
-                new DroneCommandHandler(StationCommandKinds.DRONE_RECALL_ALL, DroneCommand.RecallAll.class, drones),
+                        drones, observer),
+                new DroneCommandHandler(StationCommandKinds.DRONE_LAUNCH, DroneCommand.Launch.class,
+                        drones, observer),
+                new DroneCommandHandler(StationCommandKinds.DRONE_RECALL, DroneCommand.Recall.class,
+                        drones, observer),
+                new DroneCommandHandler(StationCommandKinds.DRONE_RECALL_ALL, DroneCommand.RecallAll.class,
+                        drones, observer),
                 new DroneCommandHandler(StationCommandKinds.DRONE_ASSIGN_TASK, DroneCommand.AssignTask.class,
-                        drones),
-                new DroneCommandHandler(StationCommandKinds.DRONE_PAUSE, DroneCommand.Pause.class, drones),
-                new DroneCommandHandler(StationCommandKinds.DRONE_RESUME, DroneCommand.Resume.class, drones),
-                new DroneCommandHandler(StationCommandKinds.DRONE_FABRICATE, DroneCommand.Fabricate.class, drones),
+                        drones, observer),
+                new DroneCommandHandler(StationCommandKinds.DRONE_PAUSE, DroneCommand.Pause.class,
+                        drones, observer),
+                new DroneCommandHandler(StationCommandKinds.DRONE_RESUME, DroneCommand.Resume.class,
+                        drones, observer),
+                new DroneCommandHandler(StationCommandKinds.DRONE_FABRICATE, DroneCommand.Fabricate.class,
+                        drones, observer),
                 new DroneCommandHandler(StationCommandKinds.DRONE_CANCEL_FABRICATION,
-                        DroneCommand.CancelFabrication.class, drones),
-                new DroneCommandHandler(StationCommandKinds.DRONE_SERVICE, DroneCommand.Service.class, drones));
+                        DroneCommand.CancelFabrication.class,
+                        drones, observer),
+                new DroneCommandHandler(StationCommandKinds.DRONE_SERVICE, DroneCommand.Service.class,
+                        drones, observer),
+                new DroneCommandHandler(StationCommandKinds.COMMAND_RECALL_DRONES, DroneCommand.RecallAll.class,
+                        drones, observer));
     }
 
     @Override
@@ -72,8 +95,9 @@ public final class DroneCommandHandler implements StationCommandHandler {
     @Override
     public Optional<StationFault> apply(AdmittedCommand command) {
         DroneCommand order = ((CommandPayload.DronePayload) command.envelope().payload()).command();
-        return drones.command(command.envelope().ship().ship(), order)
-                .map(fault -> StationFault.of(translate(fault), command.session().ship(),
+        Optional<DroneFaultCode> refused = drones.command(command.envelope().ship().ship(), order);
+        observer.resolved(command.session().key(), command.envelope().sequence(), refused);
+        return refused.map(fault -> StationFault.of(translate(fault), command.session().ship(),
                         command.session().station()));
     }
 
@@ -84,7 +108,8 @@ public final class DroneCommandHandler implements StationCommandHandler {
             case INVALID_SETTINGS -> StationFaultCode.MALFORMED;
             case MATERIAL_MISSING, BATTERY_LOW, NO_POWER, NEEDS_SERVICE -> StationFaultCode.INSUFFICIENT_RESOURCE;
             case UNKNOWN_DRONE, TASK_UNAVAILABLE, GRADE_TOO_LOW, NOT_DOCKED, NOT_AWAY, DESTROYED, ADRIFT,
-                    UNREACHABLE, BAY_BUSY, BAY_TOO_SMALL, PAUSED, NOTHING_TO_SERVICE ->
+                    UNREACHABLE, BAY_BUSY, BAY_TOO_SMALL, BAY_OBSTRUCTED, BAY_DAMAGED, BAY_INTERLOCK, PAUSED,
+                    NOTHING_TO_SERVICE ->
                     StationFaultCode.TARGET_UNAVAILABLE;
         };
     }

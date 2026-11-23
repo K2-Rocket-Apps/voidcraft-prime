@@ -177,6 +177,7 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.DRONE_LAUNCH));
         bus.register(new RecordingHandler(StationCommandKinds.DRONE_RECALL));
         bus.register(new RecordingHandler(StationCommandKinds.DRONE_RECALL_ALL));
+        bus.register(new RecordingHandler(StationCommandKinds.COMMAND_RECALL_DRONES));
         bus.register(new RecordingHandler(StationCommandKinds.DRONE_ASSIGN_TASK));
         bus.register(new RecordingHandler(StationCommandKinds.DRONE_PAUSE));
         bus.register(new RecordingHandler(StationCommandKinds.DRONE_RESUME));
@@ -508,6 +509,7 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.DRONE_LAUNCH));
             narrowBus.register(new RecordingHandler(StationCommandKinds.DRONE_RECALL));
             narrowBus.register(new RecordingHandler(StationCommandKinds.DRONE_RECALL_ALL));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.COMMAND_RECALL_DRONES));
             narrowBus.register(new RecordingHandler(StationCommandKinds.DRONE_ASSIGN_TASK));
             narrowBus.register(new RecordingHandler(StationCommandKinds.DRONE_PAUSE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.DRONE_RESUME));

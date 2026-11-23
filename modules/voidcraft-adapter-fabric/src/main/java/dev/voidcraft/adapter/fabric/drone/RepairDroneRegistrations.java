@@ -26,11 +26,25 @@ public final class RepairDroneRegistrations {
 
     private static BlockEntityType<RepairDronePocBlockEntity> pocBlockEntityType;
 
+    public static final Block BAY_FEED = new Block(BlockBehaviour.Properties.of().mapColor(MapColor.METAL)
+            .strength(4, 10).sound(SoundType.METAL));
+    public static final Block BAY_LEAF = new dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock(
+            BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5, 12).sound(SoundType.METAL)
+                    .noOcclusion());
+
     private RepairDroneRegistrations() {
     }
 
     /** Registers the PoC stand's block, item and block entity type, once. */
     public static void registerAll() {
+        Registry.register(BuiltInRegistries.BLOCK, RepairDroneIds.BAY_FEED, BAY_FEED);
+        Registry.register(BuiltInRegistries.ITEM, RepairDroneIds.BAY_FEED, new BlockItem(BAY_FEED,
+                new FabricItemSettings()));
+        Registry.register(BuiltInRegistries.BLOCK, RepairDroneIds.BAY_LEAF, BAY_LEAF);
+        Registry.register(BuiltInRegistries.ITEM, RepairDroneIds.BAY_LEAF, new BlockItem(BAY_LEAF,
+                new FabricItemSettings()));
+        DroneBayControllerBlock.register();
+        RepairDroneEntity.register();
         Registry.register(BuiltInRegistries.BLOCK, RepairDroneIds.REPAIR_DRONE_POC, REPAIR_DRONE_POC_BLOCK);
         Registry.register(BuiltInRegistries.ITEM, RepairDroneIds.REPAIR_DRONE_POC,
                 new BlockItem(REPAIR_DRONE_POC_BLOCK, new FabricItemSettings()));

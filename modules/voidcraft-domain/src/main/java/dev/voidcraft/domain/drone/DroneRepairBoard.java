@@ -7,6 +7,8 @@ import dev.voidcraft.model.repair.RepairFaultCode;
 import dev.voidcraft.model.repair.RepairRequest;
 import dev.voidcraft.model.repair.RepairResult;
 import dev.voidcraft.model.repair.RepairTask;
+import dev.voidcraft.model.repair.RepairTaskId;
+import dev.voidcraft.model.repair.RepairTarget;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
@@ -24,6 +26,9 @@ public interface DroneRepairBoard {
     List<RepairTask> tasks(ShipHandle ship);
 
     long taskVersion(ShipKey ship);
+
+    /** Checks the retained work order by id without rebuilding the ship's sorted task list. */
+    boolean retained(ShipHandle ship, RepairTaskId id, RepairTarget target);
 
     RepairResult start(RepairRequest request, TickStamp tick);
 
@@ -58,6 +63,11 @@ public interface DroneRepairBoard {
             @Override
             public long taskVersion(ShipKey ship) {
                 return late.get().taskVersion(ship);
+            }
+
+            @Override
+            public boolean retained(ShipHandle ship, RepairTaskId id, RepairTarget target) {
+                return late.get().retained(ship, id, target);
             }
 
             @Override

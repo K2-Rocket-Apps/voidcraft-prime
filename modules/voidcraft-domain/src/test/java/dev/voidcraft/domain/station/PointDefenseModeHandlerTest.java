@@ -234,6 +234,7 @@ class PointDefenseModeHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_LAUNCH));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_RECALL));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_RECALL_ALL));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.COMMAND_RECALL_DRONES));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_ASSIGN_TASK));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_PAUSE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_RESUME));

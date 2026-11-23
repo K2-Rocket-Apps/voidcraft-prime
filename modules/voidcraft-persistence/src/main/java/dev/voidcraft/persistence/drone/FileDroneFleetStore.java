@@ -36,7 +36,12 @@ public final class FileDroneFleetStore implements DroneFleetStore {
             for (Path file : files) {
                 String name = file.getFileName().toString();
                 try {
-                    result.add(StoredFleet.loaded(name, codec.decode(Files.readAllBytes(file))));
+                    DroneFleetSnapshot decoded = codec.decode(Files.readAllBytes(file));
+                    if (!file(decoded.ship()).getFileName().equals(file.getFileName())) {
+                        throw new CorruptDroneFleetDataException("fleet carrier " + decoded.ship()
+                                + " does not match filename " + name);
+                    }
+                    result.add(StoredFleet.loaded(name, decoded));
                 } catch (CorruptDroneFleetDataException | UnsupportedDroneFleetSchemaException failure) {
                     result.add(StoredFleet.unreadable(name, failure));
                 } catch (IOException failure) {

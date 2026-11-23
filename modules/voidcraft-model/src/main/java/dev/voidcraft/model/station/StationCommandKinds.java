@@ -577,6 +577,10 @@ public final class StationCommandKinds {
     public static final StationCommandKind DRONE_RECALL_ALL = new StationCommandKind(
             "voidcraft", "drone.recall_all", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
 
+    /** Orders an emergency fleet recall under the Captain's COMMAND authority. */
+    public static final StationCommandKind COMMAND_RECALL_DRONES = new StationCommandKind(
+            "voidcraft", "command.recall_drones", CommandDomain.COMMAND, CommandDisposition.ACTION);
+
     /** Sends one drone to one repair task (drone spec section 14). */
     public static final StationCommandKind DRONE_ASSIGN_TASK = new StationCommandKind(
             "voidcraft", "drone.assign_task", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
@@ -694,6 +698,7 @@ public final class StationCommandKinds {
                 DRONE_LAUNCH,
                 DRONE_RECALL,
                 DRONE_RECALL_ALL,
+                COMMAND_RECALL_DRONES,
                 DRONE_ASSIGN_TASK,
                 DRONE_PAUSE,
                 DRONE_RESUME,

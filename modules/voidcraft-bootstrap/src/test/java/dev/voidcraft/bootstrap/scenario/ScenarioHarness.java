@@ -344,6 +344,9 @@ final class ScenarioHarness {
     final ScenarioCrewRoster roster = new ScenarioCrewRoster();
     final RepairSystem repairs;
     final RepairTickDriver repairDriver;
+    final dev.voidcraft.domain.drone.RepairDroneSystem drones;
+    final dev.voidcraft.domain.surface.HullSurfaceIndex droneSurface;
+    final ScenarioDroneCargo droneCargo = new ScenarioDroneCargo();
     /**
      * The players' repair access port (FabricRepairAccess on a server): refuses everyone unless a test installs the
      * rule it exercises, such as Issue #316's match crew rule.
@@ -650,10 +653,32 @@ final class ScenarioHarness {
             public void refund(dev.voidcraft.model.repair.RepairReservation reservation) {
             }
         };
+        var lateRepairBoard = new RepairSystem[1];
+        droneSurface = new dev.voidcraft.domain.surface.HullSurfaceIndex(world.directory(), world.blocks());
+        world.blocks().addStructureListener(droneSurface);
+        damage.addCommitObserver(droneSurface);
+        drones = new dev.voidcraft.domain.drone.RepairDroneSystem(
+                dev.voidcraft.domain.drone.RepairDroneTuning.defaults(),
+                dev.voidcraft.domain.drone.DroneRepairBoard.late(() -> lateRepairBoard[0]),
+                new dev.voidcraft.domain.drone.DroneTaskTiers(key -> registry.get(key).value()
+                        .map(dev.voidcraft.model.component.ComponentRecord::typeId)),
+                new dev.voidcraft.domain.drone.DroneNavigator(new dev.voidcraft.domain.drone.HullSurfaceAirspace(
+                        droneSurface)), (ship, bay, watts, tick) -> bay.powerConsumer().flatMap(consumer ->
+                        allocation.last(ship).flatMap(view -> view.attachedFraction(consumer)))
+                        .filter(fraction -> fraction >= 0.5).isPresent(), droneCargo,
+                dev.voidcraft.domain.drone.DroneThreatPort.NONE, dev.voidcraft.domain.drone.DroneBayDoorPort.APERTURE,
+                new dev.voidcraft.domain.drone.DroneFleetBattleLock(sides));
+        sides.addListener(drones);
+        world.lifecycle().addLifecycleListener(drones);
+        damage.addCommitObserver(drones);
         repairs = new RepairSystem(
                 RepairTuning.defaults(), world.blocks(), registry,
-                roster.accessBefore((action, task) -> playerRepairAccess.validate(action, task)),
-                roster.inventoryBefore(new RepairInventoryPort() {
+                new dev.voidcraft.domain.drone.DroneActorRoster(drones).accessBefore(
+                        dev.voidcraft.bootstrap.match.MatchRepairAccess.of(sides, (a, t) -> Optional.empty(),
+                                (a, t) -> Optional.empty()),
+                        roster.accessBefore((action, task) -> playerRepairAccess.validate(action, task))),
+                new dev.voidcraft.domain.drone.DroneRepairInventory(drones).inventoryBefore(
+                        roster.inventoryBefore(new RepairInventoryPort() {
                     @Override
                     public Optional<dev.voidcraft.model.repair.RepairReservation> reserve(
                             dev.voidcraft.model.repair.RepairActionKey action,
@@ -671,9 +696,10 @@ final class ScenarioHarness {
                     public void refund(dev.voidcraft.model.repair.RepairReservation reservation) {
                         playerRepairInventory.refund(reservation);
                     }
-                }),
+                })),
                 Optional.empty(), Optional.empty(), Optional.empty(), damage::nextBlockPlanId);
-        repairDriver = new RepairTickDriver(repairs);
+        lateRepairBoard[0] = repairs;
+        repairDriver = new RepairTickDriver(repairs, Optional.of(drones));
         damage.addCommitObserver(repairs);
         world.lifecycle().addLifecycleListener(repairs);
         registry.addCommitListener(repairs);
@@ -780,9 +806,7 @@ final class ScenarioHarness {
         stationBus = new StationCommandBus(stationProtocol, StationCommandKinds.registered());
         stationBus.register(new dev.voidcraft.domain.station.PlanetTransitionHandler(java.util.Optional::empty));
         dev.voidcraft.domain.station.WarpCommandHandler.all(java.util.Optional::empty).forEach(stationBus::register);
-        // This harness fits no repair drones, so every DRONES tab order meets an unknown drone.
-        dev.voidcraft.domain.station.DroneCommandHandler.all((ship, order) -> java.util.Optional.of(
-                dev.voidcraft.model.drone.DroneFaultCode.UNKNOWN_DRONE)).forEach(stationBus::register);
+        dev.voidcraft.domain.station.DroneCommandHandler.all(drones).forEach(stationBus::register);
         stationBus.register(new HelmIntentHandler(helmCommands));
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
         stationBus.register(new PowerBreakerHandler(registry, powerCommands));
@@ -982,7 +1006,7 @@ final class ScenarioHarness {
                 projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
                 world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick,
                 new ShipBuildProgress(discovery, atmosphere, power), tractors, gas, combatStatus, sides,
-                roomNames);
+                roomNames, new PresetDroneCommissioner(drones, registry, droneCargo::stock));
     }
 
     TickStamp tick() {
@@ -1079,6 +1103,7 @@ final class ScenarioHarness {
                 crewDoorsExamined.put(ship.ship(), crewDoors.lastExamined());
             });
         }
+        droneSurface.tick(tick);
         time("P3 repair.advance", () -> repairDriver.advance(tick));
         time("P3 shields.bindActiveFrames", () -> shields.bindActiveFrames(world.directory(), world.state(), tick));
         time("P3 damage.begin", () -> damageDriver.begin(tick));
@@ -1143,6 +1168,7 @@ final class ScenarioHarness {
             time("P9 airlocks.commit", () -> airlocks.commit(ship, tick));
             time("P9 hazards.commitComponentDamage", () -> hazards.commitComponentDamage(ship.ship(), tick));
             time("P9 hazards.commitBlockDamage", () -> hazards.commitBlockDamage(ship.ship()));
+            drones.commitHeatDamage(ship.ship(), cell -> hazards.damagesMachineryAt(ship.ship(), cell));
         }
         time("P9 repair.commit", () -> repairDriver.commit(tick));
         time("P9 atmosphere.applyCommittedMutations", () -> atmosphereDriver.applyCommittedMutations(tick));

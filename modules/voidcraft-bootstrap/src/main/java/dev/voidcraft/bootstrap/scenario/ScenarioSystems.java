@@ -64,6 +64,7 @@ import java.util.function.Supplier;
  * @param atmosphere compartment gas, which holds a streamed hull's air until she has arrived (Issue #279)
  * @param combat whether each ship is still in the fight (Issue #312), which decides a fleet battle
  * @param sides the side of every match ship and who crews each (Issue #314), written only by the match runtime
+ * @param droneFitter the preset first-spawn fleet and supply installer
  * @param rooms the rooms each hull's generator named, which a build registers (plan section 7.3, step 4)
  */
 public record ScenarioSystems(
@@ -94,7 +95,8 @@ public record ScenarioSystems(
         CompartmentAtmosphereSystem atmosphere,
         ShipCombatStatusSystem combat,
         MatchSideRegistry sides,
-        dev.voidcraft.domain.transporter.ShipRoomNames rooms) {
+        dev.voidcraft.domain.transporter.ShipRoomNames rooms,
+        PresetDroneCommissioner droneFitter) {
 
     public ScenarioSystems {
         Objects.requireNonNull(gateway, "gateway");
@@ -124,6 +126,7 @@ public record ScenarioSystems(
         Objects.requireNonNull(atmosphere, "atmosphere");
         Objects.requireNonNull(combat, "combat");
         Objects.requireNonNull(sides, "sides");
+        Objects.requireNonNull(droneFitter, "droneFitter");
         Objects.requireNonNull(rooms, "rooms");
     }
 

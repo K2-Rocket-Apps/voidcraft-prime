@@ -39,5 +39,11 @@ public enum DroneFaultCode {
     /** The drone is already at full health. */
     NOTHING_TO_SERVICE,
     /** The behaviour or priority settings asked for are out of range. */
-    INVALID_SETTINGS
+    INVALID_SETTINGS,
+    /** Clear the launch corridor, then retry. */
+    BAY_OBSTRUCTED,
+    /** Restore missing or damaged hatch leaves or cradle. */
+    BAY_DAMAGED,
+    /** Seal the opposite hatch and wait for equalisation. */
+    BAY_INTERLOCK
 }

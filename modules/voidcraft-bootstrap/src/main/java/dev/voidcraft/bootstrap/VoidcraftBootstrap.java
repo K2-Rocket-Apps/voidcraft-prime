@@ -596,6 +596,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     /** Repair drone spec: every fitted ship's drones and their saves; null while no server runs. */
     private volatile dev.voidcraft.domain.drone.RepairDroneSystem repairDrones;
+    private volatile dev.voidcraft.bootstrap.drone.SurvivalDroneBays survivalDroneBays;
+    private dev.voidcraft.domain.drone.DroneBayPower droneBayPower;
+    private dev.voidcraft.bootstrap.presentation.RepairDroneProjection droneProjection;
     private volatile dev.voidcraft.persistence.drone.DroneFleetPersister droneFleetPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
     private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
@@ -650,6 +653,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.warp.WarpRegistrations.registerAll();
         // ADR-0172/0173: the repair drone feature's blocks (Stage 2: the GeckoLib PoC stand).
         dev.voidcraft.adapter.fabric.drone.RepairDroneRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.register();
         // ADR-0136: the ship computer core block and the Lumen channels.
         dev.voidcraft.adapter.fabric.computer.ComputerRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.computer.LumenNetworking.registerAll();
@@ -696,6 +700,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 gravity.serverMoved(player);
             }
         });
+        dev.voidcraft.bootstrap.drone.SurvivalDroneBays.listen(() -> survivalDroneBays);
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
@@ -869,6 +874,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (serverConfig.devCommands()) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     DevCommands.register(dispatcher));
+            CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                    dev.voidcraft.adapter.fabric.drone.DroneDevCommands.register(dispatcher, ship ->
+                            Optional.ofNullable(repairDrones).flatMap(fleet -> fleet.fleet(ship))));
             // ADR-0149: one real handheld shot from a fake player, for the live check of personal combat.
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.personal.PersonalWeaponProbe.register(dispatcher));
@@ -1426,6 +1434,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                                 frame.dimension(), extent)))));
         dev.voidcraft.domain.drone.RecentHostility droneThreat = new dev.voidcraft.domain.drone.RecentHostility(
                 ship -> shieldPower.lastImpact(ship).map(dev.voidcraft.domain.shield.ShieldImpactEvent::tick));
+        var bayPower = new dev.voidcraft.domain.drone.DroneBayPower(allocation);
+        var physicalBays = new dev.voidcraft.bootstrap.drone.PhysicalDroneBays(server, ships, registry,
+                atmosphere, atmosphereGas, exteriorAir, decompression, bayPower);
+        droneBayPower = bayPower;
         dev.voidcraft.domain.drone.RepairDroneSystem drones = new dev.voidcraft.domain.drone.RepairDroneSystem(
                 dev.voidcraft.domain.drone.RepairDroneTuning.defaults(),
                 dev.voidcraft.domain.drone.DroneRepairBoard.late(() -> lateRepairs[0]),
@@ -1433,9 +1445,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         key -> registry.get(key).value().map(record -> record.typeId())),
                 new dev.voidcraft.domain.drone.DroneNavigator(
                         new dev.voidcraft.domain.drone.HullSurfaceAirspace(surfaceIndex)),
-                // A bay charges and fabricates only while its own bay consumer is at least half fed.
-                (ship, bay, watts, tick) -> bay.powerConsumer().flatMap(consumer -> allocation.last(ship)
-                        .flatMap(view -> view.attachedFraction(consumer))).filter(f -> f >= 0.5).isPresent(),
+                bayPower,
                 new dev.voidcraft.domain.drone.ShipCargoPort() {
                     @Override
                     public int withdraw(dev.voidcraft.model.ship.ShipKey ship,
@@ -1450,12 +1460,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     }
                 },
                 droneThreat,
-                dev.voidcraft.domain.drone.DroneBayDoorPort.APERTURE,
+                physicalBays,
                 new dev.voidcraft.domain.drone.DroneFleetBattleLock(matchSides));
         matchSides.addListener(drones);
         ships.lifecycle().addLifecycleListener(drones);
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == dev.voidcraft.model.ship.ShipLifecycleState.RETIRED) {
+                bayPower.forget(transition.after().ship());
+                physicalBays.forget(transition.after().ship());
                 droneCargo.forget(transition.after().ship());
                 droneThreat.forget(transition.after().ship());
             }
@@ -1524,6 +1536,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 damage::nextBlockPlanId);
         lateRepairs[0] = repairs;
         repairDrones = drones;
+        survivalDroneBays = new dev.voidcraft.bootstrap.drone.SurvivalDroneBays(ships.locator(), ships.blocks(),
+                registry, drones, matchSides, () -> survivalOwnership);
+        droneProjection = new dev.voidcraft.bootstrap.presentation.RepairDroneProjection((ship, player) ->
+                hullFieldReplication != null && hullFieldReplication.hiddenFrom(ship, player));
+        dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.install(drones::consoleReport);
         RepairTickDriver repairDriver = new RepairTickDriver(repairs, Optional.of(drones));
         RepairActionGateway repairActions = new RepairActionGateway(repairs, repairLocations);
         FabricRepairGateway repairGateway = new FabricRepairGateway(server, repairActions);
@@ -2467,7 +2484,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new ShieldColourHandler(shieldPower));
         // Repair drone spec section 14: Damage Control's DRONES tab orders, judged by the drone system.
-        dev.voidcraft.domain.station.DroneCommandHandler.all(drones).forEach(stationBus::register);
+        dev.voidcraft.domain.station.DroneCommandHandler.all(drones,
+                dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork::resolved).forEach(stationBus::register);
         // ADR-0148: raising shields during camouflage or a cloak starts a controlled decloak instead.
         stationBus.register(new ShieldEnabledHandler(shieldPower, hullFieldSystem));
         dev.voidcraft.domain.station.DefenseCommandHandler.all(hullFieldSystem).forEach(stationBus::register);
@@ -3431,7 +3449,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.directory(), ships.state(), ships.blocks(), protection, scenarioCrew,
                 scenarioDamage, airlocks, ships::tick,
                 new ShipBuildProgress(discovery, atmosphere, power), tractors, atmosphereGas, combatStatus,
-                matchSides, shipRoomNames);
+                matchSides, shipRoomNames, new dev.voidcraft.bootstrap.scenario.PresetDroneCommissioner(
+                        drones, registry, droneCargo::stockStarterLockers));
         FabricScenarioStage scenarioStage = new FabricScenarioStage(server, new ScenarioShipFactory() {
             @Override
             public ScenarioStage.PlateTicket spawnPlate(
@@ -4022,6 +4041,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // P3, alongside the door motors it will later ask to move: a cycling lock reserves its
             // pump watts so the same allocation solve decides whether the cycle advances or stalls.
             active.airlocks().declareDemand(ship, active.ships().tick());
+            if (droneBayPower != null) {
+                droneBayPower.declareDemand(ship);
+            }
             active.launchers().declareDemand(ship, active.ships().tick());
             active.pointDefense().declareDemand(ship, active.ships().tick());
             // P3, and deliberately not the same thing the weapons above are doing. An emitter
@@ -4284,6 +4306,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.airlocks().commit(ship, active.ships().tick());
             active.hazards().commitComponentDamage(ship.ship(), active.ships().tick());
             active.hazards().commitBlockDamage(ship.ship());
+            if (repairDrones != null) {
+                repairDrones.commitHeatDamage(ship.ship(),
+                        cell -> active.hazards().damagesMachineryAt(ship.ship(), cell));
+            }
         }
         active.repairDriver().commit(active.ships().tick());
         dev.voidcraft.bootstrap.vessel.VesselRuntime vesselRuntime = vessels;
@@ -4427,6 +4453,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft automation state could not be saved; it is tried again next change", failure);
             }
+        }
+        if (droneProjection != null && repairDrones != null) {
+            droneProjection.tick(server, active.ships(), repairDrones);
         }
         active.decompressionReplication().publish(active.ships().directory().activeShips());
         // Issue #110's bridge readouts, published in the same phase and on the same terms: the
@@ -4612,7 +4641,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullShells = null;
             hullSurfaces = null;
             hullFieldPersister = null;
+            droneProjection = null;
             repairDrones = null;
+            survivalDroneBays = null;
+            droneBayPower = null;
+            dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.clear();
             droneFleetPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
             dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;
@@ -4900,7 +4933,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullShells = null;
             hullSurfaces = null;
             hullFieldPersister = null;
+            droneProjection = null;
             repairDrones = null;
+            survivalDroneBays = null;
+            droneBayPower = null;
+            dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.clear();
             droneFleetPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
             dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;

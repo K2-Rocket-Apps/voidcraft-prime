@@ -61,6 +61,23 @@ class DroneSchedulerTest {
     }
 
     @Test
+    void freeStandardTakesTaskAfterLightRefusesReturnReserve() {
+        DroneRig rig = new DroneRig();
+        var light = DroneRig.bay(1, ComponentGrade.LIGHT, 0);
+        var standard = DroneRig.bay(2, ComponentGrade.STANDARD, 4);
+        rig.fit(List.of(light, standard), 128);
+        DroneId low = rig.drones.commission(SHIP.ship(), light.id(), ComponentGrade.LIGHT, "L", false);
+        DroneId ready = rig.drones.commission(SHIP.ship(), standard.id(), ComponentGrade.STANDARD, "S", true);
+        rig.stockLocker(PLATING, 2);
+        RepairTask task = rig.destroy(PLATING, new BlockCell(12, 0, 5));
+        rig.step();
+        assertEquals(Optional.of(DroneFaultCode.BATTERY_LOW), view(rig, low).fault());
+        assertEquals(Optional.of(task.id()), view(rig, ready).task());
+        assertEquals(1, rig.drones.launches());
+        assertEquals(1, rig.drones.lockerCount(SHIP.ship(), PLATING));
+    }
+
+    @Test
     @DisplayName("one hull breach gets exactly one drone, the lowest grade that may do it, not a mass launch")
     void singleAssignment() {
         DroneRig rig = new DroneRig();

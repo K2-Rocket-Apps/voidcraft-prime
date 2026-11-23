@@ -487,6 +487,26 @@ class DecompressionSystemTest {
         return view;
     }
 
+    @Test
+    void hatchBankCanOnlyMoveThroughItsDriveAndRetainsThePressureInterlock() {
+        publishBulkhead(false, false);
+        var door = registry.register(SHIP, AtmosphereTypes.BAY_LEAF, new ComponentPlacement(cell(5), UP),
+                new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
+                Optional.of(DoorExtension.LEAF_CLOSED), ComponentCause.EXPLICIT_MUTATION, stamp()).orElseThrow();
+        registerPower(PowerTypes.GENERATOR, cell(8), 64);
+        var drive = registerPower(PowerTypes.CONSUMER, cell(9), 12);
+        step();
+        assertFalse(system.requestDoor(handle, door.key(), DoorControlCommand.OPEN, stamp()).isAccepted());
+        assertFalse(system.overrideDoor(handle, door.key(), stamp()).isAccepted());
+        system.requestBayLeaf(handle, door.key(), DoorControlCommand.OPEN, drive.key(), stamp());
+        step();
+        assertFalse(currentDoor(door.key()).open(), "the powered common drive still observes the pressure limit");
+        publishBulkhead(false, true);
+        system.requestBayLeaf(handle, door.key(), DoorControlCommand.OPEN, drive.key(), stamp());
+        step();
+        assertTrue(currentDoor(door.key()).open(), "a powered bay moves even a leaf remote from its feed");
+    }
+
     private void publishBreach() {
         topology.publish(SHIP, new AtmosphereTopologyStub.Builder(SHIP, 1L)
                 .breachedRoom(A, 64, cell(0), cell(3))

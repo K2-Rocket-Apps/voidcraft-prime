@@ -40,7 +40,11 @@ public enum DroneState {
     /** Out of battery or unable to reach its bay: inert, never repairs. */
     DISABLED_ADRIFT(false, false),
     /** Health 0: terminal until the bay fabricates a replacement. */
-    DESTROYED(false, false);
+    DESTROYED(false, false),
+    /** A powered bay retrieval line is hauling the inert drone back to its mouth. */
+    RECOVERING(false, false),
+    /** The repair committed; the sensor inspects the finished target before the tools stow. */
+    VERIFYING(false, true);
 
     private final boolean docked;
     private final boolean flying;
@@ -68,6 +72,6 @@ public enum DroneState {
     /** @return whether it is flying home */
     public boolean homebound() {
         return this == RESUPPLY_RETURN || this == EMERGENCY_RECALL || this == RETURN_APPROACH || this == DAMAGED
-                || this == DOCKING;
+                || this == DOCKING || this == RECOVERING;
     }
 }

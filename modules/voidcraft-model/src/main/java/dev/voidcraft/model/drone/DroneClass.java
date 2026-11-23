@@ -60,6 +60,15 @@ public record DroneClass(
         };
     }
 
+    /** Time to accelerate to cruise from rest, also used for anticipation and settling. */
+    public int rampTicks() {
+        return switch (grade) {
+            case LIGHT -> 3;
+            case STANDARD -> 6;
+            case CAPITAL -> 10;
+        };
+    }
+
     /** @return charge units in a full battery */
     public long batteryCapacity() {
         return (long) batteryTicks * rechargeTicks;

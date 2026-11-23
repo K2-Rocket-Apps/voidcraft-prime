@@ -1,7 +1,9 @@
 package dev.voidcraft.adapter.fabric.drone;
 
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.repair.RepairMaterial;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.ArrayList;
@@ -13,12 +15,15 @@ import java.util.Optional;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 
@@ -87,6 +92,64 @@ public final class FabricShipCargo {
             }
         }
         return count - left;
+    }
+
+    /** Stocks the physical lockers of a freshly built preset. Container discovery never calls this. */
+    public boolean stockStarterLockers(ShipKey ship, List<BlockCell> cells, List<RepairMaterial> manifest) {
+        Site site = sites.apply(ship).orElse(null);
+        ServerLevel level = site == null ? null : levelOf(site.dimension());
+        if (level == null) {
+            return false;
+        }
+        List<BarrelBlockEntity> lockers = new ArrayList<>();
+        for (BlockCell cell : cells) {
+            BlockPos pos = new BlockPos(cell.x(), cell.y(), cell.z());
+            if (!site.extent().contains(cell) || !level.isLoaded(pos)
+                    || !(level.getBlockEntity(pos) instanceof BarrelBlockEntity locker)) {
+                return false;
+            }
+            lockers.add(locker);
+        }
+        List<SimpleContainer> packed = packStarterManifest(lockers, manifest);
+        Component name = Component.literal("Repair Bay Supplies");
+        for (BarrelBlockEntity locker : lockers) {
+            if (!name.equals(locker.getCustomName()) && !locker.isEmpty()) {
+                throw new IllegalStateException("Fresh repair bay locker contains items at " + locker.getBlockPos());
+            }
+        }
+        for (int i = 0; i < lockers.size(); i++) {
+            BarrelBlockEntity locker = lockers.get(i);
+            if (name.equals(locker.getCustomName())) {
+                continue;
+            }
+            SimpleContainer load = packed.get(i);
+            for (int slot = 0; slot < load.getContainerSize(); slot++) {
+                locker.setItem(slot, load.getItem(slot));
+            }
+            // Name and stacks persist in the same block entity save. A partially saved pair can resume per barrel.
+            locker.setCustomName(name);
+            locker.setChanged();
+        }
+        return true;
+    }
+
+    /** Preflights every item and slot before changing a single physical inventory. */
+    static List<SimpleContainer> packStarterManifest(List<? extends Container> lockers, List<RepairMaterial> manifest) {
+        List<SimpleContainer> plan = lockers.stream().map(c -> new SimpleContainer(c.getContainerSize())).toList();
+        for (RepairMaterial material : manifest) {
+            Item item = Objects.requireNonNull(itemOf(material.type()), "unregistered material " + material.type());
+            int left = material.count();
+            for (SimpleContainer container : plan) {
+                left = put(container, item, left);
+                if (left == 0) {
+                    break;
+                }
+            }
+            if (left > 0) {
+                throw new IllegalArgumentException("No locker slot for " + left + " of " + material.type());
+            }
+        }
+        return plan;
     }
 
     /** Forgets a retired ship's cache. */

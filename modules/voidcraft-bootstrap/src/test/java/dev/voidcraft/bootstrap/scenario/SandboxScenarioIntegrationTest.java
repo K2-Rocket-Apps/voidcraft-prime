@@ -57,6 +57,22 @@ class SandboxScenarioIntegrationTest {
         ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
         ScenarioShip endeavour = ctx.ship(SandboxScenario.ENDEAVOUR);
         ScenarioShip drone = ctx.ship(SandboxScenario.DRONE);
+        // The spawn step fit this ship's discovered bay. Repeating it after supply is withdrawn grants nothing.
+        var firstFleet = harness.drones.snapshot(endeavour.key()).orElseThrow();
+        assertEquals(1, firstFleet.drones().size());
+        var home = firstFleet.bays().get(0).site();
+        assertEquals(dev.voidcraft.model.drone.DroneBayDesign.ENDEAVOUR, home.design());
+        assertEquals(endeavour.local(new dev.voidcraft.model.space.BlockCell(5, 2, -13)), home.dock());
+        assertTrue(home.powerConsumer().isPresent());
+        assertFalse(harness.drones.fitted(drone.key()));
+        var plating = new dev.voidcraft.model.block.BlockTypeId("voidcraft", "hull_plating");
+        assertEquals(96, harness.droneCargo.count(endeavour.key(), plating));
+        assertEquals(12, harness.droneCargo.withdraw(endeavour.key(), plating, 12));
+        harness.drones.install(firstFleet);
+        assertTrue(ctx.systems().droneFitter().commission(endeavour,
+                endeavour.handle(ctx.systems().directory()).orElseThrow(), PresetDroneBays.ENDEAVOUR));
+        assertEquals(84, harness.droneCargo.count(endeavour.key(), plating));
+        assertEquals(firstFleet.drones(), harness.drones.snapshot(endeavour.key()).orElseThrow().drones());
         assertTrue(ctx.crew().seats().isEmpty(), "nobody is aboard once setup is done: " + ctx.crew().seats());
         for (StationRole role : List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING,
                 StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN)) {

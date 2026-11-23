@@ -57,6 +57,7 @@ class DroneCommandHandlerTest {
                     new DroneCommand.SetBehavior(DronePolicy.SAFE, 2, 4, 25)),
             Map.entry(StationCommandKinds.DRONE_LAUNCH, new DroneCommand.Launch(DRONE)),
             Map.entry(StationCommandKinds.DRONE_RECALL, new DroneCommand.Recall(DRONE)),
+            Map.entry(StationCommandKinds.COMMAND_RECALL_DRONES, new DroneCommand.RecallAll()),
             Map.entry(StationCommandKinds.DRONE_RECALL_ALL, new DroneCommand.RecallAll()),
             Map.entry(StationCommandKinds.DRONE_ASSIGN_TASK,
                     new DroneCommand.AssignTask(DRONE, new RepairTaskId(4L))),
@@ -69,14 +70,15 @@ class DroneCommandHandlerTest {
             Map.entry(StationCommandKinds.DRONE_SERVICE, new DroneCommand.Service(DRONE)));
 
     @Test
-    @DisplayName("twelve registered Damage Control kinds; settings are desired state, the rest are actions")
+    @DisplayName("twelve Damage Control kinds and the Captain recall; settings are desired state, the rest are actions")
     void kindsAreRegistered() {
         List<StationCommandHandler> handlers = DroneCommandHandler.all((ship, order) -> Optional.empty());
         assertEquals(ORDERS.keySet(), handlers.stream().map(StationCommandHandler::kind)
                 .collect(java.util.stream.Collectors.toSet()));
         for (StationCommandKind kind : ORDERS.keySet()) {
             assertTrue(StationCommandKinds.registered().contains(kind), kind.toString());
-            assertEquals(CommandDomain.DAMAGE_CONTROL, kind.domain());
+            assertEquals(kind.equals(StationCommandKinds.COMMAND_RECALL_DRONES) ? CommandDomain.COMMAND
+                    : CommandDomain.DAMAGE_CONTROL, kind.domain());
             boolean setting = kind.equals(StationCommandKinds.DRONE_SET_AUTO)
                     || kind.equals(StationCommandKinds.DRONE_SET_PRIORITY)
                     || kind.equals(StationCommandKinds.DRONE_SET_BEHAVIOR);
@@ -96,14 +98,16 @@ class DroneCommandHandlerTest {
         for (StationCommandHandler handler : handlers) {
             for (Map.Entry<StationCommandKind, DroneCommand> entry : ORDERS.entrySet()) {
                 boolean own = entry.getKey().equals(handler.kind());
-                assertEquals(own, handler.accepts(new CommandPayload.DronePayload(entry.getValue()),
-                        new CommandTarget.None()), handler.kind() + " vs " + entry.getKey());
+                assertEquals(own || (ORDERS.get(handler.kind()) instanceof DroneCommand.RecallAll
+                        && entry.getValue() instanceof DroneCommand.RecallAll),
+                        handler.accepts(new CommandPayload.DronePayload(entry.getValue()), new CommandTarget.None()),
+                        handler.kind() + " vs " + entry.getKey());
             }
             assertFalse(handler.accepts(new CommandPayload.TransportersEnabledPayload(true),
                     new CommandTarget.None()));
             assertTrue(handler.apply(admitted(handler.kind(), ORDERS.get(handler.kind()))).isEmpty());
         }
-        assertEquals(12, received.size());
+        assertEquals(13, received.size());
         assertTrue(received.stream().allMatch(entry -> entry.startsWith("30:")));
     }
 

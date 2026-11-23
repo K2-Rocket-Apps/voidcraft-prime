@@ -30,6 +30,21 @@ class DronePersistenceTest {
     }
 
     @Test
+    void malformedReplacementCannotEraseTheCurrentFleetOrInstallHalfADroneRoster() {
+        DroneRig rig = new DroneRig();
+        rig.fit(List.of(DroneRig.bay(1, ComponentGrade.LIGHT, 0)), 236);
+        DroneId id = rig.drones.commission(SHIP.ship(), new DroneBayId(1), ComponentGrade.LIGHT, "A", true);
+        var saved = rig.drones.snapshot(SHIP.ship()).orElseThrow();
+        var duplicate = List.of(saved.drones().get(0), saved.drones().get(0));
+        var malformed = new DroneFleetSnapshot(saved.ship(), saved.behavior(), saved.locker(),
+                saved.lockerCapacity(), saved.bays(), duplicate, saved.nextActionSequence());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> rig.drones.install(malformed));
+        assertEquals(saved, rig.drones.snapshot(SHIP.ship()).orElseThrow());
+        rig.drones.damage(id, 1);
+        assertEquals(saved.drones().get(0).health() - 1, rig.drones.drone(id).orElseThrow().health());
+    }
+
+    @Test
     @DisplayName("a save mid-repair keeps the escrow once; loading puts it back in the hold and resumes from HOLDING")
     void midRepairRoundTrip() {
         DroneRig rig = new DroneRig();

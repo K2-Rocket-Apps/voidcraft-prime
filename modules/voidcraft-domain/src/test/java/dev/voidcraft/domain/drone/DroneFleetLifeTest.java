@@ -122,6 +122,40 @@ class DroneFleetLifeTest {
                 new DroneCommand.Launch(lost)));
     }
 
+    @Test
+    void bayLineRetrievesADeadDroneWithoutRefillingItsBatteryOrHold() {
+        DroneRig rig = new DroneRig();
+        DroneId id = light(rig, true);
+        ModelPoint origin = new ModelPoint(0.5, 0.5, 10.5);
+        rig.drones.install(withDrone(rig, id, DroneState.DISABLED_ADRIFT, 0, origin));
+        rig.step();
+        var recall = new DroneCommand.Recall(id);
+        BlockCell obstruction = new BlockCell(0, 0, 7);
+        rig.airspace.block(obstruction);
+        assertEquals(Optional.of(DroneFaultCode.UNREACHABLE), rig.drones.command(SHIP.ship(), recall));
+        rig.airspace.open(obstruction);
+        rig.step();
+        assertTrue(rig.drones.command(SHIP.ship(), recall).isEmpty());
+        rig.run(10);
+        assertEquals(DroneState.RECOVERING, view(rig, id).state());
+        ModelPoint partial = view(rig, id).pose();
+        assertTrue(partial.z() < origin.z());
+        rig.power.on = false;
+        rig.run(5);
+        assertEquals(partial, view(rig, id).pose());
+        assertEquals(Optional.of(DroneFaultCode.NO_POWER), view(rig, id).fault());
+        rig.power.on = true;
+        rig.airspace.block(obstruction);
+        rig.run(5);
+        assertEquals(partial, view(rig, id).pose());
+        assertEquals(Optional.of(DroneFaultCode.UNREACHABLE), view(rig, id).fault());
+        rig.airspace.open(obstruction);
+        rig.runUntil(() -> view(rig, id).state() == DroneState.DOCKED_CHARGING, 400);
+        assertEquals(0, saved(rig, id).battery());
+        assertEquals(3, rig.drones.lockerCount(SHIP.ship(), PLATING));
+        assertEquals(0, rig.drones.holdCount(id, PLATING));
+    }
+
     private static DroneFleetSnapshot withDrone(DroneRig rig, DroneId id, DroneState state, long battery,
             ModelPoint pose) {
         DroneFleetSnapshot fleet = rig.drones.snapshot(SHIP.ship()).orElseThrow();
@@ -283,6 +317,18 @@ class DroneFleetLifeTest {
         rig.run(200);
         assertTrue(view(rig, id).state().docked());
         assertTrue(rig.cargo.withdrawCalls < 50, "withdrawals: " + rig.cargo.withdrawCalls);
+    }
+
+    @Test
+    void heatDamagesOnlyDronesInTheBurningCellOfTheSameShip() {
+        DroneRig rig = new DroneRig();
+        DroneId parked = light(rig, true);
+        var dock = view(rig, parked).pose().containingCell();
+        rig.drones.commitHeatDamage(DroneRig.OTHER.ship(), dock::equals);
+        rig.drones.commitHeatDamage(SHIP.ship(), dock.offset(0, 1, 0)::equals);
+        assertEquals(LIGHT.maxHealth(), view(rig, parked).health());
+        rig.drones.commitHeatDamage(SHIP.ship(), dock::equals);
+        assertEquals(LIGHT.maxHealth() - 1, view(rig, parked).health());
     }
 
     @Test
