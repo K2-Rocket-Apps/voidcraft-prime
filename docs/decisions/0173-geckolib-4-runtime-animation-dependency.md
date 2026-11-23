@@ -61,3 +61,32 @@ nothing of GeckoLib's). SHA-256: 4.8.4 `e2a8ef67d37cddaf0296dc873fa64cf7753399a5
 - The existing Blender / `.vmesh` pipeline (ADR-0118 and the asset pipeline) is unaffected.
 - Rejected: Jar-in-Jar bundling (owner); a custom skeletal runtime (owner; duplicates GeckoLib's controllers,
   blending and keyframes); 4.8.5 (too new for a pin).
+
+## Stage 2 implementation record (Issue #778, 2026-11-23)
+
+Decisions 1-6 are implemented; decision 7 (the PoC gate) is open until the Blockbench-authored drone is shown
+animating in a real client. Evidence: [`verification/repair-drone-geckolib-poc/`](../../verification/repair-drone-geckolib-poc/README.md).
+
+- `gradle.properties` `geckolib_version=4.8.4`; `build.gradle` adds the `exclusiveContent` GeckoLib repository
+  (`software.bernie.geckolib`, `com.eliotlash.mclib`) and `modImplementation` only; `gradle.lockfile` and
+  `gradle/verification-metadata.xml` record GeckoLib 4.8.4 (SHA-256 above), mclib 20 and the jsr305 3.0.1 POM.
+  GeckoLib on the mod classpath changes Loom's split Minecraft jar hash, so the two trusted split-jar entries
+  moved from `0db8a19e63` to `a987a870dc` (CONTRIBUTING.md's update flow, step 3).
+- `verifySelectedPins` asserts `software.bernie.geckolib:geckolib-fabric-1.20.1` resolves to exactly
+  `geckolib_version` (8 coordinates). A new `checkNoBundledGeckoLib` (part of `check`) fails the build if the
+  remapped jar holds any `software/bernie/**` or `com/eliotlash/**` entry or a nested GeckoLib/mclib jar.
+- `fabric.mod.json` depends on `"geckolib": ">=${geckolib_version}"`. Without GeckoLib, Fabric Loader 0.17.2
+  refuses both sides before Voidcraft loads: "Install geckolib, version 4.8.4 or later." (dedicated server log and
+  the client's "Incompatible mods found!" window are recorded).
+- `scripts/package-dedicated-server.sh` copies the verified GeckoLib jar into `mods/` and lists it in
+  `MANIFEST.txt`; `runProductionClient` installs it too, and `-Pvoidcraft.productionOmitGeckoLib=true` leaves it
+  out to reproduce the missing-dependency screen. The release notes' install table and README name it.
+- Boundary: `module-rules.txt` forbids `software.bernie.geckolib` and `com.eliotlash.mclib` everywhere except
+  `voidcraft-adapter-fabric` and `voidcraft-adapter-fabric-client` (`GECKOLIB_OUTSIDE_FABRIC_ADAPTER`), and forbids
+  GeckoLib's client-only `renderer` and `model` packages in the server adapter (`CLIENT_TYPE_ON_SERVER`).
+- Obfuscation: the protected jar is built and checked (`verifyProtectedJar`: 0 failures), contains no GeckoLib
+  class, and the packaged dedicated server boots with it and GeckoLib 4.8.4 installed.
+- PoC scaffolding: `voidcraft:repair_drone_poc` (block, `GeoBlockEntity` with one `drone` controller looping
+  `animation.repair_drone_poc.hover`, `DefaultedBlockGeoModel`, `GeoBlockRenderer` + `AutoGlowingGeoLayer`). It
+  is not in a creative tab and waits for the Blockbench exports at `geo/block/repair_drone_poc.geo.json`,
+  `animations/block/repair_drone_poc.animation.json` and `textures/block/repair_drone_poc.png` (+ `_glowmask`).

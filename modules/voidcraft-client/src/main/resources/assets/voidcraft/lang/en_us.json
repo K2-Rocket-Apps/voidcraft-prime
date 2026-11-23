@@ -1652,6 +1652,7 @@
   "voidcraft.tactical.fire_all.tooltip": "Fire every weapon mount that is ready now",
   "voidcraft.fire.tooltip": "Your last Fire or Launch, as the server resolved it (%s ago): %s",
   "block.voidcraft.turbolift": "Turbolift Pad",
+  "block.voidcraft.repair_drone_poc": "Repair Drone (GeckoLib PoC)",
   "screen.voidcraft.turbolift.title": "Turbolift",
   "voidcraft.turbolift.here": "You are at %s",
   "voidcraft.turbolift.hint": "Choose a stop. Name a pad in an anvil to name its stop.",

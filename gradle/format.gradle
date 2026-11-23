@@ -211,6 +211,8 @@ def scannedPaths = [
     // Epic #777's bay census: README, census tool and stubs are authored here; census-results.json is
     // written by the tool and is itself whitespace-clean.
     "verification/repair-drone-census",
+    // Issue #778's GeckoLib dependency and PoC gate evidence (README, captured loader output, screenshots).
+    "verification/repair-drone-geckolib-poc",
     "build.gradle",
     "settings.gradle",
     "gradle.properties",

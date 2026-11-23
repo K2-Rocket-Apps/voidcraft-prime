@@ -344,6 +344,8 @@ tasks.register("verifyProtectedJar", Exec) {
 //   -Pvoidcraft.productionRunDir=<dir>    the game directory (default build/production-client)
 //   -Pvoidcraft.productionArgs="<args>"   program arguments, e.g. --quickPlayMultiplayer host:port
 //   -Pvoidcraft.productionJvmArgs="<args>" JVM arguments, e.g. -Dmixin.debug.export=true
+//   -Pvoidcraft.productionOmitGeckoLib=true leave GeckoLib out of mods/, to record Fabric Loader's
+//                                          missing-dependency screen (ADR-0173)
 def productionLoader = project.extensions.getByName("loom").class.classLoader
 tasks.register("runProductionClient",
         productionLoader.loadClass("net.fabricmc.loom.task.prod.ClientProductionRunTask")) { task ->
@@ -352,9 +354,12 @@ tasks.register("runProductionClient",
     def jar = project.findProperty("voidcraft.productionJar")
     def extra = project.findProperty("voidcraft.productionExtraMods")
     // Exactly what scripts/package-dedicated-server.sh installs on a server: the pinned Fabric API
-    // (whose modules it nests) and Valkyrien Skies, the jars the build verified.
+    // (whose modules it nests), Valkyrien Skies and GeckoLib (ADR-0173), the jars the build verified.
     def wanted = ["fabric-api-${project.fabric_api_version}.jar",
                   "valkyrienskies-120-fabric-${project.vs_version}.jar"]*.toString()
+    if (project.findProperty("voidcraft.productionOmitGeckoLib") != "true") {
+        wanted << "geckolib-fabric-1.20.1-${project.geckolib_version}.jar".toString()
+    }
     task.mods.from(configurations.modCompileClasspath.filter { file -> file.name in wanted })
     if (jar != null) {
         task.mods.from(file(jar))

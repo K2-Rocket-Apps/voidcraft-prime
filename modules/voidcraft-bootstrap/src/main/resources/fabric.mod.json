@@ -49,6 +49,7 @@
     "minecraft": "${minecraft_version}",
     "java": ">=17",
     "fabric-api": "*",
-    "valkyrienskies": ">=${vs_version}"
+    "valkyrienskies": ">=${vs_version}",
+    "geckolib": ">=${geckolib_version}"
   }
 }

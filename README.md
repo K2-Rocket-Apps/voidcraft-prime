@@ -523,7 +523,9 @@ export JAVA_HOME=/path/to/jdk-17
 ```
 
 To exercise the implemented systems in game, install the published prerelease jar (or `./gradlew build` output)
-alongside Minecraft 1.20.1, Fabric Loader 0.17.2+, Fabric API `0.92.6+1.20.1`, and Valkyrien Skies 2.4.11+.
+alongside Minecraft 1.20.1, Fabric Loader 0.17.2+, Fabric API `0.92.6+1.20.1`, Valkyrien Skies 2.4.11+, and
+GeckoLib 4.8.4+ (`geckolib-fabric-1.20.1-4.8.4.jar`, ADR-0173). Each is a separate mod jar in `mods/`; Voidcraft
+bundles none of them, and Fabric Loader refuses to start with "requires ... geckolib, which is missing!" without it.
 Start the server with `-Dvoidcraft.devCommands=true` and use `/voidcraftdev` as a permission-level-4 operator;
 the command tree does not exist without that flag. `/vcmatch` is not a developer command: it has its own
 permission node and needs no dev flag ([`docs/fleet-battle.md`](docs/fleet-battle.md)).
