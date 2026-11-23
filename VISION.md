@@ -169,7 +169,7 @@ Commands are validated, systems simulate in a documented order, authoritative ch
 - [x] Players physically seal breaches, replace conduits, repair components/consoles, extinguish fires, restore atmosphere paths, and deploy temporary emergency connections (Issue #33 / ADR-0038; placeable repair blocks/tools including emergency cable). Combat-created repair work can still fail closed as `PROTECTION_UNCONFIGURED` until damage admission carries an authoritative attacker identity.
 - [x] Damage-control workflows prioritize consequences and sometimes require leaving the bridge (physical tools + DC console task list).
 - [x] Repair tools obey materials, access, reachability, server authority, and protection rules (ADR-0038).
-- [ ] Repair drones can later execute the same task/action interfaces rather than receive magical repairs.
+- [ ] Repair drones can later execute the same task/action interfaces rather than receive magical repairs. Planned: [ADR-0172](docs/decisions/0172-repair-drone-system.md) (graded, bay-launched drones acting through `RepairSystem`; GeckoLib 4, [ADR-0173](docs/decisions/0173-geckolib-4-runtime-animation-dependency.md)).
 
 ### Sensors, targeting, and electronic warfare
 
@@ -412,7 +412,6 @@ These are not rejected forever; they are intentionally outside the first coheren
 - Literal relativistic spacetime simulation for warp.
 - City lights, sophisticated planetary weather/storms, and planet-scale civilization simulation.
 - Mines and specialized weapon families beyond the initial beam/spinal and guided/projectile families.
-- Full repair-drone autonomy before the physical repair and shared task APIs exist.
 - Deep Communications, faction diplomacy/economy, boarding, and Security gameplay before the core multi-crew simulation is proven.
 - A second gameplay implementation that bypasses the common ship systems for NPC or enemy performance.
 - Multi-loader support before the Fabric/VS baseline is stable and the cost is justified.

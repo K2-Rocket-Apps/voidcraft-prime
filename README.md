@@ -38,10 +38,10 @@ Annotation-based test-class and payload-channel counts are omitted rather than r
 | Measure | Count |
 |---|---|
 | Commits in the source snapshot | **1,344** through `671846992` (not recounted on Issue #505's branch, whose checkout is shallow) |
-| ADR Markdown files in `docs/decisions/` | **176** |
+| ADR Markdown files in `docs/decisions/` | **178** (ADR-0172 and ADR-0173 added 2026-11-23 on `feat/repair-drone-system`) |
 | Java files under `modules/` | **3,313 production** (`src/main`) and **1,582 test-source** (`src/test`) |
 | Blockstate JSON definitions | **141**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **155** |
+| Top-level directories under `verification/` | **158** (recounted with `git ls-tree` on `develop` 5eede40 plus `repair-drone-census/`, 2026-11-23) |
 | Tracked files under `scripts/` | **175**, including nested files |
 
 | System | State | Evidence |

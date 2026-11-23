@@ -1,0 +1,115 @@
+# ADR-0172: Repair drones: graded, bay-launched, ship-local actors of the one repair system
+
+- Status: Proposed (Stage 1 of the repair drone epic); accepted when the epic's first implementation PR merges.
+- Date: 2026-11-23.
+- Owning issue: #777 (epic; children #778–#784).
+- Spec: [`docs/superpowers/specs/2026-11-23-repair-drone-system-design.md`](../superpowers/specs/2026-11-23-repair-drone-system-design.md).
+- Evidence: [`verification/repair-drone-census/`](../../verification/repair-drone-census/README.md).
+- Lifts: `VISION.md`'s deferral "Full repair-drone autonomy before the physical repair and shared task APIs exist"
+  — both now exist (Issue #33 / ADR-0038 physical repair; `RepairTaskSource` and the Damage Control projection,
+  ADR-0068), and `VISION.md`'s open box "Repair drones can later execute the same task/action interfaces rather than
+  receive magical repairs" is the requirement this record meets.
+- Builds on: ADR-0002 (boundaries, authority, tick), ADR-0038 (repair), ADR-0061 / ADR-0084 (MSD), ADR-0068 (Damage
+  Control), ADR-0070 (component classes, capital armour), ADR-0120 / ADR-0143 (Fleet Battle, crew repair),
+  ADR-0164 (hull surface index). Runtime animation: [ADR-0173](0173-geckolib-4-runtime-animation-dependency.md).
+
+## Context
+
+The owner asked (2026-11-23) for a fully automated but manually controllable repair drone system on five preset
+ships — USS Bastion (6 Capital), USS Strake (2 Standard), Endeavour (1 Standard), Endeavour 2 (1 Capital),
+Endeavour 3 (1 Standard) — with physically functional animated bays, real materials from real cargo, real power,
+real health / servicing / fabrication, Light / Standard / Capital grades consistent with `ComponentGrade`, exact
+first-spawn supplies, and drones switched off in Fleet Battle. The Stage 1 audit (spec section 4) found:
+
+- `RepairSystem` already has the seams a drone needs (`RepairAccessPort`, `RepairInventoryPort`, bounded tasks,
+  escrow, persistence) and a precedent for a body-less actor (`ScenarioCrewRoster`).
+- Its recipes are one per `RepairKind`, grade-blind: a destroyed `capital_armor` cell is rebuilt as capital armour for
+  one `hull_plating`, and every destroyed block outside four kinds is a `HULL_SEAL` costing one `hull_plating`.
+- The Damage Control console is read-only by design; the MSD has no drone layer; there is no cargo discovery API.
+- All nine starting-supply ids are registered items.
+
+## Decision
+
+### D1. A drone is a repair actor, never a repair shortcut
+
+Each drone has an `ActorKey` and acts only through `RepairSystem` with the same validation, escrow, revision and
+commit rules a player has. Its access link (`DroneActorRoster`) sits **behind** the match rule and the survival
+ownership rule in the existing access chain; it can refuse, never admit what they refuse. Its inventory is a
+`RepairInventoryPort` over its own hold (`DroneRepairInventory`). No drone path writes a block or a component's health
+directly.
+
+### D2. Three grades, enforced on the server
+
+`ComponentGrade` is the drone grade. A task's grade is its replacement's grade (`GradedBlocks`; capital armour and
+capital hull plate are CAPITAL; plain hull is basic). LIGHT repairs LIGHT and basic hull; STANDARD adds STANDARD;
+CAPITAL repairs all. Capacity, battery and recharge per spec section 6 (owner numbers). A refused above-grade task
+carries `DRONE_GRADE_TOO_LOW`.
+
+### D3. Grade-correct repair materials, for players and drones
+
+`RepairTuning`'s one-recipe-per-kind becomes a `RepairMaterialCatalog` keyed by the replacement block (or the
+component's grade): grade, tool, and a material list (spec section 9). Capital armour is restored as capital armour
+from `capital_armor`; capital hull plate from `capital_hull_plate`; every console role is a `CONSOLE` repair. Old
+saved single-material tasks read through a versioned codec path. This changes the player economy too and is
+called out in its PR.
+
+### D4. Drones are domain objects in ship-local space, rendered in the ship's frame
+
+A drone's pose is a ship-local `ModelPoint` + orientation owned by `RepairDroneSystem`; it is not a Minecraft entity.
+Conversions go through `ShipFrame` only. The client draws it inside the ship's render transform (GeckoLib
+`GeoObjectRenderer`), so moving, rotating and gravity carriers carry it without drift. Launch and recovery are
+continuous motion through an open door; there is no teleport.
+
+### D5. Bays are real ship machinery
+
+A bay is a `DroneBaySite` (bootstrap record: compartment, door leaves, outward face, cradle, corridor, power
+tie-in) plus authoritative domain state (`DroneBaySystem`). Door leaves author `DoorExtension`: closed is sealed hull
+to `CompartmentTopologySystem`, open joins the bay to space and removes the aperture's collision. Launch is refused
+when the corridor is obstructed, the bay is unpowered, a leaf is damaged or destroyed, or an interlock holds. Bastion
+shafts are airlocks (inner hatch y = 34, outer door y = 39). Exact cells: spec section 7 (census).
+
+### D6. Materials come from real ship cargo, power from the ship network
+
+`ShipCargoIndex` (adapter) tracks container block entities **on the ship**, from block events, not scans;
+`ShipCargoPort` withdraws only from containers the ship's ownership rule allows, never from players or other ships.
+Flow: cargo → bay locker → docked drone hold → reservation → consume / refund. Bays are power consumers; drones charge
+only docked on a powered bay.
+
+### D7. Real health, servicing and fabrication
+
+Hull points equal `ComponentGrade.maxHealth()` (60 / 100 / 250). Servicing costs materials, power and time;
+destruction is permanent until a fabricator consumes the grade's recipe and produces exactly one drone. Docking never
+restores a destroyed drone.
+
+### D8. Shared scheduling and bounded navigation
+
+One scheduler per ship assigns `RepairSystem` tasks by the six owner priority tiers, grade and reachability, one drone
+per task, and does not launch every drone for a minor task. Navigation is bounded A* in ship-local cells over
+`HullSurfaceIndex` with per-ship and server node budgets and cached paths invalidated by index revisions. Budgets and
+the Bastion 6-drone measurement: spec section 12.
+
+### D9. Damage Control gains commands; the MSD gains a drone layer
+
+The Damage Control console stops being read-only for drones only: a `DRONES` tab sends station commands through the
+station command bus, permission-checked on the server. Physical repair stays physical. The MSD draws drone markers in
+DAMAGE and OVERVIEW and offers emergency recall. Both read one replicated drone projection.
+
+### D10. Fleet Battle: off
+
+`DroneFleetBattleLock` reads `MatchSideRegistry.sideOf(ship)`. While a ship is sided: no launch (automatic or
+manual), active work interrupted the same tick with reservations refunded, no servicing or fabrication, controls show
+`DISABLED — FLEET BATTLE`. Restored when the side is cleared. Match kits and crew repair are unchanged.
+
+### D11. First-spawn fit-out is recorded, not re-derived
+
+Preset drones and supplies (spec section 8) are placed once, when the preset is first built, and the ship's persisted
+fit-out record says so; reload, chunk load, dock, recall, repair, ship copy and rebuilds never refill.
+
+## Consequences
+
+- `VISION.md` loses the drone deferral; its repair-drone box is checked only when the epic's live verification passes.
+- Repairs cost more for capital ships (players included) — intended, consistent with ADR-0070's destroy costs.
+- The Damage Control console has its first commands; its "read-only" javadoc is amended in the same change.
+- New persistence (drones, bays, fit-out, repair tasks v2) with golden tests; new replication channel with budgets.
+- Alternatives rejected: vanilla entities for drones (world-space physics on moving ships — clipping and drift);
+  a parallel "drone repair" path (violates AGENTS.md's one-capability rule); scaling one model across grades (owner).

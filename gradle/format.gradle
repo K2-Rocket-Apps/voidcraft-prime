@@ -208,6 +208,9 @@ def scannedPaths = [
     // Issue #415's guide and the Phase B live summaries: written by this issue, so held to the same whitespace rule.
     "verification/issue-415-taller-space/README.md",
     "verification/issue-415-taller-space/phase-b",
+    // Epic #777's bay census: README, census tool and stubs are authored here; census-results.json is
+    // written by the tool and is itself whitespace-clean.
+    "verification/repair-drone-census",
     "build.gradle",
     "settings.gradle",
     "gradle.properties",

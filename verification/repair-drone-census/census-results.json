@@ -1,0 +1,630 @@
+{
+ "all_pass": true,
+ "ships": {
+  "bastion": {
+   "bays": {
+    "B-DB1": {
+     "corridor": {
+      "EXTERIOR_AIR": 192
+     },
+     "layers": {
+      "34": {
+       "voidcraft:hull_plating": 16
+      },
+      "35": {
+       "voidcraft:structural_rib": 16
+      },
+      "36": {
+       "voidcraft:spall_liner": 16
+      },
+      "37": {
+       "voidcraft:belt_armor": 16
+      },
+      "38": {
+       "voidcraft:capital_hull_plate": 16
+      },
+      "39": {
+       "voidcraft:ablative_plate": 16
+      }
+     },
+     "ring": {
+      "voidcraft:ablative_plate": 20,
+      "voidcraft:belt_armor": 20,
+      "voidcraft:capital_hull_plate": 20,
+      "voidcraft:hull_plating": 19,
+      "voidcraft:light_strip": 1,
+      "voidcraft:spall_liner": 20,
+      "voidcraft:structural_rib": 20
+     }
+    },
+    "B-DB2": {
+     "corridor": {
+      "EXTERIOR_AIR": 192
+     },
+     "layers": {
+      "34": {
+       "voidcraft:hull_plating": 16
+      },
+      "35": {
+       "voidcraft:structural_rib": 16
+      },
+      "36": {
+       "voidcraft:spall_liner": 16
+      },
+      "37": {
+       "voidcraft:belt_armor": 16
+      },
+      "38": {
+       "voidcraft:capital_hull_plate": 16
+      },
+      "39": {
+       "voidcraft:ablative_plate": 16
+      }
+     },
+     "ring": {
+      "voidcraft:ablative_plate": 20,
+      "voidcraft:belt_armor": 20,
+      "voidcraft:capital_hull_plate": 20,
+      "voidcraft:hull_plating": 19,
+      "voidcraft:light_strip": 1,
+      "voidcraft:spall_liner": 20,
+      "voidcraft:structural_rib": 20
+     }
+    },
+    "B-DB3": {
+     "corridor": {
+      "EXTERIOR_AIR": 192
+     },
+     "layers": {
+      "34": {
+       "voidcraft:hull_plating": 16
+      },
+      "35": {
+       "voidcraft:structural_rib": 16
+      },
+      "36": {
+       "voidcraft:spall_liner": 16
+      },
+      "37": {
+       "voidcraft:belt_armor": 16
+      },
+      "38": {
+       "voidcraft:capital_hull_plate": 16
+      },
+      "39": {
+       "voidcraft:ablative_plate": 16
+      }
+     },
+     "ring": {
+      "voidcraft:ablative_plate": 20,
+      "voidcraft:belt_armor": 20,
+      "voidcraft:capital_hull_plate": 20,
+      "voidcraft:hull_plating": 19,
+      "voidcraft:light_strip": 1,
+      "voidcraft:spall_liner": 20,
+      "voidcraft:structural_rib": 20
+     }
+    },
+    "B-DB4": {
+     "corridor": {
+      "EXTERIOR_AIR": 192
+     },
+     "layers": {
+      "34": {
+       "voidcraft:hull_plating": 16
+      },
+      "35": {
+       "voidcraft:structural_rib": 16
+      },
+      "36": {
+       "voidcraft:spall_liner": 16
+      },
+      "37": {
+       "voidcraft:belt_armor": 16
+      },
+      "38": {
+       "voidcraft:capital_hull_plate": 16
+      },
+      "39": {
+       "voidcraft:ablative_plate": 16
+      }
+     },
+     "ring": {
+      "voidcraft:ablative_plate": 20,
+      "voidcraft:belt_armor": 20,
+      "voidcraft:capital_hull_plate": 20,
+      "voidcraft:hull_plating": 19,
+      "voidcraft:light_strip": 1,
+      "voidcraft:spall_liner": 20,
+      "voidcraft:structural_rib": 20
+     }
+    },
+    "B-DB5": {
+     "corridor": {
+      "EXTERIOR_AIR": 192
+     },
+     "layers": {
+      "34": {
+       "voidcraft:hull_plating": 15,
+       "voidcraft:light_strip": 1
+      },
+      "35": {
+       "voidcraft:structural_rib": 16
+      },
+      "36": {
+       "voidcraft:spall_liner": 16
+      },
+      "37": {
+       "voidcraft:belt_armor": 16
+      },
+      "38": {
+       "voidcraft:capital_hull_plate": 16
+      },
+      "39": {
+       "voidcraft:ablative_plate": 16
+      }
+     },
+     "ring": {
+      "voidcraft:ablative_plate": 20,
+      "voidcraft:belt_armor": 20,
+      "voidcraft:capital_hull_plate": 20,
+      "voidcraft:hull_plating": 20,
+      "voidcraft:spall_liner": 20,
+      "voidcraft:structural_rib": 20
+     }
+    },
+    "B-DB6": {
+     "corridor": {
+      "EXTERIOR_AIR": 192
+     },
+     "layers": {
+      "34": {
+       "voidcraft:hull_plating": 15,
+       "voidcraft:light_strip": 1
+      },
+      "35": {
+       "voidcraft:structural_rib": 16
+      },
+      "36": {
+       "voidcraft:spall_liner": 16
+      },
+      "37": {
+       "voidcraft:belt_armor": 16
+      },
+      "38": {
+       "voidcraft:capital_hull_plate": 16
+      },
+      "39": {
+       "voidcraft:ablative_plate": 16
+      }
+     },
+     "ring": {
+      "voidcraft:ablative_plate": 20,
+      "voidcraft:belt_armor": 20,
+      "voidcraft:capital_hull_plate": 20,
+      "voidcraft:hull_plating": 20,
+      "voidcraft:spall_liner": 20,
+      "voidcraft:structural_rib": 20
+     }
+    }
+   },
+   "centreline_conduit": {
+    "voidcraft:power_conduit": 20
+   },
+   "checks": [
+    {
+     "check": "facility hall 1,512 interior air, no block",
+     "detail": {
+      "INTERIOR_AIR": 1512
+     },
+     "pass": true
+    },
+    {
+     "check": "centreline deckhead conduit (0,34,-92..-73)",
+     "detail": {
+      "voidcraft:power_conduit": 20
+     },
+     "pass": true
+    },
+    {
+     "check": "B-DB1 sky corridor y40..51 exterior air",
+     "detail": {
+      "EXTERIOR_AIR": 192
+     },
+     "pass": true
+    },
+    {
+     "check": "B-DB1 shaft has no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "B-DB1 door ring plain armour only",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "B-DB2 sky corridor y40..51 exterior air",
+     "detail": {
+      "EXTERIOR_AIR": 192
+     },
+     "pass": true
+    },
+    {
+     "check": "B-DB2 shaft has no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "B-DB2 door ring plain armour only",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "B-DB3 sky corridor y40..51 exterior air",
+     "detail": {
+      "EXTERIOR_AIR": 192
+     },
+     "pass": true
+    },
+    {
+     "check": "B-DB3 shaft has no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "B-DB3 door ring plain armour only",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "B-DB4 sky corridor y40..51 exterior air",
+     "detail": {
+      "EXTERIOR_AIR": 192
+     },
+     "pass": true
+    },
+    {
+     "check": "B-DB4 shaft has no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "B-DB4 door ring plain armour only",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "B-DB5 sky corridor y40..51 exterior air",
+     "detail": {
+      "EXTERIOR_AIR": 192
+     },
+     "pass": true
+    },
+    {
+     "check": "B-DB5 shaft has no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "B-DB5 door ring plain armour only",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "B-DB6 sky corridor y40..51 exterior air",
+     "detail": {
+      "EXTERIOR_AIR": 192
+     },
+     "pass": true
+    },
+    {
+     "check": "B-DB6 shaft has no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "B-DB6 door ring plain armour only",
+     "detail": [],
+     "pass": true
+    }
+   ],
+   "hall": {
+    "INTERIOR_AIR": 1512
+   }
+  },
+  "endeavour": {
+   "bays": {
+    "E-DB1": {
+     "aft_wall_conduits": {
+      "voidcraft:power_conduit": 3
+     },
+     "compartment": {
+      "INTERIOR_AIR": 23,
+      "voidcraft:hull_plating": 3,
+      "voidcraft:light_strip": 1
+     },
+     "corridor": {
+      "EXTERIOR_AIR": 90
+     },
+     "deck_conduit": {
+      "voidcraft:power_conduit": 3
+     },
+     "door": {
+      "voidcraft:hull_plating": 9
+     },
+     "new_bulkhead_x3": {
+      "INTERIOR_AIR": 9
+     },
+     "new_bulkhead_z-11": {
+      "INTERIOR_AIR": 9
+     },
+     "riser": {
+      "voidcraft:power_conduit": 3
+     }
+    }
+   },
+   "checks": [
+    {
+     "check": "corridor 90/90 exterior air",
+     "detail": {
+      "EXTERIOR_AIR": 90
+     },
+     "pass": true
+    },
+    {
+     "check": "door layer is plain hull",
+     "detail": {
+      "voidcraft:hull_plating": 9
+     },
+     "pass": true
+    },
+    {
+     "check": "compartment has no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "deck conduit run present",
+     "detail": {
+      "voidcraft:power_conduit": 3
+     },
+     "pass": true
+    },
+    {
+     "check": "riser conduit present",
+     "detail": {
+      "voidcraft:power_conduit": 3
+     },
+     "pass": true
+    }
+   ]
+  },
+  "endeavour2": {
+   "bays": {
+    "E-DB1": {
+     "aft_wall_conduits": {
+      "voidcraft:power_conduit": 3
+     },
+     "compartment": {
+      "INTERIOR_AIR": 23,
+      "voidcraft:capital_hull_plate": 3,
+      "voidcraft:light_strip": 1
+     },
+     "corridor": {
+      "EXTERIOR_AIR": 90
+     },
+     "deck_conduit": {
+      "voidcraft:power_conduit": 3
+     },
+     "door": {
+      "voidcraft:capital_hull_plate": 9
+     },
+     "new_bulkhead_x3": {
+      "INTERIOR_AIR": 9
+     },
+     "new_bulkhead_z-11": {
+      "INTERIOR_AIR": 9
+     },
+     "riser": {
+      "voidcraft:power_conduit": 3
+     }
+    }
+   },
+   "checks": [
+    {
+     "check": "corridor 90/90 exterior air",
+     "detail": {
+      "EXTERIOR_AIR": 90
+     },
+     "pass": true
+    },
+    {
+     "check": "door layer is plain hull",
+     "detail": {
+      "voidcraft:capital_hull_plate": 9
+     },
+     "pass": true
+    },
+    {
+     "check": "compartment has no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "deck conduit run present",
+     "detail": {
+      "voidcraft:power_conduit": 3
+     },
+     "pass": true
+    },
+    {
+     "check": "riser conduit present",
+     "detail": {
+      "voidcraft:power_conduit": 3
+     },
+     "pass": true
+    }
+   ]
+  },
+  "endeavour3": {
+   "bays": {
+    "E-DB1": {
+     "aft_wall_conduits": {
+      "voidcraft:power_conduit": 3
+     },
+     "compartment": {
+      "INTERIOR_AIR": 23,
+      "voidcraft:hull_plating": 3,
+      "voidcraft:light_strip": 1
+     },
+     "corridor": {
+      "EXTERIOR_AIR": 90
+     },
+     "deck_conduit": {
+      "voidcraft:power_conduit": 3
+     },
+     "door": {
+      "voidcraft:hull_plating": 9
+     },
+     "new_bulkhead_x3": {
+      "INTERIOR_AIR": 9
+     },
+     "new_bulkhead_z-11": {
+      "INTERIOR_AIR": 9
+     },
+     "riser": {
+      "voidcraft:power_conduit": 3
+     }
+    }
+   },
+   "checks": [
+    {
+     "check": "corridor 90/90 exterior air",
+     "detail": {
+      "EXTERIOR_AIR": 90
+     },
+     "pass": true
+    },
+    {
+     "check": "door layer is plain hull",
+     "detail": {
+      "voidcraft:hull_plating": 9
+     },
+     "pass": true
+    },
+    {
+     "check": "compartment has no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "deck conduit run present",
+     "detail": {
+      "voidcraft:power_conduit": 3
+     },
+     "pass": true
+    },
+    {
+     "check": "riser conduit present",
+     "detail": {
+      "voidcraft:power_conduit": 3
+     },
+     "pass": true
+    }
+   ]
+  },
+  "strake": {
+   "bays": {
+    "S-DB1": {
+     "compartment": {
+      "voidcraft:hull_plating": 27
+     },
+     "corridor": {
+      "EXTERIOR_AIR": 90
+     },
+     "crew_passage": {
+      "voidcraft:hull_marking_light": 1,
+      "voidcraft:hull_plating": 5
+     },
+     "door": {
+      "voidcraft:hull_marking_light": 9
+     },
+     "power_tie_in": {
+      "voidcraft:power_conduit": 1
+     }
+    },
+    "S-DB2": {
+     "compartment": {
+      "voidcraft:hull_plating": 27
+     },
+     "corridor": {
+      "EXTERIOR_AIR": 90
+     },
+     "crew_passage": {
+      "voidcraft:hull_marking_light": 1,
+      "voidcraft:hull_plating": 5
+     },
+     "door": {
+      "voidcraft:hull_marking": 4,
+      "voidcraft:hull_marking_light": 5
+     },
+     "power_tie_in": {
+      "voidcraft:power_conduit": 3
+     }
+    }
+   },
+   "checks": [
+    {
+     "check": "S-DB1 corridor 90/90 exterior air",
+     "detail": {
+      "EXTERIOR_AIR": 90
+     },
+     "pass": true
+    },
+    {
+     "check": "S-DB1 compartment no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "S-DB1 crew passage no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "S-DB1 power tie-in is conduit",
+     "detail": {
+      "voidcraft:power_conduit": 1
+     },
+     "pass": true
+    },
+    {
+     "check": "S-DB2 corridor 90/90 exterior air",
+     "detail": {
+      "EXTERIOR_AIR": 90
+     },
+     "pass": true
+    },
+    {
+     "check": "S-DB2 compartment no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "S-DB2 crew passage no protected block",
+     "detail": [],
+     "pass": true
+    },
+    {
+     "check": "S-DB2 power tie-in is conduit",
+     "detail": {
+      "voidcraft:power_conduit": 3
+     },
+     "pass": true
+    }
+   ]
+  }
+ },
+ "spec": "docs/superpowers/specs/2026-11-23-repair-drone-system-design.md section 7"
+}
