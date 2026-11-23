@@ -2284,8 +2284,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
 
     /**
      * Test fixture: puts a stopped ship in space at a chart address and height above Earth's face, in Earth's frame at
-     * this tick. Earth moves 7.8 km/s through the space dimension (ADR-0126's compressed orbit), which no hull can
-     * match under thrust; normal flight to that point is #41's approach controller, not this issue's.
+     * this tick. Earth moves about 0.78 km/s through the space dimension (ADR-0126 Amendment 1), faster than a hull
+     * holds station under thrust; normal flight to that point is #41's approach controller, not this issue's.
      */
     private List<String> park(String[] words, TickStamp tick) {
         if (transfer != null) { throw new IllegalStateException("a transfer is in flight"); }

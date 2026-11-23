@@ -1,0 +1,84 @@
+necraft) Earth bound: revision 1, half-extent 145000 m, atmosphere 5800 m, home (+Y) chart centre WorldPoint[x=0.0, y=64.0, z=0.0] in minecraft:overworld
+[02:50:20] [Server thread/INFO] (voidcraft-match) match arena ready: voidcraft:space at x=40000 y=128 z=40000, 513 x 257 x 513 m, bows 160 m apart
+PASS the hull was built in voidcraft:space
+[02:50:41] [Server thread/INFO] (Minecraft) confirmed (developer, no station lease): 3 legs, 595 s, warp=REQUIRED, known=0, suspected=0, unsurveyed=0, catalog=1, digest=da7d0402dd21390d
+
+PASS the route to Earth's home chart is a jump, an insertion and a descent: [02:50:41] [Server thread/INFO] (Minecraft) confirmed (developer, no station lease): 3 legs, 595 s, warp=REQUIRED, known=0, suspected=0, unsurveyed=0, catalog=1, digest=da7d0402dd21390d
+PASS ARM is accepted
+[02:50:57] [Server thread/INFO] (Minecraft) warp ship#1: READY since clock 708 (now 763), request 1, refusal NONE, drop NONE
+leg: Sol -> Earth on voidcraft:lane/in-system, 0.000 ly from 0 permille, route digest -2702999791006041843
+field: charge 48027, served 53452, spent 0 watt-ticks; coil heat 0.0%; confirmed false; low-power ticks 0
+transit: from clock 0 for 0 ticks, reached 0 permille
+interrupted: none
+journal: NONE, slot 0, target none, move generation 0
+drive: 8 coils (0 damaged), charge 400 W, sustain 96 W, served 96 W, field 48027 watt-ticks, transit 100 ticks; core producing=true overheated=false coolingFailed=false; speed 0.0 m/s; space=true well=false; route CURRENT
+crew sees: READY Sol -> Earth, charge 100%, heat 0%, progress 0%, eta 0 ticks, confirmed false
+  [PASS] no_route
+  [PASS] no_drive
+  [PASS] core_offline
+  [PASS] insufficient_power
+  [PASS] coil_overheated
+  [PASS] navigation_lost
+  [PASS] unsafe_condition
+  [PASS] blocked
+  [PASS] in_gravity_well
+  [PASS] destination_unavailable
+  [PASS] not_charged
+  [PASS] too_fast
+  [FAIL] not_confirmed: Engineering has not confirmed (Engineering or the Captain confirms)
+
+PASS the field charged to READY: READY
+PASS the leg is the in-system jump to Earth: leg: Sol -> Earth on voidcraft:lane/in-system, 0.000 ly from 0 permille, route digest -2702999791006041843
+PASS ENGAGE is accepted
+PASS the bubble carried her into a corridor slot
+PASS she arrived
+PASS the arrival hook took up the route's orbit entry: nobody at a Helm console holds her lease
+[02:51:14] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs the outcome
+[02:51:14] [Server thread/INFO] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=QUEUED refusal=NONE queue=1 work=0/0 region=SPACE to=0 request accepted
+[02:51:14] [Server thread/INFO] (voidcraft/planet) PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: accepted #1
+[02:51:14] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:nav.planet_transition on ship#1 was APPLIED by the station command pipeline on tick 1102
+[02:51:14] [Server thread/INFO] (voidcraft/planet) PLANET planet transfer DESCEND admitted for ship 1
+[02:51:14] [Server thread/INFO] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=SURVEYING refusal=NONE queue=0 work=0/0 region=SPACE to=0 surveying the hull
+[02:51:15] [Server thread/INFO] (voidcraft/warp) WARP-CHUNKS +20t loaded=6713 pending=17 tickets=256
+[02:51:15] [Server thread/INFO] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=SURVEYING refusal=NONE queue=0 work=0/0 region=SPACE to=0 surveying the hull
+[02:51:15] [Server thread/INFO] (voidcraft/planet) PLANET-ROSTER ship=1 players=0 passengers=0 []
+[02:51:15] [Server thread/INFO] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=PREPARING refusal=NONE queue=0 work=3/36 region=SPACE to=0 loading the destination: 3 of 36 chunks
+[02:51:16] [Server thread/INFO] (voidcraft/warp) WARP-CHUNKS +40t loaded=7098 pending=0 tickets=256
+[02:51:16] [Server thread/INFO] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=PREPARING refusal=NONE queue=0 work=13/36 region=SPACE to=0 loading the destination: 13 of 36 chunks
+[02:51:16] [Server thread/INFO] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=PREPARING refusal=NONE queue=0 work=23/36 region=SPACE to=0 loading the destination: 23 of 36 chunks
+[02:51:17] [Server thread/INFO] (voidcraft/warp) WARP-CHUNKS +60t loaded=6512 pending=11 tickets=256
+[02:51:17] [Server thread/INFO] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=PREPARING refusal=NONE queue=0 work=33/36 region=SPACE to=0 loading the destination: 33 of 36 chunks
+[02:51:17] [Server thread/INFO] (voidcraft/planet) PLANET-MOTION transfer=1 invoke source=Motion[frame=ShipFrame[dimension=voidcraft:space, modelAnchor=ModelPoint[x=-2.8669951563129365E7, y=132.3707847211136, z=1.2290050483019194E7], worldAnchor=WorldPoint[x=1391459.2249322978, y=128.5268720364582, z=577862.8474778914], rotation=Rotation[x=0.001845070728511719, y=0.5653957387956374, z=-0.0012732486199682643, w=0.8248167269786022], scale=1.0], linearVelocity=WorldVector[x=111.42381867393853, y=0.015728519201729796, z=43.08488108217716], angularVelocity=WorldVector[x=9.793047179479204E-4, y=2.285960925861922E-7, z=-0.002550914928761348]] destination=Motion[frame=ShipFrame[dimension=minecraft:overworld, modelAnchor=ModelPoint[x=-2.8669951563129365E7, y=132.3707847211136, z=1.2290050483019194E7], worldAnchor=WorldPoint[x=27199.712892336287, y=44064.0, z=351453.3135968691], rotation=Rotation[x=0.4970348062942188, y=-0.428135166200463, z=-0.67093123341044, w=0.3456992346374462], scale=1.0], linearVelocity=WorldVector[x=-115.01693219139695, y=27.360438942150097, z=17.14894408722794], angularVelocity=WorldVector[x=-7.229156686653908E-4, y=-0.0024320478238832304, z=-0.0010142687390290882]]
+[02:51:17] [Server thread/INFO] (VsShipAdapter) planet native transfer ship=ship#1 elapsedNanos=144947340
+
+PASS the orbit entry through her Helm is accepted: rVelocity=WorldVector[x=-115.01693219139695, y=27.360438942150097, z=17.14894408722794], angularVelocity=WorldVector[x=-7.229156686653908E-4, y=-0.0024320478238832304, z=-0.0010142687390290882]]
+[02:51:17] [Server thread/INFO] (VsShipAdapter) planet native transfer ship=ship#1 elapsedNanos=144947340
+PASS the planet runtime accepted the entry: PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: accepted #1
+[02:51:21] [Server thread/INFO] (Minecraft) planet journal usable, generation 9, allocated 1, receipts 0, active #1 DESTINATION_READY
+watch none
+transfer #1 DESCEND stage DESTINATION_READY outcome - fault NONE
+measured: transfers 0, admit->invoke 44 ticks, invoke->terminal 0 ticks, native move 146640 us, scoped save 1316472 us, most census cells in a tick 1024
+pending arrivals 0
+requests enabled (defaults (no voidcraft-planets.properties)), autobind true, bindings 1, queued 0 of 8, ships on surface worlds 0
+  request enter-orbit sol/earth ship 1 by actor#1: accepted #1
+  planet transfer DESCEND admitted for ship 1
+[02:51:21] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 1 ACTIVE
+[02:51:21] [Server thread/INFO] (voidcraft/warp) WARP-RELEASE 256 chunk tickets queued (256 waiting)
+[02:51:21] [Server thread/INFO] (voidcraft/warp) WARP-CHUNKS +100t loaded=6503 pending=0 tickets=240
+[02:51:21] [Server thread/INFO] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=ARRIVING refusal=NONE queue=0 work=0/0 region=SPACE to=0 terminal
+[02:51:21] [Server thread/INFO] (voidcraft/planet) PLANET planet transfer 1 DESCEND ended DESTINATION in 7144 ms
+[02:51:21] [Server thread/INFO] (voidcraft/planet) PLANET-TICKS transfer=1 samples=90 p50Ms=29.031436 p95Ms=85.509472 p99Ms=1530.646692 maxMs=1530.646692
+[02:51:21] [Server thread/INFO] (voidcraft/planet) PLANET-COST transfer=1 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=44 invokeToTerminalTicks=33 nativeMs=146.640813 scopedSaveMs=1316.47208 journalBytes=198 wallMs=7147.11018
+[02:51:21] [Server thread/INFO] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=ARRIVED refusal=NONE queue=0 work=0/0 region=UPPER_ORBIT to=0 in upper orbit, flying relative to the planet
+[02:51:21] [Server thread/INFO] (voidcraft/planet) PLANET ship 1: Captured by Earth: upper orbit, flying relative to the planet
+[02:51:22] [Server thread/INFO] (voidcraft/warp) WARP-CHUNKS +120t loaded=5520 pending=0 tickets=0
+[02:51:23] [Server thread/WARN] (VsShipAdapter) Issue #599: actuator frame v1005 for ship#1 (engine ship 4) was not replaced for 895 ms: the server stalled while the physics thread kept stepping her. After 15 physics steps it held her weight and braked her spin, for 36 more steps; the maneuver it carried was not applied.
+[02:51:23] [Server thread/INFO] (voidcraft/warp) WARP-CHUNKS +140t loaded=3232 pending=0 tickets=0
+[02:51:24] [Server thread/INFO] (voidcraft/warp) WARP-CHUNKS +160t loaded=3232 pending=0 tickets=0
+[02:51:25] [Server thread/INFO] (voidcraft/warp) WARP-CHUNKS +180t loaded=1023 pending=0 tickets=0
+
+PASS she crossed into Earth's surface world: PLANET-EVIDENCE transfer=1 engine=DESTINATION storage=DESTINATION sourceBlocks=0 destinationBlocks=2422 generations={components=8, power=8, cargo=8} cargo=true roster=true observed=Motion[frame=ShipFrame[dimension=minecraft:overworld, modelAnchor=ModelPoint[x=-2.8669951563129365E7, y=132.3707847211136, z=1.2290050483019194E7], worldAnchor=WorldPoint[x=27190.128147987092, y=44066.24496714036, z=351454.7426755447], rotation=Rotation[x=0.4970742856285386, y=-0.4282114097021476, z=-0.6708825754741645, w=0.3456424642501693], scale=1.0], linearVelocity=WorldVector[x=-115.0169321903377, y=26.527105760760605, z=17.1489441068843], angularVelocity=WorldVector[x=-7.229156694599228E-4, y=-0.0024320478235306817, z=-0.0010142687385306106]]
+PASS every component crossed: ['363'] -> ['363']
+arrival at x=1391106 z=577726
+13/13 checks passed
+EXIT 0

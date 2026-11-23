@@ -33,10 +33,11 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
    well and not cloaked (a cloaked ship cannot go to warp, and a ship in warp cannot raise her cloak). A 3 s spin-up, then the bubble forms and she is in subspace.
 5. **Transit.** The tunnel is on every window and the viewscreen; the HUD strip and the warp panel show the lane, the
    run and the ETA. Weapons, flight, tractors and transporters are off while in warp.
-6. **Arrival.** A jump to a planet drops out just inside its approach, ahead of it on its orbit (it moves several
-   km/s, so it comes to her). When her route goes on into its orbit (a surface site or an orbit was picked), the
+6. **Arrival.** A jump to a planet drops out just inside its approach, ahead of it on its orbit (it moves faster
+   than she can hold station, so it comes to her). When her route goes on into its orbit (a surface site or an orbit
+   was picked), the
    orbit entry is asked for at once from the seated Helm pilot; otherwise press GO THERE · ENTER ORBIT on the star map
-   or type `/helm orbit enter` within about a minute. A warp to another star drops out short of it (120 km by
+   or type `/helm orbit enter` within about ten minutes. A warp to another star drops out short of it (120 km by
    default). With anyone aboard she drops out at
    rest, so her crew stay on her deck; an empty hull coasts down the lane at 120 m/s (40 m/s after an emergency
    drop-out). The coils cool down before the next warp.

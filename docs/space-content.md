@@ -645,7 +645,7 @@ ship's block extent (a 7 by 1 by 7 plate is 5.0 m), and the position is the midd
 ## The default pack, and why its coordinates are where they are
 
 - **Sol and four planets** at the real orbital radii, compressed 1:100,000, with Kepler-scaled periods against
-  Earth's 24,000 ticks. Jupiter and beyond lie outside the 6,500 km envelope at that scale and are omitted.
+  Earth's 240,000 ticks (ten Minecraft days; Earth turns once a Minecraft day, ADR-0126 Amendment 1). Jupiter and beyond lie outside the 6,500 km envelope at that scale and are omitted.
 - **The Cradle Field**: a 3 km disc at `(150000, 0)`, about 53 rocks, about two wrecks (`voidcraft:cradle_wrecks`, a
   `voidcraft:wreck` distribution of density 0.02), the landmark `voidcraft:first_rock`, a station
   `voidcraft:cradle_station` (radius 40, at `(150700, 140, 150)`), a wreck `voidcraft:cradle_wreck` (radius 22, at
@@ -675,7 +675,7 @@ ship's block extent (a 7 by 1 by 7 plate is 5.0 m), and the position is the midd
 - **Each tracked-set change resends every observer's sky once**, near or far, because the content revision is global.
 - **Planets have no surface** (ADR-0126). They are drawn as cubes with surfaces, clouds, atmospheres and rings at a visual
   radius, but flying into one lands nowhere: the client says so once, and the server knows nothing of it (#39, #41). Close
-  orbit is a chase at today's orbital clock (Earth's orbit is about 7.8 km/s in world terms).
+  orbit is a chase at today's orbital clock (Earth's orbit is about 0.78 km/s in world terms).
 - **A region's dust is a thin sheet, though its rocks fill the band.** The wire carries a direction and an angle and
   deliberately no radius or distance, so the client cannot derive a thickness: seen from beside the slab, the dust is
   a line and the rocks scatter a few degrees above and below it (`verification/issue-38-space-content/pr1/rim.png`).
