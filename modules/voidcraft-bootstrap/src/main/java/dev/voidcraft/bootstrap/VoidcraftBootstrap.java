@@ -5032,6 +5032,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
 
             @Override
+            public Optional<RepairReservation> reserve(
+                    RepairActionKey action, RepairToolId tool, java.util.List<RepairMaterial> materials) {
+                return source.reserve(action, tool, materials);
+            }
+
+            @Override
             public void consume(RepairReservation reservation) {
                 source.consume(reservation);
             }

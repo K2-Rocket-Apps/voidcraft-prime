@@ -124,4 +124,42 @@ class ScenarioCrewRosterTest {
                 PLATING,
                 "damage:1");
     }
+
+    @Test
+    void aMultiMaterialRecipeIsEscrowedFromTheLockerAllOrNothing() {
+        ScenarioCrewRoster roster = new ScenarioCrewRoster();
+        RepairInventoryPort port = roster.inventoryBefore(new RepairInventoryPort() {
+            @Override
+            public Optional<RepairReservation> reserve(RepairActionKey action, RepairToolId tool, RepairMaterial m) {
+                throw new AssertionError("crew never reach the player port");
+            }
+
+            @Override
+            public void consume(RepairReservation reservation) {
+            }
+
+            @Override
+            public void refund(RepairReservation reservation) {
+            }
+        });
+        roster.enlist(CONTROLLER, RESOLUTE);
+        BlockTypeId parts = new BlockTypeId("voidcraft", "component_parts");
+        BlockTypeId conduit = new BlockTypeId("voidcraft", "power_conduit");
+        List<RepairMaterial> recipe = List.of(new RepairMaterial(parts, 4), new RepairMaterial(conduit, 2));
+        roster.stock(CONTROLLER, parts, 4);
+        roster.stock(CONTROLLER, conduit, 1);
+
+        assertTrue(port.reserve(new RepairActionKey(CONTROLLER, 1L), RepairTools.HULL_SEALER, recipe).isEmpty());
+        assertEquals(4, roster.held(CONTROLLER, parts), "a short locker moves nothing");
+
+        roster.stock(CONTROLLER, conduit, 1);
+        RepairReservation held = port.reserve(new RepairActionKey(CONTROLLER, 2L), RepairTools.HULL_SEALER, recipe)
+                .orElseThrow();
+        assertEquals(0, roster.held(CONTROLLER, parts));
+        assertEquals(0, roster.held(CONTROLLER, conduit));
+        port.refund(held);
+        port.refund(held);
+        assertEquals(4, roster.held(CONTROLLER, parts), "refunded once, every material");
+        assertEquals(2, roster.held(CONTROLLER, conduit));
+    }
 }

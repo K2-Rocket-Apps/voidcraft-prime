@@ -18,6 +18,7 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -30,6 +31,7 @@ import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairFaultCode;
 import dev.voidcraft.model.repair.RepairKind;
+import dev.voidcraft.model.repair.RepairMaterialCatalog;
 import dev.voidcraft.model.repair.RepairRecipe;
 import dev.voidcraft.model.repair.RepairRequest;
 import dev.voidcraft.model.repair.RepairReservation;
@@ -177,6 +179,17 @@ public final class RepairSystem implements
             BlockTypeId replacement,
             String causeRef,
             TickStamp tick) {
+        return report(ship, kind, target, replacement, Optional.empty(), causeRef, tick);
+    }
+
+    private Optional<RepairTaskId> report(
+            ShipHandle ship,
+            RepairKind kind,
+            RepairTarget target,
+            BlockTypeId replacement,
+            Optional<ComponentGrade> destroyedComponent,
+            String causeRef,
+            TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(target, "target");
@@ -197,7 +210,10 @@ public final class RepairSystem implements
         }
         RepairTaskId id = new RepairTaskId(nextTaskId);
         nextTaskId = Math.addExact(nextTaskId, 1L);
-        RepairTask task = new RepairTask(id, ship, kind, target, tuning.recipes().get(kind), replacement, causeRef);
+        RepairTask task = new RepairTask(id, ship, kind, target,
+                tuning.catalog().recipeFor(tuning.recipes().get(kind), replacement,
+                        componentGrade(ship.ship(), target, destroyedComponent)),
+                replacement, causeRef);
         tasks.put(id, task);
         ids.add(id);
         taskByTarget.put(fingerprint, id);
@@ -225,7 +241,7 @@ public final class RepairSystem implements
         int reported = 0;
         for (Map.Entry<BlockCell, BlockTypeId> each : destroyed.entrySet()) {
             if (report(ship, kindFor(each.getValue()), new RepairTarget.Block(each.getKey()), each.getValue(),
-                    causeRef, tick).isPresent()) {
+                    componentAt(ship.ship(), each.getKey(), null), causeRef, tick).isPresent()) {
                 reported++;
             }
         }
@@ -468,7 +484,7 @@ public final class RepairSystem implements
             return remember(RepairResult.refused(request.key(), task.id(), targetFault.get()));
         }
         Optional<RepairReservation> reservation =
-                inventory.reserve(request.key(), task.recipe().tool(), task.recipe().material());
+                inventory.reserve(request.key(), task.recipe().tool(), task.recipe().materials());
         if (reservation.isEmpty()) {
             return remember(RepairResult.refused(request.key(), task.id(), RepairFaultCode.MATERIAL_MISSING));
         }
@@ -782,6 +798,10 @@ public final class RepairSystem implements
                 .filter(BlockIntegrityChange::destroyed)
                 .map(BlockIntegrityChange::cell)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        Map<BlockCell, ComponentKey> struck = new LinkedHashMap<>();
+        for (ComponentStrike strike : plan.componentStrikes()) {
+            struck.putIfAbsent(strike.cell(), strike.key());
+        }
         for (BlockIntegrityChange change : plan.integrityChanges()) {
             if (change.destroyed()) {
                 report(
@@ -789,6 +809,7 @@ public final class RepairSystem implements
                         kindFor(change.type()),
                         new RepairTarget.Block(change.cell()),
                         change.type(),
+                        componentAt(plan.ship().ship(), change.cell(), struck.get(change.cell())),
                         plan.causeRef(),
                         tick);
             }
@@ -1036,13 +1057,35 @@ public final class RepairSystem implements
     }
 
     private static RepairKind kindFor(BlockTypeId type) {
-        return switch (type.path()) {
-            case "power_conduit" -> RepairKind.CONDUIT;
-            case "emergency_cable" -> RepairKind.EMERGENCY_CABLE;
-            case "coolant_conduit" -> RepairKind.COOLANT_PATH;
-            case "helm_console", "engineering_console", "tactical_console" -> RepairKind.CONSOLE;
-            default -> RepairKind.HULL_SEAL;
-        };
+        return RepairMaterialCatalog.kindFor(type);
+    }
+
+    /**
+     * The grade a task's cost follows: the repaired component's own grade for in-place work, the destroyed
+     * component's grade for a rebuild of its block, nothing for plain structure.
+     */
+    private Optional<ComponentGrade> componentGrade(
+            ShipKey ship, RepairTarget target, Optional<ComponentGrade> destroyedComponent) {
+        if (target instanceof RepairTarget.Component component) {
+            return components.get(component.key(), ship).value().map(ComponentRecord::grade);
+        }
+        return destroyedComponent;
+    }
+
+    /**
+     * The grade of the component a destroyed cell held: the struck component when the plan names one, otherwise any
+     * component still registered at that cell. A cell no component held is plain structure.
+     */
+    private Optional<ComponentGrade> componentAt(ShipKey ship, BlockCell cell, ComponentKey struck) {
+        if (struck != null) {
+            Optional<ComponentRecord> record = components.get(struck, ship).value();
+            if (record.isPresent()) {
+                return Optional.of(record.get().grade());
+            }
+        }
+        return components.inRegion(ship, BlockRegion.of(cell)).value()
+                .flatMap(records -> records.stream().findFirst())
+                .map(ComponentRecord::grade);
     }
 
     private PlanId nextPlanId() {

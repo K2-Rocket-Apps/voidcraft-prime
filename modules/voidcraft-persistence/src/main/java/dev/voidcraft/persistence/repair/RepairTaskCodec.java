@@ -1,16 +1,19 @@
 package dev.voidcraft.persistence.repair;
 
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRevision;
 import dev.voidcraft.model.repair.RepairKind;
 import dev.voidcraft.model.repair.RepairMaterial;
+import dev.voidcraft.model.repair.RepairMaterialCatalog;
 import dev.voidcraft.model.repair.RepairRecipe;
 import dev.voidcraft.model.repair.RepairShipSnapshot;
 import dev.voidcraft.model.repair.RepairTarget;
 import dev.voidcraft.model.repair.RepairTaskId;
 import dev.voidcraft.model.repair.RepairTaskPersistEntry;
 import dev.voidcraft.model.repair.RepairToolId;
+import dev.voidcraft.model.repair.RepairTools;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import java.io.ByteArrayInputStream;
@@ -25,10 +28,19 @@ import java.util.List;
 import java.util.Objects;
 import java.util.zip.CRC32;
 
-/** Checksum-framed versioned bytes for bounded outstanding physical repair tasks. */
+/**
+ * Checksum-framed versioned bytes for bounded outstanding physical repair tasks.
+ *
+ * <p>Schema 3 (Issue #780, design spec section 9) adds each recipe's crew grade and every material it escrows. A
+ * schema 2 save named one grade-blind material per task; it is read and re-costed through
+ * {@link RepairMaterialCatalog}, so a capital-armour task saved before the change costs capital armour after it, and a
+ * console that schema 2's narrower table filed as a hull seal becomes console work. Schema 2 never recorded a
+ * component's grade, so a re-costed component task reads as STANDARD until it is reported again.
+ */
 public final class RepairTaskCodec {
 
-    static final int VERSION = 2;
+    static final int VERSION = 3;
+    static final int LEGACY_SINGLE_MATERIAL_VERSION = 2;
     static final int MAX_TASKS = 512;
     private static final int BLOCK_TARGET = 0;
     private static final int COMPONENT_TARGET = 1;
@@ -64,7 +76,7 @@ public final class RepairTaskCodec {
         verifyChecksum(bytes, payload);
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(payload))) {
             int version = in.readInt();
-            if (version != VERSION) {
+            if (version != VERSION && version != LEGACY_SINGLE_MATERIAL_VERSION) {
                 throw new UnsupportedRepairTaskSchemaException("unsupported repair task schema " + version);
             }
             ShipKey ship = new ShipKey(in.readLong());
@@ -75,7 +87,8 @@ public final class RepairTaskCodec {
             }
             List<RepairTaskPersistEntry> tasks = new ArrayList<>(count);
             for (int index = 0; index < count; index++) {
-                tasks.add(readTask(in));
+                RepairTaskPersistEntry task = readTask(in, version);
+                tasks.add(version == VERSION ? task : recost(task));
             }
             if (in.read() != -1) {
                 throw new CorruptRepairTaskDataException("repair task data has trailing bytes");
@@ -110,7 +123,25 @@ public final class RepairTaskCodec {
         writeText(out, task.causeRef());
     }
 
-    private static RepairTaskPersistEntry readTask(DataInputStream in) throws IOException {
+    private static RepairTaskPersistEntry recost(RepairTaskPersistEntry legacy) {
+        RepairKind kind = legacy.kind();
+        RepairRecipe base = legacy.recipe();
+        if (kind == RepairKind.HULL_SEAL && legacy.target() instanceof RepairTarget.Block) {
+            RepairKind owed = RepairMaterialCatalog.kindFor(legacy.replacement());
+            if (owed == RepairKind.CONSOLE) {
+                kind = owed;
+                base = new RepairRecipe(owed, RepairTools.CONSOLE_KIT,
+                        new RepairMaterial(new BlockTypeId("voidcraft", "console_parts"), 1),
+                        base.requiredTicks(), BlockTypeId.AIR);
+            }
+        }
+        RepairRecipe recipe = RepairMaterialCatalog.defaults().recipeFor(base, legacy.replacement(),
+                java.util.Optional.empty());
+        return new RepairTaskPersistEntry(legacy.id(), kind, legacy.target(), recipe, legacy.replacement(),
+                legacy.causeRef());
+    }
+
+    private static RepairTaskPersistEntry readTask(DataInputStream in, int version) throws IOException {
         RepairTaskId id = new RepairTaskId(in.readLong());
         int kind = in.readUnsignedByte();
         if (kind >= RepairKind.values().length) {
@@ -125,7 +156,7 @@ public final class RepairTaskCodec {
             default -> throw new CorruptRepairTaskDataException("repair task data names unknown target " + targetTag);
         };
         RepairKind repairKind = RepairKind.values()[kind];
-        RepairRecipe recipe = readRecipe(in, repairKind);
+        RepairRecipe recipe = version == VERSION ? readRecipe(in, repairKind) : readLegacyRecipe(in, repairKind);
         BlockTypeId replacement = readBlockType(in);
         return new RepairTaskPersistEntry(id, repairKind, target, recipe, replacement, readText(in));
     }
@@ -133,13 +164,35 @@ public final class RepairTaskCodec {
     private static void writeRecipe(DataOutputStream out, RepairRecipe recipe) throws IOException {
         writeText(out, recipe.tool().namespace());
         writeText(out, recipe.tool().path());
-        writeBlockType(out, recipe.material().type());
-        out.writeInt(recipe.material().count());
         out.writeInt(recipe.requiredTicks());
         writeBlockType(out, recipe.replacement());
+        out.writeByte(recipe.grade().wireCode());
+        out.writeByte(recipe.materials().size());
+        for (RepairMaterial material : recipe.materials()) {
+            writeBlockType(out, material.type());
+            out.writeInt(material.count());
+        }
     }
 
     private static RepairRecipe readRecipe(DataInputStream in, RepairKind kind) throws IOException {
+        RepairToolId tool = new RepairToolId(readText(in), readText(in));
+        int requiredTicks = in.readInt();
+        BlockTypeId replacement = readBlockType(in);
+        int gradeCode = in.readUnsignedByte();
+        ComponentGrade grade = ComponentGrade.fromWireCode(gradeCode).orElseThrow(
+                () -> new CorruptRepairTaskDataException("repair task data names unknown grade " + gradeCode));
+        int count = in.readUnsignedByte();
+        if (count < 1 || count > RepairRecipe.MAX_MATERIALS) {
+            throw new CorruptRepairTaskDataException("repair task data claims " + count + " materials");
+        }
+        List<RepairMaterial> materials = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            materials.add(new RepairMaterial(readBlockType(in), in.readInt()));
+        }
+        return new RepairRecipe(kind, tool, requiredTicks, replacement, grade, materials);
+    }
+
+    private static RepairRecipe readLegacyRecipe(DataInputStream in, RepairKind kind) throws IOException {
         RepairToolId tool = new RepairToolId(readText(in), readText(in));
         RepairMaterial material = new RepairMaterial(readBlockType(in), in.readInt());
         int requiredTicks = in.readInt();

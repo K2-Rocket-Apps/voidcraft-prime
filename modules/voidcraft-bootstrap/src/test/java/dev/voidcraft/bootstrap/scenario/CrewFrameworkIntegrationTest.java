@@ -164,9 +164,10 @@ class CrewFrameworkIntegrationTest {
                 break;
             }
             for (RepairTask task : open) {
-                if (bed.harness.roster.held(controller.actor(), task.recipe().material().type()) == 0) {
-                    bed.harness.roster.stock(controller.actor(), task.recipe().material().type(),
-                            task.recipe().material().count());
+                for (var material : task.recipe().materials()) {
+                    if (bed.harness.roster.held(controller.actor(), material.type()) < material.count()) {
+                        bed.harness.roster.stock(controller.actor(), material.type(), material.count());
+                    }
                 }
             }
             bed.run(10);

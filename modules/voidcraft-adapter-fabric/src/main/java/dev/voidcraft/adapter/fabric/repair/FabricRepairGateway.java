@@ -163,9 +163,12 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
     static String refusal(dev.voidcraft.model.repair.RepairFaultCode fault, Optional<RepairTask> task) {
         return switch (fault) {
             case MATERIAL_MISSING, TOOL_MISSING -> task.map(work -> "needs "
-                    + work.recipe().tool().path().replace('_', ' ') + " and " + work.recipe().material().count()
-                    + " x " + work.recipe().material().type().namespace() + ":"
-                    + work.recipe().material().type().path() + " in your inventory").orElse(fault.name());
+                    + work.recipe().tool().path().replace('_', ' ') + " and "
+                    + work.recipe().materials().stream()
+                            .map(material -> material.count() + " x " + material.type().namespace() + ":"
+                                    + material.type().path())
+                            .collect(java.util.stream.Collectors.joining(" + "))
+                    + " in your inventory").orElse(fault.name());
             default -> fault.name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
     }

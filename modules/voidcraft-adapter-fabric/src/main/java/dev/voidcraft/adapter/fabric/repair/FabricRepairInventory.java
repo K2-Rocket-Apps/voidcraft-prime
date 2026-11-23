@@ -32,24 +32,44 @@ public final class FabricRepairInventory {
     }
 
     public Optional<RepairReservation> reserve(RepairActionKey action, RepairToolId tool, RepairMaterial material) {
+        Objects.requireNonNull(material, "material");
+        return reserve(action, tool, List.of(material));
+    }
+
+    /**
+     * Escrows every material of a recipe from the player's inventory together (design spec section 9): all present,
+     * all taken; any short, nothing moves.
+     */
+    public Optional<RepairReservation> reserve(RepairActionKey action, RepairToolId tool,
+            List<RepairMaterial> materials) {
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(tool, "tool");
-        Objects.requireNonNull(material, "material");
+        Objects.requireNonNull(materials, "materials");
         HeldMaterial existing = held.get(action);
         if (existing != null) {
             return existing.state() == State.HELD ? Optional.of(new RepairReservation(action)) : Optional.empty();
         }
         ServerPlayer player = player(action.actor());
-        if (player == null || RepairToolItem.toolOf(player.getMainHandItem()).filter(tool::equals).isEmpty()) {
+        if (player == null || materials.isEmpty()
+                || RepairToolItem.toolOf(player.getMainHandItem()).filter(tool::equals).isEmpty()) {
             return Optional.empty();
         }
-        Item item = BuiltInRegistries.ITEM.getOptional(id(material)).orElse(null);
-        if (item == null || count(player.getInventory(), item) < material.count()) {
-            return Optional.empty();
+        List<Item> items = new ArrayList<>(materials.size());
+        for (RepairMaterial material : materials) {
+            Item item = BuiltInRegistries.ITEM.getOptional(id(material)).orElse(null);
+            if (item == null || count(player.getInventory(), item) < material.count()) {
+                return Optional.empty();
+            }
+            items.add(item);
         }
-        // A match kit's material (Issue #316) comes back a match item if it is refunded, never an ordinary one.
-        boolean matchItem = remove(player.getInventory(), item, material.count());
-        held.put(action, new HeldMaterial(action.actor(), item, material.count(), matchItem, State.HELD));
+        List<HeldStack> stacks = new ArrayList<>(materials.size());
+        for (int index = 0; index < materials.size(); index++) {
+            // A match kit's material (Issue #316) comes back a match item if it is refunded, never an ordinary one.
+            int count = materials.get(index).count();
+            boolean matchItem = remove(player.getInventory(), items.get(index), count);
+            stacks.add(new HeldStack(items.get(index), count, matchItem));
+        }
+        held.put(action, new HeldMaterial(action.actor(), stacks, State.HELD));
         return Optional.of(new RepairReservation(action));
     }
 
@@ -126,29 +146,41 @@ public final class FabricRepairInventory {
     }
 
     private static void restore(ServerPlayer player, HeldMaterial material) {
-        ItemStack returned = new ItemStack(material.item(), material.count());
-        if (material.matchItem()) {
-            dev.voidcraft.adapter.fabric.match.MatchItems.mark(returned);
-        }
-        player.getInventory().add(returned);
-        if (!returned.isEmpty()) {
-            player.drop(returned, false);
+        for (HeldStack stack : material.stacks()) {
+            ItemStack returned = new ItemStack(stack.item(), stack.count());
+            if (stack.matchItem()) {
+                dev.voidcraft.adapter.fabric.match.MatchItems.mark(returned);
+            }
+            player.getInventory().add(returned);
+            if (!returned.isEmpty()) {
+                player.drop(returned, false);
+            }
         }
     }
 
-    private record HeldMaterial(ActorKey actor, Item item, int count, boolean matchItem, State state) {
+    private record HeldStack(Item item, int count, boolean matchItem) {
 
-        private HeldMaterial {
-            Objects.requireNonNull(actor, "actor");
+        private HeldStack {
             Objects.requireNonNull(item, "item");
-            Objects.requireNonNull(state, "state");
             if (count <= 0) {
                 throw new IllegalArgumentException("held repair material count must be positive");
             }
         }
+    }
+
+    private record HeldMaterial(ActorKey actor, List<HeldStack> stacks, State state) {
+
+        private HeldMaterial {
+            Objects.requireNonNull(actor, "actor");
+            Objects.requireNonNull(state, "state");
+            stacks = List.copyOf(stacks);
+            if (stacks.isEmpty()) {
+                throw new IllegalArgumentException("a held repair escrow holds at least one stack");
+            }
+        }
 
         private HeldMaterial withState(State next) {
-            return new HeldMaterial(actor, item, count, matchItem, next);
+            return new HeldMaterial(actor, stacks, next);
         }
     }
 
