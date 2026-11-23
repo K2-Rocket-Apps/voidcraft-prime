@@ -56,7 +56,7 @@ VD.oct = function (name, bone, center, r, len, axis, mat, o) {
   const F = 2 * r, s = F * 0.4142;
   const sz = (a, b, l) => axis === 'x' ? [l, a, b] : axis === 'y' ? [a, l, b] : [a, b, l];
   const rr = (d) => axis === 'x' ? [d, 0, 0] : axis === 'y' ? [0, d, 0] : [0, 0, d];
-  const parts = [[F, s, len, 0], [s, F, len - 0.02, 0], [F, s, len - 0.04, 45], [s, F, len - 0.06, 45]];
+  const dl = o.dl || 0.02, parts = [[F, s, len, 0], [s, F, len - dl, 0], [F, s, len - 2 * dl, 45], [s, F, len - 3 * dl, 45]];
   if (o.simple) parts.splice(2, 2);
   return parts.map((p, i) => VD.box(name + (i ? '_' + i : ''), bone, center, sz(p[0], p[1], p[2]), mat,
     Object.assign({}, o, { rot: p[3] ? rr(p[3]) : (o.rot || [0, 0, 0]), origin: center })));
@@ -144,6 +144,15 @@ VD.paint = function (g, gg, mat, X, Y, W, H, face, info, rnd, R, opts) {
   const st = mat.style || 'panel';
   if (st === 'brushed') {
     for (let y = Y; y < Y + H; y++) { g.fillStyle = 'rgba(255,255,255,' + (rnd() * 0.08) + ')'; g.fillRect(X, y, W, 1); }
+  }
+  if (st === 'tile') { // Voidcraft hull block look: 3 x 3 plates per 16 units, 1-unit dark seams, corner rivets
+    const c2 = mat.c2 || '#323840', P16 = 16 * R;
+    g.fillStyle = c2;
+    for (let u = 0; u * R < W; u++) if ([0, 5, 10, 15].includes(u % 16)) g.fillRect(X + u * R, Y, R, H);
+    for (let v = 0; v * R < H; v++) if ([0, 5, 10, 15].includes(v % 16)) g.fillRect(X, Y + v * R, W, R);
+    g.fillStyle = mat.rivet || '#d6dce4';
+    for (let bx = 0; bx < W; bx += P16) for (let by = 0; by < H; by += P16)
+      for (const [rx, ry] of [[2, 2], [13, 2], [2, 13], [13, 13]]) if (bx + rx * R < W && by + ry * R < H) g.fillRect(X + bx + rx * R, Y + by + ry * R, R, R);
   }
   if (st === 'hazard' || info.deco === 'hazard') {
     g.save(); g.beginPath(); g.rect(X, Y, W, H); g.clip(); g.fillStyle = mat.c2 || '#1a1a1a';

@@ -8,10 +8,13 @@ const k = (t, v, i) => [t, v, i || 'catmullrom'];
 const lin = (t, v) => [t, v, 'linear'];
 const step = (t, v) => [t, v, 'step'];
 const sideK = (s) => (s === 'right' ? 1 : -1);
+const AP = (a) => (a.name || 'arm_' + a.side) + '_';
+const AK = (a) => (a.k != null ? a.k : sideK(a.side));
 // arm pose: [upperRx, foreRx, wristRx, outYaw, wristRoll]
 const P = Object.assign({ FOLD: [8, -165, 20, 0, 0], READY: [-6, -40, 30, 4, 0], WORK: [-28, 14, 18, 8, 0] }, C.armPoses || {});
 function armAt(tr, arm, t, pose, interp) {
-  const s = sideK(arm.side), b = 'arm_' + arm.side + '_';
+  const s = AK(arm), b = AP(arm);
+  if (arm.off) { const f = Math.max(0, Math.min(1, (-pose[1] - 20) / 145)); pose = pose.map((v, i) => v + f * (arm.off[i] || 0)); }
   add(tr, b + 'shoulder', 'rotation', [k(t, [0, -pose[3] * s, 0], interp)]);
   add(tr, b + 'upper', 'rotation', [k(t, [pose[0], 0, 0], interp)]);
   add(tr, b + 'fore', 'rotation', [k(t, [pose[1], 0, 0], interp)]);
@@ -84,7 +87,7 @@ const docked = (tr, t) => { arms(tr, t, P.FOLD); pylons(tr, t, PY); skids(tr, t,
 // 6 inspect_scan
 { const tr = {}; const L = 3; const sc = C.arms.find((a) => a.tool === 'scan') || C.arms[C.arms.length - 1];
   C.arms.forEach((a) => { if (a !== sc) { armAt(tr, a, 0, P.FOLD); armAt(tr, a, L, P.FOLD); } });
-  const s = sideK(sc.side), b = 'arm_' + sc.side + '_';
+  const s = AK(sc), b = AP(sc);
   for (const [t, yaw, rx] of [[0, -22, -20], [0.75, 0, -30], [1.5, 22, -20], [2.25, 0, -30], [3, -22, -20]]) {
     add(tr, b + 'shoulder', 'rotation', [k(t, [0, yaw * s, 0])]); add(tr, b + 'upper', 'rotation', [k(t, [rx, 0, 0])]);
     add(tr, b + 'fore', 'rotation', [k(t, [10, 0, 0])]); add(tr, b + 'wrist', 'rotation', [k(t, [14, 0, 0])]); }
@@ -97,7 +100,7 @@ const docked = (tr, t) => { arms(tr, t, P.FOLD); pylons(tr, t, PY); skids(tr, t,
 { const tr = {}; const L = 1.25;
   hatches(tr, 0, 0); hatches(tr, 0.35, 88); hatches(tr, 0.5, 80);
   arms(tr, 0, P.FOLD); arms(tr, 0.3, [P.FOLD[0] - 4, -120, 40, 0]); arms(tr, 0.7, [-34, -20, 30, 10]); arms(tr, 0.95, [P.WORK[0] - 4, P.WORK[1] + 6, P.WORK[2], P.WORK[3] + 2]); arms(tr, L, P.WORK);
-  C.arms.forEach((a) => { const s = sideK(a.side); add(tr, 'arm_' + a.side + '_tool', 'rotation', [k(0, [0, 0, 0]), k(0.6, [0, 0, 0]), k(1.0, [0, 0, 180 * s]), k(L, [0, 0, 360 * s])]); });
+  C.arms.forEach((a) => { const s = AK(a); add(tr, AP(a) + 'tool', 'rotation', [k(0, [0, 0, 0]), k(0.6, [0, 0, 0]), k(1.0, [0, 0, 180 * s]), k(L, [0, 0, 360 * s])]); });
   tips(tr, 0, 0.2); tips(tr, 0.9, 0.2); tips(tr, 1.1, 1.25); tips(tr, L, 1);
   body(tr, 0, [0, 0, 0], [0, 0, 0]); body(tr, 0.7, [0, 0.12, 0], [-2, 0, 0]); body(tr, L, [0, 0, 0], [0, 0, 0]);
   thr(tr, 0, 0, 1); thr(tr, L, 0, 1); pylons(tr, 0, 0); skids(tr, 0, SK); latch(tr, 0, -0.55, -35); eye(tr, 0, [0, 0, 0], 1); eye(tr, L, [-10, 0, 0], 1.1);
@@ -106,7 +109,7 @@ const docked = (tr, t) => { arms(tr, t, P.FOLD); pylons(tr, t, PY); skids(tr, t,
 // 8 weld_repair
 { const tr = {}; const L = 2; const w = C.arms.find((a) => a.tool === 'weld') || C.arms[0];
   C.arms.forEach((a) => { if (a !== w) { armAt(tr, a, 0, [P.WORK[0] + 4, P.WORK[1], P.WORK[2] + 6, P.WORK[3] + 6]); armAt(tr, a, L, [P.WORK[0] + 4, P.WORK[1], P.WORK[2] + 6, P.WORK[3] + 6]); } });
-  const s = sideK(w.side), b = 'arm_' + w.side + '_';
+  const s = AK(w), b = AP(w);
   for (let i = 0; i <= 8; i++) { const t = i * L / 8, a = i * Math.PI / 2;
     add(tr, b + 'upper', 'rotation', [k(t, [P.WORK[0] - 4 + Math.sin(a) * 1.5, 0, 0])]);
     add(tr, b + 'fore', 'rotation', [k(t, [P.WORK[1] + Math.cos(a) * 2, 0, 0])]);
@@ -122,11 +125,11 @@ const docked = (tr, t) => { arms(tr, t, P.FOLD); pylons(tr, t, PY); skids(tr, t,
   T.weld_repair = [L, 'loop', tr]; }
 // 9 component_repair
 { const tr = {}; const L = 3;
-  C.arms.forEach((a, i) => { const s = sideK(a.side), b = 'arm_' + a.side + '_';
-    const seq = i === 0 ? [[0, -30, 10, 22], [0.75, -18, -10, 34], [1.5, -32, 16, 20], [2.25, -20, -6, 30], [3, -30, 10, 22]]
+  C.arms.forEach((a, i) => { const s = AK(a), b = AP(a);
+    const seq = (a.lead || (!C.arms.some((x) => x.lead) && i === 0)) ? [[0, -30, 10, 22], [0.75, -18, -10, 34], [1.5, -32, 16, 20], [2.25, -20, -6, 30], [3, -30, 10, 22]]
       : [[0, -26, 18, 16], [0.75, -27, 18, 14], [1.5, -24, 12, 20], [2.25, -27, 18, 14], [3, -26, 18, 16]];
     seq.forEach(([t, u, f, wr]) => { add(tr, b + 'upper', 'rotation', [k(t, [u, 0, 0])]); add(tr, b + 'fore', 'rotation', [k(t, [f, 0, 0])]);
-      add(tr, b + 'wrist', 'rotation', [k(t, [wr, 0, i === 1 ? (t % 1.5 === 0 ? 0 : 90 * s) : 0])]);
+      add(tr, b + 'wrist', 'rotation', [k(t, [wr, 0, a.twist ? (t % 1.5 === 0 ? 0 : 90 * s) : 0])]);
       add(tr, b + 'shoulder', 'rotation', [k(t, [0, -(i === 0 ? 10 : 4) * s, 0])]); }); });
   (C.tips || []).forEach((p) => add(tr, p, 'scale', [k(0, [1, 1, 1]), k(0.75, [1.3, 1.3, 1.3]), k(1.5, [1, 1, 1]), k(2.25, [1.3, 1.3, 1.3]), k(3, [1, 1, 1])]));
   for (const [t, y, rx] of [[0, 0, 2], [0.75, -0.1, 4], [1.5, 0, 2], [2.25, -0.1, 4], [3, 0, 2]]) body(tr, t, [0, y, 0], [rx, 0, 0]);
@@ -180,7 +183,7 @@ const docked = (tr, t) => { arms(tr, t, P.FOLD); pylons(tr, t, PY); skids(tr, t,
       add(tr, th.bone, 'rotation', [k(t, [rx, 0, 0])]); add(tr, th.flame, 'scale', [lin(t, [1, f, 1])]); } }
     else { add(tr, th.bone, 'rotation', [k(0, [-6, 0, 0]), k(1.25, [-10, 0, 0]), k(L, [-6, 0, 0])]); add(tr, th.flame, 'scale', [k(0, [1, 1.3, 1]), k(1.25, [1, 1.45, 1]), k(L, [1, 1.3, 1])]); } });
   if (C.rear) add(tr, C.rear.flame, 'scale', [k(0, [1, 1, 0.6]), k(1.2, [1, 1, 0.2]), k(L, [1, 1, 0.6])]);
-  const limp = C.arms[C.arms.length - 1], ls = sideK(limp.side), lb = 'arm_' + limp.side + '_';
+  const limp = C.arms.find((a) => a.limp) || C.arms[C.arms.length - 1], ls = AK(limp), lb = AP(limp);
   C.arms.forEach((a) => { if (a !== limp) { armAt(tr, a, 0, P.FOLD); armAt(tr, a, L, P.FOLD); } });
   for (const [t, u, f] of [[0, -62, -18], [0.6, -54, -30], [1.25, -66, -10], [1.9, -56, -28], [2.5, -62, -18]]) {
     add(tr, lb + 'upper', 'rotation', [k(t, [u, 0, 0])]); add(tr, lb + 'fore', 'rotation', [k(t, [f, 0, 0])]);
@@ -200,6 +203,27 @@ const docked = (tr, t) => { arms(tr, t, P.FOLD); pylons(tr, t, PY); skids(tr, t,
   if (C.extra && C.extra.shutdown) C.extra.shutdown(tr, { add, k, lin, step, L });
   T.shutdown = [L, 'hold', tr]; }
 
+for (const n of ['docked_idle', 'flight_hover', 'inspect_scan', 'dock_approach']) if (C.extra && C.extra[n]) C.extra[n](T[n][2], { add, k, lin, step, L: T[n][0] });
+// Loops: a bone that only holds a pose still gets servo micro-motion (>= 5 loop-closed keys) so nothing in a
+// cycle is frozen or a two-key back-and-forth. Amplitudes are deliberately tiny (<= 0.8 deg, 0.03 u, 4 % scale).
+function densify(len, tr) {
+  let seed = 1;
+  for (const bone in tr) for (const ch in tr[bone]) {
+    const keys = tr[bone][ch]; if (keys.length >= 4) continue;
+    const at = (t) => { // evaluate the sparse track (step-free, linear) at t
+      const ks = keys.slice().sort((a, b) => a[0] - b[0]);
+      if (t <= ks[0][0]) return ks[0][1]; if (t >= ks[ks.length - 1][0]) return ks[ks.length - 1][1];
+      for (let i = 1; i < ks.length; i++) if (t <= ks[i][0]) { const a = ks[i - 1], b = ks[i], u = (t - a[0]) / (b[0] - a[0] || 1); return a[1].map((v, j) => v + (b[1][j] - v) * u); }
+    };
+    const ph = (seed++ * 1.7) % 6.283, amp = ch === 'rotation' ? (bone.includes('arm') ? 0.8 : 0.45) : ch === 'position' ? 0.03 : 0.04;
+    const out = [];
+    for (let i = 0; i <= 4; i++) { const t = len * i / 4, base = at(i === 4 ? 0 : t), w = Math.sin(ph + (i % 4) * Math.PI / 2);
+      const v = ch === 'scale' ? base.map((x) => x * (1 + amp * w)) : base.map((x, j) => x + amp * w * (j === 0 ? 1 : j === 1 ? 0.6 : 0.3));
+      out.push([t, v.map((x) => Math.round(x * 1000) / 1000), 'catmullrom']); }
+    tr[bone][ch] = out;
+  }
+}
+for (const n of C.states) if (T[n][1] === 'loop') densify(T[n][0], T[n][2]);
 const names = [];
 for (const n of C.states) { const [len, loop, tr] = T[n]; VD.anim(A(n), len, loop, tr); names.push(A(n)); }
 VD.restPose();
