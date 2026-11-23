@@ -241,6 +241,23 @@ class AssetPipelineTest(unittest.TestCase):
         self.assertFalse((self.output / "models/block/second_mount.json").exists())
         asset_pipeline.verify_all(self.source.parent, self.output)
 
+    def test_gecko_keyframe_export_and_rig_must_match_editor(self):
+        name = "repair_drone_poc"
+        source = asset_pipeline.SOURCE_ROOT / name
+        for folder in ("geo", "animations", "textures"):
+            dest = self.output / folder / "block"
+            dest.mkdir(parents=True, exist_ok=True)
+            for file in (asset_pipeline.OUTPUT / folder / "block").glob(name + "*"):
+                shutil.copyfile(file, dest / file.name)
+        asset_pipeline._verify_gecko_project(source, self.output)
+        clip_path = self.output / "animations" / "block" / f"{name}.animation.json"
+        animations = json.loads(clip_path.read_text())
+        clip = next(iter(animations["animations"].values()))
+        del clip["bones"][next(iter(clip["bones"]))]
+        clip_path.write_text(json.dumps(animations))
+        with self.assertRaisesRegex(AssetError, "stale tracks"):
+            asset_pipeline._verify_gecko_project(source, self.output)
+
     def _bytes(self):
         return {p.relative_to(self.output).as_posix(): p.read_bytes()
                 for p in self.output.rglob("*") if p.is_file()}
