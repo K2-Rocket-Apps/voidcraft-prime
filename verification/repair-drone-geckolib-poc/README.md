@@ -35,19 +35,36 @@ Both runs use the jars the build verified, with `geckolib-fabric-1.20.1-4.8.4.ja
 - `scripts/client-smoke.sh` — PASS (`geckolib 4.8.4` loaded, resource reload includes the `geckolib` pack, no
   missing-texture warning for a `voidcraft:` model).
 
-## 4. PoC gate (blocked on Blockbench)
+## 4. PoC gate (passed, 2026-11-23)
 
-The PoC stand `voidcraft:repair_drone_poc` (block + `GeoBlockEntity` in `voidcraft-adapter-fabric`,
-`DefaultedBlockGeoModel` + `GeoBlockRenderer` + `AutoGlowingGeoLayer` in `voidcraft-adapter-fabric-client`) is
-in place and waits for the Blockbench-authored assets:
+The drone was authored in Blockbench 5.2.2 through the Blockbench MCP (GeckoLib Models & Animations plugin,
+`geckolib_model` format) with its modelling, UV, texturing, rig-check and animation tools; no hand-written or
+scripted placeholder geometry. Source: [`art/blockbench/repair_drone_poc/repair_drone_poc.bbmodel`](../../art/blockbench/repair_drone_poc/repair_drone_poc.bbmodel).
 
-- `assets/voidcraft/geo/block/repair_drone_poc.geo.json`
-- `assets/voidcraft/animations/block/repair_drone_poc.animation.json` with the looping
-  `animation.repair_drone_poc.hover`
-- `assets/voidcraft/textures/block/repair_drone_poc.png` (+ optional `repair_drone_poc_glowmask.png`)
+- Model: 19 bones, 182 cubes. Armoured hull with bevel strips, seams and panel lines, hazard-striped nose and
+  battery, side intakes, rear fins; four gimballed thruster pods (octagonal body, nozzle ring, glowing exhaust);
+  two articulated arms (shoulder, upper, elbow, wrist, tool) carrying a welder and a diagnostic probe; a sensor
+  head with lens, hood and antenna. `check_rig`: ready to animate (the only notes are the intentionally
+  different tool heads).
+- Texture: 512 x 512 painted over a 128 x 128 UV space (4 px per model pixel); glowmask
+  `repair_drone_poc_glowmask.png` covers the lens, status lights, antenna tip, headlights, light bar, thruster
+  exhaust, reactor core, welder tip and scanner lens.
+- Animation `animation.repair_drone_poc.hover` (4 s loop, catmull-rom, closed loop): hover bob and attitude
+  stabilisation, thruster gimbal, sensor head scan sweep with lens tilt, right arm reach, weld jitter and tool
+  roll with the welder extending and retracting, and the left arm's later reach with a probe scan sweep.
+  `analyze_animation`: no issues, loop gap 0.
+- Exports: `assets/voidcraft/geo/block/repair_drone_poc.geo.json` (`geometry.repair_drone_poc`, format 1.12.0),
+  `assets/voidcraft/animations/block/repair_drone_poc.animation.json`,
+  `assets/voidcraft/textures/block/repair_drone_poc.png` and `repair_drone_poc_glowmask.png`.
 
-Until they land the stand must not be placed: GeckoLib cannot render a model it has not loaded. The gate is
-open only when a Blockbench-authored drone animates in a real client, with screenshots and video recorded here.
+Real client (dev dedicated server + dev client with GeckoLib 4.8.4, Xvfb on the build box): the drone renders
+lit and textured, its joints move, and the glowmask parts glow at night. Previews (not committed) are kept under
+`previews/stage2/blockbench/` and `previews/stage2/minecraft/` on the build box.
+
+Finding: with the Blockbench glowmask, GeckoLib 4.8.4's `AutoGlowingGeoLayer` cut the glowing pixels out of the
+base texture and drew them **black** (its emissive pass uses `LightTexture.FULL_SKY`). `RepairDronePocRenderer`
+now redraws the model once with the glowmask itself as an additive, full-bright `RenderType.eyes` pass and leaves
+the base texture untouched; it still skips the pass when no glowmask exists.
 
 ## 5. GeckoLib pipeline smoke on the box (not the drone, not committed)
 
@@ -60,5 +77,5 @@ a preview of the drone.
   real client.
 - Finding: with no `repair_drone_poc_glowmask.png`, GeckoLib 4.8.4's `AutoGlowingGeoLayer` still draws its
   emissive pass with a texture that never uploaded, and the whole model renders **solid black**. With a glowmask
-  it renders lit and textured. `RepairDronePocRenderer` now runs the glow layer only when the glowmask exists
+  it renders lit and textured. `RepairDronePocRenderer` runs its glow pass only when the glowmask exists
   (checked once per renderer; block entity renderers are rebuilt on resource reload).

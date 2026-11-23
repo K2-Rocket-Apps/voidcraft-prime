@@ -64,8 +64,9 @@ nothing of GeckoLib's). SHA-256: 4.8.4 `e2a8ef67d37cddaf0296dc873fa64cf7753399a5
 
 ## Stage 2 implementation record (Issue #778, 2026-11-23)
 
-Decisions 1-6 are implemented; decision 7 (the PoC gate) is open until the Blockbench-authored drone is shown
-animating in a real client. Evidence: [`verification/repair-drone-geckolib-poc/`](../../verification/repair-drone-geckolib-poc/README.md).
+Decisions 1-7 are implemented. The PoC gate passed on 2026-11-23: the Blockbench-authored drone
+(`art/blockbench/repair_drone_poc/repair_drone_poc.bbmodel`) animates, lit and textured with glowing emissives,
+in a real client with GeckoLib 4.8.4. Evidence: [`verification/repair-drone-geckolib-poc/`](../../verification/repair-drone-geckolib-poc/README.md).
 
 - `gradle.properties` `geckolib_version=4.8.4`; `build.gradle` adds the `exclusiveContent` GeckoLib repository
   (`software.bernie.geckolib`, `com.eliotlash.mclib`) and `modImplementation` only; `gradle.lockfile` and
@@ -86,7 +87,9 @@ animating in a real client. Evidence: [`verification/repair-drone-geckolib-poc/`
   GeckoLib's client-only `renderer` and `model` packages in the server adapter (`CLIENT_TYPE_ON_SERVER`).
 - Obfuscation: the protected jar is built and checked (`verifyProtectedJar`: 0 failures), contains no GeckoLib
   class, and the packaged dedicated server boots with it and GeckoLib 4.8.4 installed.
-- PoC scaffolding: `voidcraft:repair_drone_poc` (block, `GeoBlockEntity` with one `drone` controller looping
-  `animation.repair_drone_poc.hover`, `DefaultedBlockGeoModel`, `GeoBlockRenderer` + `AutoGlowingGeoLayer`). It
-  is not in a creative tab and waits for the Blockbench exports at `geo/block/repair_drone_poc.geo.json`,
-  `animations/block/repair_drone_poc.animation.json` and `textures/block/repair_drone_poc.png` (+ `_glowmask`).
+- PoC stand: `voidcraft:repair_drone_poc` (block, `GeoBlockEntity` with one `drone` controller looping
+  `animation.repair_drone_poc.hover`, `DefaultedBlockGeoModel`, `GeoBlockRenderer` plus a full-bright
+  `RenderType.eyes` glowmask pass). It is not in a creative tab. Assets: `geo/block/repair_drone_poc.geo.json`,
+  `animations/block/repair_drone_poc.animation.json`, `textures/block/repair_drone_poc.png` and
+  `repair_drone_poc_glowmask.png`, exported from the Blockbench source. GeckoLib 4.8.4's `AutoGlowingGeoLayer`
+  is not used: it painted the model black without a glowmask and the glowing parts black with one.
