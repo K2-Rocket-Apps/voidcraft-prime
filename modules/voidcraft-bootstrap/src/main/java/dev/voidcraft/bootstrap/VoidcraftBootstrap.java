@@ -2799,6 +2799,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (navigating != null) {
                 // ADR-0169 D5's hook, as #43 was to supply it: each ship's star map plans with her own drive.
                 navigating.service().useShipCosts(composedWarp::costsOf);
+                // The owner's 2026-11-23 request: an in-system jump to a planet goes on into its orbit.
+                composedWarp.useArrivalHook((ship, leg) -> dev.voidcraft.bootstrap.warp.WarpPlanetEntry.arrived(
+                        server, navigating.service(), ship, leg, (key, text) ->
+                                dev.voidcraft.bootstrap.warp.WarpCrewMessages.send(server, ships, key, text)));
                 // Issue #43: the star map marks where anyone fell out of her bubble.
                 navigating.useOverboard(ship -> composedWarp.overboard().stream()
                         .filter(fallen -> fallen.ship().equals(ship))

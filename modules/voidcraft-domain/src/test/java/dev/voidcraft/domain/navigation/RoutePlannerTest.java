@@ -152,11 +152,11 @@ class RoutePlannerTest {
     }
 
     @Test
-    @DisplayName("from Earth's surface: ascent to low orbit, then on to Mars")
+    @DisplayName("from Earth's surface: ascent to low orbit, then on to Mars by an in-system jump")
     void fromTheSurface() {
         rig.where.put(SHIP, new RouteOrigin.OnSurface(EARTH));
         RoutePlan plan = plan(MARS, RoutePreference.FASTEST);
-        assertEquals(List.of(LegMode.ASCENT, LegMode.ORBIT_DEPARTURE, LegMode.SUBLIGHT), modes(plan));
+        assertEquals(List.of(LegMode.ASCENT, LegMode.ORBIT_DEPARTURE, LegMode.SYSTEM_WARP), modes(plan));
         assertEquals(List.of(EARTH_LOW, EARTH, MARS), stops(plan));
         assertEquals(ChartLevel.CHARTED, plan.legs().get(2).knowledge());
         assertTrue(plan.legs().get(2).features().isEmpty(),

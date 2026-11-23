@@ -278,6 +278,35 @@ class WarpMachineTest {
     }
 
     @Test
+    void anInSystemJumpKeepsItsChargeAsSheDriftsOutOfTheBodySheLeft() {
+        CelestialKey earth = new CelestialKey("voidcraft", "sol/earth");
+        CelestialKey mars = new CelestialKey("voidcraft", "sol/mars");
+        WarpLeg fromEarth = new WarpLeg(WarpLeg.IN_SYSTEM_LANE, earth, mars, 42L, 3.6e11, 0, "Earth", "Mars");
+        assertTrue(fromEarth.inSystem());
+        WarpRecord r = arm(WarpRecord.idle(SHIP), facts(f -> {
+            f.route = new WarpFacts.RouteFact(WarpFacts.RouteStatus.CURRENT, Optional.of(fromEarth), true);
+            return f;
+        }), 1).record();
+        r = machine.tick(r, facts(f -> {
+            f.route = new WarpFacts.RouteFact(WarpFacts.RouteStatus.CURRENT, Optional.of(fromEarth), true);
+            return f;
+        }), 2).record();
+        WarpLeg fromSol = new WarpLeg(WarpLeg.IN_SYSTEM_LANE, SOL, mars, 42L, 3.6e11, 0, "Sol", "Mars");
+        WarpRecord kept = machine.tick(r, facts(f -> {
+            f.route = new WarpFacts.RouteFact(WarpFacts.RouteStatus.CURRENT, Optional.of(fromSol), true);
+            return f;
+        }), 3).record();
+        assertEquals(State.CHARGING, kept.state(), "Earth moved on; the jump to Mars is the same jump");
+        WarpLeg toVenus = new WarpLeg(WarpLeg.IN_SYSTEM_LANE, SOL, new CelestialKey("voidcraft", "sol/venus"), 9L,
+                2.3e11, 0, "Sol", "Venus");
+        WarpRecord down = machine.tick(r, facts(f -> {
+            f.route = new WarpFacts.RouteFact(WarpFacts.RouteStatus.CURRENT, Optional.of(toVenus), true);
+            return f;
+        }), 3).record();
+        assertEquals(Refusal.ROUTE_SUPERSEDED, down.refusal());
+    }
+
+    @Test
     void engageNeedsTheFieldTheBubbleSpeedAndConfirmationInThatOrder() {
         WarpRecord ready = ready().record();
         assertEquals(Refusal.BUBBLE_FULL, machine.command(ready, Intent.ENGAGE, Actor.HELM, false, facts(f -> {

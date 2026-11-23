@@ -192,9 +192,24 @@ public final class RoutePlanner {
                 .filter(level -> level != ChartLevel.UNCHARTED).isPresent();
     }
 
-    /** A step the search found: everything a leg needs, before it is known to be on the best path. */
+    /**
+     * The shortest in-system warp jump offered, world metres beyond the body's arrival radius: anything nearer is
+     * flown at sublight.
+     */
+    public static final double SYSTEM_WARP_MIN_METRES = 50_000.0;
+
+    /** Seconds of tunnel an in-system jump always lasts, however short (WarpRuntime's floor on its transit). */
+    public static final long SYSTEM_WARP_TRANSIT_SECONDS = 5L;
+
+    /**
+     * A step the search found: everything a leg needs, before it is known to be on the best path. {@code celestial}
+     * is an in-system jump's length in celestial metres, what its drive is costed by; zero for every other mode.
+     */
     private record Step(CelestialKey from, CelestialKey to, LegMode mode, Optional<Lane> lane, double distance,
-            long seconds) {
+            long seconds, double celestial) {
+        Step(CelestialKey from, CelestialKey to, LegMode mode, Optional<Lane> lane, double distance, long seconds) {
+            this(from, to, mode, lane, distance, seconds, 0.0);
+        }
     }
 
     /** The one sentinel key the origin is searched under; never a catalog key, since it has no namespace rules. */
@@ -326,10 +341,11 @@ public final class RoutePlanner {
             }
             features.addAll(to.details().disclosedFeatures(knowledge.levelOf(ship, to)));
             boolean warp = step.mode == LegMode.WARP;
-            OptionalDouble energy = costs.energyJoules(step.mode, step.distance);
+            OptionalDouble energy = step.mode == LegMode.SYSTEM_WARP ? costs.energyJoules(LegMode.WARP, step.celestial)
+                    : costs.energyJoules(step.mode, step.distance);
             return new RouteLeg(step.from.equals(ORIGIN) ? Optional.empty() : Optional.of(step.from), step.to,
                     step.mode, step.lane.map(Lane::key), warp ? DistanceFrame.CELESTIAL_METRES
-                            : DistanceFrame.WORLD_METRES, step.distance, step.seconds, energy, warp, level,
+                            : DistanceFrame.WORLD_METRES, step.distance, step.seconds, energy, step.mode.warp(), level,
                     features, step.mode == LegMode.ORBIT_INSERTION || step.mode == LegMode.ORBIT_CHANGE
                             || step.mode == LegMode.ASCENT && to.tier() == DestinationTier.ORBIT
                             ? to.band() : Optional.empty(),
@@ -379,6 +395,7 @@ public final class RoutePlanner {
                     }
                     if (inSpace.system().equals(destinationSystem)) {
                         sublightToBodies(ORIGIN, inSpace.position(), inSpace.system(), Optional.empty(), steps);
+                        systemWarpToBodies(ORIGIN, inSpace.position(), inSpace.system(), Optional.empty(), steps);
                     }
                     warpFrom(ORIGIN, inSpace.system(), steps);
                 } else {
@@ -392,8 +409,10 @@ public final class RoutePlanner {
                     // Warp from a body costs what warp from the root does (lanes join system origins), so a
                     // system's bodies matter only in the system the route ends in.
                     if (node.equals(destinationSystem)) {
-                        position(node).ifPresent(root -> sublightToBodies(node, root, node, Optional.empty(),
-                                steps));
+                        position(node).ifPresent(root -> {
+                            sublightToBodies(node, root, node, Optional.empty(), steps);
+                            systemWarpToBodies(node, root, node, Optional.empty(), steps);
+                        });
                     }
                     warpFrom(node, node, steps);
                 }
@@ -434,10 +453,14 @@ public final class RoutePlanner {
             // A body reached by sublight is never a waypoint for more sublight: it would only "stop" at a body that
             // happens to lie near the line to save its approach radius, which is no route a pilot would fly.
             Step reached = via.get(at.key());
-            boolean passingThrough = reached != null && reached.mode == LegMode.SUBLIGHT && !from.equals(ORIGIN);
+            // The same holds of a body jumped to: a second jump from it is never shorter than one straight there.
+            boolean passingThrough = reached != null && (reached.mode == LegMode.SUBLIGHT
+                    || reached.mode == LegMode.SYSTEM_WARP) && !from.equals(ORIGIN);
             if (system.equals(destinationSystem) && !passingThrough) {
-                position(at.key()).ifPresent(here -> sublightToBodies(from, here, system, Optional.of(at.key()),
-                        steps));
+                position(at.key()).ifPresent(here -> {
+                    sublightToBodies(from, here, system, Optional.of(at.key()), steps);
+                    systemWarpToBodies(from, here, system, Optional.of(at.key()), steps);
+                });
             }
             // An orbit is a dead end but for its own body's other bands and sites: only the destination's body's
             // orbits can be on a best route.
@@ -471,6 +494,41 @@ public final class RoutePlanner {
                 double distance = Math.max(0.0, RouteOrigin.distance(here, there.get()) - body.arrivalRadiusMetres());
                 steps.add(new Step(from, key, LegMode.SUBLIGHT, Optional.empty(), distance,
                         seconds(distance, costs.sublightMetresPerSecond(), LegMode.SUBLIGHT)));
+            }
+        }
+
+        /**
+         * In-system warp (the owner's 2026-11-23 request): a short jump from here to each charted body of the system
+         * that lies far enough off, dropping out just ahead of it. Costed as the drive's warp over the jump's length
+         * in celestial metres (the system's own scale), plus its spool and the tunnel's floor.
+         */
+        private void systemWarpToBodies(CelestialKey from, WorldPoint here, CelestialKey system,
+                Optional<CelestialKey> self, List<Step> steps) {
+            Optional<Double> scale = space.system(system).map(descriptor -> (double) descriptor.metresPerWorldMetre());
+            if (scale.isEmpty()) {
+                return;
+            }
+            for (CelestialKey key : catalog.bodiesIn(system)) {
+                if (self.isPresent() && self.get().equals(key)) {
+                    continue;
+                }
+                Destination body = catalog.destination(key).orElseThrow();
+                if (!usable(body)) {
+                    continue;
+                }
+                edges++;
+                Optional<WorldPoint> there = position(key);
+                if (there.isEmpty()) {
+                    continue;
+                }
+                double distance = Math.max(0.0, RouteOrigin.distance(here, there.get()) - body.arrivalRadiusMetres());
+                if (distance < SYSTEM_WARP_MIN_METRES) {
+                    continue;
+                }
+                double celestial = distance * scale.get();
+                long seconds = seconds(celestial, costs.warpCelestialMetresPerSecond(), LegMode.WARP)
+                        + SYSTEM_WARP_TRANSIT_SECONDS;
+                steps.add(new Step(from, key, LegMode.SYSTEM_WARP, Optional.empty(), distance, seconds, celestial));
             }
         }
 

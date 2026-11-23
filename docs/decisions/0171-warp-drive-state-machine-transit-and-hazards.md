@@ -190,6 +190,40 @@ them go (`TRANSFORM_MISSING`) with no transform to read a velocity from, and kep
 slowed them. A step over `MAX_CARRIED_PER_TICK` (20 blocks, 400 m/s) is now a teleport, not motion: it is not kept as
 velocity, and a release with no transform drops any such velocity.
 
+## Amendment 4 (2026-11-23): warp to a planet of her own system, and on into its orbit
+
+The owner's request: from the Helm's star map, pick a planet, press GO THERE · WARP, warp, drop out and go on into the
+planet; and warp between planets, not only between stars. Root cause of "it cannot be done": warp legs existed only
+on charted lanes between system roots (ADR-0169 D5), so a planet of her own system was a sublight leg (Earth to Mars
+is 3,590 km, about five hours at 200 m/s), and a lane's arrival is 120 km short of the far *star*, never at a planet
+(Tessaly is 400 km from Alpha Centauri's root). And GO THERE only confirmed a route that began with an orbit entry: it
+never asked for it.
+
+- **A new leg mode, `SYSTEM_WARP`** (appended to `LegMode`): a jump from where she is (or from a body, or a system's
+  root after a lane) to a charted body of the same system more than `RoutePlanner.SYSTEM_WARP_MIN_METRES` (50 km)
+  beyond its arrival radius. No lane; world metres for the map; costed as the drive's warp over the jump's length in
+  celestial metres (the system's `metresPerWorldMetre`) plus its spool and a 5 s tunnel floor. A body jumped to is
+  not a waypoint for another jump, as a body flown to is not one for more sublight. Routes such as Sol → Earth's home
+  chart are now `SYSTEM_WARP, ORBIT_INSERTION, DESCENT`, and Sol → Tessaly is `WARP, SYSTEM_WARP`.
+- **The drive flies it as an ordinary leg** on `WarpLeg.IN_SYSTEM_LANE`: the same arm, confirm, engage, corridor,
+  journal and recovery. Its start is where she left normal space (`departedFrom`), else the body or system she armed
+  at; it drops out `SYSTEM_ARRIVAL_SHARE` (0.9) of the body's arrival radius from its centre, *ahead* of it on its
+  orbit (`WarpRuntime.systemArrival`): the body moves several km/s (ADR-0170 A4), so it comes to her and she is in
+  its rendezvous range for longest (about 80 s at Earth). An in-system jump may start inside a body's approach (the
+  gravity-well guard holds interstellar departures only), and the machine keeps its charge when only its start
+  changes (she drifts out of the approach of the body she left while charging); a different destination still
+  supersedes it.
+- **On into the planet.** Ten ticks after such an arrival, when her confirmed route goes on with an orbit insertion
+  into that body, `WarpPlanetEntry` asks for `nav.planet_transition` ENTER_ORBIT (at the chart site the route descends
+  to, if any) under the seated Helm pilot's own session and lease, exactly as a typed `/helm orbit enter`; with no
+  pilot at a Helm console it asks nothing and tells the crew how. On the star map, a route whose first leg is an
+  orbit insertion is GO THERE · ENTER ORBIT (`/helm orbit enter`), and one that starts with an ascent is GO THERE ·
+  LEAVE ORBIT (`/helm orbit leave`). Only bound bodies (today, Earth) have a surface world; another is refused
+  `NOT_BOUND` by name.
+
+Tests: `DefaultChartsTest.inSystemWarp`, `RoutePlannerTest.fromTheSurface`, `WarpSystemJumpTest`,
+`WarpMachineTest.anInSystemJumpKeepsItsChargeAsSheDriftsOutOfTheBodySheLeft`.
+
 ## Consequences
 
 - A warp costs two native moves and the chunks prepared for her; the space between systems is never loaded.

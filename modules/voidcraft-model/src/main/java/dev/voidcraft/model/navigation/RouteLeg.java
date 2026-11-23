@@ -70,8 +70,9 @@ public record RouteLeg(
                 throw new IllegalArgumentException("estimated energy must be finite and non-negative");
             }
         });
-        if ((mode == LegMode.WARP) != lane.isPresent() || (mode == LegMode.WARP) != warpRequired) {
-            throw new IllegalArgumentException("exactly a warp leg has a lane and requires warp");
+        if ((mode == LegMode.WARP) != lane.isPresent() || mode.warp() != warpRequired) {
+            throw new IllegalArgumentException("exactly a lane warp leg has a lane, and exactly a warp leg requires"
+                    + " warp");
         }
         if ((mode == LegMode.WARP) != (frame == DistanceFrame.CELESTIAL_METRES)) {
             throw new IllegalArgumentException("exactly a warp leg is measured in celestial metres");

@@ -565,8 +565,10 @@ public final class WarpMachine {
             return route;
         }
         WarpLeg offered = facts.route().warpLeg().orElseThrow();
-        boolean sameLane = offered.lane().equals(leg.lane()) && offered.from().equals(leg.from())
-                && offered.to().equals(leg.to());
+        // An in-system jump starts from wherever she is, which the route reads afresh each tick (she drifts out of a
+        // body's approach while charging): only its lane and destination must still be the route's.
+        boolean sameLane = offered.lane().equals(leg.lane()) && offered.to().equals(leg.to())
+                && (leg.inSystem() || offered.from().equals(leg.from()));
         return sameLane ? Refusal.NONE : Refusal.ROUTE_SUPERSEDED;
     }
 

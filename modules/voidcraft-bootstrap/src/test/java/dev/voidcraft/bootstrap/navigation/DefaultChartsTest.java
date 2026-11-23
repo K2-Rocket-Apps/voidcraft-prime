@@ -112,6 +112,44 @@ class DefaultChartsTest {
     }
 
     @Test
+    @DisplayName("the owner's 2026-11-23 request: a planet of her own system is a warp jump, and goes on into orbit")
+    void inSystemWarp() throws Exception {
+        catalog();
+        WorldPoint earth = space.worldPositionOf(key("sol/earth"), 0L).orElseThrow();
+        where.put(SHIP, RouteOrigin.inSpace(service.catalog(), space, new WorldPoint(earth.x() + 199_000, earth.y(),
+                earth.z()), 0L).orElseThrow());
+        RoutePlan mars = service.plan(SHIP, key("sol/mars"), RoutePreference.FASTEST).plan().orElseThrow();
+        assertEquals(List.of(LegMode.SYSTEM_WARP), mars.legs().stream().map(leg -> leg.mode()).toList(),
+                "Earth to Mars is one jump, not five hours at sublight");
+        assertTrue(mars.legs().get(0).warpRequired());
+        assertTrue(mars.legs().get(0).lane().isEmpty(), "an in-system jump has no lane");
+        assertTrue(mars.legs().get(0).estimatedSeconds() < 120, "seconds, not hours: "
+                + mars.legs().get(0).estimatedSeconds());
+
+        // From deep space in Sol, Earth's home chart: jump to Earth, insert, descend.
+        where.put(SHIP, RouteOrigin.inSpace(service.catalog(), space, new WorldPoint(0, 0, -1_000_000), 0L)
+                .orElseThrow());
+        RoutePlan home = service.plan(SHIP, key("sol/earth/site/home"), RoutePreference.FASTEST).plan().orElseThrow();
+        assertEquals(List.of(LegMode.SYSTEM_WARP, LegMode.ORBIT_INSERTION, LegMode.DESCENT),
+                home.legs().stream().map(leg -> leg.mode()).toList());
+        assertEquals(key("sol/earth"), home.legs().get(0).to());
+
+        // Another star's planet: the lane, then a jump from its root to the planet.
+        RoutePlan tessaly = service.plan(SHIP, key("centauri/tessaly"), RoutePreference.FASTEST).plan()
+                .orElseThrow();
+        assertEquals(List.of(LegMode.WARP, LegMode.SYSTEM_WARP),
+                tessaly.legs().stream().map(leg -> leg.mode()).toList());
+
+        // A body nearer than the jump's minimum is still flown.
+        WorldPoint mercury = space.worldPositionOf(key("sol/mercury"), 0L).orElseThrow();
+        where.put(SHIP, RouteOrigin.inSpace(service.catalog(), space, new WorldPoint(mercury.x() + 80_000,
+                mercury.y(), mercury.z()), 0L).orElseThrow());
+        RoutePlan near = service.plan(SHIP, key("sol/mercury"), RoutePreference.FASTEST).plan().orElseThrow();
+        assertEquals(List.of(LegMode.SUBLIGHT), near.legs().stream().map(leg -> leg.mode()).toList(),
+                "30 km beyond Mercury's approach is flown, not jumped");
+    }
+
+    @Test
     @DisplayName("the Helm map's bytes hold what the charts disclose and nothing hidden")
     void mapDisclosesOnlyCharts() throws Exception {
         catalog();

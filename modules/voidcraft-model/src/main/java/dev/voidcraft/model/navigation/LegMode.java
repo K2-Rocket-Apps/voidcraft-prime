@@ -24,5 +24,16 @@ public enum LegMode {
     ASCENT,
 
     /** From one of a body's orbit bands out to its approach, to fly on elsewhere. */
-    ORBIT_DEPARTURE
+    ORBIT_DEPARTURE,
+
+    /**
+     * A short warp jump inside one system, to one of its bodies (the owner's 2026-11-23 request): no lane, the drive's
+     * own field, and a drop-out just ahead of the body, inside its rendezvous range.
+     */
+    SYSTEM_WARP;
+
+    /** @return whether only a warp drive can fly a leg of this mode */
+    public boolean warp() {
+        return this == WARP || this == SYSTEM_WARP;
+    }
 }
