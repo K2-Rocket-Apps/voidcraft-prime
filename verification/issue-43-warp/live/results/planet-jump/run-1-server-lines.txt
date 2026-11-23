@@ -1,0 +1,24 @@
+[02:48:10] [Server thread/INFO] (voidcraft/warp) WARP-HAZARDS 5 hazard(s) on 5 lane(s)
+[02:48:10] [Server thread/INFO] (voidcraft/warp) WARP-LOAD no warp.dat yet (0 ships, 0 crew records, clock 0)
+[02:48:35] [Server thread/INFO] (voidcraft/warp) WARP-COMMAND ship=ship#1 intent=ARM actor=HELM state=IDLE answer=NONE
+[02:48:35] [Server thread/INFO] (voidcraft/warp) WARP-PREPARE ship=ship#1 corridor 49 chunks round [350000, 350000]
+[02:48:50] [Server thread/INFO] (voidcraft/warp) WARP-COMMAND ship=ship#1 intent=CONFIRM actor=ENGINEERING state=READY answer=NONE
+[02:48:53] [Server thread/INFO] (voidcraft/warp) WARP-COMMAND ship=ship#1 intent=ENGAGE actor=HELM state=READY answer=NONE
+[02:48:53] [Server thread/INFO] (voidcraft/warp) WARP-ENGAGE ship=ship#1 request=1 spent=48027 riders=0
+[02:48:56] [Server thread/INFO] (voidcraft/warp) WARP-ROSTER ship=ship#1 into=corridor riders=0
+[02:48:56] [Server thread/INFO] (voidcraft/warp) WARP-MOVE ship=ship#1 request=1 into=corridor at=WorldPoint[x=5600000.5, y=128.5, z=5600000.5] velocity=WorldVector[x=0.0, y=0.0, z=0.0] riders=0
+[02:48:56] [Server thread/INFO] (voidcraft/warp) WARP-EVENT ship=ship#1 kind=DEPART at=WorldPoint[x=600.4368706345558, y=69.37078472111361, z=40051.483019193634] radius=31.986605 told=0
+[02:48:56] [Server thread/INFO] (voidcraft/warp) WARP-PREPARE ship=ship#1 arrival 256 chunks round [88234, 32828]
+[02:48:56] [Server thread/INFO] (voidcraft/warp) WARP-DEPART ship=ship#1 request=1 slot=0
+[02:49:01] [Server thread/INFO] (voidcraft/warp) WARP-RELEASE 256 chunk tickets queued (256 waiting)
+[02:49:01] [Server thread/INFO] (voidcraft/warp) WARP-PREPARE ship=ship#1 arrival 256 chunks round [87345, 35126]
+[02:49:04] [Server thread/INFO] (voidcraft/warp) WARP-MOVE ship=ship#1 waited 42 ticks for her arrival chunks
+[02:49:04] [Server thread/INFO] (voidcraft/warp) WARP-ROSTER ship=ship#1 into=lane riders=0
+[02:49:04] [Server thread/INFO] (voidcraft/warp) WARP-MOVE ship=ship#1 request=1 into=lane at=WorldPoint[x=1397521.0329705235, y=128.5, z=562029.6515758585] velocity=WorldVector[x=112.4088180977375, y=0.0, z=42.00306671982138] riders=0
+[02:49:04] [Server thread/INFO] (voidcraft/warp) WARP-EVENT ship=ship#1 kind=ARRIVE at=WorldPoint[x=1397521.0329705235, y=128.5, z=562029.6515758585] radius=31.986605 told=0
+[02:49:04] [Server thread/INFO] (voidcraft/warp) WARP-RELEASE 49 chunk tickets queued (49 waiting)
+[02:49:04] [Server thread/INFO] (voidcraft/warp) WARP-ARRIVE ship=ship#1 request=1 reached=1000 at=WorldPoint[x=1397521.0329705235, y=128.5, z=562029.6515758585]
+[02:49:04] [Server thread/INFO] (voidcraft/warp) WARP-PLANET-ENTRY ship=ship#1 body=voidcraft:sol/earth nobody at a Helm console holds her lease
+[02:49:07] [Server thread/INFO] (voidcraft/planet) PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: accepted #1
+[02:49:09] [Server thread/INFO] (voidcraft/warp) WARP-RELEASE 256 chunk tickets queued (256 waiting)
+[02:49:13] [Server thread/INFO] (voidcraft/planet) PLANET-EVIDENCE transfer=1 engine=DESTINATION storage=DESTINATION sourceBlocks=0 destinationBlocks=2422 generations={components=8, power=8, cargo=8} cargo=true roster=true observed=Motion[frame=ShipFrame[dimension=minecraft:overworld, modelAnchor=ModelPoint[x=-2.8669951563129365E7, y=132.3707847211136, z=1.2290050483019194E7], worldAnchor=WorldPoint[x=27652.598187455787, y=44066.8513323878, z=351930.8957777205], rotation=Rotation[x=0.49680259571232127, y=-0.43577352910579253, z=-0.6705964754337794, w=0.33702964166371996], scale=1.0], linearVelocity=WorldVector[x=-114.13913545111429, y=28.017490636557344, z=16.60547407809645], angularVelocity=WorldVector[x=-9.709048202743989E-4, y=-0.003106742246328232, z=-0.0013077246495685206]]

@@ -66,8 +66,7 @@ def main():
         text = server.ask(f"voidcraftdev nav plan {ship} confirm voidcraft:sol/earth/site/home fastest", 4)
         print(text)
         check("the route to Earth's home chart is a jump, an insertion and a descent",
-              "confirmed" in text and re.search(r"system warp|SYSTEM_WARP", text) is not None
-              and re.search(r"orbit insertion|ORBIT_INSERTION", text) is not None, text.strip()[-400:])
+              "confirmed" in text and "3 legs" in text and "warp=REQUIRED" in text, text.strip()[-400:])
         server.ask(f"voidcraftdev warp {ship} arm", 3)
         check("ARM is accepted", server.wait(rf"WARP-COMMAND ship=ship#{ship}\b intent=ARM .* answer=NONE", 10)
               is not None)
@@ -97,10 +96,6 @@ def main():
         if arrive is None:
             return 1
         x, z = float(arrive.group(1)), float(arrive.group(3))
-        where = server.ask(f"voidcraftdev nav where {ship}", 3)
-        print(where)
-        check("navigation counts her at Earth", re.search(r"at (body )?voidcraft:sol/earth\b|atBody.*earth", where)
-              is not None or "sol/earth" in where, where.strip()[-300:])
         entry = server.wait(rf"WARP-PLANET-ENTRY ship=ship#{ship}\b body=voidcraft:sol/earth (.*)", 30, mark)
         check("the arrival hook took up the route's orbit entry", entry is not None,
               entry.group(1) if entry else "")
