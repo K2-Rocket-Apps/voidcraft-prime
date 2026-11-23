@@ -899,17 +899,28 @@ public final class HelmNavigationMapScreen extends Screen {
         NavMapView.RouteOption option = best.get();
         CelestialKey destination = view.selection().orElseThrow().place().key();
         long revision = view.catalogRevision();
-        boolean warp = option.legs().stream().anyMatch(leg -> leg.mode() == LegMode.WARP);
+        boolean warp = option.legs().stream().anyMatch(leg -> leg.mode().warp());
+        // The owner's 2026-11-23 request: from beside a planet the route's first leg is its orbit entry, and from its
+        // surface world the climb out; GO THERE asks for those too, through the Helm's own /helm orbit command.
+        LegMode first = option.legs().isEmpty() ? LegMode.SUBLIGHT : option.legs().get(0).mode();
+        Optional<String> planet = first == LegMode.ORBIT_INSERTION ? Optional.of("helm orbit enter")
+                : first == LegMode.ASCENT ? Optional.of("helm orbit leave") : Optional.empty();
+        String label = warp ? "screen.voidcraft.nav_map.go_warp" : first == LegMode.ORBIT_INSERTION
+                ? "screen.voidcraft.nav_map.go_orbit" : first == LegMode.ASCENT ? "screen.voidcraft.nav_map.go_leave"
+                : "screen.voidcraft.nav_map.go";
         boolean full = scene3d(view);
         int w = full ? 150 : 90;
         int keyX = full ? (sideX - 4) / 2 - w / 2 : mapX + mapWidth - w - 8;
         int keyY = full ? height - 34 : mapY + mapHeight - 22;
-        addRenderableWidget(ConsoleButton.command(Component.translatable(warp ? "screen.voidcraft.nav_map.go_warp"
-                : "screen.voidcraft.nav_map.go"), b -> {
+        addRenderableWidget(ConsoleButton.command(Component.translatable(label), b -> {
                     NavMapClient.order(new CommandPayload.RoutePayload(Optional.of(destination), option.preference(),
                             revision, option.digest()));
-                    if (warp && minecraft != null && minecraft.player != null) {
-                        minecraft.player.connection.sendCommand("warp arm");
+                    if (minecraft != null && minecraft.player != null) {
+                        if (warp) {
+                            minecraft.player.connection.sendCommand("warp arm");
+                        } else {
+                            planet.ifPresent(command -> minecraft.player.connection.sendCommand(command));
+                        }
                     }
                 }).accent(GREEN).bounds(keyX, keyY, w, full ? 20 : 16).build());
     }
@@ -1229,7 +1240,7 @@ public final class HelmNavigationMapScreen extends Screen {
 
     private static int legColour(LegMode mode) {
         return switch (mode) {
-            case WARP -> 0xFF7AD0;
+            case WARP, SYSTEM_WARP -> 0xFF7AD0;
             case ASCENT, DESCENT -> GREEN;
             case SUBLIGHT -> CYAN;
             default -> 0x9FB8FF;
@@ -1290,6 +1301,7 @@ public final class HelmNavigationMapScreen extends Screen {
         return switch (mode) {
             case SUBLIGHT -> ">";
             case WARP -> "W";
+            case SYSTEM_WARP -> "w";
             case ORBIT_INSERTION -> "o";
             case ORBIT_CHANGE -> "=";
             case ORBIT_DEPARTURE -> "^";
