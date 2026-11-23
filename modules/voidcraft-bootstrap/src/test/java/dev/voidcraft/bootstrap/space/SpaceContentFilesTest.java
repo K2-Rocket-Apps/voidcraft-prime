@@ -125,7 +125,7 @@ class SpaceContentFilesTest {
             assertEquals(14_500_000_000L, earth.visualRadiusMetres());
             assertEquals(SurfaceCategory.TERRAN, earth.category());
             assertEquals(0x6FB4FF, earth.atmosphereRgb());
-            assertEquals(2_400L, earth.rotationPeriodTicks());
+            assertEquals(24_000L, earth.rotationPeriodTicks(), "once a Minecraft day (ADR-0126 Amendment 1)");
             assertEquals(409, earth.axialTiltMilliradians());
             assertEquals(SurfaceCategory.STELLAR, pack.looks().get(key("voidcraft:sol")).category());
             assertEquals(0L, pack.looks().get(key("voidcraft:sol")).visualRadiusMetres(),
