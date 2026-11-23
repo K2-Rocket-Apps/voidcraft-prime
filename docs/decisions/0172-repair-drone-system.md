@@ -113,3 +113,39 @@ fit-out record says so; reload, chunk load, dock, recall, repair, ship copy and 
 - New persistence (drones, bays, fit-out, repair tasks v2) with golden tests; new replication channel with budgets.
 - Alternatives rejected: vanilla entities for drones (world-space physics on moving ships — clipping and drift);
   a parallel "drone repair" path (violates AGENTS.md's one-capability rule); scaling one model across grades (owner).
+
+## Implementation notes (Stage 4, #780–#781)
+
+- **Materials (D3).** `RepairMaterialCatalog` costs every rebuild and component repair by grade; recipes escrow a
+  list of materials all-or-nothing (`RepairTaskCodec` schema 3, schema 2 re-costed on load). Capital armour is
+  restored from capital armour and capital plate from capital plate — never basic plating — for players, scripted
+  crew and drones alike. The Fleet Battle `MatchKit` now issues capital materials for capital hulls, so a match
+  crew can still repair a capital ship by hand; capital repairs cost players more, as intended.
+- **Actors (D1).** A drone is a `RepairActionKey` actor in its own id range (`DroneId.ACTOR_BASE`). `DroneActorRoster`
+  sits first in the repair access chain: a drone must be known, on its own ship's task, at work on that task in
+  range and of sufficient grade, and then still answers to a ship rule built on `MatchRepairAccess`; players never
+  reach drone rules and drones never reach the player port. `DroneRepairInventory` reserves from the drone's hold
+  into a per-drone escrow and consumes or refunds it exactly once.
+- **Supply (D6).** Each item lives in exactly one place: ship cargo, bay locker, drone hold, escrow, a servicing bill
+  or a fabrication order. Lockers draw from same-ship cargo only on demand, at most 16 items a ship a tick
+  (`FabricShipCargo`: vanilla containers inside the ship's own shipyard extent, cached 10 s). Charging and fabrication
+  draw from the bay's own power consumer and stop below half supply.
+- **Life (D7).** Spec section 6/11 numbers are pinned by tests (`DroneTablesTest`): batteries are integer charge
+  units so endurance and recharge are exact. Below 50% a drone finishes its job then services; below 15% it drops
+  work and limps home at half speed; at 0 it is destroyed — its hold goes to the locker if it was docked and is lost
+  if it was flying. A bay fabricates exactly one replacement at a time, the whole bill reserved up front.
+- **Scheduling (D8).** One scheduler per ship re-ranks only on a task-board version change, a freed drone, an order
+  or every 20 ticks. Navigation is resumable A* over 8-cell airspace boxes from the hull surface index, at most
+  2,000 nodes a ship and 8,000 server-wide per tick (hard caps, worst-case expansion included); unread airspace is
+  never flown through.
+- **Commands (D9).** Twelve `drone.*` Damage Control kinds go through `StationCommandBus`; the drone system judges
+  each against authoritative fleet state.
+- **Fleet Battle (D10).** `MatchSideRegistry` notifies listeners from MatchRuntime's own STAGING assignment and
+  RESETTING clear. The same call locks the fleet: drones recall at once, running repairs are interrupted with
+  `DRONE_FLEET_BATTLE_DISABLED` and refunded, fabrication and servicing bills refund, cargo demand clears, and every
+  order and every drone repair action is refused until the reset.
+- **Persistence.** `DroneFleetCodec` schema 1 (golden bytes pinned) under `<world>/voidcraft/drone-fleets/`. In-flight
+  work saves as HOLDING with its escrow; loading returns escrow to the hold, so a save never duplicates an item.
+- **Open for Stage 5/6.** Bays are fitted and preset drones commissioned by Stage 5 (until then no ship has a fleet
+  and the drone tick does nothing); a DISABLED_ADRIFT drone has no recovery yet; the threat signal is shield impacts
+  and hull hits (not yet sensor contacts).

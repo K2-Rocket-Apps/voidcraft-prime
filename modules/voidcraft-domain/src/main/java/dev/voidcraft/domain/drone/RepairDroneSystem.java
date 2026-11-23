@@ -76,7 +76,8 @@ import java.util.TreeMap;
  * <p><b>Never duplicated.</b> Materials are in exactly one of cargo, locker, hold, escrow, a servicing bill or a
  * fabrication order. A destroyed drone's hold spills into the locker if it was docked and is lost if it was flying.
  */
-public final class RepairDroneSystem implements MatchSideListener, ShipLifecycleListener, DamageCommitObserver {
+public final class RepairDroneSystem
+        implements DroneCommandPort, MatchSideListener, ShipLifecycleListener, DamageCommitObserver {
 
     private static final Comparator<BlockTypeId> TYPE_ORDER =
             Comparator.comparing(BlockTypeId::namespace).thenComparing(BlockTypeId::path);

@@ -73,7 +73,9 @@ class CrewCodecTest {
             // same way.
             // Issue #43 (ADR-0171 D4) adds WarpPayload (and the Warp.Intent enum it carries), additive in the same
             // way.
-            "67760f930967c6894a6908586a91ef251470253367140a48f141a5082443a42d";
+            // Issue #781 (ADR-0172) adds DronePayload and the sealed DroneCommand family it carries (DroneId,
+            // DroneBayId, DronePolicy), additive in the same way: no old file names any of them.
+            "22f794ecb89306a49ee7a161b38a5307e43dd15e04d21878315be6868c768e8e";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -122,6 +124,29 @@ class CrewCodecTest {
                 CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
                 "order:route", 1L, 10L);
         CrewShipSnapshot snapshot = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        assertEquals(snapshot, codec.decode(codec.encode(snapshot)));
+    }
+
+    @Test
+    @DisplayName("Issue #781: crew orders to the drone fleet survive a crew snapshot round trip")
+    void droneOrdersRoundTrip() {
+        CrewTask fabricate = CrewTask.posted(new CrewTaskId(3L), CrewSamples.SHIP, StationRoles.DAMAGE_CONTROL,
+                new CrewWork.StationOrder(StationCommandKinds.DRONE_FABRICATE,
+                        new CommandTarget.OnShip(CrewSamples.SHIP),
+                        new CommandPayload.DronePayload(new dev.voidcraft.model.drone.DroneCommand.Fabricate(
+                                new dev.voidcraft.model.drone.DroneBayId(7L),
+                                dev.voidcraft.model.component.ComponentGrade.CAPITAL))),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:drone-fabricate", 1L, 10L);
+        CrewTask behave = CrewTask.posted(new CrewTaskId(4L), CrewSamples.SHIP, StationRoles.DAMAGE_CONTROL,
+                new CrewWork.StationOrder(StationCommandKinds.DRONE_SET_BEHAVIOR,
+                        new CommandTarget.OnShip(CrewSamples.SHIP),
+                        new CommandPayload.DronePayload(new dev.voidcraft.model.drone.DroneCommand.SetBehavior(
+                                dev.voidcraft.model.drone.DronePolicy.EMERGENCY, 3, 2, 25))),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:drone-behaviour", 1L, 10L);
+        CrewShipSnapshot snapshot =
+                new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(fabricate, behave));
         assertEquals(snapshot, codec.decode(codec.encode(snapshot)));
     }
 

@@ -594,6 +594,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** Issue #647, A4: the durable contact episodes and their joule ledgers; null when their store could not open. */
     private volatile dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime contactEpisodes;
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
+    /** Repair drone spec: every fitted ship's drones and their saves; null while no server runs. */
+    private volatile dev.voidcraft.domain.drone.RepairDroneSystem repairDrones;
+    private volatile dev.voidcraft.persistence.drone.DroneFleetPersister droneFleetPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
     private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
@@ -1409,12 +1412,67 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // player port unchanged. It stays empty unless a scenario enlists someone, which only
         // happens behind -Dvoidcraft.devCommands=true; see ScenarioCrewRoster and ADR-0058.
         ScenarioCrewRoster scenarioCrew = new ScenarioCrewRoster();
+        // Repair drone spec sections 10-13: drones act through the same RepairSystem as the crew. They are built
+        // first because the repair system's access and inventory chains hold their roster; the system reaches
+        // back through a late-bound board.
+        RepairSystem[] lateRepairs = new RepairSystem[1];
+        // Same-ship cargo: the containers inside the asking ship's own shipyard extent, cached and bounded.
+        dev.voidcraft.adapter.fabric.drone.FabricShipCargo droneCargo =
+                new dev.voidcraft.adapter.fabric.drone.FabricShipCargo(server, ship -> ships.locator().activeShips()
+                        .stream().filter(handle -> handle.ship().equals(ship)).findFirst()
+                        .flatMap(handle -> ships.state().frameOf(handle).value()
+                                .flatMap(frame -> ships.blocks().extentOf(handle).value()
+                                        .map(extent -> new dev.voidcraft.adapter.fabric.drone.FabricShipCargo.Site(
+                                                frame.dimension(), extent)))));
+        dev.voidcraft.domain.drone.RecentHostility droneThreat = new dev.voidcraft.domain.drone.RecentHostility(
+                ship -> shieldPower.lastImpact(ship).map(dev.voidcraft.domain.shield.ShieldImpactEvent::tick));
+        dev.voidcraft.domain.drone.RepairDroneSystem drones = new dev.voidcraft.domain.drone.RepairDroneSystem(
+                dev.voidcraft.domain.drone.RepairDroneTuning.defaults(),
+                dev.voidcraft.domain.drone.DroneRepairBoard.late(() -> lateRepairs[0]),
+                new dev.voidcraft.domain.drone.DroneTaskTiers(
+                        key -> registry.get(key).value().map(record -> record.typeId())),
+                new dev.voidcraft.domain.drone.DroneNavigator(
+                        new dev.voidcraft.domain.drone.HullSurfaceAirspace(surfaceIndex)),
+                // A bay charges and fabricates only while its own bay consumer is at least half fed.
+                (ship, bay, watts, tick) -> bay.powerConsumer().flatMap(consumer -> allocation.last(ship)
+                        .flatMap(view -> view.attachedFraction(consumer))).filter(f -> f >= 0.5).isPresent(),
+                new dev.voidcraft.domain.drone.ShipCargoPort() {
+                    @Override
+                    public int withdraw(dev.voidcraft.model.ship.ShipKey ship,
+                            dev.voidcraft.model.block.BlockTypeId type, int max) {
+                        return droneCargo.withdraw(ship, type, max);
+                    }
+
+                    @Override
+                    public int deposit(dev.voidcraft.model.ship.ShipKey ship,
+                            dev.voidcraft.model.block.BlockTypeId type, int count) {
+                        return droneCargo.deposit(ship, type, count);
+                    }
+                },
+                droneThreat,
+                dev.voidcraft.domain.drone.DroneBayDoorPort.APERTURE,
+                new dev.voidcraft.domain.drone.DroneFleetBattleLock(matchSides));
+        matchSides.addListener(drones);
+        ships.lifecycle().addLifecycleListener(drones);
+        ships.lifecycle().addLifecycleListener(transition -> {
+            if (transition.to() == dev.voidcraft.model.ship.ShipLifecycleState.RETIRED) {
+                droneCargo.forget(transition.after().ship());
+                droneThreat.forget(transition.after().ship());
+            }
+        });
+        damage.addCommitObserver(drones);
+        damage.addCommitObserver(droneThreat);
+        // A drone's own ship rule: in a match no drone is crew, so it is refused (the Fleet Battle lock again);
+        // outside one the ship's own drones may repair her, never another ship (DroneActorRoster checks that).
+        dev.voidcraft.domain.repair.RepairAccessPort droneShipRule = dev.voidcraft.bootstrap.match.MatchRepairAccess
+                .of(matchSides, (action, task) -> Optional.empty(), (action, task) -> Optional.empty());
         RepairSystem repairs = new RepairSystem(
                 RepairTuning.defaults(),
                 ships.blocks(),
                 registry,
                 // Issue #316: a match ship's own crew repair her by crew membership, not operator level; everyone else
                 // is refused on her, and every other ship is judged by the operator rule as before (ADR-0143 D5).
+                new dev.voidcraft.domain.drone.DroneActorRoster(drones).accessBefore(droneShipRule,
                 scenarioCrew.accessBefore(dev.voidcraft.bootstrap.match.MatchRepairAccess.of(matchSides,
                         repairAccess::validateCrew, (action, task) -> {
                             dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost host = survivalOwnership;
@@ -1430,8 +1488,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 }
                             }
                             return repairAccess.validate(action, task);
-                        })),
-                scenarioCrew.inventoryBefore(inventoryPort(repairInventory)),
+                        }))),
+                new dev.voidcraft.domain.drone.DroneRepairInventory(drones).inventoryBefore(
+                        scenarioCrew.inventoryBefore(inventoryPort(repairInventory))),
                 Optional.of(new RepairHazardPort() {
                     @Override
                     public boolean activeAt(dev.voidcraft.model.ship.ShipKey ship,
@@ -1463,7 +1522,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     }
                 }),
                 damage::nextBlockPlanId);
-        RepairTickDriver repairDriver = new RepairTickDriver(repairs);
+        lateRepairs[0] = repairs;
+        repairDrones = drones;
+        RepairTickDriver repairDriver = new RepairTickDriver(repairs, Optional.of(drones));
         RepairActionGateway repairActions = new RepairActionGateway(repairs, repairLocations);
         FabricRepairGateway repairGateway = new FabricRepairGateway(server, repairActions);
         RepairInteractionBridge.install(repairGateway);
@@ -2405,6 +2466,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new ShieldFrequencyHandler(shieldPower));
         stationBus.register(new ShieldReinforcementHandler(shieldPower));
         stationBus.register(new ShieldColourHandler(shieldPower));
+        // Repair drone spec section 14: Damage Control's DRONES tab orders, judged by the drone system.
+        dev.voidcraft.domain.station.DroneCommandHandler.all(drones).forEach(stationBus::register);
         // ADR-0148: raising shields during camouflage or a cloak starts a controlled decloak instead.
         stationBus.register(new ShieldEnabledHandler(shieldPower, hullFieldSystem));
         dev.voidcraft.domain.station.DefenseCommandHandler.all(hullFieldSystem).forEach(stationBus::register);
@@ -3245,6 +3308,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
             LOGGER.error("Voidcraft repair task state in {} could not be listed; files were left in place",
                     repairTaskDirectory, unreadableDirectory);
         }
+        Path droneFleetDirectory = server.getWorldPath(LevelResource.ROOT)
+                .resolve("voidcraft")
+                .resolve("drone-fleets");
+        dev.voidcraft.persistence.drone.DroneFleetPersister dronePersister =
+                new dev.voidcraft.persistence.drone.DroneFleetPersister(
+                        new dev.voidcraft.persistence.drone.FileDroneFleetStore(droneFleetDirectory,
+                                new dev.voidcraft.persistence.drone.DroneFleetCodec()));
+        try {
+            dronePersister.loadAll(drones, (file, failure) -> LOGGER.error(
+                    "Voidcraft drone fleet file {} in {} could not be read; it was left in place",
+                    file, droneFleetDirectory, failure));
+        } catch (RuntimeException unreadableDirectory) {
+            LOGGER.error("Voidcraft drone fleet state in {} could not be listed; files were left in place",
+                    droneFleetDirectory, unreadableDirectory);
+        }
+        droneFleetPersister = dronePersister;
         Path crewDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("crew");
@@ -4311,6 +4390,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.combatStatusPersister().saveDirty(active.combatStatus());
         active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
         active.repairTaskPersister().saveDirty(active.repairs());
+        saveDroneFleets();
         dev.voidcraft.application.crew.CrewTickDriver crew = crews;
         dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;
         if (crew != null && crewSaves != null) {
@@ -4532,6 +4612,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullShells = null;
             hullSurfaces = null;
             hullFieldPersister = null;
+            repairDrones = null;
+            droneFleetPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
             dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;
             planet = null;
@@ -4664,6 +4746,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 active.repairTaskPersister().saveDirty(active.repairs());
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft repair task persistence did not flush during shutdown", failure);
+            }
+            try {
+                saveDroneFleets();
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft drone fleet persistence did not flush during shutdown", failure);
             }
             try {
                 dev.voidcraft.application.crew.CrewTickDriver crew = crews;
@@ -4813,6 +4900,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             hullShells = null;
             hullSurfaces = null;
             hullFieldPersister = null;
+            repairDrones = null;
+            droneFleetPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
             dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;
             planet = null;
@@ -5156,5 +5245,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     system.inhibitors().roomsOf(ship, inhibitor.key()).size()));
         }
         return rows;
+    }
+
+    /** Writes every changed drone fleet and deletes retired ships' fleets; a no-op while no server runs. */
+    private void saveDroneFleets() {
+        dev.voidcraft.domain.drone.RepairDroneSystem fleetSystem = repairDrones;
+        dev.voidcraft.persistence.drone.DroneFleetPersister saves = droneFleetPersister;
+        if (fleetSystem != null && saves != null) {
+            saves.saveDirty(fleetSystem);
+        }
     }
 }

@@ -284,4 +284,24 @@ class DroneFleetLifeTest {
         assertTrue(view(rig, id).state().docked());
         assertTrue(rig.cargo.withdrawCalls < 50, "withdrawals: " + rig.cargo.withdrawCalls);
     }
+
+    @Test
+    @DisplayName("a committed hull hit damages a drone flying beside the struck cells, and not one docked far away")
+    void blastDamage() {
+        DroneRig rig = new DroneRig();
+        DroneId id = light(rig, true);
+        rig.stockLocker(PLATING, 10);
+        flyOut(rig, id);
+        rig.run(5);
+        ModelPoint pose = view(rig, id).pose();
+        BlockCell near = new BlockCell((int) Math.floor(pose.x()), (int) Math.floor(pose.y()),
+                (int) Math.floor(pose.z()));
+        rig.drones.onDamageCommitted(rig.plan(PLATING, near), rig.now());
+        assertTrue(view(rig, id).health() < LIGHT.maxHealth(), "health " + view(rig, id).health());
+
+        DroneRig far = new DroneRig();
+        DroneId docked = light(far, true);
+        far.drones.onDamageCommitted(far.plan(PLATING, new BlockCell(30, 0, 30)), far.now());
+        assertEquals(LIGHT.maxHealth(), view(far, docked).health());
+    }
 }

@@ -780,6 +780,9 @@ final class ScenarioHarness {
         stationBus = new StationCommandBus(stationProtocol, StationCommandKinds.registered());
         stationBus.register(new dev.voidcraft.domain.station.PlanetTransitionHandler(java.util.Optional::empty));
         dev.voidcraft.domain.station.WarpCommandHandler.all(java.util.Optional::empty).forEach(stationBus::register);
+        // This harness fits no repair drones, so every DRONES tab order meets an unknown drone.
+        dev.voidcraft.domain.station.DroneCommandHandler.all((ship, order) -> java.util.Optional.of(
+                dev.voidcraft.model.drone.DroneFaultCode.UNKNOWN_DRONE)).forEach(stationBus::register);
         stationBus.register(new HelmIntentHandler(helmCommands));
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
         stationBus.register(new PowerBreakerHandler(registry, powerCommands));

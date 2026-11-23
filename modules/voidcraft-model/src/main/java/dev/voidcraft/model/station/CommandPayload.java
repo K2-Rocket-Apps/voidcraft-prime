@@ -1030,4 +1030,16 @@ public sealed interface CommandPayload {
                     0L);
         }
     }
+
+    /**
+     * One DRONES tab order (repair drone spec section 14). Each drone kind admits only its own order type; the
+     * drone system checks the order against authoritative fleet state when it applies.
+     *
+     * @param command the order
+     */
+    record DronePayload(dev.voidcraft.model.drone.DroneCommand command) implements CommandPayload {
+        public DronePayload {
+            Objects.requireNonNull(command, "command");
+        }
+    }
 }
