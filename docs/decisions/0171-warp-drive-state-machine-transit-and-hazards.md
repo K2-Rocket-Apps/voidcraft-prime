@@ -209,7 +209,7 @@ never asked for it.
   journal and recovery. Its start is where she left normal space (`departedFrom`), else the body or system she armed
   at; it drops out `SYSTEM_ARRIVAL_SHARE` (0.9) of the body's arrival radius from its centre, *ahead* of it on its
   orbit (`WarpRuntime.systemArrival`): the body moves several km/s (ADR-0170 A4), so it comes to her and she is in
-  its rendezvous range for longest (about 80 s at Earth). An in-system jump may start inside a body's approach (the
+  its rendezvous range for longest (about 80 s at Earth at the clock of the time; about 13 minutes since ADR-0126 Amendment 1). An in-system jump may start inside a body's approach (the
   gravity-well guard holds interstellar departures only), and the machine keeps its charge when only its start
   changes (she drifts out of the approach of the body she left while charging); a different destination still
   supersedes it.

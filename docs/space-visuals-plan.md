@@ -239,7 +239,7 @@ capture record, with every picture and its pass or fail against these goals, is 
 ## 7. Honest gaps
 
 - **No surface.** Flying into a planet's drawn body lands nowhere; the client says so once. #39 and #41.
-- **Close orbit is a chase at today's orbital clock.** Earth's orbit is 24,000 ticks, about 7.8 km/s in world terms.
+- **Close orbit is a chase at today's orbital clock.** Earth's orbit is 240,000 ticks, about 0.78 km/s in world terms (10x slower since ADR-0126 Amendment 1).
   #39 owns body and orbit frames, and whether planets should move that fast.
 - **The interior near fade is an approximation.** The sunlight pass cannot tell an interior from an exterior, so it
   fades in only beyond 7 to 14 m from the camera. A large hangar seen from inside may be shaded.
