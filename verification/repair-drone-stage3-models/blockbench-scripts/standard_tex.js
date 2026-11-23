@@ -1,0 +1,20 @@
+const M = {
+  hull: { c: '#e5e7e9', style: 'panel', grime: 0.16 },
+  hull2: { c: '#959ea6', style: 'panel' },
+  accent: { c: '#e1782b', style: 'armor', grime: 0.1 },
+  accent2: { c: '#b45a1b', style: 'armor' },
+  dark: { c: '#2b2f34', style: 'panel' },
+  metal: { c: '#7a838b', style: 'brushed' },
+  chrome: { c: '#c8cfd4', style: 'brushed', noise: 0.03 },
+  vent: { c: '#2a2e33', style: 'vent' },
+  grille: { c: '#1d2024', style: 'grille' },
+  rubber: { c: '#232629', style: 'flat', noise: 0.08, seam: false },
+  hazard: { c: '#f0c21a', c2: '#1b1b1b', style: 'hazard' },
+  lens: { c: '#ff5a2a', core: '#fff1d6', glow: '#ff8a3a', style: 'lens', emissive: true },
+  glow_amber: { c: '#ffb043', core: '#fff3d0', style: 'glow', emissive: true },
+  glow_white: { c: '#fff3cf', core: '#ffffff', style: 'glow', emissive: true },
+  glow_red: { c: '#ff4636', core: '#ffc0b0', style: 'glow', emissive: true },
+  glow_green: { c: '#76ff86', core: '#eaffee', style: 'glow', emissive: true },
+  nozzle: { c: '#ff9a3c', core: '#fff4d6', glow: '#ffb35a', style: 'nozzle', emissive: true },
+};
+return VD.texture({ name: params.name, materials: M, sizes: [128, 256], density: params.density || 8 });
