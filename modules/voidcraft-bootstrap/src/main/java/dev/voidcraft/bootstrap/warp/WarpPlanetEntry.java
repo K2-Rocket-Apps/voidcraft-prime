@@ -27,10 +27,10 @@ import org.slf4j.LoggerFactory;
 /**
  * From an in-system jump on into the planet (the owner's 2026-11-23 request: "press warp there, warp, get out and get
  * into the planet"). When a ship's jump arrives at a body and her confirmed route goes on into that body's orbit, the
- * orbit entry is asked for at once, because the body moves on (ADR-0170 A4; at ADR-0126 Amendment 1's clock Earth leaves the
- * rendezvous range in about ten minutes). It is asked as the Helm asks it: {@code nav.planet_transition} under the seated pilot's own session
- * and lease, decided by the station pipeline and the planet runtime like a typed {@code /helm orbit enter}. With
- * nobody at a Helm console it asks nothing and tells the crew how to.
+ * orbit entry is asked for at once, because the body moves on (ADR-0170 A4; at ADR-0126 Amendment 1's clock Earth
+ * leaves the rendezvous range in about ten minutes). It is asked as the Helm asks it: {@code nav.planet_transition}
+ * under the seated pilot's own session and lease, decided by the station pipeline and the planet runtime like a typed
+ * {@code /helm orbit enter}. With nobody at a Helm console it asks nothing and tells the crew how to.
  */
 public final class WarpPlanetEntry {
 
