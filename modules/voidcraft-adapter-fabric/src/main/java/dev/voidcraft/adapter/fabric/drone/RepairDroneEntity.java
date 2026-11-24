@@ -55,7 +55,6 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 public final class RepairDroneEntity extends Entity implements GeoEntity {
 
     public static EntityType<RepairDroneEntity> type;
-    private static final EntityDataAccessor<Vector3f> CARRIER_UP = key(EntityDataSerializers.VECTOR3);
     private static final EntityDataAccessor<Long> SHIP = key(EntityDataSerializers.LONG);
     private static final EntityDataAccessor<BlockPos> ANCHOR = key(EntityDataSerializers.BLOCK_POS);
     private static final EntityDataAccessor<Vector3f> OFFSET = key(EntityDataSerializers.VECTOR3);
@@ -72,6 +71,7 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
     private static final EntityDataAccessor<Optional<BlockPos>> SUPPORT = key(EntityDataSerializers.OPTIONAL_BLOCK_POS);
     private static final EntityDataAccessor<String> PART = key(EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Vector3f> ROTATION = key(EntityDataSerializers.VECTOR3);
+    private static final EntityDataAccessor<Vector3f> CARRIER_UP = key(EntityDataSerializers.VECTOR3);
     private static final DroneState[] STATES = DroneState.values();
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private final Map<String, RawAnimation> clips = new HashMap<>();
@@ -298,9 +298,12 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
         }
         SoundEvent sound = switch (STATES[code]) {
             case POWERING_UP -> SoundEvents.BEACON_ACTIVATE;
-            case PREFLIGHT, CLAMPED -> SoundEvents.IRON_TRAPDOOR_CLOSE;
             case SCANNING -> SoundEvents.AMETHYST_BLOCK_CHIME;
-            case REPAIRING -> SoundEvents.GRINDSTONE_USE;
+            case REPAIRING -> switch (entityData.get(WORK)) {
+                case 1 -> SoundEvents.GRINDSTONE_USE;
+                case 2 -> SoundEvents.FIRE_EXTINGUISH;
+                default -> SoundEvents.REDSTONE_TORCH_BURNOUT;
+            };
             case RETRACT_TOOLS -> SoundEvents.PISTON_CONTRACT;
             case EMERGENCY_RECALL, DISABLED_ADRIFT -> SoundEvents.BEACON_DEACTIVATE;
             default -> null;

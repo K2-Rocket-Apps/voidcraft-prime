@@ -46,6 +46,7 @@ public final class DroneConsoleScreen extends Screen {
     private int left;
     private int top;
     private List<String> controls = List.of();
+    private DroneConsoleReport lastReport;
 
     public DroneConsoleScreen(Screen parent, AbstractContainerMenu menu, int selectedSlot) {
         super(tr("title"));
@@ -61,7 +62,7 @@ public final class DroneConsoleScreen extends Screen {
         left = (width - WIDTH) / 2;
         top = (height - HEIGHT) / 2;
         key(tr("back"), 268, 5, 45, this::onClose, true);
-        var report = seat.report.orElse(null);
+        var report = displayReport();
         if (report == null) {
             return;
         }
@@ -143,7 +144,7 @@ public final class DroneConsoleScreen extends Screen {
         var key = ConsoleButton.command(label, b -> DroneConsoleClient.order(menu.containerId, report, action,
                 action == DroneConsoleAction.FABRICATE ? buildGrade.wireCode() : selectedSlot, argument))
                 .bounds(left + x, top + y, width, 15).build().accent(0xD19663);
-        key.active = !report.locked();
+        key.active = !report.locked() && seat.report.isPresent();
         return addRenderableWidget(key);
     }
 
@@ -192,7 +193,9 @@ public final class DroneConsoleScreen extends Screen {
         }
         // Rebuild only when labels, actions, ordering or available pages change, preserving focus as telemetry moves.
         List<String> next = new ArrayList<>();
-        seat.report.ifPresent(r -> {
+        next.add(Boolean.toString(seat.report.isPresent()));
+        var r = displayReport();
+        if (r != null) {
             next.add(r.behavior().toString());
             next.add(Boolean.toString(r.locked()));
             r.bays().forEach(b -> next.add(b.id() + "/" + b.largest() + "/" + b.fabrication()));
@@ -202,7 +205,7 @@ public final class DroneConsoleScreen extends Screen {
             if (page == 2) {
                 next.add(Integer.toString(stockLines(r).size()));
             }
-        });
+        }
         if (!next.equals(controls)) {
             controls = next;
             rebuildWidgets();
@@ -216,7 +219,7 @@ public final class DroneConsoleScreen extends Screen {
         g.fill(left + 1, top + 1, left + WIDTH - 1, top + 21, 0xFF322C29);
         g.renderOutline(left, top, WIDTH, HEIGHT, 0xFFB07C55);
         text(g, title, 9, 9, AMBER);
-        var r = seat.report.orElse(null);
+        var r = displayReport();
         if (r == null) {
             text(g, tr(seat.initialized ? "unavailable" : "connecting"), 9, 57, DIM);
         } else {
@@ -241,13 +244,22 @@ public final class DroneConsoleScreen extends Screen {
                 text(g, tr("priority"), 9, 114, AMBER);
             }
             g.fill(left + 6, top + 201, left + WIDTH - 6, top + 202, 0xFF665549);
-            Component message = r.locked() ? tr("fault.drone_fleet_battle_disabled") : feedback();
+            boolean offline = seat.report.isEmpty();
+            Component message = offline ? tr("stale") : r.locked()
+                    ? tr("fault.drone_fleet_battle_disabled") : feedback();
             var lines = font.split(message, WIDTH - 18);
             for (int i = 0; i < Math.min(2, lines.size()); i++) {
-                g.drawString(font, lines.get(i), left + 9, top + 207 + i * 10, r.locked() ? AMBER : INK, false);
+                g.drawString(font, lines.get(i), left + 9, top + 207 + i * 10,
+                        r.locked() || offline ? AMBER : INK, false);
             }
         }
         super.render(g, mx, my, partial);
+    }
+
+    private DroneConsoleReport displayReport() {
+        // The last received values belong only to this open seat. No fresh telemetry arrives while access is absent.
+        seat.report.ifPresent(report -> lastReport = report);
+        return lastReport;
     }
 
     private void fleet(GuiGraphics g, DroneConsoleReport r) {

@@ -29,6 +29,13 @@ final class ScenarioDroneCargo implements ShipCargoPort {
     }
 
     @Override
+    public List<RepairMaterial> observedCargo(ShipKey ship) {
+        return cargo.getOrDefault(ship, Map.of()).entrySet().stream()
+                .filter(e -> e.getValue() > 0)
+                .map(e -> new RepairMaterial(e.getKey(), e.getValue())).toList();
+    }
+
+    @Override
     public int withdraw(ShipKey ship, BlockTypeId type, int max) {
         int current = count(ship, type);
         int amount = Math.min(current, max);

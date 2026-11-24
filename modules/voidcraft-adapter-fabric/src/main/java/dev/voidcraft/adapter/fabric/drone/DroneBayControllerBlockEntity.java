@@ -96,6 +96,11 @@ public final class DroneBayControllerBlockEntity extends BlockEntity implements 
             } else if ((next.outer == 0 && old.outer > 0) || (next.inner == 0 && old.inner > 0)) {
                 level.playSound(null, worldPosition, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, .4f, .8f);
             }
+            if (next.released == 100 && old.released < 100) {
+                level.playSound(null, worldPosition, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, .35f, .85f);
+            } else if (next.released == 0 && old.released > 0) {
+                level.playSound(null, worldPosition, SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, .4f, .8f);
+            }
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
         }
     }

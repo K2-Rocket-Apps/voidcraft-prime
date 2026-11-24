@@ -167,6 +167,29 @@ public final class SpaceVisualsWitness {
                         client.player.getX(), client.player.getY(), client.player.getZ(),
                         client.level.dimension().location()));
                 return "reported";
+            case "drone-marker": {
+                if (!(client.screen instanceof dev.voidcraft.adapter.fabric.client.bridge.CaptainConsoleScreen screen)) {
+                    return "not at Captain MSD";
+                }
+                try {
+                    var marks = screen.getClass().getDeclaredField("droneMarks");
+                    marks.setAccessible(true);
+                    var shown = (java.util.Map<?, ?>) marks.get(screen);
+                    if (shown.isEmpty()) {
+                        return "no visible drone marker";
+                    }
+                    var slot = tag.equals("first") ? shown.keySet().iterator().next() : Integer.valueOf(tag);
+                    var rect = shown.get(slot);
+                    if (rect instanceof dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect mark) {
+                        return "marker " + slot + " x=" + (mark.x() + 4) + " y=" + (mark.y() + 5);
+                    }
+                    return "no visible marker for slot " + slot;
+                } catch (ReflectiveOperationException failed) {
+                    return "could not inspect current marker: " + failed;
+                }
+            }
+            case "drone-hull":
+                return droneHull(client, tag.equals("refresh"));
             case "usecross": {
                 if (!(client.hitResult instanceof BlockHitResult hit)
                         || client.hitResult.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) {
@@ -261,6 +284,61 @@ public final class SpaceVisualsWitness {
             }
             default:
                 return "UNKNOWN";
+        }
+    }
+
+    /** Read the vanilla VS render lists the current camera will actually draw. No scene geometry is created here. */
+    private static String droneHull(Minecraft client, boolean refresh) {
+        if (refresh) {
+            client.levelRenderer.needsUpdate();
+        }
+        var pos = client.gameRenderer.getMainCamera().getPosition();
+        var carrier = java.util.stream.StreamSupport.stream(client.level.entitiesForRendering().spliterator(), false)
+                .filter(dev.voidcraft.adapter.fabric.drone.RepairDroneEntity.class::isInstance)
+                .map(dev.voidcraft.adapter.fabric.drone.RepairDroneEntity.class::cast)
+                .min(java.util.Comparator.comparingDouble(drone -> drone.position().distanceToSqr(pos)));
+        if (carrier.isEmpty()) {
+            return "no tracked repair drone; camera=" + pos;
+        }
+        long id = carrier.get().ship();
+        var ship = org.valkyrienskies.mod.api.ValkyrienSkies.getShipById(client.level, id);
+        if (!(ship instanceof org.valkyrienskies.core.api.ships.ClientShip hull)) {
+            return "no client hull for engine=" + id;
+        }
+        // VS 2.4.11 builds its vanilla visible-section list in MixinLevelRendererVanilla. Inspect its real compiled
+        // sections, including which ones contain a bay renderer. A tracked entity alone does not prove the hull drew.
+        try {
+            var fields = client.levelRenderer.getClass().getDeclaredFields();
+            var field = java.util.Arrays.stream(fields)
+                    .filter(f -> f.getName().contains("shipRenderChunks") && java.util.Map.class.isAssignableFrom(f.getType()))
+                    .findFirst().orElseThrow();
+            field.setAccessible(true);
+            var lists = (java.util.Map<?, ?>) field.get(client.levelRenderer);
+            var sections = (java.util.List<?>) lists.get(hull);
+            int drawable = 0;
+            int bays = 0;
+            if (sections != null) {
+                for (Object section : sections) {
+                    var chunkField = section.getClass().getDeclaredField("chunk");
+                    chunkField.setAccessible(true);
+                    var chunk = (net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk)
+                            chunkField.get(section);
+                    var compiled = chunk.getCompiledChunk();
+                    if (!compiled.hasNoRenderableLayers()) {
+                        drawable++;
+                    }
+                    bays += (int) compiled.getRenderableBlockEntities().stream()
+                            .filter(dev.voidcraft.adapter.fabric.drone.DroneBayControllerBlockEntity.class::isInstance)
+                            .count();
+                }
+            }
+            return "engine=" + id + " visible=" + (sections == null ? 0 : sections.size())
+                    + " drawable=" + drawable + " bays=" + bays + " model=" + carrier.get().localPose(1)
+                    + " world=" + carrier.get().position() + " camera=" + pos + " look=" + client.player.getLookAngle()
+                    + " bounds=" + hull.getRenderAABB() + " hidden="
+                    + dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(id);
+        } catch (ReflectiveOperationException | java.util.NoSuchElementException ex) {
+            return "vanilla render lists unavailable: " + ex;
         }
     }
 

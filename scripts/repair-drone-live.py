@@ -79,7 +79,7 @@ def run(args):
             if args.ui:
                 from repair_drone_ui import capture
                 capture(server, origin, ship, args.observer, args.client_dir, args.client_log,
-                        REPORT / f"{args.ship}-ui-{stamp}", args.display)
+                        REPORT / f"{args.ship}-ui-{stamp}", args.display, audio_wave=args.audio_wave)
             x, y, z = origin
             server.send(f"gamemode spectator {args.observer}")
             server.send(f"tp {args.observer} {x + 11} {y + 10} {z - 17} facing {x + 5.5} {y + 5} {z - 12.5}")
@@ -151,9 +151,12 @@ if __name__ == "__main__":
     parser.add_argument("--client-dir", type=Path, default=REPORT / "observer")
     parser.add_argument("--client-log", type=Path)
     parser.add_argument("--display", help="Capture the observer's X display in the console witness")
+    parser.add_argument("--audio-wave", type=Path, help="Recording client's growing 48 kHz stereo OpenAL WAVE file")
     parser.add_argument("--energy", type=int, default=2400)
     parser.add_argument("--seconds", type=int, default=240)
     options = parser.parse_args()
     if options.ui and (not options.observer or not options.client_log or options.ship != "endeavour"):
         parser.error("--ui needs an Endeavour, --observer and --client-log")
+    if options.audio_wave and not (options.ui and options.display):
+        parser.error("--audio-wave needs --ui and --display")
     run(options)

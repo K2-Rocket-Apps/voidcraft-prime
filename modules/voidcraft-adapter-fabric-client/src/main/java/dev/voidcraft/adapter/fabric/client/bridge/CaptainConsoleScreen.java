@@ -365,8 +365,18 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
         drawWarpLine(graphics);
         if (!viewerPage && !crewPage && inHologram(mouseX, mouseY)) {
-            schematic.hoverAt(mouseX, mouseY)
-                    .ifPresent(lines -> graphics.renderComponentTooltip(font, lines, mouseX, mouseY));
+            var selected = droneAt(mouseX, mouseY);
+            if (selected.isPresent()) {
+                var d = selected.get();
+                List<Component> lines = List.of(Component.literal(d.designation()),
+                        Component.translatable("voidcraft.drones.marker", d.grade(), d.bay().value(),
+                                d.state().name().replace('_', ' ')),
+                        Component.translatable("voidcraft.drones.marker_select"));
+                graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+            } else {
+                schematic.hoverAt(mouseX, mouseY)
+                        .ifPresent(lines -> graphics.renderComponentTooltip(font, lines, mouseX, mouseY));
+            }
         }
     }
 
@@ -413,11 +423,10 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0 && minecraft != null) {
-            var selected = droneMarks.entrySet().stream()
-                    .filter(e -> e.getValue().contains(mouseX, mouseY)).findFirst();
+            var selected = droneAt(mouseX, mouseY);
             if (selected.isPresent()) {
                 minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.drone.DroneConsoleScreen(this, menu,
-                        selected.get().getKey()));
+                        selected.get().id().slot()));
                 return true;
             }
         }
@@ -641,6 +650,12 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 "voidcraft.drones.msd",
                 report.units().stream().filter(u -> u.drone().state().away()).count(), report.capacity())),
                 () -> fleetChip.setMessage(Component.translatable("voidcraft.drones.tab")));
+    }
+
+    private Optional<dev.voidcraft.model.drone.DroneView> droneAt(double x, double y) {
+        return menu.drones().report.stream().flatMap(r -> r.units().stream()).map(row -> row.drone())
+                .filter(d -> Optional.ofNullable(droneMarks.get(d.id().slot())).filter(mark -> mark.contains(x, y))
+                        .isPresent()).findFirst();
     }
 
     private void drawDroneMarks(GuiGraphics graphics) {

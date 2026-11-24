@@ -112,8 +112,10 @@ public final class DroneConsoleNetwork {
             state.feedback = "station.no_seat";
             return;
         }
-        var order = state.report.filter(r -> r.ship().value() == expectedShip)
-                .flatMap(report -> action.order(report, slot, argument));
+        // The seat may have recovered its physical context since the last half-second menu update.
+        var ship = new ShipKey(expectedShip);
+        var current = state.report.filter(r -> r.ship().equals(ship)).or(() -> source.apply(ship));
+        var order = current.flatMap(report -> action.order(report, slot, argument));
         if (order.isEmpty()) {
             state.feedback = "fault.invalid_settings";
             return;
