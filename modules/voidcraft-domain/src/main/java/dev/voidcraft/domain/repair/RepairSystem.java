@@ -7,6 +7,7 @@ import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.atmosphere.DamageControlTask;
 import dev.voidcraft.model.atmosphere.DamageControlTaskAccessibility;
@@ -27,6 +28,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.BlockIntegrityChange;
 import dev.voidcraft.model.damage.ComponentStrike;
 import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairFaultCode;
@@ -380,6 +382,14 @@ public final class RepairSystem implements
         return standing.equals(BlockTypeId.AIR) || standing.equals(BREACH_FIELD);
     }
 
+    private static final MaterialCatalog DAMAGE_MATERIALS = ProductionMaterialCatalog.create();
+
+    /** The spent plate can remain as its damage material's slag until the original armour is rebuilt. */
+    private static boolean canReplaceDamage(RepairTask task, BlockTypeId standing) {
+        return vacant(standing) || (!standing.equals(task.replacement())
+                && DAMAGE_MATERIALS.profileOf(task.replacement()).remnant().equals(standing));
+    }
+
     private static final BlockTypeId BREACH_FIELD = new BlockTypeId("voidcraft", "breach_field");
 
     private int dropComponentTasks(ComponentKey key, ShipKey ship, RepairKind only) {
@@ -412,7 +422,7 @@ public final class RepairSystem implements
         BlockTypeId standing = sampled.orElseThrow().type();
         // Rebuilt by hand. A temporary emergency cable over a lost conduit is not a rebuild: it
         // expires, and the conduit is still owed.
-        if (vacant(standing) || standing.equals(PowerTypes.EMERGENCY_CABLE_BLOCK)) {
+        if (canReplaceDamage(task, standing) || standing.equals(PowerTypes.EMERGENCY_CABLE_BLOCK)) {
             return 0;
         }
         interruptTask(id, RepairFaultCode.STALE_TARGET);
@@ -905,7 +915,7 @@ public final class RepairSystem implements
                     && !emergencyCables.orElseThrow().canInstall(task.ship(), block.cell())) {
                 return Optional.of(RepairFaultCode.TARGET_NOT_REPAIRABLE);
             }
-            return vacant(sampled.orElseThrow().type())
+            return canReplaceDamage(task, sampled.orElseThrow().type())
                     ? Optional.empty()
                     : Optional.of(RepairFaultCode.STALE_TARGET);
         }
