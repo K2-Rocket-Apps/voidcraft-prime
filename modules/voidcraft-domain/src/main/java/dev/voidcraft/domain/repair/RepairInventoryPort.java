@@ -4,6 +4,7 @@ import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairMaterial;
 import dev.voidcraft.model.repair.RepairReservation;
 import dev.voidcraft.model.repair.RepairToolId;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -18,6 +19,24 @@ public interface RepairInventoryPort {
 
     /** Reserves a tool-validated material cost, or refuses without moving inventory. */
     Optional<RepairReservation> reserve(RepairActionKey action, RepairToolId tool, RepairMaterial material);
+
+    /**
+     * Reserves every material of a recipe for one action, all or nothing (design spec section 9).
+     *
+     * <p>A single-material list is exactly {@link #reserve(RepairActionKey, RepairToolId, RepairMaterial)}. A port
+     * that holds several material kinds overrides this to take them together; the default refuses a longer list
+     * rather than take part of it, so a port that was never taught several kinds can never half-spend a recipe.
+     *
+     * @param materials the recipe's materials, primary first
+     * @return the reservation covering all of them, or empty without moving inventory
+     */
+    default Optional<RepairReservation> reserve(
+            RepairActionKey action, RepairToolId tool, List<RepairMaterial> materials) {
+        if (materials.size() == 1) {
+            return reserve(action, tool, materials.get(0));
+        }
+        return Optional.empty();
+    }
 
     /** Finalizes a reservation after the physical commit. Must be idempotent. */
     void consume(RepairReservation reservation);

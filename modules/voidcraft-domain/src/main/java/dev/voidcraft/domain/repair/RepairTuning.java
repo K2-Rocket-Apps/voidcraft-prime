@@ -3,6 +3,7 @@ package dev.voidcraft.domain.repair;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.repair.RepairKind;
 import dev.voidcraft.model.repair.RepairMaterial;
+import dev.voidcraft.model.repair.RepairMaterialCatalog;
 import dev.voidcraft.model.repair.RepairRecipe;
 import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.model.repair.RepairTools;
@@ -32,6 +33,16 @@ public record RepairTuning(
         if (maxTasksPerShip <= 0 || maxActiveActions <= 0 || maxCommitsPerTick <= 0 || retainedResults <= 0) {
             throw new IllegalArgumentException("repair tuning bounds must be positive");
         }
+    }
+
+    /**
+     * The grade-correct cost table (design spec section 9). Each family's recipe above supplies the tool and duration;
+     * the catalog supplies the grade and materials from what the task restores.
+     *
+     * @return the catalog
+     */
+    public RepairMaterialCatalog catalog() {
+        return RepairMaterialCatalog.defaults();
     }
 
     /** Conservative server defaults; content balancing remains configuration-owned. */

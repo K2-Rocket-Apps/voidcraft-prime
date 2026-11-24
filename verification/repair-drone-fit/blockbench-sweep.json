@@ -1,0 +1,130 @@
+{
+  "endeavour standard": {
+    "frames": 413,
+    "clampContact": {
+      "clamp_fore_pad_right": 0,
+      "clamp_fore_pad_left": 0,
+      "clamp_aft_pad_right": 0,
+      "clamp_aft_pad_left": 0
+    },
+    "droneMechanismIntersections": [],
+    "hullIntersections": {
+      "endeavour 1": [],
+      "endeavour2 1": [],
+      "endeavour3 1": []
+    }
+  },
+  "endeavour light": {
+    "frames": 413,
+    "clampContact": {
+      "clamp_fore_pad_right": 0.01,
+      "clamp_fore_pad_left": 0.01,
+      "clamp_aft_pad_right": 0.01,
+      "clamp_aft_pad_left": 0.01
+    },
+    "droneMechanismIntersections": [],
+    "hullIntersections": {
+      "endeavour 1": [],
+      "endeavour2 1": [],
+      "endeavour3 1": []
+    }
+  },
+  "endeavour capital": {
+    "frames": 413,
+    "clampContact": {
+      "clamp_fore_pad_right": 0.01,
+      "clamp_fore_pad_left": 0.01,
+      "clamp_aft_pad_right": 0.01,
+      "clamp_aft_pad_left": 0.01
+    },
+    "droneMechanismIntersections": [],
+    "hullIntersections": {
+      "endeavour2 1": []
+    }
+  },
+  "strake standard": {
+    "frames": 415,
+    "clampContact": {
+      "clamp_fore_pad_right": 0,
+      "clamp_fore_pad_left": 0,
+      "clamp_aft_pad_right": 0,
+      "clamp_aft_pad_left": 0
+    },
+    "droneMechanismIntersections": [],
+    "hullIntersections": {
+      "strake 1": [],
+      "strake 2": []
+    }
+  },
+  "strake light": {
+    "frames": 415,
+    "clampContact": {
+      "clamp_fore_pad_right": 0.01,
+      "clamp_fore_pad_left": 0.01,
+      "clamp_aft_pad_right": 0.01,
+      "clamp_aft_pad_left": 0.01
+    },
+    "droneMechanismIntersections": [],
+    "hullIntersections": {
+      "strake 1": [],
+      "strake 2": []
+    }
+  },
+  "bastion capital": {
+    "adjacentIrisGapUnits": 4.294,
+    "frames": 622,
+    "clampContact": {
+      "clamp_fore_pad_right": 0.01,
+      "clamp_fore_pad_left": 0.01,
+      "clamp_aft_pad_right": 0.01,
+      "clamp_aft_pad_left": 0.01
+    },
+    "droneMechanismIntersections": [],
+    "hullIntersections": {
+      "bastion 1": [],
+      "bastion 2": [],
+      "bastion 3": [],
+      "bastion 4": [],
+      "bastion 5": [],
+      "bastion 6": []
+    }
+  },
+  "bastion standard": {
+    "adjacentIrisGapUnits": 4.294,
+    "frames": 622,
+    "clampContact": {
+      "clamp_fore_pad_right": 0,
+      "clamp_fore_pad_left": 0,
+      "clamp_aft_pad_right": 0,
+      "clamp_aft_pad_left": 0
+    },
+    "droneMechanismIntersections": [],
+    "hullIntersections": {
+      "bastion 1": [],
+      "bastion 2": [],
+      "bastion 3": [],
+      "bastion 4": [],
+      "bastion 5": [],
+      "bastion 6": []
+    }
+  },
+  "bastion light": {
+    "adjacentIrisGapUnits": 4.294,
+    "frames": 622,
+    "clampContact": {
+      "clamp_fore_pad_right": 0.01,
+      "clamp_fore_pad_left": 0.01,
+      "clamp_aft_pad_right": 0.01,
+      "clamp_aft_pad_left": 0.01
+    },
+    "droneMechanismIntersections": [],
+    "hullIntersections": {
+      "bastion 1": [],
+      "bastion 2": [],
+      "bastion 3": [],
+      "bastion 4": [],
+      "bastion 5": [],
+      "bastion 6": []
+    }
+  }
+}

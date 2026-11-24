@@ -72,7 +72,7 @@ def _json(path, exact_mesh=False):
         raise AssetError(f"cannot read {path}: {exc}") from exc
 
 
-def _png_size(data, name):
+def _png_size(data, name, max_size=1024):
     if not data.startswith(PNG_SIGNATURE):
         raise AssetError(f"invalid PNG texture {name}")
     offset = len(PNG_SIGNATURE)
@@ -94,7 +94,7 @@ def _png_size(data, name):
             if dimensions is not None or length != 13:
                 raise AssetError(f"invalid PNG header in texture {name}")
             dimensions = struct.unpack_from(">II", payload)
-            if not all(1 <= size <= 1024 for size in dimensions):
+            if not all(1 <= size <= max_size for size in dimensions):
                 raise AssetError(f"invalid PNG dimensions in texture {name}")
             bit_depth, color_type, compression, filtering, interlace = payload[8:13]
             if bit_depth != 8 or color_type not in (2, 6) or (compression, filtering, interlace) != (0, 0, 0):
@@ -671,7 +671,104 @@ def _verify(files, output):
             raise AssetError(f"stale export: {path}")
 
 
-def _render_all(source_root):
+def _verify_gecko_project(source, output):
+    """Blockbench owns these exports. Verify their rig, clip tracks and embedded paint in place."""
+    name = source.name
+    project = _json(source / f"{name}.bbmodel")
+    if (project.get("meta", {}).get("model_format") != "geckolib_model"
+            or project.get("model_identifier") != name):
+        raise AssetError(f"missing asset.json or named GeckoLib project in {source}")
+    locations = [kind for kind in ("block", "entity")
+                 if (output / "geo" / kind / f"{name}.geo.json").is_file()]
+    if len(locations) != 1:
+        raise AssetError(f"{name}: expected exactly one block or entity geometry export")
+    kind = locations[0]
+    try:
+        geometry, = _json(output / "geo" / kind / f"{name}.geo.json")["minecraft:geometry"]
+        desc = geometry["description"]
+        if (desc["identifier"] != f"geometry.{name}"
+                or any(desc[f"texture_{axis}"] != project["resolution"][axis] for axis in ("width", "height"))):
+            raise AssetError(f"{name}: identifier or UV resolution differs from project")
+        groups = {g["uuid"]: g for g in project["groups"]}
+        elements = {e["uuid"]: e for e in project["elements"]}
+        bones = {b["name"]: b for b in geometry["bones"]}
+        if len(bones) != len(groups) or set(bones) != {g["name"] for g in groups.values()}:
+            raise AssetError(f"{name}: exported skeleton differs from project")
+
+        def verify_bone(node, parent=None):
+            group = groups[node["uuid"]]
+            bone = bones[group["name"]]
+            pivot = group["origin"]
+            if bone.get("parent") != parent or bone["pivot"] != [-pivot[0], pivot[1], pivot[2]]:
+                raise AssetError(f"{name}: stale hierarchy or pivot on {group['name']}")
+            cubes = []
+            for child in node["children"]:
+                if isinstance(child, dict):
+                    verify_bone(child, group["name"])
+                else:
+                    cubes.append(elements[child])
+            exported = bone.get("cubes", [])
+            if len(cubes) != len(exported):
+                raise AssetError(f"{name}: missing cubes on {group['name']}")
+            for cube, actual in zip(cubes, exported):
+                low, high = cube["from"], cube["to"]
+                wanted = [-high[0], low[1], low[2]] + [b - a for a, b in zip(low, high)]
+                if any(abs(a - b) > 0.00011 for a, b in zip(actual["origin"] + actual["size"], wanted)):
+                    raise AssetError(f"{name}: stale cube {cube['name']}")
+
+        for node in project["outliner"]:
+            verify_bone(node)
+        animations = _json(output / "animations" / kind / f"{name}.animation.json")["animations"]
+        if not animations or set(animations) != {a["name"] for a in project["animations"]}:
+            raise AssetError(f"{name}: animation names differ from project")
+        for clip in project["animations"]:
+            runtime = animations[clip["name"]]
+            tracks = {track["name"]: {k["channel"] for k in track["keyframes"]}
+                      for track in clip["animators"].values() if track.get("keyframes") and track["type"] == "bone"}
+            if (abs(runtime["animation_length"] - clip["length"]) > 0.00011
+                    or tracks != {bone: set(channels) for bone, channels in runtime["bones"].items()}
+                    or tracks.keys() - bones.keys()):
+                raise AssetError(f"{name}: stale tracks or length in {clip['name']}")
+            for track in clip["animators"].values():
+                for frame in track.get("keyframes", []):
+                    channel = frame["channel"]
+                    keys = runtime["bones"][track["name"]][channel]
+                    if "vector" in keys:
+                        value = keys["vector"]
+                    else:
+                        at_time = int(frame["time"] * clip["snapping"] + 0.5) / clip["snapping"]
+                        at = min(keys, key=lambda t: abs(float(t) - at_time))
+                        if abs(float(at) - at_time) > 0.00011:
+                            raise AssetError(f"{name}: stale key time in {clip['name']}")
+                        entry = keys[at]
+                        if isinstance(entry, dict):
+                            entry = entry.get("post", entry)
+                        value = entry["vector"] if isinstance(entry, dict) else entry
+                    point, = frame["data_points"]
+                    expected = [float(point[axis]) for axis in "xyz"]
+                    if channel in ("position", "rotation"):
+                        expected[0] *= -1
+                    if channel == "rotation":
+                        expected[1] *= -1
+                    if len(value) != 3 or any(abs(a - b) > 0.00011 for a, b in zip(value, expected)):
+                        raise AssetError(f"{name}: stale key value in {clip['name']} on {track['name']}")
+        texture, = project["textures"]
+        prefix = "data:image/png;base64,"
+        data = (output / "textures" / kind / f"{name}.png").read_bytes()
+        if not texture["source"].startswith(prefix) or base64.b64decode(texture["source"][len(prefix):],
+                                                                       validate=True) != data:
+            raise AssetError(f"{name}: body texture differs from embedded paint")
+        dimensions = _png_size(data, name, max_size=4096)
+        glow = (output / "textures" / kind / f"{name}_glowmask.png").read_bytes()
+        if _png_size(glow, name, max_size=4096) != dimensions:
+            raise AssetError(f"{name}: glowmask dimensions differ from body")
+    except AssetError:
+        raise
+    except (KeyError, IndexError, ValueError, TypeError, OSError) as exc:
+        raise AssetError(f"{name}: invalid GeckoLib export: {exc}") from exc
+
+
+def _render_all(source_root, output=OUTPUT):
     source_root = Path(source_root)
     sources = sorted(path for path in source_root.iterdir() if path.is_dir())
     if not sources:
@@ -679,7 +776,10 @@ def _render_all(source_root):
     combined = {}
     for source in sources:
         if not (source / "asset.json").is_file():
-            raise AssetError(f"missing asset.json in {source}")
+            if not (source / f"{source.name}.bbmodel").is_file():
+                raise AssetError(f"missing asset.json in {source}")
+            _verify_gecko_project(source, Path(output))
+            continue
         for relative, data in _render(source).items():
             if relative in combined:
                 raise AssetError(f"duplicate output {relative}")
@@ -711,7 +811,7 @@ def _read_index(output):
 
 
 def export_all(source_root=SOURCE_ROOT, output=OUTPUT):
-    files = _render_all(source_root)
+    files = _render_all(source_root, output)
     previous = _read_index(output)
     stale_paths = []
     for relative in sorted(previous.keys() - files.keys()):
@@ -730,7 +830,7 @@ def export_all(source_root=SOURCE_ROOT, output=OUTPUT):
 
 
 def verify_all(source_root=SOURCE_ROOT, output=OUTPUT):
-    files = _render_all(source_root)
+    files = _render_all(source_root, output)
     if _read_index(output) != json.loads(_index(files))["generated"]:
         raise AssetError(f"stale export index: {Path(output) / INDEX}")
     files[INDEX] = _index(files)

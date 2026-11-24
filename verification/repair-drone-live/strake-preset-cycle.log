@@ -1,0 +1,376 @@
+> forceload add -176 -48 -96 112
+[18:35:49] [Server thread/INFO] (Minecraft) Marked [-11, -3] chunks in minecraft:overworld from [-11, -3] to [-6, 7] to be force loaded
+> voidcraftdev ship spawn strake -144 -60 0
+[18:35:51] [Server thread/INFO] (Minecraft) Spawning the USS Strake as spawned ship 4: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[18:35:51] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step survey: find an empty arena and keep it loaded
+[18:35:51] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Arena: x=-144 y=-59 z=80 (49 x 113 blocks, pads at y=-60; 4 chunks kept loaded)
+[18:35:51] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step strake-pad: lay a packed-ice pad
+[18:35:51] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step uss-strake-assemble: Valkyrien Skies to assemble USS Strake's plate and Voidcraft to discover it
+[18:35:53] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 1463.2 ms from step survey to uss-strake-assemble
+[18:35:53] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 5 DISCOVERED
+[18:35:55] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 5 ACTIVE
+[18:35:55] [Server thread/INFO] (voidcraft-scenario) [SPAWN] USS Strake assembled as USS Strake=ship#5, plate centre cell(-28653568, 128, 12290047)
+[18:35:55] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step uss-strake-fit: fit USS Strake with its blocks
+[18:35:56] [Server thread/INFO] (voidcraft-scenario) [SPAWN] USS Strake: committed 10729 blocks at hull origin cell(-28653568, 128, 12290047)
+[18:35:56] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step uss-strake-discovered: discovery to author USS Strake's components and consoles
+[18:35:56] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 586.1 ms from step uss-strake-assemble to uss-strake-discovered
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] USS Strake shipyard narrowed from 49 chunks to 28
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step strake-drone-bays: commission the repair bays
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step strake-built: announce the ship
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] USS Strake built: 10729 blocks, 761 components discovered, 12 consoles bound
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step setup-engineer: USS Strake's crew take their stations
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] USS Strake: crew at engineering
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step strake-cores: USS Strake's engineer to cap every warp core at 450 W (#241)
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] USS Strake: engineer set 6 warp cores to 450 W so none overheats (#241)
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step setup-engineer-leaves: stand the setup engineer down
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] USS Strake: the setup engineer stood down; every console is free
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step airlock: find the airlock controllers
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step spawned: report the spawn
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] USS Strake spawned as ship#5 at cell(-144, -59, 80): 761 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 4 takes her away.
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Crews at stations. Phase: RUNNING
+[18:35:58] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step stands: the Strake is yours; /voidcraftdev ship despawn 4 takes her away
+> voidcraftdev drones 5
+[18:35:58] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:35:58] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:35:58] [Server thread/INFO] (Minecraft) bay drive ticks=27 window=1200 peakActive=0 p50Us=14.24 p95Us=80.87 p99Us=16453.88 maxUs=16453.88
+[18:35:58] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=0 capacity=1728 locked=false
+> data get block -28653560 131 12290021 Items
+[18:35:59] [Server thread/INFO] (Minecraft) -28653560, 131, 12290021 has the following block data: [{Slot: 0b, id: "voidcraft:hull_plating", Count: 64b}, {Slot: 1b, id: "voidcraft:hull_plating", Count: 64b}, {Slot: 2b, id: "voidcraft:hull_plating", Count: 64b}, {Slot: 3b, id: "voidcraft:power_conduit", Count: 64b}, {Slot: 4b, id: "voidcraft:component_parts", Count: 64b}, {Slot: 5b, id: "voidcraft:console_parts", Count: 32b}, {Slot: 6b, id: "voidcraft:coolant_conduit", Count: 48b}, {Slot: 7b, id: "voidcraft:fire_suppressant", Count: 48b}, {Slot: 8b, id: "voidcraft:emergency_cable", Count: 24b}]
+> voidcraft protection reload
+[18:36:00] [Server thread/INFO] (Minecraft) Damage claims applied from ./voidcraft-repair-drone-verification/./voidcraft/damage-claims.txt
+> voidcraftdev defense 5 strike dorsal 2400 0
+[18:36:01] [Server thread/INFO] (Minecraft) strike DORSAL cell cell(-28653568, 140, 12290018): damage hit at WorldPoint[x=-143.5, y=-45.900000000000006, z=51.5]: queued 1 at local cell(-28653568, 141, 12290018) for the next P7/P8 damage resolve
+> voidcraftdev inspect condition 5
+[18:36:03] [Server thread/INFO] (Minecraft) condition: CRITICAL at tick 21384, 4 cause(s)
+[18:36:03] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28653568, 140, 12290018)]]
+[18:36:03] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28653568, 141, 12290017)]]
+[18:36:03] [Server thread/INFO] (Minecraft)   WARNING HULL_DAMAGED ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28653568, 140, 12290018)]]
+[18:36:03] [Server thread/INFO] (Minecraft)   WARNING HULL_DAMAGED ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28653568, 141, 12290017)]]
+[18:36:03] [Server thread/INFO] (Minecraft) unpowered (intact, not fed; no repair task): 0
+[18:36:03] [Server thread/INFO] (Minecraft) damage control tasks: 2
+[18:36:03] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28653568, 140, 12290018) severity 1.00
+[18:36:03] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28653568, 141, 12290017) severity 1.00
+> voidcraftdev drones 5
+[18:36:04] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:04] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:04] [Server thread/INFO] (Minecraft) bay drive ticks=216 window=1200 peakActive=0 p50Us=6.60 p95Us=26.36 p99Us=279.38 maxUs=16453.88
+[18:36:04] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=1 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:05] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:05] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:05] [Server thread/INFO] (Minecraft) bay drive ticks=231 window=1200 peakActive=0 p50Us=6.80 p95Us=43.83 p99Us=279.38 maxUs=16453.88
+[18:36:05] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=1 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:06] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=POWERING_UP pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:06] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:06] [Server thread/INFO] (Minecraft) bay drive ticks=250 window=1200 peakActive=0 p50Us=6.74 p95Us=43.83 p99Us=279.38 maxUs=16453.88
+[18:36:06] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:07] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:07] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:07] [Server thread/INFO] (Minecraft) bay drive ticks=265 window=1200 peakActive=0 p50Us=6.68 p95Us=39.45 p99Us=279.38 maxUs=16453.88
+[18:36:07] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:08] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 LAUNCH stroke=0/104 NO_POWER drive feed Optional[component#2163]
+[18:36:08] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 LAUNCH stroke=1/104 moving 1
+[18:36:09] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:09] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:09] [Server thread/INFO] (Minecraft) bay drive ticks=295 window=1200 peakActive=1 p50Us=6.58 p95Us=43.83 p99Us=626.85 maxUs=16453.88
+[18:36:09] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:10] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:10] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:10] [Server thread/INFO] (Minecraft) bay drive ticks=310 window=1200 peakActive=1 p50Us=6.63 p95Us=150.74 p99Us=4473.54 maxUs=16453.88
+[18:36:10] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=0 capacity=1728 locked=false
+[18:36:10] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 LAUNCH stroke=19/104 BAY_BUSY outer hatch
+[18:36:10] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 LAUNCH stroke=19/104 BAY_INTERLOCK outer hatch NOT_EVALUATED differential~0kPa
+[18:36:10] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 LAUNCH stroke=20/104 moving 20
+> voidcraftdev drones 5
+[18:36:11] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86535565E7, y=131.58912989075927, z=1.2290020523283057E7] task=Optional[RepairTaskId[value=8]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:11] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:11] [Server thread/INFO] (Minecraft) bay drive ticks=320 window=1200 peakActive=1 p50Us=6.68 p95Us=210.62 p99Us=10111.86 maxUs=20719.88
+[18:36:11] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:12] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86535565E7, y=132.0835252571476, z=1.2290020866896788E7] task=Optional[RepairTaskId[value=8]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:12] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:12] [Server thread/INFO] (Minecraft) bay drive ticks=333 window=1200 peakActive=1 p50Us=6.90 p95Us=224.40 p99Us=10111.86 maxUs=20719.88
+[18:36:12] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=0 capacity=1728 locked=false
+[18:36:12] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 LAUNCH stroke=40/104 moving 40
+> voidcraftdev drones 5
+[18:36:13] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 LAUNCH stroke=60/104 moving 60
+[18:36:13] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86535565E7, y=132.59230234167, z=1.229002093033284E7] task=Optional[RepairTaskId[value=8]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:13] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:13] [Server thread/INFO] (Minecraft) bay drive ticks=355 window=1200 peakActive=1 p50Us=7.13 p95Us=237.77 p99Us=10111.86 maxUs=20719.88
+[18:36:13] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:14] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86535565E7, y=135.89213591981533, z=1.2290020566940663E7] task=Optional[RepairTaskId[value=8]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:14] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:14] [Server thread/INFO] (Minecraft) bay drive ticks=372 window=1200 peakActive=1 p50Us=7.20 p95Us=376.46 p99Us=10111.86 maxUs=20719.88
+[18:36:14] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=0 capacity=1728 locked=false
+[18:36:15] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 LAUNCH stroke=80/104 moving 80
+[18:36:15] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 LAUNCH stroke=84/104 BAY_BUSY outer hatch
+> voidcraftdev drones 5
+[18:36:15] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 LAUNCH stroke=100/104 moving 100
+[18:36:15] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 LAUNCH stroke=104/104 moving 104
+[18:36:16] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=TRANSIT pose=ModelPoint[x=-2.86535585E7, y=136.5, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=99 health=100 fault=Optional.empty
+[18:36:16] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:16] [Server thread/INFO] (Minecraft) bay drive ticks=412 window=1200 peakActive=1 p50Us=7.57 p95Us=626.85 p99Us=10111.86 maxUs=21276.43
+[18:36:16] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:17] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=TRANSIT pose=ModelPoint[x=-2.8653561625E7, y=137.5, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=99 health=100 fault=Optional.empty
+[18:36:17] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:17] [Server thread/INFO] (Minecraft) bay drive ticks=436 window=1200 peakActive=1 p50Us=7.68 p95Us=618.00 p99Us=10111.86 maxUs=21276.43
+[18:36:17] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:18] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=TRANSIT pose=ModelPoint[x=-2.86535645E7, y=137.91666666666666, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=98 health=100 fault=Optional.empty
+[18:36:18] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:18] [Server thread/INFO] (Minecraft) bay drive ticks=455 window=1200 peakActive=1 p50Us=7.92 p95Us=465.25 p99Us=10111.86 maxUs=21276.43
+[18:36:18] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:19] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=TRANSIT pose=ModelPoint[x=-2.86535655E7, y=139.375, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=98 health=100 fault=Optional.empty
+[18:36:19] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:19] [Server thread/INFO] (Minecraft) bay drive ticks=473 window=1200 peakActive=1 p50Us=8.05 p95Us=462.78 p99Us=10111.86 maxUs=21276.43
+[18:36:19] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:21] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=TRANSIT pose=ModelPoint[x=-2.86535655E7, y=140.75, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=98 health=100 fault=Optional.empty
+[18:36:21] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:21] [Server thread/INFO] (Minecraft) bay drive ticks=479 window=1200 peakActive=1 p50Us=8.07 p95Us=462.78 p99Us=10111.86 maxUs=21276.43
+[18:36:21] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:22] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=TRANSIT pose=ModelPoint[x=-2.86535655E7, y=141.5, z=1.229001925E7] task=Optional[RepairTaskId[value=8]] held=1 battery=98 health=100 fault=Optional.empty
+[18:36:22] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:22] [Server thread/INFO] (Minecraft) bay drive ticks=492 window=1200 peakActive=1 p50Us=8.14 p95Us=460.73 p99Us=10111.86 maxUs=21276.43
+[18:36:22] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:23] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=SCANNING pose=ModelPoint[x=-2.86535655E7, y=141.5, z=1.22900175E7] task=Optional[RepairTaskId[value=8]] held=1 battery=97 health=100 fault=Optional.empty
+[18:36:23] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:23] [Server thread/INFO] (Minecraft) bay drive ticks=501 window=1200 peakActive=1 p50Us=8.23 p95Us=385.07 p99Us=9309.02 maxUs=21276.43
+[18:36:23] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:25] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=SCANNING pose=ModelPoint[x=-2.86535655E7, y=141.5, z=1.22900175E7] task=Optional[RepairTaskId[value=8]] held=1 battery=97 health=100 fault=Optional.empty
+[18:36:25] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:25] [Server thread/INFO] (Minecraft) bay drive ticks=515 window=1200 peakActive=1 p50Us=8.40 p95Us=385.07 p99Us=9309.02 maxUs=21276.43
+[18:36:25] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:26] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=REPAIRING pose=ModelPoint[x=-2.86535655E7, y=141.5, z=1.22900175E7] task=Optional[RepairTaskId[value=8]] held=1 battery=97 health=100 fault=Optional.empty
+[18:36:26] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:26] [Server thread/INFO] (Minecraft) bay drive ticks=523 window=1200 peakActive=1 p50Us=8.53 p95Us=376.46 p99Us=9309.02 maxUs=21276.43
+[18:36:26] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:27] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=VERIFYING pose=ModelPoint[x=-2.86535655E7, y=141.5, z=1.22900175E7] task=Optional.empty held=0 battery=97 health=100 fault=Optional.empty
+[18:36:27] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:27] [Server thread/INFO] (Minecraft) bay drive ticks=530 window=1200 peakActive=1 p50Us=8.58 p95Us=376.46 p99Us=9309.02 maxUs=21276.43
+[18:36:27] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:28] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=RETRACT_TOOLS pose=ModelPoint[x=-2.86535655E7, y=141.5, z=1.22900175E7] task=Optional.empty held=0 battery=97 health=100 fault=Optional.empty
+[18:36:28] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:28] [Server thread/INFO] (Minecraft) bay drive ticks=541 window=1200 peakActive=1 p50Us=8.63 p95Us=324.61 p99Us=9309.02 maxUs=21276.43
+[18:36:28] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:29] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.8653565083333332E7, y=141.5, z=1.22900175E7] task=Optional.empty held=0 battery=96 health=100 fault=Optional.empty
+[18:36:29] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:29] [Server thread/INFO] (Minecraft) bay drive ticks=551 window=1200 peakActive=1 p50Us=8.83 p95Us=324.61 p99Us=9309.02 maxUs=21276.43
+[18:36:29] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:31] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.8653562E7, y=141.5, z=1.22900175E7] task=Optional.empty held=0 battery=96 health=100 fault=Optional.empty
+[18:36:31] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:31] [Server thread/INFO] (Minecraft) bay drive ticks=564 window=1200 peakActive=1 p50Us=8.85 p95Us=299.55 p99Us=9309.02 maxUs=21276.43
+[18:36:31] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:31] [Server thread/INFO] (Minecraft) DroneCam lost connection: Disconnected
+[18:36:31] [Server thread/INFO] (Minecraft) DroneCam left the game
+[18:36:32] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.86535595E7, y=141.5, z=1.22900175E7] task=Optional.empty held=0 battery=96 health=100 fault=Optional.empty
+[18:36:32] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:32] [Server thread/INFO] (Minecraft) bay drive ticks=574 window=1200 peakActive=1 p50Us=8.85 p95Us=299.55 p99Us=9309.02 maxUs=21276.43
+[18:36:32] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:33] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.86535565E7, y=136.6388525404779, z=1.22900175E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty
+[18:36:33] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:33] [Server thread/INFO] (Minecraft) bay drive ticks=611 window=1200 peakActive=1 p50Us=8.69 p95Us=280.66 p99Us=5916.64 maxUs=21276.43
+[18:36:33] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=1 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:34] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.86535565E7, y=136.5, z=1.229001925E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty
+[18:36:34] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]
+[18:36:34] [Server thread/INFO] (Minecraft) bay drive ticks=623 window=1200 peakActive=1 p50Us=8.79 p95Us=279.38 p99Us=5916.64 maxUs=21276.43
+[18:36:34] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=1 capacity=1728 locked=false
+[18:36:34] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 RECOVER stroke=104/104 NO_POWER drive feed Optional[component#2163]
+[18:36:34] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 RECOVER stroke=103/104 moving 103
+[18:36:35] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 RECOVER stroke=100/104 moving 100
+> voidcraftdev drones 5
+[18:36:35] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86535565E7, y=136.5, z=1.22900205E7] task=Optional.empty held=0 battery=94 health=100 fault=Optional.empty
+[18:36:35] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=PREFLIGHT pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:35] [Server thread/INFO] (Minecraft) bay drive ticks=648 window=1200 peakActive=1 p50Us=8.85 p95Us=296.32 p99Us=5916.64 maxUs=21276.43
+[18:36:35] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+[18:36:35] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 RECOVER stroke=85/104 BAY_BUSY outer hatch
+[18:36:36] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 RECOVER stroke=85/104 BAY_INTERLOCK outer hatch NOT_EVALUATED differential~0kPa
+> voidcraftdev drones 5
+[18:36:37] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86535565E7, y=136.369743411389, z=1.2290020514344428E7] task=Optional.empty held=0 battery=94 health=100 fault=Optional.empty
+[18:36:37] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=PREFLIGHT pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:37] [Server thread/INFO] (Minecraft) bay drive ticks=656 window=1200 peakActive=1 p50Us=8.91 p95Us=385.07 p99Us=7667.03 maxUs=21276.43
+[18:36:37] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+[18:36:37] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 RECOVER stroke=80/104 moving 80
+> voidcraftdev drones 5
+[18:36:37] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 RECOVER stroke=60/104 moving 60
+[18:36:37] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 LAUNCH stroke=0/104 NO_POWER drive feed Optional[component#1596]
+[18:36:37] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 LAUNCH stroke=1/104 moving 1
+[18:36:38] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86535565E7, y=132.15811371296667, z=1.22900209781476E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty
+[18:36:38] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=PREFLIGHT pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:38] [Server thread/INFO] (Minecraft) bay drive ticks=692 window=1200 peakActive=2 p50Us=9.27 p95Us=465.25 p99Us=7667.03 maxUs=21276.43
+[18:36:38] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:38] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 RECOVER stroke=40/104 moving 40
+[18:36:38] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 LAUNCH stroke=19/104 BAY_BUSY outer hatch
+[18:36:38] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 LAUNCH stroke=19/104 BAY_INTERLOCK outer hatch NOT_EVALUATED differential~0kPa
+[18:36:38] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 LAUNCH stroke=20/104 moving 20
+[18:36:39] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 RECOVER stroke=20/104 moving 20
+[18:36:39] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 RECOVER stroke=20/104 BAY_BUSY outer hatch
+[18:36:39] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty
+[18:36:39] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=PREFLIGHT pose=ModelPoint[x=-2.86535785E7, y=131.9947382789811, z=1.2290020233388076E7] task=Optional[RepairTaskId[value=7]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:39] [Server thread/INFO] (Minecraft) bay drive ticks=722 window=1200 peakActive=2 p50Us=9.56 p95Us=618.00 p99Us=5916.64 maxUs=21276.43
+[18:36:39] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+[18:36:39] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 LAUNCH stroke=40/104 moving 40
+[18:36:39] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#1 RECOVER stroke=0/104 moving 0
+[18:36:39] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 LAUNCH stroke=60/104 moving 60
+> voidcraftdev drones 5
+[18:36:39] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 LAUNCH stroke=80/104 moving 80
+[18:36:39] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 LAUNCH stroke=84/104 BAY_BUSY outer hatch
+[18:36:40] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_CHARGING pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty
+[18:36:40] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=PREFLIGHT pose=ModelPoint[x=-2.86535785E7, y=136.5, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=100 health=100 fault=Optional.empty
+[18:36:40] [Server thread/INFO] (Minecraft) bay drive ticks=780 window=1200 peakActive=2 p50Us=9.97 p95Us=557.93 p99Us=5916.64 maxUs=21276.43
+[18:36:40] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:41] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 LAUNCH stroke=100/104 moving 100
+[18:36:41] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 LAUNCH stroke=104/104 moving 104
+[18:36:41] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_CHARGING pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=96 health=100 fault=Optional.empty
+[18:36:41] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=TRANSIT pose=ModelPoint[x=-2.8653578375E7, y=136.5, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=99 health=100 fault=Optional.empty
+[18:36:41] [Server thread/INFO] (Minecraft) bay drive ticks=795 window=1200 peakActive=2 p50Us=10.04 p95Us=640.57 p99Us=7667.03 maxUs=21276.43
+[18:36:41] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:42] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_CHARGING pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=98 health=100 fault=Optional.empty
+[18:36:42] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=TRANSIT pose=ModelPoint[x=-2.86535735E7, y=136.75, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=99 health=100 fault=Optional.empty
+[18:36:42] [Server thread/INFO] (Minecraft) bay drive ticks=821 window=1200 peakActive=2 p50Us=9.93 p95Us=618.00 p99Us=5916.64 maxUs=21276.43
+[18:36:42] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:43] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:43] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=TRANSIT pose=ModelPoint[x=-2.8653571E7, y=137.5, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=99 health=100 fault=Optional.empty
+[18:36:43] [Server thread/INFO] (Minecraft) bay drive ticks=839 window=1200 peakActive=2 p50Us=9.80 p95Us=618.00 p99Us=5916.64 maxUs=21276.43
+[18:36:43] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:44] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:44] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=TRANSIT pose=ModelPoint[x=-2.86535695E7, y=140.5, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=98 health=100 fault=Optional.empty
+[18:36:44] [Server thread/INFO] (Minecraft) bay drive ticks=872 window=1200 peakActive=2 p50Us=9.63 p95Us=556.70 p99Us=5916.64 maxUs=21276.43
+[18:36:44] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:46] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:46] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=SCANNING pose=ModelPoint[x=-2.86535695E7, y=140.5, z=1.22900185E7] task=Optional[RepairTaskId[value=7]] held=1 battery=97 health=100 fault=Optional.empty
+[18:36:46] [Server thread/INFO] (Minecraft) bay drive ticks=891 window=1200 peakActive=2 p50Us=9.53 p95Us=556.70 p99Us=5916.64 maxUs=21276.43
+[18:36:46] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:47] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:47] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=VERIFYING pose=ModelPoint[x=-2.86535695E7, y=140.5, z=1.22900185E7] task=Optional.empty held=0 battery=97 health=100 fault=Optional.empty
+[18:36:47] [Server thread/INFO] (Minecraft) bay drive ticks=917 window=1200 peakActive=2 p50Us=9.45 p95Us=522.97 p99Us=5648.73 maxUs=21276.43
+[18:36:47] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:48] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:48] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.86535695E7, y=140.5, z=1.22900185E7] task=Optional.empty held=0 battery=97 health=100 fault=Optional.empty
+[18:36:48] [Server thread/INFO] (Minecraft) bay drive ticks=930 window=1200 peakActive=2 p50Us=9.44 p95Us=513.62 p99Us=5648.73 maxUs=21276.43
+[18:36:48] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:49] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:49] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.865357125E7, y=140.5, z=1.22900185E7] task=Optional.empty held=0 battery=96 health=100 fault=Optional.empty
+[18:36:49] [Server thread/INFO] (Minecraft) bay drive ticks=941 window=1200 peakActive=2 p50Us=9.45 p95Us=497.61 p99Us=5648.73 maxUs=21276.43
+[18:36:49] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:51] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:51] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.865357275E7, y=140.5, z=1.22900185E7] task=Optional.empty held=0 battery=96 health=100 fault=Optional.empty
+[18:36:51] [Server thread/INFO] (Minecraft) bay drive ticks=947 window=1200 peakActive=2 p50Us=9.46 p95Us=497.61 p99Us=5648.73 maxUs=21276.43
+[18:36:51] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:52] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:52] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.865357575E7, y=140.5, z=1.22900185E7] task=Optional.empty held=0 battery=96 health=100 fault=Optional.empty
+[18:36:52] [Server thread/INFO] (Minecraft) bay drive ticks=959 window=1200 peakActive=2 p50Us=9.46 p95Us=497.61 p99Us=5648.73 maxUs=21276.43
+[18:36:52] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:53] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:53] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.865357775E7, y=140.5, z=1.22900185E7] task=Optional.empty held=0 battery=96 health=100 fault=Optional.empty
+[18:36:53] [Server thread/INFO] (Minecraft) bay drive ticks=967 window=1200 peakActive=2 p50Us=9.48 p95Us=465.80 p99Us=5648.73 maxUs=21276.43
+[18:36:53] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:54] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:54] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.86535785E7, y=139.625, z=1.22900185E7] task=Optional.empty held=0 battery=96 health=100 fault=Optional.empty
+[18:36:54] [Server thread/INFO] (Minecraft) bay drive ticks=978 window=1200 peakActive=2 p50Us=9.46 p95Us=465.80 p99Us=5648.73 maxUs=21276.43
+[18:36:54] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:55] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:55] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.86535785E7, y=136.5, z=1.2290018916666666E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty
+[18:36:55] [Server thread/INFO] (Minecraft) bay drive ticks=997 window=1200 peakActive=2 p50Us=9.44 p95Us=465.25 p99Us=5648.73 maxUs=21276.43
+[18:36:55] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:56] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 RECOVER stroke=104/104 NO_POWER drive feed Optional[component#1596]
+[18:36:56] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 RECOVER stroke=103/104 moving 103
+[18:36:57] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:57] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKING pose=ModelPoint[x=-2.86535785E7, y=136.5, z=1.22900205E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty
+[18:36:57] [Server thread/INFO] (Minecraft) bay drive ticks=1010 window=1200 peakActive=2 p50Us=9.44 p95Us=497.61 p99Us=5648.73 maxUs=21276.43
+[18:36:57] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+[18:36:57] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 RECOVER stroke=100/104 moving 100
+> voidcraftdev drones 5
+[18:36:58] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:58] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKING pose=ModelPoint[x=-2.86535785E7, y=136.5, z=1.22900205E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty
+[18:36:58] [Server thread/INFO] (Minecraft) bay drive ticks=1025 window=1200 peakActive=2 p50Us=9.50 p95Us=522.97 p99Us=5916.64 maxUs=31906.99
+[18:36:58] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+[18:36:58] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 RECOVER stroke=85/104 BAY_BUSY outer hatch
+[18:36:58] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 RECOVER stroke=85/104 BAY_INTERLOCK outer hatch NOT_EVALUATED differential~0kPa
+[18:36:58] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 RECOVER stroke=80/104 moving 80
+> voidcraftdev drones 5
+[18:36:59] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:36:59] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKING pose=ModelPoint[x=-2.86535785E7, y=134.98033979953834, z=1.229002033264834E7] task=Optional.empty held=0 battery=94 health=100 fault=Optional.empty
+[18:36:59] [Server thread/INFO] (Minecraft) bay drive ticks=1041 window=1200 peakActive=2 p50Us=9.53 p95Us=618.00 p99Us=5916.64 maxUs=31906.99
+[18:36:59] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:36:59] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 RECOVER stroke=60/104 moving 60
+[18:37:00] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:37:00] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKING pose=ModelPoint[x=-2.86535785E7, y=132.15811371296667, z=1.22900200218524E7] task=Optional.empty held=0 battery=94 health=100 fault=Optional.empty
+[18:37:00] [Server thread/INFO] (Minecraft) bay drive ticks=1061 window=1200 peakActive=2 p50Us=9.63 p95Us=640.57 p99Us=5916.64 maxUs=31906.99
+[18:37:00] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:37:01] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:37:01] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKING pose=ModelPoint[x=-2.86535785E7, y=132.15811371296667, z=1.22900200218524E7] task=Optional.empty held=0 battery=94 health=100 fault=Optional.empty
+[18:37:01] [Server thread/INFO] (Minecraft) bay drive ticks=1064 window=1200 peakActive=2 p50Us=9.63 p95Us=668.98 p99Us=5916.64 maxUs=31906.99
+[18:37:01] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:37:02] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:37:02] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKING pose=ModelPoint[x=-2.86535785E7, y=132.153894581437, z=1.2290020029089967E7] task=Optional.empty held=0 battery=94 health=100 fault=Optional.empty
+[18:37:02] [Server thread/INFO] (Minecraft) bay drive ticks=1070 window=1200 peakActive=2 p50Us=9.65 p95Us=709.10 p99Us=5916.64 maxUs=31906.99
+[18:37:02] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+[18:37:02] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 RECOVER stroke=40/104 moving 40
+> voidcraftdev drones 5
+[18:37:03] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:37:03] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKING pose=ModelPoint[x=-2.86535785E7, y=131.8798735614747, z=1.2290020330869393E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty
+[18:37:03] [Server thread/INFO] (Minecraft) bay drive ticks=1081 window=1200 peakActive=2 p50Us=9.73 p95Us=774.73 p99Us=7831.67 maxUs=123557.05
+[18:37:03] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 5
+[18:37:04] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 RECOVER stroke=20/104 moving 20
+[18:37:05] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:37:05] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKING pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty
+[18:37:05] [Server thread/INFO] (Minecraft) bay drive ticks=1093 window=1200 peakActive=2 p50Us=9.77 p95Us=889.88 p99Us=7831.67 maxUs=123557.05
+[18:37:05] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+[18:37:05] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 RECOVER stroke=20/104 BAY_BUSY outer hatch
+> voidcraftdev drones 5
+[18:37:06] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:37:06] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKING pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty
+[18:37:06] [Server thread/INFO] (Minecraft) bay drive ticks=1110 window=1200 peakActive=2 p50Us=9.88 p95Us=961.40 p99Us=7667.03 maxUs=123557.05
+[18:37:06] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=1 docked=1 locker=0 capacity=1728 locked=false
+[18:37:06] [Server thread/INFO] (voidcraft/drone-bay) ship#5 bay#2 RECOVER stroke=0/104 moving 0
+> voidcraftdev drones 5
+[18:37:07] [Server thread/INFO] (Minecraft) drone USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:37:07] [Server thread/INFO] (Minecraft) drone USS Strake 2 grade=STANDARD bay=2 state=DOCKED_CHARGING pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty
+[18:37:07] [Server thread/INFO] (Minecraft) bay drive ticks=1127 window=1200 peakActive=2 p50Us=9.84 p95Us=953.91 p99Us=7667.03 maxUs=123557.05
+[18:37:07] [Server thread/INFO] (Minecraft) fleet ship#5 drones=2 active=0 docked=2 locker=0 capacity=1728 locked=false
+> voidcraftdev inspect condition 5
+[18:37:08] [Server thread/INFO] (Minecraft) condition: NOMINAL at tick 22352, 0 cause(s)
+[18:37:08] [Server thread/INFO] (Minecraft) unpowered (intact, not fed; no repair task): 0
+[18:37:08] [Server thread/INFO] (Minecraft) damage control tasks: 0
+> execute unless block -28653568 140 12290018 minecraft:air
+[18:37:10] [Server thread/INFO] (Minecraft) Test passed
+> data get block -28653560 131 12290021 Items
+[18:37:11] [Server thread/INFO] (Minecraft) -28653560, 131, 12290021 has the following block data: [{Slot: 0b, id: "voidcraft:hull_plating", Count: 62b}, {Slot: 1b, id: "voidcraft:hull_plating", Count: 64b}, {Slot: 2b, id: "voidcraft:hull_plating", Count: 64b}, {Slot: 3b, id: "voidcraft:power_conduit", Count: 64b}, {Slot: 4b, id: "voidcraft:component_parts", Count: 64b}, {Slot: 5b, id: "voidcraft:console_parts", Count: 32b}, {Slot: 6b, id: "voidcraft:coolant_conduit", Count: 48b}, {Slot: 7b, id: "voidcraft:fire_suppressant", Count: 48b}, {Slot: 8b, id: "voidcraft:emergency_cable", Count: 24b}]

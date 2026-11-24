@@ -1,0 +1,44 @@
+{
+  "preset": "endeavour3",
+  "ship": 4,
+  "attacker": 2,
+  "launcher": 493,
+  "weapon": "TORPEDO",
+  "initialOrders": 35,
+  "openOrdersAtSnapshot": 34,
+  "confirmedRestoredCells": [
+    [
+      -28657669,
+      130,
+      12290032
+    ]
+  ],
+  "initialStores": {
+    "barrels": [
+      235
+    ],
+    "locker": 0,
+    "aboard": 0
+  },
+  "finalStores": {
+    "barrels": [
+      234
+    ],
+    "locker": 0,
+    "aboard": 0
+  },
+  "consumed": 1,
+  "observedStates": [
+    "DOCKED_IDLE",
+    "POWERING_UP",
+    "PREFLIGHT",
+    "TRANSIT",
+    "SCANNING",
+    "RESUPPLY_RETURN",
+    "DOCKING"
+  ],
+  "shieldSetup": "Earlier torpedoes collapsed the aft shield. A shield-only fixture held it down before the damaging round.",
+  "dock": [
+    "Endeavour 3 1 grade=STANDARD bay=1 state=CLAMPED pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=92 health=100 fault=Optional.empty"
+  ]
+}

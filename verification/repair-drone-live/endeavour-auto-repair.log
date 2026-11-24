@@ -1,0 +1,29 @@
+[18:15:04] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86658505E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:15:04] [Server thread/INFO] (Minecraft) condition: NOMINAL at tick 1023, 0 cause(s)
+[18:15:04] [Server thread/INFO] (Minecraft) damage control tasks: 0
+[18:15:04] [Server thread/INFO] (Minecraft) -28665853, 131, 12290033 has the following block data: [{Slot: 0b, id: "voidcraft:hull_plating", Count: 64b}, {Slot: 1b, id: "voidcraft:hull_plating", Count: 32b}, {Slot: 2b, id: "voidcraft:power_conduit", Count: 32b}, {Slot: 3b, id: "voidcraft:component_parts", Count: 32b}, {Slot: 4b, id: "voidcraft:console_parts", Count: 16b}, {Slot: 5b, id: "voidcraft:coolant_conduit", Count: 24b}, {Slot: 6b, id: "voidcraft:fire_suppressant", Count: 24b}, {Slot: 7b, id: "voidcraft:emergency_cable", Count: 12b}]
+[18:15:04] [Server thread/INFO] (Minecraft) strike DORSAL cell cell(-28665856, 137, 12290060): damage hit at WorldPoint[x=0.5000029163063274, y=-48.900018630474186, z=61.50001893287489]: queued 1 at local cell(-28665856, 138, 12290060) for the next P7/P8 damage resolve
+[18:15:09] [Server thread/INFO] (Minecraft) damage control tasks: 1
+[18:15:09] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28665856, 137, 12290060) severity 1.00
+[18:15:27] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=POWERING_UP pose=ModelPoint[x=-2.86658505E7, y=130.5, z=1.22900345E7] task=Optional[RepairTaskId[value=1]] held=1 battery=100 health=100 fault=Optional.empty
+[18:15:28] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86658505E7, y=130.5, z=1.22900345E7] task=Optional[RepairTaskId[value=1]] held=1 battery=100 health=100 fault=Optional.empty
+[18:15:29] [Server thread/INFO] (Minecraft) damage control tasks: 1
+[18:15:29] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28665856, 137, 12290060) severity 1.00
+[18:15:35] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=TRANSIT pose=ModelPoint[x=-2.8665853E7, y=135.5, z=1.22900345E7] task=Optional[RepairTaskId[value=1]] held=1 battery=99 health=100 fault=Optional.empty
+[18:15:44] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=SCANNING pose=ModelPoint[x=-2.86658555E7, y=139.5, z=1.22900605E7] task=Optional[RepairTaskId[value=1]] held=1 battery=96 health=100 fault=Optional.empty
+[18:15:45] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=RETRACT_TOOLS pose=ModelPoint[x=-2.86658555E7, y=139.5, z=1.22900605E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty
+[18:15:46] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.866585375E7, y=139.5, z=1.22900605E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty
+[18:15:48] [Server thread/INFO] (Minecraft) condition: NOMINAL at tick 1899, 0 cause(s)
+[18:15:48] [Server thread/INFO] (Minecraft) damage control tasks: 0
+[18:15:55] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86658505E7, y=135.5, z=1.22900345E7] task=Optional.empty held=0 battery=91 health=100 fault=Optional.empty
+[18:16:00] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=CLAMPED pose=ModelPoint[x=-2.86658505E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=89 health=100 fault=Optional.empty
+[18:16:01] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=DOCKED_CHARGING pose=ModelPoint[x=-2.86658505E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=90 health=100 fault=Optional.empty
+[18:16:07] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86658505E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:16:08] [Server thread/INFO] (Minecraft) condition: NOMINAL at tick 2287, 0 cause(s)
+[18:16:08] [Server thread/INFO] (Minecraft) damage control tasks: 0
+[18:16:27] [Server thread/INFO] (Minecraft) condition: NOMINAL at tick 2679, 0 cause(s)
+[18:16:27] [Server thread/INFO] (Minecraft) damage control tasks: 0
+[18:16:28] [Server thread/INFO] (Minecraft) -28665853, 131, 12290033 has the following block data: [{Slot: 0b, id: "voidcraft:hull_plating", Count: 63b}, {Slot: 1b, id: "voidcraft:hull_plating", Count: 32b}, {Slot: 2b, id: "voidcraft:power_conduit", Count: 32b}, {Slot: 3b, id: "voidcraft:component_parts", Count: 32b}, {Slot: 4b, id: "voidcraft:console_parts", Count: 16b}, {Slot: 5b, id: "voidcraft:coolant_conduit", Count: 24b}, {Slot: 6b, id: "voidcraft:fire_suppressant", Count: 24b}, {Slot: 7b, id: "voidcraft:emergency_cable", Count: 12b}]
+[18:16:28] [Server thread/INFO] (Minecraft) condition: NOMINAL at tick 2687, 0 cause(s)
+[18:16:28] [Server thread/INFO] (Minecraft) damage control tasks: 0
+[18:16:28] [Server thread/INFO] (Minecraft) [Not Secure] [Server] Repaired dorsal cell is solid

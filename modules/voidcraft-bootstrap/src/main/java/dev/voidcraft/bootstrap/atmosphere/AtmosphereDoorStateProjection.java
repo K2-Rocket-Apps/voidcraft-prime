@@ -9,6 +9,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.adapter.fabric.audio.ShipCuePacket;
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock;
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
+import dev.voidcraft.adapter.fabric.drone.RepairDroneRegistrations;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.ComponentListener;
@@ -198,6 +199,7 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
         }
         BlockState current = level.getBlockState(position);
         if (!(current.getBlock() == AtmosphereRegistrations.PRESSURE_DOOR_BLOCK
+                || current.getBlock() == RepairDroneRegistrations.BAY_LEAF_BLOCK
                 || current.getBlock() == AtmosphereRegistrations.BLAST_DOOR_BLOCK)) {
             return true;
         }
@@ -209,7 +211,7 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
                 position,
                 current.setValue(AtmosphereDoorBlock.OPEN, open),
                 Block.UPDATE_CLIENTS));
-        if (applied[0]) {
+        if (applied[0] && current.getBlock() != RepairDroneRegistrations.BAY_LEAF_BLOCK) {
             // What the crew hear is the door the server moved, at the door: the client picks the sound.
             ShipCuePacket.broadcast(level, position,
                     open ? ShipCuePacket.Kind.DOOR_OPENED : ShipCuePacket.Kind.DOOR_CLOSED);

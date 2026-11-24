@@ -58,7 +58,7 @@ class EndeavourPlanetLimitsTest {
         for (Map.Entry<String, Blueprint> ship : endeavours().entrySet()) {
             int blocks = ship.getValue().blocks().size();
             assertTrue(blocks <= PlanetTransfer.MAX_HULL_BLOCKS, ship.getKey() + " has " + blocks + " blocks");
-            assertEquals(2_374, blocks, ship.getKey() + ": the three share one layout");
+            assertEquals(2_388, blocks, ship.getKey() + ": the three share one layout");
             int worst = 0;
             for (int ox = 0; ox < 16; ox++) {
                 for (int oz = 0; oz < 16; oz++) {

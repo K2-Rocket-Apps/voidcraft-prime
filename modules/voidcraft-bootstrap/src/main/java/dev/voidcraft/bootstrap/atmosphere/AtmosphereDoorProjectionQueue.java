@@ -41,10 +41,10 @@ final class AtmosphereDoorProjectionQueue {
     void onComponentEvent(ComponentEvent event) {
         Objects.requireNonNull(event, "event");
         if (event instanceof ComponentEvent.OwnershipTransferred transferred) {
-            if (AtmosphereTypes.DOOR.equals(transferred.before().typeId())) {
+            if (AtmosphereTypes.isAtmosphereType(transferred.before().typeId())) {
                 queue(transferred.before(), false);
             }
-            if (AtmosphereTypes.DOOR.equals(transferred.after().typeId())) {
+            if (AtmosphereTypes.isAtmosphereType(transferred.after().typeId())) {
                 queue(transferred.after(), openOf(transferred.after()));
             }
             return;
@@ -54,7 +54,7 @@ final class AtmosphereDoorProjectionQueue {
                 : event instanceof ComponentEvent.Updated updated
                         ? updated.after()
                         : ((ComponentEvent.Removed) event).record();
-        if (!AtmosphereTypes.DOOR.equals(record.typeId())) {
+        if (!AtmosphereTypes.isAtmosphereType(record.typeId())) {
             return;
         }
         if (event instanceof ComponentEvent.Updated updated
@@ -81,7 +81,7 @@ final class AtmosphereDoorProjectionQueue {
                 pendingStates.getOrDefault(ship, Map.of()));
         if (requiresFull(ship)) {
             for (ComponentRecord record : fullRecords) {
-                if (AtmosphereTypes.DOOR.equals(record.typeId())) {
+                if (AtmosphereTypes.isAtmosphereType(record.typeId())) {
                     targets.put(record.placement().cell(), openOf(record));
                 }
             }

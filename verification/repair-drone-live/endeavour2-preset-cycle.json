@@ -1,0 +1,41 @@
+{
+  "preset": "endeavour2",
+  "ship": 3,
+  "worldOrigin": [
+    144,
+    -59,
+    48
+  ],
+  "damage": "developer exterior blast",
+  "target": "-28661760 137 12290060",
+  "initialStores": {
+    "barrels": [
+      432
+    ],
+    "locker": 0,
+    "aboard": 0
+  },
+  "finalStores": {
+    "barrels": [
+      431
+    ],
+    "locker": 0,
+    "aboard": 0
+  },
+  "consumed": 1,
+  "returnSamples": [
+    {
+      "state": "RESUPPLY_RETURN",
+      "drone": "Endeavour 2 1 grade=CAPITAL bay=1 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.86617545E7, y=135.5, z=1.2290034712906372E7] task=Optional.empty held=0 battery=90 health=250 fault=Optional.empty"
+    },
+    {
+      "state": "DOCKING",
+      "drone": "Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKING pose=ModelPoint[x=-2.86617545E7, y=135.5, z=1.22900345E7] task=Optional.empty held=0 battery=89 health=250 fault=Optional.empty"
+    },
+    {
+      "state": "DOCKED_CHARGING",
+      "drone": "Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_CHARGING pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=89 health=250 fault=Optional.empty"
+    }
+  ],
+  "launchEvidence": "endeavour2-preset-cycle.log"
+}

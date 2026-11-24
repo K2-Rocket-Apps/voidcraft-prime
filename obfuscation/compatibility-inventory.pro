@@ -125,6 +125,7 @@
 -keep class dev.voidcraft.model.automation.AutomationTriggerKind { *; }
 -keep class dev.voidcraft.model.automation.EngagementRules { *; }
 -keep class dev.voidcraft.model.celestial.CelestialKey { *; }
+-keep class dev.voidcraft.model.component.ComponentGrade { *; }
 -keep class dev.voidcraft.model.component.ComponentKey { *; }
 -keep class dev.voidcraft.model.crew.CrewActor { *; }
 -keep class dev.voidcraft.model.crew.CrewActorState { *; }
@@ -140,6 +141,22 @@
 -keep class dev.voidcraft.model.crew.CrewWork { *; }
 -keep class dev.voidcraft.model.crew.CrewWork$DamageControl { *; }
 -keep class dev.voidcraft.model.crew.CrewWork$StationOrder { *; }
+-keep class dev.voidcraft.model.drone.DroneBayId { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$AssignTask { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$CancelFabrication { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$Fabricate { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$Launch { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$Pause { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$Recall { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$RecallAll { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$Resume { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$Service { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$SetAuto { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$SetBehavior { *; }
+-keep class dev.voidcraft.model.drone.DroneCommand$SetPriority { *; }
+-keep class dev.voidcraft.model.drone.DroneId { *; }
+-keep class dev.voidcraft.model.drone.DronePolicy { *; }
 -keep class dev.voidcraft.model.ewar.EwarMode { *; }
 -keep class dev.voidcraft.model.firecontrol.AimMode { *; }
 -keep class dev.voidcraft.model.firecontrol.BankFamily { *; }
@@ -166,6 +183,7 @@
 -keep class dev.voidcraft.model.pointdefense.PointDefenseMode { *; }
 -keep class dev.voidcraft.model.power.PowerFamily { *; }
 -keep class dev.voidcraft.model.power.PowerPriority { *; }
+-keep class dev.voidcraft.model.repair.RepairTaskId { *; }
 -keep class dev.voidcraft.model.repair.RepairToolId { *; }
 -keep class dev.voidcraft.model.sensor.SensorMode { *; }
 -keep class dev.voidcraft.model.shield.ShieldColour { *; }
@@ -189,6 +207,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$DefensePowerPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$DefenseStealthPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$DoorControlPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$DronePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$EngageAllNullstarTogglePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$EngageAllPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$EwarModePayload { *; }
@@ -363,6 +382,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.computer.ComputerStationScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.computer.LumenOverlayScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.defense.DefenseConsoleScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.drone.DroneConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.hangar.HangarScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.match.MatchResultsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.menu.VoidcraftMenuScreen

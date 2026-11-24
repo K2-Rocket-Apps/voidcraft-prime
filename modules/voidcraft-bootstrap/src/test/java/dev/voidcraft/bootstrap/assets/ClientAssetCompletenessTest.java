@@ -158,6 +158,7 @@ final class ClientAssetCompletenessTest {
         dev.voidcraft.adapter.fabric.transporter.TransporterIds.class,
         PersonalCombatIds.class,
         dev.voidcraft.adapter.fabric.warp.WarpIds.class,
+        dev.voidcraft.adapter.fabric.drone.RepairDroneIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
         RepairRegistrations.class,
@@ -182,6 +183,7 @@ final class ClientAssetCompletenessTest {
         PersonalCombatRegistrations.class,
         dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations.class,
         dev.voidcraft.adapter.fabric.warp.WarpRegistrations.class,
+        dev.voidcraft.adapter.fabric.drone.RepairDroneRegistrations.class,
     };
 
     @Test

@@ -42,7 +42,9 @@ tasks.register("verifySelectedPins") {
             "org.valkyrienskies.core:api"                 : project.vs_core_version,
             "org.valkyrienskies.core:internal"            : project.vs_core_version,
             "org.valkyrienskies.core:impl"                : project.vs_core_version,
-            "org.valkyrienskies.core:util"                : project.vs_core_version
+            "org.valkyrienskies.core:util"                : project.vs_core_version,
+            // ADR-0173: external runtime animation mod, pinned exactly.
+            "software.bernie.geckolib:geckolib-fabric-1.20.1": project.geckolib_version
         ]
 
         def problems = []
@@ -118,4 +120,43 @@ tasks.register("writeResolutionManifest") {
 
 tasks.named("check") {
     dependsOn tasks.named("verifySelectedPins"), tasks.named("writeResolutionManifest")
+}
+
+// ADR-0173: GeckoLib is an external Fabric mod, installed beside Valkyrien Skies. Nothing of it may
+// ship inside the Voidcraft jar: no GeckoLib or mclib class, and no nested GeckoLib jar. A stray
+// include(...) or a fat-jar change would otherwise bundle a second, unmanaged copy that fights the
+// player's installed GeckoLib.
+tasks.register("checkNoBundledGeckoLib") {
+    group = "verification"
+    description = "Assert the remapped Voidcraft jar contains no GeckoLib classes or nested jars (ADR-0173)."
+
+    def remapped = tasks.named("remapJar")
+    dependsOn remapped
+    inputs.files(remapped).withPropertyName("remappedJar")
+
+    doLast {
+        def jarFile = remapped.get().archiveFile.get().asFile
+        def offending = []
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            zip.entries().each { entry ->
+                def name = entry.name
+                def lowered = name.toLowerCase(Locale.ROOT)
+                if (name.startsWith("software/bernie/")
+                        || name.startsWith("com/eliotlash/")
+                        || (lowered.startsWith("meta-inf/jars/")
+                            && (lowered.contains("geckolib") || lowered.contains("mclib")))) {
+                    offending << name
+                }
+            }
+        }
+        if (!offending.empty) {
+            throw new GradleException("ADR-0173: GeckoLib must stay an external mod, but ${jarFile.name} bundles "
+                    + "${offending.size()} GeckoLib entries, e.g.:\n  " + offending.take(10).join("\n  "))
+        }
+        logger.lifecycle("checkNoBundledGeckoLib: {} contains no GeckoLib classes or nested jars.", jarFile.name)
+    }
+}
+
+tasks.named("check") {
+    dependsOn tasks.named("checkNoBundledGeckoLib")
 }

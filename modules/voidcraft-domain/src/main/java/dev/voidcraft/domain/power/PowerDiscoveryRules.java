@@ -85,6 +85,8 @@ public final class PowerDiscoveryRules {
      * @param catalog the catalog to extend
      */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
+        register(catalog, new dev.voidcraft.model.block.BlockTypeId("voidcraft", "drone_bay_feed"),
+                PowerTypes.CONSUMER, 2);
         register(catalog, PowerTypes.CONDUIT_BLOCK, PowerTypes.CONDUIT, 0);
         register(catalog, PowerTypes.EMERGENCY_CABLE_BLOCK, PowerTypes.CONDUIT, 0,
                 EMERGENCY_CABLE_LINK_CAPACITY);

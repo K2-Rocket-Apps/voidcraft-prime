@@ -320,7 +320,8 @@ public final class SandboxScenario implements ScenarioDefinition {
      * @return the setup steps
      */
     static List<ScenarioStep> endeavourTwo(CrewedShip ship) {
-        return endeavour(ship, "e2-", 0, 0, BlockFacing.SOUTH, true, EndeavourTwoHull.blueprint(), fitted());
+        return endeavour(ship, "e2-", 0, 0, BlockFacing.SOUTH, true, EndeavourTwoHull.blueprint(), fitted(),
+                PresetDroneBays.ENDEAVOUR_TWO);
     }
 
     /** @return Endeavour 2's keeper: her one starboard airlock, where the Endeavour's is */
@@ -357,7 +358,8 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     /** Endeavour's own build and fitting steps, with the complete STANDARD refit blueprint. */
     static List<ScenarioStep> endeavourThree(CrewedShip ship) {
-        return endeavour(ship, "e3-", 0, 0, BlockFacing.SOUTH, true, EndeavourThreeHull.blueprint(), fitted());
+        return endeavour(ship, "e3-", 0, 0, BlockFacing.SOUTH, true, EndeavourThreeHull.blueprint(), fitted(),
+                PresetDroneBays.ENDEAVOUR_THREE);
     }
 
     /** Endeavour 3's starboard airlock keeper, bound to her distinct ship name. */
@@ -463,6 +465,7 @@ public final class SandboxScenario implements ScenarioDefinition {
                 "discovery to author her magazines", 400,
                 r -> ScenarioBuild.missing(r.context(), name, BastionHull.fitted(true)).isEmpty(),
                 r -> name + " is missing " + ScenarioBuild.missing(r.context(), name, BastionHull.fitted(true))));
+        steps.add(PresetDroneCommissioner.step("bastion-drone-bays", name, PresetDroneBays.BASTION));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "bastion-built", "announce the ship",
                 r -> r.beat(name + " built: " + BastionHull.blueprint().size() + " blocks, "
                         + r.context().systems().registry().recordsOf(bastion.ship(r.context()).key()).size()
@@ -547,6 +550,7 @@ public final class SandboxScenario implements ScenarioDefinition {
                 r -> r.context().requireSite().cell(dx, 1, dz),
                 (r, ship) -> ship.plateCentre(), (r, ship) -> blueprint, fitted),
                 pad, label(prefix, "strake-turn"), name, bow));
+        steps.add(PresetDroneCommissioner.step(label(prefix, "strake-drone-bays"), name, PresetDroneBays.STRAKE));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "strake-built"), "announce the ship",
                 r -> r.beat(name + " built: " + blueprint.size() + " blocks, "
                         + r.context().systems().registry().recordsOf(strake.ship(r.context()).key()).size()
@@ -641,6 +645,11 @@ public final class SandboxScenario implements ScenarioDefinition {
      */
     static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dz, BlockFacing bow,
             boolean pad, Blueprint blueprint, ScenarioBuild.Fitted fitted) {
+        return endeavour(endeavour, prefix, dx, dz, bow, pad, blueprint, fitted, PresetDroneBays.ENDEAVOUR);
+    }
+
+    private static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dz, BlockFacing bow,
+            boolean pad, Blueprint blueprint, ScenarioBuild.Fitted fitted, PresetDroneBays preset) {
         String name = endeavour.name();
         List<ScenarioStep> steps = new ArrayList<>();
         if (pad) {
@@ -654,6 +663,7 @@ public final class SandboxScenario implements ScenarioDefinition {
                 r -> r.context().requireSite().cell(dx, 1, dz),
                 (r, ship) -> ship.plateCentre(), (r, ship) -> blueprint, fitted),
                 pad, label(prefix, "endeavour-turn"), name, bow));
+        steps.add(PresetDroneCommissioner.step(label(prefix, "endeavour-drone-bays"), name, preset));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "endeavour-built"), "announce the ship",
                 r -> r.beat(name + " built: " + blueprint.size() + " blocks, "
                         + r.context().systems().registry().recordsOf(endeavour.ship(r.context()).key()).size()

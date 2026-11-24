@@ -941,9 +941,10 @@ public final class CombatSteps {
                             break;
                         }
                         attempted.add(task.id());
-                        var material = task.recipe().material();
-                        ctx.systems().roster().stock(controller.actor(), material.type(), Math.max(1,
-                                material.count()));
+                        for (var material : task.recipe().materials()) {
+                            ctx.systems().roster().stock(controller.actor(), material.type(), Math.max(1,
+                                    material.count()));
+                        }
                         RepairResult started = ctx.crew().startRepair(controller, task);
                         if (started.status() == RepairStatus.STARTED
                                 || started.status() == RepairStatus.READY_TO_COMMIT) {

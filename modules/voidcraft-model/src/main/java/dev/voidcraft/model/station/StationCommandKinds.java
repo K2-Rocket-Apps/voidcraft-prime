@@ -553,6 +553,58 @@ public final class StationCommandKinds {
     public static final StationCommandKind WEAPON_REQUEST_BARRAGE = new StationCommandKind(
             "voidcraft", "weapon.request_barrage", CommandDomain.WEAPONS, CommandDisposition.ACTION);
 
+    /** Turns automatic drone dispatch on or off (drone spec section 14). */
+    public static final StationCommandKind DRONE_SET_AUTO = new StationCommandKind(
+            "voidcraft", "drone.set_auto", CommandDomain.DAMAGE_CONTROL, CommandDisposition.DESIRED_STATE);
+
+    /** Chooses which of the six repair tiers automatic dispatch serves (drone spec section 14). */
+    public static final StationCommandKind DRONE_SET_PRIORITY = new StationCommandKind(
+            "voidcraft", "drone.set_priority", CommandDomain.DAMAGE_CONTROL, CommandDisposition.DESIRED_STATE);
+
+    /** Sets the drone policy, launch weight, backlog and battery reserve (drone spec section 14). */
+    public static final StationCommandKind DRONE_SET_BEHAVIOR = new StationCommandKind(
+            "voidcraft", "drone.set_behavior", CommandDomain.DAMAGE_CONTROL, CommandDisposition.DESIRED_STATE);
+
+    /** Launches one docked drone onto the best open task it may do (drone spec section 14). */
+    public static final StationCommandKind DRONE_LAUNCH = new StationCommandKind(
+            "voidcraft", "drone.launch", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Recalls one drone to its bay (drone spec section 14). */
+    public static final StationCommandKind DRONE_RECALL = new StationCommandKind(
+            "voidcraft", "drone.recall", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Recalls every drone to its bay (drone spec section 14). */
+    public static final StationCommandKind DRONE_RECALL_ALL = new StationCommandKind(
+            "voidcraft", "drone.recall_all", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Orders an emergency fleet recall under the Captain's COMMAND authority. */
+    public static final StationCommandKind COMMAND_RECALL_DRONES = new StationCommandKind(
+            "voidcraft", "command.recall_drones", CommandDomain.COMMAND, CommandDisposition.ACTION);
+
+    /** Sends one drone to one repair task (drone spec section 14). */
+    public static final StationCommandKind DRONE_ASSIGN_TASK = new StationCommandKind(
+            "voidcraft", "drone.assign_task", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Holds one drone where it is (drone spec section 14). */
+    public static final StationCommandKind DRONE_PAUSE = new StationCommandKind(
+            "voidcraft", "drone.pause", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Lets a paused drone carry on (drone spec section 14). */
+    public static final StationCommandKind DRONE_RESUME = new StationCommandKind(
+            "voidcraft", "drone.resume", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Orders a replacement drone from a bay, paid from the bay locker (drone spec section 14). */
+    public static final StationCommandKind DRONE_FABRICATE = new StationCommandKind(
+            "voidcraft", "drone.fabricate", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Cancels a bay's fabrication order and refunds it in full (drone spec section 14). */
+    public static final StationCommandKind DRONE_CANCEL_FABRICATION = new StationCommandKind(
+            "voidcraft", "drone.cancel_fabrication", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Services one docked drone back to full hull (drone spec section 14). */
+    public static final StationCommandKind DRONE_SERVICE = new StationCommandKind(
+            "voidcraft", "drone.service", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
     private StationCommandKinds() {
     }
 
@@ -639,6 +691,19 @@ public final class StationCommandKinds {
                 HELM_SET_VERTICAL_MODE,
                 WARP_HELM,
                 WARP_ENGINEERING,
-                WARP_COMMAND);
+                WARP_COMMAND,
+                DRONE_SET_AUTO,
+                DRONE_SET_PRIORITY,
+                DRONE_SET_BEHAVIOR,
+                DRONE_LAUNCH,
+                DRONE_RECALL,
+                DRONE_RECALL_ALL,
+                COMMAND_RECALL_DRONES,
+                DRONE_ASSIGN_TASK,
+                DRONE_PAUSE,
+                DRONE_RESUME,
+                DRONE_FABRICATE,
+                DRONE_CANCEL_FABRICATION,
+                DRONE_SERVICE);
     }
 }

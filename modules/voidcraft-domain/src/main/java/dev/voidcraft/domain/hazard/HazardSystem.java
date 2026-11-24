@@ -224,6 +224,16 @@ public final class HazardSystem implements
         return work != null && work.lifecycle == ShipLifecycleState.ACTIVE && work.fires.containsKey(cell);
     }
 
+    /** Whether the retained fire at this cell is strong enough to damage machinery this tick. */
+    public boolean damagesMachineryAt(ShipKey ship, BlockCell cell) {
+        ShipWork work = ships.get(ship);
+        if (work == null || work.lifecycle != ShipLifecycleState.ACTIVE) {
+            return false;
+        }
+        HazardState fire = work.fires.get(cell);
+        return fire != null && fire.severity() >= tuning.minimumSpreadSeverity();
+    }
+
     /**
      * Server-only suppression hook for future repair equipment. It can only remove retained state;
      * it cannot create, intensify, or nominate a client-owned outcome.

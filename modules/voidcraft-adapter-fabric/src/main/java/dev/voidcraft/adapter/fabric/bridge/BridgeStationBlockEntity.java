@@ -976,6 +976,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         .isPresent();
     }
 
+    /** Crew-only console data follows the station's active session, lease and physical context. */
+    public Optional<ShipKey> attendedShip(Player player) {
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        return gateway != null && session.isPresent() && holdsLease(player) && gateway.sessionInContext(session.get())
+                ? boundShip() : Optional.empty();
+    }
+
     /**
      * What a chair's occupant is sent on the seat status channel (ADR-0130 D5): each page this seat works that a
      * console menu carries words for, and whether they hold the lease.

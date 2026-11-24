@@ -1,0 +1,21 @@
+[12:16:46] [main/INFO]: Loading Minecraft 1.20.1 with Fabric Loader 0.17.2
+[12:16:46] [main/INFO]: Fabric is preparing JARs on first launch, this may take a few seconds...
+[12:16:46] [main/WARN]: Mod resolution failed
+[12:16:46] [main/INFO]: Immediate reason: [HARD_DEP_NO_CANDIDATE voidcraft 0.1.0+build.39077488946634505101116025426202761949.bea00c67ed0cce6835adad61a54e48d38511e022 {depends geckolib @ [>=4.8.4]}, ROOT_FORCELOAD_SINGLE voidcraft 0.1.0+build.39077488946634505101116025426202761949.bea00c67ed0cce6835adad61a54e48d38511e022]
+[12:16:46] [main/INFO]: Reason: [HARD_DEP voidcraft 0.1.0+build.39077488946634505101116025426202761949.bea00c67ed0cce6835adad61a54e48d38511e022 {depends geckolib @ [>=4.8.4]}]
+[12:16:46] [main/INFO]: Fix: add [add:geckolib 4.8.4 ([[4.8.4,∞)])], remove [], replace []
+[12:16:46] [main/ERROR]: Incompatible mods found!
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+A potential solution has been determined, this may resolve your problem:
+	 - Install geckolib, version 4.8.4 or later.
+More details:
+	 - Mod 'Voidcraft Prime' (voidcraft) 0.1.0+build.39077488946634505101116025426202761949.bea00c67ed0cce6835adad61a54e48d38511e022 requires version 4.8.4 or later of geckolib, which is missing!
+	at net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:51) ~[fabric-loader-0.17.2.jar:?]
+	at net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:202) ~[fabric-loader-0.17.2.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:142) ~[fabric-loader-0.17.2.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:66) ~[fabric-loader-0.17.2.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.KnotClient.main(KnotClient.java:23) ~[fabric-loader-0.17.2.jar:?]
+
+> Task :runProductionClient FAILED
+
+FAILURE: Build failed with an exception.

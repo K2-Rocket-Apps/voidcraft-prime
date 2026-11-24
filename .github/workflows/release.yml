@@ -256,6 +256,7 @@ jobs:
             echo "loader_version=$(read_property loader_version)"
             echo "fabric_api_version=$(read_property fabric_api_version)"
             echo "vs_version=$(read_property vs_version)"
+            echo "geckolib_version=$(read_property geckolib_version)"
           } >> "${GITHUB_OUTPUT}"
 
       - name: Write the release notes
@@ -268,6 +269,7 @@ jobs:
           LOADER_VERSION: ${{ steps.identify.outputs.loader_version }}
           FABRIC_API_VERSION: ${{ steps.identify.outputs.fabric_api_version }}
           VS_VERSION: ${{ steps.identify.outputs.vs_version }}
+          GECKOLIB_VERSION: ${{ steps.identify.outputs.geckolib_version }}
         run: |
           set -euo pipefail
           notes_file="${RUNNER_TEMP}/release-notes.md"
@@ -289,6 +291,7 @@ jobs:
           | Fabric Loader | ${LOADER_VERSION} or newer |
           | Fabric API | ${FABRIC_API_VERSION} |
           | Valkyrien Skies 2 | ${VS_VERSION} or newer |
+          | GeckoLib 4 (\`geckolib-fabric-1.20.1\`) | ${GECKOLIB_VERSION} or newer |
 
           The same jar runs on a client and on a dedicated server.
 

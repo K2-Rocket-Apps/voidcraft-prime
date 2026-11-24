@@ -1,0 +1,55 @@
+package dev.voidcraft.domain.drone;
+
+import dev.voidcraft.model.drone.DroneBaySite;
+import dev.voidcraft.model.ship.ShipKey;
+
+/**
+ * The bay's physical door cycle (spec section 5.3). Stage 5's bay blocks drive real door leaves through
+ * {@code DoorExtension}; until a bay is fitted with them its door is an aperture that is always clear.
+ */
+public interface DroneBayDoorPort {
+
+    enum Intent { LAUNCH, RECOVER, PARK, EMPTY, HOLD }
+
+    /** Authoritative ship-local drone position and the result of this tick of the mechanism. */
+    record Step(dev.voidcraft.model.space.ModelPoint position, boolean done,
+            dev.voidcraft.model.drone.DroneFaultCode fault) { }
+
+    /** Legacy aperture installations have no lift. Fitted bays implement the full driven travel. */
+    default Step move(ShipKey ship, DroneBaySite bay, Intent intent, dev.voidcraft.model.space.ModelPoint position,
+            dev.voidcraft.model.time.TickStamp tick) {
+        if (intent == Intent.HOLD) {
+            return new Step(position, false, dev.voidcraft.model.drone.DroneFaultCode.ADRIFT);
+        }
+        if (intent == Intent.PARK || intent == Intent.EMPTY) {
+            close(ship, bay);
+            return new Step(position, true, null);
+        }
+        if (!open(ship, bay)) {
+            return new Step(position, false, dev.voidcraft.model.drone.DroneFaultCode.BAY_OBSTRUCTED);
+        }
+        return new Step(intent == Intent.LAUNCH ? bay.mouth().centreInModel() : bay.dockPosition(), true, null);
+    }
+
+    /** A bay with no door leaves: always clear. */
+    DroneBayDoorPort APERTURE = new DroneBayDoorPort() {
+        @Override
+        public boolean open(ShipKey ship, DroneBaySite bay) {
+            return true;
+        }
+
+        @Override
+        public void close(ShipKey ship, DroneBaySite bay) {
+        }
+    };
+
+    /**
+     * Asks the door to open, and reports whether the launch corridor is open and clear now.
+     *
+     * @return whether a drone may pass this tick
+     */
+    boolean open(ShipKey ship, DroneBaySite bay);
+
+    /** Asks the door to seal again behind a drone. */
+    void close(ShipKey ship, DroneBaySite bay);
+}

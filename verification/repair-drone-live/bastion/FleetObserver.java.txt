@@ -1,0 +1,105 @@
+package dev.voidcraft.evidence.drone;
+
+import dev.voidcraft.adapter.fabric.drone.RepairDroneEntity;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import io.netty.buffer.Unpooled;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.world.entity.Entity;
+import org.joml.Vector3d;
+
+public final class FleetObserver implements ClientModInitializer {
+    private static BufferedWriter output;
+    private static long bytes, frameNanos, lastFrame;
+    private static int frames;
+    private static final java.util.Map<Long, Vector3d> anchors = new java.util.HashMap<>();
+
+    public static void observePacket(Entity entity, Packet<?> packet) {
+        if (!(entity instanceof RepairDroneEntity)) {
+            return;
+        }
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            buf.writeVarInt(ConnectionProtocol.PLAY.getPacketId(PacketFlow.CLIENTBOUND, packet));
+            packet.write(buf);
+            bytes += buf.readableBytes();
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Override
+    public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(FleetObserver::sample);
+        WorldRenderEvents.END.register(ctx -> {
+            long now = System.nanoTime();
+            if (lastFrame != 0) {
+                frameNanos += now - lastFrame;
+                frames++;
+            }
+            lastFrame = now;
+        });
+    }
+
+    private static void sample(Minecraft client) {
+        if (client.level == null || client.player == null) {
+            return;
+        }
+        List<RepairDroneEntity> fleet = new ArrayList<>();
+        for (Entity e : client.level.entitiesForRendering()) {
+            if (e instanceof RepairDroneEntity drone) {
+                fleet.add(drone);
+            }
+        }
+        fleet.sort(Comparator.comparingInt(Entity::getId));
+        try {
+            if (output == null) {
+                output = Files.newBufferedWriter(Path.of("observer.csv"));
+                output.write("timeNs,tick,units,dronePacketBytes,frames,frameNs,localStates,anchorX,anchorY,anchorZ,yaw\n");
+            }
+            StringBuilder units = new StringBuilder();
+            double x = 0, y = 0, z = 0, yaw = 0;
+            for (var drone : fleet) {
+                var pos = drone.localPose(1);
+                units.append(String.format(Locale.ROOT,"%s:%s:%.3f:%.3f:%.3f|",drone.getUUID(),drone.state(),
+                        pos.x,pos.y,pos.z));
+            }
+            if (!fleet.isEmpty()) {
+                var drone = fleet.get(0);
+                var frame = VsClientShipTransforms.renderShipToWorld(client.level, drone.ship());
+                if (frame.isPresent()) {
+                    var matrix = frame.orElseThrow();
+                    // Identical model-space anchor every tick, independent of drone motion.
+                    var anchor = anchors.computeIfAbsent(drone.ship(), id -> new Vector3d(drone.localPose(1).x, drone.localPose(1).y, drone.localPose(1).z));
+                    var p = matrix.transformPosition(anchor, new Vector3d());
+                    x = p.x; y = p.y; z = p.z; yaw = Math.atan2(matrix.m20(), matrix.m22());
+                }
+            }
+            output.write(System.nanoTime()+","+client.level.getGameTime()+","+fleet.size()+","+bytes+","+frames+","
+                    +frameNanos+","+units+","+x+","+y+","+z+","+yaw+"\n");
+            if (client.level.getGameTime() % 20 == 0) {
+                output.flush();
+            }
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+        bytes = 0;
+        frames = 0;
+        frameNanos = 0;
+    }
+}

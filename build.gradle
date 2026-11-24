@@ -82,6 +82,19 @@ allprojects {
                 includeGroup("net.fabricmc.fabric-api")
             }
         }
+        // ADR-0173: GeckoLib 4 and the mclib library it nests, from GeckoLib's own Cloudsmith Maven.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "GeckoLib"
+                    url = "https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/"
+                }
+            }
+            filter {
+                includeGroup("software.bernie.geckolib")
+                includeGroup("com.eliotlash.mclib")
+            }
+        }
         exclusiveContent {
             forRepository {
                 maven {
@@ -384,6 +397,11 @@ dependencies {
         exclude group: "teamreborn", module: "energy"
     }
 
+    // ADR-0173: GeckoLib 4 is a normal external Fabric mod, installed beside Valkyrien Skies and
+    // Fabric API. modImplementation only — never include(...): no GeckoLib class may ship inside
+    // the Voidcraft jar (checkNoBundledGeckoLib asserts it), and fabric.mod.json depends on it.
+    modImplementation("software.bernie.geckolib:geckolib-fabric-1.20.1:${project.geckolib_version}")
+
     // Public Valkyrien Skies Core types appear in public Valkyrien Skies
     // signatures. Valkyrien Skies embeds Core at runtime; this compile-only
     // dependency makes the contract explicit without duplicating it at runtime.
@@ -424,7 +442,8 @@ processResources {
         minecraft_version     : project.minecraft_version,
         loader_version        : project.loader_version,
         fabric_api_version    : project.fabric_api_version,
-        vs_version            : project.vs_version
+        vs_version            : project.vs_version,
+        geckolib_version      : project.geckolib_version
     ]
     inputs.properties(expansions)
     filesMatching("fabric.mod.json") {

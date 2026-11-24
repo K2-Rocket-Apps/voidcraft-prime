@@ -1,0 +1,9 @@
+package dev.voidcraft.evidence.drone;
+
+import dev.voidcraft.model.ship.ShipKey;
+
+/** The commissioned six-drone carrier with a live physics frame in this isolated world. */
+public final class WitnessSelection {
+    public static ShipKey active;
+    private WitnessSelection() {}
+}

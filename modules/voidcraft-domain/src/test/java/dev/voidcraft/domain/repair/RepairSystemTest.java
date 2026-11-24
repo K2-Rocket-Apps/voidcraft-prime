@@ -36,6 +36,29 @@ class RepairSystemTest {
     private static final BlockCell CELL = new BlockCell(4, 2, 7);
 
     @Test
+    void rebuildsAblativeArmourOverItsSpentSlagButPreservesAnUnrelatedRefill() {
+        BlockTypeId plate = new BlockTypeId("voidcraft", "ablative_plate");
+        BlockTypeId slag = new BlockTypeId("voidcraft", "slag");
+        RepairFixtures fixtures = RepairFixtures.hull(SHIP, CELL, slag);
+        var target = new RepairTarget.Block(CELL);
+        RepairTaskId task = fixtures.repairs().report(SHIP, RepairKind.HULL_SEAL, target,
+                plate, "damage:ablated", new TickStamp(1)).orElseThrow();
+        var request = new RepairRequest(new RepairActionKey(ACTOR, 1), task, target);
+        assertEquals(RepairStatus.STARTED, fixtures.repairs().start(request, new TickStamp(2)).status());
+        for (int t = 3; t <= 10; t++) {
+            fixtures.repairs().advance(new TickStamp(t));
+            fixtures.repairs().commit(new TickStamp(t));
+        }
+        assertEquals(plate, fixtures.blocks().typeAt(CELL));
+
+        RepairFixtures occupied = RepairFixtures.hull(SHIP, CELL, new BlockTypeId("minecraft", "stone"));
+        RepairTaskId replaced = occupied.repairs().report(SHIP, RepairKind.HULL_SEAL, target,
+                plate, "damage:refilled", new TickStamp(1)).orElseThrow();
+        assertEquals(RepairStatus.REFUSED, occupied.repairs().start(
+                new RepairRequest(new RepairActionKey(ACTOR, 1), replaced, target), new TickStamp(2)).status());
+    }
+
+    @Test
     void hullRepairEscrowsOnceThenCompletesOnlyAfterItsConfiguredWorkAndP8Commit() {
         RepairFixtures fixtures = RepairFixtures.hull(SHIP, CELL, BlockTypeId.AIR);
         java.util.List<RepairActionKey> completed = new java.util.ArrayList<>();

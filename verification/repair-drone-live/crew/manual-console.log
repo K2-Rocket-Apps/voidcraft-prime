@@ -1,0 +1,17 @@
+[18:25:19] [Render thread/INFO] (voidcraft/space-visuals-witness) VISUALS-WITNESS 1795479911399 drone-feedback -> ship=2 locked=false auto=false units=1 feedback=accepted.AUTO
+[18:25:24] [Render thread/INFO] (voidcraft/space-visuals-witness) VISUALS-WITNESS 1795479911407 drone-feedback -> ship=2 locked=false auto=false units=1 feedback=fault.task_unavailable
+[18:25:32] [Render thread/INFO] (voidcraft/space-visuals-witness) VISUALS-WITNESS 1795479911418 click Assign_to_drone -> clicked Assign to drone on DroneConsoleScreen
+[18:25:34] [Render thread/INFO] (voidcraft/space-visuals-witness) VISUALS-WITNESS 1795479911421 drone-feedback -> ship=2 locked=false auto=false units=1 feedback=fault.material_missing
+[18:26:38] [Render thread/INFO] (voidcraft/space-visuals-witness) VISUALS-WITNESS 1795479996378 drone-feedback -> ship=2 locked=false auto=false units=1 feedback=accepted.ASSIGN
+[18:26:39] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86658505E7, y=130.5, z=1.22900345E7] task=Optional[RepairTaskId[value=4]] held=1 battery=100 health=100 fault=Optional.empty
+[18:26:48] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=TRANSIT pose=ModelPoint[x=-2.8665852E7, y=135.5, z=1.22900345E7] task=Optional[RepairTaskId[value=4]] held=1 battery=99 health=100 fault=Optional.empty
+[18:27:00] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=SCANNING pose=ModelPoint[x=-2.86658555E7, y=139.5, z=1.22900605E7] task=Optional[RepairTaskId[value=4]] held=1 battery=96 health=100 fault=Optional.empty
+[18:27:01] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=VERIFYING pose=ModelPoint[x=-2.86658555E7, y=139.5, z=1.22900605E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty
+[18:27:02] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=RETRACT_TOOLS pose=ModelPoint[x=-2.86658555E7, y=139.5, z=1.22900605E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty
+[18:27:03] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.86658555E7, y=139.5, z=1.22900605E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty
+[18:27:13] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86658505E7, y=135.5, z=1.22900345E7] task=Optional.empty held=0 battery=91 health=100 fault=Optional.empty
+[18:27:21] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=DOCKED_CHARGING pose=ModelPoint[x=-2.86658505E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=89 health=100 fault=Optional.empty
+[18:27:29] [Server thread/INFO] (Minecraft) drone Endeavour 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86658505E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:28:47] [Render thread/INFO] (voidcraft/space-visuals-witness) VISUALS-WITNESS 1795480125277 drone-feedback -> ship=2 locked=false auto=true units=1 feedback=accepted.AUTO
+[18:29:04] [Render thread/INFO] (voidcraft/space-visuals-witness) VISUALS-WITNESS 1795480128673 click Emergency_recall -> clicked Emergency recall on DroneConsoleScreen
+[18:29:06] [Render thread/INFO] (voidcraft/space-visuals-witness) VISUALS-WITNESS 1795480128676 drone-feedback -> ship=2 locked=false auto=true units=1 feedback=accepted.EMERGENCY_RECALL

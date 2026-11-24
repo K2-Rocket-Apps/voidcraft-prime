@@ -1,0 +1,58 @@
+package dev.voidcraft.evidence.drone.mixin;
+
+import dev.voidcraft.evidence.drone.WitnessSelection;
+
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.presentation.RepairDroneProjection;
+import dev.voidcraft.domain.drone.RepairDroneSystem;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.minecraft.server.MinecraftServer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Records the world position and actual sampled material of six dorsal panels next to the shafts. */
+@Mixin(value = RepairDroneProjection.class, remap = false)
+abstract class CarrierTrace {
+    @Unique private BufferedWriter carrierOut;
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void sample(MinecraftServer server, VsShipAdapter ships, RepairDroneSystem drones, CallbackInfo ci) {
+        if (server.getTickCount() % 20 != 0) return;
+        for (var handle : ships.directory().activeShips()) {
+            var fleet = drones.fleet(handle.ship());
+            if (fleet.isEmpty() || fleet.get().drones().size() != 6) continue;
+            var first = fleet.get().drones().stream().flatMap(d -> drones.homeBay(d.id()).stream())
+                    .filter(b -> b.id().value() == 1).findFirst();
+            var frame = ships.state().frameOf(handle);
+            if (first.isEmpty() || !frame.isAvailable()) continue;
+            WitnessSelection.active = handle.ship();
+            var dock = first.get().dock();
+            try {
+                if (carrierOut == null) {
+                    carrierOut = Files.newBufferedWriter(Path.of("panels.csv"));
+                    carrierOut.write("tick,panel,worldX,worldY,worldZ,material\n");
+                }
+                int panel = 0;
+                for (int x : new int[]{14, -14}) {
+                    for (int z : new int[]{-89,-83,-77}) {
+                        var cell = dock.offset(x-6, 9, z+88);
+                        var sample = ships.blocks().sample(handle, cell);
+                        var center = frame.orElseThrow().toWorld(cell.centreInModel());
+                        carrierOut.write(server.getTickCount()+","+panel++ +","+center.x()+","+center.y()+","
+                                +center.z()+","+sample.value().map(s -> s.type().toString()).orElse("unknown")+"\n");
+                    }
+                }
+                carrierOut.flush();
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+        }
+    }
+}

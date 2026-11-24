@@ -458,6 +458,8 @@ public final class BastionHull {
             out.add(new BlockCell(22, FLOORS[i] + 1, -30));
             out.add(new BlockCell(-23, FLOORS[i] + 1, 0));
         }
+        // The isolated maintenance hall has its own supply. Only this room touches the aft overhead unit.
+        out.add(new BlockCell(0, 33, -91));
         return List.copyOf(out);
     }
 
@@ -691,6 +693,7 @@ public final class BastionHull {
         b.fittings();
         b.power = BastionPower.route(b);
         b.bridgeDressing();
+        PresetDroneBays.BASTION.install(b.ship);
         b.nameDecks();
         return b;
     }

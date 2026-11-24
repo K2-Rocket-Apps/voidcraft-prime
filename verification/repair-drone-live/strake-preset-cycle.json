@@ -1,0 +1,208 @@
+{
+  "preset": "strake",
+  "ship": 5,
+  "worldOrigin": [
+    -144,
+    -59,
+    80
+  ],
+  "damage": "developer exterior blast",
+  "target": "-28653568 140 12290018",
+  "initialStores": {
+    "barrels": [
+      472
+    ],
+    "locker": 0,
+    "aboard": 0
+  },
+  "finalStores": {
+    "barrels": [
+      470
+    ],
+    "locker": 0,
+    "aboard": 0
+  },
+  "consumed": 2,
+  "transitions": [
+    {
+      "states": [
+        "DOCKED_IDLE",
+        "DOCKED_IDLE"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]",
+        "USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]"
+      ]
+    },
+    {
+      "states": [
+        "POWERING_UP",
+        "DOCKED_IDLE"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=POWERING_UP pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=100 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]"
+      ]
+    },
+    {
+      "states": [
+        "PREFLIGHT",
+        "DOCKED_IDLE"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=100 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]"
+      ]
+    },
+    {
+      "states": [
+        "TRANSIT",
+        "DOCKED_IDLE"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=TRANSIT pose=ModelPoint[x=-2.86535585E7, y=136.5, z=1.22900205E7] task=Optional[RepairTaskId[value=8]] held=1 battery=99 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]"
+      ]
+    },
+    {
+      "states": [
+        "SCANNING",
+        "DOCKED_IDLE"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=SCANNING pose=ModelPoint[x=-2.86535655E7, y=141.5, z=1.22900175E7] task=Optional[RepairTaskId[value=8]] held=1 battery=97 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]"
+      ]
+    },
+    {
+      "states": [
+        "REPAIRING",
+        "DOCKED_IDLE"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=REPAIRING pose=ModelPoint[x=-2.86535655E7, y=141.5, z=1.22900175E7] task=Optional[RepairTaskId[value=8]] held=1 battery=97 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]"
+      ]
+    },
+    {
+      "states": [
+        "VERIFYING",
+        "DOCKED_IDLE"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=VERIFYING pose=ModelPoint[x=-2.86535655E7, y=141.5, z=1.22900175E7] task=Optional.empty held=0 battery=97 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]"
+      ]
+    },
+    {
+      "states": [
+        "RETRACT_TOOLS",
+        "DOCKED_IDLE"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=RETRACT_TOOLS pose=ModelPoint[x=-2.86535655E7, y=141.5, z=1.22900175E7] task=Optional.empty held=0 battery=97 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]"
+      ]
+    },
+    {
+      "states": [
+        "RESUPPLY_RETURN",
+        "DOCKED_IDLE"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.8653565083333332E7, y=141.5, z=1.22900175E7] task=Optional.empty held=0 battery=96 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional[MATERIAL_MISSING]"
+      ]
+    },
+    {
+      "states": [
+        "DOCKING",
+        "PREFLIGHT"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86535565E7, y=136.5, z=1.22900205E7] task=Optional.empty held=0 battery=94 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=PREFLIGHT pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=100 health=100 fault=Optional.empty"
+      ]
+    },
+    {
+      "states": [
+        "DOCKED_CHARGING",
+        "PREFLIGHT"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=DOCKED_CHARGING pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=PREFLIGHT pose=ModelPoint[x=-2.86535785E7, y=136.5, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=100 health=100 fault=Optional.empty"
+      ]
+    },
+    {
+      "states": [
+        "DOCKED_CHARGING",
+        "TRANSIT"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=DOCKED_CHARGING pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=96 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=TRANSIT pose=ModelPoint[x=-2.8653578375E7, y=136.5, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=99 health=100 fault=Optional.empty"
+      ]
+    },
+    {
+      "states": [
+        "DOCKED_IDLE",
+        "TRANSIT"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=TRANSIT pose=ModelPoint[x=-2.8653571E7, y=137.5, z=1.22900205E7] task=Optional[RepairTaskId[value=7]] held=1 battery=99 health=100 fault=Optional.empty"
+      ]
+    },
+    {
+      "states": [
+        "DOCKED_IDLE",
+        "SCANNING"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=SCANNING pose=ModelPoint[x=-2.86535695E7, y=140.5, z=1.22900185E7] task=Optional[RepairTaskId[value=7]] held=1 battery=97 health=100 fault=Optional.empty"
+      ]
+    },
+    {
+      "states": [
+        "DOCKED_IDLE",
+        "VERIFYING"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=VERIFYING pose=ModelPoint[x=-2.86535695E7, y=140.5, z=1.22900185E7] task=Optional.empty held=0 battery=97 health=100 fault=Optional.empty"
+      ]
+    },
+    {
+      "states": [
+        "DOCKED_IDLE",
+        "RESUPPLY_RETURN"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=RESUPPLY_RETURN pose=ModelPoint[x=-2.86535695E7, y=140.5, z=1.22900185E7] task=Optional.empty held=0 battery=97 health=100 fault=Optional.empty"
+      ]
+    },
+    {
+      "states": [
+        "DOCKED_IDLE",
+        "DOCKING"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=DOCKING pose=ModelPoint[x=-2.86535785E7, y=136.5, z=1.22900205E7] task=Optional.empty held=0 battery=95 health=100 fault=Optional.empty"
+      ]
+    },
+    {
+      "states": [
+        "DOCKED_IDLE",
+        "DOCKED_CHARGING"
+      ],
+      "drones": [
+        "USS Strake 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86535565E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty",
+        "USS Strake 2 grade=STANDARD bay=2 state=DOCKED_CHARGING pose=ModelPoint[x=-2.86535785E7, y=131.5, z=1.22900205E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty"
+      ]
+    }
+  ]
+}

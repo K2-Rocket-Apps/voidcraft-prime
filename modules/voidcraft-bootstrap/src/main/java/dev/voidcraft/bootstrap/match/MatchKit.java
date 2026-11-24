@@ -31,6 +31,9 @@ public final class MatchKit {
     private static final Set<MatchRole> ENGINEERS = EnumSet.of(MatchRole.ENGINEERING, MatchRole.ENGINEERING_AFT,
             MatchRole.DAMAGE_CONTROL);
 
+    private static final List<String> CAPITAL_MATERIALS =
+            List.of("voidcraft:capital_hull_plate", "voidcraft:capital_armor");
+
     private MatchKit() {
     }
 
@@ -54,6 +57,15 @@ public final class MatchKit {
             }
             if (!materials.contains(stuff)) {
                 materials.add(stuff);
+            }
+        }
+        if (engineer) {
+            // Design spec section 9 (Issue #780): a match ship's capital armour and capital plate are rebuilt from
+            // capital materials, so the seats that rebuild everything carry them as well.
+            for (String capital : CAPITAL_MATERIALS) {
+                if (!materials.contains(capital)) {
+                    materials.add(capital);
+                }
             }
         }
         List<KitItem> kit = new ArrayList<>();

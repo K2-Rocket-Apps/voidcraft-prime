@@ -25,11 +25,7 @@ import net.minecraft.world.entity.player.Inventory;
  * gauge), every hull breach it still carries, the doors decompression last decided about, and the intact
  * equipment that is dark only because of damage elsewhere.
  *
- * <p>Read-only. Per {@link DamageControlStationProjection}'s own javadoc, repair and
- * hazard-suppression work happens through direct physical tool interaction with the damaged block,
- * not a station command, so — matching {@link DamageControlConsoleMenu}'s own javadoc — this screen
- * carries no command buttons at all; it only shows what {@code voidcraft:bridge_readout} says is
- * still open.
+ * <p>The DRONES tab opens the attended fleet controls. Physical crew repairs retain their own tool interaction.
  *
  * <p>ADR-0068: every section reads the one Damage Control projection. The breach list used to be
  * the decompression channel's pressure sources this tick, so a fully vented room — still open to
@@ -96,6 +92,11 @@ public final class DamageControlConsoleScreen extends AbstractContainerScreen<Da
     @Override
     protected void init() {
         super.init();
+        addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.drones.tab"), button -> {
+            if (minecraft != null) {
+                minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.drone.DroneConsoleScreen(this, menu, 0));
+            }
+        }).bounds(leftPos + imageWidth - 65, topPos + 3, 57, 14).build().accent(ACCENT));
         List<dev.voidcraft.model.hullfield.HullFieldReport.Inhibitor> inhibitors =
                 dev.voidcraft.adapter.fabric.client.defense.DefenseClient.report()
                         .map(dev.voidcraft.model.hullfield.HullFieldReport::inhibitors).orElse(List.of());
