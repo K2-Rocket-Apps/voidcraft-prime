@@ -215,7 +215,8 @@ def capture(server, origin, ship, player, client_dir, client_log, output, displa
         time.sleep(2)
         ui.do("aim 45 48")
         ui.do("drone-hull refresh")
-        time.sleep(3)
+        # A late join can track the drone tens of seconds before VS has a compiled mesh for its carrier.
+        ui.wait("drone-hull", r"drawable=[1-9]\d* bays=[1-9]\d*", timeout=90)
         ui.image("endeavour-installed-bay-roof")
         server.send(f"tp {player} {x + 5.55} {y + 2.1} {z - 10.9} facing {x + 5.5} {y + 1.1} {z - 13.1}")
         time.sleep(2)

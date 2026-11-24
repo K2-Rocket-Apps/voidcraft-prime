@@ -46,10 +46,21 @@ abstract class FleetTiming {
         try {
             if (evidenceWriter == null) {
                 evidenceWriter = Files.newBufferedWriter(Path.of("fleet-ticks.csv"));
-                evidenceWriter.write("tick,nanos,away,units,commits,launches,allocatedBytes\n");
+                evidenceWriter.write("tick,nanos,away,units,commits,launches,allocatedBytes,transit,onStation,docking,adrift\n");
+            }
+            int transit = 0, onStation = 0, docking = 0, adrift = 0;
+            for (var drone : fleet.drones()) {
+                switch (drone.state()) {
+                    case TRANSIT, RETURN_APPROACH, RESUPPLY_RETURN, EMERGENCY_RECALL, DAMAGED -> transit++;
+                    case SCANNING, REPAIRING, VERIFYING, RETRACT_TOOLS -> onStation++;
+                    case DOCKING -> docking++;
+                    case DISABLED_ADRIFT -> adrift++;
+                    default -> { }
+                }
             }
             evidenceWriter.write(now.tick() + "," + nanos + "," + fleet.active() + "," + fleet.drones().size()
-                    + "," + self.repairsCompleted() + "," + self.launches() + "," + allocated + "\n");
+                    + "," + self.repairsCompleted() + "," + self.launches() + "," + allocated + "," + transit + "," + onStation
+                    + "," + docking + "," + adrift + "\n");
             if (now.tick() % 20 == 0) {
                 evidenceWriter.flush();
             }

@@ -42,12 +42,13 @@ def run(args):
     server.send('weather clear')
     station(server,names)
     wait_ticks(server,names,60)
-    tiles = server.samples('panels.csv')[-6:]
-    if any(p['material'] != 'voidcraft:ablative_plate' for p in tiles):
-        raise RuntimeError('Dorsal panels are still damaged after the first exercise')
-    for p in tiles:
-        xyz = ' '.join(p['world'+axis] for axis in 'XYZ')
-        server.ask(f'voidcraftdev damage inject {args.ship} {xyz} {args.energy}',r'damage hit at .*: queued ')
+    if not args.in_progress:
+        tiles = server.samples('panels.csv')[-6:]
+        if any(p['material'] != 'voidcraft:ablative_plate' for p in tiles):
+            raise RuntimeError('Dorsal panels are still damaged after the first exercise')
+        for p in tiles:
+            xyz = ' '.join(p['world'+axis] for axis in 'XYZ')
+            server.ask(f'voidcraftdev damage inject {args.ship} {xyz} {args.energy}',r'damage hit at .*: queued ')
     try:
         for mode, ticks in [('up',60),('yawleft',60),('forward',80)]:
             server.ask(f'voidcraftdev helm {args.ship} {mode}', f'ok, holding {mode}')
@@ -62,6 +63,7 @@ if __name__ == '__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('run', type=Path)
     p.add_argument('ship', type=int)
+    p.add_argument('--in-progress', action='store_true', help='Observe repairs already in progress')
     p.add_argument('--player-a',default='BastionA')
     p.add_argument('--player-b',default='BastionB')
     p.add_argument('--energy',type=int,default=96)
