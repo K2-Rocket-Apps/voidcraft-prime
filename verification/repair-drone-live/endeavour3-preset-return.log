@@ -1,0 +1,13 @@
+> voidcraftdev drones 4
+[18:35:17] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty
+[18:35:17] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=0 p50Us=2.22 p95Us=20.60 p99Us=146.43 maxUs=1878.99
+[18:35:17] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev inspect condition 4
+[18:35:18] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step stands: the Endeavour is yours; /voidcraftdev ship despawn 1 takes her away
+[18:35:18] [Server thread/INFO] (Minecraft) condition: NOMINAL at tick 20674, 0 cause(s)
+[18:35:18] [Server thread/INFO] (Minecraft) unpowered (intact, not fed; no repair task): 0
+[18:35:18] [Server thread/INFO] (Minecraft) damage control tasks: 0
+> execute unless block -28657664 137 12290060 minecraft:air
+[18:35:20] [Server thread/INFO] (Minecraft) Test passed
+> data get block -28657661 131 12290033 Items
+[18:35:21] [Server thread/INFO] (Minecraft) -28657661, 131, 12290033 has the following block data: [{Slot: 0b, id: "voidcraft:hull_plating", Count: 63b}, {Slot: 1b, id: "voidcraft:hull_plating", Count: 32b}, {Slot: 2b, id: "voidcraft:power_conduit", Count: 32b}, {Slot: 3b, id: "voidcraft:component_parts", Count: 32b}, {Slot: 4b, id: "voidcraft:console_parts", Count: 16b}, {Slot: 5b, id: "voidcraft:coolant_conduit", Count: 24b}, {Slot: 6b, id: "voidcraft:fire_suppressant", Count: 24b}, {Slot: 7b, id: "voidcraft:emergency_cable", Count: 12b}]
