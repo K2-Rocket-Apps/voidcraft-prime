@@ -10,7 +10,9 @@ import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.ProtectionVerdict;
+import dev.voidcraft.model.drone.DroneBayDesign;
 import dev.voidcraft.model.drone.DroneBayId;
+import dev.voidcraft.model.drone.DroneBaySite;
 import dev.voidcraft.model.drone.DroneClass;
 import dev.voidcraft.model.drone.DroneCommand;
 import dev.voidcraft.model.drone.DroneFabricationRecipe;
@@ -389,6 +391,21 @@ class DroneFleetLifeTest {
         rig.runUntil(() -> rig.drones.repairsCompleted() == 1, 600);
         assertTrue(rig.blocks.cells.containsKey(FAR));
         assertTrue(rig.drones.itemsResupplied() > 0);
+    }
+
+    @Test
+    void returningCapitalMeetsTheActualCentreOfItsFourCellWideShaft() {
+        DroneRig rig = new DroneRig();
+        var bay = new DroneBaySite(BAY, ComponentGrade.CAPITAL, new BlockCell(0, 0, 0),
+                new BlockCell(0, 11, 0), Optional.empty(), DroneBayDesign.BASTION);
+        rig.fit(List.of(bay), 236);
+        var id = rig.drones.commission(SHIP.ship(), BAY, ComponentGrade.CAPITAL, "Capital", true);
+        rig.stockLocker(PLATING, 5);
+        rig.destroy(PLATING, FAR);
+        rig.runUntil(() -> view(rig, id).state() == DroneState.DOCKING, 1500);
+        assertEquals(bay.mouthPosition(), view(rig, id).pose());
+        rig.runUntil(() -> view(rig, id).state().docked(), 600);
+        assertEquals(1, rig.drones.repairsCompleted());
     }
 
     @Test
