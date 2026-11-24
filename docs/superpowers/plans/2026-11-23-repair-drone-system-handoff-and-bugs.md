@@ -9,7 +9,22 @@
 
 ---
 
-## 1. Current Status (Stopped After Stage 4 per Owner Instruction)
+## Continuation on PR #785
+
+The table and numbered findings below describe the earlier handoff. The current branch includes these follow-ups.
+
+| Earlier finding | Current implementation or evidence |
+|---|---|
+| GeckoLib pin and renderer (1, 4–5) | ADR-0173 records the external dependency. The production renderer uses the guarded full-bright material pass. The proof-of-concept stand remains registered for existing development worlds. |
+| Mechanisms and installed geometry (3, 6–13) | The measured fits include the four skid contacts, the class-specific offsets, the Endeavour 2 material, both Strake orientations, and the offset Bastion lift. Door edges have seals and guides. The occupied sweep covers 29 installation and grade combinations. |
+| Work, effects and authoring (7, 14–18) | Source and runtime bones, cube geometry, textures and animation tracks pass asset validation. The production client drives thrusters, contact particles, inspection, lamps and positional sounds from authoritative state. The Blockbench captures include full class startup and stowing and the occupied bay mechanisms. |
+| Navigation, prioritization and materials (19–21) | Flight checks class-sized clearance, including damaged airframes. An ineligible candidate leaves the task available for another drone. The production scheduler meters transfers from the carrier's physical stores. Hostility policy uses recent hull and shield impacts. |
+| Physical bays, crew commands and first commissioning (22–25) | The five presets install dedicated bay feeds and hatch leaves. Commissioning stocks physical barrels once. The crew can inspect the order and cargo, select a drone, assign work and see the server's receipt. |
+| Runtime acceptance | The real-client evidence directory contains the Standard's automatic and manual repairs and the Capital's Endeavour 2 sortie. The recording notes identify the damage source and the observed material debit. |
+
+[Blockbench fits and sweeps](../../../verification/repair-drone-fit/README.md) · [Minecraft recordings](../../../verification/repair-drone-live/README.md)
+
+## 1. Stage 4 baseline at commit 44ea002fe
 
 | Stage | Issue | Status | Summary |
 |---|---|---|---|
@@ -36,7 +51,7 @@
 
 ---
 
-## 3. Complete List of Known Bugs, Gaps, and Follow-Ups
+## 3. Findings recorded at the Stage 4 handoff
 
 ### Stage 1 / Governance & Decisions
 1. **ADR-0173 status is still `Proposed`:** `docs/decisions/0173-geckolib-4-runtime-animation-dependency.md` needs to be flipped from `Proposed` to `Accepted` once reviewed.
@@ -66,8 +81,12 @@
 18. **Not yet rendered in Minecraft:** No entity or block-entity renderer loads the Stage 3 models yet (Stages 5–6).
 
 ### Stage 4 (Domain, RepairSystem, Cargo, Fleet Battle)
-19. **Adrift / disabled drone recovery not implemented:** A drone left disabled and adrift in space has no recovery flow yet (deferred to Stage 6).
-20. **6-tier priority sorting is ID-based:** Repair tasks are currently classified into the 6 priority tiers by task ID rather than a richer component-type/criticality metadata field.
+19. **Adrift recovery implemented.** Recall engages the home bay's powered retrieval line within 32 blocks.
+    The line needs a clear swept path and 15 W while hauling or docking. Lost power or a new obstruction holds
+    the drone in place. Its hold and empty battery survive retrieval. Restart releases the line at the saved pose.
+20. **Six-tier priority verified.** `DroneTaskTiers` uses repair kind, replacement block and registered component
+    type. The task ID breaks ties within a tier. If the preferred candidate cannot afford a trip, the scheduler
+    checks the next qualified drone in the same evaluation.
 21. **Threat signal scope:** `RecentHostility` currently counts shield and hull hits only, not sensor contacts or enemy lock-ons.
 22. **Dedicated bay power consumers not yet fitted:** Bays need their own ship power consumers wired in Stage 5.
 23. **Bay doors use existing `APERTURE` door type temporarily:** Dedicated physical bay door leaves, sealing, and airlock interlocks are deferred to Stage 5.
@@ -96,3 +115,32 @@
   - Torpedo-damage auto-deploy -> repair -> supply consumption -> redock demo.
   - Manual-order demo, Fleet Battle disable demo, multiplayer moving-ship sync verification.
   - Fix any defects found in live testing before merging.
+
+## Ship-relative navigation and repair verification on PR #785
+
+The previous pathfinder packed coordinates into 21 signed bits per axis. Actual shipyard coordinates can exceed
+that range. Search, cache and section keys now retain the full cell coordinates. A work route ends facing a
+target surface, and a return route ends at the exact mouth. The collision envelope uses the measured solid-cube yaw
+sweep, vertical extents and damaged-limp clearance from `verification/repair-drone-fit/blockbench-flight-bounds.json`.
+Each flight segment checks that envelope against current ship-local occupancy before movement. A Capital stops
+2.16 blocks from a vertical target centre to leave room for its 1.63-block turning radius. Its deployment
+checks the working side of the surface for obstacles within a 2.68-block tool sweep. Drones accelerate and brake at class-specific rates.
+The return-energy check includes a path home from the planned work site for a drone already deployed.
+
+A cold manual order waits while the surface index reads the hull. Active flight and repair renew interest.
+Missing targets interrupt the approach. Repair ports check the working drone's own assignment, face-on station,
+material escrow and grade. Verification begins only after a server commit. The crew can retrieve a disabled
+drone within line reach. The battery and retained parts remain authoritative throughout.
+
+Run these regression checks from the repository root.
+
+```sh
+./gradlew :voidcraft-domain:test --tests 'dev.voidcraft.domain.drone.*'
+./gradlew :voidcraft-adapter-fake:test --tests '*DroneSurfaceRepairTest'
+```
+
+`DroneSurfaceRepairTest` starts with a cold production hull index and a breached deck or vertical hull at shipyard
+coordinates near ±28 million. The fake Ship API translates and rotates the hull every tick. For Light, Standard and Capital
+the test observes a face-on work station on the exposed side, a surviving rim block, the actual consumed plate,
+the restored physical hull block, the post-commit inspection and the final docked state. This is an in-process
+adapter integration test. Minecraft recordings and their limits are reported separately on the PR.

@@ -498,6 +498,10 @@ public final class RepairDroneSystem
     private void charge(Fleet fleet, Bay bay, Drone drone, TickStamp now) {
         long capacity = drone.cls.batteryCapacity();
         if (drone.battery >= capacity) {
+            if (drone.fault == DroneFaultCode.NO_POWER && bay.powered) {
+                drone.fault = null;
+                fleet.dirty = true;
+            }
             if (drone.state != DroneState.DOCKED_IDLE) {
                 enter(drone, DroneState.DOCKED_IDLE);
                 fleet.dirty = true;
@@ -845,7 +849,7 @@ public final class RepairDroneSystem
             }
             Outcome outcome = dispatch(fleet, drone, wanted.get(), now, true);
             if (outcome == Outcome.PENDING) {
-                // Keep the crew's assignment reserved while its region is loading. Other bays can still work.
+                // Keep the crew's assignment reserved during route planning and metered resupply. Other bays can still work.
                 open.remove(wanted.get());
                 fleet.dirty = true;
                 continue;
@@ -957,6 +961,11 @@ public final class RepairDroneSystem
         RepairTask task = ranked.task;
         Bay bay = fleet.bays.get(drone.bay);
         boolean docked = drone.state.docked();
+        if (docked && !power.draw(fleet.ship, bay.site, DronePowerPort.STANDBY_WATTS, now)) {
+            drone.fault = DroneFaultCode.NO_POWER;
+            fleet.dirty = true;
+            return Outcome.FAILED;
+        }
         BlockCell from = docked ? bay.site.mouth() : departure(fleet, drone, now);
         BlockCell target = cellOf(task.target());
         DroneNavigator.Plan plan = navigator.plan(
@@ -1002,6 +1011,10 @@ public final class RepairDroneSystem
         }
         if (docked) {
             if (!load(fleet, drone, task)) {
+                if (manual && canResupply(fleet, drone, task.recipe().materials())) {
+                    drone.fault = null;
+                    return Outcome.PENDING;
+                }
                 drone.fault = DroneFaultCode.MATERIAL_MISSING;
                 if (!manual) {
                     fleet.cooldown.put(task.id(), now.tick() + tuning.materialCooldownTicks());
@@ -1066,6 +1079,22 @@ public final class RepairDroneSystem
             }
         }
         return true;
+    }
+
+    private boolean canResupply(Fleet fleet, Drone drone, List<RepairMaterial> bill) {
+        List<RepairMaterial> physical = cargo.observedCargo(fleet.ship);
+        int neededSpace = 0;
+        int load = drone.holdTotal();
+        for (RepairMaterial item : bill) {
+            load += item.count();
+            int missing = Math.max(0, item.count() - fleet.locker.getOrDefault(item.type(), 0));
+            if (missing > 0 && physical.stream().noneMatch(
+                    stock -> stock.type().equals(item.type()) && stock.count() >= missing)) {
+                return false;
+            }
+            neededSpace += missing;
+        }
+        return load <= drone.cls.holdCapacity() && neededSpace <= fleet.lockerCapacity - fleet.lockerTotal();
     }
 
     private static boolean takeFromLocker(Fleet fleet, Drone drone, List<RepairMaterial> materials) {

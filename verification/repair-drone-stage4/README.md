@@ -1,6 +1,6 @@
 # Repair drones, Stage 4: server domain (#780, #781)
 
-Server-only work; nothing here is visible in game yet (Stage 5 fits the bays, Stage 6 draws the drones).
+This directory records the server-domain evidence at the Stage 4 handoff. The subsequent installed bays, production entities and crew controls are demonstrated in the [Minecraft recordings](../repair-drone-live/README.md).
 Minecraft was not started.
 
 ## What is covered and where

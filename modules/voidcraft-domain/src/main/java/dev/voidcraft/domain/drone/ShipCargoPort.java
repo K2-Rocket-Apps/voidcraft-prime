@@ -1,7 +1,9 @@
 package dev.voidcraft.domain.drone;
 
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.repair.RepairMaterial;
 import dev.voidcraft.model.ship.ShipKey;
+import java.util.List;
 
 /**
  * The carrier's own cargo (spec sections 4.6 and 10). An implementation moves items only between the bay locker and
@@ -23,6 +25,11 @@ public interface ShipCargoPort {
             return 0;
         }
     };
+
+    /** Loaded, authorised physical stores visible to the crew before the metered transfer. */
+    default List<RepairMaterial> observedCargo(ShipKey ship) {
+        return List.of();
+    }
 
     /**
      * Takes up to {@code max} of one material out of the ship's authorised containers.

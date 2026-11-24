@@ -303,6 +303,18 @@ Endeavour and Endeavour 3 each 8 for 236, and Endeavour 2 requires 10 for 432. T
 27-slot barrel lockers on Bastion and one on each other ship. The first-spawn step stocks these lockers at
 their surveyed cells. Drones transfer the materials on demand through the same-ship cargo port.
 
+### Player-built repair bays
+
+Craft a repair bay controller, a power feed and nine bay leaves. Put the controller in the centre of a solid
+3 × 3 floor and the feed immediately east of it, wired to ship power. Leave three empty blocks above the floor,
+enclose the four sides and install two closed pressure-door cells one above the other in the west wall.
+The nine leaves form the roof four blocks above the floor. Keep the next three layers clear for takeoff.
+
+On a player-owned ship, use the controller with an empty hand and permission to modify the hull. A normal deck
+supports Light and Standard drones. Seven capital hull plates around the controller and feed support Capital.
+The bay starts empty. Put its fabrication materials into ship cargo and use Damage Control to order a drone.
+Fabrication follows the existing grade, time and power costs. Only the five named preset builds supply free stock.
+
 ## 9. Grade-correct repair materials (Stage 4, slice 1 — players and drones)
 
 `RepairTuning`'s one-recipe-per-kind is replaced by a `RepairMaterialCatalog`: replacement `BlockTypeId` (or

@@ -283,14 +283,16 @@ final class DroneRig {
     /** Ship power: on or off, with every draw recorded by watts. */
     static final class Power implements DronePowerPort {
         boolean on = true;
+        DroneBayId unpoweredBay;
         final Map<Integer, Integer> draws = new HashMap<>();
 
         @Override
         public boolean draw(ShipKey ship, DroneBaySite bay, int watts, TickStamp tick) {
-            if (on) {
+            boolean delivered = on && !bay.id().equals(unpoweredBay);
+            if (delivered) {
                 draws.merge(watts, 1, Integer::sum);
             }
-            return on;
+            return delivered;
         }
     }
 
@@ -305,6 +307,13 @@ final class DroneRig {
 
         int count(ShipKey ship, BlockTypeId type) {
             return holds.getOrDefault(ship, Map.of()).getOrDefault(type, 0);
+        }
+
+        @Override
+        public List<RepairMaterial> observedCargo(ShipKey ship) {
+            return holds.getOrDefault(ship, Map.of()).entrySet().stream()
+                    .filter(e -> e.getValue() > 0)
+                    .map(e -> new RepairMaterial(e.getKey(), e.getValue())).toList();
         }
 
         @Override

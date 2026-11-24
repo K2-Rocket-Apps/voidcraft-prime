@@ -1452,6 +1452,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 bayPower,
                 new dev.voidcraft.domain.drone.ShipCargoPort() {
                     @Override
+                    public List<RepairMaterial> observedCargo(ShipKey ship) {
+                        return droneCargo.observedCargo(ship);
+                    }
+
+                    @Override
                     public int withdraw(dev.voidcraft.model.ship.ShipKey ship,
                             dev.voidcraft.model.block.BlockTypeId type, int max) {
                         return droneCargo.withdraw(ship, type, max);

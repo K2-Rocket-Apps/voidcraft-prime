@@ -61,6 +61,29 @@ class DroneSchedulerTest {
     }
 
     @Test
+    void poweredBayTakesTaskWhenFirstDockedCandidateLosesFeed() {
+        DroneRig rig = new DroneRig();
+        var first = DroneRig.bay(1, ComponentGrade.STANDARD, 0);
+        var second = DroneRig.bay(2, ComponentGrade.STANDARD, 4);
+        rig.fit(List.of(first, second), 128);
+        var unpowered = rig.drones.commission(SHIP.ship(), first.id(), ComponentGrade.STANDARD, "A", true);
+        var ready = rig.drones.commission(SHIP.ship(), second.id(), ComponentGrade.STANDARD, "B", true);
+        rig.power.unpoweredBay = first.id();
+        rig.stockLocker(PLATING, 2);
+        RepairTask task = rig.destroy(PLATING, new BlockCell(12, 0, 5));
+
+        rig.step();
+        assertEquals(Optional.of(DroneFaultCode.NO_POWER), view(rig, unpowered).fault());
+        assertTrue(view(rig, unpowered).task().isEmpty());
+        assertEquals(Optional.of(task.id()), view(rig, ready).task());
+        assertEquals(1, rig.drones.lockerCount(SHIP.ship(), PLATING));
+
+        rig.power.unpoweredBay = null;
+        rig.step();
+        assertTrue(view(rig, unpowered).fault().isEmpty());
+    }
+
+    @Test
     void freeStandardTakesTaskAfterLightRefusesReturnReserve() {
         DroneRig rig = new DroneRig();
         var light = DroneRig.bay(1, ComponentGrade.LIGHT, 0);

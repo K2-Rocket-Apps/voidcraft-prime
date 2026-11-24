@@ -1,6 +1,6 @@
 # ADR-0173: GeckoLib 4 as an external runtime animation dependency
 
-- Status: Proposed (Stage 1 of the repair drone epic); accepted with the Stage 2 PoC gate's evidence.
+- Status: Accepted after the Stage 2 Minecraft proof of concept (2026-11-23).
 - Date: 2026-11-23.
 - Owning issue: #778 (epic #777).
 - Amends: [ADR-0001](0001-toolchain-vs-physics-baseline.md)'s exact dependency pins (one new pinned mod).

@@ -376,6 +376,22 @@ class DroneFleetLifeTest {
     }
 
     @Test
+    @DisplayName("one manual assignment waits for a stocked physical barrel, even with auto disabled")
+    void manualOrderWaitsForPhysicalStock() {
+        DroneRig rig = new DroneRig();
+        DroneId id = light(rig, true);
+        rig.drones.command(SHIP.ship(), new DroneCommand.SetAuto(false));
+        var order = new DroneCommand.AssignTask(id, rig.destroy(PLATING, FAR).id());
+        assertEquals(Optional.of(DroneFaultCode.MATERIAL_MISSING), rig.drones.command(SHIP.ship(), order));
+        rig.cargo.put(SHIP.ship(), PLATING, 5);
+        assertTrue(rig.drones.command(SHIP.ship(), order).isEmpty());
+        assertEquals(5, rig.cargo.count(SHIP.ship(), PLATING), "the command cannot take the physical items");
+        rig.runUntil(() -> rig.drones.repairsCompleted() == 1, 600);
+        assertTrue(rig.blocks.cells.containsKey(FAR));
+        assertTrue(rig.drones.itemsResupplied() > 0);
+    }
+
+    @Test
     @DisplayName("empty cargo: the drone stays home, shows MATERIAL_MISSING, and cargo is not polled every tick")
     void emptyCargo() {
         DroneRig rig = new DroneRig();
