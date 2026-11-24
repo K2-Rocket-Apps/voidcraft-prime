@@ -22,27 +22,28 @@ import net.minecraft.world.level.block.state.BlockState;
 /** The solid floor anchor beneath the cradle of an installed repair bay. */
 public final class DroneBayControllerBlock extends Block implements EntityBlock {
 
-    public static final DroneBayControllerBlock BLOCK = new DroneBayControllerBlock();
     public static BlockEntityType<DroneBayControllerBlockEntity> type;
 
-    private DroneBayControllerBlock() {
+    DroneBayControllerBlock() {
         super(Properties.of().strength(4, 12).sound(SoundType.METAL));
     }
 
     static void register() {
-        ResourceLocation id = new ResourceLocation("voidcraft", "drone_bay_controller");
-        Registry.register(BuiltInRegistries.BLOCK, id, BLOCK);
-        Registry.register(BuiltInRegistries.ITEM, id, new net.minecraft.world.item.BlockItem(BLOCK,
+        ResourceLocation id = RepairDroneIds.BAY_CONTROLLER;
+        Block block = RepairDroneRegistrations.BAY_CONTROLLER_BLOCK;
+        Registry.register(BuiltInRegistries.BLOCK, id, block);
+        Registry.register(BuiltInRegistries.ITEM, id, new net.minecraft.world.item.BlockItem(block,
                 new net.minecraft.world.item.Item.Properties()));
         type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, id,
-                FabricBlockEntityTypeBuilder.create(DroneBayControllerBlockEntity::new, BLOCK).build());
+                FabricBlockEntityTypeBuilder.create(DroneBayControllerBlockEntity::new, block).build());
     }
 
     public static void onCommission(BiFunction<ServerPlayer, BlockPos, Optional<String>> commission) {
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             BlockPos pos = hit.getBlockPos();
             if (hand != InteractionHand.MAIN_HAND || !player.getMainHandItem().isEmpty() || player.isSpectator()
-                    || !player.getAbilities().mayBuild || !level.getBlockState(pos).is(BLOCK)) {
+                    || !player.getAbilities().mayBuild
+                    || !level.getBlockState(pos).is(RepairDroneRegistrations.BAY_CONTROLLER_BLOCK)) {
                 return InteractionResult.PASS;
             }
             if (player instanceof ServerPlayer crew) {

@@ -19,6 +19,7 @@ public final class RepairDroneIds {
 
     public static final ResourceLocation BAY_FEED = new ResourceLocation("voidcraft", "drone_bay_feed");
     public static final ResourceLocation BAY_LEAF = new ResourceLocation("voidcraft", "drone_bay_leaf");
+    public static final ResourceLocation BAY_CONTROLLER = new ResourceLocation("voidcraft", "drone_bay_controller");
 
     private RepairDroneIds() {
     }
