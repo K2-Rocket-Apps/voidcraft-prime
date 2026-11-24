@@ -260,7 +260,9 @@ its circulation and every system are untouched.
 ### 7.3 USS Bastion — Capital Drone Maintenance Facility (deck 6 aft) + six shafts
 
 Deck 6 (floor y = 29, deckhead y = 34) aft of z = -73 is empty open deck. The facility hall is
-x -9..11, y 30..33, z -91..-74 (1,512 interior air cells, no block inside).
+x -9..11, y 30..33, z -91..-74. The two cargo barrels and overhead capital life-support unit leave 1,509
+enclosed air cells. The unit at (0, 33, -91) draws from the existing overhead conduit and supplies the
+maintenance hall when its crew door and six inner gates are shut.
 
 | Item | Cells |
 |---|---|

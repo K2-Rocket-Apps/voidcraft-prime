@@ -116,8 +116,12 @@ drive_console() {
     echo "voidcraftdev ship list"
     sleep 5
     # An ordinary assembled fixture has no preset bay or commissioning grant.
-    echo "voidcraftdev drones 1"
-    wait_for_line "No commissioned fleet on ship#1" 15 || true
+    local ship
+    ship="$(sed -nE 's/.*active ships: ship#([0-9]+).*/\1/p' "${log_file}" | tail -1)"
+    if [[ -n "${ship}" ]]; then
+        echo "voidcraftdev drones ${ship}"
+        wait_for_line "No commissioned fleet on ship#${ship}" 15 || true
+    fi
     echo "stop"
 }
 
@@ -171,7 +175,7 @@ reject_line() {
 
 test "${gradle_status}" -eq 0 || fail "runServer exited with status ${gradle_status}"
 
-require_line "the generic ship received no drone grant" "No commissioned fleet on ship#1"
+require_line "the generic ship received no drone grant" "No commissioned fleet on ship#[0-9]+"
 require_line "server finished starting" "For help, type"
 require_line "the developer command flag reached the game JVM" \
     "Voidcraft developer commands are ENABLED"

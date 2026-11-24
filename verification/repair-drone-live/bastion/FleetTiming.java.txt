@@ -1,0 +1,60 @@
+package dev.voidcraft.evidence.drone.mixin;
+
+import dev.voidcraft.evidence.drone.WitnessSelection;
+
+import dev.voidcraft.domain.drone.RepairDroneSystem;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.time.TickStamp;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
+import com.sun.management.ThreadMXBean;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Measures the server's normal fleet tick, including physical bay, scheduler and navigation work. */
+@Mixin(value = RepairDroneSystem.class, remap = false)
+abstract class FleetTiming {
+    @Unique private final ThreadMXBean allocations =
+            ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+    @Unique private long allocatedBefore;
+    @Unique private long evidenceStart;
+    @Unique private BufferedWriter evidenceWriter;
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void start(TickStamp now, CallbackInfo ci) {
+        allocatedBefore = allocations.getCurrentThreadAllocatedBytes();
+        evidenceStart = System.nanoTime();
+    }
+
+    @Inject(method = "tick", at = @At("RETURN"))
+    private void finish(TickStamp now, CallbackInfo ci) {
+        long nanos = System.nanoTime() - evidenceStart;
+        long allocated = allocations.getCurrentThreadAllocatedBytes() - allocatedBefore;
+        var self = (RepairDroneSystem) (Object) this;
+        ShipKey evidenceShip = WitnessSelection.active;
+        if (evidenceShip == null || !self.fitted(evidenceShip)) {
+            return;
+        }
+        var fleet = self.fleet(evidenceShip).orElseThrow();
+        try {
+            if (evidenceWriter == null) {
+                evidenceWriter = Files.newBufferedWriter(Path.of("fleet-ticks.csv"));
+                evidenceWriter.write("tick,nanos,away,units,commits,launches,allocatedBytes\n");
+            }
+            evidenceWriter.write(now.tick() + "," + nanos + "," + fleet.active() + "," + fleet.drones().size()
+                    + "," + self.repairsCompleted() + "," + self.launches() + "," + allocated + "\n");
+            if (now.tick() % 20 == 0) {
+                evidenceWriter.flush();
+            }
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+}
