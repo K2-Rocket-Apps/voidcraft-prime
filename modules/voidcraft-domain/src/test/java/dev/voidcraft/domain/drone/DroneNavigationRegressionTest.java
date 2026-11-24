@@ -14,8 +14,10 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
@@ -107,6 +109,30 @@ class DroneNavigationRegressionTest {
     }
 
     @Test
+    void lateHullExtentWidensCoarseSearchBeforeFineFallback() {
+        int[] boundsQueries = {0};
+        DroneAirspace air = new DroneAirspace() {
+            @Override
+            public Box read(ShipKey ship, BlockRegion region, TickStamp tick) {
+                return box(1, cell -> cell.x() == 6 && Math.abs(cell.y()) <= 80 && Math.abs(cell.z()) <= 80
+                        ? Passage.BLOCKED : Passage.OPEN);
+            }
+
+            @Override
+            public Optional<BlockRegion> bounds(ShipKey ship, TickStamp tick) {
+                return ++boundsQueries[0] == 1 ? Optional.empty()
+                        : Optional.of(BlockRegion.between(new BlockCell(6, -80, -80), new BlockCell(6, 80, 80)));
+            }
+        };
+        DroneNavigator navigator = new DroneNavigator(air);
+        var request = new DroneNavigator.Request(SHIP, ORIGIN, new BlockCell(14, 0, 0),
+                ComponentGrade.CAPITAL, true);
+        var route = assertInstanceOf(DroneNavigator.Plan.Found.class, finish(navigator, request, 1)).path();
+        assertTrue(boundsQueries[0] >= 2);
+        assertTrue(route.stream().anyMatch(cell -> Math.abs(cell.y()) > 80 || Math.abs(cell.z()) > 80));
+    }
+
+    @Test
     void unknownSnapshotIsRefreshedWithoutRestartingTheRequestOrRequiringRevisionChange() {
         boolean[] ready = {false};
         int[] affectedReads = {0};
@@ -119,11 +145,18 @@ class DroneNavigationRegressionTest {
             return box(1, cell -> known ? DroneAirspace.Passage.OPEN : DroneAirspace.Passage.UNKNOWN);
         };
         DroneNavigator navigator = new DroneNavigator(air);
-        var request = dock(ORIGIN, new BlockCell(28, 2, 2));
+        var request = dock(new BlockCell(4, 4, 4), new BlockCell(804, 4, 4));
         var first = assertInstanceOf(DroneNavigator.Plan.Pending.class, navigator.plan(request, new TickStamp(1)));
         assertEquals(DroneNavigator.WaitReason.AIRSPACE_UNKNOWN, first.reason());
+        var before = navigator.diagnostics(request).orElseThrow();
+        assertTrue(before.retainedNodes() > 1, "this regression must preserve an already explored graph");
         ready[0] = true;
-        assertInstanceOf(DroneNavigator.Plan.Found.class, finish(navigator, request, 2));
+        var resumed = assertInstanceOf(DroneNavigator.Plan.Pending.class, navigator.plan(request, new TickStamp(2)));
+        assertEquals(DroneNavigator.WaitReason.BUDGET, resumed.reason(), "readiness awaits scheduling, not a replan");
+        var after = navigator.diagnostics(request).orElseThrow();
+        assertEquals(before.retainedNodes(), after.retainedNodes());
+        assertEquals(before.expanded(), after.expanded());
+        assertInstanceOf(DroneNavigator.Plan.Found.class, finish(navigator, request, 3));
         assertTrue(affectedReads[0] >= 2, "the old snapshot must actually be queried again");
     }
 
@@ -135,8 +168,12 @@ class DroneNavigationRegressionTest {
         assertInstanceOf(DroneNavigator.Plan.Pending.class, navigator.plan(request, new TickStamp(1)));
         BlockCell obstacle = new BlockCell(20, 4, 4);
         air.block(obstacle);
+        var rebuilt = assertInstanceOf(DroneNavigator.Plan.Pending.class, navigator.plan(request, new TickStamp(2)));
+        assertEquals(DroneNavigator.WaitReason.GEOMETRY_CHANGED, rebuilt.reason());
+        assertEquals(1, navigator.diagnostics(request).orElseThrow().retainedNodes(),
+                "a changed hull rebuilds the graph");
         List<BlockCell> path = assertInstanceOf(DroneNavigator.Plan.Found.class,
-                finish(navigator, request, 2)).path();
+                finish(navigator, request, 3)).path();
         assertFalse(path.contains(obstacle));
         for (int i = 1; i < path.size(); i++) {
             assertEquals(DroneNavigator.Clearance.CLEAR, navigator.sweep(SHIP, path.get(i - 1).centreInModel(),
@@ -205,17 +242,35 @@ class DroneNavigationRegressionTest {
                     new BlockCell(4, 4 + index * 16, 4), new BlockCell(2_004, 4 + index * 16, 4),
                     ComponentGrade.LIGHT, true).ownedBy(index + 1));
         }
-        for (int tick = 1; tick <= 10; tick++) {
+        Set<DroneNavigator.Request> complete = new HashSet<>();
+        int maximumRetained = 0;
+        for (int tick = 1; tick <= 200 && complete.size() < requests.size(); tick++) {
             for (var request : requests) {
-                navigator.plan(request, new TickStamp(tick));
+                if (complete.contains(request)) {
+                    continue;
+                }
+                var result = navigator.plan(request, new TickStamp(tick));
+                assertFalse(result instanceof DroneNavigator.Plan.Unreachable,
+                        "memory pressure must preserve the ongoing graph");
+                if (result instanceof DroneNavigator.Plan.Found) {
+                    complete.add(request);
+                }
                 assertTrue(navigator.used(request.ship()) <= DroneNavigator.SHIP_NODES_PER_TICK);
                 assertTrue(navigator.serverUsed() <= DroneNavigator.SERVER_NODES_PER_TICK);
+                assertTrue(navigator.retainedBoxes() <= DroneNavigator.MAX_TOTAL_BOXES);
+                maximumRetained = Math.max(maximumRetained, navigator.retainedBoxes());
+            }
+            if (tick == 10) {
+                for (var request : requests) {
+                    assertTrue(navigator.diagnostics(request).orElseThrow().expanded() > 0,
+                            "every admitted request receives a turn: " + request.ownerToken());
+                }
             }
         }
-        for (var request : requests) {
-            assertTrue(navigator.diagnostics(request).orElseThrow().expanded() > 0,
-                    "every admitted request receives a turn: " + request.ownerToken());
-        }
+        assertEquals(64, complete.size(), "the full cohort must finish even after snapshot eviction");
+        assertEquals(DroneNavigator.MAX_TOTAL_BOXES, maximumRetained, "the test exercises actual memory pressure");
+        assertEquals(0, navigator.retainedBoxes());
+        assertEquals(0, navigator.retainedNodes());
     }
 
     @Test

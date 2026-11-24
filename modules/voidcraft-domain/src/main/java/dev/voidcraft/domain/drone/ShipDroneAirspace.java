@@ -83,7 +83,7 @@ public final class ShipDroneAirspace implements DroneAirspace, ShipStructureList
             return Optional.empty();
         }
         Extent known = extents.get(ship);
-        if (known == null || known.tick != now.tick()) {
+        if (known == null || known.region.isEmpty() && known.tick != now.tick()) {
             if (!spend(ship, 1)) {
                 return Optional.empty();
             }
@@ -190,6 +190,7 @@ public final class ShipDroneAirspace implements DroneAirspace, ShipStructureList
             section.resident = blocks.sample(handle, origin).isAvailable();
             if (!section.resident) {
                 section.data = null;
+                extents.remove(handle.ship());
                 invalidateBoxes(handle, BlockRegion.between(origin, origin.offset(15, 15, 15)));
             }
         }

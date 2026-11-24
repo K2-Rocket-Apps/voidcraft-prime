@@ -757,6 +757,7 @@ public final class DroneNavigator {
         private Node current;
         private int face;
         private BlockRegion bounds;
+        private Optional<BlockRegion> knownHullBounds = Optional.empty();
         private BlockCell obstruction;
         private TickStamp now;
         private int goalIndex;
@@ -889,7 +890,11 @@ public final class DroneNavigator {
             BlockCell a = request.from(), b = request.target();
             int minX = Math.min(a.x(), b.x()), minY = Math.min(a.y(), b.y()), minZ = Math.min(a.z(), b.z());
             int maxX = Math.max(a.x(), b.x()), maxY = Math.max(a.y(), b.y()), maxZ = Math.max(a.z(), b.z());
-            Optional<BlockRegion> hull = stage == 0 ? Optional.empty() : airspace.bounds(request.ship(), tick);
+            Optional<BlockRegion> hull = Optional.empty();
+            if (stage > 0) {
+                knownHullBounds = airspace.bounds(request.ship(), tick).or(() -> knownHullBounds);
+                hull = knownHullBounds;
+            }
             if (hull.isPresent()) {
                 BlockRegion extent = hull.orElseThrow();
                 minX = Math.min(minX, extent.min().x());
@@ -913,9 +918,9 @@ public final class DroneNavigator {
             return estimate;
         }
 
-        private boolean refresh(TickStamp tick) {
+        private WaitReason refresh(TickStamp tick) {
             if (checkedTick == tick.tick()) {
-                return false;
+                return null;
             }
             if (checking == null) {
                 List<BlockCell> dependencies = new ArrayList<>(unknown.keySet());
@@ -966,22 +971,23 @@ public final class DroneNavigator {
                 checkKey = null;
                 if (changed) {
                     reset(tick);
-                    return true;
+                    return WaitReason.GEOMETRY_CHANGED;
                 }
                 if (learned) {
                     resumeKnowledge(tick);
-                    return true;
+                    // The retained graph resumes on its next scheduling slice. Readiness alone is not a replan.
+                    return hasUnknown() ? WaitReason.AIRSPACE_UNKNOWN : WaitReason.BUDGET;
                 }
                 if (slice >= 16 * BOX_COST && checking.hasNext()) {
                     // Rotate through dependencies while still making forward progress. A complete route is
                     // separately revalidated before publication, so these background reads need not freeze A*.
                     checkedTick = tick.tick();
-                    return false;
+                    return null;
                 }
             }
             checking = null;
             checkedTick = tick.tick();
-            return false;
+            return null;
         }
 
         private boolean knownGeometryChanged(DroneAirspace.Box before, DroneAirspace.Box after, BlockCell origin) {
@@ -1030,8 +1036,9 @@ public final class DroneNavigator {
             if (pendingFailure != null) {
                 return validateFailure();
             }
-            if (refresh(tick)) {
-                return new Plan.Pending(WaitReason.GEOMETRY_CHANGED);
+            WaitReason refreshed = refresh(tick);
+            if (refreshed != null) {
+                return new Plan.Pending(refreshed);
             }
             if (waitingForGeometry) {
                 return new Plan.Pending(WaitReason.AIRSPACE_UNKNOWN);
@@ -1190,11 +1197,23 @@ public final class DroneNavigator {
                 stage = 1;
                 step = COARSE_STEP;
                 margin = SEARCH_MARGIN * 2;
-            } else if (stage == 1 && margin < MAX_MARGIN && airspace.bounds(request.ship(), now).isEmpty()) {
-                margin *= 2;
             } else if (stage == 1) {
-                stage = 2;
-                step = 1;
+                knownHullBounds = airspace.bounds(request.ship(), now).or(() -> knownHullBounds);
+                boolean extentGrew = knownHullBounds.filter(hull ->
+                        !bounds.contains(hull.min().offset(-margin, -margin, -margin))
+                                || !bounds.contains(hull.max().offset(margin, margin, margin))).isPresent();
+                if (extentGrew) {
+                    // A budget-delayed hull extent was not part of the earlier coarse envelope. Its arrival
+                    // widens that coarse search before a fine fallback can spend its node allowance inside it.
+                    reset(now);
+                    return new Plan.Pending(WaitReason.SEARCH_EXPANDING);
+                }
+                if (margin < MAX_MARGIN && knownHullBounds.isEmpty()) {
+                    margin *= 2;
+                } else {
+                    stage = 2;
+                    step = 1;
+                }
             } else {
                 return new Plan.Unreachable(FailureReason.SEARCH_LIMIT, false);
             }

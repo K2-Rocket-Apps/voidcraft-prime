@@ -133,6 +133,24 @@ class ShipDroneAirspaceTest {
     }
 
     @Test
+    void fullHullExtentSurvivesBudgetTicksUntilAnEditOrResidencyChange() {
+        Fixture fixture = new Fixture();
+        var map = fixture.map();
+        assertEquals(fixture.extent, map.bounds(SHIP, new TickStamp(1)).orElseThrow());
+        assertEquals(fixture.extent, map.bounds(SHIP, new TickStamp(2)).orElseThrow());
+        assertEquals(1, fixture.extentReads, "unchanged model bounds do not need a new world read each tick");
+        fixture.extent = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(255, 31, 31));
+        fixture.change(map, new BlockCell(200, 0, 0), 3);
+        assertEquals(fixture.extent, map.bounds(SHIP, new TickStamp(3)).orElseThrow());
+        assertEquals(2, fixture.extentReads);
+        fixture.unloaded.add(BlockSection.sectionMinOf(CELL));
+        assertFalse(map.read(SHIP, BOX, new TickStamp(4)).complete());
+        fixture.unloaded.clear();
+        assertEquals(fixture.extent, map.bounds(SHIP, new TickStamp(5)).orElseThrow());
+        assertEquals(3, fixture.extentReads);
+    }
+
+    @Test
     void denseBoxesProgressAcrossTicksWithinShipAndServerBudgets() {
         Fixture fixture = new Fixture();
         fixture.filled = true;
@@ -226,7 +244,8 @@ class ShipDroneAirspaceTest {
                 assertTrue(navigator.serverUsed() <= DroneNavigator.SERVER_NODES_PER_TICK);
                 assertTrue(navigator.retainedBoxes() <= DroneNavigator.MAX_TOTAL_BOXES);
                 assertFalse(result instanceof DroneNavigator.Plan.Unreachable,
-                        "snapshot retention pressure must not discard this finite loaded search");
+                        () -> "loaded finite search failed under concurrent geometry reads: " + result
+                                + "; " + navigator.diagnostics(request));
                 if (result instanceof DroneNavigator.Plan.Found) {
                     complete.add(request);
                 }
@@ -250,6 +269,7 @@ class ShipDroneAirspaceTest {
         private BlockRegion extent = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(127, 31, 31));
         private long epoch = 1;
         private int sectionReads;
+        private int extentReads;
         private boolean filled;
 
         ShipDroneAirspace map() {
@@ -278,6 +298,7 @@ class ShipDroneAirspaceTest {
 
         @Override
         public ShipResult<BlockRegion> extentOf(ShipHandle ship) {
+            extentReads++;
             return ShipResult.of(extent);
         }
 
