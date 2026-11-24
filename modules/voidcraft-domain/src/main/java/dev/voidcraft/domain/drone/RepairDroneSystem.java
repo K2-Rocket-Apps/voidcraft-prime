@@ -554,7 +554,7 @@ public final class RepairDroneSystem
             }
             return;
         }
-        if (fly(fleet, drone, now)) {
+        if (fly(fleet, drone, now, null)) {
             BlockCell staging = drone.route.get(drone.route.size() - 1);
             ModelPoint station = DroneNavigator.workStation(drone.assignment.cell, staging, drone.cls.grade());
             if (!navigator.clearSweep(fleet.ship, drone.pose, station, drone.cls.grade(), now)) {
@@ -632,7 +632,7 @@ public final class RepairDroneSystem
             }
             return;
         }
-        if (fly(fleet, drone, now)) {
+        if (fly(fleet, drone, now, bay.site)) {
             drone.setRoute(List.of(bay.site.mouth(), bay.site.dock()));
             enter(drone, DroneState.DOCKING);
         }
@@ -644,7 +644,7 @@ public final class RepairDroneSystem
     }
 
     /** Moves along the route; returns whether it arrived at the route's end. */
-    private boolean fly(Fleet fleet, Drone drone, TickStamp now) {
+    private boolean fly(Fleet fleet, Drone drone, TickStamp now, DroneBaySite returnBay) {
         if (drone.route == null) {
             return false;
         }
@@ -654,7 +654,9 @@ public final class RepairDroneSystem
             return true;
         }
         BlockCell next = drone.route.get(drone.routeIndex);
-        ModelPoint goal = next.centreInModel();
+        // An even-width shaft has its centre between four cells. Meet the lift on its actual axis.
+        ModelPoint goal = returnBay != null && drone.routeIndex + 1 == drone.route.size()
+                ? returnBay.mouthPosition() : next.centreInModel();
         double dx = goal.x() - drone.pose.x();
         double dy = goal.y() - drone.pose.y();
         double dz = goal.z() - drone.pose.z();
@@ -849,7 +851,7 @@ public final class RepairDroneSystem
             }
             Outcome outcome = dispatch(fleet, drone, wanted.get(), now, true);
             if (outcome == Outcome.PENDING) {
-                // Keep the crew's assignment reserved during route planning and metered resupply. Other bays can still work.
+                // Reserve the crew’s order while its route or cargo is pending. Other bays can still work.
                 open.remove(wanted.get());
                 fleet.dirty = true;
                 continue;
