@@ -2,6 +2,7 @@ package dev.voidcraft.domain.drone;
 
 import dev.voidcraft.domain.surface.HullSurfaceIndex;
 import dev.voidcraft.domain.surface.SurfaceCellState;
+import dev.voidcraft.domain.surface.SurfaceFreshness;
 import dev.voidcraft.domain.surface.SurfaceQuery;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipKey;
@@ -32,9 +33,12 @@ public final class HullSurfaceAirspace implements DroneAirspace {
             return Unknown.INSTANCE;
         }
         SurfaceQuery query = answer.orElseThrow();
-        if (!query.usable()) {
+        if (query.freshness() == SurfaceFreshness.STALE || query.freshness() == SurfaceFreshness.UNKNOWN) {
             index.demand(ship, box, now);
             return Unknown.INSTANCE;
+        }
+        if (query.freshness() == SurfaceFreshness.PARTIAL) {
+            index.demand(ship, box, now);
         }
         // A long repair or return may outlast the surface index's idle eviction timeout.
         index.demand(ship, now);
@@ -42,6 +46,11 @@ public final class HullSurfaceAirspace implements DroneAirspace {
             @Override
             public long revision() {
                 return query.revision();
+            }
+
+            @Override
+            public boolean complete() {
+                return query.freshness() == SurfaceFreshness.CURRENT;
             }
 
             @Override
@@ -61,6 +70,11 @@ public final class HullSurfaceAirspace implements DroneAirspace {
         @Override
         public long revision() {
             return -1L;
+        }
+
+        @Override
+        public boolean complete() {
+            return false;
         }
 
         @Override

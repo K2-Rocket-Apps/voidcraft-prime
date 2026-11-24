@@ -109,7 +109,8 @@ public final class DroneCommandHandler implements StationCommandHandler {
             case MATERIAL_MISSING, BATTERY_LOW, NO_POWER, NEEDS_SERVICE -> StationFaultCode.INSUFFICIENT_RESOURCE;
             case UNKNOWN_DRONE, TASK_UNAVAILABLE, GRADE_TOO_LOW, NOT_DOCKED, NOT_AWAY, DESTROYED, ADRIFT,
                     UNREACHABLE, BAY_BUSY, BAY_TOO_SMALL, BAY_OBSTRUCTED, BAY_DAMAGED, BAY_INTERLOCK, PAUSED,
-                    NOTHING_TO_SERVICE ->
+                    NOTHING_TO_SERVICE, NAVIGATION_START_BLOCKED, NO_WORK_POSITION, NAVIGATION_LIMIT,
+                    NAVIGATION_TIMEOUT ->
                     StationFaultCode.TARGET_UNAVAILABLE;
         };
     }

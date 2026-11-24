@@ -125,6 +125,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- **Repair drone navigation** (#803): [the runtime contract and live matrix](docs/drone-navigation.md) describes
+  bounded planning, shape/world collision, retained jobs, traffic and console diagnostics. Use
+  [`verification/repair-drone-live/bastion/README.md`](verification/repair-drone-live/bastion/README.md) for the
+  selected-ship material-and-redock witness. A passed judge fixture or compiled witness is not live acceptance.
+
 - **Adaptive viewscreen verification** (#626): `python3 verification/issue-626-adaptive-viewscreens/capture.py`
   checks native picture sizes, GL state, pass on/off samples and 50 preset transitions using an isolated compiled
   client copy. Generate normal client launch metadata first and run no Gradle work during capture. See

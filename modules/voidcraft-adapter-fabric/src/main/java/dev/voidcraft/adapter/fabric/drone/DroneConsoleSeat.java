@@ -12,6 +12,9 @@ public interface DroneConsoleSeat extends ConsoleMenu {
         public Optional<DroneConsoleReport> report = Optional.empty();
         public String feedback = "";
         public boolean initialized;
+        public int selectedNavigationSlot = -1;
+        long selectedNavigationShip;
+        long lastDetailRequest = Long.MIN_VALUE;
         long lastRequest = Long.MIN_VALUE;
         long lastPublished = Long.MIN_VALUE;
         String sentFeedback = "";

@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.drone;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import dev.voidcraft.model.drone.DroneFleetView;
+import dev.voidcraft.model.drone.DroneConsoleReport;
 import dev.voidcraft.model.drone.DroneView;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.Optional;
@@ -18,6 +19,12 @@ public final class DroneDevCommands {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher,
             Function<ShipKey, Optional<DroneFleetView>> fleets, Function<ShipKey, Optional<String>> driveReport) {
+        register(dispatcher, fleets, driveReport, ship -> Optional.empty());
+    }
+
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher,
+            Function<ShipKey, Optional<DroneFleetView>> fleets, Function<ShipKey, Optional<String>> driveReport,
+            Function<ShipKey, Optional<DroneConsoleReport>> navigation) {
         dispatcher.register(Commands.literal("voidcraftdev").requires(source -> source.hasPermission(4))
                 .then(Commands.literal("drones").then(Commands.argument("ship", LongArgumentType.longArg(1))
                         .executes(ctx -> {
@@ -27,6 +34,14 @@ public final class DroneDevCommands {
                                 ctx.getSource().sendFailure(Component.literal("No commissioned fleet on " + ship));
                                 return 0;
                             }
+                            navigation.apply(ship).ifPresent(report -> report.units().forEach(unit -> {
+                                var nav = unit.navigation();
+                                ctx.getSource().sendSuccess(() -> Component.literal("navigation drone="
+                                        + unit.drone().id().value() + " status=" + nav.status() + " waitTicks="
+                                        + nav.waitingTicks() + " replans=" + nav.replans() + " expanded="
+                                        + nav.expandedNodes() + " returnTicks=" + nav.returnTicks()
+                                        + " rejected=" + nav.obstruction() + " next=" + nav.route()), false);
+                            }));
                             DroneFleetView view = fleet.orElseThrow();
                             for (DroneView drone : view.drones()) {
                                 ctx.getSource().sendSuccess(() -> Component.literal("drone " + drone.designation()

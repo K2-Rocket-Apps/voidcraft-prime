@@ -35,10 +35,19 @@ public record DroneConsoleReport(ShipKey ship, boolean locked, DroneBehavior beh
 
     /** Bay power and maintenance spend travel with the corresponding airframe. */
     public record Unit(DroneView drone, int returnMarginSeconds, boolean powered, List<RepairMaterial> cargo,
-            List<RepairMaterial> reserved, int maintenanceTicks, int maintenanceTotal, Optional<DroneFaultCode> fault) {
+            List<RepairMaterial> reserved, int maintenanceTicks, int maintenanceTotal, Optional<DroneFaultCode> fault,
+            DroneNavigationView navigation) {
         public Unit {
             cargo = List.copyOf(cargo);
             reserved = List.copyOf(reserved);
+            java.util.Objects.requireNonNull(navigation, "navigation");
+        }
+
+        public Unit(DroneView drone, int returnMarginSeconds, boolean powered, List<RepairMaterial> cargo,
+                List<RepairMaterial> reserved, int maintenanceTicks, int maintenanceTotal,
+                Optional<DroneFaultCode> fault) {
+            this(drone, returnMarginSeconds, powered, cargo, reserved, maintenanceTicks, maintenanceTotal, fault,
+                    DroneNavigationView.IDLE);
         }
     }
 

@@ -28,7 +28,7 @@ public enum DroneFaultCode {
     NO_POWER,
     /** The bay locker lacks materials for this. */
     MATERIAL_MISSING,
-    /** No path to the work, or none yet within the navigation budget. */
+    /** A complete search proved that no route reaches the work. */
     UNREACHABLE,
     /** The bay already holds a live drone, or already runs an order. */
     BAY_BUSY,
@@ -45,5 +45,13 @@ public enum DroneFaultCode {
     /** Restore missing or damaged hatch leaves or cradle. */
     BAY_DAMAGED,
     /** Seal the opposite hatch and wait for equalisation. */
-    BAY_INTERLOCK
+    BAY_INTERLOCK,
+    /** The body cannot leave its current pose without touching an obstacle. */
+    NAVIGATION_START_BLOCKED,
+    /** No collision-free station can reach the target with the repair tool. */
+    NO_WORK_POSITION,
+    /** Bounded route searches exhausted their configured extent or work cap. */
+    NAVIGATION_LIMIT,
+    /** Navigation made no progress within the bounded mission waiting allowance. */
+    NAVIGATION_TIMEOUT
 }

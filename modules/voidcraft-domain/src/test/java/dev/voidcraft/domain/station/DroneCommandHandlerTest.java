@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -123,6 +124,29 @@ class DroneCommandHandlerTest {
         assertEquals(StationFaultCode.MALFORMED, DroneCommandHandler.translate(DroneFaultCode.INVALID_SETTINGS));
         for (DroneFaultCode fault : DroneFaultCode.values()) {
             DroneCommandHandler.translate(fault);
+        }
+    }
+
+    @Test
+    @DisplayName("every refusal preserves exact feedback; navigation failures reject the target, not crew authority")
+    void navigationRefusalsKeepTheirExactReasonAndSubmittingSession() {
+        Set<DroneFaultCode> navigation = Set.of(DroneFaultCode.NAVIGATION_START_BLOCKED,
+                DroneFaultCode.NO_WORK_POSITION, DroneFaultCode.NAVIGATION_LIMIT, DroneFaultCode.NAVIGATION_TIMEOUT);
+        record Feedback(SessionKey session, long sequence, Optional<DroneFaultCode> refusal) {}
+        for (DroneFaultCode fault : DroneFaultCode.values()) {
+            List<Feedback> observed = new ArrayList<>();
+            StationCommandHandler launch = DroneCommandHandler.all((ship, order) -> Optional.of(fault),
+                    (session, sequence, refusal) -> observed.add(new Feedback(session, sequence, refusal)))
+                    .stream().filter(handler -> handler.kind().equals(StationCommandKinds.DRONE_LAUNCH))
+                    .findFirst().orElseThrow();
+            var refused = launch.apply(admitted(StationCommandKinds.DRONE_LAUNCH,
+                    ORDERS.get(StationCommandKinds.DRONE_LAUNCH))).orElseThrow();
+            assertEquals(Optional.of(SHIP), refused.ship(), fault.name());
+            assertEquals(Optional.of(STATION), refused.station(), fault.name());
+            assertEquals(List.of(new Feedback(SESSION, 1L, Optional.of(fault))), observed, fault.name());
+            if (navigation.contains(fault)) {
+                assertEquals(StationFaultCode.TARGET_UNAVAILABLE, refused.code(), fault.name());
+            }
         }
     }
 
