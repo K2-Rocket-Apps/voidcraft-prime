@@ -30,6 +30,7 @@ public final class RepairDroneRegistrations {
     public static final Block BAY_LEAF_BLOCK = new dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock(
             BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5, 12).sound(SoundType.METAL)
                     .noOcclusion());
+    public static final Block BAY_CONTROLLER_BLOCK = new DroneBayControllerBlock();
 
     private RepairDroneRegistrations() {
     }

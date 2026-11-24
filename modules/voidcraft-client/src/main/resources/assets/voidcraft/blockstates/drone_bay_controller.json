@@ -1,5 +1,5 @@
 {
   "variants": {
-    "": { "model": "voidcraft:block/hull_plate" }
+    "": { "model": "voidcraft:block/drone_bay_controller" }
   }
 }
