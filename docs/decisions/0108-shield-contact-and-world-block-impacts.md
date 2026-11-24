@@ -68,3 +68,22 @@ versus unarmed rounds. Live acceptance is exercised by
 server with a real client. Issue #423 adds a shell-only blast regression and
 `scripts/shield-capital-tnt-smoke.sh` for actual Tempest and Endeavour shields, dense TNT waves,
 recovery, and client frame capture.
+
+## Amendment: known empty height and exact unreadable entry (#794)
+
+Minecraft 1.20.1 `Level.isLoaded` returns false outside the dimension's build interval as well as for an
+unavailable chunk. Those cases have different collision meaning. `WorldTerrainRaycast`, used by the live
+`FabricWorldBlockImpact.firstHit`, skips out-of-height ordinary terrain before querying availability. It still
+stops conservatively at genuinely unavailable in-height cells and never loads chunks. Ship hulls and shield
+fields remain independently swept through the Ship API at every altitude.
+
+Unreadable cell entry is the actual inclusive segment parameter: zero for a start inside and one for a first
+contact at the endpoint. Minecraft's `AABB.clip(...).orElse(start)` cannot supply that contract: its endpoint
+exclusion could turn a distant endpoint into a muzzle obstruction. A cell touched only while leaving its face
+at the segment start is behind the shot. Readable blocks retain Minecraft's collision shapes and mutation policy.
+
+`WorldTerrainRaycastTest` executes the production traversal with actual Minecraft height and shape code for
+Overworld [-64, 320) and space [-384, 640), crossings in both directions, missing columns, exact entries, slabs
+and bedrock. Domain flight tests independently cover the existing munition tunings and ship contact above the
+terrain ceiling. Verification and the distinction from the owner's unrecorded live incident are recorded in
+[`verification/issue-794-weapon-flight/README.md`](../../verification/issue-794-weapon-flight/README.md).

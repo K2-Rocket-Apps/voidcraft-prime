@@ -1,0 +1,435 @@
+
+Thanks for using JUnit! Support its development at https://junit.org/sponsoring
+
+╷
+├─ JUnit Jupiter ✔
+│  ├─ ProjectileLifecycleEdgeCaseTest ✔
+│  │  ├─ retiring (tombstoning) the launching ship does destroy its already-spawned round... ✔
+│  │  ├─ a targeted ship changing dimension mid-flight does not crash and cannot produce ... ✔
+│  │  ├─ suspending (not retiring) the launching ship does not retroactively destroy its ... ✔
+│  │  └─ an unloaded target's kinematics refusal does not crash the tick and the round ke... ✔
+│  ├─ ProjectileRegistryTest ✔
+│  │  ├─ a second spawn with the same key is refused as DUPLICATE_ID without mutating the... ✔
+│  │  ├─ update on an unknown key is refused as PROJECTILE_UNKNOWN ✔
+│  │  ├─ spawn returns the live record with the requested key ✔
+│  │  ├─ nearWorldPoint succeeds when matches are within the requested bound ✔
+│  │  ├─ remove drops it from a subsequent get and from spatial queries ✔
+│  │  ├─ update after a position change is reflected in a subsequent nearWorldPoint query ✔
+│  │  ├─ removing an unknown key is a no-op, not a throw ✔
+│  │  ├─ nearWorldPoint refuses REQUEST_TOO_LARGE rather than returning a truncated list ✔
+│  │  ├─ spawning past capacity is refused as CAPACITY_EXCEEDED and does not grow the reg... ✔
+│  │  ├─ remove cleans up the owning-ship secondary index, not just identity and spatial ✔
+│  │  ├─ ownedByShip returns only that ship's projectiles when multiple ships have live p... ✔
+│  │  └─ allInDimension returns only the live projectiles in that dimension ✔
+│  ├─ ProjectileLaunchInterpolationTest ✔
+│  │  ├─ firstSnapshotNeverInventsTravelBehindTheKnownLaunch(String, ProjectileTuning, in... ✔
+│  │  │  ├─ Nullstar LIGHT, first snapshot at step 1 ✔
+│  │  │  ├─ Flak LIGHT, first snapshot at step 1 ✔
+│  │  │  ├─ Nullstar STANDARD, first snapshot at step 1 ✔
+│  │  │  ├─ Flak STANDARD, first snapshot at step 1 ✔
+│  │  │  ├─ Nullstar CAPITAL, first snapshot at step 1 ✔
+│  │  │  ├─ Flak CAPITAL, first snapshot at step 1 ✔
+│  │  │  ├─ Torpedo, first snapshot at step 1 ✔
+│  │  │  ├─ Heavy torpedo, first snapshot at step 1 ✔
+│  │  │  ├─ Missile, first snapshot at step 1 ✔
+│  │  │  ├─ Nullstar LIGHT, first snapshot at step 2 ✔
+│  │  │  ├─ Flak LIGHT, first snapshot at step 2 ✔
+│  │  │  ├─ Nullstar STANDARD, first snapshot at step 2 ✔
+│  │  │  ├─ Flak STANDARD, first snapshot at step 2 ✔
+│  │  │  ├─ Nullstar CAPITAL, first snapshot at step 2 ✔
+│  │  │  ├─ Flak CAPITAL, first snapshot at step 2 ✔
+│  │  │  ├─ Torpedo, first snapshot at step 2 ✔
+│  │  │  ├─ Heavy torpedo, first snapshot at step 2 ✔
+│  │  │  ├─ Missile, first snapshot at step 2 ✔
+│  │  │  ├─ Nullstar LIGHT, first snapshot at step 3 ✔
+│  │  │  ├─ Flak LIGHT, first snapshot at step 3 ✔
+│  │  │  ├─ Nullstar STANDARD, first snapshot at step 3 ✔
+│  │  │  ├─ Flak STANDARD, first snapshot at step 3 ✔
+│  │  │  ├─ Nullstar CAPITAL, first snapshot at step 3 ✔
+│  │  │  ├─ Flak CAPITAL, first snapshot at step 3 ✔
+│  │  │  ├─ Torpedo, first snapshot at step 3 ✔
+│  │  │  ├─ Heavy torpedo, first snapshot at step 3 ✔
+│  │  │  ├─ Missile, first snapshot at step 3 ✔
+│  │  │  ├─ Nullstar LIGHT, first snapshot at step 4 ✔
+│  │  │  ├─ Flak LIGHT, first snapshot at step 4 ✔
+│  │  │  ├─ Nullstar STANDARD, first snapshot at step 4 ✔
+│  │  │  ├─ Flak STANDARD, first snapshot at step 4 ✔
+│  │  │  ├─ Nullstar CAPITAL, first snapshot at step 4 ✔
+│  │  │  ├─ Flak CAPITAL, first snapshot at step 4 ✔
+│  │  │  ├─ Torpedo, first snapshot at step 4 ✔
+│  │  │  ├─ Heavy torpedo, first snapshot at step 4 ✔
+│  │  │  └─ Missile, first snapshot at step 4 ✔
+│  │  ├─ staleBirthAnchorExpiresButKnownFamilySurvivesMidFlightReentry() ✔
+│  │  ├─ lateLaunchLearnsFamilyWithoutRewindingAnExistingFlight() ✔
+│  │  ├─ aLaterGuidanceTurnCanCrossTheBirthPosition() ✔
+│  │  ├─ terminalBeforeSnapshotHasNoBodyAndTerminalAfterSnapshotRemovesTheActualBody() ✔
+│  │  ├─ pendingBirthAnchorsAreBoundedAndClearWithTheirLifecycle() ✔
+│  │  ├─ duplicateLaunchCannotRenewAnExpiredOrConsumedBirthAnchor() ✔
+│  │  ├─ repeatedLaunchDoesNotReplaceBirthAndNonfiniteLaunchIsRejected() ✔
+│  │  ├─ lateLaunchRefreshesTheExistingCausalEventEvictionOrder() ✔
+│  │  └─ sameTickLaunchAndSnapshotStartsAtTheAuthoritativeMuzzle() ✔
+│  ├─ FireResultLedgerTest ✔
+│  │  ├─ a flak shot is a round in flight; an airburst that met nothing, or a ground burs... ✔
+│  │  ├─ Issue #272: a bank fire the drain refused before planning is a salvo refused as ... ✔
+│  │  ├─ Issue #272: an interlocked shot held at resolution is answered REFUSED OWN HULL ... ✔
+│  │  ├─ a stage 5 to 9 refusal is answered in a gunner's words; a stage 10 answer is not... ✔
+│  │  ├─ a mount's facing is named by the shield face whose outward axis it is closest to ✔
+│  │  ├─ Issue #272: a bank fire is one salvo counted per bank, and never floods the four... ✔
+│  │  ├─ a world-block shot ends at terrain without waiting for ship damage or naming a s... ✔
+│  │  ├─ a lost shot, a miss and an own-hull hit with no submission are each answered ✔
+│  │  ├─ an empty capacitor with no power reaching it says NO POWER, not NO CHARGE ✔
+│  │  ├─ each seat keeps its newest four results, and a closed seat's history is forgotte... ✔
+│  │  ├─ an armed round at terrain settles as a world hit, while an unarmed round is a du... ✔
+│  │  └─ a shot P7 never resolves, and a hit the damage pipeline never answers, end UNRES... ✔
+│  ├─ PhaserInterlockTest ✔
+│  │  ├─ a phaser array aims anywhere inside its class arc, and nowhere outside it ✔
+│  │  ├─ an array facing into its own deck cannot fire at all; the deck is its own hull ✔
+│  │  ├─ a block that appears on a clear line after the shot was queued is still never st... ✔
+│  │  ├─ a phaser array with a clear line strikes the other ship ✔
+│  │  ├─ ADR-0067 unchanged: a turret still strikes its own hull on single fire; a bank-f... ✔
+│  │  ├─ the verdict a planner reads is the trace the interlock runs ✔
+│  │  └─ a phaser array whose line meets its own hull is refused OWN_HULL_IN_LINE; nothin... ✔
+│  ├─ WeaponBankPlannerTest ✔
+│  │  ├─ readiness comes first: offline, cycling, overheated and empty are refused by the... ✔
+│  │  ├─ ADR-0106: with a lock on each, the port tube launches at the port target and the... ✔
+│  │  ├─ a phaser array bears within its class arc: 60, 75 and 90 degrees either side of ... ✔
+│  │  ├─ one command traces at most MAXIMUM_FAN_OUT lines; the mounts after that are held... ✔
+│  │  ├─ nothing designated: DESIGNATION fires nothing; BORESIGHT fires every ready mount... ✔
+│  │  ├─ ADR-0106: tubes spread over the locked targets they bear on, as the guns do ✔
+│  │  ├─ a mount's sector is its forward's dominant axis, and its bank is (family, sector... ✔
+│  │  ├─ touching arrays facing one way are a strip: it fires once, from the segment near... ✔
+│  │  ├─ ADR-0095 D9: the mounts facing the target most squarely are traced first; answer... ✔
+│  │  ├─ a line that meets its own hull is refused OWN_HULL_IN_LINE, and one that cannot ... ✔
+│  │  ├─ ADR-0106: a gun that bears on only one target takes it, so the guns that bear on... ✔
+│  │  ├─ arrays facing different ways, or not touching, are separate strips; boresight fi... ✔
+│  │  ├─ a tube bears within 45 degrees of its facing and always needs a target to launch ✔
+│  │  ├─ EVERY_HOSTILE: a tube fires only at the designation, and a mount that cannot fir... ✔
+│  │  ├─ ADR-0106: one gun that bears on three targets takes each in turn over three pres... ✔
+│  │  ├─ EVERY_HOSTILE: mounts on the target fire at it, the rest at another hostile they... ✔
+│  │  ├─ ADR-0095 D7: a turret whose bore crosses a capital hull's box lays on it there, ... ✔
+│  │  ├─ a cooling segment is passed over, and a strip with none clear says why its best ... ✔
+│  │  ├─ ADR-0095: a mount that bears but cannot reach the target's nearest skin is refus... ✔
+│  │  ├─ a bearing array is laid on the target; a spinal fires along its axis; a turret w... ✔
+│  │  ├─ ADR-0106: two mounts that both bear on two targets fire one at each, not both at... ✔
+│  │  ├─ ADR-0106: fifteen guns that bear on five targets put three on each, every target... ✔
+│  │  ├─ designation-or-boresight: a seat with a target fires at it; one without fires al... ✔
+│  │  └─ EVERY_HOSTILE: its targets share one fan-out, so a press still traces at most MA... ✔
+│  ├─ CrossHullBeamIntegrationTest ✔
+│  │  ├─ the tracer ends at the struck face, in the shooter's own space ✔
+│  │  ├─ another hull nearer than the shooter's own is the one struck ✔
+│  │  ├─ the shooter's own hull still occludes its own shot ✔
+│  │  ├─ a charged field stops a beam whose line runs through a hole in the hull ✔
+│  │  ├─ a rotated target is walked in its own frame, so the other layer is the one struc... ✔
+│  │  ├─ a target inside the shooter's own bounding box is still struck (review of #226) ✔
+│  │  ├─ the struck crew reads the shooter as hostile through the real engine ✔
+│  │  ├─ ships whose model spaces are far-off shipyards, as on Valkyrien Skies, still str... ✔
+│  │  ├─ a face that is down stops nothing: a beam down a hole still passes through ✔
+│  │  ├─ the target's charged shield absorbs the shot, and frequency decides how much byp... ✔
+│  │  └─ a beam aimed at another ship strikes that ship's nearer layer and leaves the sho... ✔
+│  ├─ ProjectileSpatialIndexTest ✔
+│  │  ├─ results are capped at maxMatches even when more candidates exist within radius ✔
+│  │  ├─ a seeded random layout matches a brute-force filter, so the index is not a scan ... ✔
+│  │  ├─ candidates in a neighbouring cube but within radius are found, and same-cube but... ✔
+│  │  ├─ a radius query returns a point exactly at the radius and excludes one just past ... ✔
+│  │  ├─ moving a projectile updates the index so the old position no longer matches ✔
+│  │  └─ removing an unknown key is silently ignored ✔
+│  ├─ WeaponSystemFireTest ✔
+│  │  ├─ requestFire consumes capacitor charge and sets cooldown immediately, before reso... ✔
+│  │  ├─ an own-hull boundary wins over a world block a fraction behind it ✔
+│  │  ├─ resolveFire submits nothing for a weapon destroyed after requestFire queued it ✔
+│  │  ├─ a resistant world block stops a beam without accumulating partial damage ✔
+│  │  ├─ requestFire refuses an inoperative weapon ✔
+│  │  ├─ an accepted request is reported to submit observers, and a refused one is not (I... ✔
+│  │  ├─ a world block in front of own hull stops a beam at the block and reports the wor... ✔
+│  │  ├─ resolveFire notifies the fire hook with a max-range endpoint on a miss ✔
+│  │  ├─ resolveFire discards a shot queued by a retired ship incarnation ✔
+│  │  ├─ requestFire refuses an unknown weapon key ✔
+│  │  ├─ a shot whose fire command restarted at sequence 1 is not refused by the struck s... ✔
+│  │  ├─ requestFire refuses a CLIENT origin ✔
+│  │  ├─ resolveFire submits a DamageRequest when the raycast finds a solid cell ✔
+│  │  ├─ a world block at the beam's range endpoint still receives the shot ✔
+│  │  ├─ an unbreakable world block stops even a spinal shot without mutation ✔
+│  │  ├─ requestFire accepts exact alignment for a spinal mount ✔
+│  │  ├─ resolveFire notifies the fire hook with the beam's origin and hit endpoint ✔
+│  │  ├─ ADR-0149: a body in front of a world block shares the shot before the block is t... ✔
+│  │  ├─ ADR-0149: a body that stops the whole shot ends the beam there and nothing else ... ✔
+│  │  ├─ ADR-0149: a body on the line takes what would kill it and the rest strikes the h... ✔
+│  │  ├─ resolveFire swallows a throwing fire hook and still submits the DamageRequest ✔
+│  │  ├─ resolveFire submits nothing when nothing is in the weapon's path ✔
+│  │  ├─ requestFire refuses an out-of-arc aim for a spinal mount ✔
+│  │  ├─ ADR-0149: a body behind the first hull the beam meets is not reached from outsid... ✔
+│  │  └─ requestFire refuses without enough capacitor charge ✔
+│  ├─ LauncherFireIntegrationTest ✔
+│  │  ├─ aMagazineAtCapacityIsLeftAloneRatherThanChurnedEveryTick() ✔
+│  │  ├─ aRoundSpentOnALaunchIsRackedBackByTheSameSolvePass() ✔
+│  │  ├─ requestLaunchCommitsAmmoAndHeatThenResolveLaunchesSpawnsARealProjectile() ✔
+│  │  ├─ aTubeIsolatedByAnOpenBreakerCannotLaunchUntilItIsClosed() ✔
+│  │  ├─ aValidationFailureOutOfArcLeavesTheMagazineUntouched() ✔
+│  │  ├─ anEmptiedMagazineRacksARoundBackAfterItsFullReloadInterval() ✔
+│  │  └─ aSecondImmediateLaunchRequestIsRefusedByCooldownWithoutDoubleSpendingAmmo() ✔
+│  ├─ ProjectileSystemTest ✔
+│  │  ├─ a round fired at a decoy follows it, and damages nothing when it gets there ✔
+│  │  ├─ live rounds spread their snapshots across the interval instead of bursting on on... ✔
+│  │  ├─ a guided round against a stationary target connects and submits exactly one Dama... ✔
+│  │  ├─ once lock quality drops to NONE, heading freezes even though the target keeps mo... ✔
+│  │  ├─ a provider that models no knowledge falls back to the target's own kinematics ✔
+│  │  ├─ onSnapshot fires on the bounded cadence, not every tick ✔
+│  │  ├─ guidance toward a moving target converges on the target's current bearing better... ✔
+│  │  ├─ lead prediction converts the lead-tick count to seconds before scaling the targe... ✔
+│  │  ├─ a guided round flies at the believed position, not at where the target really is ✔
+│  │  ├─ a ship's own retirement removes every projectile it owns from the registry ✔
+│  │  ├─ retiring the targeted ship does not crash the next tick; the round keeps coastin... ✔
+│  │  ├─ a tiny max range self-destructs with zero DamageRequests submitted ✔
+│  │  ├─ a round that strikes another hull marks its launcher hostile to that hull's crew... ✔
+│  │  └─ a proximity-fused round detonates once within radius, without needing an exact c... ✔
+│  ├─ GuidedProjectileIntegrationTest ✔
+│  │  ├─ guidance against a slowly moving target still connects through the real Ship API... ✔
+│  │  ├─ an unguided round with no target still detonates via CONTACT on a real obstacle ... ✔
+│  │  ├─ delayedProjectileDetonationRetainsItsOriginalAttacker() ✔
+│  │  ├─ a tiny-range round self-destructs through the real registry with nothing submitt... ✔
+│  │  ├─ a guided torpedo against a stationary target detonates and mutates a real Ship A... ✔
+│  │  ├─ a lock-quality drop mid-flight freezes guidance through the real ScriptedLockQua... ✔
+│  │  └─ guidance against a rotating target still connects through the real ship transfor... ✔
+│  ├─ WeaponRaycastGoldenTest ✔
+│  │  ├─ diagonalShotHitsAStaircaseCellUnitLengthSamplingWouldSkip() ✔
+│  │  ├─ missesWhenNothingIsInThePath() ✔
+│  │  ├─ hitImpactPointHasAMarginFromTheCellBoundaryItCrossed() ✔
+│  │  ├─ traceSaysWhenItCouldNotReadItsPath() ✔
+│  │  ├─ refusesToExceedMaxTravelCells() ✔
+│  │  ├─ anUnreadableCellBeyondTheShipsOwnBlocksIsOpenSpace() ✔
+│  │  ├─ rejectsZeroMaxTravelCells() ✔
+│  │  ├─ hitsTheNearestOccupiedCellAlongTheAxis() ✔
+│  │  ├─ hitImpactPointStaysInsideTheHitCellEvenNearASecondBoundary() ✔
+│  │  ├─ rejectsTheZeroDirectionVector() ✔
+│  │  ├─ traceIsBoundedByDistanceSoAnObliqueRayReachesAsFarAsAnAxialOne() ✔
+│  │  └─ Frames ✔
+│  │     ├─ movingShipUsesTheFramePassedInNotAStaleOne() ✔
+│  │     ├─ rotatedShipStillHitsTheSameShipLocalCell() ✔
+│  │     ├─ largeCoordinatesStillResolveToTheCorrectShipLocalCell() ✔
+│  │     └─ translatedShipResolvesTheSameLocalHitAtADifferentWorldPoint() ✔
+│  ├─ WorldTerrainRaycastTest ✔
+│  │  ├─ outsideBothDimensionHeightLimitsIsKnownEmptyWithoutChunkOrBlockReads() ✔
+│  │  ├─ crossingTheCeilingDoesNotInventAnUnreadableWall() ✔
+│  │  ├─ unreadableStartInsideIsZeroButLeavingItsFaceDoesNotHitBehindTheShot() ✔
+│  │  ├─ unreadableEndpointIsAtOneNotAtTheMuzzle() ✔
+│  │  ├─ enteringBuildHeightFromEitherSideFindsTheRealWall() ✔
+│  │  ├─ realPartialShapesAndUnbreakableWallsKeepTheirCollisionSemantics() ✔
+│  │  └─ inHeightMissingColumnStillStopsAtItsActualEntry() ✔
+│  ├─ ProjectileTracksTest ✔
+│  │  ├─ clear drops every track and every remembered event, so no stale track survives a... ✔
+│  │  ├─ the causal event ring is capped, oldest dropped first ✔
+│  │  ├─ a round still being snapshotted outlives one whose sender went silent ✔
+│  │  ├─ a snapshot is remembered as the round's latest known trajectory ✔
+│  │  ├─ a causal event is remembered and pins the round's track to where it happened ✔
+│  │  ├─ drawing a round every frame does not protect it from eviction: only a snapshot d... ✔
+│  │  ├─ a later snapshot keeps the earlier one as the previous sample, and no more than ... ✔
+│  │  ├─ the track set is capped, dropping the least recently updated round ✔
+│  │  ├─ an event for a round no track exists for is still remembered ✔
+│  │  ├─ a non-finite coordinate is refused rather than stored ✔
+│  │  ├─ forgetting a round drops its track but keeps the causal event that ended it ✔
+│  │  ├─ munition identity ✔
+│  │  │  ├─ expire prunes tracks only: a parked family outlives a silence and is still true ✔
+│  │  │  ├─ forgetting a round forgets a family learned for it, even before its first snapsh... ✔
+│  │  │  ├─ a negative ordinal names no family and is not remembered as one ✔
+│  │  │  ├─ identity is learned once: a later naming cannot re-label a round ✔
+│  │  │  ├─ expiring a tracked round drops the family with the track, not before ✔
+│  │  │  ├─ families learned for rounds that never arrive are bounded like the tracks are ✔
+│  │  │  ├─ a round nothing named carries the unknown sentinel rather than a guess ✔
+│  │  │  ├─ clearing drops a family learned for a round whose first snapshot never came ✔
+│  │  │  ├─ a moment that names no family leaves the one already learned alone ✔
+│  │  │  ├─ a launch after the round's first snapshot still names the live track ✔
+│  │  │  ├─ a launch before the round's first snapshot names the track that snapshot creates ✔
+│  │  │  ├─ a round that went silent and came back is still the family it was ✔
+│  │  │  ├─ a refused moment learns nothing, so a malformed launch cannot label a round ✔
+│  │  │  └─ identity lasts the whole flight, snapshot after snapshot ✔
+│  │  └─ interpolation ✔
+│  │     ├─ expire keeps every round whose sender is still talking ✔
+│  │     ├─ every track can be visited in place, so a renderer needs no per-frame list ✔
+│  │     ├─ a snapshot after a non-terminal event resumes interpolation from the pinned posi... ✔
+│  │     ├─ a guidance direction change converges within the correction window instead of sn... ✔
+│  │     ├─ a round drawn past where a late sample puts it holds still until the truth catch... ✔
+│  │     ├─ the second sample after a mid-flight entry continues the motion without a stall ... ✔
+│  │     ├─ the heading turns smoothly between the two samples' velocities ✔
+│  │     ├─ a sample before the latest arrival is clamped to the arrival, never extrapolated... ✔
+│  │     ├─ a disagreement wider than the snap bound snaps to the new segment instead of sli... ✔
+│  │     ├─ an unknown round does not sample and leaves the pose untouched ✔
+│  │     ├─ a burst of samples applied in one tick catches up smoothly and lands on the newe... ✔
+│  │     ├─ a velocity reversal keeps the heading a unit vector through the cancellation ✔
+│  │     ├─ regression: one sample and 200 ticks of silence, and the position stops moving ✔
+│  │     ├─ an early arrival, by one to three ticks, is absorbed rather than drawn as a hop ✔
+│  │     ├─ a round entering interest mid-flight is drawn from velocity extrapolation until ... ✔
+│  │     ├─ the drawn position is continuous across a snapshot arrival at the steady cadence ✔
+│  │     ├─ a partial tick of one is the same moment as the next tick's partial tick of zero ✔
+│  │     ├─ a terminal event snaps the round exactly to the authoritative position, whatever... ✔
+│  │     ├─ a sample arriving after the round was held resumes from the new sample rather th... ✔
+│  │     ├─ a silent sender stops the round after the bounded extrapolation window, then dro... ✔
+│  │     ├─ a late arrival, by one tick to past the extrapolation bound, never draws a hop o... ✔
+│  │     ├─ snapshots arriving every tick, faster than the cadence, never reverse or run awa... ✔
+│  │     ├─ a partial tick outside [0, 1] is refused, as the shield store refuses it ✔
+│  │     ├─ a sample stamped earlier than the latest one is ignored rather than applied ✔
+│  │     ├─ a round with no velocity keeps its own last heading, never the previous round's ✔
+│  │     └─ a steady cadence draws a torpedo at its exact speed with no stepping ✔
+│  ├─ NullstarDetonationSystemTest ✔
+│  │  ├─ withoutWaveSchedulerRemainderIsBookedUnloaded() ✔
+│  │  ├─ capitalShipContactSubmitsTwentyFiveRayPulsesOnePerTick() ✔
+│  │  ├─ runtimeFaultInStepIsCountedAndForceClosesWithoutThrowing() ✔
+│  │  ├─ refusedLedgerSubmitSendsNoDamageRequest() ✔
+│  │  ├─ shieldThenFieldThenHullIsTheEnginesOrderAndLedgerMirrorsIt() ✔
+│  │  ├─ groundContactSkipsPunchAndSplash() ✔
+│  │  ├─ lightAndStandardUseTheirTables() ✔
+│  │  ├─ splashCentresOnTheMiddleOfTheSpanTheCorridorStruck() ✔
+│  │  ├─ refusedPulseIsDissipatedRefusedAndCorridorContinues() ✔
+│  │  ├─ unansweredPulsesAreBookedLateAtClose() ✔
+│  │  ├─ aPulseThatRanDryOrStoppedAtThePlanCeilingRepeatsItsBand() ✔
+│  │  ├─ aRoundThatCrossedTheFieldPulsesFromOutsideItsBubble() ✔
+│  │  ├─ reportingSinkThatNeverReportsIsClosedAtDeadline() ✔
+│  │  ├─ ledgerBalancesAtEveryTickAndInFlightZeroAfterClose() ✔
+│  │  ├─ aRoundFromInsideTheBubblePulsesFromItsOwnPathNotOutsideTheField() ✔
+│  │  ├─ struckShipGoneMidCorridorMovesRemainingPulsesToRadialPool() ✔
+│  │  ├─ anUnarmedGroundContactsWaveSparesItsLauncher() ✔
+│  │  ├─ foreignCauseOutcomesAreIgnored() ✔
+│  │  ├─ lateOutcomeAfterHandOffWithoutWaveSinkIsBookedAndBalancedAtClose() ✔
+│  │  ├─ reportingSinkKeepsDetonationOpenUntilWaveEndsThenClosesAfterGrace() ✔
+│  │  ├─ leftoverExitFeedsSplashWhichWalksTheBallBandByBandThenFeedsTerrainWave() ✔
+│  │  ├─ aShipUnboundAtContactIsReanchoredInHerOwnSpaceBeforeTheFirstPulse() ✔
+│  │  └─ waveSinkThatThrowsOnAcceptBooksRemainderRefused() ✔
+│  ├─ NullstarFireTest ✔
+│  │  ├─ mountTypeRoundTripsAndCodecCarriesTheKind() ✔
+│  │  ├─ unwiredWeaponSystemRefusesNullstarFire() ✔
+│  │  ├─ refusesWhenNotChargedCoolingOrCritical() ✔
+│  │  ├─ capitalFireSpawnsOneGuidedNullstarAndEmptiesCapacitor() ✔
+│  │  ├─ groundFireWithoutLockIsUnguidedTowardAimPoint() ✔
+│  │  ├─ secondFireWhileInFlightIsRefused() ✔
+│  │  └─ ownHullInterlockRefusesSelfLock() ✔
+│  ├─ ProjectileWorldBlockCollisionTest ✔
+│  │  ├─ anUnloadedCellStopsEvenAnArmedRoundWithoutExplosion() ✔
+│  │  ├─ anUnarmedTorpedoBesideItsOwnShieldBubbleIsStillADud() ✔
+│  │  ├─ anUnarmedTorpedoTakesTheNearerOfAWorldBlockAndAHullAtPointBlank() ✔
+│  │  ├─ anUnarmedTorpedoBesideItsOwnHullIsStillADud() ✔
+│  │  ├─ holdingShieldWinsBeforeWorldBlock() ✔
+│  │  ├─ worldBlockBeforeHoldingShieldWins() ✔
+│  │  ├─ unarmedTorpedoExplodesOnANearWorldBlock() ✔
+│  │  ├─ anUnarmedTorpedoDetonatesOnAForeignHullAtPointBlank() ✔
+│  │  ├─ realShipSweepStillFindsAHullAboveTheOrdinaryTerrainCeiling() ✔
+│  │  ├─ armedTorpedoExplodesOnTheWorldBlockBeforeTheHull() ✔
+│  │  ├─ realShieldSweepStillFindsAFieldAboveTheOrdinaryTerrainCeiling() ✔
+│  │  ├─ everyProjectileFamilyKeepsFlyingWhenTheTerrainPortReportsKnownEmptySpace(Project... ✔
+│  │  │  ├─ clear terrain at Y=319.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=639.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=46528.0, tuning ProjectileTuning[propulsion=PropulsionSpec[ma... ✔
+│  │  │  ├─ clear terrain at Y=-400.0, tuning ProjectileTuning[propulsion=PropulsionSpec[max... ✔
+│  │  │  ├─ clear terrain at Y=319.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=639.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=46528.0, tuning ProjectileTuning[propulsion=PropulsionSpec[ma... ✔
+│  │  │  ├─ clear terrain at Y=-400.0, tuning ProjectileTuning[propulsion=PropulsionSpec[max... ✔
+│  │  │  ├─ clear terrain at Y=319.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=639.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=46528.0, tuning ProjectileTuning[propulsion=PropulsionSpec[ma... ✔
+│  │  │  ├─ clear terrain at Y=-400.0, tuning ProjectileTuning[propulsion=PropulsionSpec[max... ✔
+│  │  │  ├─ clear terrain at Y=319.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=639.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=46528.0, tuning ProjectileTuning[propulsion=PropulsionSpec[ma... ✔
+│  │  │  ├─ clear terrain at Y=-400.0, tuning ProjectileTuning[propulsion=PropulsionSpec[max... ✔
+│  │  │  ├─ clear terrain at Y=319.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=639.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=46528.0, tuning ProjectileTuning[propulsion=PropulsionSpec[ma... ✔
+│  │  │  ├─ clear terrain at Y=-400.0, tuning ProjectileTuning[propulsion=PropulsionSpec[max... ✔
+│  │  │  ├─ clear terrain at Y=319.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=639.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=46528.0, tuning ProjectileTuning[propulsion=PropulsionSpec[ma... ✔
+│  │  │  ├─ clear terrain at Y=-400.0, tuning ProjectileTuning[propulsion=PropulsionSpec[max... ✔
+│  │  │  ├─ clear terrain at Y=319.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=639.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=46528.0, tuning ProjectileTuning[propulsion=PropulsionSpec[ma... ✔
+│  │  │  ├─ clear terrain at Y=-400.0, tuning ProjectileTuning[propulsion=PropulsionSpec[max... ✔
+│  │  │  ├─ clear terrain at Y=319.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=639.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=46528.0, tuning ProjectileTuning[propulsion=PropulsionSpec[ma... ✔
+│  │  │  ├─ clear terrain at Y=-400.0, tuning ProjectileTuning[propulsion=PropulsionSpec[max... ✔
+│  │  │  ├─ clear terrain at Y=319.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=639.5, tuning ProjectileTuning[propulsion=PropulsionSpec[maxS... ✔
+│  │  │  ├─ clear terrain at Y=46528.0, tuning ProjectileTuning[propulsion=PropulsionSpec[ma... ✔
+│  │  │  └─ clear terrain at Y=-400.0, tuning ProjectileTuning[propulsion=PropulsionSpec[max... ✔
+│  │  └─ nearerHullWinsBeforeWorldBlock() ✔
+│  ├─ FlakProjectileTest ✔
+│  │  ├─ groundBurstGivesTheTerrainItsShareThroughTheWorldPort() ✔
+│  │  ├─ contactBurstsOnTheStruckHullOnceWithTheWholeShell() ✔
+│  │  ├─ crowdedBurstReachesAtMostFourShipsAndNeverMoreThanTheShell() ✔
+│  │  ├─ aPointBlankBurstBesideItsOwnHullDoesNotSplashItsLauncher() ✔
+│  │  ├─ anUnarmedShellThatMeetsAHullBurstsOnIt() ✔
+│  │  ├─ theFiringShipsOwnHullNeverTripsTheProximityFuse() ✔
+│  │  ├─ timedAirburstOutsideProximityStillSplashesTheNearHull() ✔
+│  │  ├─ tuningsAndProbe() ✔
+│  │  ├─ proximityFuseBurstsBesideTheHullAndSplashesWithFalloff() ✔
+│  │  └─ timedFuseBurstsExactlyAtItsDistanceAndAnEmptySkyIsAMiss() ✔
+│  ├─ WeaponBankIndexTest ✔
+│  │  ├─ a record's bank is its family and its forward's dominant axis; anything else has... ✔
+│  │  ├─ nullstarMountsFollowComponentChangesWithoutJoiningBanks() ✔
+│  │  ├─ register, rotate, remove and transfer move one mount between banks without a reb... ✔
+│  │  ├─ a ship indexed before a silent restore is rebuilt from what the registry really ... ✔
+│  │  └─ Issue #716: a flak cannon is in no bank, but FIRE ALL's list names it, and it is... ✔
+│  ├─ NullstarFireResultIntegrationTest ✔
+│  │  ├─ throwingPresentationAndShotObserversDoNotPreventLedgerRegistration() ✔
+│  │  ├─ ordinaryRangeExpiryUsesTheOriginallyAcceptedCommand() ✔
+│  │  ├─ sameSequenceFromTwoSeatsAndMountsCannotStealEachOthersTerminal() ✔
+│  │  ├─ sessionIncarnationsRemainDistinctEvenWithTheSameSessionNumberAndSequence() ✔
+│  │  ├─ terrainContactReportsTheContactWithoutInventingDelayedWaveDamage() ✔
+│  │  ├─ acceptedNullstarUsesItsRealIdentityAndDoesNotHitTheResolveTimeout() ✔
+│  │  ├─ registeredNullstarAcceptsTheCommittedInterceptionCallbackOnlyOnce() ✔
+│  │  ├─ existingBankSelectorsDoNotAcquireNullstarEligibilityFromTheNewObserver() ✔
+│  │  ├─ actualProjectileSystemWorldDudOnSpawnTickSettlesExactlyOnce() ✔
+│  │  ├─ registryCapacityRefusalIsUnresolvedImmediatelyAndNeverAnnouncesLaunch() ✔
+│  │  └─ automationWithoutASeatCreatesNoSyntheticFireResult() ✔
+│  ├─ WeaponFireIntegrationTest ✔
+│  │  ├─ serverAutomationShotCarriesItsActorIntoProductionStyleProtection() ✔
+│  │  ├─ spinalMountRefusesAFireRequestOffItsFixedAxisWithoutSpendingResources() ✔
+│  │  ├─ insufficientChargeRefusesFireWithoutMutatingAnything() ✔
+│  │  ├─ chargedExternalBeamHittingAShieldedPlateFiresTheExistingShieldImpactHookUnmodifi... ✔
+│  │  ├─ weaponOnCooldownRefusesASecondImmediateFire() ✔
+│  │  ├─ firingWithNothingInPathConsumesResourcesButDamagesNothing() ✔
+│  │  └─ chargedBeamHittingThePlateDamagesTheHullThroughTheRealPipeline() ✔
+│  ├─ WeaponBankFireHandlerAuthorityTest ✔
+│  │  ├─ Issue #716: FIRE ALL fires a flak cannon whose arc holds the designation, with t... ✔
+│  │  ├─ Issue #716: a flak cannon whose arc misses the designation is refused NOT_BEARIN... ✔
+│  │  ├─ a seat without WEAPONS, and a seat without the lease, are refused by the pipelin... ✔
+│  │  ├─ a seated gunner's bank fire fires only the mounts that bear on its own designati... ✔
+│  │  ├─ Issue #716: ENGAGE ALL's press, one mount-list key per flak slot, fires it under... ✔
+│  │  ├─ PD AUTO ALL sets every point-defense mount; a light mount refuses MANUAL by name... ✔
+│  │  ├─ the weapon system itself refuses a client-origin request, whatever path it came ... ✔
+│  │  ├─ a mount whose line meets the ship's own hull is refused OWN_HULL_IN_LINE; its ne... ✔
+│  │  ├─ ADR-0106: a TRACKED press fires at the designation and at the contact the seat t... ✔
+│  │  ├─ one envelope fans out to at most MAXIMUM_FAN_OUT mounts; the rest are held, not ... ✔
+│  │  ├─ a mount selector names one slot; a slot the ship lacks is unavailable at stage 9 ✔
+│  │  ├─ the command may name only the seat's own ship; any other is unavailable and noth... ✔
+│  │  ├─ Issue #716: a beam, phaser or face bank fire still never fires a flak cannon ✔
+│  │  └─ another seat's designation is not usable: a seat that holds none fires nothing a... ✔
+│  ├─ NullstarProjectileTest ✔
+│  │  ├─ contactCallsHookNotBlastSubmit() ✔
+│  │  ├─ expiryNearSolidDetonatesElseDud() ✔
+│  │  ├─ groundContactCallsHookWithNoShip() ✔
+│  │  ├─ unarmedNullstarAtANearWorldBlockDetonates() ✔
+│  │  ├─ homingTurnRateIsCapped() ✔
+│  │  └─ tuningsCarryTheApprovedBudgetsAndFlight() ✔
+│  └─ WeaponSystemTest ✔
+│     ├─ declareDemand reserves the charge rate while the capacitor is not full ✔
+│     ├─ solve stops declaring demand once the capacitor is full ✔
+│     ├─ the Helm's weapons pips scale the capacitor's charge rate (ADR-0098) ✔
+│     ├─ sustained overheat damages the weapon component ✔
+│     ├─ overheat self-damage is budgeted per tick across many weapons ✔
+│     └─ an isolated weapon receives no charge but still cools and decrements cooldown ✔
+├─ JUnit Vintage ✔
+└─ JUnit Platform Suite ✔
+
+Test run finished after 4110 ms
+[        33 containers found      ]
+[         0 containers skipped    ]
+[        33 containers started    ]
+[         0 containers aborted    ]
+[        33 containers successful ]
+[         0 containers failed     ]
+[       384 tests found           ]
+[         0 tests skipped         ]
+[       384 tests started         ]
+[         0 tests aborted         ]
+[       384 tests successful      ]
+[         0 tests failed          ]

@@ -1,0 +1,127 @@
+
+Thanks for using JUnit! Support its development at https://junit.org/sponsoring
+
+╷
+├─ JUnit Jupiter ✔
+│  ├─ ProjectileTracksTest ✔
+│  │  ├─ clear drops every track and every remembered event, so no stale track survives a... ✔
+│  │  ├─ the causal event ring is capped, oldest dropped first ✔
+│  │  ├─ a round still being snapshotted outlives one whose sender went silent ✔
+│  │  ├─ a snapshot is remembered as the round's latest known trajectory ✔
+│  │  ├─ a causal event is remembered and pins the round's track to where it happened ✔
+│  │  ├─ drawing a round every frame does not protect it from eviction: only a snapshot d... ✔
+│  │  ├─ a later snapshot keeps the earlier one as the previous sample, and no more than ... ✔
+│  │  ├─ the track set is capped, dropping the least recently updated round ✔
+│  │  ├─ an event for a round no track exists for is still remembered ✔
+│  │  ├─ a non-finite coordinate is refused rather than stored ✔
+│  │  ├─ forgetting a round drops its track but keeps the causal event that ended it ✔
+│  │  ├─ munition identity ✔
+│  │  │  ├─ expire prunes tracks only: a parked family outlives a silence and is still true ✔
+│  │  │  ├─ forgetting a round forgets a family learned for it, even before its first snapsh... ✔
+│  │  │  ├─ a negative ordinal names no family and is not remembered as one ✔
+│  │  │  ├─ identity is learned once: a later naming cannot re-label a round ✔
+│  │  │  ├─ expiring a tracked round drops the family with the track, not before ✔
+│  │  │  ├─ families learned for rounds that never arrive are bounded like the tracks are ✔
+│  │  │  ├─ a round nothing named carries the unknown sentinel rather than a guess ✔
+│  │  │  ├─ clearing drops a family learned for a round whose first snapshot never came ✔
+│  │  │  ├─ a moment that names no family leaves the one already learned alone ✔
+│  │  │  ├─ a launch after the round's first snapshot still names the live track ✔
+│  │  │  ├─ a launch before the round's first snapshot names the track that snapshot creates ✔
+│  │  │  ├─ a round that went silent and came back is still the family it was ✔
+│  │  │  ├─ a refused moment learns nothing, so a malformed launch cannot label a round ✔
+│  │  │  └─ identity lasts the whole flight, snapshot after snapshot ✔
+│  │  └─ interpolation ✔
+│  │     ├─ expire keeps every round whose sender is still talking ✔
+│  │     ├─ every track can be visited in place, so a renderer needs no per-frame list ✔
+│  │     ├─ a snapshot after a non-terminal event resumes interpolation from the pinned posi... ✔
+│  │     ├─ a guidance direction change converges within the correction window instead of sn... ✔
+│  │     ├─ a round drawn past where a late sample puts it holds still until the truth catch... ✔
+│  │     ├─ the second sample after a mid-flight entry continues the motion without a stall ... ✔
+│  │     ├─ the heading turns smoothly between the two samples' velocities ✔
+│  │     ├─ a sample before the latest arrival is clamped to the arrival, never extrapolated... ✔
+│  │     ├─ a disagreement wider than the snap bound snaps to the new segment instead of sli... ✔
+│  │     ├─ an unknown round does not sample and leaves the pose untouched ✔
+│  │     ├─ a burst of samples applied in one tick catches up smoothly and lands on the newe... ✔
+│  │     ├─ a velocity reversal keeps the heading a unit vector through the cancellation ✔
+│  │     ├─ regression: one sample and 200 ticks of silence, and the position stops moving ✔
+│  │     ├─ an early arrival, by one to three ticks, is absorbed rather than drawn as a hop ✔
+│  │     ├─ a round entering interest mid-flight is drawn from velocity extrapolation until ... ✔
+│  │     ├─ the drawn position is continuous across a snapshot arrival at the steady cadence ✔
+│  │     ├─ a partial tick of one is the same moment as the next tick's partial tick of zero ✔
+│  │     ├─ a terminal event snaps the round exactly to the authoritative position, whatever... ✔
+│  │     ├─ a sample arriving after the round was held resumes from the new sample rather th... ✔
+│  │     ├─ a silent sender stops the round after the bounded extrapolation window, then dro... ✔
+│  │     ├─ a late arrival, by one tick to past the extrapolation bound, never draws a hop o... ✔
+│  │     ├─ snapshots arriving every tick, faster than the cadence, never reverse or run awa... ✔
+│  │     ├─ a partial tick outside [0, 1] is refused, as the shield store refuses it ✔
+│  │     ├─ a sample stamped earlier than the latest one is ignored rather than applied ✔
+│  │     ├─ a round with no velocity keeps its own last heading, never the previous round's ✔
+│  │     └─ a steady cadence draws a torpedo at its exact speed with no stepping ✔
+│  ├─ ProjectileLaunchInterpolationTest ✔
+│  │  ├─ firstSnapshotNeverInventsTravelBehindTheKnownLaunch(String, ProjectileTuning, in... ✔
+│  │  │  ├─ Nullstar LIGHT, first snapshot at step 1 ✔
+│  │  │  ├─ Flak LIGHT, first snapshot at step 1 ✔
+│  │  │  ├─ Nullstar STANDARD, first snapshot at step 1 ✔
+│  │  │  ├─ Flak STANDARD, first snapshot at step 1 ✔
+│  │  │  ├─ Nullstar CAPITAL, first snapshot at step 1 ✔
+│  │  │  ├─ Flak CAPITAL, first snapshot at step 1 ✔
+│  │  │  ├─ Torpedo, first snapshot at step 1 ✔
+│  │  │  ├─ Heavy torpedo, first snapshot at step 1 ✔
+│  │  │  ├─ Missile, first snapshot at step 1 ✔
+│  │  │  ├─ Nullstar LIGHT, first snapshot at step 2 ✔
+│  │  │  ├─ Flak LIGHT, first snapshot at step 2 ✔
+│  │  │  ├─ Nullstar STANDARD, first snapshot at step 2 ✔
+│  │  │  ├─ Flak STANDARD, first snapshot at step 2 ✔
+│  │  │  ├─ Nullstar CAPITAL, first snapshot at step 2 ✔
+│  │  │  ├─ Flak CAPITAL, first snapshot at step 2 ✔
+│  │  │  ├─ Torpedo, first snapshot at step 2 ✔
+│  │  │  ├─ Heavy torpedo, first snapshot at step 2 ✔
+│  │  │  ├─ Missile, first snapshot at step 2 ✔
+│  │  │  ├─ Nullstar LIGHT, first snapshot at step 3 ✔
+│  │  │  ├─ Flak LIGHT, first snapshot at step 3 ✔
+│  │  │  ├─ Nullstar STANDARD, first snapshot at step 3 ✔
+│  │  │  ├─ Flak STANDARD, first snapshot at step 3 ✔
+│  │  │  ├─ Nullstar CAPITAL, first snapshot at step 3 ✔
+│  │  │  ├─ Flak CAPITAL, first snapshot at step 3 ✔
+│  │  │  ├─ Torpedo, first snapshot at step 3 ✔
+│  │  │  ├─ Heavy torpedo, first snapshot at step 3 ✔
+│  │  │  ├─ Missile, first snapshot at step 3 ✔
+│  │  │  ├─ Nullstar LIGHT, first snapshot at step 4 ✔
+│  │  │  ├─ Flak LIGHT, first snapshot at step 4 ✔
+│  │  │  ├─ Nullstar STANDARD, first snapshot at step 4 ✔
+│  │  │  ├─ Flak STANDARD, first snapshot at step 4 ✔
+│  │  │  ├─ Nullstar CAPITAL, first snapshot at step 4 ✔
+│  │  │  ├─ Flak CAPITAL, first snapshot at step 4 ✔
+│  │  │  ├─ Torpedo, first snapshot at step 4 ✔
+│  │  │  ├─ Heavy torpedo, first snapshot at step 4 ✔
+│  │  │  └─ Missile, first snapshot at step 4 ✔
+│  │  ├─ staleBirthAnchorExpiresButKnownFamilySurvivesMidFlightReentry() ✔
+│  │  ├─ lateLaunchLearnsFamilyWithoutRewindingAnExistingFlight() ✔
+│  │  ├─ aLaterGuidanceTurnCanCrossTheBirthPosition() ✔
+│  │  ├─ terminalBeforeSnapshotHasNoBodyAndTerminalAfterSnapshotRemovesTheActualBody() ✔
+│  │  ├─ pendingBirthAnchorsAreBoundedAndClearWithTheirLifecycle() ✔
+│  │  ├─ duplicateLaunchCannotRenewAnExpiredOrConsumedBirthAnchor() ✔
+│  │  ├─ repeatedLaunchDoesNotReplaceBirthAndNonfiniteLaunchIsRejected() ✔
+│  │  ├─ lateLaunchRefreshesTheExistingCausalEventEvictionOrder() ✔
+│  │  └─ sameTickLaunchAndSnapshotStartsAtTheAuthoritativeMuzzle() ✔
+│  └─ ProjectileLaunchLifecycleProbeTest ✔
+│     ├─ aLateLaunchUpdateKeepsTheTrackAtTheRecentEndOfCapEviction() ✔
+│     ├─ repeatedLaunchAfterBirthExpiryDoesNotRenewAnOldMuzzleAnchor() ✔
+│     ├─ twoSnapshotsInTheLaunchTickStayContinuousAndConverge() ✔
+│     └─ duplicateAfterExistingSnapshotDoesNotPinOrRewriteTheTrajectory() ✔
+├─ JUnit Vintage ✔
+└─ JUnit Platform Suite ✔
+
+Test run finished after 393 ms
+[         9 containers found      ]
+[         0 containers skipped    ]
+[         9 containers started    ]
+[         0 containers aborted    ]
+[         9 containers successful ]
+[         0 containers failed     ]
+[       100 tests found           ]
+[         0 tests skipped         ]
+[       100 tests started         ]
+[         0 tests aborted         ]
+[       100 tests successful      ]
+[         0 tests failed          ]

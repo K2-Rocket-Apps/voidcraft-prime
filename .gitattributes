@@ -36,3 +36,6 @@ verification/alpha-roster/solo/r710/**/jstat.txt -text whitespace=-blank-at-eol
 verification/alpha-roster/solo/r710/**/state.txt -text whitespace=-blank-at-eol
 verification/alpha-roster/solo/r710/rig-local/rig-instrument.patch -text whitespace=-blank-at-eol
 
+# Preserve the two original LAN playtest logs, including native line endings and log whitespace.
+verification/2026-11-23-lan-playtest/latest.log -text whitespace=-blank-at-eol
+verification/2026-11-23-lan-playtest/launcher_log.txt -text whitespace=-blank-at-eol

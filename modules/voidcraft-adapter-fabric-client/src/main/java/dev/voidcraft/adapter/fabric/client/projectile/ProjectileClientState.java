@@ -266,9 +266,11 @@ public final class ProjectileClientState {
             return false;
         }
         int munitionKindOrdinal = munitionKindOrdinal(kinds[ordinal], payload);
-        boolean stored = TRACKS.observeEvent(
-                payload.projectileVisualId(), ordinal, munitionKindOrdinal,
-                payload.worldX(), payload.worldY(), payload.worldZ());
+        boolean stored = kinds[ordinal] == ProjectileEventKind.LAUNCH
+                ? TRACKS.observeLaunch(payload.projectileVisualId(), ordinal, munitionKindOrdinal,
+                        payload.worldX(), payload.worldY(), payload.worldZ(), clientTick)
+                : TRACKS.observeEvent(payload.projectileVisualId(), ordinal, munitionKindOrdinal,
+                        payload.worldX(), payload.worldY(), payload.worldZ());
         if (stored && kinds[ordinal] == ProjectileEventKind.INTERCEPT) {
             // Issue #156's kill flash: an interception, and no other moment, makes one. That is what
             // stops a hull-impact explosion and a kill flash both firing for one round — the server

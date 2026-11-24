@@ -575,26 +575,34 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
         Objects.requireNonNull(spawned, "spawned");
         Objects.requireNonNull(tick, "tick");
         for (ProjectileRegistryResult<ProjectileState> result : spawned) {
-            if (!result.isAvailable()) {
-                continue;
+            if (result.isAvailable()) {
+                registerLaunched(result.orElseThrow(), tick);
             }
-            ProjectileState round = result.orElseThrow();
-            Optional<SessionKey> session = round.provenance().flatMap(provenance -> provenance.stationSession());
-            if (session.isEmpty()) {
-                continue;
-            }
-            Entry entry = awaitingResolve.remove(
-                    new CommandKey(session.orElseThrow(), round.sequence(), round.sourceLauncher()));
-            if (entry == null) {
-                continue;
-            }
-            entry.sighting = entry.target
-                    .map(target -> contacts.identify(entry.session, entry.ship, target))
-                    .orElse(SeatContacts.Sighting.UNIDENTIFIED);
-            publishEntry(entry, plain(entry, FireOutcome.LAUNCHED, entry.sighting));
-            entry.deadline = tick.tick() + FLIGHT_TIMEOUT_TICKS;
-            putBounded(inFlight, ProjectileSystem.causeRef(round.key()), entry);
         }
+    }
+
+    @Override
+    public void onProjectileLaunched(ProjectileState round) {
+        Objects.requireNonNull(round, "round");
+        registerLaunched(round, round.spawnedAt());
+    }
+
+    private void registerLaunched(ProjectileState round, TickStamp tick) {
+        Optional<SessionKey> session = round.provenance().flatMap(provenance -> provenance.stationSession());
+        if (session.isEmpty()) {
+            return;
+        }
+        Entry entry = awaitingResolve.remove(
+                new CommandKey(session.orElseThrow(), round.sequence(), round.sourceLauncher()));
+        if (entry == null) {
+            return;
+        }
+        entry.sighting = entry.target
+                .map(target -> contacts.identify(entry.session, entry.ship, target))
+                .orElse(SeatContacts.Sighting.UNIDENTIFIED);
+        publishEntry(entry, plain(entry, FireOutcome.LAUNCHED, entry.sighting));
+        entry.deadline = tick.tick() + FLIGHT_TIMEOUT_TICKS;
+        putBounded(inFlight, ProjectileSystem.causeRef(round.key()), entry);
     }
 
     /**
