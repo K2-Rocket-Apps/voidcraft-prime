@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.damage.ProtectionVerdict;
 import dev.voidcraft.model.drone.DroneBayId;
 import dev.voidcraft.model.drone.DroneClass;
 import dev.voidcraft.model.drone.DroneCommand;
@@ -19,10 +22,15 @@ import dev.voidcraft.model.drone.DroneState;
 import dev.voidcraft.model.drone.DroneView;
 import dev.voidcraft.model.repair.RepairMaterial;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -207,6 +215,65 @@ class DroneFleetLifeTest {
         assertEquals(8, view(rig, id).health(), "no parts in the locker, so it waits unserviced");
         assertEquals(Optional.of(DroneFaultCode.NEEDS_SERVICE), rig.drones.command(SHIP.ship(),
                 new DroneCommand.Launch(id)));
+    }
+
+    private static DamageProvenance handheld(UUID player) {
+        return new DamageProvenance(ActorKeys.fromUuid(player), Optional.empty(), Optional.empty());
+    }
+
+    @Test
+    void personalWeaponHitsRespectCarrierClaimsAndDestroyOnlyTheExposedAirframe() {
+        DroneRig rig = new DroneRig();
+        DroneId id = light(rig, true);
+        UUID permitted = new UUID(1, 2);
+        UUID denied = new UUID(3, 4);
+        UUID friendly = new UUID(5, 6);
+        var impact = new WorldPoint(21, 54, 37);
+        var target = rig.drones.weaponTarget(SHIP, id);
+        assertFalse(target.strike(Optional.of(permitted), handheld(permitted), impact, 60));
+        rig.stockLocker(PLATING, 10);
+        flyOut(rig, id);
+        assertFalse(target.strike(Optional.of(permitted), handheld(permitted), impact, 60), "unconfigured protection");
+        rig.drones.protectDirectHits(hit -> {
+            assertEquals(SHIP, hit.ship());
+            assertEquals(impact, hit.impact());
+            var provenance = hit.provenance().orElseThrow();
+            assertTrue(provenance.sourceShip().isEmpty(), "personal weapons use the player's match side");
+            return !provenance.actor().equals(ActorKeys.fromUuid(denied))
+                    ? ProtectionVerdict.ALLOW : ProtectionVerdict.deny("CLAIM_DENIED");
+        }, (carrier, shooter) -> shooter.equals(friendly));
+        assertFalse(target.strike(Optional.of(denied), handheld(denied), impact, 60), "operator claim");
+        assertFalse(target.strike(Optional.of(friendly), handheld(friendly), impact, 60), "own crew");
+        var stale = new ShipHandle(SHIP.ship(), new ShipEpoch(SHIP.epoch().value() + 1));
+        var staleTarget = rig.drones.weaponTarget(stale, id);
+        assertFalse(staleTarget.strike(Optional.of(permitted), handheld(permitted), impact, 60),
+                "superseded projection");
+        assertEquals(0, target.exposedHealth(Optional.of(denied), handheld(denied), impact));
+        assertEquals(LIGHT.maxHealth(), target.exposedHealth(Optional.of(permitted), handheld(permitted), impact));
+        var ownGun = DamageProvenance.automation(ActorKeys.fromUuid(permitted), SHIP.ship());
+        assertEquals(0, target.exposedHealth(Optional.empty(), ownGun, impact), "own ship's automation");
+        assertFalse(target.strike(Optional.empty(), ownGun, impact, 10));
+        assertTrue(target.strike(Optional.of(permitted), handheld(permitted), impact, 10));
+        assertEquals(LIGHT.maxHealth() - 10, view(rig, id).health());
+        var otherShip = new ShipKey(SHIP.ship().value() + 1);
+        var hostileGun = DamageProvenance.automation(ActorKeys.fromUuid(permitted), otherShip);
+        rig.drones.protectDirectHits(hit -> hit.provenance().orElseThrow().equals(hostileGun)
+                ? ProtectionVerdict.ALLOW : ProtectionVerdict.deny("NOT_IN_MATCH"), (ship, player) -> false);
+        assertEquals(50, target.exposedHealth(Optional.empty(), hostileGun, impact));
+        assertTrue(target.strike(Optional.empty(), hostileGun, impact, 50));
+        assertEquals(DroneState.DESTROYED, view(rig, id).state());
+        assertFalse(target.strike(Optional.of(permitted), handheld(permitted), impact, 50));
+        var build = new DroneCommand.Fabricate(BAY, ComponentGrade.LIGHT);
+        assertEquals(Optional.of(DroneFaultCode.MATERIAL_MISSING), rig.drones.command(SHIP.ship(), build));
+        for (var part : DroneFabricationRecipe.of(ComponentGrade.LIGHT).materials()) {
+            rig.stockLocker(part.type(), part.count());
+        }
+        assertTrue(rig.drones.command(SHIP.ship(), build).isEmpty());
+        rig.runUntil(() -> rig.drones.fabricatedCount() == 1, 3000);
+        assertEquals(LIGHT.maxHealth(), view(rig, id).health());
+        assertFalse(target.strike(Optional.of(permitted), handheld(permitted), impact, 60),
+                "replacement is inside its bay");
+        assertEquals(1, rig.drones.destroyedCount());
     }
 
     @Test

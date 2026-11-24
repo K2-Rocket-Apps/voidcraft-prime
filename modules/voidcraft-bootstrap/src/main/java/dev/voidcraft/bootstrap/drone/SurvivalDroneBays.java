@@ -19,13 +19,10 @@ import dev.voidcraft.model.space.DimensionKey;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 
 /** A crew member commissioning a physical bay on their own hull. This path grants no drones or materials. */
 public record SurvivalDroneBays(ShipLocatorPort locator, ShipBlockPort blocks, ComponentRegistry registry,
@@ -35,17 +32,8 @@ public record SurvivalDroneBays(ShipLocatorPort locator, ShipBlockPort blocks, C
     private static final BlockTypeId ARMOUR = new BlockTypeId("voidcraft", "capital_hull_plate");
 
     public static void listen(Supplier<SurvivalDroneBays> active) {
-        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
-            BlockPos pos = hit.getBlockPos();
-            if (hand != InteractionHand.MAIN_HAND || !player.getMainHandItem().isEmpty() || player.isSpectator()
-                    || !player.getAbilities().mayBuild || !level.getBlockState(pos).is(DroneBayControllerBlock.BLOCK)) {
-                return InteractionResult.PASS;
-            }
-            if (player instanceof ServerPlayer crew && active.get() != null) {
-                crew.displayClientMessage(Component.literal(active.get().commission(crew, pos)), false);
-            }
-            return InteractionResult.sidedSuccess(level.isClientSide);
-        });
+        DroneBayControllerBlock.onCommission((crew, pos) ->
+                Optional.ofNullable(active.get()).map(bays -> bays.commission(crew, pos)));
     }
 
     private String commission(ServerPlayer crew, BlockPos pos) {
@@ -64,6 +52,9 @@ public record SurvivalDroneBays(ShipLocatorPort locator, ShipBlockPort blocks, C
         if (owner == null || owner.book().ownerOf(ship.ship()).isEmpty()
                 || owner.refusesHull(crew, level, pos)) {
             return "Commission a player-owned ship and obtain permission to modify its hull.";
+        }
+        if (!drones.fitHistoryAvailable(ship.ship())) {
+            return "The saved fleet is unreadable. Ask the operator to restore its file before fitting a bay.";
         }
         BlockCell base = source.cell();
         var read = blocks.sampleRegion(ship, BlockRegion.between(base.offset(-2, 0, -2), base.offset(2, 7, 2)));

@@ -507,6 +507,23 @@ class DecompressionSystemTest {
         assertTrue(currentDoor(door.key()).open(), "a powered bay moves even a leaf remote from its feed");
     }
 
+    @Test
+    void sharedCabinHatchCannotOpenIfTheRoofStartsMovingBetweenCommandAndSolve() {
+        publishBulkhead(false, true);
+        var door = registerDoor(DoorExtension.CLOSED);
+        registerPower(PowerTypes.GENERATOR, cell(4), 64);
+        step();
+        assertTrue(system.requestDoor(handle, door.key(), DoorControlCommand.OPEN, stamp()).isAccepted());
+        system.setMechanicalInterlock((ship, cell) -> !cell.equals(door.placement().cell()));
+        step();
+        assertFalse(currentDoor(door.key()).open());
+        assertFalse(system.overrideDoor(handle, door.key(), stamp()).isAccepted());
+        system.setMechanicalInterlock((ship, cell) -> true);
+        assertTrue(system.requestDoor(handle, door.key(), DoorControlCommand.OPEN, stamp()).isAccepted());
+        step();
+        assertTrue(currentDoor(door.key()).open());
+    }
+
     private void publishBreach() {
         topology.publish(SHIP, new AtmosphereTopologyStub.Builder(SHIP, 1L)
                 .breachedRoom(A, 64, cell(0), cell(3))

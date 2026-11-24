@@ -1,14 +1,16 @@
 package dev.voidcraft.domain.drone;
 
 import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.drone.DroneAirframeBounds;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Swept solid-cube bounds in blocks, measured at 30 Hz in verification/repair-drone-fit/blockbench-flight-bounds.json. */
+/** Swept solid-cube bounds in blocks, measured at 30 Hz in the Blockbench flight-bounds verification. */
 enum DroneEnvelope {
-    LIGHT(.56, .20, .54, .91), STANDARD(.75, .32, .54, 1.23), CAPITAL(1.63, .82, 1.02, 2.68),
-    LIGHT_LIMP(.56, .59, .54, .91), STANDARD_LIMP(.75, .83, .54, 1.23), CAPITAL_LIMP(1.63, 1.69, 1.02, 2.68);
+    LIGHT(ComponentGrade.LIGHT, false, .91), STANDARD(ComponentGrade.STANDARD, false, 1.23),
+    CAPITAL(ComponentGrade.CAPITAL, false, 2.68), LIGHT_LIMP(ComponentGrade.LIGHT, true, .91),
+    STANDARD_LIMP(ComponentGrade.STANDARD, true, 1.23), CAPITAL_LIMP(ComponentGrade.CAPITAL, true, 2.68);
 
     final double radius;
     final double below;
@@ -16,10 +18,11 @@ enum DroneEnvelope {
     final double workingRadius;
     final List<BlockCell> footprint;
 
-    DroneEnvelope(double radius, double below, double above, double workingRadius) {
-        this.radius = radius;
-        this.below = below;
-        this.above = above;
+    DroneEnvelope(ComponentGrade grade, boolean limp, double workingRadius) {
+        DroneAirframeBounds body = DroneAirframeBounds.of(grade, limp);
+        this.radius = body.radius();
+        this.below = body.below();
+        this.above = body.above();
         this.workingRadius = workingRadius;
         List<BlockCell> cells = new ArrayList<>();
         for (int x = (int) Math.floor(.5 - radius); x <= Math.floor(.5 + radius); x++) {

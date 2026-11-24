@@ -37,6 +37,17 @@ public record DroneBaySite(
         return new ModelPoint(dock.x() + offset, dock.y() + 0.5, dock.z() + offset);
     }
 
+    /** The feed's physical cell survives loss of its discovered component key. */
+    public Optional<BlockCell> feedCell() {
+        return switch (design) {
+            case LEGACY -> Optional.empty();
+            case ENDEAVOUR, ENDEAVOUR_CAPITAL -> Optional.of(dock.offset(1, -1, 0));
+            case STRAKE_PORT -> Optional.of(dock.offset(-1, 1, 2));
+            case STRAKE_STARBOARD -> Optional.of(dock.offset(1, 1, -3));
+            case BASTION -> Optional.of(dock.offset(id.value() <= 3 ? -5 : 4, 4, 0));
+        };
+    }
+
     /** Centreline directly over the cradle at the safe open-flight waypoint. */
     public ModelPoint mouthPosition() {
         if (design != DroneBayDesign.BASTION) {

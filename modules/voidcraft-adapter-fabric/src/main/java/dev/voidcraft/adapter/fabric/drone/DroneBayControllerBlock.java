@@ -1,10 +1,17 @@
 package dev.voidcraft.adapter.fabric.drone;
 
+import java.util.Optional;
+import java.util.function.BiFunction;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.RenderShape;
@@ -29,6 +36,21 @@ public final class DroneBayControllerBlock extends Block implements EntityBlock 
                 new net.minecraft.world.item.Item.Properties()));
         type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, id,
                 FabricBlockEntityTypeBuilder.create(DroneBayControllerBlockEntity::new, BLOCK).build());
+    }
+
+    public static void onCommission(BiFunction<ServerPlayer, BlockPos, Optional<String>> commission) {
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            BlockPos pos = hit.getBlockPos();
+            if (hand != InteractionHand.MAIN_HAND || !player.getMainHandItem().isEmpty() || player.isSpectator()
+                    || !player.getAbilities().mayBuild || !level.getBlockState(pos).is(BLOCK)) {
+                return InteractionResult.PASS;
+            }
+            if (player instanceof ServerPlayer crew) {
+                commission.apply(crew, pos)
+                        .ifPresent(text -> crew.displayClientMessage(Component.literal(text), false));
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        });
     }
 
     @Override

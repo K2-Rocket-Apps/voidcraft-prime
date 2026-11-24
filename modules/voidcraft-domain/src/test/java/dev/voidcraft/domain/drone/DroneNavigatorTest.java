@@ -28,8 +28,8 @@ class DroneNavigatorTest {
             assertFalse(air.blocked.contains(b), "never through a solid cell");
         }
         BlockCell end = path.get(path.size() - 1);
-        assertTrue(Math.max(Math.abs(end.x() - target.x()), Math.max(Math.abs(end.y() - target.y()),
-                Math.abs(end.z() - target.z()))) <= 1, "ends beside the target");
+        assertEquals(0, new DroneNavigator.Request(SHIP, path.get(0), target).estimate(end),
+                "ends aligned with a clear face, before the short final approach");
     }
 
     /** A solid shell around a cell, radius r (Chebyshev), so nothing reaches it. */
@@ -55,7 +55,7 @@ class DroneNavigatorTest {
             var work = new DroneNavigator.Request(SHIP, yard, target, grade, false);
             var path = assertInstanceOf(DroneNavigator.Plan.Found.class, nav.plan(work, new TickStamp(1))).path();
             assertEquals(yard, path.get(0));
-            int standOff = grade == ComponentGrade.LIGHT ? 1 : 2;
+            int standOff = grade == ComponentGrade.CAPITAL ? 3 : 2;
             assertEquals(target.offset(-standOff, 0, 0), path.get(path.size() - 1));
             var dock = new DroneNavigator.Request(SHIP, yard, target, grade, true);
             var returning = assertInstanceOf(DroneNavigator.Plan.Found.class, nav.plan(dock, new TickStamp(2))).path();
@@ -72,12 +72,32 @@ class DroneNavigatorTest {
         var first = assertInstanceOf(DroneNavigator.Plan.Found.class, nav.plan(capital, new TickStamp(1))).path();
         BlockCell near = new BlockCell(7, 0, 0);
         assertTrue(first.contains(near));
-        air.block(near.offset(1, -1, 0)); // crosses an eight-cell section boundary, misses the centreline
+        air.block(near.offset(1, 0, -1)); // crosses an eight-cell section boundary, misses the centreline
         assertTrue(nav.clearStep(SHIP, near, ComponentGrade.LIGHT, new TickStamp(2)));
         assertFalse(nav.clearStep(SHIP, near, ComponentGrade.STANDARD, new TickStamp(2)));
         assertFalse(nav.clearStep(SHIP, near, ComponentGrade.CAPITAL, new TickStamp(2)));
+        BlockCell other = near.offset(0, 0, 9);
+        air.block(other.offset(2, 0, 0));
+        assertTrue(nav.clearStep(SHIP, other, ComponentGrade.STANDARD, new TickStamp(3)));
+        assertFalse(nav.clearStep(SHIP, other, ComponentGrade.CAPITAL, new TickStamp(3)),
+                "the Capital yaw sweep reaches more than 1.5 m from the body centre");
         var again = assertInstanceOf(DroneNavigator.Plan.Found.class, nav.plan(capital, new TickStamp(3))).path();
         assertFalse(again.contains(near));
+    }
+
+    @Test
+    void deployedCapitalNeedsMoreSpaceThanItsNormalFlightPoseAndItsLimpHangsLower() {
+        DroneRig.Airspace air = new DroneRig.Airspace();
+        DroneNavigator nav = new DroneNavigator(air);
+        BlockCell station = ORIGIN.offset(0, 2, 0);
+        air.block(station.offset(2, 1, 2));
+        assertTrue(nav.clearStep(SHIP, station, ComponentGrade.CAPITAL, new TickStamp(1)));
+        assertFalse(nav.canWork(SHIP, ORIGIN, station.centreInModel(), ComponentGrade.CAPITAL, new TickStamp(1)));
+        air.open(station.offset(2, 1, 2));
+        air.block(station.offset(0, -2, 0));
+        var centre = station.centreInModel();
+        assertTrue(nav.clearSweep(SHIP, centre, centre, DroneEnvelope.CAPITAL, new TickStamp(2)));
+        assertFalse(nav.clearSweep(SHIP, centre, centre, DroneEnvelope.CAPITAL_LIMP, new TickStamp(2)));
     }
 
     @Test
@@ -86,7 +106,7 @@ class DroneNavigatorTest {
         DroneRig.Airspace air = new DroneRig.Airspace();
         for (int y = -10; y <= 10; y++) {
             for (int z = -10; z <= 10; z++) {
-                if (!(y == 4 && z == 4)) {
+                if (!((y == 4 || y == 5) && Math.abs(z - 4) <= 1)) {
                     air.blocked.add(new BlockCell(5, y, z));
                 }
             }

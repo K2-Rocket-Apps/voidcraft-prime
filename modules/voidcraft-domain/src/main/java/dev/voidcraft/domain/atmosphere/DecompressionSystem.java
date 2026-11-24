@@ -79,6 +79,12 @@ public final class DecompressionSystem
     private final DecompressionEntityPort entities;
     private final DecompressionTuning tuning;
     private final ExteriorAirPort exteriorAir;
+    private java.util.function.BiPredicate<ShipKey, BlockCell> mechanicalInterlock = (ship, cell) -> true;
+
+    /** The fitted bay's interior hatch may open only while its outside leaves are sealed and at rest. */
+    public void setMechanicalInterlock(java.util.function.BiPredicate<ShipKey, BlockCell> interlock) {
+        mechanicalInterlock = Objects.requireNonNull(interlock, "interlock");
+    }
     private final Map<ShipKey, ShipWork> ships = new LinkedHashMap<>();
 
     public DecompressionSystem(
@@ -172,7 +178,7 @@ public final class DecompressionSystem
         }
         if (command == DoorControlCommand.OPEN) {
             PressureInterlock interlock = interlockAt(ship.ship(), record, false);
-            if (interlock.refused()) {
+            if (interlock.refused() || !mechanicalInterlock.test(ship.ship(), record.placement().cell())) {
                 return DoorRequestResult.refused(DoorRequestFault.PRESSURE_INTERLOCK);
             }
         }
@@ -237,7 +243,8 @@ public final class DecompressionSystem
         if (!AtmosphereTypes.DOOR.equals(record.typeId())) {
             return DoorRequestResult.refused(DoorRequestFault.NOT_A_DOOR);
         }
-        if (open && interlockAt(ship.ship(), record, false).refused()) {
+        if (open && (interlockAt(ship.ship(), record, false).refused()
+                || !mechanicalInterlock.test(ship.ship(), record.placement().cell()))) {
             return DoorRequestResult.refused(DoorRequestFault.PRESSURE_INTERLOCK);
         }
         DoorControlCommand command = open ? DoorControlCommand.OPEN : DoorControlCommand.CLOSE;
@@ -340,6 +347,9 @@ public final class DecompressionSystem
         }
         if (work.requests.size() >= tuning.maximumBulkheadActionsPerShip()) {
             return DoorRequestResult.refused(DoorRequestFault.QUEUE_FULL);
+        }
+        if (!mechanicalInterlock.test(ship.ship(), found.orElseThrow().placement().cell())) {
+            return DoorRequestResult.refused(DoorRequestFault.PRESSURE_INTERLOCK);
         }
         work.requests.add(new DoorRequest(door, DoorControlCommand.OPEN, tick, true, false, null));
         return DoorRequestResult.accepted();
@@ -814,7 +824,8 @@ public final class DecompressionSystem
         } else if (movement && unavailable(record.operatingState())) {
             accepted = before;
             outcome = BulkheadOutcome.DAMAGED;
-        } else if (interlock.refused()) {
+        } else if (interlock.refused()
+                || opening && !mechanicalInterlock.test(ship.ship(), record.placement().cell())) {
             // The authoritative decision, retaken against this tick's clean topology and the gas
             // solve that matches it. The P3 intake answered from the last published solve so a
             // console heard at once; this is the one that decides whether the aperture moves.

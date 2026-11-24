@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.personal;
 
+import dev.voidcraft.adapter.fabric.drone.RepairDroneEntity;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.damage.BodyInterception;
 import dev.voidcraft.model.damage.DamageProvenance;
@@ -16,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -107,31 +109,47 @@ public final class FabricEntityImpact implements EntityImpactPort {
             Vec3 b = start.lerp(end, (double) (piece + 1) / pieces);
             AABB box = new AABB(a, b).inflate(2.0);
             for (Entity entity : level.getEntities((Entity) null, box,
-                    candidate -> candidate instanceof LivingEntity)) {
+                    candidate -> candidate instanceof LivingEntity || candidate instanceof RepairDroneEntity)) {
                 if (!seen.add(entity.getId())) {
                     continue;
                 }
-                LivingEntity body = (LivingEntity) entity;
-                if (!struckAtAll(body, shooter, provenance, attacker)) {
-                    continue;
-                }
-                AABB hitbox = body.getBoundingBox().inflate(BEAM_RADIUS_METRES);
-                Optional<Vec3> entered = hitbox.contains(start) ? Optional.of(start) : hitbox.clip(start, end);
-                if (entered.isEmpty()) {
-                    continue;
-                }
-                Vec3 at = entered.orElseThrow();
-                double entry = Math.max(0.0, Math.min(1.0, at.distanceTo(start) / length));
-                int capacity = effect == PersonnelEffect.STUN
-                        ? stuns.capacity(body, now)
-                        : lethalEnergy(body, source(level, attacker, from, false));
-                found.add(new BodyHit(new BodyInterception.Body(body.getId(), entry, Math.min(MAX_CAPACITY,
-                        Math.max(1, capacity))), new WorldPoint(at.x, at.y, at.z)));
+                bodyOnRay(entity.getId(), entity.getBoundingBox(), start, end, length, () -> {
+                    if (entity instanceof RepairDroneEntity drone) {
+                        // Stun is biological. Hull explosions have their own committed fleet observer.
+                        if (effect == PersonnelEffect.STUN || provenance.isEmpty()) {
+                            return 0;
+                        }
+                        return PersonnelCombatTuning.energyFor(drone.exposedHealth(attacker, provenance.get()));
+                    }
+                    LivingEntity body = (LivingEntity) entity;
+                    if (!struckAtAll(body, shooter, provenance, attacker)) {
+                        return 0;
+                    }
+                    return Math.max(1, effect == PersonnelEffect.STUN ? stuns.capacity(body, now)
+                            : lethalEnergy(body, source(level, attacker, from, false)));
+                }).ifPresent(found::add);
             }
         }
         found.sort(Comparator.comparingDouble((BodyHit hit) -> hit.body().entry()));
         return found.size() > PersonnelCombatTuning.MAX_BODIES_PER_SHOT
                 ? List.copyOf(found.subList(0, PersonnelCombatTuning.MAX_BODIES_PER_SHOT)) : List.copyOf(found);
+    }
+
+    /** A protected airframe contributes zero capacity and the ray keeps its energy. */
+    static Optional<BodyHit> bodyOnRay(long id, AABB bounds, Vec3 start, Vec3 end, double length,
+            IntSupplier capacity) {
+        AABB hitbox = bounds.inflate(BEAM_RADIUS_METRES);
+        Optional<Vec3> entered = hitbox.contains(start) ? Optional.of(start) : hitbox.clip(start, end);
+        if (entered.isEmpty()) {
+            return Optional.empty();
+        }
+        int absorb = Math.min(MAX_CAPACITY, capacity.getAsInt());
+        if (absorb <= 0) {
+            return Optional.empty();
+        }
+        Vec3 at = entered.get();
+        double entry = Math.min(1.0, at.distanceTo(start) / length);
+        return Optional.of(new BodyHit(new BodyInterception.Body(id, entry, absorb), new WorldPoint(at.x, at.y, at.z)));
     }
 
     @Override
@@ -190,6 +208,11 @@ public final class FabricEntityImpact implements EntityImpactPort {
             return false;
         }
         Entity entity = level.getEntity((int) bodyId);
+        if (entity instanceof RepairDroneEntity drone) {
+            return effect == PersonnelEffect.LETHAL && provenance.isPresent()
+                    && drone.strike(provenance.flatMap(this::onlinePlayer), provenance.get(),
+                            (int) Math.ceil(PersonnelCombatTuning.healthFor(energy)));
+        }
         if (!(entity instanceof LivingEntity body) || !body.isAlive()) {
             return false;
         }

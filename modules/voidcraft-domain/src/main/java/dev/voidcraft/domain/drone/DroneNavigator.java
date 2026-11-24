@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.PriorityQueue;
+import java.util.function.Predicate;
 
 /**
  * Bounded A* over ship-local cells (spec section 12).
@@ -69,7 +70,7 @@ public final class DroneNavigator {
             }
             DroneEnvelope envelope = DroneEnvelope.of(grade, false);
             int h = (int) Math.ceil(envelope.workDistance(0));
-            int v = (int) Math.ceil(envelope.workDistance(Integer.compare(cell.y(), target.y()) >= 0 ? 1 : -1));
+            int v = (int) Math.ceil(envelope.workDistance(cell.y() >= target.y() ? 1 : -1));
             return Math.min(dy + Math.min(Math.abs(dx - h) + dz, dx + Math.abs(dz - h)),
                     dx + Math.abs(dy - v) + dz);
         }
@@ -333,6 +334,38 @@ public final class DroneNavigator {
         return new ModelPoint(centre.x() + dx * d, centre.y() + dy * d, centre.z() + dz * d);
     }
 
+    /** Clearance for the turning body and deployed tools, up to the surface of the target. */
+    boolean canWork(ShipKey ship, BlockCell target, ModelPoint station, ComponentGrade grade, TickStamp now) {
+        resetBudgets(now);
+        Map<BlockCell, DroneAirspace.Box> boxes = flightBoxes.computeIfAbsent(ship, ignored -> new HashMap<>());
+        return workspace(target, station, grade,
+                cell -> cellState(ship, cell, boxes, now) == DroneAirspace.Passage.OPEN);
+    }
+
+    private static boolean workspace(BlockCell target, ModelPoint station, ComponentGrade grade,
+            Predicate<BlockCell> open) {
+        double r = DroneEnvelope.of(grade, false).workingRadius;
+        int nx = Double.compare(station.x(), target.x() + .5);
+        int ny = Double.compare(station.y(), target.y() + .5);
+        int nz = Double.compare(station.z(), target.z() + .5);
+        for (int x = (int) Math.floor(station.x() - r); x < station.x() + r; x++) {
+            double dx = Math.max(0, Math.abs(x + .5 - station.x()) - .5);
+            for (int y = (int) Math.floor(station.y() - r); y < station.y() + r; y++) {
+                double dy = Math.max(0, Math.abs(y + .5 - station.y()) - .5);
+                for (int z = (int) Math.floor(station.z() - r); z < station.z() + r; z++) {
+                    if ((x - target.x()) * nx + (y - target.y()) * ny + (z - target.z()) * nz <= 0) {
+                        continue; // the contacted plane contains the repair area and may be solid
+                    }
+                    double dz = Math.max(0, Math.abs(z + .5 - station.z()) - .5);
+                    if (dx * dx + dy * dy + dz * dz < r * r && !open.test(new BlockCell(x, y, z))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     /** Rejoin the flight grid from a subcell pose, including a pose restored from disk midway through work. */
     BlockCell departure(ShipKey ship, ModelPoint pose, DroneEnvelope envelope, TickStamp now) {
         BlockCell cell = pose.containingCell();
@@ -413,7 +446,9 @@ public final class DroneNavigator {
                 if (g == 0 && !passable(cell, now)) {
                     return new Plan.Unreachable(unknownSeen);
                 }
-                if (request.estimate(cell) == 0) {
+                if (request.estimate(cell) == 0 && (request.docking() || workspace(request.target(),
+                        workStation(request.target(), cell, request.grade()), request.grade(),
+                        v -> openCell(v, now)))) {
                     return new Plan.Found(walkBack(cell));
                 }
                 for (int[] face : FACES) {
@@ -444,18 +479,21 @@ public final class DroneNavigator {
                 if (!request.docking() && cell.equals(request.target())) {
                     return false; // the route must also fit after the missing block has been restored
                 }
-                BlockCell key = boxOrigin(cell);
-                DroneAirspace.Box box = boxes.computeIfAbsent(key, origin -> {
-                    charge(request.ship(), BOX_COST);
-                    return airspace.read(request.ship(), boxAt(origin), now);
-                });
-                DroneAirspace.Passage passage = box.passage(cell);
-                if (passage != DroneAirspace.Passage.OPEN) {
-                    unknownSeen |= passage == DroneAirspace.Passage.UNKNOWN;
+                if (!openCell(cell, now)) {
                     return false;
                 }
             }
             return true;
+        }
+
+        private boolean openCell(BlockCell cell, TickStamp now) {
+            DroneAirspace.Box box = boxes.computeIfAbsent(boxOrigin(cell), origin -> {
+                charge(request.ship(), BOX_COST);
+                return airspace.read(request.ship(), boxAt(origin), now);
+            });
+            DroneAirspace.Passage passage = box.passage(cell);
+            unknownSeen |= passage == DroneAirspace.Passage.UNKNOWN;
+            return passage == DroneAirspace.Passage.OPEN;
         }
 
         private List<BlockCell> walkBack(BlockCell end) {
@@ -474,6 +512,15 @@ public final class DroneNavigator {
                     BlockCell key = boxOrigin(centre.offset(offset.x(), offset.y(), offset.z()));
                     revisions.computeIfAbsent(key, k -> boxes.get(k).revision());
                 }
+            }
+            if (!request.docking()) {
+                BlockCell end = path.get(path.size() - 1);
+                workspace(request.target(), workStation(request.target(), end, request.grade()), request.grade(),
+                        cell -> {
+                            BlockCell key = boxOrigin(cell);
+                            revisions.computeIfAbsent(key, k -> boxes.get(k).revision());
+                            return true;
+                        });
             }
             return revisions;
         }

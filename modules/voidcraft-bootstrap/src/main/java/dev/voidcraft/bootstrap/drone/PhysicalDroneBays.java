@@ -17,6 +17,7 @@ import dev.voidcraft.domain.drone.DroneBayDoorPort;
 import dev.voidcraft.domain.drone.DroneBayPower;
 import dev.voidcraft.domain.drone.DroneBayTravel;
 import dev.voidcraft.model.atmosphere.DoorControlCommand;
+import dev.voidcraft.model.atmosphere.InterlockVerdict;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.drone.DroneBayDesign;
@@ -57,10 +58,12 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
     private final ExteriorAirPort exterior;
     private final DecompressionSystem doors;
     private final DroneBayPower power;
+    private final Map<ShipKey, Map<BlockCell, Site>> access = new HashMap<>();
     private final Map<ShipKey, Long> lastStart = new HashMap<>();
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/drone-bay");
     private static final boolean TRACE = Boolean.getBoolean("voidcraft.devCommands");
     private final Map<ShipKey, Map<Long, String>> lastTrace = new HashMap<>();
+    private final Map<ShipKey, DroneBayTiming> timings = new HashMap<>();
     private static final AirlockTuning PUMP = AirlockTuning.defaults();
 
     public PhysicalDroneBays(MinecraftServer server, VsShipAdapter ships, ComponentRegistry components,
@@ -87,8 +90,27 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
     }
 
     public void forget(ShipKey ship) {
+        access.remove(ship);
         lastStart.remove(ship);
         lastTrace.remove(ship);
+        timings.remove(ship);
+    }
+
+    public boolean permitsCrewAccess(ShipKey ship, BlockCell cell) {
+        var site = access.getOrDefault(ship, Map.of()).get(cell);
+        if (site == null) {
+            return true;
+        }
+        int stroke = site.controller.travelTick();
+        if (site.controller.isRemoved() || stroke != 0 && stroke != DroneBayTravel.end(site.bay)) {
+            return false;
+        }
+        var outer = leaves(site, site.upper());
+        return outer != null && sealed(site, outer);
+    }
+
+    public java.util.Optional<String> driveReport(ShipKey ship) {
+        return java.util.Optional.ofNullable(timings.get(ship)).map(DroneBayTiming::report);
     }
 
     private record Site(ShipHandle ship, ShipFrame frame, ServerLevel level, DroneBaySite bay,
@@ -104,12 +126,24 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
 
     @Override
     public Step move(ShipKey ship, DroneBaySite bay, Intent intent, ModelPoint position, TickStamp tick) {
+        if (!TRACE) {
+            return advance(ship, bay, intent, position, tick);
+        }
+        long started = System.nanoTime();
+        Step step = advance(ship, bay, intent, position, tick);
+        boolean moving = intent == Intent.LAUNCH || intent == Intent.RECOVER || !step.done() && step.fault() == null;
+        timings.computeIfAbsent(ship, ignored -> new DroneBayTiming()).record(tick.tick(), bay.id().value(),
+                moving, System.nanoTime() - started);
+        return step;
+    }
+
+    private Step advance(ShipKey ship, DroneBaySite bay, Intent intent, ModelPoint position, TickStamp tick) {
         if (bay.design() == DroneBayDesign.LEGACY) {
             return new Step(position, false, DroneFaultCode.BAY_DAMAGED);
         }
         ShipHandle handle = ships.directory().resolve(ship).value().orElse(null);
         ShipFrame frame = handle == null ? null : ships.state().frameOf(handle).value().orElse(null);
-        if (frame == null) {
+        if (frame == null || !frame.isUnitScale()) {
             return new Step(position, false, DroneFaultCode.BAY_DAMAGED);
         }
         var dim = frame.dimension();
@@ -121,8 +155,18 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
             return new Step(position, false, DroneFaultCode.BAY_DAMAGED);
         }
         var site = new Site(handle, frame, level, bay, control, bay.design() == DroneBayDesign.BASTION);
+        if (!site.shaft) {
+            var indices = access.computeIfAbsent(ship, ignored -> new HashMap<>());
+            var crew = crewHatch(site);
+            indices.put(crew, site);
+            indices.put(crew.offset(0, 1, 0), site);
+        }
         int end = DroneBayTravel.end(bay);
         int current = Math.min(end, control.travelTick());
+        if (intent == Intent.HOLD) {
+            present(site, current, true);
+            return new Step(position, false, DroneFaultCode.ADRIFT);
+        }
         int goal = intent == Intent.LAUNCH || intent == Intent.EMPTY ? end : 0;
         // An idle, empty bay may be at either sealed end (e.g. a drone destroyed in the cradle).
         if (intent == Intent.EMPTY && current == 0) {
@@ -136,8 +180,10 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
             goal = end;
         }
         if (current == goal) {
-            present(site, current, false);
-            return new Step(position, !waiting, waiting ? DroneFaultCode.BAY_OBSTRUCTED : null);
+            boolean powered = power.draw(ship, bay, DroneBayPower.STANDBY_WATTS, tick);
+            present(site, current, !powered || waiting);
+            DroneFaultCode fault = !powered ? DroneFaultCode.NO_POWER : waiting ? DroneFaultCode.BAY_OBSTRUCTED : null;
+            return new Step(position, fault == null, fault);
         }
         // Launches and arrivals in the six adjoining shafts reserve their first stroke twenty ticks apart.
         if (site.shaft && (current == 0 || current == end)) {
@@ -193,7 +239,9 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
 
     private Failure drive(Site site, int current, DroneBayTravel.Pose pose, TickStamp tick) {
         if (!power.draw(site.ship.ship(), site.bay, doors.tuning().bulkheadMotorWatts(), tick)) {
-            return new Failure(DroneFaultCode.NO_POWER, "drive feed " + site.bay.powerConsumer());
+            return new Failure(DroneFaultCode.NO_POWER, TRACE ? "drive feed " + site.bay.powerConsumer()
+                    + " serves " + power.servedWatts(site.ship.ship(), site.bay) + "W of "
+                    + doors.tuning().bulkheadMotorWatts() + "W" : "drive feed");
         }
         String obstruction = obstruction(site);
         if (obstruction != null) {
@@ -213,10 +261,20 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
         }
         var outer = gate(site, upper, before.outer(), pose.outer(), false, tick);
         if (outer != null) {
-            return new Failure(outer, "outer hatch");
+            return gateFailure(site, outer, upper, "outer hatch");
         }
         var inner = lower.isEmpty() ? null : gate(site, lower, before.inner(), pose.inner(), true, tick);
-        return inner == null ? null : new Failure(inner, "inner hatch");
+        return inner == null ? null : gateFailure(site, inner, lower, "inner hatch");
+    }
+
+    private Failure gateFailure(Site site, DroneFaultCode code, List<ComponentRecord> leaves, String bank) {
+        if (TRACE && code == DroneFaultCode.BAY_INTERLOCK) {
+            var pressure = doors.interlockOf(site.ship.ship(), leaves.get(0).key());
+            // Round into 5 kPa bands to show equalisation without logging each tick of a pump stroke.
+            return new Failure(code, bank + " " + pressure.verdict() + " differential~"
+                    + 5 * Math.round(pressure.differentialPascals() / 5000) + "kPa");
+        }
+        return new Failure(code, bank);
     }
 
     private List<ComponentRecord> leaves(Site site, int y) {
@@ -239,13 +297,17 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
         return bank.size() == site.width() * site.width() ? bank : null;
     }
 
-    private boolean crewSeal(Site site) {
+    private static BlockCell crewHatch(Site site) {
         int dx = switch (site.bay.design()) {
             case STRAKE_PORT -> -4;
             case STRAKE_STARBOARD -> 4;
             default -> -2;
         };
-        BlockCell bottom = site.bay.dock().offset(dx, 0, 0);
+        return site.bay.dock().offset(dx, 0, 0);
+    }
+
+    private boolean crewSeal(Site site) {
+        BlockCell bottom = crewHatch(site);
         var crew = components.inRegion(site.ship.ship(), BlockRegion.between(bottom, bottom.offset(0, 1, 0)))
                 .value().orElse(List.of());
         return crew.size() == 2 && crew.stream().allMatch(leaf -> leaf.typeId().equals(AtmosphereTypes.DOOR)
@@ -273,7 +335,11 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
             if (view == null || view.dirty() || !view.ownershipValid()) {
                 return DroneFaultCode.BAY_INTERLOCK;
             }
-            if (doors.interlockOf(site.ship.ship(), bank.get(0).key()).refused()) {
+            var pressure = doors.interlockOf(site.ship.ship(), bank.get(0).key());
+            if (pressure.verdict() == InterlockVerdict.NOT_EVALUATED) {
+                return DroneFaultCode.BAY_INTERLOCK;
+            }
+            if (pressure.refused()) {
                 return equalise(site, inner, tick);
             }
         }
@@ -333,31 +399,19 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
         int width = site.width();
         int top = site.upper() + (site.shaft ? 12 : 10);
         int innerGate = site.shaft ? dock.y() + 4 : Integer.MIN_VALUE;
+        var pockets = DroneBayTravel.roofPockets(site.bay.design(), dock, site.upper() + 1);
         for (int y = dock.y(); y <= top; y++) {
             if (y == innerGate || y == site.upper()) {
                 continue;
             }
-            int left = -1;
-            int right = width - 2;
-            int aft = -1;
-            int fore = width - 2;
-            if (y == site.upper() + 1) {
-                switch (site.bay.design()) {
-                    case STRAKE_PORT -> right += 2;
-                    case STRAKE_STARBOARD -> left -= 2;
-                    case BASTION -> {
-                        left -= 2;
-                        right += 2;
-                    }
-                    default -> {
-                        aft -= 2;
-                        fore += 2;
-                    }
-                }
-            }
-            for (int dx = left; dx <= right; dx++) {
-                for (int dz = aft; dz <= fore; dz++) {
-                    BlockPos cell = new BlockPos(dock.x() + dx, y, dock.z() + dz);
+            boolean roof = y == pockets.min().y();
+            int left = roof ? pockets.min().x() : dock.x() - 1;
+            int right = roof ? pockets.max().x() : dock.x() + width - 2;
+            int aft = roof ? pockets.min().z() : dock.z() - 1;
+            int fore = roof ? pockets.max().z() : dock.z() + width - 2;
+            for (int x = left; x <= right; x++) {
+                for (int z = aft; z <= fore; z++) {
+                    BlockPos cell = new BlockPos(x, y, z);
                     if (!site.level.hasChunkAt(cell)) {
                         return "unloaded shipyard " + cell;
                     }
@@ -368,40 +422,63 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
                 }
             }
         }
-        AABB world = null;
-        for (int x : new int[] {dock.x() - 1, dock.x() - 1 + width}) {
-            for (int y : new int[] {dock.y(), top + 1}) {
-                for (int z : new int[] {dock.z() - 1, dock.z() - 1 + width}) {
-                    var p = site.frame.toWorld(new ModelPoint(x, y, z));
-                    var corner = new AABB(p.x(), p.y(), p.z(), p.x(), p.y(), p.z());
-                    world = world == null ? corner : world.minmax(corner);
-                }
-            }
-        }
-        // Local block data are in shipyard cells; stationary world obstacles and bodies are in world space.
-        // The AABB enclosing a rotated shaft is conservative. Never fetch a chunk to advance a lift.
-        if (!site.level.hasChunksAt(BlockPos.containing(world.minX, world.minY, world.minZ),
-                BlockPos.containing(world.maxX, world.maxY, world.maxZ))) {
-            return "unloaded approach chunks";
-        }
+        var corridor = BlockRegion.between(dock.offset(-1, 0, -1),
+                new BlockCell(dock.x() + width - 2, top, dock.z() + width - 2));
+        String obstacle = worldObstruction(site, corridor);
+        return obstacle != null ? obstacle : worldObstruction(site, pockets);
+    }
+
+    private String worldObstruction(Site site, BlockRegion region) {
+        var swept = new BayClearanceVolume(site.frame, region, null);
+        AABB world = swept.bounds();
         var boundary = new WorldAabb(site.frame.dimension(), new WorldPoint(world.minX, world.minY, world.minZ),
                 new WorldPoint(world.maxX, world.maxY, world.maxZ));
         var intersecting = ships.locator().shipsIntersecting(boundary).value();
-        if (intersecting.isEmpty() || intersecting.get().stream().anyMatch(handle -> !handle.equals(site.ship))) {
-            return "intersecting ship " + intersecting;
+        if (intersecting.isEmpty() || intersecting.get().size() > 16) {
+            return "unavailable neighbouring hull state";
+        }
+        for (var handle : intersecting.get()) {
+            if (handle.equals(site.ship)) {
+                continue;
+            }
+            var other = ships.state().frameOf(handle).value().orElse(null);
+            if (other == null || !other.isUnitScale()) {
+                return "unavailable frame for " + handle.ship();
+            }
+            String contact = blockInVolume(site.level, new BayClearanceVolume(site.frame, region, other));
+            if (contact != null) {
+                return "intersecting " + handle.ship() + " " + contact;
+            }
         }
         List<Entity> blocking = new ArrayList<>(1);
         long engineId = ships.engineIdFor(site.ship.ship()).orElse(-1L);
         var cradle = pos(site.bay.dock());
         site.level.getEntities(EntityTypeTest.forClass(Entity.class), world, e -> e.isAlive() && !e.isSpectator()
-                && !(e instanceof RepairDroneEntity drone && drone.belongsTo(engineId, cradle)), blocking, 1);
+                && !(e instanceof RepairDroneEntity drone && drone.belongsTo(engineId, cradle))
+                && swept.intersects(e.getBoundingBox()), blocking, 1);
         if (!blocking.isEmpty()) {
             return "entity " + blocking.get(0).getStringUUID();
         }
-        for (BlockPos p : BlockPos.betweenClosed(BlockPos.containing(world.minX, world.minY, world.minZ),
-                BlockPos.containing(Math.nextDown(world.maxX), Math.nextDown(world.maxY), Math.nextDown(world.maxZ)))) {
-            if (!site.level.getBlockState(p).getCollisionShape(site.level, p).isEmpty()) {
-                return "world block at " + p + " " + site.level.getBlockState(p);
+        return blockInVolume(site.level, swept);
+    }
+
+    private static String blockInVolume(ServerLevel level, BayClearanceVolume volume) {
+        var box = volume.bounds();
+        var lo = BlockPos.containing(box.minX, box.minY, box.minZ);
+        var hi = BlockPos.containing(box.maxX, box.maxY, box.maxZ);
+        if (!level.hasChunksAt(lo, hi)) {
+            return "unloaded approach chunks";
+        }
+        for (BlockPos p : BlockPos.betweenClosed(lo, hi)) {
+            var state = level.getBlockState(p);
+            if (state.isAir()) {
+                continue;
+            }
+            var shape = state.getCollisionShape(level, p);
+            for (var part : shape.toAabbs()) {
+                if (volume.intersects(part.move(p.getX(), p.getY(), p.getZ()))) {
+                    return "block at " + p + " " + state;
+                }
             }
         }
         return null;

@@ -29,9 +29,13 @@ public final class DroneBayPower implements DronePowerPort {
         // holding a lift) must be served together and are each charged exactly once this tick.
         int total = watts == STANDBY_WATTS ? watts
                 : wanted.computeIfAbsent(ship, ignored -> new HashMap<>()).merge(drive, watts, Math::addExact);
-        return allocation.last(ship).filter(view -> view.solvable()).map(view ->
-                view.consumers().get(PowerNodeId.ofComponent(drive))).filter(share -> share.served() >= total)
-                .isPresent();
+        return servedWatts(ship, bay) >= total;
+    }
+
+    public int servedWatts(ShipKey ship, DroneBaySite bay) {
+        return bay.powerConsumer().flatMap(key -> allocation.last(ship).filter(view -> view.solvable())
+                .map(view -> view.consumers().get(PowerNodeId.ofComponent(key))))
+                .map(share -> share.served()).orElse(0);
     }
 
     public void declareDemand(ShipHandle ship) {

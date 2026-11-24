@@ -598,6 +598,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.drone.RepairDroneSystem repairDrones;
     private volatile dev.voidcraft.bootstrap.drone.SurvivalDroneBays survivalDroneBays;
     private dev.voidcraft.domain.drone.DroneBayPower droneBayPower;
+    private dev.voidcraft.bootstrap.drone.PhysicalDroneBays droneBayMachinery;
     private dev.voidcraft.bootstrap.presentation.RepairDroneProjection droneProjection;
     private volatile dev.voidcraft.persistence.drone.DroneFleetPersister droneFleetPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
@@ -876,7 +877,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     DevCommands.register(dispatcher));
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.drone.DroneDevCommands.register(dispatcher, ship ->
-                            Optional.ofNullable(repairDrones).flatMap(fleet -> fleet.fleet(ship))));
+                            Optional.ofNullable(repairDrones).flatMap(fleet -> fleet.fleet(ship)),
+                            ship -> Optional.ofNullable(droneBayMachinery).flatMap(bays -> bays.driveReport(ship))));
             // ADR-0149: one real handheld shot from a fake player, for the live check of personal combat.
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.personal.PersonalWeaponProbe.register(dispatcher));
@@ -1438,6 +1440,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         var physicalBays = new dev.voidcraft.bootstrap.drone.PhysicalDroneBays(server, ships, registry,
                 atmosphere, atmosphereGas, exteriorAir, decompression, bayPower);
         droneBayPower = bayPower;
+        droneBayMachinery = physicalBays;
+        decompression.setMechanicalInterlock(physicalBays::permitsCrewAccess);
         dev.voidcraft.domain.drone.RepairDroneSystem drones = new dev.voidcraft.domain.drone.RepairDroneSystem(
                 dev.voidcraft.domain.drone.RepairDroneTuning.defaults(),
                 dev.voidcraft.domain.drone.DroneRepairBoard.late(() -> lateRepairs[0]),
@@ -1462,6 +1466,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 droneThreat,
                 physicalBays,
                 new dev.voidcraft.domain.drone.DroneFleetBattleLock(matchSides));
+        drones.watchBayFeeds(registry, ships.blocks());
         matchSides.addListener(drones);
         ships.lifecycle().addLifecycleListener(drones);
         ships.lifecycle().addLifecycleListener(transition -> {
@@ -1538,8 +1543,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         repairDrones = drones;
         survivalDroneBays = new dev.voidcraft.bootstrap.drone.SurvivalDroneBays(ships.locator(), ships.blocks(),
                 registry, drones, matchSides, () -> survivalOwnership);
-        droneProjection = new dev.voidcraft.bootstrap.presentation.RepairDroneProjection((ship, player) ->
-                hullFieldReplication != null && hullFieldReplication.hiddenFrom(ship, player));
+        drones.protectDirectHits(protection.policy(), (ship, player) ->
+                exteriorRule.aboard(player).filter(ship::equals).isPresent() || survivalOwnership == null
+                        || survivalOwnership.book().role(ship, player).isPresent());
+        droneProjection = new dev.voidcraft.bootstrap.presentation.RepairDroneProjection(exteriorRule::hiddenFrom);
         dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.install(ship -> drones.consoleReport(ship)
                 .map(report -> report.withObservedCargo(droneCargo.observedCargo(ship))));
         RepairTickDriver repairDriver = new RepairTickDriver(repairs, Optional.of(drones));
@@ -3339,6 +3346,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     "Voidcraft drone fleet file {} in {} could not be read; it was left in place",
                     file, droneFleetDirectory, failure));
         } catch (RuntimeException unreadableDirectory) {
+            drones.unreadableSaveDirectory();
             LOGGER.error("Voidcraft drone fleet state in {} could not be listed; files were left in place",
                     droneFleetDirectory, unreadableDirectory);
         }
@@ -4646,6 +4654,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             repairDrones = null;
             survivalDroneBays = null;
             droneBayPower = null;
+            droneBayMachinery = null;
             dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.clear();
             droneFleetPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
@@ -4938,6 +4947,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             repairDrones = null;
             survivalDroneBays = null;
             droneBayPower = null;
+            droneBayMachinery = null;
             dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.clear();
             droneFleetPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();

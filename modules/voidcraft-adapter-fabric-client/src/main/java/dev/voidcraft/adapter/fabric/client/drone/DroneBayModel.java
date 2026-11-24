@@ -53,10 +53,12 @@ final class DroneBayModel extends GeoModel<DroneBayControllerBlockEntity> {
             rotate("clamp_" + end + "_left", 0, 0, clamp * released);
             rotate("clamp_" + end + "_right", 0, 0, -clamp * released);
         }
-        rotate("capture_guide_right", 0, 0, 14 * released);
-        rotate("capture_guide_left", 0, 0, -14 * released);
-        rotate("capture_guide_right_jaw", 0, 0, 24 * released);
-        rotate("capture_guide_left_jaw", 0, 0, -24 * released);
+        float guide = now.variant().equals("bastion") ? 5 : now.variant().equals("strake") ? 14 : 12;
+        float jaw = now.variant().equals("bastion") ? 7 : now.variant().equals("strake") ? 24 : 22;
+        rotate("capture_guide_right", 0, 0, guide * released);
+        rotate("capture_guide_left", 0, 0, -guide * released);
+        rotate("capture_guide_right_jaw", 0, 0, jaw * released);
+        rotate("capture_guide_left_jaw", 0, 0, -jaw * released);
         boolean approach = now.outer() == 100 && now.released() == 100 && !now.fault();
         for (int index = 1; index <= 12; index++) {
             visible("guide_light_" + index, approach);
@@ -130,7 +132,7 @@ final class DroneBayModel extends GeoModel<DroneBayControllerBlockEntity> {
             float unlocked = Math.min(1, inner * 8);
             move("iris_bolt_" + (index + 1), bx * 2.4f * unlocked, 0, bz * 2.4f * unlocked);
             String name = "iris_petal_" + (index + 1);
-            move(name, x * 32.4f * stroke(inner), -5 * Math.min(1, inner * 5), z * 18 * stroke(inner));
+            move(name, x * 32.4f * stroke(inner), -5 * Math.min(1, inner * 5), z * 5 * stroke(inner));
             rotate(name, 0, 12 * sin(stroke(inner) * 180) * x * z, 0);
         }
         move("lift_platform", 0, 106 * lift, 0);

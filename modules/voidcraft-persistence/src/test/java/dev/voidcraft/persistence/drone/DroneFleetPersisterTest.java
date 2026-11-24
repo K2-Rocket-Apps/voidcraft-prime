@@ -74,6 +74,23 @@ class DroneFleetPersisterTest {
     }
 
     @Test
+    void unreadableFirstSpawnRecordPreventsAFreshGrant(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        var damaged = dir.resolve("fleet-41.dat");
+        byte[] original = {1, 2, 3};
+        java.nio.file.Files.write(damaged, original);
+        var system = drones();
+        var saves = new DroneFleetPersister(new FileDroneFleetStore(dir, new DroneFleetCodec()));
+        List<String> errors = new ArrayList<>();
+        assertEquals(0, saves.loadAll(system, (file, why) -> errors.add(file)));
+        assertEquals(List.of("fleet-41.dat"), errors);
+        org.junit.jupiter.api.Assertions.assertFalse(system.fitHistoryAvailable(new ShipKey(41)));
+        assertTrue(system.fitHistoryAvailable(new ShipKey(42)));
+        assertEquals(0, saves.saveDirty(system));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(original, java.nio.file.Files.readAllBytes(damaged));
+    }
+
+    @Test
     @DisplayName("load installs every readable fleet whole and reports the unreadable; save writes only changes")
     void loadAndSave() {
         MemoryStore store = new MemoryStore();

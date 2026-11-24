@@ -35,6 +35,9 @@ public final class PresetDroneCommissioner {
     }
 
     boolean commission(ScenarioShip ship, ShipHandle handle, PresetDroneBays preset) {
+        if (!fleets.fitHistoryAvailable(handle.ship())) {
+            throw new ScenarioException("Restore readable fleet data before commissioning " + ship.name());
+        }
         if (fleets.fitted(handle.ship())) {
             return true;
         }

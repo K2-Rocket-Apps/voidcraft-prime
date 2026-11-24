@@ -81,6 +81,19 @@ public final class FileDroneFleetStore implements DroneFleetStore {
         }
     }
 
+    /** Identifies the operator file to preserve even when none of its bytes can be decoded. */
+    static java.util.Optional<ShipKey> carrierFromFilename(String name) {
+        if (!name.startsWith(PREFIX) || !name.endsWith(SUFFIX)) {
+            return java.util.Optional.empty();
+        }
+        try {
+            long value = Long.parseLong(name.substring(PREFIX.length(), name.length() - SUFFIX.length()));
+            return java.util.Optional.of(new ShipKey(value));
+        } catch (IllegalArgumentException invalid) {
+            return java.util.Optional.empty();
+        }
+    }
+
     private Path file(ShipKey ship) {
         return directory.resolve(PREFIX + ship.value() + SUFFIX);
     }

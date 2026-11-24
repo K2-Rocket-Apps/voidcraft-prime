@@ -11,9 +11,11 @@ import dev.voidcraft.model.drone.DroneState;
 import dev.voidcraft.model.drone.DroneView;
 import dev.voidcraft.model.repair.RepairKind;
 import dev.voidcraft.model.repair.RepairTarget;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,6 +33,8 @@ import net.minecraft.server.level.ServerLevel;
 
 /** Reconciles transient vanilla tracking entities to installed fleets after the simulation tick. */
 public final class RepairDroneProjection {
+
+    private static final ModelVector UP = new ModelVector(0, 1, 0);
 
     private final Map<DroneId, RepairDroneEntity> tracked = new HashMap<>();
     private final BiPredicate<ShipKey, UUID> hidden;
@@ -62,7 +66,7 @@ public final class RepairDroneProjection {
                     continue;
                 }
                 DroneBaySite bay = drones.homeBay(drone.id()).orElseThrow();
-                publish(level, live, engine.get(), bay, drone, drones.workTarget(drone.id()),
+                publish(level, live, engine.get(), handle, bay, drones, drone, drones.workTarget(drone.id()),
                         drones.workKind(drone.id()), drones.workSupport(drone.id()).map(RepairDroneProjection::pos),
                         drones.reservedPart(drone.id()).map(Object::toString).orElse(""));
                 present.add(drone.id());
@@ -77,7 +81,8 @@ public final class RepairDroneProjection {
         });
     }
 
-    private void publish(ServerLevel level, ShipFrame live, long engine, DroneBaySite site, DroneView drone,
+    private void publish(ServerLevel level, ShipFrame live, long engine, ShipHandle handle, DroneBaySite site,
+            RepairDroneSystem drones, DroneView drone,
             Optional<RepairTarget> target, Optional<RepairKind> workKind, Optional<BlockPos> support, String part) {
         BlockPos dock = pos(site.dock());
         ModelPoint pose = drone.pose();
@@ -104,7 +109,10 @@ public final class RepairDroneProjection {
             case SUPPRESS_HAZARD -> 2;
             default -> 0;
         }).orElse(target.orElse(null) instanceof RepairTarget.Component ? 1 : 0);
-        entity.sample(engine, drone, dock, pose, live.toWorld(pose), cell,
+        if (!entity.boundTo(handle)) {
+            entity.receiveDirectHits(handle, drones.weaponTarget(handle, drone.id()));
+        }
+        entity.sample(engine, drone, dock, pose, live.toWorld(pose), live.toWorld(UP), cell,
                 tool, released, site.design(), starboard, support, part);
         if (spawn && level.addFreshEntity(entity)) {
             tracked.put(drone.id(), entity);

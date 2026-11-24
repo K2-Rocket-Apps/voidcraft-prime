@@ -22,7 +22,8 @@ import java.util.Objects;
  * @param open whether gas currently crosses the door
  * @param controlMode the durable crew-selected control policy
  */
-public record DoorExtension(boolean open, DoorControlMode controlMode, ComponentTypeId typeId) implements ComponentExtension {
+public record DoorExtension(boolean open, DoorControlMode controlMode, ComponentTypeId typeId)
+        implements ComponentExtension {
 
     /** Schema version 2: one position byte and one control-mode byte. */
     public static final int SCHEMA_VERSION = 2;

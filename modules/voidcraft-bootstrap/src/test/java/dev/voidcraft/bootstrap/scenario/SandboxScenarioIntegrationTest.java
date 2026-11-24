@@ -226,6 +226,20 @@ class SandboxScenarioIntegrationTest {
         double moved = CombatSteps.distance(before, read.frame(endeavour).orElseThrow().worldAnchor());
         assertTrue(moved > 1.0, "Helm Forward moved her " + moved + " m");
 
+        // Replacing the physical feed gives it a new component identity. Only this cradle adopts the new feed.
+        var feedCell = home.feedCell().orElseThrow();
+        harness.world.authorBlockChange(endeavour.key(),
+                new dev.voidcraft.model.block.BlockMutation.RemoveBlock(feedCell));
+        harness.runUntil(manager, 20, () -> harness.registry.get(home.powerConsumer().orElseThrow()).value().isEmpty());
+        harness.world.authorBlockChange(endeavour.key(), new dev.voidcraft.model.block.BlockMutation.SetBlock(
+                feedCell, PresetDroneBays.FEED));
+        harness.runUntil(manager, 20, () -> !harness.drones.snapshot(endeavour.key()).orElseThrow().bays().get(0)
+                .site().powerConsumer().equals(home.powerConsumer()));
+        var replacement = harness.drones.snapshot(endeavour.key()).orElseThrow().bays().get(0).site().powerConsumer();
+        assertTrue(replacement.isPresent() && !replacement.equals(home.powerConsumer()));
+        var replacementFeed = harness.registry.get(replacement.orElseThrow()).value().orElseThrow();
+        assertEquals(feedCell, replacementFeed.placement().cell());
+
         manager.stop();
         assertEquals(0, stage.forcedChunks(), "force-loads");
         assertEquals(0, stage.padsStanding(), "pads");

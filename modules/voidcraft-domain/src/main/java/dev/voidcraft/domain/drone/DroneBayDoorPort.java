@@ -9,7 +9,7 @@ import dev.voidcraft.model.ship.ShipKey;
  */
 public interface DroneBayDoorPort {
 
-    enum Intent { LAUNCH, RECOVER, PARK, EMPTY }
+    enum Intent { LAUNCH, RECOVER, PARK, EMPTY, HOLD }
 
     /** Authoritative ship-local drone position and the result of this tick of the mechanism. */
     record Step(dev.voidcraft.model.space.ModelPoint position, boolean done,
@@ -18,6 +18,9 @@ public interface DroneBayDoorPort {
     /** Legacy aperture installations have no lift. Fitted bays implement the full driven travel. */
     default Step move(ShipKey ship, DroneBaySite bay, Intent intent, dev.voidcraft.model.space.ModelPoint position,
             dev.voidcraft.model.time.TickStamp tick) {
+        if (intent == Intent.HOLD) {
+            return new Step(position, false, dev.voidcraft.model.drone.DroneFaultCode.ADRIFT);
+        }
         if (intent == Intent.PARK || intent == Intent.EMPTY) {
             close(ship, bay);
             return new Step(position, true, null);

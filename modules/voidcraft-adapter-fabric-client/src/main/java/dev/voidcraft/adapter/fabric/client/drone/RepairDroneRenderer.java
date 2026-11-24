@@ -66,6 +66,10 @@ final class RepairDroneRenderer extends GeoEntityRenderer<RepairDroneEntity> {
         poses.mulPose(new Quaternionf(matrix.getNormalizedRotation(new Quaterniond())));
         int frameLight = LevelRenderer.getLightColor(drone.level(), BlockPos.containing(world.x, world.y, world.z));
         super.render(drone, yaw, partial, poses, buffers, frameLight);
+        if (!drone.paused() && (drone.state() == DroneState.VERIFYING
+                || (drone.state() == DroneState.SCANNING && drone.stateTicks() < 10))) {
+            scan(drone, poses.last(), buffers, local, partial);
+        }
         poses.popPose();
 
         if (Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()
@@ -82,15 +86,48 @@ final class RepairDroneRenderer extends GeoEntityRenderer<RepairDroneEntity> {
             Vector3d tip = matrix.transformPosition(contact.x, contact.y, contact.z, new Vector3d());
             drone.level().addParticle(reduced ? ParticleTypes.WAX_ON : ParticleTypes.ELECTRIC_SPARK,
                     tip.x, tip.y, tip.z, 0, .018, 0);
-        } else if (drone.thrust().x > .25f && drone.state() == DroneState.TRANSIT) {
+        } else if (drone.thrust().x > .25f && drone.state() == DroneState.TRANSIT
+                && drone.roofClearance(partial) >= .9f) {
             // The exhaust stays small enough to leave the articulated nozzles readable.
-            Vec3 rear = local.add(rotate(drone, new Vec3(0, -.14, originHeight(drone))));
+            Vec3 rear = local.add(rotate(drone, new Vec3(0, -.14, originHeight(drone)), partial));
             Vector3d exhaust = matrix.transformPosition(rear.x, rear.y, rear.z, new Vector3d());
-            Vector3d velocity = matrix.transformDirection(Math.sin(Math.toRadians(drone.bearing())) * .04,
-                    -.012, Math.cos(Math.toRadians(drone.bearing())) * .04, new Vector3d());
+            double angle = Math.toRadians(drone.orientation(partial).x);
+            Vector3d velocity = matrix.transformDirection(Math.sin(angle) * .04, -.012,
+                    Math.cos(angle) * .04, new Vector3d());
             drone.level().addParticle(ParticleTypes.END_ROD, exhaust.x, exhaust.y, exhaust.z,
                     velocity.x, velocity.y, velocity.z);
         }
+    }
+
+    private void scan(RepairDroneEntity drone, PoseStack.Pose pose, MultiBufferSource buffers, Vec3 local,
+            float partial) {
+        if (drone.target().isEmpty()) {
+            return;
+        }
+        Vec3 lens = droneModel.sensor(drone, partial);
+        if (lens == null) {
+            return;
+        }
+        Vec3 center = Vec3.atCenterOf(drone.target().orElseThrow()).subtract(local);
+        Vec3 outward = center.normalize().reverse();
+        double face = Math.max(Math.abs(outward.x), Math.max(Math.abs(outward.y), Math.abs(outward.z)));
+        if (face < .01 || center.lengthSqr() > 9) {
+            return;
+        }
+        Vec3 side = Math.abs(outward.y) > .8 ? new Vec3(1, 0, 0) : outward.cross(new Vec3(0, 1, 0)).normalize();
+        double sweep = .28 * (2 * Mth.clamp((drone.stateTicks() + partial) / 10, 0, 1) - 1);
+        Vec3 end = center.add(outward.scale(.505 / face)).add(side.scale(sweep));
+        Vec3 tangent = end.subtract(lens).normalize();
+        int alpha = AccessibilityHolder.get().flashReduced() ? 75 : 120;
+        VertexConsumer beam = buffers.getBuffer(RenderType.lines());
+        scanVertex(beam, pose, lens, tangent, alpha);
+        scanVertex(beam, pose, end, tangent, alpha);
+    }
+
+    private static void scanVertex(VertexConsumer beam, PoseStack.Pose pose, Vec3 point, Vec3 tangent, int alpha) {
+        beam.vertex(pose.pose(), (float) point.x, (float) point.y, (float) point.z)
+                .color(85, 218, 234, alpha)
+                .normal(pose.normal(), (float) tangent.x, (float) tangent.y, (float) tangent.z).endVertex();
     }
 
     @Override
@@ -106,8 +143,9 @@ final class RepairDroneRenderer extends GeoEntityRenderer<RepairDroneEntity> {
         if (bone.getParent() == null) {
             Vec3 adjust = droneModel.correction();
             poses.translate(adjust.x, adjust.y, adjust.z);
-            poses.mulPose(Axis.YP.rotationDegrees(drone.bearing()));
-            poses.mulPose(Axis.XP.rotationDegrees(drone.elevation()));
+            Vec3 orientation = drone.orientation(partial);
+            poses.mulPose(Axis.YP.rotationDegrees((float) orientation.x));
+            poses.mulPose(Axis.XP.rotationDegrees((float) orientation.y));
             float fit = drone.cradleAlignment(partial);
             double platform = switch (drone.design()) {
                 case BASTION -> 21;
@@ -142,9 +180,9 @@ final class RepairDroneRenderer extends GeoEntityRenderer<RepairDroneEntity> {
         poses.popPose();
     }
 
-    static Vec3 rotate(RepairDroneEntity drone, Vec3 point) {
-        return point.xRot((float) -Math.toRadians(drone.elevation()))
-                .yRot((float) Math.toRadians(drone.bearing()));
+    static Vec3 rotate(RepairDroneEntity drone, Vec3 point, float partial) {
+        Vec3 orientation = drone.orientation(partial);
+        return point.xRot((float) -Math.toRadians(orientation.y)).yRot((float) Math.toRadians(orientation.x));
     }
 
     static double originHeight(RepairDroneEntity drone) {

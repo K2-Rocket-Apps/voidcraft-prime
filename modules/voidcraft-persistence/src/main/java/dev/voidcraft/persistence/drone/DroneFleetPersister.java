@@ -28,6 +28,7 @@ public final class DroneFleetPersister {
         int loaded = 0;
         for (DroneFleetStore.StoredFleet stored : store.loadAll()) {
             if (stored.failure().isPresent()) {
+                FileDroneFleetStore.carrierFromFilename(stored.file()).ifPresent(drones::unreadableSave);
                 onUnreadable.accept(stored.file(), stored.failure().orElseThrow());
                 continue;
             }
@@ -35,6 +36,7 @@ public final class DroneFleetPersister {
                 drones.install(stored.snapshot().orElseThrow());
                 loaded++;
             } catch (IllegalArgumentException | IllegalStateException refused) {
+                drones.unreadableSave(stored.snapshot().orElseThrow().ship());
                 onUnreadable.accept(stored.file(), refused);
             }
         }

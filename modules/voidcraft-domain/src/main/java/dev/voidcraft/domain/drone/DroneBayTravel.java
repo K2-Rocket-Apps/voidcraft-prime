@@ -2,6 +2,8 @@ package dev.voidcraft.domain.drone;
 
 import dev.voidcraft.model.drone.DroneBayDesign;
 import dev.voidcraft.model.drone.DroneBaySite;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 
 /** A reversible mechanical stroke. A tick advances only after power, clearance and both hatch banks agree. */
@@ -15,6 +17,13 @@ public final class DroneBayTravel {
     /** The empty, sealed bay is the far end of the same stroke used for arrival. */
     public static int end(DroneBaySite bay) {
         return bay.design() == DroneBayDesign.BASTION ? 208 : 104;
+    }
+
+    /** Includes a folded Capital drone whose centre is just beyond the lip. */
+    public static boolean inShaft(DroneBaySite bay, ModelPoint position) {
+        var dock = bay.dockPosition();
+        return Math.abs(position.x() - dock.x()) <= 2.5 && Math.abs(position.z() - dock.z()) <= 2.5
+                && position.y() >= dock.y() - 1 && position.y() <= bay.mouth().y() + 1;
     }
 
     public static Pose at(DroneBaySite bay, int tick) {
@@ -37,6 +46,29 @@ public final class DroneBayTravel {
         ModelPoint drone = new ModelPoint(mix(dock.x(), mouth.x(), flight),
                 mix(dock.y() + height, mouth.y(), flight), mix(dock.z() + railOffset, mouth.z(), flight));
         return new Pose(outer, inner, lift, released, drone);
+    }
+
+    /** Swept plan of the raised roof leaves, one block above the roof. Strake stores both leaves outboard. */
+    public static BlockRegion roofPockets(DroneBayDesign design, BlockCell dock, int y) {
+        int hi = design == DroneBayDesign.BASTION ? 2 : 1;
+        int left = -1;
+        int right = hi;
+        int aft = -1;
+        int fore = hi;
+        switch (design) {
+            case STRAKE_PORT -> right += 2;
+            case STRAKE_STARBOARD -> left -= 2;
+            case BASTION -> {
+                left -= 2;
+                right += 2;
+            }
+            default -> {
+                aft -= 2;
+                fore += 2;
+            }
+        }
+        return BlockRegion.between(new BlockCell(dock.x() + left, y, dock.z() + aft),
+                new BlockCell(dock.x() + right, y, dock.z() + fore));
     }
 
     private static double sin(double degrees) {

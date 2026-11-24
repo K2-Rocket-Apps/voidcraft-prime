@@ -3,10 +3,16 @@ package dev.voidcraft.domain.drone;
 import dev.voidcraft.domain.damage.DamageCommitObserver;
 import dev.voidcraft.domain.match.MatchSideListener;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
+import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.damage.DamageHit;
+import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.damage.MaterialProfile;
+import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.drone.DroneBayId;
 import dev.voidcraft.model.drone.DroneBaySite;
 import dev.voidcraft.model.drone.DroneBaySnapshot;
@@ -23,6 +29,7 @@ import dev.voidcraft.model.drone.DroneServicingCost;
 import dev.voidcraft.model.drone.DroneSnapshot;
 import dev.voidcraft.model.drone.DroneState;
 import dev.voidcraft.model.drone.DroneView;
+import dev.voidcraft.model.drone.DroneWeaponTarget;
 import dev.voidcraft.model.drone.RepairPriorityTier;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairFaultCode;
@@ -41,6 +48,7 @@ import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -53,6 +61,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.TreeMap;
 
 /**
@@ -96,6 +106,10 @@ public final class RepairDroneSystem
     private final Map<ShipKey, Fleet> fleets = new LinkedHashMap<>();
     private final Map<DroneId, Drone> drones = new HashMap<>();
     private final Map<ShipKey, ShipHandle> handles = new HashMap<>();
+    private final Set<ShipKey> unreadableSaves = new LinkedHashSet<>();
+    private boolean savesListed = true;
+    private BiPredicate<ShipKey, UUID> friendlyShooter = (ship, player) -> true;
+    private ProtectionPolicy directHitProtection = ProtectionPolicy.denyAll("PROTECTION_UNCONFIGURED");
     private final Set<ShipKey> retired = new LinkedHashSet<>();
     private TickStamp lastTick = new TickStamp(0);
     private long launches;
@@ -130,6 +144,20 @@ public final class RepairDroneSystem
     // fitting
     // -----------------------------------------------------------------
 
+    /** Prevents a fresh fit from replacing a saved fleet whose contents the server could not read. */
+    public void unreadableSave(ShipKey ship) {
+        unreadableSaves.add(ship);
+    }
+
+    /** If the fleet directory could not be listed, a new ship cannot prove it has no prior fit. */
+    public void unreadableSaveDirectory() {
+        savesListed = false;
+    }
+
+    public boolean fitHistoryAvailable(ShipKey ship) {
+        return savesListed && !unreadableSaves.contains(ship);
+    }
+
     /**
      * Fits a ship with bays and an empty locker (Stage 5 calls this once per hull, on first spawn).
      *
@@ -139,6 +167,9 @@ public final class RepairDroneSystem
      */
     public void fit(ShipHandle ship, List<DroneBaySite> sites, int lockerCapacity) {
         Objects.requireNonNull(ship, "ship");
+        if (!fitHistoryAvailable(ship.ship())) {
+            throw new IllegalStateException("Cannot commission over unreadable fleet data for " + ship.ship());
+        }
         if (fleets.containsKey(ship.ship())) {
             throw new IllegalStateException(ship.ship() + " is already fitted");
         }
@@ -157,9 +188,39 @@ public final class RepairDroneSystem
         retired.remove(ship.ship());
     }
 
+    /** After a damaged feed is rebuilt, bind the newly discovered key at its fitted cell. */
+    public void watchBayFeeds(dev.voidcraft.domain.component.ComponentRegistry components,
+            dev.voidcraft.domain.ship.ShipBlockPort blocks) {
+        var feedType = new BlockTypeId("voidcraft", "drone_bay_feed");
+        components.addCommitListener(event -> {
+            if (!(event instanceof dev.voidcraft.model.component.ComponentEvent.Registered added)
+                    || !added.record().typeId().equals(dev.voidcraft.domain.power.PowerTypes.CONSUMER)) {
+                return;
+            }
+            Fleet fleet = fleets.get(added.ship());
+            if (fleet == null || fleet.handle == null) {
+                return;
+            }
+            BlockCell cell = added.record().placement().cell();
+            for (Bay bay : fleet.bays.values()) {
+                if (bay.site.feedCell().filter(cell::equals).isPresent() && blocks.sample(fleet.handle, cell)
+                        .value().filter(sample -> sample.type().equals(feedType)).isPresent()) {
+                    var old = bay.site;
+                    bay.site = new DroneBaySite(old.id(), old.largest(), old.dock(), old.mouth(),
+                            Optional.of(added.component()), old.design());
+                    fleet.dirty = true;
+                    fleet.persistDirty = true;
+                }
+            }
+        });
+    }
+
     /** Adds one validated, player-built cradle. Its resources and occupancy both start empty. */
     public Optional<DroneFaultCode> fitEmptyBay(ShipHandle handle, BlockCell dock, ComponentKey consumer,
             ComponentGrade grade) {
+        if (!fitHistoryAvailable(handle.ship())) {
+            return Optional.of(DroneFaultCode.BAY_DAMAGED);
+        }
         if (lock.locked(handle.ship())) {
             return Optional.of(DroneFaultCode.DRONE_FLEET_BATTLE_DISABLED);
         }
@@ -305,10 +366,14 @@ public final class RepairDroneSystem
             Drone occupant = fleet.drones.get(DroneId.of(fleet.ship, bay.slot));
             if (occupant == null || occupant.state != DroneState.PREFLIGHT && occupant.state != DroneState.DOCKING
                     && occupant.state != DroneState.CLAMPED) {
-                boolean parked = occupant != null && occupant.state.docked();
-                var result = doors.move(fleet.ship, bay.site, parked ? DroneBayDoorPort.Intent.PARK
-                        : DroneBayDoorPort.Intent.EMPTY, occupant == null ? bay.site.dockPosition()
-                                : occupant.pose, now);
+                var pose = occupant == null ? bay.site.dockPosition() : occupant.pose;
+                var intent = occupant != null && occupant.state.docked() ? DroneBayDoorPort.Intent.PARK
+                        : DroneBayDoorPort.Intent.EMPTY;
+                if (occupant != null && occupant.state == DroneState.DISABLED_ADRIFT
+                        && DroneBayTravel.inShaft(bay.site, pose)) {
+                    intent = DroneBayDoorPort.Intent.HOLD;
+                }
+                var result = doors.move(fleet.ship, bay.site, intent, pose, now);
                 bay.fault = result.fault();
             }
             if (bay.order == null) {
@@ -1260,6 +1325,52 @@ public final class RepairDroneSystem
         fleet.dirty = true;
     }
 
+    /** Binds player weapon hits to the same operator claims and match-side policy as hull damage. */
+    public void protectDirectHits(ProtectionPolicy protection, BiPredicate<ShipKey, UUID> friendly) {
+        friendlyShooter = Objects.requireNonNull(friendly, "friendly");
+        directHitProtection = Objects.requireNonNull(protection, "protection");
+    }
+
+    /** Binds an entity to a specific carrier incarnation. A retired or superseded projection cannot apply a hit. */
+    public DroneWeaponTarget weaponTarget(ShipHandle carrier, DroneId id) {
+        return new DroneWeaponTarget() {
+            @Override
+            public int exposedHealth(Optional<UUID> player, DamageProvenance source, WorldPoint impact) {
+                Drone target = authorized(player, source, impact, 1);
+                return target == null ? 0 : target.health;
+            }
+
+            @Override
+            public boolean strike(Optional<UUID> player, DamageProvenance source, WorldPoint impact, int points) {
+                if (points <= 0 || authorized(player, source, impact, points) == null) {
+                    return false;
+                }
+                damage(id, points);
+                return true;
+            }
+
+            private Drone authorized(Optional<UUID> player, DamageProvenance source, WorldPoint impact, int points) {
+                Drone drone = drones.get(id);
+                Fleet fleet = fleets.get(id.ship());
+                if (drone == null || fleet == null || !carrier.equals(fleet.handle) || !drone.state.away()
+                        || source.sourceShip().filter(carrier.ship()::equals).isPresent()
+                        || (source.sourceShip().isEmpty() && player.isEmpty())) {
+                    return null;
+                }
+                if (player.isPresent() && (!ActorKeys.fromUuid(player.get()).equals(source.actor())
+                        || friendlyShooter.test(carrier.ship(), player.get()))) {
+                    return null;
+                }
+                // Personal weapons nominate only their player. A boarder cannot borrow another side's identity.
+                int energy = Math.min(points, MaterialProfile.MAX_ENERGY);
+                var probe = new DamageHit(carrier, 1, impact, Optional.empty(), energy, 0, 0, DamageKind.RAY,
+                        0, 1, "repair_drone:direct", Math.max(1, lastTick.tick()),
+                        Optional.of(source));
+                return directHitProtection.evaluate(probe).allowed() ? drone : null;
+            }
+        };
+    }
+
     /** Commits one point of heat damage to each drone actually occupying a cell of machinery-damaging fire. */
     public void commitHeatDamage(ShipKey ship, java.util.function.Predicate<BlockCell> burning) {
         Fleet fleet = fleets.get(ship);
@@ -1658,7 +1769,7 @@ public final class RepairDroneSystem
         BlockCell target = cellOf(task.target());
         ModelPoint station = DroneNavigator.workStation(target, drone.cell(), drone.cls.grade());
         if (drone.pose.minus(station).length() > .001
-                || !navigator.clearSweep(ship, drone.pose, drone.pose, drone.cls.grade(), lastTick)) {
+                || !navigator.canWork(ship, target, station, drone.cls.grade(), lastTick)) {
             return Optional.of(RepairFaultCode.OUT_OF_RANGE);
         }
         ModelPoint centre = cellOf(task.target()).centreInModel();
@@ -2085,7 +2196,7 @@ public final class RepairDroneSystem
     }
 
     private static final class Bay {
-        final DroneBaySite site;
+        DroneBaySite site;
         final int slot;
         ComponentGrade order;
         int orderTicks;

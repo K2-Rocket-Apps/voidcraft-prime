@@ -17,7 +17,7 @@ public final class DroneDevCommands {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher,
-            Function<ShipKey, Optional<DroneFleetView>> fleets) {
+            Function<ShipKey, Optional<DroneFleetView>> fleets, Function<ShipKey, Optional<String>> driveReport) {
         dispatcher.register(Commands.literal("voidcraftdev").requires(source -> source.hasPermission(4))
                 .then(Commands.literal("drones").then(Commands.argument("ship", LongArgumentType.longArg(1))
                         .executes(ctx -> {
@@ -35,6 +35,8 @@ public final class DroneDevCommands {
                                         + " held=" + drone.held() + " battery=" + drone.batteryPercent()
                                         + " health=" + drone.health() + " fault=" + drone.fault()), false);
                             }
+                            driveReport.apply(ship).ifPresent(report -> ctx.getSource()
+                                    .sendSuccess(() -> Component.literal(report), false));
                             ctx.getSource().sendSuccess(() -> Component.literal("fleet " + ship
                                     + " drones=" + view.drones().size() + " active=" + view.active()
                                     + " docked=" + view.docked() + " locker=" + view.lockerItems()

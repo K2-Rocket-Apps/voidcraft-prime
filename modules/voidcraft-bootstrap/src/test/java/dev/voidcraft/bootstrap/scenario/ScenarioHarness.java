@@ -668,6 +668,7 @@ final class ScenarioHarness {
                         .filter(fraction -> fraction >= 0.5).isPresent(), droneCargo,
                 dev.voidcraft.domain.drone.DroneThreatPort.NONE, dev.voidcraft.domain.drone.DroneBayDoorPort.APERTURE,
                 new dev.voidcraft.domain.drone.DroneFleetBattleLock(sides));
+        drones.watchBayFeeds(registry, world.blocks());
         sides.addListener(drones);
         world.lifecycle().addLifecycleListener(drones);
         damage.addCommitObserver(drones);

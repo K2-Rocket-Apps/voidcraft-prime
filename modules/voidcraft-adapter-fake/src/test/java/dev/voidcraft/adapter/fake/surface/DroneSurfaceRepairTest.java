@@ -45,7 +45,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** Exercises the production hull airspace and repair chains on a moving fake-adapter ship at normal shipyard scale. */
 class DroneSurfaceRepairTest {
@@ -68,15 +70,15 @@ class DroneSurfaceRepairTest {
     };
 
     @ParameterizedTest
-    @EnumSource(ComponentGrade.class)
-    void coldExteriorIndexToContactCommitAndRedock(ComponentGrade grade) {
+    @MethodSource("approaches")
+    void coldExteriorIndexToContactCommitAndRedock(ComponentGrade grade, boolean side) {
         FakeShipWorld world = new FakeShipWorld();
         world.sectionReads(true);
         BlockCell hole = new BlockCell(-28_000_007, 82, 28_000_006);
         Map<BlockCell, BlockTypeId> deck = new HashMap<>();
         for (int x = -12; x <= 4; x++) {
             for (int z = -4; z <= 4; z++) {
-                deck.put(hole.offset(x, 0, z), PLATE);
+                deck.put(side ? hole.offset(x, z, 0) : hole.offset(x, 0, z), PLATE);
             }
         }
         var at = hole.centreInModel();
@@ -95,15 +97,19 @@ class DroneSurfaceRepairTest {
                 Optional.empty(), (action, task) -> { throw new AssertionError("wrong actor"); }),
                 new DroneRepairInventory(drones).inventoryBefore(NO_PLAYER), Optional.empty(), Optional.empty(),
                 Optional.empty(), new AtomicLong(2)::getAndIncrement);
-        var bay = new DroneBaySite(new DroneBayId(1), grade, hole.offset(-8, 2, 0), hole.offset(-8, 4, 0),
-                Optional.empty());
+        var bay = new DroneBaySite(new DroneBayId(1), grade, side ? hole.offset(-8, 0, 2) : hole.offset(-8, 2, 0),
+                side ? hole.offset(-8, 0, 4) : hole.offset(-8, 4, 0), Optional.empty());
         drones.fit(handle, List.of(bay), 24);
         var drone = drones.commission(ship, bay.id(), grade, "TEST", true);
         drones.stock(ship, PLATE, 3);
         world.authorBlockChange(ship, new BlockMutation.RemoveBlock(hole));
         board[0].reportDestroyedBlocks(handle, Map.of(hole, PLATE), "hull:hit", world.tick());
         assertTrue(drones.command(ship, new DroneCommand.Launch(drone)).isEmpty(), "cold manual order queued");
-        int range = grade == ComponentGrade.LIGHT ? 1 : 2;
+        double range = side ? switch (grade) {
+            case LIGHT -> 1.09;
+            case STANDARD -> 2;
+            case CAPITAL -> 2.16;
+        } : grade == ComponentGrade.LIGHT ? 1 : 2;
         boolean sawContact = false;
         boolean sawVerified = false;
         for (int t = 1; t <= 650; t++) {
@@ -116,11 +122,14 @@ class DroneSurfaceRepairTest {
             board[0].commit(world.tick());
             var view = drones.drone(drone).orElseThrow();
             if (view.state() == DroneState.REPAIRING) {
-                assertEquals(hole.offset(0, range, 0).centreInModel(), view.pose());
+                assertEquals(at.x(), view.pose().x(), 1e-6);
+                assertEquals(at.y() + (side ? 0 : range), view.pose().y(), 1e-6);
+                assertEquals(at.z() + (side ? range : 0), view.pose().z(), 1e-6);
                 if (!world.placedBlocks(ship).containsKey(hole)) {
                     assertEquals(PLATE, drones.reservedPart(drone).orElseThrow());
                     BlockCell backing = drones.workSupport(drone).orElseThrow();
-                    assertEquals(hole.y(), backing.y(), "tool is at the surviving rim of the hole");
+                    assertEquals(side ? hole.z() : hole.y(), side ? backing.z() : backing.y(),
+                            "tool is at the surviving rim of the hole");
                     assertEquals(PLATE, world.placedBlocks(ship).get(backing));
                 }
                 var frame = world.frameOf(ship);
@@ -142,5 +151,10 @@ class DroneSurfaceRepairTest {
         assertEquals(1, drones.repairsCompleted());
         assertEquals(2, drones.lockerCount(ship, PLATE));
         assertTrue(board[0].tasks(handle).isEmpty());
+    }
+
+    private static Stream<Arguments> approaches() {
+        return Stream.of(ComponentGrade.values()).flatMap(grade ->
+                Stream.of(Arguments.of(grade, false), Arguments.of(grade, true)));
     }
 }
