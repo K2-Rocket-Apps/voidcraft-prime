@@ -61,7 +61,7 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
     private static final EntityDataAccessor<Integer> GRADE = key(EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> STATE = key(EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DESIGN = key(EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Long> RELEASE_TICK = key(EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> MECHANISM_TICK = key(EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Long> SINCE = key(EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Boolean> PAUSED = key(EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> WORK = key(EntityDataSerializers.INT);
@@ -112,7 +112,7 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
         entityData.define(STATE, DroneState.DOCKED_IDLE.ordinal());
         entityData.define(DESIGN, DroneBayDesign.LEGACY.ordinal());
         entityData.define(SINCE, 0L);
-        entityData.define(RELEASE_TICK, 0L);
+        entityData.define(MECHANISM_TICK, 0L);
         entityData.define(PAUSED, false);
         entityData.define(WORK, 0);
         entityData.define(RELEASED, 0);
@@ -248,6 +248,9 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
         if (first || state() != drone.state()) {
             entityData.set(SINCE, level().getGameTime() - drone.progressTicks());
         }
+        long mechanism = DroneMechanismClock.update(entityData.get(MECHANISM_TICK), level().getGameTime(),
+                first, state(), drone.state(), entityData.get(RELEASED), released);
+        entityData.set(MECHANISM_TICK, mechanism);
         entityData.set(STATE, drone.state().ordinal());
         entityData.set(GRADE, drone.grade().wireCode());
         entityData.set(PAUSED, drone.paused());
@@ -255,9 +258,6 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
         entityData.set(SUPPORT, support);
         entityData.set(PART, part);
         entityData.set(WORK, work);
-        if (first || (entityData.get(RELEASED) == 100) != (released == 100)) {
-            entityData.set(RELEASE_TICK, level().getGameTime());
-        }
         entityData.set(RELEASED, released);
         entityData.set(ROTATION, new Vector3f(bearing, elevation, 0));
         setPos(world.x(), world.y(), world.z());
@@ -395,13 +395,18 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
         return rotation.position(BlockPos.ZERO, level().getGameTime(), partialTick);
     }
 
+    private long mechanismAge() {
+        return Math.max(0, level().getGameTime() - entityData.get(MECHANISM_TICK));
+    }
+
     private String clip() {
         if (entityData.get(PAUSED) && state().flying()) {
             return "flight_hover";
         }
         return switch (state()) {
-            case DOCKED_IDLE, SERVICING -> "docked_idle";
-            case DOCKED_CHARGING -> stateTicks() < 40 ? "shutdown" : "docked_idle";
+            case SERVICING -> "docked_idle";
+            case DOCKED_IDLE, DOCKED_CHARGING -> DroneMechanismClock.shuttingDown(grade(), mechanismAge())
+                    ? "shutdown" : "docked_idle";
             case POWERING_UP -> "startup";
             case PREFLIGHT -> entityData.get(RELEASED) == 100 ? "launch" : "startup";
             case TRANSIT, RESUPPLY_RETURN, RETURN_APPROACH -> "flight_forward";
@@ -452,8 +457,9 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
                     elapsed = Math.max(0, elapsed - 10) * length / 10;
                 } else if (name.endsWith(".tool_retract")) {
                     elapsed *= length / 10;
-                } else if (name.endsWith(".launch") || name.endsWith(".dock_clamp")) {
-                    elapsed = Math.max(0, level().getGameTime() - entityData.get(RELEASE_TICK) + partial);
+                } else if (name.endsWith(".launch") || name.endsWith(".dock_clamp")
+                        || (name.endsWith(".shutdown") && DroneMechanismClock.parked(state()))) {
+                    elapsed = mechanismAge() + partial;
                 }
                 return animation.loopType() == Animation.LoopType.LOOP ? elapsed % length
                         : Math.min(elapsed, Math.nextDown(length));
