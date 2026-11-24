@@ -1319,6 +1319,12 @@ hull is touched while every face is up.
 
 ## Spawning a ship beside you (`ship spawn`)
 
+A freshly commissioned Endeavour or Endeavour 3 carries one Standard repair drone. Endeavour 2 carries one Capital.
+Strake carries two Standards and Bastion carries six Capitals. At Damage Control, open **DRONES** to inspect the
+fleet, the work board and the physical stores. With the developer commands enabled, operators can also inspect
+a fitted ship with `/voidcraftdev drones <ship>`. The [Minecraft recordings](../verification/repair-drone-live/README.md)
+show a full Endeavour repair, the barrel debit and redocking.
+
 `/voidcraftdev ship spawn endeavour` builds the *Endeavour* next to you with the same steps
 `scenario sandbox ship endeavour` builds her with, but on its own. Each spawn is a run of its own
 (`ShipSpawnService`, numbered from 500,000 so its plans, seats and setup crew never meet a scenario's

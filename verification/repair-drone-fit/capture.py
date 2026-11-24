@@ -42,10 +42,10 @@ def openmod(model):
     js((stage / "lib.js").read_text())
 
 
-def attach(ship, grade):
+def attach(ship, grade, stills_only=False):
     js("window.dockOccupant?.removeFromParent();return true;")
     openmod("repair_drone_" + grade)
-    js((evidence / "occupant.js").read_text())
+    js((evidence / "occupant.js").read_text(), stills_only=stills_only)
     openmod("drone_bay_" + ship)
     js("Canvas.scene.add(window.dockOccupant);return true;")
 
@@ -92,7 +92,14 @@ def install_cutaway(ship, grade, hull_dir):
         / "modules/voidcraft-client/src/main/resources/assets/voidcraft/textures/block"
     )
     for block in blocks:
-        texture = folder / (block.split(":")[-1] + ".png")
+        block_name = block.split(":")[-1]
+        texture = folder / (block_name + ".png")
+        model = folder.parent.parent / "models/block" / (block_name + ".json")
+        if block.startswith("voidcraft:") and not texture.is_file() and model.is_file():
+            faces = json.loads(model.read_text()).get("textures", {})
+            reference = faces.get("all") or faces.get("side") or faces.get("particle", "")
+            if reference.startswith("voidcraft:block/"):
+                texture = folder / (reference.removeprefix("voidcraft:block/") + ".png")
         if texture.is_file():
             images[block] = (
                 "data:image/png;base64,"
@@ -101,10 +108,27 @@ def install_cutaway(ship, grade, hull_dir):
     js((evidence / "cutaway.js").read_text(), blocks=blocks, images=images)
 
 
+def capture_still(ship, grade):
+    output = evidence / f"blockbench-{ship}-{grade}-occupied.png"
+    door = (
+        evidence / "blockbench-endeavour-door-after.png"
+        if (ship, grade) == ("endeavour", "standard")
+        else None
+    )
+    js(
+        (evidence / "closeup.js").read_text(),
+        ship=ship,
+        grade=grade,
+        output=str(output),
+        door=str(door) if door else None,
+    )
+    print(output, flush=True)
+
+
 def record(ship, grade, hull_dir=None, stills_only=False):
     bay = ship != "drone"
     if bay:
-        attach(ship, grade)
+        attach(ship, grade, stills_only=stills_only)
         if ship == "endeavour" and grade == "capital":
             texture_variant()
         if hull_dir:
@@ -117,20 +141,7 @@ def record(ship, grade, hull_dir=None, stills_only=False):
     setup = (evidence / "capture-viewport.js").read_text()
     sequence = js(setup, ship=ship, grade=grade)
     if stills_only:
-        output = evidence / f"blockbench-{ship}-{grade}-occupied.png"
-        door = (
-            evidence / "blockbench-endeavour-door-after.png"
-            if (ship, grade) == ("endeavour", "standard")
-            else None
-        )
-        js(
-            (evidence / "closeup.js").read_text(),
-            ship=ship,
-            grade=grade,
-            output=str(output),
-            door=str(door) if door else None,
-        )
-        print(output, flush=True)
+        capture_still(ship, grade)
         return
     for mode, length in sequence:
         output = evidence / f"blockbench-{ship}-{grade}-{mode}.mp4"
@@ -190,6 +201,8 @@ def record(ship, grade, hull_dir=None, stills_only=False):
                 encoder.kill()
                 encoder.wait()
             pending.unlink(missing_ok=True)
+    if bay:
+        capture_still(ship, grade)
 
 
 if __name__ == "__main__":

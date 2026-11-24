@@ -12,7 +12,8 @@ for (const cube of parts) {
   occupant.add(mesh);
 }
 const poses = new Map();
-for (const name of ['docked_idle','startup','launch','flight_hover','dock_approach','dock_clamp','shutdown']) {
+const states = params.stills_only ? ['docked_idle'] : ['docked_idle','startup','launch','flight_hover','dock_approach','dock_clamp','shutdown'];
+for (const name of states) {
   const action = Animation.all.find(a => a.name.endsWith('.' + name));
   const count = name === 'docked_idle' ? 1 : Math.ceil(action.length*30)+1;
   const stride = parts.length*16;

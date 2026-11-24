@@ -8,7 +8,10 @@ const at=bounds.getCenter(new THREE.Vector3());
 const heavy=params.grade==='capital';
 const height=heavy?14:8, distance=heavy?78:49;
 VD.hideHelpers();
-VD.cam([at.x+distance*.8,at.y+height+distance*.30,at.z-distance], [at.x,at.y+height,at.z], 34);
+// View the Bastion cradle between its corner rails.
+const side = params.ship === 'bastion' ? 0.13 : 0.8;
+const rise = params.ship === 'bastion' ? 0.38 : 0.30;
+VD.cam([at.x+distance*side,at.y+height+distance*rise,at.z-distance], [at.x,at.y+height,at.z], 34);
 const v=Preview.selected;
 Canvas.scene.background=new THREE.Color(0x232b35);
 v.camera.aspect=1.5;v.camera.updateProjectionMatrix();v.renderer.setSize(960,640,false);

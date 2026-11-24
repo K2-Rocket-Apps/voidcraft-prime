@@ -181,6 +181,9 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
         }
         if (current == goal) {
             boolean powered = power.draw(ship, bay, DroneBayPower.STANDBY_WATTS, tick);
+            if (powered && !waiting && !site.shaft && (intent == Intent.PARK || intent == Intent.EMPTY)) {
+                equalise(site, true, true, tick);
+            }
             present(site, current, !powered || waiting);
             DroneFaultCode fault = !powered ? DroneFaultCode.NO_POWER : waiting ? DroneFaultCode.BAY_OBSTRUCTED : null;
             return new Step(position, fault == null, fault);
@@ -341,7 +344,7 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
                 return DroneFaultCode.BAY_INTERLOCK;
             }
             if (pressure.refused()) {
-                return equalise(site, inner, tick);
+                return equalise(site, inner, false, tick);
             }
         }
         boolean open = next == 100;
@@ -360,11 +363,11 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
         return pending ? DroneFaultCode.BAY_BUSY : null;
     }
 
-    private DroneFaultCode equalise(Site site, boolean inner, TickStamp tick) {
-        if (!power.draw(site.ship.ship(), site.bay, PUMP.pumpWatts(), tick)) {
-            return DroneFaultCode.NO_POWER;
+    private DroneFaultCode equalise(Site site, boolean inner, boolean parked, TickStamp tick) {
+        var view = topology.published(site.ship.ship()).orElse(null);
+        if (view == null || view.dirty() || !view.ownershipValid()) {
+            return DroneFaultCode.BAY_INTERLOCK;
         }
-        var view = topology.published(site.ship.ship()).orElseThrow();
         var dock = site.bay.dock();
         var chamberCell = site.shaft ? dock.offset(0, 6, 0) : dock.offset(0, 1, 0);
         var cabinCell = switch (site.bay.design()) {
@@ -377,20 +380,33 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
                 .flatMap(id -> atmosphere.status(site.ship.ship(), id)).orElse(null);
         var cabin = view.lookup().compartmentAt(cabinCell)
                 .flatMap(id -> atmosphere.status(site.ship.ship(), id)).orElse(null);
-        if (chamber == null || cabin == null || chamber.id().equals(cabin.id()) || cabin.breached()) {
+        if (chamber == null || cabin == null || chamber.id().equals(cabin.id())
+                || cabin.breached() || chamber.breached()) {
             return DroneFaultCode.BAY_INTERLOCK;
         }
         double target = inner ? cabin.pressurePascals() : exterior.pressurePascals(site.ship);
-        double pressureGap = chamber.pressurePascals() - target;
-        double molarPressure = atmosphere.tuning().molarPressurePerCubicMetre();
-        double volume = inner ? 1 / (1.0 / chamber.volumeCells() + 1.0 / cabin.volumeCells()) : chamber.volumeCells();
-        double moles = Math.min(PUMP.pumpMolesPerTick(), Math.abs(pressureGap) * volume / molarPressure);
-        if (pressureGap > 0) {
-            atmosphere.transfer(site.ship, chamber.id(), cabin.id(), moles);
+        double flow = DroneBayPump.towardCabin(chamber.pressurePascals(), chamber.volumeCells(),
+                cabin.pressurePascals(), cabin.volumeCells(), target, inner, parked, PUMP,
+                atmosphere.tuning().molarPressurePerCubicMetre());
+        if (flow == 0) {
+            return parked ? null : DroneFaultCode.BAY_INTERLOCK;
+        }
+        // Both ends of a small-bay stroke have closed exterior leaves. Restore its sealed chamber
+        // from the crew compartment, even while its drone is away. A breached chamber or a missing
+        // roof leaf must never give the vacuum a powered connection to the cabin.
+        if (parked) {
+            var outer = leaves(site, site.upper());
+            if (outer == null || !sealed(site, outer)) {
+                return DroneFaultCode.BAY_INTERLOCK;
+            }
+        }
+        if (!power.draw(site.ship.ship(), site.bay, PUMP.pumpWatts(), tick)) {
+            return DroneFaultCode.NO_POWER;
+        }
+        if (flow > 0) {
+            atmosphere.transfer(site.ship, chamber.id(), cabin.id(), flow);
         } else {
-            double spare = Math.max(0, cabin.pressurePascals() - PUMP.minimumInteriorPressurePascals())
-                    * cabin.volumeCells() / molarPressure;
-            atmosphere.transfer(site.ship, cabin.id(), chamber.id(), Math.min(moles, spare));
+            atmosphere.transfer(site.ship, cabin.id(), chamber.id(), -flow);
         }
         return DroneFaultCode.BAY_INTERLOCK;
     }

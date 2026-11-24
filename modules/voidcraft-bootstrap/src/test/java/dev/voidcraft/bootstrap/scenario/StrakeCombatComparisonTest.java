@@ -85,12 +85,8 @@ class StrakeCombatComparisonTest {
             }
         });
         for (ScenarioShip ship : ships) {
-            // 10,782 and 2,410 until the Lumen computer fit-out gave each a computer core and a Computer Station, and
-            // one block more each since ADR-0147 fitted the Automation Console. ADR-0148's emitters and cloaking
-            // devices replace plating on the Strake; on the Endeavour her two keel emitters are new blocks and her
-            // cloaking device replaces a deck plate. Each has one block more for her Defense Console. Issue #716's
-            // dorsal flak cannon is one block more on the Endeavour; its feed replaces spine plate.
-            assertEquals(ship.name().contains("Strake") ? 10_791 : 2_422,
+            // The comparison outfits her Endeavour with the combat refit and retains the fitted drone bays.
+            assertEquals(ship.name().contains("Strake") ? StrakeHullTest.BLOCKS : 2_436,
                     harness.world.placedBlocks(ship.key()).size(), "the complete initial hull");
             for (var component : harness.registry.recordsOf(ship.key())) {
                 assertEquals(component.health().maximum(), component.health().current(),

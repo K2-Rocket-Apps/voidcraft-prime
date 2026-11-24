@@ -36,7 +36,7 @@ class StrakeHullTest {
      * Committed block count of {@link StrakeHull#blueprint()}. Updated when the hull changes: 10,782 until the Lumen
      * computer fit-out added her computer core and Computer Station (ADR-0136).
      */
-    static final int BLOCKS = 10_791;
+    static final int BLOCKS = 10_729;
 
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
@@ -318,25 +318,50 @@ class StrakeHullTest {
     }
 
     @Test
-    void theInteriorIsSealedExceptThroughTheAirlockAndHasALifeSupportUnitInEveryRoom() {
+    void crewSpacesRetainLifeSupportAndAnOpenDroneHatchVentsOnlyItsOwnWing() {
         Map<BlockCell, Blueprint.Placement> blocks = HULL.blocks();
         Set<BlockCell> closed = new HashSet<>(blocks.keySet());
-        // Doors are shut; the lock is its own room.
         List<Set<BlockCell>> rooms = rooms(blocks, closed);
-        assertEquals(2, rooms.size(), "the pressure hull is one room and the lock is another: " + rooms.size());
-        for (Set<BlockCell> room : rooms) {
-            boolean breathable = false;
-            for (BlockCell unit : StrakeHull.LIFE_SUPPORT) {
-                for (int[] face : FACES) {
-                    breathable |= room.contains(
-                            new BlockCell(unit.x() + face[0], unit.y() + face[1], unit.z() + face[2]));
-                }
+        assertEquals(4, rooms.size(), "crew hull, crew airlock and two isolated drone chambers");
+        BlockCell hall = new BlockCell(6, 3, -27);
+        Set<BlockCell> crew = roomAt(rooms, hall);
+        Set<BlockCell> lock = roomAt(rooms, StrakeHull.LOCK_AIR.get(0));
+        assertEquals(new HashSet<>(StrakeHull.LOCK_AIR), lock);
+        assertTrue(hasLifeSupport(crew));
+        assertTrue(hasLifeSupport(lock));
+
+        for (int side : List.of(-1, 1)) {
+            BlockCell cradle = new BlockCell(side * 11, 3, -27);
+            BlockCell other = new BlockCell(-side * 11, 3, -27);
+            assertEquals(31, roomAt(rooms, cradle).size(), "27 bay cells plus the four-cell crew passage");
+            Set<BlockCell> crewOpen = new HashSet<>(closed);
+            crewOpen.remove(new BlockCell(side * 7, 3, -27));
+            crewOpen.remove(new BlockCell(side * 7, 4, -27));
+            assertTrue(roomAt(rooms(blocks, crewOpen), hall).contains(cradle),
+                    "opening the inner door connects to supplied crew space");
+            Set<BlockCell> roofOpen = new HashSet<>(closed);
+            for (int x = 10; x <= 12; x++) {
+                for (int z = -28; z <= -26; z++) roofOpen.remove(new BlockCell(side * x, 6, z));
             }
-            assertTrue(breathable, "a room of " + room.size() + " cells has no life support unit against it");
+            List<Set<BlockCell>> vented = rooms(blocks, roofOpen);
+            assertTrue(vented.stream().noneMatch(room -> room.contains(cradle)), "opened wing reaches exterior");
+            assertEquals(crew, roomAt(vented, hall));
+            assertTrue(vented.contains(lock));
+            assertEquals(roomAt(rooms, other), roomAt(vented, other));
         }
-        Set<BlockCell> lock = rooms.stream().min((a, b) -> Integer.compare(a.size(), b.size())).orElseThrow();
-        assertEquals(StrakeHull.LOCK_AIR.size(), lock.size());
-        assertTrue(lock.containsAll(StrakeHull.LOCK_AIR));
+    }
+
+    private static Set<BlockCell> roomAt(List<Set<BlockCell>> rooms, BlockCell at) {
+        return rooms.stream().filter(room -> room.contains(at)).findFirst().orElseThrow();
+    }
+
+    private static boolean hasLifeSupport(Set<BlockCell> room) {
+        return StrakeHull.LIFE_SUPPORT.stream().anyMatch(unit -> {
+            for (int[] face : FACES) {
+                if (room.contains(unit.offset(face[0], face[1], face[2]))) return true;
+            }
+            return false;
+        });
     }
 
     @Test

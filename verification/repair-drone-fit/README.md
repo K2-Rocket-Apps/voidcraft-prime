@@ -5,12 +5,12 @@ that plays docking approach, capture and shutdown in sequence. The occupied bay 
 clamp and lift rigs together inside cutaways of the fitted ship hulls. The short flight above each hatch follows
 an illustrative vertical path.
 
-| Ship configuration | Occupied cycle | Close-up |
-|---|---|---|
-| Endeavour and Endeavour 3, Standard | [Video](blockbench-endeavour-standard-cycle.mp4) | [Cradle](blockbench-endeavour-standard-occupied.png) |
-| Endeavour 2, Capital | [Video](blockbench-endeavour-capital-cycle.mp4) | [Cradle](blockbench-endeavour-capital-occupied.png) |
-| Strake, Standard | [Video](blockbench-strake-standard-cycle.mp4) | [Cradle](blockbench-strake-standard-occupied.png) |
-| Bastion, Capital | [Video](blockbench-bastion-capital-cycle.mp4) | [Lift](blockbench-bastion-capital-occupied.png) |
+| Bay | Light | Standard | Capital | Occupied cycle |
+|---|---|---|---|---|
+| Endeavour and Endeavour 3 | [Cradle](blockbench-endeavour-light-occupied.png) | [Cradle](blockbench-endeavour-standard-occupied.png) | — | [Standard](blockbench-endeavour-standard-cycle.mp4) |
+| Endeavour 2 | [Shared cradle](blockbench-endeavour-light-occupied.png) | [Shared cradle](blockbench-endeavour-standard-occupied.png) | [Cradle](blockbench-endeavour-capital-occupied.png) | [Capital](blockbench-endeavour-capital-cycle.mp4) |
+| Strake | [Cradle](blockbench-strake-light-occupied.png) | [Cradle](blockbench-strake-standard-occupied.png) | — | [Standard](blockbench-strake-standard-cycle.mp4) |
+| Bastion | [Lift](blockbench-bastion-light-occupied.png) | [Lift](blockbench-bastion-standard-occupied.png) | [Lift](blockbench-bastion-capital-occupied.png) | [Capital](blockbench-bastion-capital-cycle.mp4) |
 
 | Drone | Startup | Stowing and shutdown |
 |---|---|---|
