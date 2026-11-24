@@ -4,6 +4,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.QueuedDamage;
+import dev.voidcraft.model.projectile.ProjectileState;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -33,6 +34,15 @@ public interface WeaponShotObserver {
      * @param shot how it ended
      */
     void onShotResolved(Shot shot);
+
+    /**
+     * A paid-for mount shot was admitted as a physical projectile. Called synchronously before
+     * the projectile system can advance or terminate it, with the real command and round identities.
+     *
+     * @param round the committed launch state, including server-owned provenance
+     */
+    default void onProjectileLaunched(ProjectileState round) {
+    }
 
     /** Where a shot's line ended. */
     enum End {

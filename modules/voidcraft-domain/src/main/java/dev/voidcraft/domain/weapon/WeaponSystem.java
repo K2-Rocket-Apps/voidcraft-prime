@@ -666,10 +666,21 @@ public final class WeaponSystem {
             if (extension.kind() == WeaponKind.NULLSTAR) {
                 // No instant ray: the shot EU paid at request time rides the round, and its
                 // contact hands it to the Nullstar detonation (ProjectileSystem's contact hook).
-                nullstarLaunch.ifPresent(launch -> launch.launch(
+                if (nullstarLaunch.isEmpty()) {
+                    notifyLost(ship, fire, tick);
+                    continue;
+                }
+                var admitted = nullstarLaunch.orElseThrow().launch(
                         ship.ship(), fire.weapon(), record.grade(), frame.dimension(),
                         record.placement().toWorld(frame), frame.toWorld(fire.aimDirectionModel()),
-                        fire.lock(), fire.sequence(), fire.provenance(), tick));
+                        fire.lock(), fire.sequence(), fire.provenance(), tick);
+                if (admitted.isAvailable()) {
+                    notifyProjectileLaunched(admitted.orElseThrow());
+                } else {
+                    // The resource cost was paid, but no round exists. Resolve the command now
+                    // through the existing lost-shot policy instead of leaving it to time out.
+                    notifyLost(ship, fire, tick);
+                }
                 continue;
             }
             ModelPoint originModel = record.placement().cell().centreInModel();
@@ -885,6 +896,18 @@ public final class WeaponSystem {
         for (WeaponShotObserver observer : shotObservers) {
             try {
                 observer.onShotResolved(shot);
+            } catch (RuntimeException failed) {
+                if (shotObserverFailures < Long.MAX_VALUE) {
+                    shotObserverFailures++;
+                }
+            }
+        }
+    }
+
+    private void notifyProjectileLaunched(dev.voidcraft.model.projectile.ProjectileState round) {
+        for (WeaponShotObserver observer : shotObservers) {
+            try {
+                observer.onProjectileLaunched(round);
             } catch (RuntimeException failed) {
                 if (shotObserverFailures < Long.MAX_VALUE) {
                     shotObserverFailures++;

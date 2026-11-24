@@ -11,8 +11,9 @@ import java.util.Optional;
 
 /**
  * Server-authoritative ordinary-world collision and mutation for weapon paths. The adapter must
- * stop at the first solid world cell or the first unreadable cell, without loading chunks. Ship
- * cells are resolved separately through the Ship API.
+ * stop at the first solid world cell or the first unreadable in-height cell, without loading chunks.
+ * Outside a dimension's terrain build height is known empty ordinary terrain. Ship cells and fields
+ * are resolved separately through the Ship API, including outside those terrain limits.
  */
 public interface WorldBlockImpactPort {
 
@@ -20,6 +21,8 @@ public interface WorldBlockImpactPort {
      * The earliest blocking cell on a bounded world segment. An empty {@code blockType} marks an
      * unloaded or otherwise unreadable cell: it stops the shot but cannot be damaged or exploded.
      * {@code entry} is the segment parameter used to order this hit against ship hull and fields.
+     * Start-inside unreadable contacts use zero; an unreadable cell first reached at the endpoint
+     * uses one. A cell touched only while departing its face at the start is behind the shot.
      */
     record Hit(WorldPoint point, double entry, BlockCell cell, Optional<BlockTypeId> blockType,
             boolean breakable) {

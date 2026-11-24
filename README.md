@@ -31,18 +31,18 @@ PR #735 adds consistent first-person picking, validated ship-local console reach
 support. Its real Minecraft qualification is recorded in
 [the moving Endeavour evidence](verification/moving-endeavour/README.md).
 
-File counts refreshed on **2026-11-22** on Issue #43's branch (`ccr-5893ff40-3gdeg1`, based on `develop` at
-`d1db033f`) with `git ls-files` (9,342 tracked files); the commit count is the last verified one.
+File counts refreshed on **2026-11-23** for the weapon-flight correction (#794–#796), based on
+`develop` at `8abee793` plus this change, from the tracked tree paths. The commit count remains the last verified one.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
 | Commits in the source snapshot | **1,344** through `671846992` (not recounted on Issue #505's branch, whose checkout is shallow) |
 | ADR Markdown files in `docs/decisions/` | **178** (ADR-0172 and ADR-0173 added 2026-11-23 on `feat/repair-drone-system`) |
-| Java files under `modules/` | **3,313 production** (`src/main`) and **1,582 test-source** (`src/test`) |
-| Blockstate JSON definitions | **141**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **158** (recounted with `git ls-tree` on `develop` 5eede40 plus `repair-drone-census/`, 2026-11-23) |
-| Tracked files under `scripts/` | **175**, including nested files |
+| Java files under `modules/` | **3,395 production** (`src/main`) and **1,621 test-source** (`src/test`) |
+| Blockstate JSON definitions | **145**; `ClientAssetCompletenessTest` checks registered assets |
+| Top-level directories under `verification/` | **166**, including the original LAN logs and weapon-flight verification |
+| Tracked files under `scripts/` | **177**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|

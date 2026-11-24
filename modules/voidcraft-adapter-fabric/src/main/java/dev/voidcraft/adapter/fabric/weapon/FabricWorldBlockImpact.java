@@ -29,9 +29,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * Minecraft's ordinary-world side of a weapon hit. The swept ray uses Minecraft collision shapes
@@ -123,31 +121,7 @@ public final class FabricWorldBlockImpact implements WorldBlockImpactPort {
         if (level == null) {
             return Optional.of(unreadable(from, 0.0, BlockPos.containing(from.x(), from.y(), from.z())));
         }
-        Vec3 start = vec(from);
-        Vec3 end = vec(to);
-        return BlockGetter.traverseBlocks(start, end, level, (world, pos) -> {
-            if (!level.isLoaded(pos)) {
-                Vec3 at = new AABB(pos).clip(start, end).orElse(start);
-                return Optional.of(unreadable(point(at), entry(start, end, at), pos));
-            }
-            BlockState state = level.getBlockState(pos);
-            if (state.isAir()) {
-                return null;
-            }
-            VoxelShape shape = state.getCollisionShape(level, pos);
-            if (shape.isEmpty()) {
-                return null;
-            }
-            var clipped = shape.clip(start, end, pos);
-            if (clipped == null) {
-                return null;
-            }
-            Vec3 at = clipped.getLocation();
-            ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-            return Optional.of(new Hit(point(at), entry(start, end, at), cell(pos),
-                    Optional.of(new BlockTypeId(id.getNamespace(), id.getPath())),
-                    state.getDestroySpeed(level, pos) >= 0.0f));
-        }, ignored -> Optional.empty());
+        return WorldTerrainRaycast.firstHit(level, level::isLoaded, from, to);
     }
 
     @Override
@@ -437,12 +411,4 @@ public final class FabricWorldBlockImpact implements WorldBlockImpactPort {
         return new Vec3(point.x(), point.y(), point.z());
     }
 
-    private static WorldPoint point(Vec3 vector) {
-        return new WorldPoint(vector.x, vector.y, vector.z);
-    }
-
-    private static double entry(Vec3 from, Vec3 to, Vec3 at) {
-        Vec3 delta = to.subtract(from);
-        return Math.max(0.0, Math.min(1.0, at.subtract(from).dot(delta) / delta.lengthSqr()));
-    }
 }

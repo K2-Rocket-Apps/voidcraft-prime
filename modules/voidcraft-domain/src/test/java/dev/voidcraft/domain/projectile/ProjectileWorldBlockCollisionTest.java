@@ -24,6 +24,7 @@ import dev.voidcraft.model.weapon.WorldBlockImpactPort;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
@@ -54,8 +55,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** The projectile's first physical contact decides both detonation and presentation. */
 class ProjectileWorldBlockCollisionTest {
@@ -76,6 +81,73 @@ class ProjectileWorldBlockCollisionTest {
     private final List<ProjectileImpactEvent> impacts = new ArrayList<>();
     private final List<ProjectileDudEvent> shipDuds = new ArrayList<>();
     private final List<ProjectileWorldDudEvent> worldDuds = new ArrayList<>();
+
+    @ParameterizedTest(name = "clear terrain at Y={1}, tuning {0}")
+    @MethodSource("outsideTerrainFlights")
+    void everyProjectileFamilyKeepsFlyingWhenTheTerrainPortReportsKnownEmptySpace(
+            ProjectileTuning tuning, double altitude) {
+        // The actual Fabric classification is covered by WorldTerrainRaycastTest. This is the
+        // independent domain half: no family may turn a clear port response into a height death.
+        double speed = tuning.propulsion().maxSpeedMetresPerTick()
+                / (ProjectileTuning.flakGrade(tuning).isPresent() ? 1.0 : 4.0);
+        WorldPoint muzzle = new WorldPoint(0.5, altitude, 0.5);
+        projectiles.spawn(DIMENSION, new ProjectileState(new ProjectileKey(1), OWNER, new ComponentKey(1),
+                tuning, Optional.empty(), muzzle, new WorldVector(0, speed, 0), 0,
+                LockQuality.NONE, ProjectilePhase.IN_FLIGHT, new TickStamp(12_000), 1)).orElseThrow();
+        for (long now = 12_000; now < 12_005; now++) {
+            assertTrue(tick(now).isEmpty());
+            assertTrue(projectiles.get(new ProjectileKey(1)).isAvailable());
+        }
+        assertTrue(projectiles.get(new ProjectileKey(1)).orElseThrow().position().y() > muzzle.y());
+        assertTrue(impacts.isEmpty());
+        assertTrue(worldDuds.isEmpty());
+        assertTrue(terrain.explosions.isEmpty());
+    }
+
+    private static Stream<Arguments> outsideTerrainFlights() {
+        List<ProjectileTuning> tunings = new ArrayList<>(List.of(ProjectileTuning.torpedoDefaults(),
+                ProjectileTuning.heavyTorpedoDefaults(), ProjectileTuning.missileDefaults()));
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            tunings.add(ProjectileTuning.nullstarUnguided(grade));
+            tunings.add(ProjectileTuning.flak(grade, 1000));
+        }
+        return tunings.stream().flatMap(tuning -> Stream.of(319.5, 639.5, 46_528.0, -400.0)
+                .map(y -> Arguments.of(tuning, y)));
+    }
+
+    @Test
+    void realShipSweepStillFindsAHullAboveTheOrdinaryTerrainCeiling() {
+        world.moveShip(TARGET, new WorldPoint(100, 700, 0));
+        ProjectileTuning tuning = new ProjectileTuning(new PropulsionSpec(20, 1, 3000, 2000),
+                new WarheadSpec(2000, 4, FuseKind.CONTACT, 0, 0), GuidanceMode.UNGUIDED);
+        projectiles.spawn(DIMENSION, new ProjectileState(new ProjectileKey(1), OWNER, new ComponentKey(1),
+                tuning, Optional.empty(), new WorldPoint(90, 700.5, 0.5), new WorldVector(20, 0, 0), 0,
+                LockQuality.NONE, ProjectilePhase.IN_FLIGHT, new TickStamp(0), 1)).orElseThrow();
+        assertEquals(1, tick(1).size());
+        assertEquals(1, impacts.size());
+        assertFalse(impacts.get(0).worldBlock());
+        assertEquals(700.5, impacts.get(0).position().y(), 1e-9);
+        assertTrue(worldDuds.isEmpty());
+    }
+
+    @Test
+    void realShieldSweepStillFindsAFieldAboveTheOrdinaryTerrainCeiling() {
+        world.moveShip(TARGET, new WorldPoint(100, 700, 0));
+        makeSystem(ship -> ship.equals(TARGET)
+                ? Optional.of(new ShieldFieldLookup.Field(
+                        ShieldFieldGeometry.standard(), Set.of(ShieldRegion.STARBOARD)))
+                : Optional.empty());
+        ProjectileTuning tuning = new ProjectileTuning(new PropulsionSpec(40, 1, 3000, 2000),
+                new WarheadSpec(2000, 4, FuseKind.CONTACT, 0, 0), GuidanceMode.UNGUIDED);
+        projectiles.spawn(DIMENSION, new ProjectileState(new ProjectileKey(1), OWNER, new ComponentKey(1),
+                tuning, Optional.empty(), new WorldPoint(60, 700.5, 0.5), new WorldVector(40, 0, 0), 0,
+                LockQuality.NONE, ProjectilePhase.IN_FLIGHT, new TickStamp(0), 1)).orElseThrow();
+        assertEquals(1, tick(1).size());
+        assertEquals(1, impacts.size());
+        assertFalse(impacts.get(0).worldBlock());
+        assertTrue(impacts.get(0).position().x() < 90.0);
+        assertTrue(worldDuds.isEmpty());
+    }
 
     @BeforeEach
     void setUp() {

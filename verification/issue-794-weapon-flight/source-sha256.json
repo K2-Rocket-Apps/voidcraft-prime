@@ -1,0 +1,15 @@
+{
+  "modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/weapon/FabricWorldBlockImpact.java": "3e8f0b6cd885b755b5e016136f2be40ad0ceae78260968ef7bd9d113c7247092",
+  "modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/weapon/WorldTerrainRaycast.java": "4ae64ceabc024e980a3ce7f5cd6439756f5d537b5727a3859db6baccb48d88a4",
+  "modules/voidcraft-adapter-fabric/src/test/java/dev/voidcraft/adapter/fabric/weapon/WorldTerrainRaycastTest.java": "182a38f9fee72e566654b2e21c6c9f4b5c79c062cf9cb4e4b21b401da573f65e",
+  "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/projectile/ProjectileClientState.java": "fe7819cc2e0e13890bceadc341f688927a588ef39feb6873bf413a4323931c57",
+  "modules/voidcraft-adapter-fabric-client/src/test/java/dev/voidcraft/adapter/fabric/client/projectile/ProjectileClientStateTest.java": "144f6e6c98b93fa984dc872d1e40fd47f9b08eda8bc6e283697400ba2b778f0d",
+  "modules/voidcraft-client/src/main/java/dev/voidcraft/client/projectile/ProjectileTracks.java": "93f69ce79215026ca57159fa1635d4cce7e9878ff91dbb36f669249658b7373d",
+  "modules/voidcraft-client/src/test/java/dev/voidcraft/client/projectile/ProjectileLaunchInterpolationTest.java": "4cd4eb6072447bd332f5544bd667e3358a1eecc4a0fae8fdd31a47713aff3136",
+  "modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/firecontrol/FireResultLedger.java": "2a28ba5a9c477830cabe2073c9da7d95a97760c689bcb44bbe06d153be50afa7",
+  "modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/weapon/WeaponShotObserver.java": "82e9f0f656995a40dd6fd30dc49e810bb76d0bd101098f73319af8d4ab3bd228",
+  "modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/weapon/WeaponSystem.java": "cdb5ee2e986be01182a9227db8bfe707f849e0767ebcf31b4f539172224a95bf",
+  "modules/voidcraft-domain/src/test/java/dev/voidcraft/domain/projectile/ProjectileWorldBlockCollisionTest.java": "ce2e2d3bf03e8f17a5908eaca07b80f88a5abbc5e0e81bb3ec7d205e06e8252b",
+  "modules/voidcraft-domain/src/test/java/dev/voidcraft/domain/station/NullstarFireResultIntegrationTest.java": "080ed2d285f5ccf003709db1d0f991b1f262970fdf614075e79dfaf70a9053f1",
+  "modules/voidcraft-model/src/main/java/dev/voidcraft/model/weapon/WorldBlockImpactPort.java": "ecffa08588b472e579cf7952c67d1150d01f01d36706b0f5de536772a032dfe3"
+}
