@@ -382,6 +382,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.computer.ComputerStationScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.computer.LumenOverlayScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.defense.DefenseConsoleScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.drone.DroneConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.hangar.HangarScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.match.MatchResultsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.menu.VoidcraftMenuScreen

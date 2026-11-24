@@ -287,7 +287,8 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
                 continue;
             }
             var cell = pos(leaf.placement().cell());
-            if (!site.level.hasChunkAt(cell) || !site.level.getBlockState(cell).is(RepairDroneRegistrations.BAY_LEAF)
+            if (!site.level.hasChunkAt(cell)
+                    || !site.level.getBlockState(cell).is(RepairDroneRegistrations.BAY_LEAF_BLOCK)
                     || leaf.operatingState() != ComponentOperatingState.OPERATIONAL
                     || leaf.health().current() < leaf.health().maximum()) {
                 return null;

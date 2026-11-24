@@ -25,9 +25,9 @@ public final class RepairDroneRegistrations {
 
     private static BlockEntityType<RepairDronePocBlockEntity> pocBlockEntityType;
 
-    public static final Block BAY_FEED = new Block(BlockBehaviour.Properties.of().mapColor(MapColor.METAL)
+    public static final Block BAY_FEED_BLOCK = new Block(BlockBehaviour.Properties.of().mapColor(MapColor.METAL)
             .strength(4, 10).sound(SoundType.METAL));
-    public static final Block BAY_LEAF = new dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock(
+    public static final Block BAY_LEAF_BLOCK = new dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock(
             BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5, 12).sound(SoundType.METAL)
                     .noOcclusion());
 
@@ -36,11 +36,11 @@ public final class RepairDroneRegistrations {
 
     /** Registers the fleet and bay types once at startup. */
     public static void registerAll() {
-        Registry.register(BuiltInRegistries.BLOCK, RepairDroneIds.BAY_FEED, BAY_FEED);
-        Registry.register(BuiltInRegistries.ITEM, RepairDroneIds.BAY_FEED, new BlockItem(BAY_FEED,
+        Registry.register(BuiltInRegistries.BLOCK, RepairDroneIds.BAY_FEED, BAY_FEED_BLOCK);
+        Registry.register(BuiltInRegistries.ITEM, RepairDroneIds.BAY_FEED, new BlockItem(BAY_FEED_BLOCK,
                 new FabricItemSettings()));
-        Registry.register(BuiltInRegistries.BLOCK, RepairDroneIds.BAY_LEAF, BAY_LEAF);
-        Registry.register(BuiltInRegistries.ITEM, RepairDroneIds.BAY_LEAF, new BlockItem(BAY_LEAF,
+        Registry.register(BuiltInRegistries.BLOCK, RepairDroneIds.BAY_LEAF, BAY_LEAF_BLOCK);
+        Registry.register(BuiltInRegistries.ITEM, RepairDroneIds.BAY_LEAF, new BlockItem(BAY_LEAF_BLOCK,
                 new FabricItemSettings()));
         DroneBayControllerBlock.register();
         RepairDroneEntity.register();
