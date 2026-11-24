@@ -127,7 +127,37 @@ VD.texture = function (opts) {
   Canvas.updateAll();
   return { atlas: W, px, faces: items.length };
 };
+// The skin is hull plate. Exposed leaf edges instead show the steel web, guide strip and compression seal.
+VD.paintDoorEdge = function (g, x, y, w, h, density, random) {
+  g.save();
+  g.beginPath(); g.rect(x, y, w, h); g.clip();
+  g.translate(x, y);
+  const band = (top, height, color) => {
+    g.fillStyle = color; g.fillRect(0, Math.round(top * h), w, Math.max(1, Math.round(height * h)));
+  };
+  const steel = g.createLinearGradient(0, 0, 0, h);
+  steel.addColorStop(0, '#81888d'); steel.addColorStop(0.38, '#586268'); steel.addColorStop(1, '#313940');
+  g.fillStyle = steel; g.fillRect(0, 0, w, h);
+  band(0, 0.09, '#939b9d'); band(0.1, 0.055, '#363f44'); band(0.24, 0.1, '#1d2528');
+  band(0.34, 0.035, '#77858a'); band(0.76, 0.13, '#23282c'); band(0.9, 0.1, '#606b72');
+  const spacing = Math.max(12, density * 8), r = Math.max(1, Math.round(density * 0.4));
+  for (let at = spacing / 2; at < w; at += spacing) {
+    const cx = Math.round(at), cy = Math.round(h * 0.56);
+    g.fillStyle = '#30383e'; g.fillRect(cx - 2*r, cy - 2*r, 4*r, 4*r);
+    g.fillStyle = '#869197'; g.fillRect(cx - r, cy - r, 2*r, 2*r);
+    g.fillStyle = '#4b555c'; g.fillRect(cx - r, cy, 2*r, r);
+  }
+  for (let i = 0; i < w / 7; i++) {
+    g.fillStyle = 'rgba(226,230,221,0.32)';
+    g.fillRect(Math.floor(random()*w), Math.floor(h*(0.9+random()*0.09)), 1+random()*density*2, 1);
+  }
+  g.restore();
+};
 VD.paint = function (g, gg, mat, X, Y, W, H, face, info, rnd, R, opts) {
+  if (info.m === 'door' && face !== 'up' && face !== 'down') {
+    VD.paintDoorEdge(g, X, Y, W, H, R, rnd);
+    return;
+  }
   const base = mat.c;
   const vert = face !== 'up' && face !== 'down';
   // base with gentle vertical gradient

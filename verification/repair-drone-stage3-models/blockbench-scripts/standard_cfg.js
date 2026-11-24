@@ -36,7 +36,7 @@ VD.CFG = {
       h.add(tr, 'arm_left_finger_lower', 'rotation', [h.k(0, [-24, 0, 0]), h.k(0.6, [-4, 0, 0]), h.k(1.5, [-4, 0, 0]), h.k(2.1, [-24, 0, 0]), h.k(3, [-24, 0, 0])]);
       h.add(tr, 'arm_left_probe', 'position', [h.k(0, [0, 0, 0])]);
       h.add(tr, 'cargo_hatch', 'rotation', [h.k(0, [0, 0, 0]), h.k(0.4, [-72, 0, 0]), h.k(2.4, [-72, 0, 0]), h.k(2.8, [2, 0, 0]), h.k(3, [0, 0, 0])]);
-      turret(tr, h, [[0, 0], [0.75, 150], [1.5, 0], [3, 0]]); },
+      turret(tr, h, [[0, -8], [0.6, -17], [1.5, -17], [2.2, -6], [3, -8]]); },
     tool_retract: (tr, h) => {
       h.add(tr, 'arm_right_welder', 'position', [h.k(0, [0, 0, -0.8]), h.k(0.25, [0, 0, 0])]);
       h.add(tr, 'arm_left_probe', 'position', [h.k(0, [0, 0, -0.6]), h.k(0.25, [0, 0, 0])]);

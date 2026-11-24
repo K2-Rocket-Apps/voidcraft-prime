@@ -38,33 +38,32 @@ const eye = (tr, t, rot, sc, interp) => { add(tr, C.eye, 'rotation', [k(t, rot, 
 const latch = (tr, t, y, twist, interp) => { add(tr, C.latch, 'position', [k(t, [0, y, 0], interp)]); add(tr, C.latch, 'rotation', [k(t, [0, twist, 0], interp)]); };
 const ant = (tr, t, y, rx, interp) => { if (C.antenna) { add(tr, C.antenna, 'position', [k(t, [0, y, 0], interp)]); add(tr, C.antenna, 'rotation', [k(t, [rx, 0, 0], interp)]); } };
 const PY = C.pylonFold == null ? 35 : C.pylonFold, SK = C.skidFold == null ? 55 : C.skidFold;
+const bayPylon = C.id.endsWith('_capital') ? 68 : 0;
 const docked = (tr, t) => { arms(tr, t, P.FOLD); pylons(tr, t, PY); skids(tr, t, 0); hatches(tr, t, 0); thr(tr, t, 0, 0.05); tips(tr, t, 0.2); latch(tr, t, 0, 0); };
 
 // 1 docked_idle
 { const tr = {}; docked(tr, 0); docked(tr, 4);
-  body(tr, 0, [0, 0, 0], [0, 0, 0]); body(tr, 2, [0, -0.06, 0], [0.4, 0, 0]); body(tr, 4, [0, 0, 0], [0, 0, 0]);
-  eye(tr, 0, [0, 0, 0], 0.8); eye(tr, 1.2, [-4, 7, 0], 0.62); eye(tr, 2.6, [-4, -7, 0], 0.8); eye(tr, 4, [0, 0, 0], 0.8);
-  ant(tr, 0, -0.7, 0); ant(tr, 2, -0.7, 4); ant(tr, 4, -0.7, 0);
+  body(tr, 0, [0, 0, 0], [0, 0, 0]);
+  eye(tr, 0, [0, 0, 0], 0.8); ant(tr, 0, -0.7, 0);
   T.docked_idle = [4, 'loop', tr]; }
 // 2 startup
 { const tr = {}; docked(tr, 0);
   eye(tr, 0, [0, 0, 0], 0.05); eye(tr, 0.35, [0, 0, 0], 1.35); eye(tr, 0.6, [0, 0, 0], 0.9); eye(tr, 1.1, [6, 18, 0], 1);
   eye(tr, 1.7, [2, -18, 0], 1); eye(tr, 2.5, [0, 0, 0], 1);
   ant(tr, 0, -0.7, 0); ant(tr, 0.8, 0.1, -6); ant(tr, 1.1, 0, 0);
-  pylons(tr, 0.7, PY); pylons(tr, 1.45, -5); pylons(tr, 1.7, 0);
+  pylons(tr, 0.7, PY); pylons(tr, 1.45, bayPylon - 3); pylons(tr, 1.7, bayPylon);
   thr(tr, 0, 0, 0.05); thr(tr, 1.45, -22, 0.05); thr(tr, 1.75, 16, 0.4); thr(tr, 2.05, -6, 0.75); thr(tr, 2.5, 0, 0.6);
-  arms(tr, 0, P.FOLD); arms(tr, 0.9, [P.FOLD[0] + 6, P.FOLD[1] + 14, P.FOLD[2] - 10, 3]); arms(tr, 1.3, P.FOLD); arms(tr, 2.5, P.FOLD);
-  body(tr, 0, [0, 0, 0], [0, 0, 0]); body(tr, 1.75, [0, -0.15, 0], [0, 0, 0]); body(tr, 2.5, [0, 0.25, 0], [0, 0, 0]);
+  arms(tr, 0, P.FOLD); body(tr, 0, [0, 0, 0], [0, 0, 0]);
   tips(tr, 0, 0.2); tips(tr, 2.5, 0.2); skids(tr, 0, 0); hatches(tr, 0, 0); latch(tr, 0, 0, 0); latch(tr, 2.5, 0, 0);
   if (C.extra && C.extra.startup) C.extra.startup(tr, { add, k, lin });
   T.startup = [2.5, 'hold', tr]; }
 // 3 launch
 { const tr = {}; latch(tr, 0, 0, 0); latch(tr, 0.15, 0, -35); latch(tr, 0.45, -0.55, -35);
-  body(tr, 0, [0, 0.25, 0], [0, 0, 0]); body(tr, 0.3, [0, -0.25, 0], [2, 0, 0]); body(tr, 0.9, [0, 1.6, 0], [3, 0, 0]);
+  body(tr, 0, [0, 0, 0], [0, 0, 0]); body(tr, 0.3, [0, 0.2, 0], [0, 0, 0]); body(tr, 0.9, [0, 1.6, 0], [3, 0, 0]);
   body(tr, 1.5, [0, 1.2, 0], [-4, 0, 0]); body(tr, 2, [0, 1.0, 0], [-8, 0, 0]);
   thr(tr, 0, 0, 0.6); thr(tr, 0.3, 0, 1.75); thr(tr, 0.9, -6, 1.45); thr(tr, 1.5, -16, 1.2); thr(tr, 2, -24, 1.25);
   skids(tr, 0, 0); skids(tr, 0.5, 0); skids(tr, 1.2, SK); skids(tr, 2, SK);
-  pylons(tr, 0, 0); pylons(tr, 2, 0); arms(tr, 0, P.FOLD); arms(tr, 2, P.FOLD); hatches(tr, 0, 0); tips(tr, 0, 0.2); tips(tr, 2, 0.2);
+  pylons(tr, 0, bayPylon); pylons(tr, 0.9, bayPylon); pylons(tr, 2, 0); arms(tr, 0, P.FOLD); arms(tr, 2, P.FOLD); hatches(tr, 0, 0); tips(tr, 0, 0.2); tips(tr, 2, 0.2);
   eye(tr, 0, [0, 0, 0], 1); eye(tr, 0.9, [8, 0, 0], 1.15); eye(tr, 2, [-4, 0, 0], 1); ant(tr, 0, 0, 0); ant(tr, 0.9, 0, 10); ant(tr, 2, 0, 6);
   if (C.extra && C.extra.launch) C.extra.launch(tr, { add, k, lin });
   T.launch = [2, 'hold', tr]; }
@@ -151,17 +150,19 @@ const docked = (tr, t) => { arms(tr, t, P.FOLD); pylons(tr, t, PY); skids(tr, t,
 { const tr = {}; const L = 2.5;
   body(tr, 0, [0, 1.0, 0], [-8, 0, 0]); body(tr, 0.8, [0, 1.1, 0], [7, 0, 0]); body(tr, 1.6, [0, 0.6, 0], [1, 0, 0]); body(tr, L, [0, 0.15, 0], [0, 0, 0]);
   thr(tr, 0, -24, 1.25); thr(tr, 0.8, 22, 1.35); thr(tr, 1.6, 4, 0.95); thr(tr, 2.1, -3, 0.85, null, 2); thr(tr, L, 0, 0.75);
+  // Cut the longitudinal drive before descending into the hatch. The maneuvering jets carry the load.
+  if (C.id.endsWith('_capital')) tr[C.rear.flame].scale = [lin(0, [1, 1, 1.25]), lin(0.8, [1, 1, 0.35]), lin(1.6, [1, 1, 0.05]), lin(L, [1, 1, 0.05])];
   skids(tr, 0, SK); skids(tr, 1.0, SK); skids(tr, 1.9, -4); skids(tr, L, 0);
-  arms(tr, 0, P.FOLD); arms(tr, L, P.FOLD); pylons(tr, 0, 0); pylons(tr, L, 0); hatches(tr, 0, 0); tips(tr, 0, 0.2); latch(tr, 0, -0.55, -35); latch(tr, L, -0.55, -35);
+  arms(tr, 0, P.FOLD); arms(tr, L, P.FOLD); pylons(tr, 0, 0); pylons(tr, 0.8, bayPylon); pylons(tr, L, bayPylon); hatches(tr, 0, 0); tips(tr, 0, 0.2); latch(tr, 0, -0.55, -35); latch(tr, L, -0.55, -35);
   eye(tr, 0, [-4, 0, 0], 1); eye(tr, 1.2, [-18, 0, 0], 1.2); eye(tr, L, [-10, 0, 0], 1); ant(tr, 0, 0, 6); ant(tr, L, 0, 0);
   T.dock_approach = [L, 'hold', tr]; }
 // 12 dock_clamp
 { const tr = {}; const L = 1.5;
   latch(tr, 0, -0.55, -35); latch(tr, 0.3, 0.6, -35); latch(tr, 0.5, 0.6, 0); latch(tr, 0.75, 0, 0); latch(tr, L, 0, 0);
-  body(tr, 0, [0, 0.15, 0], [0, 0, 0]); body(tr, 0.55, [0, 0.15, 0], [0, 0, 0]); body(tr, 0.75, [0, -0.22, 0], [1.5, 0, 0]);
-  body(tr, 0.95, [0, 0.05, 0], [-0.6, 0, 0]); body(tr, 1.15, [0, 0, 0], [0, 0, 0]); body(tr, L, [0, 0, 0], [0, 0, 0]);
+  body(tr, 0, [0, 0.15, 0], [0, 0, 0]); body(tr, 0.55, [0, 0.1, 0], [0, 0, 0]); body(tr, 0.8, [0, 0, 0], [0, 0, 0]);
   thr(tr, 0, 0, 0.75); thr(tr, 0.7, 0, 0.5); thr(tr, 0.95, 0, 0.05); thr(tr, L, 0, 0.05);
-  pylons(tr, 0, 0); pylons(tr, 0.9, 0); pylons(tr, 1.35, PY + 3); pylons(tr, L, PY);
+  if (C.id.endsWith('_capital')) tr[C.rear.flame].scale = [lin(0, [1, 1, 0.05]), lin(L, [1, 1, 0.05])];
+  pylons(tr, 0, bayPylon); pylons(tr, 0.9, bayPylon); pylons(tr, L, PY);
   skids(tr, 0, 0); arms(tr, 0, P.FOLD); arms(tr, L, P.FOLD); hatches(tr, 0, 0); tips(tr, 0, 0.2);
   eye(tr, 0, [-10, 0, 0], 1); eye(tr, 1.0, [0, 0, 0], 0.9); eye(tr, L, [0, 0, 0], 0.8); ant(tr, 0, 0, 0); ant(tr, 1.1, 0, 0); ant(tr, L, -0.7, 0);
   if (C.extra && C.extra.dock_clamp) C.extra.dock_clamp(tr, { add, k, lin, step, L });
@@ -194,36 +195,29 @@ const docked = (tr, t) => { arms(tr, t, P.FOLD); pylons(tr, t, PY); skids(tr, t,
   T.damaged_limp = [L, 'loop', tr]; }
 // 15 shutdown
 { const tr = {}; const L = 2.0;
-  thr(tr, 0, 0, 0.9); thr(tr, 0.5, 0, 0.4); thr(tr, 0.7, 0, 0.7); thr(tr, 1.0, 0, 0.05); thr(tr, L, 0, 0.05);
-  eye(tr, 0, [0, 0, 0], 1); eye(tr, 0.6, [0, 0, 0], 0.5); eye(tr, 0.75, [0, 0, 0], 0.9); eye(tr, 1.4, [-14, 0, 0], 0.15); eye(tr, L, [-16, 0, 0], 0.05);
-  body(tr, 0, [0, 0.2, 0], [0, 0, 0]); body(tr, 1.0, [0, 0.05, 0], [0, 0, 0]); body(tr, 1.3, [0, -0.7, 0], [-3, 0, 1.5]); body(tr, 1.55, [0, -0.45, 0], [-2, 0, 0.8]); body(tr, L, [0, -0.55, 0], [-2.5, 0, 1]);
-  arms(tr, 0, P.FOLD); arms(tr, 1.2, P.FOLD); arms(tr, 1.5, [P.FOLD[0] - 10, P.FOLD[1] + 8, P.FOLD[2] - 12, 0]); arms(tr, L, [P.FOLD[0] - 8, P.FOLD[1] + 6, P.FOLD[2] - 10, 0]);
-  pylons(tr, 0, 0); pylons(tr, 1.0, 0); pylons(tr, 1.6, PY); pylons(tr, L, PY); skids(tr, 0, 0); hatches(tr, 0, 0); tips(tr, 0, 0.2); latch(tr, 0, 0, 0);
+  thr(tr, 0, 0, 0.05); thr(tr, 0.5, 0, 0); thr(tr, L, 0, 0);
+  eye(tr, 0, [0, 0, 0], 0.8); eye(tr, 0.8, [-5, 0, 0], 0.55); eye(tr, L, [0, 0, 0], 0.15);
+  body(tr, 0, [0, 0, 0], [0, 0, 0]); arms(tr, 0, P.FOLD);
+  pylons(tr, 0, PY); skids(tr, 0, 0); hatches(tr, 0, 0); tips(tr, 0, 0.2); latch(tr, 0, 0, 0);
   ant(tr, 0, 0, 0); ant(tr, 1.2, 0, 0); ant(tr, L, -0.7, 0);
   if (C.extra && C.extra.shutdown) C.extra.shutdown(tr, { add, k, lin, step, L });
   T.shutdown = [L, 'hold', tr]; }
 
 for (const n of ['docked_idle', 'flight_hover', 'inspect_scan', 'dock_approach']) if (C.extra && C.extra[n]) C.extra[n](T[n][2], { add, k, lin, step, L: T[n][0] });
-// Loops: a bone that only holds a pose still gets servo micro-motion (>= 5 loop-closed keys) so nothing in a
-// cycle is frozen or a two-key back-and-forth. Amplitudes are deliberately tiny (<= 0.8 deg, 0.03 u, 4 % scale).
-function densify(len, tr) {
-  let seed = 1;
-  for (const bone in tr) for (const ch in tr[bone]) {
-    const keys = tr[bone][ch]; if (keys.length >= 4) continue;
-    const at = (t) => { // evaluate the sparse track (step-free, linear) at t
-      const ks = keys.slice().sort((a, b) => a[0] - b[0]);
-      if (t <= ks[0][0]) return ks[0][1]; if (t >= ks[ks.length - 1][0]) return ks[ks.length - 1][1];
-      for (let i = 1; i < ks.length; i++) if (t <= ks[i][0]) { const a = ks[i - 1], b = ks[i], u = (t - a[0]) / (b[0] - a[0] || 1); return a[1].map((v, j) => v + (b[1][j] - v) * u); }
-    };
-    const ph = (seed++ * 1.7) % 6.283, amp = ch === 'rotation' ? (bone.includes('arm') ? 0.8 : 0.45) : ch === 'position' ? 0.03 : 0.04;
-    const out = [];
-    for (let i = 0; i <= 4; i++) { const t = len * i / 4, base = at(i === 4 ? 0 : t), w = Math.sin(ph + (i % 4) * Math.PI / 2);
-      const v = ch === 'scale' ? base.map((x) => x * (1 + amp * w)) : base.map((x, j) => x + amp * w * (j === 0 ? 1 : j === 1 ? 0.6 : 0.3));
-      out.push([t, v.map((x) => Math.round(x * 1000) / 1000), 'catmullrom']); }
-    tr[bone][ch] = out;
+// Latched assemblies keep their authored holds. Only mechanisms with a reason to move receive a track.
+const factor = C.id.endsWith('_light') ? 0.75 : C.id.endsWith('_capital') ? 1.3 : 1;
+for (const state of ['startup','launch','tool_deploy','tool_retract','dock_approach','dock_clamp','shutdown']) {
+  const [length, , tracks] = T[state];
+  T[state][0] = Math.round(length * factor * 24) / 24;
+  for (const [bone, channels] of Object.entries(tracks)) for (const keys of Object.values(channels)) {
+    for (const key of keys) {
+      const phase = key[0] / length;
+      // The second pair follows the first before both reach their end stops at the same time.
+      const lag = /boom_rear|arm_aux/.test(bone) ? 0.11 : 0;
+      key[0] = (phase + lag * Math.sin(Math.PI * phase)) * T[state][0];
+    }
   }
 }
-for (const n of C.states) if (T[n][1] === 'loop') densify(T[n][0], T[n][2]);
 const names = [];
 for (const n of C.states) { const [len, loop, tr] = T[n]; VD.anim(A(n), len, loop, tr); names.push(A(n)); }
 VD.restPose();

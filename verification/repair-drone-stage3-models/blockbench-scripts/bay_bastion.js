@@ -120,25 +120,24 @@ const anims = {
     segs: [['oopen', 0, 0, 2.2], ['odrop', 0, 2.2, 2.5], ['obolt', 0, 2.4, 2.8], ['ibolt', 1, 2.8, 3.1], ['idrop', 1, 3.0, 3.3], ['iopen', 1, 3.3, 4.4],
       ['lift', 0, 4.4, 6.4], ['iopen', 0, 6.4, 7.0], ['idrop', 0, 7.0, 7.2], ['ibolt', 0, 7.1, 7.4]],
     lights: (t) => ({ status: t > 7.0 ? 0.6 : 1, beacon: t < 2.5 ? 1 : 0, spin: sp(360)(t), seal: t < 2.5 ? 1 : 0, guideFn: () => 0 }) },
-  fault_emergency: { len: 1, loop: true, segs: [0, 1, 2, 3].map((q) => ['obolt', q % 2 ? 0 : 0.6, q / 4, (q + 1) / 4]).concat([['lift', 0.008, 0, 0.12], ['lift', 0, 0.12, 0.3], ['lift', 0.008, 0.5, 0.62], ['lift', 0, 0.62, 0.8]]),
-    lights: D.fault_emergency.lights },
+  fault_emergency: D.fault_emergency,
 };
 VD.BAY = {
   id: params.id || 'drone_bay_bastion', order: VD.bayOrder, guide: guide.concat(pads), beacons, status, seals: ['iris_seal', 'outer_door_seal'], linear: ['beacon_'],
   closed: { obolt: 0, odrop: 0, oopen: 0, ibolt: 0, idrop: 0, iopen: 0, lift: 0, clamp: 1, capture: 0 }, anims,
   pose: (s, t) => {
     const p = {};
-    for (const [n, k, j] of doorSegs) { const u = Math.max(0, Math.min(1, (s.oopen - (j === 1 ? 0.2 : 0)) / 0.8)); p[n] = { position: [k * 32.4 * u, -0.5 * s.odrop, 0] }; }
+    for (const [n, k, j] of doorSegs) { const u = Math.max(0, Math.min(1, (s.oopen - (j === 1 ? 0.2 : 0)) / 0.8)); p[n] = { position: [k * 32 * u, 6.35 * s.odrop, 0] }; }
     for (let i = 1; i <= 3; i++) p['bolt_' + i] = { position: [2.6 * s.obolt, 0, 0] };
-    for (const [n, x, z] of iris) p[n] = { position: [x * 32.4 * s.iopen, -0.6 * s.idrop, z * 32.4 * s.iopen], rotation: [0, 12 * Math.sin(Math.PI * s.iopen) * (x * z), 0] };
+    for (const [n, x, z] of iris) p[n] = { position: [x * 32.4 * s.iopen, -5.0 * s.idrop, z * 5 * s.iopen], rotation: [0, 12 * Math.sin(Math.PI * s.iopen) * (x * z), 0] };
     for (const [n, x, z] of ibolts) p[n] = { position: [Math.sign(x) * 2.4 * s.ibolt, 0, Math.sign(z) * 2.4 * s.ibolt] };
     p.lift_platform = { position: [0, RISE * s.lift, 0] };
     for (const fr of ['fore', 'aft']) { p['clamp_' + fr + '_right'] = { rotation: [0, 0, -55 * (1 - s.clamp)] }; p['clamp_' + fr + '_left'] = { rotation: [0, 0, 55 * (1 - s.clamp)] }; }
-    p.capture_guide_right = { rotation: [0, 0, 15 * s.capture] }; p.capture_guide_left = { rotation: [0, 0, -15 * s.capture] };
-    p.capture_guide_right_jaw = { rotation: [0, 0, 25 * s.capture] }; p.capture_guide_left_jaw = { rotation: [0, 0, -25 * s.capture] };
+    p.capture_guide_right = { rotation: [0, 0, 5 * s.capture] }; p.capture_guide_left = { rotation: [0, 0, -5 * s.capture] };
+    p.capture_guide_right_jaw = { rotation: [0, 0, 7 * s.capture] }; p.capture_guide_left_jaw = { rotation: [0, 0, -7 * s.capture] };
     const q = VD.bayLightPose(p, s, t);
     q.iris_seal = { scale: [Math.max(0, (s.status == null ? 0.6 : s.status) * (1 - s.idrop)), 1, Math.max(0, (s.status == null ? 0.6 : s.status) * (1 - s.idrop))] };
-    q.outer_door_seal = { scale: [Math.max(0, (s.status == null ? 0.6 : s.status) * (1 - s.odrop)), 1, Math.max(0, (s.status == null ? 0.6 : s.status) * (1 - s.odrop))] };
+    q.outer_door_seal = { scale: [Math.min(1, Math.max(0, (s.status == null ? 0.6 : s.status) * (1 - s.odrop))), 1, Math.min(1, Math.max(0, (s.status == null ? 0.6 : s.status) * (1 - s.odrop)))] };
     return q;
   },
 };

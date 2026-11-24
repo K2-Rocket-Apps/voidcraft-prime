@@ -96,8 +96,8 @@ VD.BAY = {
   pose: (s, t) => {
     const p = {};
     const uo = Math.max(0, Math.min(1, s.open / 0.85)), ui = Math.max(0, Math.min(1, (s.open - 0.15) / 0.85));
-    p.door_outboard = { position: [24.6 * uo, -0.4 * s.drop, 0] };
-    p.door_inboard = { position: [-24.6 * ui, -0.4 * s.drop, 0] };
+    p.door_outboard = { position: [24.6 * uo, 6.35 * s.drop, 0] };
+    p.door_inboard = { position: [48.6 * ui, 12.8 * s.drop, 0] };
     for (let i = 1; i <= 3; i++) p['bolt_' + i] = { position: [2.6 * s.bolt, 0, 0] };
     const th = T0 + (T1 - T0) * s.lift;
     for (const sd of ['right', 'left']) for (const n of ['a', 'b']) p['cradle_link_' + sd + '_' + n] = { rotation: [th - T0, 0, 0] };

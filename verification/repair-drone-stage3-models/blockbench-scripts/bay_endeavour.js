@@ -101,7 +101,7 @@ VD.BAY = {
     const p = {}, segD = [0.3, 0.15, 0]; // inner slat leaves last
     for (const [side, k] of [['south', 1], ['north', -1]]) for (let j = 1; j <= 3; j++) {
       const u = Math.max(0, Math.min(1, (s.open - segD[j - 1]) / 0.7));
-      p['door_' + side + '_seg_' + j] = { position: [0, -0.4 * s.drop, k * 24.5 * u] };
+      p['door_' + side + '_seg_' + j] = { position: [0, 6.35 * s.drop, k * 24.5 * u] };
     }
     for (let i = 1; i <= 4; i++) p['bolt_' + i] = { position: [0, 0, -2.6 * s.bolt] };
     const th = TH0 + (TH1 - TH0) * s.lift, dh = hc(th) - hc(TH0);

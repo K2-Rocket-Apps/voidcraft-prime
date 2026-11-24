@@ -4,6 +4,10 @@ Epic #777, Stage 3 Part 1. ADR-0172 (repair drone system) and ADR-0173 (GeckoLib
 Part 1 covers the Light and Standard drones. Part 2 (the Capital drone and the animated bay mechanisms) is
 [further down](#part-2-capital-drone-and-animated-bay-mechanisms).
 
+The measurements and captures below document the original Stage 3 delivery at `44ea002fe`.
+The installed-bay revisions, current geometry checks, source workflow and occupied clips are in
+[Repair drone fit and animation](../repair-drone-fit/README.md).
+
 ## How the models were authored
 
 Both drones were built in Blockbench 5.2.2 (GeckoLib Models & Animations plugin, `geckolib_model` format) through

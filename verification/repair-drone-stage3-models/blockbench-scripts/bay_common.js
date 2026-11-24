@@ -9,7 +9,7 @@ VD.bayLightPose = function (p, s, t) {
   B.guide.forEach((g, i) => { const b = Math.max(0, s.guideFn ? s.guideFn(i, B.guide.length) : 0); p[g] = { scale: [b, b, b] }; });
   B.beacons.forEach((b, i) => { p[b] = { rotation: [0, (s.spin || 0) + i * 45, 0] }; const v = s.beacon || 0; p[b + '_lamp'] = { scale: [v, v, v] }; });
   B.status.forEach((b) => { const v = s.status == null ? 0.6 : s.status; p[b] = { scale: [v, v, v] }; });
-  (B.seals || []).forEach((b) => { const v = (s.status == null ? 0.6 : s.status) * (1 - Math.min(1, s.seal == null ? 0 : s.seal)); p[b] = { scale: [v, 1, v] }; });
+  (B.seals || []).forEach((b) => { const v = (s.status == null ? 0.6 : s.status) * (1 - Math.min(1, s.seal == null ? 0 : s.seal)); p[b] = { scale: [Math.min(1, v), 1, Math.min(1, v)] }; });
   return p;
 };
 const spinAt = (rate) => (t) => rate * t;
@@ -19,7 +19,7 @@ VD.bayDefaultAnims = function (len) {
   const OPEN = { bolt: 1, drop: 1, open: 1 }, UP = Object.assign({ lift: 1 }, OPEN);
   const L = len;
   return {
-    closed_idle: { len: L.closed_idle, loop: true, segs: [['clamp', 0.85, L.closed_idle * 0.4, L.closed_idle * 0.5], ['clamp', 1, L.closed_idle * 0.5, L.closed_idle * 0.6]], lights: (t, l) => ({ status: 0.6 + 0.12 * Math.sin(2 * Math.PI * t / l), guideFn: off, beacon: 0, spin: 0, seal: 0 }) },
+    closed_idle: { len: L.closed_idle, loop: true, lights: (t, l) => ({ status: 0.6 + 0.12 * Math.sin(2 * Math.PI * t / l), guideFn: off, beacon: 0, spin: 0, seal: 0 }) },
     power_up: { len: L.power_up, segs: [['lift', 0.04, 0.3, 0.7], ['lift', 0, 0.7, 1.1]],
       lights: (t) => ({ status: t < 0.25 ? 0.6 : t < 0.4 ? 1.4 : t < 0.5 ? 0.3 : 1, beacon: 0, spin: 0, seal: 0,
         guideFn: (i, n) => (Math.abs(t - (0.7 + i * (0.9 / n))) < 0.12 ? 1 : 0) }) },
@@ -39,8 +39,7 @@ VD.bayDefaultAnims = function (len) {
       lights: (t, l) => ({ status: 1, beacon: 0, spin: 0, seal: 1, guideFn: () => Math.max(0, 1 - t / l) }) },
     close: { len: L.close, start: UP, segs: [['lift', 0, 0, L.close * 0.33], ['open', 0, L.close * 0.33, L.close * 0.8], ['drop', 0, L.close * 0.8, L.close * 0.92], ['bolt', 0, L.close * 0.86, L.close]],
       lights: (t, l, s) => ({ status: t > l * 0.9 ? 0.6 + 0.4 * (l - t) / (l * 0.1) : 1, beacon: t < l * 0.92 ? 1 : 0, spin: spinAt(360)(t), guideFn: off, seal: s.drop }) },
-    fault_emergency: { len: L.fault_emergency, loop: true, segs: [0, 1, 2, 3].map((q) => ['bolt', q % 2 ? 0 : 0.6, q * L.fault_emergency / 4, (q + 1) * L.fault_emergency / 4]).concat([['lift', 0.04, 0, 0.12], ['lift', 0, 0.12, 0.3], ['lift', 0.04, 0.5, 0.62], ['lift', 0, 0.62, 0.8]]),
-      lights: (t, l) => ({ status: (t % 0.5) < 0.25 ? 1.5 : 0.15, beacon: (t % 0.25) < 0.125 ? 1.35 : 0.45, spin: 720 * t / l * l, guideFn: off, seal: 0 }) },
+    fault_emergency: { len: L.fault_emergency, loop: true, lights: () => ({ status: 0.4, beacon: 1, spin: 0, guideFn: off, seal: 0 }) },
   };
 };
 return { ok: true };

@@ -42,7 +42,7 @@ VD.CFG = {
       h.add(tr, 'arm_aux_right_coil', 'rotation', sp);
       h.add(tr, 'arm_right_welder', 'position', [h.k(0, [0, 0, 0])]);
       grip(tr, h, [[0, 28], [0.6, 4], [1.5, 4], [2.1, 28], [3, 28]]); diag(tr, h, [[0, 0]]); mast(tr, h, spin(3, 120));
-      turret(tr, h, [[0, 0], [0.75, 150], [1.5, 0], [3, 0]]); },
+      turret(tr, h, [[0, -8], [0.6, -17], [1.5, -17], [2.2, -6], [3, -8]]); },
     tool_retract: (tr, h) => {
       h.add(tr, 'arm_right_welder', 'position', [h.k(0, [0, 0, -1.2]), h.k(0.25, [0, 0, 0])]);
       grip(tr, h, [[0, 26], [0.25, 0]]); diag(tr, h, [[0, 0], [0.3, -80]]); },
