@@ -19,6 +19,19 @@ class DroneNavigatorTest {
     private static final ShipKey SHIP = new ShipKey(7L);
     private static final BlockCell ORIGIN = new BlockCell(0, 0, 0);
 
+    private static DroneNavigator.Plan finish(DroneNavigator navigator, DroneNavigator.Request request, long tick) {
+        DroneNavigator.Plan result = null;
+        for (long now = tick; now < tick + 500; now++) {
+            result = navigator.plan(request, new TickStamp(now));
+            assertTrue(navigator.used(request.ship()) <= DroneNavigator.SHIP_NODES_PER_TICK);
+            assertTrue(navigator.serverUsed() <= DroneNavigator.SERVER_NODES_PER_TICK);
+            if (!(result instanceof DroneNavigator.Plan.Pending)) {
+                return result;
+            }
+        }
+        throw new AssertionError("search did not complete: " + result + " " + navigator.diagnostics(request));
+    }
+
     private static void assertWalkable(List<BlockCell> path, DroneRig.Airspace air, BlockCell target) {
         for (int i = 1; i < path.size(); i++) {
             BlockCell a = path.get(i - 1);
@@ -113,23 +126,23 @@ class DroneNavigatorTest {
         }
         DroneNavigator nav = new DroneNavigator(air);
         BlockCell target = new BlockCell(10, 0, 0);
-        DroneNavigator.Plan plan = nav.plan(new DroneNavigator.Request(SHIP, ORIGIN, target), new TickStamp(1));
+        DroneNavigator.Plan plan = finish(nav, new DroneNavigator.Request(SHIP, ORIGIN, target), 1);
         List<BlockCell> path = assertInstanceOf(DroneNavigator.Plan.Found.class, plan).path();
         assertWalkable(path, air, target);
         assertTrue(path.contains(new BlockCell(5, 4, 4)));
     }
 
     @Test
-    @DisplayName("a long search stops at 2,000 nodes a ship a tick, resumes next tick, and ends Unreachable")
+    @DisplayName("an enclosed start exhausts its known component across bounded request slices")
     void budgetAndResume() {
         DroneRig.Airspace air = new DroneRig.Airspace();
         BlockCell target = new BlockCell(12, 0, 0);
-        shell(air, target, 2);
+        shell(air, ORIGIN, 6);
         DroneNavigator nav = new DroneNavigator(air);
         DroneNavigator.Request request = new DroneNavigator.Request(SHIP, ORIGIN, target);
         int pending = 0;
         DroneNavigator.Plan plan = nav.plan(request, new TickStamp(1));
-        for (long t = 2; plan instanceof DroneNavigator.Plan.Pending && t < 100; t++) {
+        for (long t = 2; plan instanceof DroneNavigator.Plan.Pending && t < 500; t++) {
             assertTrue(nav.used(SHIP) <= DroneNavigator.SHIP_NODES_PER_TICK);
             pending++;
             plan = nav.plan(request, new TickStamp(t));
@@ -137,16 +150,17 @@ class DroneNavigatorTest {
         assertTrue(pending >= 2, "the search spanned several ticks: " + pending);
         DroneNavigator.Plan.Unreachable none = assertInstanceOf(DroneNavigator.Plan.Unreachable.class, plan);
         assertFalse(none.unknownSeen());
+        assertEquals(DroneNavigator.FailureReason.NO_ROUTE, none.reason());
         assertTrue(nav.nodesExpanded() <= DroneNavigator.MAX_NODES_PER_SEARCH + DroneNavigator.SHIP_NODES_PER_TICK);
         assertEquals(0, nav.searchesInProgress());
     }
 
     @Test
-    @DisplayName("the server budget of 8,000 nodes a tick is shared: four hungry ships use it up and the fifth waits")
+    @DisplayName("five hungry ships receive progress without the first caller monopolizing the server")
     void serverBudget() {
         DroneRig.Airspace air = new DroneRig.Airspace();
         BlockCell target = new BlockCell(12, 0, 0);
-        shell(air, target, 2);
+        shell(air, ORIGIN, 6);
         DroneNavigator nav = new DroneNavigator(air);
         TickStamp now = new TickStamp(5);
         for (long ship = 1; ship <= 5; ship++) {
@@ -154,9 +168,10 @@ class DroneNavigatorTest {
         }
         assertTrue(nav.serverUsed() <= DroneNavigator.SERVER_NODES_PER_TICK);
         int fifth = nav.used(new ShipKey(5));
-        assertTrue(fifth < DroneNavigator.SHIP_NODES_PER_TICK / 10, "only the scraps are left for ship five: " + fifth);
+        assertTrue(fifth > 0, "ship five receives a quantum in the same fixed caller order");
+        assertTrue(fifth <= DroneSearchSchedule.QUANTUM);
         nav.plan(new DroneNavigator.Request(new ShipKey(5), ORIGIN, target), new TickStamp(6));
-        assertTrue(nav.used(new ShipKey(5)) > DroneNavigator.SHIP_NODES_PER_TICK / 2, "its turn comes next tick");
+        assertTrue(nav.used(new ShipKey(5)) > 0, "its turn also comes next tick");
         assertTrue(nav.used(new ShipKey(5)) <= DroneNavigator.SHIP_NODES_PER_TICK);
     }
 
@@ -184,7 +199,7 @@ class DroneNavigatorTest {
     }
 
     @Test
-    @DisplayName("unread airspace is never flown through; a path hidden by it reports unknownSeen for a retry")
+    @DisplayName("unread airspace waits without becoming unreachable, and resumes when the same boxes become ready")
     void unknownIsNotOpen() {
         DroneRig.Airspace air = new DroneRig.Airspace();
         BlockCell target = new BlockCell(8, 0, 0);
@@ -200,9 +215,13 @@ class DroneNavigatorTest {
         DroneNavigator nav = new DroneNavigator(air);
         DroneNavigator.Request request = new DroneNavigator.Request(SHIP, ORIGIN, target);
         DroneNavigator.Plan plan = nav.plan(request, new TickStamp(1));
-        for (long t = 2; plan instanceof DroneNavigator.Plan.Pending; t++) {
+        for (long t = 2; t <= 10; t++) {
             plan = nav.plan(request, new TickStamp(t));
+            assertInstanceOf(DroneNavigator.Plan.Pending.class, plan);
         }
-        assertTrue(assertInstanceOf(DroneNavigator.Plan.Unreachable.class, plan).unknownSeen());
+        assertEquals(DroneNavigator.WaitReason.AIRSPACE_UNKNOWN,
+                assertInstanceOf(DroneNavigator.Plan.Pending.class, plan).reason());
+        air.unknown.clear(); // Readiness may change without a structural revision.
+        assertInstanceOf(DroneNavigator.Plan.Found.class, finish(nav, request, 11));
     }
 }

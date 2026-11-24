@@ -39,4 +39,13 @@ public final class DroneConsoleClient {
         buf.writeLong(argument);
         ClientPlayNetworking.send(DroneConsoleNetwork.ORDER, buf);
     }
+
+    static void detail(int menu, DroneConsoleReport report, int slot) {
+        if (!ClientPlayNetworking.canSend(DroneConsoleNetwork.DETAIL)) {
+            return;
+        }
+        FriendlyByteBuf buf = PacketByteBufs.create();
+        buf.writeInt(menu).writeLong(report.ship().value()).writeByte(slot);
+        ClientPlayNetworking.send(DroneConsoleNetwork.DETAIL, buf);
+    }
 }

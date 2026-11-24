@@ -242,6 +242,19 @@ final class DroneRig {
 
     /** Open space except blocked cells; every change bumps the revision. */
     static final class Airspace implements DroneAirspace {
+        Optional<PoseStep> carrierStep = Optional.empty();
+
+        @Override
+        public long revision(ShipKey ship, TickStamp now) {
+            return revision;
+        }
+
+        @Override
+        public PoseStep stabilizePose(ShipKey ship, dev.voidcraft.model.space.ModelPoint pose,
+                dev.voidcraft.model.drone.DroneAirframeBounds body, TickStamp now) {
+            return carrierStep.orElseGet(() -> new PoseStep(pose, Passage.OPEN));
+        }
+
         final Set<BlockCell> blocked = new HashSet<>();
         final Set<BlockCell> unknown = new HashSet<>();
         long revision = 1;

@@ -8,6 +8,8 @@ import dev.voidcraft.model.drone.DroneConsoleReport;
 import dev.voidcraft.model.drone.DroneFaultCode;
 import dev.voidcraft.model.drone.DroneFleetSnapshot;
 import dev.voidcraft.model.drone.DroneId;
+import dev.voidcraft.model.drone.DroneNavigationStatus;
+import dev.voidcraft.model.drone.DroneNavigationView;
 import dev.voidcraft.model.drone.DronePolicy;
 import dev.voidcraft.model.drone.DroneState;
 import dev.voidcraft.model.drone.DroneView;
@@ -25,10 +27,12 @@ import net.minecraft.network.FriendlyByteBuf;
 
 /** The seat projection carries at most eight units, thirty-two open work orders and bounded material bills. */
 public final class DroneConsoleWire {
+    private static final int VERSION = 2;
 
     private DroneConsoleWire() {}
 
     public static void write(FriendlyByteBuf buf, DroneConsoleReport report) {
+        buf.writeVarInt(VERSION);
         buf.writeVarLong(report.ship().value());
         buf.writeBoolean(report.locked());
         DroneBehavior b = report.behavior();
@@ -70,6 +74,7 @@ public final class DroneConsoleWire {
             buf.writeVarInt(row.maintenanceTicks());
             buf.writeVarInt(row.maintenanceTotal());
             buf.writeOptional(row.fault(), FriendlyByteBuf::writeEnum);
+            writeNavigation(buf, row.navigation());
         }
         writeStock(buf, report.observedCargo());
         buf.writeVarInt(report.totalTasks());
@@ -86,6 +91,9 @@ public final class DroneConsoleWire {
     }
 
     public static DroneConsoleReport read(FriendlyByteBuf buf) {
+        if (buf.readVarInt() != VERSION) {
+            throw new IllegalArgumentException("Unsupported drone console report version");
+        }
         ShipKey ship = new ShipKey(buf.readVarLong());
         boolean locked = buf.readBoolean();
         DroneBehavior behavior = new DroneBehavior(buf.readBoolean(), buf.readEnum(DronePolicy.class),
@@ -127,7 +135,33 @@ public final class DroneConsoleWire {
                 task == 0 ? Optional.empty() : Optional.of(new RepairTaskId(task)), buf.readVarInt(),
                 buf.readBoolean(), buf.readOptional(b -> b.readEnum(DroneFaultCode.class)));
         return new DroneConsoleReport.Unit(drone, buf.readVarInt(), buf.readBoolean(), readStock(buf), readStock(buf),
-                buf.readVarInt(), buf.readVarInt(), buf.readOptional(b -> b.readEnum(DroneFaultCode.class)));
+                buf.readVarInt(), buf.readVarInt(), buf.readOptional(b -> b.readEnum(DroneFaultCode.class)),
+                readNavigation(buf));
+    }
+
+    private static void writeNavigation(FriendlyByteBuf buf, DroneNavigationView view) {
+        buf.writeEnum(view.status());
+        buf.writeVarInt(view.waitingTicks());
+        buf.writeVarInt(view.replans());
+        buf.writeVarLong(view.returnTicks());
+        buf.writeVarInt(view.expandedNodes());
+        buf.writeOptional(view.obstruction(), DroneConsoleWire::writePoint);
+        buf.writeVarInt(view.route().size());
+        view.route().forEach(point -> writePoint(buf, point));
+    }
+
+    private static DroneNavigationView readNavigation(FriendlyByteBuf buf) {
+        return new DroneNavigationView(buf.readEnum(DroneNavigationStatus.class), buf.readVarInt(), buf.readVarInt(),
+                buf.readVarLong(), buf.readVarInt(), buf.readOptional(DroneConsoleWire::readPoint),
+                list(buf, DroneNavigationView.MAX_POINTS, () -> readPoint(buf)));
+    }
+
+    private static void writePoint(FriendlyByteBuf buf, ModelPoint point) {
+        buf.writeDouble(point.x()).writeDouble(point.y()).writeDouble(point.z());
+    }
+
+    private static ModelPoint readPoint(FriendlyByteBuf buf) {
+        return new ModelPoint(buf.readDouble(), buf.readDouble(), buf.readDouble());
     }
 
     private static void writeStock(FriendlyByteBuf buf, List<RepairMaterial> stock) {

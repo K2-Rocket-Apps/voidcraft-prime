@@ -70,7 +70,7 @@ class DroneSchedulerTest {
         var ready = rig.drones.commission(SHIP.ship(), second.id(), ComponentGrade.STANDARD, "B", true);
         rig.power.unpoweredBay = first.id();
         rig.stockLocker(PLATING, 2);
-        RepairTask task = rig.destroy(PLATING, new BlockCell(12, 0, 5));
+        RepairTask task = rig.destroy(PLATING, new BlockCell(-12, 0, 5));
 
         rig.step();
         assertEquals(Optional.of(DroneFaultCode.NO_POWER), view(rig, unpowered).fault());
@@ -108,7 +108,8 @@ class DroneSchedulerTest {
         RepairTask task = rig.destroy(PLATING, new BlockCell(4, 0, 8));
         rig.step();
         assertEquals(1, away(rig));
-        assertEquals(Optional.of(task.id()), view(rig, ids.get(0)).task(), "LIGHT is the cheapest qualified drone");
+        assertEquals(Optional.of(task.id()), view(rig, ids.get(1)).task(),
+                "the nearest equally charged LIGHT is the cheapest qualified drone");
         rig.run(40);
         assertEquals(1, away(rig), "no second drone is sent to a task already taken");
         assertEquals(1, rig.drones.launches());

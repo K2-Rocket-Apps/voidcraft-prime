@@ -1,9 +1,59 @@
 package dev.voidcraft.evidence.drone;
 
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Properties;
+import java.util.UUID;
 
-/** The commissioned six-drone carrier with a live physics frame in this isolated world. */
+/** One explicitly selected run and carrier; other fleets cannot contribute evidence to its result. */
 public final class WitnessSelection {
     public static ShipKey active;
-    private WitnessSelection() {}
+    public static String run = "";
+    public static List<BlockCell> offsets = List.of();
+
+    private WitnessSelection() {
+    }
+
+    /** Reads the atomically replaced selection every 20 simulation ticks, on the server thread. */
+    public static void refresh() {
+        Path path = Path.of("drone-witness.properties");
+        if (!Files.isRegularFile(path)) {
+            active = null;
+            return;
+        }
+        Properties values = new Properties();
+        try (var input = Files.newBufferedReader(path)) {
+            values.load(input);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+        String selectedRun = UUID.fromString(values.getProperty("run")).toString();
+        ShipKey selectedShip = new ShipKey(Long.parseLong(values.getProperty("ship")));
+        int count = Integer.parseInt(values.getProperty("targets"));
+        if (count < 1 || count > 64) {
+            throw new IllegalArgumentException("evidence requires 1..64 distinct targets");
+        }
+        List<BlockCell> selectedOffsets = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            String[] xyz = values.getProperty("target." + i, "").trim().split("\\s+");
+            if (xyz.length != 3) {
+                throw new IllegalArgumentException("target." + i + " must contain three bay-relative integers");
+            }
+            selectedOffsets.add(new BlockCell(Integer.parseInt(xyz[0]), Integer.parseInt(xyz[1]),
+                    Integer.parseInt(xyz[2])));
+        }
+        if (new HashSet<>(selectedOffsets).size() != count) {
+            throw new IllegalArgumentException("duplicate evidence target");
+        }
+        active = selectedShip;
+        run = selectedRun;
+        offsets = List.copyOf(selectedOffsets);
+    }
 }

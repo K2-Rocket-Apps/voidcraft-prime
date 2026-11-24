@@ -103,8 +103,9 @@ class DroneFleetLifeTest {
         rig.run(20);
         rig.drones.command(SHIP.ship(), new DroneCommand.SetAuto(false));
         rig.destroy(PLATING, new BlockCell(40, 0, 40));
-        assertEquals(Optional.of(DroneFaultCode.BATTERY_LOW),
-                rig.drones.command(SHIP.ship(), new DroneCommand.Launch(id)));
+        var immediate = rig.drones.command(SHIP.ship(), new DroneCommand.Launch(id));
+        assertTrue(immediate.isEmpty() || immediate.equals(Optional.of(DroneFaultCode.BATTERY_LOW)));
+        rig.runUntil(() -> view(rig, id).fault().equals(Optional.of(DroneFaultCode.BATTERY_LOW)), 100);
         assertTrue(view(rig, id).state().docked());
         assertEquals(10, rig.drones.lockerCount(SHIP.ship(), PLATING), "nothing was loaded for a refused trip");
     }

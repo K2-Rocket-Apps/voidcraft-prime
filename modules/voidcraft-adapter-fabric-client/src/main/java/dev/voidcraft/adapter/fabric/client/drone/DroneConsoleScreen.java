@@ -7,15 +7,18 @@ import dev.voidcraft.adapter.fabric.drone.DroneConsoleAction;
 import dev.voidcraft.adapter.fabric.drone.DroneConsoleSeat;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.drone.DroneClass;
+import dev.voidcraft.model.drone.DroneAirframeBounds;
 import dev.voidcraft.model.drone.DroneConsoleReport;
 import dev.voidcraft.model.drone.DroneConsoleReport.Task;
 import dev.voidcraft.model.drone.DroneConsoleReport.Unit;
 import dev.voidcraft.model.drone.DroneFabricationRecipe;
 import dev.voidcraft.model.drone.DroneServicingCost;
+import dev.voidcraft.model.drone.DroneNavigationStatus;
 import dev.voidcraft.model.drone.DroneState;
 import dev.voidcraft.model.drone.DroneView;
 import dev.voidcraft.model.drone.RepairPriorityTier;
 import dev.voidcraft.model.repair.RepairMaterial;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -47,6 +50,10 @@ public final class DroneConsoleScreen extends Screen {
     private int top;
     private List<String> controls = List.of();
     private DroneConsoleReport lastReport;
+    private int detailTicks;
+    private int nextDetailTick;
+    private int requestedDetailSlot = -1;
+    private long requestedDetailShip;
 
     public DroneConsoleScreen(Screen parent, AbstractContainerMenu menu, int selectedSlot) {
         super(tr("title"));
@@ -75,10 +82,10 @@ public final class DroneConsoleScreen extends Screen {
         if (report.tasks().stream().noneMatch(task -> task.id().value() == selectedTask)) {
             selectedTask = report.tasks().isEmpty() ? 0 : report.tasks().get(0).id().value();
         }
-        String[] pages = {"fleet", "work", "stores", "settings"};
-        for (int i = 0; i < (captain ? 3 : 4); i++) {
+        String[] pages = {"fleet", "work", "stores", "route", "settings"};
+        for (int i = 0; i < (captain ? 4 : 5); i++) {
             int target = i;
-            key(tr(pages[i]), 8 + i * 76, 24, 72, () -> { page = target; materialPage = 0; rebuildWidgets(); }, true)
+            key(tr(pages[i]), 8 + i * 61, 24, 58, () -> { page = target; materialPage = 0; rebuildWidgets(); }, true)
                     .selected(page == i);
         }
         var row = unit(report);
@@ -120,7 +127,7 @@ public final class DroneConsoleScreen extends Screen {
             key(tr("previous"), 8, 181, 45, () -> { materialPage--; rebuildWidgets(); }, materialPage > 0);
             key(tr("next"), 57, 181, 45, () -> { materialPage++; rebuildWidgets(); },
                     (materialPage + 1) * 7 < stockLines(report).size());
-        } else if (page == 3 && !captain) {
+        } else if (page == 4 && !captain) {
             var b = report.behavior();
             action(tr("auto", b.auto() ? "ON" : "OFF"), 8, 71, 85, DroneConsoleAction.AUTO, b.auto() ? 0 : 1, report);
             action(tr("policy", b.policy()), 97, 71, 130, DroneConsoleAction.POLICY,
@@ -191,6 +198,7 @@ public final class DroneConsoleScreen extends Screen {
             }
             return;
         }
+        detailTicks++;
         // Rebuild only when labels, actions, ordering or available pages change, preserving focus as telemetry moves.
         List<String> next = new ArrayList<>();
         next.add(Boolean.toString(seat.report.isPresent()));
@@ -210,6 +218,32 @@ public final class DroneConsoleScreen extends Screen {
             controls = next;
             rebuildWidgets();
         }
+        updateDetail(r);
+    }
+
+    private void updateDetail(DroneConsoleReport report) {
+        if (report == null || minecraft == null || minecraft.getConnection() == null) {
+            return;
+        }
+        int wanted = page == 3 && seat.report.isPresent()
+                ? unit(report).map(row -> row.drone().id().slot()).orElse(-1) : -1;
+        if (wanted == requestedDetailSlot && requestedDetailShip == report.ship().value()
+                && (wanted < 0 || detailTicks < nextDetailTick)) {
+            return;
+        }
+        if (wanted >= 0 || requestedDetailSlot >= 0) {
+            DroneConsoleClient.detail(menu.containerId, report, wanted);
+        }
+        requestedDetailSlot = wanted;
+        requestedDetailShip = report.ship().value();
+        nextDetailTick = detailTicks + 20;
+    }
+
+    private void releaseDetail() {
+        if (requestedDetailSlot >= 0 && lastReport != null && minecraft != null && minecraft.getConnection() != null) {
+            DroneConsoleClient.detail(menu.containerId, lastReport, -1);
+        }
+        requestedDetailSlot = -1;
     }
 
     @Override
@@ -240,6 +274,8 @@ public final class DroneConsoleScreen extends Screen {
                 for (int i = materialPage * 7; i < Math.min(lines.size(), (materialPage + 1) * 7); i++) {
                     text(g, lines.get(i), 9, 88 + (i % 7) * 12, INK);
                 }
+            } else if (page == 3) {
+                unit(r).ifPresent(u -> navigation(g, u));
             } else {
                 text(g, tr("priority"), 9, 114, AMBER);
             }
@@ -293,12 +329,88 @@ public final class DroneConsoleScreen extends Screen {
             text(g, tr("energy", u.returnMarginSeconds(), r.behavior().policy().reservePercent(
                     r.behavior().reservePercent())), 9, 125, DIM);
             Component detail = u.fault().or(d::fault).map(f -> tr("fault." + f.name().toLowerCase(Locale.ROOT)))
-                    .orElseGet(() -> progress(d, u, spec));
+                    .orElseGet(() -> navigationPending(u) ? tr("nav." + u.navigation().status().name()
+                            .toLowerCase(Locale.ROOT)) : progress(d, u, spec));
             var lines = font.split(detail, WIDTH - 18);
             for (int i = 0; i < Math.min(2, lines.size()); i++) {
                 g.drawString(font, lines.get(i), left + 9, top + 138 + i * 10, AMBER, false);
             }
         });
+    }
+
+    private static boolean navigationPending(Unit unit) {
+        DroneNavigationStatus status = unit.navigation().status();
+        return status != DroneNavigationStatus.IDLE && status != DroneNavigationStatus.FLYING
+                && status != DroneNavigationStatus.RETURNING;
+    }
+
+    private void navigation(GuiGraphics g, Unit unit) {
+        var nav = unit.navigation();
+        text(g, tr("nav." + nav.status().name().toLowerCase(Locale.ROOT)), 9, 69, AMBER);
+        text(g, tr("nav.detail", nav.waitingTicks() / 20, nav.replans(), nav.returnTicks() / 20), 9, 82, DIM);
+        routeProjection(g, unit, 9, 106, 145, 64, false);
+        routeProjection(g, unit, 165, 106, 145, 64, true);
+        text(g, tr("nav.top"), 9, 95, INK);
+        text(g, tr("nav.side"), 165, 95, INK);
+        text(g, tr("nav.legend"), 9, 177, DIM);
+        text(g, tr("nav.samples", nav.route().size(), nav.expandedNodes()), 9, 189, DIM);
+    }
+
+    /** Two orthographic projections expose vertical detours and the actual body clearance around the next path. */
+    private void routeProjection(GuiGraphics g, Unit unit, int x, int y, int w, int h, boolean side) {
+        var nav = unit.navigation();
+        var body = DroneAirframeBounds.of(unit.drone().grade(), unit.drone().state() == DroneState.DAMAGED);
+        List<ModelPoint> points = new ArrayList<>(nav.route());
+        if (points.isEmpty()) {
+            points.add(unit.drone().pose());
+        }
+        nav.obstruction().ifPresent(points::add);
+        double minX = points.stream().mapToDouble(ModelPoint::x).min().orElse(0) - body.radius() - 1;
+        double maxX = points.stream().mapToDouble(ModelPoint::x).max().orElse(0) + body.radius() + 1;
+        double minV = points.stream().mapToDouble(p -> side ? p.y() : p.z()).min().orElse(0)
+                - (side ? body.below() : body.radius()) - 1;
+        double maxV = points.stream().mapToDouble(p -> side ? p.y() : p.z()).max().orElse(0)
+                + (side ? body.above() : body.radius()) + 1;
+        double scale = Math.min((w - 6) / (maxX - minX), (h - 6) / (maxV - minV));
+        int ox = left + x + 3;
+        int oy = top + y + h - 3;
+        g.fill(left + x, top + y, left + x + w, top + y + h, 0xFF0A1219);
+        for (int i = 1; i < nav.route().size(); i++) {
+            ModelPoint a = nav.route().get(i - 1), b = nav.route().get(i);
+            double av = side ? a.y() : a.z(), bv = side ? b.y() : b.z();
+            int ax = ox + (int) Math.round((a.x() - minX) * scale);
+            int bx = ox + (int) Math.round((b.x() - minX) * scale);
+            int ay = oy - (int) Math.round((av - minV) * scale);
+            int by = oy - (int) Math.round((bv - minV) * scale);
+            int horizontal = Math.max(1, (int) Math.ceil(body.radius() * scale));
+            int above = Math.max(1, (int) Math.ceil((side ? body.above() : body.radius()) * scale));
+            int below = Math.max(1, (int) Math.ceil((side ? body.below() : body.radius()) * scale));
+            g.fill(Math.min(ax, bx) - horizontal, Math.min(ay, by) - above,
+                    Math.max(ax, bx) + horizontal + 1, Math.max(ay, by) + below + 1, 0x334B8E75);
+            routeLine(g, ax, ay, bx, by, GREEN);
+        }
+        ModelPoint pose = unit.drone().pose();
+        int px = ox + (int) Math.round((pose.x() - minX) * scale);
+        int py = oy - (int) Math.round(((side ? pose.y() : pose.z()) - minV) * scale);
+        g.fill(px - 2, py - 2, px + 3, py + 3, INK);
+        if (nav.obstruction().isPresent()) {
+            ModelPoint obstacle = nav.obstruction().orElseThrow();
+            int bx = ox + (int) Math.round((obstacle.x() - minX) * scale);
+            int by = oy - (int) Math.round(((side ? obstacle.y() : obstacle.z()) - minV) * scale);
+            routeLine(g, bx - 3, by - 3, bx + 3, by + 3, 0xFFFF7676);
+            routeLine(g, bx - 3, by + 3, bx + 3, by - 3, 0xFFFF7676);
+        }
+        g.renderOutline(left + x, top + y, w, h, 0xFF455B63);
+    }
+
+    private static void routeLine(GuiGraphics g, int x, int y, int endX, int endY, int color) {
+        int steps = Math.max(Math.abs(endX - x), Math.abs(endY - y));
+        for (int i = 0; i <= steps; i++) {
+            double f = steps == 0 ? 0 : (double) i / steps;
+            int px = x + (int) Math.round((endX - x) * f);
+            int py = y + (int) Math.round((endY - y) * f);
+            g.fill(px, py, px + 1, py + 1, color);
+        }
     }
 
     private Component progress(DroneView d, Unit u, DroneClass spec) {
@@ -410,8 +522,15 @@ public final class DroneConsoleScreen extends Screen {
 
     @Override
     public void onClose() {
+        releaseDetail();
         if (minecraft != null) {
             minecraft.setScreen(parent);
         }
+    }
+
+    @Override
+    public void removed() {
+        releaseDetail();
+        super.removed();
     }
 }

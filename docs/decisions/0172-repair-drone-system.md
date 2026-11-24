@@ -84,9 +84,13 @@ restores a destroyed drone.
 ### D8. Shared scheduling and bounded navigation
 
 One scheduler per ship assigns `RepairSystem` tasks by the six owner priority tiers, grade and reachability, one drone
-per task, and does not launch every drone for a minor task. Navigation is bounded A* in ship-local cells over
-`HullSurfaceIndex` with per-ship and server node budgets and cached paths invalidated by index revisions. Budgets and
-the Bastion 6-drone measurement: spec section 12.
+per task, and does not launch every drone for a minor task. Issue #803 supersedes the original navigation binding:
+resumable fine/coarse search reads a navigation-specific collision map through `ShipBlockPort`, with full airframe
+and tool approaches checked against actual shapes. `HullSurfaceIndex` keeps its shared exterior-exposure semantics.
+Per-request admission and per-ship/server budgets bound search, validation and retention. Temporary missing geometry,
+scheduling deferral, changed geometry, search limits and proved obstruction remain distinct. See
+[the navigation contract and qualification matrix](../drone-navigation.md); the Bastion live measurement remains
+part of spec section 12.
 
 ### D9. Damage Control gains commands; the MSD gains a drone layer
 

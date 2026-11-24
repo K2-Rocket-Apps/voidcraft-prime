@@ -878,7 +878,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.drone.DroneDevCommands.register(dispatcher, ship ->
                             Optional.ofNullable(repairDrones).flatMap(fleet -> fleet.fleet(ship)),
-                            ship -> Optional.ofNullable(droneBayMachinery).flatMap(bays -> bays.driveReport(ship))));
+                            ship -> Optional.ofNullable(droneBayMachinery).flatMap(bays -> bays.driveReport(ship)),
+                            ship -> Optional.ofNullable(repairDrones).flatMap(fleet -> fleet.consoleReport(ship))));
             // ADR-0149: one real handheld shot from a fake player, for the live check of personal combat.
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.personal.PersonalWeaponProbe.register(dispatcher));
@@ -1442,13 +1443,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
         droneBayPower = bayPower;
         droneBayMachinery = physicalBays;
         decompression.setMechanicalInterlock(physicalBays::permitsCrewAccess);
+        // Navigation reads collision shapes independently of the exterior classification used by hull effects.
+        var droneWorld = new dev.voidcraft.bootstrap.drone.DroneWorldGeometry(server, ships.directory(),
+                ships.state(), ships.locator(), ships.blocks(), key -> ships.engineIdFor(key).orElse(-1L));
+        var droneAirspace = new dev.voidcraft.domain.drone.ShipDroneAirspace(ships.directory(), ships.blocks(),
+                droneWorld);
+        ships.blocks().addStructureListener(droneAirspace);
+        damage.addCommitObserver(droneAirspace);
+        atmosphereDoorProjection.onCollisionChanged(droneAirspace::collisionChanged);
         dev.voidcraft.domain.drone.RepairDroneSystem drones = new dev.voidcraft.domain.drone.RepairDroneSystem(
                 dev.voidcraft.domain.drone.RepairDroneTuning.defaults(),
                 dev.voidcraft.domain.drone.DroneRepairBoard.late(() -> lateRepairs[0]),
                 new dev.voidcraft.domain.drone.DroneTaskTiers(
                         key -> registry.get(key).value().map(record -> record.typeId())),
-                new dev.voidcraft.domain.drone.DroneNavigator(
-                        new dev.voidcraft.domain.drone.HullSurfaceAirspace(surfaceIndex)),
+                new dev.voidcraft.domain.drone.DroneNavigator(droneAirspace),
                 bayPower,
                 new dev.voidcraft.domain.drone.ShipCargoPort() {
                     @Override

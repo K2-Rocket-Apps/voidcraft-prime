@@ -43,6 +43,7 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
     private final MinecraftServer server;
     private final VsShipAdapter ships;
     private final ComponentRegistry registry;
+    private java.util.function.BiConsumer<ShipHandle, BlockCell> collisionChanged = (ship, cell) -> {};
     private final AtmosphereDoorProjectionQueue queue = new AtmosphereDoorProjectionQueue();
     /**
      * Ships one of whose airlock controllers changed since the last sync, and each controller's last seen phase.
@@ -58,6 +59,11 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.registry = Objects.requireNonNull(registry, "registry");
+    }
+
+    /** Collision-only listeners run after a successful projection, without re-authoring atmosphere topology. */
+    public void onCollisionChanged(java.util.function.BiConsumer<ShipHandle, BlockCell> observer) {
+        collisionChanged = Objects.requireNonNull(observer, "observer");
     }
 
     /** Marks the incarnation for a bounded re-projection after lifecycle reconciliation. */
@@ -145,7 +151,7 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
         Map<BlockCell, Boolean> targets = queue.targets(
                 handle.ship(), registry.byCapability(handle.ship(), AtmosphereTypes.DOOR_CONTROLLABLE));
         for (Map.Entry<BlockCell, Boolean> target : targets.entrySet()) {
-            if (!project(level, target.getKey(), target.getValue())) {
+            if (!project(handle, level, target.getKey(), target.getValue())) {
                 return false;
             }
         }
@@ -189,7 +195,7 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
         }
     }
 
-    private boolean project(ServerLevel level, BlockCell cell, boolean open) {
+    private boolean project(ShipHandle handle, ServerLevel level, BlockCell cell, boolean open) {
         // The Ship API's BlockCell is the shipyard cell exposed by the adapter. This is the
         // explicit ship-local/block-space boundary: the projection never converts through the
         // ship's render or physics transform to address a Minecraft block.
@@ -211,6 +217,9 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
                 position,
                 current.setValue(AtmosphereDoorBlock.OPEN, open),
                 Block.UPDATE_CLIENTS));
+        if (applied[0]) {
+            collisionChanged.accept(handle, cell);
+        }
         if (applied[0] && current.getBlock() != RepairDroneRegistrations.BAY_LEAF_BLOCK) {
             // What the crew hear is the door the server moved, at the door: the client picks the sound.
             ShipCuePacket.broadcast(level, position,
