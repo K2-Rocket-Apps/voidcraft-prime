@@ -2,6 +2,7 @@ package dev.voidcraft.domain.drone;
 
 import dev.voidcraft.model.drone.DroneBaySite;
 import dev.voidcraft.model.ship.ShipKey;
+import java.util.List;
 import java.util.OptionalInt;
 
 /**
@@ -30,6 +31,16 @@ public interface DroneBayDoorPort {
      */
     default OptionalInt recoveryDelayTicks(ShipKey ship, DroneBaySite bay) {
         return OptionalInt.of(0);
+    }
+
+    /**
+     * Prices pressure changes from the complete fitted fleet, bounded by {@code DroneFleetSnapshot.MAX_BAYS}.
+     * Other bays may conserve their chamber gas in the same cabin before this drone returns. The sites come
+     * from the current fleet, including after reload; observing this forecast never moves gas or draws power.
+     * Aperture and existing single-bay providers retain their existing forecast through the default bridge.
+     */
+    default OptionalInt recoveryDelayTicks(ShipKey ship, DroneBaySite bay, List<DroneBaySite> fittedSites) {
+        return recoveryDelayTicks(ship, bay);
     }
 
     /** Legacy aperture installations have no lift. Fitted bays implement the full driven travel. */

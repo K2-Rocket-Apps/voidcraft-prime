@@ -1,5 +1,8 @@
 package dev.voidcraft.bootstrap.drone;
 
+import static dev.voidcraft.bootstrap.drone.DroneBayRecoveryForecast.cabinCell;
+import static dev.voidcraft.bootstrap.drone.DroneBayRecoveryForecast.chamberCell;
+
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock;
 import dev.voidcraft.adapter.fabric.drone.DroneBayControllerBlockEntity;
 import dev.voidcraft.adapter.fabric.drone.RepairDroneEntity;
@@ -92,26 +95,19 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
 
     @Override
     public OptionalInt recoveryDelayTicks(ShipKey ship, DroneBaySite bay) {
+        return recoveryDelayTicks(ship, bay, List.of(bay));
+    }
+
+    @Override
+    public OptionalInt recoveryDelayTicks(ShipKey ship, DroneBaySite bay, List<DroneBaySite> fittedSites) {
         var view = topology.published(ship).orElse(null);
         ShipHandle handle = ships.directory().resolve(ship).value().orElse(null);
-        if (handle == null || view == null || view.dirty() || !view.ownershipValid()) {
+        if (handle == null) {
             return OptionalInt.empty();
         }
-        var chamber = view.lookup().compartmentAt(chamberCell(bay))
-                .flatMap(id -> atmosphere.status(ship, id)).orElse(null);
-        var cabin = view.lookup().compartmentAt(cabinCell(bay))
-                .flatMap(id -> atmosphere.status(ship, id)).orElse(null);
-        if (chamber == null || cabin == null || chamber.id().equals(cabin.id())) {
-            return OptionalInt.empty();
-        }
-        var estimate = DroneBayPump.recoveryTicks(chamber.pressurePascals(), chamber.volumeCells(),
-                cabin.pressurePascals(), cabin.volumeCells(), exterior.pressurePascals(handle),
-                bay.design() == DroneBayDesign.BASTION, PUMP,
+        return DroneBayRecoveryForecast.ticks(bay, fittedSites, view, id -> atmosphere.status(ship, id),
+                exterior.pressurePascals(handle), PUMP,
                 atmosphere.tuning().molarPressurePerCubicMetre(), doors.tuning().pressureInterlockThresholdPascals());
-        // A depressurized ship already matching the exterior needs no pump. Actual seal and hardware gates
-        // still decide movement; only a positive pumping forecast needs the same intact rooms as equalise().
-        return estimate.orElse(0) > 0 && (chamber.breached() || cabin.breached())
-                ? OptionalInt.empty() : estimate;
     }
 
     public void forget(ShipKey ship) {
@@ -431,19 +427,6 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
             moved = atmosphere.transfer(site.ship, cabin.id(), chamber.id(), -flow);
         }
         return new Failure(DroneFaultCode.BAY_INTERLOCK, moved > 0 ? "equalising" : "no gas transferred", moved > 0);
-    }
-
-    private static BlockCell chamberCell(DroneBaySite bay) {
-        return bay.dock().offset(0, bay.design() == DroneBayDesign.BASTION ? 6 : 1, 0);
-    }
-
-    private static BlockCell cabinCell(DroneBaySite bay) {
-        return switch (bay.design()) {
-            case BASTION -> bay.dock();
-            case STRAKE_PORT -> bay.dock().offset(-5, 0, 0);
-            case STRAKE_STARBOARD -> bay.dock().offset(5, 0, 0);
-            default -> bay.dock().offset(-3, 0, 0);
-        };
     }
 
     private String obstruction(Site site) {

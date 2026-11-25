@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.atmosphere.AirlockTuning;
 import dev.voidcraft.domain.atmosphere.DecompressionTuning;
+import dev.voidcraft.model.drone.DroneFleetSnapshot;
+import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class DroneBayPumpTest {
@@ -136,5 +139,57 @@ class DroneBayPumpTest {
                         "forecasting from the initial cabin reserve must not veto gas conserved on launch");
             }
         }
+    }
+
+    @Test
+    void sixSharedChambersPriceTheirConservedGasBeforeAnyOfTheirPumpsMove() {
+        double nominal = 101325, molar = 2437.3847164667, threshold = 5000;
+        int single = DroneBayPump.recoveryTicks(nominal, 64, nominal, 1509,
+                0, true, PUMP, molar, threshold).orElseThrow();
+        List<DroneBayPump.Chamber> peers = Collections.nCopies(5, new DroneBayPump.Chamber(nominal, 64));
+        int fleet = DroneBayPump.recoveryTicks(nominal, 64, nominal, 1509,
+                0, true, PUMP, molar, threshold, peers).orElseThrow();
+        assertEquals(1322, single);
+        assertEquals(1604, fleet);
+        double afterAll = nominal + 6 * nominal * 64 / 1509;
+        assertTrue(fleet >= DroneBayPump.recoveryTicks(0, 64, afterAll, 1509,
+                0, true, PUMP, molar, threshold).orElseThrow(),
+                "a mission must budget the other five shafts before they raise the shared cabin pressure");
+    }
+
+    @Test
+    void oppositeSignedChambersCannotCancelTransferOrderExtremes() {
+        List<DroneBayPump.Chamber> peers = List.of(new DroneBayPump.Chamber(200000, 50));
+        int estimate = DroneBayPump.recoveryTicks(0, 50, 100000, 100,
+                100000, true, PUMP, 2400, 5000, peers).orElseThrow();
+        assertEquals(469, estimate,
+                "filling the empty shaft first can lower the cabin to50000Pa before the full peer returns gas");
+        int onlyHigh = DroneBayPump.recoveryTicks(100000, 50, 100000, 100,
+                100000, true, PUMP, 2400, 5000, peers).orElseThrow();
+        assertEquals(estimate, onlyHigh, "either transfer order needs the same largest pressure gap here");
+    }
+
+    @Test
+    void invalidPeerInputsStayUnavailableAndExtremeFiniteBudgetsNeverBecomeFree() {
+        for (DroneBayPump.Chamber peer : List.of(new DroneBayPump.Chamber(Double.NaN, 64),
+                new DroneBayPump.Chamber(Double.POSITIVE_INFINITY, 64), new DroneBayPump.Chamber(-1, 64),
+                new DroneBayPump.Chamber(101325, 0))) {
+            assertTrue(DroneBayPump.recoveryTicks(0, 64, 101325, 1509,
+                    0, true, PUMP, 2400, 5000, List.of(peer)).isEmpty());
+        }
+        assertTrue(DroneBayPump.recoveryTicks(0, 64, 101325, 1509,
+                0, true, null, 2400, 5000, List.of()).isEmpty());
+        for (double molar : new double[]{0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
+            assertTrue(DroneBayPump.recoveryTicks(0, 64, 101325, 1509,
+                    0, true, PUMP, molar, 5000, List.of()).isEmpty());
+        }
+        assertTrue(DroneBayPump.recoveryTicks(0, 64, 101325, 1509, 0, true, PUMP, 2400, 5000,
+                Collections.nCopies(DroneFleetSnapshot.MAX_BAYS, new DroneBayPump.Chamber(101325, 64))).isEmpty());
+        assertEquals(Integer.MAX_VALUE, DroneBayPump.recoveryTicks(0, 64, 101325, 1, 0, true, PUMP,
+                2400, 5000, List.of(new DroneBayPump.Chamber(Double.MAX_VALUE, Integer.MAX_VALUE))).orElseThrow());
+        AirlockTuning fast = new AirlockTuning(500, Double.MAX_VALUE, 50000, 48, 100, 16, 16);
+        assertEquals(1, DroneBayPump.recoveryTicks(0, 64, 101325, 1509,
+                0, true, fast, Double.MAX_VALUE, 5000, List.of()).orElseThrow(),
+                "positive pressure work still costs a tick if finite arithmetic underflows toward zero");
     }
 }

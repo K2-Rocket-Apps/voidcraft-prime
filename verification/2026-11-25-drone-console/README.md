@@ -53,13 +53,36 @@ and a checked two-segment detour to the physical mouth exists. The old productio
 replans 2,914 times and reaches `DISABLED_ADRIFT` at tick 6,000 with health 250, battery zero and its
 carried item conserved. No peer, bay reservation or pressure delay is present.
 [The baseline](ordinary-return-endpoint-d45b66c4-result.json) preserves the precise pose, shape and trace hashes.
+This is a controlled domain-port case: its thin shape can intersect the physical adapter's larger shaft
+exclusion. It does not prove that the full Minecraft bay adapter would admit that exact damaged bay.
 
 Ordinary homeward planning now declares the actual mouth position before choosing a checked departure.
 The resulting request preserves that endpoint throughout search, caching and final connector checks.
 Unavailable departure clearance remains waiting and does not consume the hard failed-plan counter.
 Collision envelopes, battery drain, traffic priority, the 100-attempt policy and all 208 physical
-recovery steps are unchanged. The committed full lifecycle regression is awaiting its postpublication
-run. This demonstrated defect is not attributed to CI #976 attempt 2 without the missing trace.
+recovery steps are unchanged. After publication at `7e91d271`, all 26 selected Java 17 tests passed.
+The exact formerly fatal case takes the checked detour, reaches the physical mouth at tick 26, completes
+all 208 recovery strokes at 234, and docks/unloads at 248 with 96% charge, health 250 and no fault.
+All 192 independently fetched blobs match, formatting is clean and the hydrated 157-source boundary
+check has zero violations. [Postpublication result](ordinary-return-endpoint-7e91d271-result.json) retains
+the exact scope and hashes. This demonstrated defect is not attributed to CI #976 attempt 2 without
+the missing trace.
+
+Two additional powered-bay lifecycles on published `7e91d271` prove the same offset problem at mission
+admission using an obstruction **outside both the real shaft and roof-pocket regions**. The actual mouth
+body and full vertical sweep are clear. An airborne `AssignTask` order is falsely refused with
+`NO_WORK_POSITION`; a full-charge, stocked AUTO bay remains docked through tick 100 with
+`NAVIGATION_START_BLOCKED`. The corresponding checked physical-mouth routes are clear and reversible,
+including the repaired target treated as solid. [Admission baselines](bay-mouth-admission-7e91d271-result.json)
+retain the observed power, faults, battery, material and source identities.
+
+The prospective airborne return now declares the real mouth. Both docked planning boundaries validate
+the mouth-to-first-waypoint connector, preserving the usual waypoint when clear and selecting a checked
+alternative otherwise. Its measured connector length and existing acceleration/deceleration allowance
+are priced in each reversible leg. No reserve, capacity, timeout or failed-plan policy changes. The
+three regression cases have separate traces and require paid repair/material accounting where
+applicable, the full mechanical travel and exact healthy docking. Their final execution follows
+publication; [PR #805](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/805) records the current results.
 
 A separately reviewed five-case pressure/admission probe finished with **three passes and two deadline
 failures**. It uses the production controller, navigator, finite battery/cargo, pump and flow math with
@@ -87,8 +110,15 @@ failed aggregate and exact source/evidence hashes. No battery policy was changed
 CI #977's full build on `d45b66c4` passed in 27m30s: zero format or source/bytecode boundary findings,
 fresh root and registry test tasks, and nine cached inward-module test tasks. Raw XML and JAR uploads
 hit quota, so no aggregate test count or downloaded-JAR identity is inferred. Its dedicated mission is
-still running at this snapshot. [Build accounting](ci-977-build-result.json) separates executed and
-cached work. This build predates the ordinary-return production correction.
+complete: its strict mission passed Overworld at tick 3,060 and space at 14,360. All six named panels
+were restored with real receipts, the complete queues emptied and all six drones physically docked.
+The completed console judge records 13 qualifying vacuum launches with 1,265 to 1,349 positive-transfer
+ticks and final pressures 4,924.112 to 4,979.338 Pa. Space maximum encoded packet was 1,961 bytes.
+Its later match gate failed 2 of 39 assertions: worst staging ticks 1,353.117 and 1,710.697 ms against
+the existing 1,000 ms limit. Both matches otherwise completed and reset; the process exited zero.
+Hull lint was skipped. [Build accounting](ci-977-build-result.json) and
+[live result](ci-977-live-result.json) preserve the exact source and console-only scope. This run
+predates the endpoint and shared-pressure corrections and does not identify CI #976's missing loss row.
 
 ## Root fixes
 
@@ -140,6 +170,35 @@ cargo observations from monopolizing a drone indefinitely. Only real inventory p
 
 Defaults remain AUTO/NORMAL. Hull and essential repairs are allowed under threat; finite material,
 battery, grade, collision and pressure requirements remain authoritative.
+
+### Return budget for bays sharing a cabin
+
+The single-bay forecast omitted gas transferred by neighboring shafts into the same cabin. In the
+controlled low-charge case, one mission was admitted with a 1,333-tick recovery estimate. Other chambers
+then raised the cabin pressure, increasing that cost to 1,588 ticks by launch completion. The drone
+immediately recalled. After docking, its fresh lower forecast permitted the same unproductive cycle.
+
+One isolated replay of the unchanged pressure model on the published endpoint-only `7e91d271` controller
+produced the exact same four fleet/event/pump/gas CSVs as the earlier production: thirty accepted launches,
+two paid repairs and ten tasks pending at the unchanged deadline. This isolates the pressure issue from
+the ordinary-return correction. [Parent baseline](partial-charge-parent-7e91d271-result.json) preserves
+the comparison and source/class identity. It remains a reduced-model deadline failure, not a live loss.
+
+The physical forecast now receives the complete fitted bay list, bounded by the existing eight-bay
+maximum. One clean authoritative topology view groups the actual cabin and distinct chamber identities;
+it counts a shared chamber only once and ignores bays on other cabins. Known retained gas in a breached
+peer still contributes because it can flow through an open connector. Clean absent/shared peer space
+cannot veto healthy-bay reassignment; a real same-cabin chamber with unavailable gas remains unknown.
+
+The estimate prices separate highest and lowest possible cabin pressures from these measured reservoirs.
+Positive and negative transfers are never netted together, because their order can expose either
+extreme. In the recorded vacuum state this prices 1,604 ticks before the neighboring pumps start, covering
+the observed later 1,588 without requiring a full charge. All gas transfer, cabin reserve, hardware and
+pressure interlocks remain authoritative. The existing measured zero-conditioning exception, finite
+battery, mission high-water estimate and bounded dirty-topology grace remain. Final focused tests and
+the predeclared model cases run after publication under the owner's workflow; current results are
+recorded on [PR #805](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/805). This section records
+the diagnosis and correction, without claiming an unexecuted after-pass.
 
 ### Bay traffic and recovery
 

@@ -1,0 +1,163 @@
+{
+  "head": "7e91d271e8e90d3e9b608b68abeec09efdb9f5aa",
+  "tree": "019902f7b4bdf044fb5fe36dda40ef33667cd832",
+  "scope": "Incremental actual Java17 compile of the changed controller and four selected test classes, using exact unchanged previously compiled production dependencies; not a new full build or game run",
+  "compiled_sources": {
+    "/workspace/scratch/d4fe1033e56f/voidcraft-prime/modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/drone/RepairDroneSystem.java": "d50b91cba7d9d7cd6f04a80fcc886d14694f67cc452e237a6d06224de5176dcb",
+    "/workspace/scratch/d4fe1033e56f/voidcraft-prime/modules/voidcraft-domain/src/test/java/dev/voidcraft/domain/drone/DroneRig.java": "b477af49b20bd261aa9af1f4e902850cb9d80cf7bf680980a3bdd16baf76e810",
+    "/workspace/scratch/d4fe1033e56f/voidcraft-prime/modules/voidcraft-domain/src/test/java/dev/voidcraft/domain/drone/DroneOrdinaryReturnEndpointTest.java": "d686764b4fa73f9ff2954a1f209c64f892c4784a3a1c33bd08f25add754cecd4",
+    "/workspace/scratch/d4fe1033e56f/voidcraft-prime/modules/voidcraft-domain/src/test/java/dev/voidcraft/domain/drone/DroneNavigatorTest.java": "0fa32b573bc944a74604f0673bf0db60b92d33836aaa325885ce98bde1287614",
+    "/workspace/scratch/d4fe1033e56f/voidcraft-prime/modules/voidcraft-domain/src/test/java/dev/voidcraft/domain/drone/DroneNavigationLifecycleTest.java": "97f9f90e6fef253d299be52bea38732dd15721bc3e61ac98577a8b8656ae3cd7",
+    "/workspace/scratch/d4fe1033e56f/voidcraft-prime/modules/voidcraft-domain/src/test/java/dev/voidcraft/domain/drone/DroneTrafficLifecycleTest.java": "7d4e5e1e444d20f0e0e75a54956da31ee39690127d07a0b9d03c55a07d4cdc8f"
+  },
+  "selected_classes": [
+    "DroneOrdinaryReturnEndpointTest",
+    "DroneNavigatorTest",
+    "DroneNavigationLifecycleTest",
+    "DroneTrafficLifecycleTest"
+  ],
+  "classpath_sha256": "653df2c192296640ab3b80a7aec4c0d617efbe69a4ee025a807a70061497cf87",
+  "published_blob_seal_sha256": "80f24140e987170bf4cb9d281d3027a785782a54d496942c74605601cfb0b874",
+  "junit_exit": 0,
+  "junit": {
+    "tests": 26,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "reports": [
+    {
+      "path": "/workspace/scratch/d4fe1033e56f/verification-work/ordinary-return-endpoint/published-7e91d271/reports/TEST-junit-jupiter.xml",
+      "sha256": "5481f92ff9d0e17961b6bde7dc38eb441bc0c6711917877f1cd016cc79c1fe0b",
+      "tests": 26,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "path": "/workspace/scratch/d4fe1033e56f/verification-work/ordinary-return-endpoint/published-7e91d271/reports/TEST-junit-platform-suite.xml",
+      "sha256": "3e4da9983ce21c7b47298cb4d45612cbc5ec67ac8a425480671c9fdfee3093c7",
+      "tests": 0,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "path": "/workspace/scratch/d4fe1033e56f/verification-work/ordinary-return-endpoint/published-7e91d271/reports/TEST-junit-vintage.xml",
+      "sha256": "c2c8972e09d6f56b7508a475e55fa3a7ecb38dc7b7977179758cfba68f345097",
+      "tests": 0,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "lifecycle_last_row": {
+    "tick": "248",
+    "state": "DOCKED_CHARGING",
+    "x": "1.0",
+    "y": "-10.5",
+    "z": "1.0",
+    "battery": "10380600",
+    "batteryPercent": "96",
+    "health": "250",
+    "fault": "",
+    "navigation": "IDLE",
+    "wait": "0",
+    "replans": "0",
+    "returnTicks": "0",
+    "route": "1.0:-10.5:1.0;0.5:0.5:0.5;0.5:-10.5:0.5",
+    "bayStroke": "0",
+    "recoveryMoves": "208",
+    "held": "0",
+    "locker": "1"
+  },
+  "trace_sha256": "690db9cebc15ae9c056bf43a5eb943989e85021c7198d85f4be3a0584e488b55",
+  "published_independent_identity": {
+    "exact_matched_blobs": 192,
+    "full_tree_entries": 11619,
+    "pr_changed_paths": 77,
+    "delta_files": 8,
+    "parent_compare": "/workspace/scratch/d4fe1033e56f/verification-work/ordinary-return-endpoint/published-7e91d271/parent-compare.json",
+    "published_identity": "/workspace/scratch/d4fe1033e56f/verification-work/ordinary-return-endpoint/published-identity-7e91d271.json"
+  },
+  "gates": {
+    "format": {
+      "exit": 0,
+      "paths": 8,
+      "report": "/workspace/scratch/d4fe1033e56f/verification-work/ordinary-return-endpoint/published-7e91d271/format-check.txt"
+    },
+    "source_boundary": {
+      "exit": 0,
+      "source_files": 157,
+      "resources": 6,
+      "violations": 0,
+      "report": "/workspace/scratch/d4fe1033e56f/verification-work/ordinary-return-endpoint/published-7e91d271/source-boundary.txt"
+    }
+  },
+  "baseline": {
+    "head": "d45b66c47e64b8430ee52fb4e9cbda86c8b1baeb",
+    "first_adrift_tick": 6000,
+    "battery": 0,
+    "health": 250,
+    "movement_samples": 0,
+    "replans": 2914,
+    "raw_evidence_hashes_still_match": true
+  },
+  "after_lifecycle": {
+    "first_motion_tick": 2,
+    "transitions": [
+      {
+        "tick": 0,
+        "state": "RETURN_APPROACH",
+        "pose": [
+          0.1,
+          0.5,
+          0.9
+        ],
+        "battery": 10800000
+      },
+      {
+        "tick": 26,
+        "state": "DOCKING",
+        "pose": [
+          1.0,
+          0.5,
+          1.0
+        ],
+        "battery": 10753200
+      },
+      {
+        "tick": 234,
+        "state": "CLAMPED",
+        "pose": [
+          1.0,
+          -10.5,
+          1.0
+        ],
+        "battery": 10380600
+      },
+      {
+        "tick": 248,
+        "state": "DOCKED_CHARGING",
+        "pose": [
+          1.0,
+          -10.5,
+          1.0
+        ],
+        "battery": 10380600
+      }
+    ],
+    "first_route": "0.1:0.5:0.9;1.5:0.5:0.5;1.0:0.5:1.0",
+    "all_asserted_actual_sweeps_clear": true,
+    "full_recovery_strokes": 208,
+    "exact_dock_and_material_return": true
+  },
+  "witness_and_python": {
+    "changed": false,
+    "rerun": false,
+    "reason": "This commit changes only the ordinary homeward controller, its test fixture/regression and evidence documentation."
+  },
+  "scope_limit": "The 26 selected tests passed on the current published controller. Earlier complete focused-suite and real-game results remain explicitly historical; this does not resolve or attribute CI976 attempt2 without its missing trigger row.",
+  "productionSourceCount": 97,
+  "verificationSealSha256": "399b4b7ede21c715708ee80d5a718811e9e2428fe8de84f171123823594317bb"
+}
