@@ -75,7 +75,7 @@ fixture reproduces the failure with the production clearance dimensions.
 
 The bay travel model now supplies the same clearance regions to both layers. A moving bay has
 priority over free flight; a blocker must move through checked airspace to a pose outside all active
-bay regions and keep that reservation until the mechanism clears. Every actual entity, hull,
+bay regions and respect those reservations while their mechanisms remain active. Every actual entity, hull,
 pressure, power and airframe-separation check remains in force. No battery or material is created.
 
 The same regression with 512 items in bounded physical cargo and long pressure holds exposed a
@@ -85,7 +85,7 @@ pressure cycle. A read-only physical-bay forecast now supplies that missing retu
 departure and recall. It uses actual pressure, volume, rated flow and the interlock threshold;
 routine short topology changes retain a previously validated mission estimate for a bounded time.
 This energy defect was reproduced in a controlled port fixture, not observed during the first
-Overworld live run. The real vacuum cycle remains a required subsequent verification.
+Overworld live run. The full real-server qualification and its exact revision are recorded on the PR.
 
 The subsequent real vacuum experiment exposed a separate admission failure: after one bay recovered,
 it could immediately start another long launch cycle across an older returner's approach. The waiting
@@ -97,6 +97,18 @@ keep working, and an existing mechanism finishes normally. A manual order keeps 
 assignment; automatic work remains available to another bay. Paused ordinary returns and explicit bay
 failures do not reserve an approach, while emergency and damaged returns retain their moving priority.
 Review also reproduced and removed exemptions based on stale outbound faults or unobserved power.
+
+The next vacuum replay completed eleven repairs but exposed a remaining pathfinding defect. Once a
+returner reached its checked escape pose, it waited through each active mechanism in turn. The navigator
+did not know those reserved volumes, so simply clearing the hold would choose the same blocked route.
+Navigation requests now carry an immutable, bounded snapshot of active bay regions as actual obstacles,
+including in resumable search, cache identity and final route validation. A returning flyer can leave its
+hold only after the normal bounded navigator finds a route around all active volumes to its own physical
+bay mouth. Departure from a fractional escape pose also checks those regions before choosing a grid cell.
+Normal swept-body, terrain, unknown-data and per-tick movement checks remain authoritative. The regression
+reproduces battery exhaustion on the published predecessor, then requires a 34%-charged returner to reach
+its own recovery while both other real Bastion mechanisms are still pumping, with all three drones safely
+redocked and the carried material conserved.
 
 ### Capital physics during relocation
 
@@ -283,8 +295,26 @@ Drone 17 finally entered its own recovery at 8,916 with insufficient charge to f
 per-tick catastrophic fleet row was 10,020: one drone adrift at zero battery, with health still 250.
 Six space repair commits completed, six tasks remained and four of six named targets were restored.
 The witness correctly failed, the server remained responsive and shutdown returned zero. This
-failure is distinct from the earlier physics watchdog and must pass an unchanged replay after
-the recovery-priority fix.
+failure is distinct from the earlier physics watchdog and motivated the recovery-priority fix.
+
+### Repeated local replay at `f55857b5`
+
+The next experiment used the same parent runtime, observers, commands, judges and deadlines. Independent
+comparison found that its only changed production payloads were `RepairDroneSystem` and its nested classes.
+The Overworld mission passed again at tick 3,100, with all twelve tasks complete and all six drones healthy
+at their physical docks. Natural vacuum execution showed the new conflict-local launch deferral working.
+
+The complete vacuum mission nevertheless failed. Drone 19 returned from its second repair at tick 8,820
+with 62% charge, then waited through bay 4's recovery (8,619–10,179) and bay 1's recovery (10,333–11,851).
+Its own recovery began at 11,979; the first actual adrift row was 12,590, after only 497 positive refill
+steps. Eleven paid repair commits completed, five of six named targets were restored, and one full-owner
+queue task remained. Health was still 250. There was no physics backlog or watchdog and shutdown returned
+zero. The unchanged complete-queue and healthy-return gates correctly rejected the phase. The frozen
+independent result is in [local-overlay-f55857b5-result.json](local-overlay-f55857b5-result.json).
+
+This failure exposed the cumulative hold described above. The navigation follow-up requires an actual
+safe detour while the other mechanisms remain active, followed by the same full real-server mission.
+The PR records that later result separately from these failed experimental revisions.
 
 ## Reproduction commands in a complete checkout
 

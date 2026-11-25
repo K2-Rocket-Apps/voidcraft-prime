@@ -1246,7 +1246,8 @@ public final class RepairDroneSystem
     /** A constrained mechanism cannot sidestep. Free flight clears its complete volume regardless of slot order. */
     private void requestBayYield(Fleet fleet, Drone drone, Drone owner, TickStamp now) {
         if (DroneBayTravel.clearanceRegions(fleet.bays.get(owner.bay).site).isEmpty()
-                || drone.paused || drone.state != DroneState.TRANSIT
+                || drone.paused && drone.state != DroneState.EMERGENCY_RECALL && drone.state != DroneState.DAMAGED
+                || drone.state != DroneState.TRANSIT
                 && (!drone.state.homebound() || constrained(drone) || drone.tethered)) {
             return;
         }
@@ -1284,6 +1285,9 @@ public final class RepairDroneSystem
             }
             requestBayYield(fleet, drone, owner, now);
             if (drone.yieldGoal == null || drone.yieldGoal.equals(drone.pose)) {
+                if (drone.yieldGoal != null && drone.state.homebound() && bypassBayHold(fleet, drone, now)) {
+                    return false;
+                }
                 if (drone.yieldGoal != null && now.tick() - owner.lastBayProgressTick <= 1) {
                     // This checked hold is waiting for real mechanism work, not an idle reservation.
                     drone.waitStarted = -1;
@@ -1325,6 +1329,40 @@ public final class RepairDroneSystem
             }
         }
         return true;
+    }
+
+    /** Reuse the bounded navigator after a checked escape instead of spending a whole pump cycle hovering. */
+    private boolean bypassBayHold(Fleet fleet, Drone drone, TickStamp now) {
+        List<BlockRegion> regions = activeBayRegions(fleet);
+        if (regions.size() > DroneNavigator.MAX_RESERVED_REGIONS) {
+            return false;
+        }
+        Bay home = fleet.bays.get(drone.bay);
+        DroneNavigator.Request request = new DroneNavigator.Request(fleet.ship, drone.pose.containingCell(),
+                home.site.mouth(), drone.cls.grade(), true, drone.state == DroneState.DAMAGED)
+                .avoiding(regions).arrivingAt(home.site.mouthPosition());
+        Optional<BlockCell> from = navigator.departureAvoiding(request, drone.pose, now);
+        if (from.isEmpty()) {
+            return false;
+        }
+        DroneNavigator.Plan result = plan(drone, request.startingAt(from.orElseThrow()), now);
+        if (result instanceof DroneNavigator.Plan.Found found) {
+            drone.setRoute(found.path());
+            drone.verifiedReturnTicks = flightEstimate(drone.cls, found.path());
+            drone.bayYieldOwner = null;
+            drone.yieldGoal = null;
+            drone.waitStarted = -1;
+            drone.trafficWaitStarted = -1;
+            cancelSearch(drone);
+            routeReady(drone);
+            return true;
+        }
+        if (result instanceof DroneNavigator.Plan.Unreachable) {
+            // This reservation can disappear after its real mechanism finishes; it is not a failed home route.
+            cancelSearch(drone);
+            drone.retryAt = now.tick() + NAVIGATION_RETRY_TICKS;
+        }
+        return false;
     }
 
     private void drain(Fleet fleet, Bay bay, Drone drone) {

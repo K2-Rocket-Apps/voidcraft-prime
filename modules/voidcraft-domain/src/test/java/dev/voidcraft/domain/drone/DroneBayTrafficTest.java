@@ -18,6 +18,7 @@ import dev.voidcraft.model.drone.DroneId;
 import dev.voidcraft.model.drone.DroneSnapshot;
 import dev.voidcraft.model.drone.DroneState;
 import dev.voidcraft.model.drone.DroneView;
+import dev.voidcraft.model.repair.RepairMaterial;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
@@ -110,6 +111,81 @@ class DroneBayTrafficTest {
             }
         }
         throw new AssertionError("both real mechanical recoveries and the deferred repair must finish: "
+                + rig.drones.consoleReport(SHIP.ship()));
+    }
+
+    @Test
+    void aReturnerEscapesThenFliesAroundTwoActiveRecoveryShaftsBeforeItsBatteryRunsOut() {
+        exerciseReservedBypass(DroneState.RETURN_APPROACH, false, 34);
+    }
+
+    @Test
+    void pausedEmergencyAndDamagedReturnsCanEscapeAndBypassAnActiveMechanism() {
+        exerciseReservedBypass(DroneState.EMERGENCY_RECALL, true, 34);
+        exerciseReservedBypass(DroneState.DAMAGED, true, 100);
+    }
+
+    private static void exerciseReservedBypass(DroneState returnState, boolean paused, int batteryPercent) {
+        MechanicalBays doors = new MechanicalBays();
+        doors.pressureTicks = 1403;
+        DroneRig rig = new DroneRig(doors);
+        List<DroneBaySite> bays = bastionBays().subList(0, 3);
+        rig.fit(bays, 64);
+        for (DroneBaySite bay : bays) {
+            rig.drones.commission(SHIP.ship(), bay.id(), ComponentGrade.CAPITAL, "BAY-" + bay.id().value(), true);
+        }
+        DroneFleetSnapshot saved = rig.drones.snapshot(SHIP.ship()).orElseThrow();
+        List<DroneSnapshot> units = saved.drones().stream().map(drone -> {
+            boolean flying = drone.id().slot() == 3;
+            DroneBaySite bay = bays.get(drone.id().slot() - 1);
+            return new DroneSnapshot(drone.id(), drone.bay(), drone.grade(), drone.designation(),
+                    flying ? returnState : DroneState.DOCKING,
+                    flying && returnState == DroneState.DAMAGED ? 20 : drone.health(),
+                    flying ? drone.battery() * batteryPercent / 100 : drone.battery(),
+                    flying ? new ModelPoint(6.5, 43.5, -90.2) : DroneBayTravel.at(bay, 114).drone(),
+                    flying ? List.of(new RepairMaterial(PLATING, 1)) : List.of(), List.of(), flying && paused);
+        }).toList();
+        rig.drones.install(new DroneFleetSnapshot(saved.ship(), saved.behavior(), saved.locker(),
+                saved.lockerCapacity(), saved.bays(), units, saved.nextActionSequence()));
+        doors.units = () -> rig.drones.fleet(SHIP.ship()).orElseThrow().drones();
+        doors.strokes.put(1L, 114);
+        doors.strokes.put(2L, 114);
+        doors.strokes.put(3L, DroneBayTravel.end(bays.get(2)));
+        for (int x = -25; x <= 25; x++) {
+            for (int z = -99; z <= -65; z++) {
+                rig.airspace.block(new BlockCell(x, 39, z));
+            }
+        }
+        // Her own four-cell hatch is open for recovery, including the lower bounds of the limp airframe.
+        for (int x = 5; x <= 8; x++) {
+            for (int z = -79; z <= -76; z++) {
+                rig.airspace.open(new BlockCell(x, 39, z));
+            }
+        }
+        DroneId returning = DroneId.of(SHIP.ship(), 3);
+        boolean bypassedWhileBothOwnersWorked = false;
+        for (int tick = 0; tick < 4000; tick++) {
+            rig.step();
+            List<DroneView> current = doors.units.get();
+            assertSeparated(current);
+            assertFalse(current.stream().anyMatch(unit -> unit.state() == DroneState.DISABLED_ADRIFT),
+                    "a safe route around existing recovery shafts must not wait out two full pressure cycles");
+            if (rig.drones.drone(returning).orElseThrow().state() == DroneState.DOCKING
+                    && current.stream().filter(unit -> unit.id().slot() != 3)
+                            .allMatch(unit -> unit.state() == DroneState.DOCKING)) {
+                bypassedWhileBothOwnersWorked = true;
+            }
+            if (current.stream().allMatch(unit -> settled(unit.state()))) {
+                assertTrue(bypassedWhileBothOwnersWorked,
+                        "the returning body must reach its own shaft while both other reservations remain active");
+                assertEquals(1, rig.drones.lockerCount(SHIP.ship(), PLATING));
+                assertEquals(0, rig.drones.holdCount(returning, PLATING));
+                assertEquals(Set.of(1L, 2L, 3L), doors.recoveredBays);
+                assertEquals(bays.get(2).dockPosition(), rig.drones.drone(returning).orElseThrow().pose());
+                return;
+            }
+        }
+        throw new AssertionError("the verified detour and all physical recoveries must finish: "
                 + rig.drones.consoleReport(SHIP.ship()));
     }
 
