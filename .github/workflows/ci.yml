@@ -303,7 +303,9 @@ jobs:
 
       - name: Repair Bastion automatically and verify Damage Control packets
         shell: bash
-        run: python3 scripts/repair-drone-smoke.py
+        run: |
+          python3 -m unittest discover -s verification/repair-drone-live/bastion -p 'test_*.py' -q
+          python3 scripts/repair-drone-smoke.py
 
       - name: Run two operator-configured matches and verify the health records
         shell: bash

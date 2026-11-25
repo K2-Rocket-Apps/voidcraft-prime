@@ -325,15 +325,37 @@ def require_complete(summary):
 
 
 class Console:
-    def __init__(self, run, seconds=900):
+    def __init__(self, run, seconds=900, process=None):
         self.run = run
         self.log = run.parent / 'server.log'
         self.pipe = run.parent / 'console'
         self.timeout = seconds
+        self.process = process
+
+    def check_alive(self):
+        """A crashed server cannot contribute old observations to an unfinished mission."""
+        crashes = sorted((self.run / 'crash-reports').glob('*.txt'))
+        if crashes:
+            raise EvidenceError(f'Dedicated server wrote crash report {crashes[-1].name}')
+        if self.log.exists():
+            with self.log.open('rb') as source:
+                source.seek(max(0, self.log.stat().st_size - 65536))
+                tail = source.read().decode(errors='replace')
+            failed = re.search(r'[^\n]*(?:Encountered an unexpected exception|'
+                               r'Failed to start the minecraft server|Exception in server tick loop|'
+                               r'A single server tick took|This crash report has been saved to:|'
+                               r'Task :runServer FAILED)[^\n]*', tail)
+            if failed:
+                raise EvidenceError(f'Dedicated server failed: {failed[0].strip()}')
+        if self.process is not None:
+            code = self.process.poll()
+            if code is not None:
+                raise EvidenceError(f'Dedicated server process exited {code} before mission completion')
 
     def expect(self, pattern, offset=0, timeout=None):
         deadline = time.monotonic() + (self.timeout if timeout is None else timeout)
         while time.monotonic() < deadline:
+            self.check_alive()
             with self.log.open() as log:
                 log.seek(offset)
                 chunk = log.read()
@@ -346,6 +368,7 @@ class Console:
         raise TimeoutError(f'No {pattern!r} in {self.log} after byte {offset}')
 
     def send(self, command):
+        self.check_alive()
         if not stat.S_ISFIFO(self.pipe.stat().st_mode):
             raise EvidenceError('The server console must be the disposable run FIFO')
         print(command, flush=True)
@@ -363,6 +386,7 @@ class Console:
         return self.expect(pattern, offset, timeout)
 
     def samples(self, filename, run_id, ship):
+        self.check_alive()
         path = self.run / filename
         return scoped(csv_rows(path.read_text()), run_id, ship) if path.exists() else []
 
@@ -416,7 +440,7 @@ def run(options):
         raise EvidenceError('Specify a valid drone count and simultaneous deployment requirement')
     if options.seconds <= 0 or options.energy <= 0 or int(options.ship) <= 0:
         raise EvidenceError('Timeout, damage energy and ship ID must be positive')
-    server = Console(options.run)
+    server = Console(options.run, process=getattr(options, 'server_process', None))
     run_id = str(uuid.uuid4())
     space = getattr(options, 'space', False)
     summary = {'schema': 2, 'run': run_id, 'status': 'FAIL', 'timedOut': False, 'targets': targets,

@@ -87,6 +87,36 @@ routine short topology changes retain a previously validated mission estimate fo
 This energy defect was reproduced in a controlled port fixture, not observed during the first
 Overworld live run. The real vacuum cycle remains a required subsequent verification.
 
+### Capital physics during relocation
+
+CI #967 completed the Overworld repair mission, then exposed the previously documented ADR-0082
+drag-controller backlog during the Bastion's move to space. The current production hull has 203,415
+blocks inside 608,000 bounding cells, below the old 2,000,000-cell safeguard. The inventory regression
+had checked the old 1,598-block scenario fixture instead of the production Bastion. All six drones
+were still doing valid launch pump-down when the server's physics-frame backlog reached the watchdog.
+
+The performance policy now retains the volume fallback and also recognizes at least 150,000 known
+blocks. The actual generator inventory shows that only the production Bastion changes classification;
+the smaller craft and lower scale probes retain their existing behavior. Generic streamed construction
+announces its already materialized workload before writing sections. A supported plain binary marker
+retains capital qualification, and a supported synchronous ship-load callback disables a replacement
+controller before its first physics frame is published. It does not drain in that callback; the existing
+four-physics-firing gate and bounded normal drain remain unchanged.
+
+Existing unmarked hulls use a bounded resident-block lower bound. A complete legacy Bastion can qualify
+before its first frame; partial observations never become a fabricated complete count. The exact Ship API
+count still refuses incomplete residency. The detailed ordering limit for an initially unclassified,
+partially loaded legacy hull is recorded in
+[ADR-0082 Amendment 3](../../docs/decisions/0082-capital-hulls-fly-without-valkyrien-skies-aerodynamics.md).
+Late qualification cannot undo an engine step that already began. Known construction, saved qualification
+and latched replacements avoid that window. No temporary aerodynamic flag restoration or new private-engine
+exception was added.
+
+Independent review also checks that construction-advisory retries reuse one materialized hull, and that
+qualification, unload and shutdown release resident chunk observation references. The real-controller
+regressions queue 203,415 actual events and retain the existing concurrent in-flight drain tests. These
+in-process results do not replace the required new full server vacuum mission; the PR records its outcome.
+
 ## Executed local evidence
 
 - Actual Java 17, JUnit, mapped Minecraft/Fabric libraries and the existing compiled baseline were
@@ -180,6 +210,46 @@ This is live codec evidence for that workload; the richer 17,199-byte regression
 separate proof at the byte-budget boundary. The overall live smoke is still a failure until a
 subsequent run completes both repair/redock cycles. Build and runtime evidence are retained in
 the run's `build-reports` and `dedicated-server-smoke` artifacts; the PR records the latest result.
+
+### CI #967: full build and Overworld mission passed; space was interrupted by a watchdog
+
+[CI #967](https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45591055285) tested
+`60e19d14`. Its complete Gradle build passed in 40m41s: 11,496 Java cases passed, none failed,
+and the same five Windows-only cases were skipped on Linux. The 1,837 suites include 9,201 fresh
+cases and 2,300 cases from the unchanged build-tools, contract and model caches. All changed-area
+drone, Nullstar and decompression suites ran fresh. Formatting and both architecture checks passed.
+Artifact identity, checksum and exact accounting are in [ci-967-build-summary.json](ci-967-build-summary.json).
+
+The real six-drone Bastion completed its Overworld mission in 2,980 simulation ticks. All six
+target panels were restored, all 12 repair tasks settled, and 12 distinct material receipts consumed
+exactly 12 hull plating. The complete queue was empty at ticks 3,220 and 3,240. All six bays completed
+physical launch and recovery cycles; every drone returned to its own cradle. Minimum observed health
+was 250 and minimum battery was 66%, with no adrift, destroyed or misplaced drone. The actual packet
+codec passed 158 observations, with a maximum of 1,379 bytes. Independent rejudging of the retained
+rows passed the original gates. The complete phase evidence is in
+[ci-967-live-result.json](ci-967-live-result.json).
+
+Natural relocation to space succeeded. All six drones then automatically entered PREFLIGHT with
+assigned repair tasks. Before the simulation stopped, each had 360–453 measured positive exterior
+pumping ticks at the real 2 mol/tick rate. Every final bay observation had a distinct, valid 64-cell
+chamber and 1,509-cell cabin, conserving transferred gas to within 1.4e-11 mol. Chamber pressures
+were still 66.8–74.1 kPa, correctly above the 5 kPa opening threshold. Final health was 250 and
+batteries were 82–100%; no vacuum launch or repair had yet completed.
+
+The actual server crashed at 10:54:51 UTC with `java.lang.Error: Watchdog`. The captured server
+thread was waiting in VS `FQ.postTickGame`, while the physics thread was in `Eh.physTick`. The
+preceding log records physics-frame backpressure while real pressure progress continued. That
+single sampled stack does not establish corruption or a drone energy failure. The space cycle and
+the complete dedicated-server job remain failed; neither vacuum recovery nor the required completed
+launch after more than 600 pumping ticks is claimed from this run. The PR records the continuing
+investigation and later results.
+
+The launcher originally noticed the failure only at its repair deadline. It now checks actual
+process liveness, crash reports and fatal server log records before consuming observations or
+waiting for console responses. A server crash fails immediately and is recorded separately from
+a genuine repair deadline. Regression tests preserve normal optional-compatibility warnings and
+reject stale successful startup markers after process exit. Physical and material acceptance gates
+are unchanged.
 
 ## Reproduction commands in a complete checkout
 

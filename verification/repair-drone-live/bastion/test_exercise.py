@@ -345,9 +345,9 @@ class FakeClock:
 
 
 class RunControlTest(unittest.TestCase):
-    def execute_fixture(self, redock, adrift=False, pending_tasks=0, queue_clears=False):
+    def execute_fixture(self, redock, adrift=False, pending_tasks=0, queue_clears=False, crashed=False):
         class FixtureConsole:
-            def __init__(self, run):
+            def __init__(self, run, **kwargs):
                 self.damaged = False
                 self.queue_polls = 0
 
@@ -366,6 +366,8 @@ class RunControlTest(unittest.TestCase):
                 return None
 
             def samples(self, filename, *args):
+                if self.damaged and crashed:
+                    raise exercise.EvidenceError('Dedicated server wrote crash report watchdog-server.txt')
                 if filename == 'fleet-ticks.csv':
                     rows = [tick(n, commits=0) for n in range(1, 161)]
                     if self.damaged:
@@ -399,7 +401,7 @@ class RunControlTest(unittest.TestCase):
             with patch.object(exercise, 'Console', FixtureConsole), patch.object(
                     exercise.time, 'monotonic', clock.monotonic), patch.object(
                     exercise.time, 'sleep', clock.sleep), contextlib.redirect_stdout(io.StringIO()):
-                if redock and (not pending_tasks or queue_clears):
+                if redock and (not pending_tasks or queue_clears) and not crashed:
                     exercise.run(options)
                 else:
                     with self.assertRaises(exercise.EvidenceError):
@@ -445,6 +447,12 @@ class RunControlTest(unittest.TestCase):
         self.assertIn('adrift', result['error'])
         self.assertEqual('failure-overworld-drones.txt', result['failureDroneReport'])
 
+    def test_server_crash_fails_before_repair_deadline_and_is_not_a_timeout(self):
+        result = self.execute_fixture(False, crashed=True)
+        self.assertEqual('FAIL', result['status'])
+        self.assertFalse(result['timedOut'])
+        self.assertIn('watchdog-server.txt', result['error'])
+
     def test_failure_report_records_unhealthy_fleet_without_issuing_orders(self):
         calls = []
         class Diagnostics:
@@ -457,6 +465,60 @@ class RunControlTest(unittest.TestCase):
             report = exercise.capture_failure_report(Diagnostics(), root, 1, 'overworld')
             self.assertIn('DISABLED_ADRIFT', (root / report).read_text())
             self.assertEqual(['voidcraftdev drones 1'], calls)
+
+
+class ConsoleLivenessTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.run = self.root / 'run'
+        self.run.mkdir()
+        self.log = self.root / 'server.log'
+        self.log.write_text('[Server thread/INFO] Done (1.0s)!\n')
+
+    def test_crash_report_invalidates_old_csv_even_while_wrapper_is_alive(self):
+        crashes = self.run / 'crash-reports'
+        crashes.mkdir()
+        (crashes / 'watchdog-server.txt').write_text('Description: Watching Server\n')
+        server = exercise.Console(self.run, process=SimpleNamespace(poll=lambda: None))
+        with self.assertRaisesRegex(exercise.EvidenceError, 'watchdog-server.txt'):
+            server.samples('fleet-ticks.csv', 'old-run', 1)
+
+    def test_watchdog_log_fails_before_a_crash_report_has_finished_writing(self):
+        self.log.write_text('[Server Watchdog/ERROR] A single server tick took 60.00 seconds\n')
+        with self.assertRaisesRegex(exercise.EvidenceError, 'single server tick'):
+            exercise.Console(self.run).check_alive()
+
+    def test_failed_gradle_child_is_detected_without_a_process_handle(self):
+        self.log.write_text('> Task :runServer FAILED\n')
+        with self.assertRaisesRegex(exercise.EvidenceError, 'runServer FAILED'):
+            exercise.Console(self.run).check_alive()
+
+    def test_any_process_exit_before_mission_completion_fails(self):
+        for code in (0, 1, -9):
+            with self.subTest(code=code):
+                server = exercise.Console(self.run, process=SimpleNamespace(poll=lambda: code))
+                with self.assertRaisesRegex(exercise.EvidenceError, f'exited {code}'):
+                    server.check_alive()
+
+    def test_old_startup_success_cannot_hide_a_crashed_server(self):
+        server = exercise.Console(self.run, process=SimpleNamespace(poll=lambda: 1))
+        with self.assertRaisesRegex(exercise.EvidenceError, 'exited 1'):
+            server.expect(r'Done \(')
+
+    def test_commands_are_not_written_after_process_exit(self):
+        server = exercise.Console(self.run, process=SimpleNamespace(poll=lambda: 1))
+        with self.assertRaisesRegex(exercise.EvidenceError, 'exited 1'):
+            server.send('voidcraftdev drones 1')
+
+    def test_nonfatal_optional_compatibility_warnings_do_not_fail_liveness(self):
+        self.log.write_text('[main/WARN] Error loading class: optional.compat.Class\n'
+                            '[main/ERROR] No data fixer registered for valkyrienskies:ship_mounting_entity\n'
+                            '[Server thread/INFO] Done (1.0s)!\n')
+        server = exercise.Console(self.run, process=SimpleNamespace(poll=lambda: None))
+        server.check_alive()
+        self.assertEqual('Done (', server.expect(r'Done \(')[0])
 
 
 class SpaceResidencyTest(unittest.TestCase):

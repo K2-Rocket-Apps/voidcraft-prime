@@ -616,6 +616,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        VsShipAdapter.registerAttachments();
         initialize(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
     }
 

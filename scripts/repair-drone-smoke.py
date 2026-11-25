@@ -161,7 +161,14 @@ def stop_server(process, console):
         try:
             console.send('stop')
             return process.wait(timeout=120)
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as failure:
+            if isinstance(failure, RuntimeError):
+                # The watchdog logs its fatal line before finishing the thread dump. Let its
+                # normal crash exit preserve that evidence before terminating a stuck wrapper.
+                try:
+                    return process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
             os.killpg(process.pid, signal.SIGTERM)
             try:
                 process.wait(timeout=30)
@@ -254,12 +261,13 @@ def run(options):
                                        stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             phases = summary['phases'] = {}
             result = exercise.run(argparse.Namespace(run=run_dir, spawn=True, space=False, ship='1', energy=96,
-                                                    seconds=options.seconds, units=6, peak_away=6, targets=None))
+                                                    seconds=options.seconds, units=6, peak_away=6, targets=None,
+                                                    server_process=process))
             phases['overworld'] = {'exercise': result,
                                    'wire': verify_wire(run_dir / 'decompression-wire.csv', result)}
             result = exercise.run(argparse.Namespace(run=run_dir, spawn=False, space=True,
                                                     ship=str(result['ship']), energy=96, seconds=options.seconds,
-                                                    units=6, peak_away=6, targets=None))
+                                                    units=6, peak_away=6, targets=None, server_process=process))
             phases['space'] = {'exercise': result,
                                'wire': verify_wire(run_dir / 'decompression-wire.csv', result),
                                'pump': verify_vacuum_pump(run_dir / 'bay-pump.csv', result)}
@@ -283,9 +291,11 @@ def run(options):
         signal.signal(signal.SIGALRM, previous_alarm_handler)
         if process is not None and process.poll() is None:
             try:
-                stop_server(process, console)
+                summary['serverExit'] = stop_server(process, console)
             except Exception as error:
                 summary['shutdownError'] = f'{type(error).__name__}: {error}'
+        if process is not None and process.poll() is not None:
+            summary.setdefault('serverExit', process.returncode)
         if keeper is not None:
             os.close(keeper)
         evidence.mkdir(parents=True, exist_ok=True)

@@ -65,6 +65,19 @@ public interface ShipBlockPort {
     }
 
     /**
+     * Gives the backend the occupied workload of an already materialized construction plan, before its
+     * first section is committed. This prepares scale-dependent engine work; it writes no block and grants
+     * no mutation permission. The count is the full planned hull, not a repeated section or mutation count.
+     * Backends without such preparation keep their existing behavior.
+     *
+     * @return whether the current incarnation accepted the advisory
+     */
+    default boolean prepareConstruction(ShipHandle ship, long occupiedBlocks) {
+        if (occupiedBlocks < 0) { throw new IllegalArgumentException("negative construction workload"); }
+        return true;
+    }
+
+    /**
      * The largest region {@link #sampleRegion} will answer for, in cells.
      *
      * <p>ADR-0003 owns the number. This port owns the fact that there is one, that it is visible

@@ -73,6 +73,9 @@ final class VsCapitalDragState {
     private final LongSupplier clock;
 
     private boolean disabled;
+    private boolean qualified;
+    private long knownBlocks;
+    private final VsOccupiedBlockCount.Cache workload = new VsOccupiedBlockCount.Cache();
     private DragController controller;
     private VsDisabledDragQueue queue;
     private long gateOpensAtFiring;
@@ -158,6 +161,26 @@ final class VsCapitalDragState {
         return disabled;
     }
 
+    /** Records a real count or a materialized build before any of its sections are committed. */
+    void prepare(long blocks) {
+        if (blocks < 0) { throw new IllegalArgumentException("negative hull workload"); }
+        knownBlocks = Math.max(knownBlocks, blocks);
+        qualified |= VsCapitalAerodynamics.applies(null, knownBlocks);
+        if (qualified) { workload.forget(); }
+    }
+
+    /** Restores the persisted classification; an absent/incomplete current count never demotes a capital. */
+    void retainQualification() {
+        qualified = true;
+        workload.forget();
+    }
+
+    long knownBlocks() { return knownBlocks; }
+
+    boolean qualified() { return qualified || disabled; }
+
+    VsOccupiedBlockCount.Cache workload() { return workload; }
+
     /** @return the handle on the controller's queue, or null before the aerodynamics are off */
     VsDisabledDragQueue queue() {
         return queue;
@@ -179,7 +202,22 @@ final class VsCapitalDragState {
      *     the engine gave her a new controller
      */
     boolean reconcile(AABBic bound, Supplier<DragController> current, LongSupplier physicsFirings) {
-        if (!disabled && !VsCapitalAerodynamics.applies(bound)) {
+        if (!qualified() && !VsCapitalAerodynamics.applies(bound, knownBlocks)) { return false; }
+        DragController now = current.get();
+        if (now == null) { return false; }
+        if (protect(bound, () -> now, physicsFirings)) {
+            return true;
+        }
+        if (disabled) { drain(physicsFirings); }
+        return false;
+    }
+
+    /**
+     * Protects a new/replacement controller before its first physics frame. This path never drains a queue;
+     * normal reconciliation still waits for the four physics firings even when the disable happened early.
+     */
+    boolean protect(AABBic bound, Supplier<DragController> current, LongSupplier physicsFirings) {
+        if (!qualified() && !VsCapitalAerodynamics.applies(bound, knownBlocks)) {
             return false;
         }
         DragController now = current.get();
@@ -198,13 +236,14 @@ final class VsCapitalDragState {
             switchOff(now, physicsFirings);
             return true;
         }
-        drain(physicsFirings);
         return false;
     }
 
     private void switchOff(DragController drag, LongSupplier physicsFirings) {
         VsCapitalAerodynamics.disable(drag);
         disabled = true;
+        qualified = true;
+        workload.forget();
         controller = drag;
         // Counted from after the flag is written (see the class comment): a reading taken before could miss
         // firings that land while the switches are being thrown.

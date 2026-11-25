@@ -4,11 +4,56 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, call, patch
 
 spec = importlib.util.spec_from_file_location(
     'repair_drone_smoke', Path(__file__).resolve().parents[3] / 'scripts/repair-drone-smoke.py')
 smoke = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(smoke)
+
+
+class ServerShutdownTest(unittest.TestCase):
+    def test_watchdog_gets_bounded_time_to_finish_its_crash_report(self):
+        process = Mock(pid=123, returncode=1)
+        process.poll.return_value = None
+        process.wait.return_value = 1
+        console = Mock()
+        console.send.side_effect = RuntimeError('Dedicated server failed: watchdog')
+        with patch.object(smoke.os, 'killpg') as kill:
+            self.assertEqual(1, smoke.stop_server(process, console))
+        process.wait.assert_called_once_with(timeout=5)
+        kill.assert_not_called()
+
+    def test_a_failed_wrapper_still_running_after_grace_is_terminated(self):
+        process = Mock(pid=123)
+        process.poll.return_value = None
+        process.wait.side_effect = [smoke.subprocess.TimeoutExpired('runServer', 5), -15]
+        console = Mock()
+        console.send.side_effect = RuntimeError('Dedicated server failed: watchdog')
+        with patch.object(smoke.os, 'killpg') as kill:
+            with self.assertRaisesRegex(RuntimeError, 'did not stop cleanly'):
+                smoke.stop_server(process, console)
+        self.assertEqual([call(timeout=5), call(timeout=30)], process.wait.call_args_list)
+        kill.assert_called_once_with(123, smoke.signal.SIGTERM)
+
+    def test_an_already_exited_server_returns_its_actual_code_without_console_io(self):
+        process = Mock(returncode=1)
+        process.poll.return_value = 1
+        console = Mock()
+        self.assertEqual(1, smoke.stop_server(process, console))
+        console.send.assert_not_called()
+        process.wait.assert_not_called()
+
+    def test_live_server_still_uses_normal_clean_shutdown(self):
+        process = Mock()
+        process.poll.return_value = None
+        process.wait.return_value = 0
+        console = Mock()
+        with patch.object(smoke.os, 'killpg') as kill:
+            self.assertEqual(0, smoke.stop_server(process, console))
+        console.send.assert_called_once_with('stop')
+        process.wait.assert_called_once_with(timeout=120)
+        kill.assert_not_called()
 
 
 class WireEvidenceTest(unittest.TestCase):

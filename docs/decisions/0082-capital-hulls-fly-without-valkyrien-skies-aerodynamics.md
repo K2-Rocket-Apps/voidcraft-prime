@@ -457,3 +457,105 @@ the architecture rule was tightened to test source only.
   200, 9 of 100 and 12 of 200 trials, the gated drain in 0 of 200, 0 of 100 and 0 of 200
   (`evidence/drain-race.txt`).
 - The soak and the in-process drain cost, above and in `docs/uss-tempest.md`.
+
+## Amendment 3 (PR #805): compact capital workloads and protection before first physics publication
+
+The repair-drone acceptance run exposed a gap in the bound-only proxy. In CI967 at
+`60e19d1499bad7a2d1b2eaf1d8d828b004fc4388`, the current Bastion completed the Overworld repair cycle:
+all six drones deployed, all twelve jobs settled, and all six physically returned. After the same carrier moved
+to `voidcraft:space`, the engine's new drag controller began rebuilding its surfaces. At the watchdog report,
+the physics thread was in the pinned controller's face-set iteration and the server was throttled by
+`FQ.postTickGame`'s game-frame backlog. All six drone bays were still making real, conserved pressure-transfer
+progress; no drone had become adrift or run out of charge in that phase. The complete vacuum repair cycle was
+not verified by that failed run.
+
+The original inventory had retained `ScenarioHulls.bastion()`, a 1,598-block fixture. The production
+`BastionHull.blueprint()` has 203,415 occupied blocks inside an 80×40×190 bound: 608,000 cells, well below the
+2,000,000-cell guard. The guard never ran for it. This was the wrong proxy for the cost Amendment 2 had already
+identified: processing queued block changes against the exposed-face sets. Moreover, disabling a replacement
+controller at the next P0 cannot stop a reconstruction step that has already entered its loop.
+
+### Decision and boundaries
+
+1. **Retain the bound fallback and add a known workload criterion.** `CapitalHullBound.WORKLOAD_BLOCKS` is
+   150,000 occupied blocks; either that workload or the existing 2,000,000 bounding cells qualifies. This is
+   the same performance rule for every hull, independent of its name, scenario, dimension or gameplay class.
+   The actual generator inventory pins the resulting classifications:
+
+   | Hull | Occupied blocks | Bounding cells | Result |
+   |---|---:|---:|---|
+   | Endeavour | 2,388 | 12,960 | Unchanged, aerodynamics retained |
+   | USS Strake | 10,729 | 57,400 | Unchanged, aerodynamics retained |
+   | Scale probe 25k | 43,842 | 717,794 | Unchanged, aerodynamics retained |
+   | Scale probe 50k | 57,410 | 996,800 | Unchanged, aerodynamics retained |
+   | Scale probe 100k | 103,688 | 1,931,770 | Unchanged, aerodynamics retained |
+   | Scale probe 150k | 157,369 | 3,219,750 | Already guarded by its bound |
+   | Production USS Bastion | 203,415 | 608,000 | Newly guarded by workload |
+
+   The production Bastion is the only generated hull that changes relative to the previous 2M-bound rule.
+   The smaller probes remain useful measurements of the enabled controller.
+
+2. **Announce an already materialized construction workload before streaming.** The engine-neutral
+   `ShipBlockPort.prepareConstruction(handle, occupiedBlocks)` is an advisory for backend preparation.
+   It writes no block, performs no admission, and grants no mutation permission. `ScenarioBuild.streamedShip`
+   supplies its full `HullSource.blockCount()` before committing the first section. Refusal retries retain
+   the same materialized source and origin, with no section committed until acceptance. Repeated advisories
+   are not summed: a workload is a whole hull, not a count of repeated reads or writes.
+
+3. **Protect new/replacement controllers at the supported load boundary.** In the pinned VS core, the
+   synchronous public `ShipLoadEvent` fires after creation and insertion of the new loaded ship, after its
+   initial changes have been queued, but before its first physics frame is published. The adapter checks
+   both the server thread and exact object identity in this server's loaded collection, then calls
+   `VsCapitalDragState.protect`. It never drains in that callback. The normal P0 reconciliation retains
+   Amendment 2's four-physics-firing gate, event budget, time slice, and replacement-controller gate reset.
+   The world-owned load and tick-end subscriptions are unregistered with the physics listener on server
+   shutdown, so an integrated server that closes leaves no captured adapter behind.
+
+4. **Retain known qualification across restart.** A supported plain-data attachment, `VsCapitalHull`, is
+   registered before world loading under the stable key `voidcraft:capital_hull`. Its schema 1 binary payload
+   contains only a schema integer and known workload long; it has no physics callback and no world, chunk or
+   controller reference. Its presence records prior qualification; zero workload records a qualification
+   from the bound without inventing an occupied count. The new loaded controller reads that marker before
+   first publication, even if its current bound or chunks are unavailable. The serializer refuses truncated,
+   negative and unsupported-version payloads; it does not reinterpret them as a small hull. The format does
+   not depend on obfuscated Java class/member names.
+
+5. **Support existing saves with bounded resident evidence.** An unmarked hull uses the same resident-section
+   counting primitive as `occupiedBlockCountOf`, capped at 512 sections, with clipped edge sections. The
+   exact Ship API query still refuses incomplete residency. The capital qualifier may use a sufficient
+   nonair lower bound: missing chunks cannot erase 150,000 blocks that have already been observed. An
+   incomplete result below the cutoff remains unknown and retryable. A complete small-hull result is cached
+   until structure or bounds change; an incomplete result is retried when resident chunk identities change,
+   including the public tick-end boundary before a later frame is published. Unchanged missing chunks do
+   not cause a whole-hull count every tick. Observation references are released on unload and immediately
+   upon permanent qualification, without dropping the workload or capital latch.
+
+No aerodynamic flag is temporarily disabled and later restored. No queue consumer is added before the safe
+gate, no threshold in the acceptance witness is relaxed, and no new private-engine architecture exception is
+introduced.
+
+### Verification and stated limit
+
+`CapitalHullInventoryTest` now includes the real production Bastion and separately names the old fixture;
+the published bound-only policy fails the production Bastion regression, and the amended inventory passes.
+`VsOccupiedBlockCountTest` uses the production generator's 174 occupied section counts (203,415 blocks) for
+complete legacy-load and partial-residency lower-bound/retry cases. It also checks the 512-section ceiling,
+unknown-vs-complete semantics and cache invalidation. `VsCapitalHullTest` checks the binary format, restart
+without bounds/chunks, bound-only qualification without a fabricated count, and observation release without
+loss of qualification. `ScenarioConstructionPreparationTest` drives the real streamed scenario steps through
+repeated refusal and acceptance: one materialized Bastion, one origin, the same 203,415-block advisory, and no
+section commit until acceptance.
+
+`VsCapitalDragRealControllerTest` queues 203,415 events on the actual pinned controller. Protection before its
+first step makes that step leave the queue untouched, the protect-only callback itself never drains even
+after the gate would have opened, and ordinary reconciliation then takes exactly its bounded pass. A new
+controller repeats the test with a fresh four-firing gate. The existing in-flight race tests remain in place.
+
+**Partial legacy loads still have a timing limit.** A previously unmarked hull may first appear with fewer
+than 150,000 resident blocks. Later chunk ingestion queues changes directly to an already-published enabled
+controller; its physics thread can start consuming them before the later tick-end qualification. A later
+disable cannot undo that already-entered step. The bounded retry does not claim to close this concurrent
+window. Complete legacy Bastion loads, prepared construction, marked restarts, and latched dimension
+replacements are protected before the new controller's first frame. This amendment does not add a speculative
+pre-enqueue mixin or a temporary disable/re-enable path for unknown small hulls. Real-server vacuum-cycle
+acceptance remains required after publication; in-process controller checks alone do not claim it.

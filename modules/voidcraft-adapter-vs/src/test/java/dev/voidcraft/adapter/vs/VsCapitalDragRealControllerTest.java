@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -45,6 +46,8 @@ class VsCapitalDragRealControllerTest {
     private static final String PINNED_CONTROLLER = "org.valkyrienskies.core.impl.shadow.Eh";
 
     private static final AABBi CAPITAL = new AABBi(-67, 1, -84, 67, 86, 175);
+    private static final AABBi COMPACT_CAPITAL = new AABBi(-40, 0, -95, 40, 40, 95);
+    private static final int COMPACT_CAPITAL_BLOCKS = 203_415;
     private static final long GATE = VsCapitalDragState.PHYSICS_FIRINGS_BEFORE_DRAIN;
 
     /** A body the controller's {@code physTick} can run over: it answers zero to anything it is asked. */
@@ -170,6 +173,71 @@ class VsCapitalDragRealControllerTest {
                 + " which is why the adapter must; if this fails, the pin changed what disableDrag does");
         assertEquals(0, queueLength(enabled), "an enabled controller's physTick takes every event, so the test above"
                 + " is about the flag and not about the stub body");
+    }
+
+    @Test
+    @DisplayName("a compact capital's known workload disables the real controller before its first replay")
+    void compactCapitalIsProtectedBeforeItsFirstPhysicsStep() throws ReflectiveOperationException {
+        assertFalse(VsCapitalAerodynamics.applies(COMPACT_CAPITAL),
+                "the 608,000-cell Bastion bound is below the retained 2,000,000-cell cutoff");
+        DragController controller = newController();
+        controllerClass.getField("b").set(controller, COMPACT_CAPITAL);
+        VsCapitalDragState state = new VsCapitalDragState("compact capital", true,
+                VsDisabledDragQueue.DRAIN_BUDGET);
+        state.prepare(COMPACT_CAPITAL_BLOCKS);
+
+        assertTrue(state.protect(COMPACT_CAPITAL, () -> controller, at(20)),
+                "the workload must switch drag off before the first physics frame is published");
+        farBlocksChanged(controller, COMPACT_CAPITAL_BLOCKS);
+        physTick(controller);
+        assertEquals(COMPACT_CAPITAL_BLOCKS, queueLength(controller),
+                "the actual pinned physTick must return before consuming the initial hull replay");
+
+        for (long firings = 20; firings < 20 + GATE; firings++) {
+            state.reconcile(COMPACT_CAPITAL, () -> controller, at(firings));
+            assertEquals(COMPACT_CAPITAL_BLOCKS, queueLength(controller),
+                    "the original four-firing no-second-consumer gate remains closed");
+        }
+        assertFalse(state.protect(COMPACT_CAPITAL, () -> controller, at(20 + GATE)));
+        assertEquals(COMPACT_CAPITAL_BLOCKS, queueLength(controller),
+                "a protect-only lifecycle callback never drains, even after the gate could open");
+        state.reconcile(COMPACT_CAPITAL, () -> controller, at(20 + GATE));
+        assertEquals(COMPACT_CAPITAL_BLOCKS - VsDisabledDragQueue.DRAIN_BUDGET, queueLength(controller),
+                "ordinary reconciliation consumes only its existing per-pass budget");
+        assertEquals(VsDisabledDragQueue.DRAIN_BUDGET, state.queue().removedTotal());
+    }
+
+    @Test
+    @DisplayName("a compact capital's replacement controller is disabled before replay and gets a fresh gate")
+    void compactCapitalReplacementIsProtectedBeforeReplay() throws ReflectiveOperationException {
+        DragController original = newControllerWithBound();
+        VsCapitalDragState state = new VsCapitalDragState("compact replacement", true,
+                VsDisabledDragQueue.DRAIN_BUDGET);
+        state.prepare(COMPACT_CAPITAL_BLOCKS);
+        assertTrue(state.protect(null, () -> original, at(0)),
+                "a construction workload can be known before the first voxel bound exists");
+        farBlocksChanged(original, 100);
+        physTick(original);
+        state.reconcile(COMPACT_CAPITAL, () -> original, at(GATE));
+        assertEquals(0, queueLength(original));
+
+        DragController replacement = newController();
+        controllerClass.getField("b").set(replacement, COMPACT_CAPITAL);
+        farBlocksChanged(replacement, COMPACT_CAPITAL_BLOCKS);
+        assertTrue(state.protect(null, () -> replacement, at(100)),
+                "the latched qualification must protect a new controller even while its bound is unavailable");
+        physTick(replacement);
+        assertEquals(COMPACT_CAPITAL_BLOCKS, queueLength(replacement),
+                "dimension reload must not replay the whole compact hull before normal reconciliation");
+        assertEquals(0, state.queue().removedTotal(), "the replacement owns a new queue and drain counter");
+
+        state.reconcile(COMPACT_CAPITAL, () -> replacement, at(100 + GATE - 1));
+        assertEquals(COMPACT_CAPITAL_BLOCKS, queueLength(replacement),
+                "the old controller's elapsed gate cannot authorize draining its replacement");
+        assertFalse(state.protect(COMPACT_CAPITAL, () -> replacement, at(100 + GATE)));
+        assertEquals(COMPACT_CAPITAL_BLOCKS, queueLength(replacement));
+        state.reconcile(COMPACT_CAPITAL, () -> replacement, at(100 + GATE));
+        assertEquals(COMPACT_CAPITAL_BLOCKS - VsDisabledDragQueue.DRAIN_BUDGET, queueLength(replacement));
     }
 
     @Test
