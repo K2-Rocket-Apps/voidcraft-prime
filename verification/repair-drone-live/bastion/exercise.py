@@ -21,7 +21,7 @@ import uuid
 DOCKED = {'DOCKED_IDLE', 'DOCKED_CHARGING', 'SERVICING'}
 DEFAULT_TARGETS = [
     {'label': f'dorsal-{i}', 'offset': [x - 6, 9, z + 88],
-     'material': 'voidcraft:ablative_plate', 'count': 1}
+     'material': 'voidcraft:ablative_plate', 'repairMaterial': 'voidcraft:hull_plating', 'count': 1}
     for i, (x, z) in enumerate((x, z) for x in (14, -14) for z in (-89, -83, -77))
 ]
 
@@ -88,6 +88,10 @@ def targets_from(path=None):
         if not isinstance(target.get('material'), str) or not re.fullmatch(
                 r'[a-z0-9_.-]+:[a-z0-9_/.-]+', target['material']):
             raise EvidenceError('A target must name its exact replacement material')
+        repair_material = target.get('repairMaterial', target['material'])
+        if not isinstance(repair_material, str) or not re.fullmatch(
+                r'[a-z0-9_.-]+:[a-z0-9_/.-]+', repair_material):
+            raise EvidenceError('A target must name its exact consumed repair material')
         if type(target.get('count')) is not int or target['count'] < 1:
             raise EvidenceError('A target must specify the expected recipe count')
     return targets
@@ -225,7 +229,7 @@ def repair_result(panel_rows, consumed_rows, baseline, targets, start_tick, rost
         receipts = events.get(panel, [])
         if not receipts or panel not in damaged:
             continue
-        if any(r[4] != target['material'] for r in receipts):
+        if any(r[4] != target.get('repairMaterial', target['material']) for r in receipts):
             raise EvidenceError(f'Wrong repair material consumed for {target["label"]}')
         if (len({(r[0], r[1], r[2]) for r in receipts}) != 1
                 or sum(r[5] for r in receipts) != target['count']):
@@ -418,5 +422,5 @@ if __name__ == '__main__':
     parser.add_argument('--units', type=int, default=6)
     parser.add_argument('--peak-away', type=int, default=6)
     parser.add_argument('--targets', type=Path,
-                        help='JSON targets: label, bay-1-relative offset [x,y,z], material, recipe count')
+                        help='JSON targets: label, bay-relative offset, material, repairMaterial, recipe count')
     run(parser.parse_args())

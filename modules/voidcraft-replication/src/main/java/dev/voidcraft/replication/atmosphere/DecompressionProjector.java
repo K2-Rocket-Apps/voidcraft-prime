@@ -4,6 +4,7 @@ import dev.voidcraft.contract.atmosphere.BulkheadProjection;
 import dev.voidcraft.contract.atmosphere.DamageControlTaskProjection;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import dev.voidcraft.contract.atmosphere.DecompressionSourceProjection;
+import dev.voidcraft.contract.atmosphere.DecompressionWireBudget;
 import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.domain.atmosphere.DecompressionViewSource;
 import dev.voidcraft.model.atmosphere.BulkheadStatus;
@@ -84,7 +85,7 @@ public final class DecompressionProjector {
                     task.context().recommendedAction()));
         }
         boolean degraded = view.degrade() != DecompressionDegradeReason.NONE;
-        return new DecompressionShipProjection(
+        return DecompressionWireBudget.fit(new DecompressionShipProjection(
                 true,
                 view.stateVersion(),
                 view.topologyVersion(),
@@ -99,7 +100,7 @@ public final class DecompressionProjector {
                 view.tasks().size() - tasks.size(),
                 view.sourceBudgetExhausted()
                         || view.entityBudgetExhausted()
-                        || view.bulkheadBudgetExhausted());
+                        || view.bulkheadBudgetExhausted()));
     }
 
     /** Nothing is emitted after the observer acknowledges an unchanged authoritative version. */

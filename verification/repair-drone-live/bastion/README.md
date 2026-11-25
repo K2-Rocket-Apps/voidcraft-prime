@@ -6,6 +6,14 @@ manufactures repair results or substitutes a navigation implementation.
 
 ## Build and run
 
+The CI dedicated-server job runs `python3 scripts/repair-drone-smoke.py`. This creates
+an isolated development server and a fresh world, installs the observer, spawns the six-drone
+Bastion, and requires automatic deployment, actual hull restoration, correct material consumption,
+and physical redocking. It also encodes and decodes the live ship's full Damage Control projection
+through the production projector and codec while the bays operate. Small JSON/CSV/log evidence is
+retained under `build/reports/runtime/repair-drone-smoke/`; the generated world is not uploaded.
+This headless check is not a rendered console-click, LAN, or moving-carrier acceptance claim.
+
 Build the witness against the actual Loom development classpath with `prepare.py` and
 install it before starting the disposable server. The existing witness launch layout
 uses the world `bastion-live`, a `server.log` and `console` FIFO in the run directory's
@@ -30,14 +38,16 @@ files cannot satisfy the result. Rebuild older witnesses before using this versi
 
 `--targets PATH` accepts a JSON array. Every target declares a unique `label`, an
 `offset` of three integer block coordinates relative to **bay 1's physical dock cell**,
-the exact hull block/material ID, and its repair recipe `count`. Positions are sampled
+the exact hull block/material ID, its consumed `repairMaterial` and repair recipe `count`. The
+consumed ID defaults to the hull ID only when `repairMaterial` is omitted. Positions are sampled
 through the real carrier frame; the initial block must match the declared material.
 Targets must come from the commissioned hull's census, not estimated world positions.
 
 For example, one of the existing Bastion dorsal panels is:
 
 ```json
-[{"label":"dorsal-port-aft","offset":[8,9,-1],"material":"voidcraft:ablative_plate","count":1}]
+[{"label":"dorsal-port-aft","offset":[8,9,-1],"material":"voidcraft:ablative_plate",
+  "repairMaterial":"voidcraft:hull_plating","count":1}]
 ```
 
 For each of the five presets, run separate cases on the bow, stern, both flanks,

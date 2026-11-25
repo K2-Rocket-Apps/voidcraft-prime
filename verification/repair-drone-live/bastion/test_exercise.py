@@ -32,7 +32,7 @@ def panel(number, material='voidcraft:ablative_plate', index=0):
 def receipt(number=200, index=0, **overrides):
     row = dict(tick=str(number), drone=str(17 + index), action='1', task=str(index + 1),
                localX=str(-28650000 + index), localY='140', localZ='12290000',
-               material='voidcraft:ablative_plate', count='1')
+               material='voidcraft:hull_plating', count='1')
     row.update({k: str(v) for k, v in overrides.items()})
     return row
 
@@ -128,7 +128,18 @@ class EvidenceGateTest(unittest.TestCase):
 
     def test_wrong_material_fails(self):
         with self.assertRaises(exercise.EvidenceError):
-            self.repairs(consumed=[receipt(material='voidcraft:hull_plating')])
+            self.repairs(consumed=[receipt(material='voidcraft:ablative_plate')])
+
+    def test_hull_plating_recipe_restores_ablative_block_without_equating_their_ids(self):
+        self.assertNotEqual(self.target[0]['material'], self.target[0]['repairMaterial'])
+        self.assertTrue(self.repairs(consumed=[receipt(material='voidcraft:hull_plating')])['complete'])
+        self.assertFalse(self.repairs(panels=[panel(160), panel(180, 'minecraft:air'),
+                                             panel(220, 'voidcraft:hull_plating')])['complete'])
+
+    def test_same_material_recipes_remain_compatible_when_repair_material_is_omitted(self):
+        self.target = [dict(self.target[0])]
+        self.target[0].pop('repairMaterial')
+        self.assertTrue(self.repairs(consumed=[receipt(material='voidcraft:ablative_plate')])['complete'])
 
     def test_wrong_recipe_quantity_fails(self):
         with self.assertRaises(exercise.EvidenceError):

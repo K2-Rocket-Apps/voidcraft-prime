@@ -1,0 +1,42 @@
+Source: owner-supplied Pasted text.txt; relevant build identity and complete fatal stack.
+        - voidcraft 0.1.0+build.105155374143288590208630550734099364853.2bef40a08f85b702aee321a9224ed40d6256f065
+
+[01:22:57] [Server thread] [voidcraft/drone-bay/INFO]: ship#3 bay#2 LAUNCH stroke=0/208 NO_POWER drive feed Optional[component#7196] serves 2W of 12W
+[01:22:57] [Server thread] [voidcraft/drone-bay/INFO]: ship#3 bay#2 LAUNCH stroke=1/208 moving 1
+[01:22:58] [Server thread] [voidcraft/drone-bay/INFO]: ship#3 bay#2 LAUNCH stroke=17/208 BAY_INTERLOCK inner hatch NOT_EVALUATED differential~0kPa
+[01:22:58] [Server thread] [voidcraft/drone-bay/INFO]: ship#3 bay#2 LAUNCH stroke=17/208 BAY_BUSY inner hatch
+[01:22:58] [Server thread] [net.minecraft.server.MinecraftServer/ERROR]: Encountered an unexpected exception
+java.lang.IllegalArgumentException: decompression packet exceeds byte budget
+        at knot//dev.voidcraft.adapter.fabric.atmosphere.DecompressionStatePacket.write(DecompressionStatePacket.java:87)
+        at knot//dev.voidcraft.adapter.fabric.atmosphere.DecompressionStateSend.send(DecompressionStateSend.java:30)
+        at knot//dev.voidcraft.adapter.fabric.atmosphere.DecompressionStateSend.state(DecompressionStateSend.java:17)
+        at knot//dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook$FabricSink.send(DecompressionReplicationHook.java:197)
+        at knot//dev.voidcraft.replication.atmosphere.DecompressionReplicationCoordinator.publish(DecompressionReplicationCoordinator.java:56)
+        at knot//dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook.publish(DecompressionReplicationHook.java:87)
+        at knot//dev.voidcraft.bootstrap.VoidcraftBootstrap.runEndTick(VoidcraftBootstrap.java:4482)
+        at knot//dev.voidcraft.bootstrap.VoidcraftBootstrap.endTick(VoidcraftBootstrap.java:4092)
+        at knot//net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.lambda$static$2(ServerTickEvents.java:43)
+        at knot//net.minecraft.server.MinecraftServer.handler$zeg000$fabric-lifecycle-events-v1$onEndTick(MinecraftServer.java:2362)
+        at knot//net.minecraft.server.MinecraftServer.method_3748(MinecraftServer.java:847)
+        at knot//net.minecraft.class_1132.method_3748(class_1132.java:105)
+        at knot//net.minecraft.server.MinecraftServer.method_29741(MinecraftServer.java:671)
+        at knot//net.minecraft.server.MinecraftServer.method_29739(MinecraftServer.java:265)
+        at java.base/java.lang.Thread.run(Unknown Source)
+[01:22:59] [Server thread] [net.minecraft.server.MinecraftServer/ERROR]: This crash report has been saved to: C:\Users\{COMPUTER_USERNAME}\AppData\Roaming\ModrinthApp\profiles\Fabric 1.20.1\crash-reports\crash-2026-11-25_01.22.59-server.txt
+java.lang.IllegalArgumentException: decompression packet exceeds byte budget
+        at knot//dev.voidcraft.adapter.fabric.atmosphere.DecompressionStatePacket.write(DecompressionStatePacket.java:87)
+        at knot//dev.voidcraft.adapter.fabric.atmosphere.DecompressionStateSend.send(DecompressionStateSend.java:30)
+        at knot//dev.voidcraft.adapter.fabric.atmosphere.DecompressionStateSend.state(DecompressionStateSend.java:17)
+        at knot//dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook$FabricSink.send(DecompressionReplicationHook.java:197)
+        at knot//dev.voidcraft.replication.atmosphere.DecompressionReplicationCoordinator.publish(DecompressionReplicationCoordinator.java:56)
+        at knot//dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook.publish(DecompressionReplicationHook.java:87)
+        at knot//dev.voidcraft.bootstrap.VoidcraftBootstrap.runEndTick(VoidcraftBootstrap.java:4482)
+        at knot//dev.voidcraft.bootstrap.VoidcraftBootstrap.endTick(VoidcraftBootstrap.java:4092)
+        at knot//net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.lambda$static$2(ServerTickEvents.java:43)
+        at knot//net.minecraft.server.MinecraftServer.handler$zeg000$fabric-lifecycle-events-v1$onEndTick(MinecraftServer.java:2362)
+        at knot//net.minecraft.server.MinecraftServer.method_3748(MinecraftServer.java:847)
+        at knot//net.minecraft.class_1132.method_3748(class_1132.java:105)
+        at knot//net.minecraft.server.MinecraftServer.method_29741(MinecraftServer.java:671)
+        at knot//net.minecraft.server.MinecraftServer.method_29739(MinecraftServer.java:265)
+        at java.base/java.lang.Thread.run(Unknown Source)
+[01:22:59] [Server thread] [dev.voidcraft.adapter.vs.VsTestShipFixture/INFO]: Voidcraft developer test ship 4 delete requested: deleted

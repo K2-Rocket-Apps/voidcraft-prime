@@ -97,6 +97,8 @@ public final class RepairDroneSystem
     private static final Comparator<BlockTypeId> TYPE_ORDER =
             Comparator.comparing(BlockTypeId::namespace).thenComparing(BlockTypeId::path);
     private static final int MAX_NAVIGATION_WAIT_TICKS = 600;
+    private static final int MAX_BAY_WAIT_TICKS = 600;
+    private static final int MAX_CARGO_WAIT_TICKS = 100;
     private static final int NAVIGATION_RETRY_TICKS = 20;
     private static final int MAX_LIMIT_RETRIES = 3;
     private static final int TRAFFIC_YIELD_TICKS = 20;
@@ -521,13 +523,32 @@ public final class RepairDroneSystem
             waiting(fleet, drone, DroneNavigationStatus.WAITING_TRAFFIC, now);
             return false;
         }
-        DroneBayDoorPort.Step step = doors.move(fleet.ship, bay.site, intent, drone.pose, now);
+        ModelPoint before = drone.pose;
+        DroneBayDoorPort.Step step = doors.move(fleet.ship, bay.site, intent, before, now);
         fleet.movements.put(drone.id, new Motion(drone.pose, step.position()));
         drone.pose = step.position();
         if (drone.fault != step.fault()) {
             fleet.dirty = true;
         }
         drone.fault = step.fault();
+        if (intent == DroneBayDoorPort.Intent.LAUNCH) {
+            if (step.done() || step.fault() == null || !before.equals(step.position())) {
+                drone.bayWaitStarted = -1;
+            } else {
+                if (drone.bayWaitStarted < 0) {
+                    drone.bayWaitStarted = now.tick();
+                }
+                if (step.fault() == DroneFaultCode.BAY_DAMAGED
+                        || now.tick() - drone.bayWaitStarted >= MAX_BAY_WAIT_TICKS) {
+                    // This bay cannot own a repair indefinitely while another bay is healthy. Release only
+                    // the assignment; abortLaunch reverses an actual lift from its measured position.
+                    drone.bayRetryAt = now.tick() + tuning.unreachableCooldownTicks();
+                    abortLaunch(fleet, drone);
+                    drone.fault = step.fault();
+                    return false;
+                }
+            }
+        }
         return step.done();
     }
 
@@ -928,6 +949,8 @@ public final class RepairDroneSystem
         drone.plannedTask = null;
         drone.plannedPath = null;
         drone.plannedFrom = null;
+        drone.cargoWaitStarted = -1;
+        drone.cargoReadyItems = 0;
     }
 
     private static DroneNavigationStatus status(DroneNavigator.WaitReason reason) {
@@ -1420,6 +1443,7 @@ public final class RepairDroneSystem
         List<Drone> eligible = new ArrayList<>();
         for (Drone drone : fleet.drones.values()) {
             if (drone.paused || drone.carrierBlocked || drone.manualTask != null || drone.plannedTask != null
+                    || lastTick.tick() < drone.bayRetryAt
                     || fleet.routeCooldown.containsKey(new Attempt(drone.id, task.id()))
                     || !RepairMaterialCatalog.mayRepair(drone.cls.grade(), task.recipe().grade())) {
                 continue;
@@ -1544,7 +1568,8 @@ public final class RepairDroneSystem
         }
         if (docked) {
             if (!load(fleet, drone, task)) {
-                if (manual && canResupply(fleet, drone, task.recipe().materials())) {
+                if (canResupply(fleet, drone, task.recipe().materials())
+                        && awaitingCargo(fleet, drone, task.recipe().materials(), now)) {
                     drone.fault = null;
                     return Outcome.PENDING;
                 }
@@ -1660,6 +1685,19 @@ public final class RepairDroneSystem
             neededSpace += missing;
         }
         return load <= drone.cls.holdCapacity() && neededSpace <= fleet.lockerCapacity - fleet.lockerTotal();
+    }
+
+    /** A cargo observation is not a successful withdrawal; only actual locker progress renews this wait. */
+    private static boolean awaitingCargo(Fleet fleet, Drone drone, List<RepairMaterial> bill, TickStamp now) {
+        int ready = 0;
+        for (RepairMaterial item : bill) {
+            ready += Math.min(item.count(), fleet.locker.getOrDefault(item.type(), 0));
+        }
+        if (drone.cargoWaitStarted < 0 || ready > drone.cargoReadyItems) {
+            drone.cargoWaitStarted = now.tick();
+            drone.cargoReadyItems = ready;
+        }
+        return now.tick() - drone.cargoWaitStarted < MAX_CARGO_WAIT_TICKS;
     }
 
     private static boolean takeFromLocker(Fleet fleet, Drone drone, List<RepairMaterial> materials) {
@@ -1785,6 +1823,7 @@ public final class RepairDroneSystem
     /** Brings a drone that has not left its cradle back to docked, its hold back in the locker. */
     private void abortLaunch(Fleet fleet, Drone drone) {
         Bay bay = fleet.bays.get(drone.bay);
+        drone.bayWaitStarted = -1;
         release(fleet, drone);
         if (!drone.pose.equals(bay.site.dockPosition())) {
             // Reverse the physical cycle from its measured height without crossing a closed hatch.
@@ -2907,6 +2946,10 @@ public final class RepairDroneSystem
         List<BlockCell> plannedPath;
         long verifiedReturnTicks;
         long waitStarted = -1;
+        long bayWaitStarted = -1;
+        long bayRetryAt;
+        long cargoWaitStarted = -1;
+        int cargoReadyItems;
         long trafficWaitStarted = -1;
         long retryAt;
         int limitRetries;

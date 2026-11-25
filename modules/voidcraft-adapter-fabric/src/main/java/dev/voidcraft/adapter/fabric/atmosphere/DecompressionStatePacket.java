@@ -4,6 +4,7 @@ import dev.voidcraft.contract.atmosphere.BulkheadProjection;
 import dev.voidcraft.contract.atmosphere.DamageControlTaskProjection;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import dev.voidcraft.contract.atmosphere.DecompressionSourceProjection;
+import dev.voidcraft.contract.atmosphere.DecompressionWireBudget;
 import dev.voidcraft.model.atmosphere.BulkheadOutcome;
 import dev.voidcraft.model.atmosphere.ConnectionKind;
 import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
@@ -23,7 +24,7 @@ public final class DecompressionStatePacket {
             new ResourceLocation("voidcraft", "decompression_state");
 
     /** Below ADR-0003's smallest 16 KiB hard per-observer tick ceiling. */
-    public static final int MAX_ENCODED_BYTES = 8 * 1024;
+    public static final int MAX_ENCODED_BYTES = DecompressionWireBudget.MAX_ENCODED_BYTES;
 
     private DecompressionStatePacket() {
     }
@@ -226,6 +227,7 @@ public final class DecompressionStatePacket {
         public Payload {
             Objects.requireNonNull(projection, "projection");
             projection.ifPresent(DecompressionStatePacket::requireBounded);
+            projection = projection.map(DecompressionWireBudget::fit);
         }
 
         public static Payload state(long shipId, DecompressionShipProjection projection) {

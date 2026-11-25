@@ -153,3 +153,32 @@ fit-out record says so; reload, chunk load, dock, recall, repair, ship copy and 
 - **Open for Stage 5/6.** Bays are fitted and preset drones commissioned by Stage 5 (until then no ship has a fleet
   and the drone tick does nothing); a DISABLED_ADRIFT drone has no recovery yet; the threat signal is shield impacts
   and hull hits (not yet sensor contacts).
+
+## Amendment 1: automatic dispatch must recover from a failed launch (2026-11-25)
+
+The 2026-11-25 playtest reported a drone-console crash during a Bastion launch and a separate failure to deploy
+under Nullstar fire. The crash is the decompression projection's wire-budget defect, documented with its packet
+regressions. The uploaded log does not contain enough task or combat telemetry to identify which scheduler gate
+blocked the separate automatic deployment; the following defects were reproduced against its exact build source.
+
+A drone in `PREFLIGHT` previously kept its task indefinitely when the physical bay returned a durable fault. That
+assignment prevented every healthy bay from attempting the repair. A confirmed `BAY_DAMAGED` now releases the
+assignment immediately. Other physical refusals retain the job for up to 600 simulation ticks without mechanism
+progress, then release it and impose the existing 200-tick retry interval on that drone. Normal door movement or
+measured lift motion renews the wait. A partly raised drone reverses through the physical controller; it is never
+teleported to the cradle and keeps its materials until it has actually docked. Pressure, obstruction, power and
+Fleet Battle gates continue to decide movement.
+
+Automatic orders also used to label a stocked carrier `MATERIAL_MISSING` on its first bounded cargo transfer and
+discard its planned route. They now retain the pending order as manual dispatch does while physical material moves
+from cargo to locker. A positive cargo observation never counts as a successful withdrawal: after 100 simulation
+ticks without additional required items reaching the locker, the order yields with `MATERIAL_MISSING` and its
+material cooldown. Other available work can then proceed. Missing supplies still prevent launch, and only the
+shared repair system consumes the successful mission's escrow.
+
+`DroneAutomaticDeploymentTest` covers automatic failover from a damaged or persistently interlocked bay, a
+temporary interlock, physical reversal of a raised lift, immediate continuation after real cargo transfer, absent
+cargo and a stale positive cargo observation whose withdrawals fail. These are in-process tests through the real
+repair system and its inventory/access chain, with a controlled physical-bay boundary. They do not replace the
+dedicated-server and real-client qualification in `verification/repair-drone-live/bastion/` or establish the cause
+of the older space Strake equalisation investigation (#800).

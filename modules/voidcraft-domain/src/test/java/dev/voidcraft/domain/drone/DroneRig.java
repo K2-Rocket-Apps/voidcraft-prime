@@ -85,6 +85,10 @@ final class DroneRig {
     private long plans = 100;
 
     DroneRig() {
+        this(DroneBayDoorPort.APERTURE);
+    }
+
+    DroneRig(DroneBayDoorPort doors) {
         ComponentTypeCatalog types = new ComponentTypeCatalog();
         PowerTypes.registerInto(types);
         registry = new ComponentRegistry(types);
@@ -92,7 +96,7 @@ final class DroneRig {
         RepairSystem[] late = new RepairSystem[1];
         drones = new RepairDroneSystem(RepairDroneTuning.defaults(), DroneRepairBoard.late(() -> late[0]),
                 new DroneTaskTiers(key -> registry.get(key).value().map(record -> record.typeId())),
-                navigator, power, cargo, (ship, now) -> hostile[0], DroneBayDoorPort.APERTURE,
+                navigator, power, cargo, (ship, now) -> hostile[0], doors,
                 new DroneFleetBattleLock(sides));
         sides.addListener(drones);
         RepairAccessPort players = (action, task) -> {
@@ -312,6 +316,7 @@ final class DroneRig {
     /** Ship cargo per ship; only the asking ship's containers ever answer. */
     static final class Cargo implements ShipCargoPort {
         final Map<ShipKey, Map<BlockTypeId, Integer>> holds = new HashMap<>();
+        final Set<BlockTypeId> refusedWithdrawals = new HashSet<>();
         int withdrawCalls;
 
         void put(ShipKey ship, BlockTypeId type, int count) {
@@ -332,6 +337,9 @@ final class DroneRig {
         @Override
         public int withdraw(ShipKey ship, BlockTypeId type, int max) {
             withdrawCalls++;
+            if (refusedWithdrawals.contains(type)) {
+                return 0;
+            }
             Map<BlockTypeId, Integer> hold = holds.getOrDefault(ship, new HashMap<>());
             int taken = Math.min(max, hold.getOrDefault(type, 0));
             if (taken > 0) {
