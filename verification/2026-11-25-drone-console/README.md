@@ -14,6 +14,47 @@ The single initial `NO_POWER` line is followed by movement; it does not establis
 failure. The separate Nullstar report has no task, cargo or bay telemetry in this log, so its exact
 runtime refusal cannot be identified from the attachment alone.
 
+## Completed verification on published `90467e9a`
+
+The corrected source passed **93/93 focused Java 17 tests**, with zero failures, errors or skips.
+All 98 production sources compiled into 278 class files. Independent checks matched all 87 PR paths
+and 164 source/evidence blobs to publication, found no format issues, and found no source-boundary
+violations across 160 source files and 6 resources. The existing 100-tick blocked-bay failover test
+passed unchanged. Ordinary return redocked at tick 248, airborne retask at 397, and docked AUTO at 679;
+each retained health 250 and positive battery. Both preferred-only UNKNOWN and actual budget-DEFERRED
+variants waited without a hard fault or material spend, then completed paid repair and all 208 launch
+and 208 recovery strokes. [Focused result](departure-classification-90467e9a-result.json) records the
+per-class totals, exact source/seal identities and lifecycle trace hashes.
+
+All six predeclared pressure-model processes completed with exit 0 and PASS before the local execution
+workspace became unavailable. Each finished 12 paid repairs, an empty queue and six healthy exact docks,
+with all 512 initial items accounted for (500 remaining), no collision/loss/material violation and gas
+error below 5e-10 mol. Their 160 warmup and 18,000 post-damage tick limits were unchanged.
+
+| Mode and profile | Finish tick | Launches | Emergency recalls | Minimum charge |
+| --- | ---: | ---: | ---: | ---: |
+| Same-controller single-bay natural-admission control | 16986 | 20 | 8 | 26% |
+| FITTED full-control | 11132 | 14 | 3 | 32% |
+| FITTED local-observed-rounded | 10568 | 14 | 2 | 32% |
+| FITTED four-partial | 12841 | 15 | 4 | 29% |
+| FITTED natural-admission | 13247 | 16 | 4 | 29% |
+| FITTED staggered-damage | 12824 | 16 | Not extracted | 31% |
+
+The same-controller old-forecast control also passed. The FITTED comparison finished 3,739 ticks sooner,
+with 4 fewer launches and 4 fewer recalls; this does not isolate the individual endpoint/admission/cost
+corrections or prove the shared forecast was uniquely necessary to finish. The prior measured pressure
+underestimate remains independently demonstrated. [Completed model results](shared-cabin-90467e9a-model-result.json)
+preserve all outcomes, input hashes, assumptions, observed gas/material values and the attribution limit.
+
+The independent reviewer checked every model input and read the first four completed cases before the
+outage. The last two completed outputs were retained by the producer, but the subsequent full raw-data
+review and aggregate/hash/archive command were interrupted. Per-case files were saved by each runner;
+a complete aggregate manifest or downloadable evidence archive is not claimed. No separate local
+real-server mission started. Normal packaged CI remains the available current-head live verification
+path; its results are recorded on the PR as the jobs finish. Historical game passes below retain their
+actual source revisions. [CI #977 protected result](ci-977-protected-result.json) also records that older
+revision's completed protected build, persistence and real-server checks, without implying a new-head run.
+
 ## CI #976 reliability follow-up at `d735f78a`
 
 The complete build and the first real Overworld/space mission passed on this published production

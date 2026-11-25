@@ -1,0 +1,137 @@
+{
+  "head": "90467e9a243486312829da5b75c98035487a52d2",
+  "tree": "18657dd869ffcbdf2d1f8d28094f948100f5a0cd",
+  "scope": "Fresh Java17 compilation and ten focused JUnit classes against exact published production. This is not a full Gradle or Minecraft result.",
+  "status": "PASS",
+  "tests": 93,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "productionSources": 98,
+  "productionClasses": 278,
+  "compiledSourcesIncludingTests": 109,
+  "perClass": {
+    "DroneOrdinaryReturnEndpointTest": 4,
+    "DroneNavigatorTest": 12,
+    "DroneNavigationLifecycleTest": 11,
+    "DroneTrafficLifecycleTest": 2,
+    "DroneBayPumpTest": 9,
+    "DroneBayRecoveryForecastTest": 7,
+    "DroneFleetForecastTest": 2,
+    "DroneAutomaticDeploymentTest": 10,
+    "DroneBayTrafficTest": 15,
+    "DroneFleetLifeTest": 21
+  },
+  "provenance": {
+    "publishedPrPaths": 87,
+    "uniqueIndependentlyComparedBlobs": 164,
+    "parentDelta": {
+      "modified": 5,
+      "added": 1,
+      "removed": 0
+    },
+    "verificationSealSha256": "5bf12a494d71f43441660bac41c44af7a2441ce02a355865e13309f01ce7c97b",
+    "classpathSha256": "653df2c192296640ab3b80a7aec4c0d617efbe69a4ee025a807a70061497cf87",
+    "publishedBlobSealSha256": "9e096511870f4861e631f7aa0f53e604ccdf7c24ba4a9159aa576aa18e6d9a63",
+    "localEvidenceDirectory": "verification-work/shared-cabin-forecast/focused-corrections/published-90467e9a"
+  },
+  "gates": {
+    "sourceBoundary": {
+      "sourceFiles": 160,
+      "resourceFiles": 6,
+      "violations": 0,
+      "exit": 0,
+      "reportSha256": "e80af602ee4562f983838508bb82c0dc47bdbf6a594985cc5dd60955f625fe4b"
+    },
+    "format": {
+      "paths": 87,
+      "findings": 0,
+      "exit": 0,
+      "reportSha256": "f8224ac77e36a8774ed29bb7d1221fbc0e1a5e22a6f4e043d5960626e4260d10"
+    }
+  },
+  "lifecycle": [
+    {
+      "case": "ordinary-return",
+      "finishTick": 248,
+      "battery": 10380600,
+      "health": 250,
+      "exactDock": [
+        1,
+        -10.5,
+        1
+      ],
+      "recoveryMoves": 208,
+      "held": 0,
+      "locker": 1,
+      "traceSha256": "690db9cebc15ae9c056bf43a5eb943989e85021c7198d85f4be3a0584e488b55"
+    },
+    {
+      "case": "airborne-retask",
+      "finishTick": 397,
+      "battery": 10112400,
+      "health": 250,
+      "exactDock": [
+        1,
+        -10.5,
+        1
+      ],
+      "paidRepairs": 1,
+      "pending": 0,
+      "recoveryMoves": 208,
+      "held": 0,
+      "locker": 0,
+      "traceSha256": "c6e3977cab6e578dd4bd2534f2fedf96e3a1736173f1af6c7bea5bafba89bfe7"
+    },
+    {
+      "case": "docked-auto",
+      "finishTick": 679,
+      "battery": 10092600,
+      "health": 250,
+      "exactDock": [
+        1,
+        -10.5,
+        1
+      ],
+      "paidRepairs": 1,
+      "pending": 0,
+      "launchMoves": 208,
+      "recoveryMoves": 208,
+      "held": 0,
+      "locker": 0,
+      "traceSha256": "d6a513d6f8fc95f294732412e68ada1e50dc665dd1fb65d439682a475b5ab957"
+    }
+  ],
+  "readinessVariants": {
+    "preferredOnlyUnknown": "All seven fallback connectors are proven blocked, while the separate preferred connector is UNKNOWN. Wait without hard fault, launch or material spend, then complete paid repair and208+208 travel when geometry becomes known.",
+    "realBudgetDeferred": "Actual SHIP_NODES_PER_TICK exhaustion produces DEFERRED. Wait without hard fault, launch or material spend, then complete paid repair and208+208 travel when budget becomes available.",
+    "bothPassed": true
+  },
+  "unchangedFailoverRegression": "oneBlockedDepartureDoesNotBlacklistTheTaskForOtherBays passed within its original100tick acceptance limit.",
+  "commitPhaseEvidence": [
+    {
+      "trace": "airborne-retask.csv",
+      "tick": 34,
+      "state": "REPAIRING",
+      "paidCommits": 1,
+      "droneRepairStatistic": 0
+    },
+    {
+      "trace": "docked-launch.csv",
+      "tick": 371,
+      "state": "REPAIRING",
+      "paidCommits": 1,
+      "droneRepairStatistic": 0
+    }
+  ],
+  "commitPhaseMeaning": "The authoritative repair commits in P8; the drone statistic updates on the next drone tick. Counting real commit events fixes the test's conservation observation without changing production inventory or final assertions.",
+  "previousFailedRun": {
+    "head": "3f9adb30e13e38f2851b5a9309d7d6e8b8daacc0",
+    "tests": 92,
+    "passed": 88,
+    "failures": 4,
+    "record": "shared-cabin-3f9adb30-test-result.json"
+  },
+  "outageBoundary": "Compilation, all93 tests, source/format checks, traces and the final seal completed before the execution workspace became unavailable. The independent source/test reviewer also read the seal before the outage. No new local real-server mission ran; a downloadable archive could not be assembled.",
+  "carryForward": "Earlier packet, Python witness, marker/reload and observer results retain their original heads and scopes; they were not represented as freshly rerun here."
+}
