@@ -50,6 +50,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
@@ -417,6 +418,9 @@ public final class RepairDroneSystem
             fleet.persistDirty = true;
         }
         Bay bay = fleet.bays.get(drone.bay);
+        if (drone.state == DroneState.PREFLIGHT) {
+            refreshRecoveryEstimate(fleet, bay, drone, now);
+        }
         if (drone.carrierBlocked) {
             if (drone.state == DroneState.DISABLED_ADRIFT) {
                 return;
@@ -517,11 +521,17 @@ public final class RepairDroneSystem
     }
 
     private boolean moveThroughBay(Fleet fleet, Drone drone, Bay bay, DroneBayDoorPort.Intent intent, TickStamp now) {
-        if ((intent == DroneBayDoorPort.Intent.LAUNCH || intent == DroneBayDoorPort.Intent.RECOVER)
-                && trafficBlocker(fleet, drone, intent == DroneBayDoorPort.Intent.LAUNCH
-                        ? bay.site.mouthPosition() : bay.site.dockPosition()) != null) {
-            waiting(fleet, drone, DroneNavigationStatus.WAITING_TRAFFIC, now);
-            return false;
+        if (intent == DroneBayDoorPort.Intent.LAUNCH || intent == DroneBayDoorPort.Intent.RECOVER) {
+            Drone blocker = bayBlocker(fleet, drone, bay.site);
+            if (blocker == null) {
+                blocker = trafficBlocker(fleet, drone, intent == DroneBayDoorPort.Intent.LAUNCH
+                        ? bay.site.mouthPosition() : bay.site.dockPosition());
+            }
+            if (blocker != null) {
+                requestBayYield(fleet, blocker, drone, now);
+                waiting(fleet, drone, DroneNavigationStatus.WAITING_TRAFFIC, now);
+                return false;
+            }
         }
         ModelPoint before = drone.pose;
         DroneBayDoorPort.Step step = doors.move(fleet.ship, bay.site, intent, before, now);
@@ -531,6 +541,11 @@ public final class RepairDroneSystem
             fleet.dirty = true;
         }
         drone.fault = step.fault();
+        if (step.progressed() || !before.equals(step.position())) {
+            drone.lastBayProgressTick = now.tick();
+            drone.waitStarted = -1;
+            drone.trafficWaitStarted = -1;
+        }
         if (intent == DroneBayDoorPort.Intent.LAUNCH) {
             if (step.done() || step.progressed() || step.fault() == null || !before.equals(step.position())) {
                 drone.bayWaitStarted = -1;
@@ -719,9 +734,14 @@ public final class RepairDroneSystem
             return false;
         }
         List<BlockCell> path = ((DroneNavigator.Plan.Found) result).path();
+        if (!refreshRecoveryEstimate(fleet, bay, drone, now)) {
+            drone.fault = DroneFaultCode.BAY_INTERLOCK;
+            waiting(fleet, drone, DroneNavigationStatus.WAITING_AIRSPACE, now);
+            return false;
+        }
         long home = flightEstimate(drone.cls, path);
         long required = 2 * home + DroneBayTravel.end(bay.site) + tuning.holdingTicks() + tuning.scanTicks()
-                + tuning.retractTicks() + tuning.clampTicks();
+                + tuning.retractTicks() + tuning.clampTicks() + drone.recoveryDelayTicks;
         Optional<RepairTask> work = board.tasks(fleet.handle).stream()
                 .filter(task -> task.id().equals(drone.assignment.task)).findFirst();
         required += work.map(task -> task.recipe().requiredTicks()).orElse(0);
@@ -1090,6 +1110,24 @@ public final class RepairDroneSystem
     }
 
     private boolean reserveMovement(Fleet fleet, Drone drone, ModelPoint goal, TickStamp now) {
+        return reserveMovement(fleet, drone, goal, now, false);
+    }
+
+    private boolean reserveMovement(Fleet fleet, Drone drone, ModelPoint goal, TickStamp now, boolean exitingBay) {
+        DroneAirframeBounds body = DroneAirframeBounds.of(drone.cls.grade(), drone.state == DroneState.DAMAGED);
+        for (Drone owner : fleet.drones.values()) {
+            if (owner == drone || !constrained(owner)) {
+                continue;
+            }
+            for (BlockRegion region : DroneBayTravel.clearanceRegions(fleet.bays.get(owner.bay).site)) {
+                if (DroneTraffic.intersects(drone.pose, goal, body, region)
+                        && !(exitingBay && DroneTraffic.intersects(drone.pose, drone.pose, body, region))) {
+                    requestBayYield(fleet, drone, owner, now);
+                    waiting(fleet, drone, DroneNavigationStatus.WAITING_TRAFFIC, now);
+                    return false;
+                }
+            }
+        }
         Drone blocker = trafficBlocker(fleet, drone, goal);
         if (blocker == null) {
             Motion previous = fleet.movements.get(drone.id);
@@ -1126,7 +1164,85 @@ public final class RepairDroneSystem
         return false;
     }
 
+    private static boolean constrained(Drone drone) {
+        return drone.state == DroneState.PREFLIGHT || drone.state == DroneState.DOCKING;
+    }
+
+    private static List<BlockRegion> activeBayRegions(Fleet fleet) {
+        List<BlockRegion> regions = new ArrayList<>();
+        for (Drone owner : fleet.drones.values()) {
+            if (constrained(owner)) {
+                regions.addAll(DroneBayTravel.clearanceRegions(fleet.bays.get(owner.bay).site));
+            }
+        }
+        return regions;
+    }
+
+    private static Drone bayBlocker(Fleet fleet, Drone owner, DroneBaySite bay) {
+        for (Drone other : fleet.drones.values()) {
+            if (other == owner || other.state == DroneState.DESTROYED) {
+                continue;
+            }
+            Motion moved = fleet.movements.getOrDefault(other.id, new Motion(other.pose, other.pose));
+            DroneAirframeBounds body = DroneAirframeBounds.of(other.cls.grade(), other.state == DroneState.DAMAGED);
+            for (BlockRegion region : DroneBayTravel.clearanceRegions(bay)) {
+                if (DroneTraffic.intersects(moved.from, moved.to, body, region)) {
+                    return other;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** A constrained mechanism cannot sidestep. Free flight clears its complete volume regardless of slot order. */
+    private void requestBayYield(Fleet fleet, Drone drone, Drone owner, TickStamp now) {
+        if (DroneBayTravel.clearanceRegions(fleet.bays.get(owner.bay).site).isEmpty()
+                || drone.paused || drone.state != DroneState.TRANSIT
+                && (!drone.state.homebound() || constrained(drone) || drone.tethered)) {
+            return;
+        }
+        List<BlockRegion> regions = activeBayRegions(fleet);
+        DroneAirframeBounds body = DroneAirframeBounds.of(drone.cls.grade(), drone.state == DroneState.DAMAGED);
+        if (drone.bayYieldOwner != null && drone.yieldGoal != null
+                && DroneTraffic.clearExit(drone.pose, drone.yieldGoal, body, regions)) {
+            return;
+        }
+        drone.bayYieldOwner = owner.id;
+        drone.yieldGoal = null;
+        drone.obstruction = owner.pose;
+        for (ModelPoint hold : DroneTraffic.exits(drone.pose, body, regions)) {
+            if (trafficBlocker(fleet, drone, hold) == null
+                    && navigator.sweep(fleet.ship, drone.pose, hold,
+                            DroneEnvelope.of(drone.cls.grade(), drone.state == DroneState.DAMAGED), now)
+                            == DroneNavigator.Clearance.CLEAR) {
+                drone.yieldGoal = hold;
+                cancelSearch(drone);
+                break;
+            }
+        }
+    }
+
     private boolean yieldTraffic(Fleet fleet, Drone drone, TickStamp now) {
+        if (drone.bayYieldOwner != null) {
+            Drone owner = fleet.drones.get(drone.bayYieldOwner);
+            if (owner == null || !constrained(owner)) {
+                drone.bayYieldOwner = null;
+                drone.yieldGoal = null;
+                drone.route = null;
+                drone.waitStarted = -1;
+                drone.replans++;
+                return false;
+            }
+            requestBayYield(fleet, drone, owner, now);
+            if (drone.yieldGoal == null || drone.yieldGoal.equals(drone.pose)) {
+                if (drone.yieldGoal != null && now.tick() - owner.lastBayProgressTick <= 1) {
+                    // This checked hold is waiting for real mechanism work, not an idle reservation.
+                    drone.waitStarted = -1;
+                }
+                waiting(fleet, drone, DroneNavigationStatus.WAITING_TRAFFIC, now);
+                return true;
+            }
+        }
         if (drone.yieldGoal == null) {
             return false;
         }
@@ -1148,10 +1264,11 @@ public final class RepairDroneSystem
         var delta = goal.minus(drone.pose);
         double distance = delta.length();
         ModelPoint step = distance <= .08 ? goal : drone.pose.plus(delta.scaled(.08 / distance));
-        if (reserveMovement(fleet, drone, step, now)) {
+        if (reserveMovement(fleet, drone, step, now, drone.bayYieldOwner != null)) {
             drone.pose = step;
+            progressed(drone);
             drone.navigation = DroneNavigationStatus.WAITING_TRAFFIC;
-            if (distance <= .08) {
+            if (distance <= .08 && drone.bayYieldOwner == null) {
                 drone.yieldGoal = null;
                 drone.route = null;
                 drone.retryAt = now.tick() + TRAFFIC_YIELD_TICKS;
@@ -1162,6 +1279,7 @@ public final class RepairDroneSystem
     }
 
     private void drain(Fleet fleet, Bay bay, Drone drone) {
+        refreshRecoveryEstimate(fleet, bay, drone, lastTick);
         drone.battery = Math.max(0L, drone.battery - drone.cls.flightDrainPerTick());
         if (drone.battery == 0L) {
             adrift(fleet, drone);
@@ -1185,6 +1303,34 @@ public final class RepairDroneSystem
         return drone.cls.batteryCapacity() * percent / 100;
     }
 
+    private boolean refreshRecoveryEstimate(Fleet fleet, Bay bay, Drone drone, TickStamp now) {
+        var estimate = doors.recoveryDelayTicks(fleet.ship, bay.site);
+        if (estimate.isEmpty() || estimate.getAsInt() < 0) {
+            return false;
+        }
+        drone.recoveryDelayTicks = dockedReady(drone, false) ? estimate.getAsInt()
+                : Math.max(drone.recoveryDelayTicks, estimate.getAsInt());
+        drone.recoveryEstimateTick = now.tick();
+        return true;
+    }
+
+    private long recoveryDelay(Bay bay, Drone drone) {
+        if (drone.state.docked()) {
+            // Console reads may consult a fresh forecast, but never mutate a mission's validated budget.
+            var fresh = doors.recoveryDelayTicks(drone.id.ship(), bay.site);
+            if (fresh.isPresent() && fresh.getAsInt() >= 0) {
+                return fresh.getAsInt();
+            }
+        }
+        if (drone.recoveryEstimateTick >= 0
+                && lastTick.tick() - drone.recoveryEstimateTick <= MAX_NAVIGATION_WAIT_TICKS) {
+            return drone.recoveryDelayTicks;
+        }
+        // Ordinary door commits briefly dirty shared topology. Preserve a validated bound during that grace,
+        // then recall conservatively if no trustworthy pressure state returns; missing data never means zero.
+        return drone.cls.batteryTicks();
+    }
+
     private long estimatedReturnTicks(Bay bay, Drone drone) {
         BlockCell at = drone.cell();
         BlockCell mouth = bay.site.mouth();
@@ -1199,7 +1345,8 @@ public final class RepairDroneSystem
             verified += flightEstimate(drone.cls,
                     drone.route.subList(Math.max(0, drone.routeIndex - 1), drone.route.size()));
         }
-        return Math.max(direct, verified + tuning.clampTicks()) + DroneBayTravel.end(bay.site);
+        return Math.max(direct, verified + tuning.clampTicks()) + DroneBayTravel.end(bay.site)
+                + recoveryDelay(bay, drone);
     }
 
     private void adrift(Fleet fleet, Drone drone) {
@@ -1260,6 +1407,7 @@ public final class RepairDroneSystem
         drone.retryAt = 0;
         drone.waitStarted = -1;
         drone.yieldGoal = null;
+        drone.bayYieldOwner = null;
         drone.navigation = DroneNavigationStatus.RETURNING;
     }
 
@@ -1274,6 +1422,7 @@ public final class RepairDroneSystem
             drone.waitStarted = -1;
             drone.verifiedReturnTicks = 0;
             drone.yieldGoal = null;
+            drone.bayYieldOwner = null;
         }
         if (state != DroneState.VERIFYING && state != DroneState.RETRACT_TOOLS) {
             drone.inspected = null;
@@ -1557,7 +1706,13 @@ public final class RepairDroneSystem
             homeTicks = flightEstimate(drone.cls, home.path());
             cancelSearch(drone);
         }
-        long workTicks = tuning.scanTicks() + tuning.retractTicks() + task.recipe().requiredTicks()
+        if (!refreshRecoveryEstimate(fleet, bay, drone, now)) {
+            drone.fault = DroneFaultCode.BAY_INTERLOCK;
+            return waiting(fleet, drone, DroneNavigationStatus.WAITING_AIRSPACE, now)
+                    ? Outcome.PENDING : Outcome.FAILED;
+        }
+        long workTicks = (long) drone.recoveryDelayTicks + tuning.scanTicks()
+                + tuning.retractTicks() + task.recipe().requiredTicks()
                 + tuning.clampTicks() + tuning.preflightTicks() + tuning.holdingTicks() + DroneBayTravel.end(bay.site);
         long need = (outboundTicks + homeTicks + workTicks) * drone.cls.flightDrainPerTick();
         long reserve = reserveCharge(fleet, drone);
@@ -2945,8 +3100,11 @@ public final class RepairDroneSystem
         BlockCell plannedFrom;
         List<BlockCell> plannedPath;
         long verifiedReturnTicks;
+        int recoveryDelayTicks;
+        long recoveryEstimateTick = -1;
         long waitStarted = -1;
         long bayWaitStarted = -1;
+        long lastBayProgressTick = -1;
         long bayRetryAt;
         long cargoWaitStarted = -1;
         int cargoReadyItems;
@@ -2957,6 +3115,7 @@ public final class RepairDroneSystem
         int expandedNodes;
         ModelPoint obstruction;
         ModelPoint yieldGoal;
+        DroneId bayYieldOwner;
         boolean carrierBlocked;
         boolean carrierUnknown;
 

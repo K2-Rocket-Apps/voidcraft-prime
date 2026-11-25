@@ -65,6 +65,28 @@ cargo observations from monopolizing a drone indefinitely. Only real inventory p
 Defaults remain AUTO/NORMAL. Hull and essential repairs are allowed under threat; finite material,
 battery, grade, collision and pressure requirements remain authoritative.
 
+### Bay traffic and recovery
+
+The first live CI attempt exposed an additional deadlock after deployment. Flight traffic compared
+drone airframes, while the physical bay required a wider shaft and hatch-pocket volume to be clear.
+A returning drone could wait inside that volume and refuse to yield to a higher-ID docking drone.
+The mechanism could not descend, so both waited until a battery was exhausted. A six-capital-bay
+fixture reproduces the failure with the production clearance dimensions.
+
+The bay travel model now supplies the same clearance regions to both layers. A moving bay has
+priority over free flight; a blocker must move through checked airspace to a pose outside all active
+bay regions and keep that reservation until the mechanism clears. Every actual entity, hull,
+pressure, power and airframe-separation check remains in force. No battery or material is created.
+
+The same regression with 512 items in bounded physical cargo and long pressure holds exposed a
+second failure: repeated partly charged sorties could exhaust a battery during their own recovery.
+The old energy admission and recall estimates included the mechanical stroke but omitted the
+pressure cycle. A read-only physical-bay forecast now supplies that missing return cost to dispatch,
+departure and recall. It uses actual pressure, volume, rated flow and the interlock threshold;
+routine short topology changes retain a previously validated mission estimate for a bounded time.
+This energy defect was reproduced in a controlled port fixture, not observed during the first
+Overworld live run. The real vacuum cycle remains a required subsequent verification.
+
 ## Executed local evidence
 
 - Actual Java 17, JUnit, mapped Minecraft/Fabric libraries and the existing compiled baseline were
@@ -112,7 +134,8 @@ Bastion and damages six real panels through the production damage pipeline. Afte
 and redocking in the Overworld, the production ship relocation command moves the same pressurised
 carrier to space. Fresh observations and a second damage cycle must complete there as well. Both
 phases require automatic deployment, exact repair consumption, restored blocks and correct healthy
-dock poses, followed by clean server shutdown.
+dock poses, followed by clean server shutdown. The complete repair queue, including collateral and
+omitted tasks, must settle empty in fresh consecutive observations before a phase can complete.
 
 Its development-only observers encode/decode the live Damage Control projections through the real
 packet codec and measure actual chamber/cabin gas before and after bay work. The vacuum gate must
@@ -125,6 +148,38 @@ recovery or missing evidence fails the run.
 The PR description is the current result record. Adding or compiling this launcher is not a live
 pass. A rendered console click, two real LAN clients, moving/rotating ships and the full vacuum
 pressure matrix in #800/#784 remain separate checks unless actual results are explicitly reported.
+
+### CI #966: full build passed; the first live repair attempt failed
+
+[CI #966](https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45574052367) tested the
+`3a4f6de1` PR source. The full `./gradlew build --build-cache --no-daemon --console=plain --stacktrace`
+completed successfully. Its retained reports contain 11,491 Java cases: 11,486 passed, no failures
+or errors, and five Windows-only cases skipped on Linux. Of the passing results, 2,106 came from
+the valid model/build-tools Gradle test cache. All 37 changed-area regressions ran fresh. Formatting
+and both source and bytecode architecture checks reported no violations. The exact accounting and
+artifact identity are retained in [ci-966-build-summary.json](ci-966-build-summary.json).
+
+The dedicated server booted and shut down normally. The new Bastion exercise then failed in the
+Overworld; the space phase was not reached. All six drones deployed. Five of six target panels
+were restored with matching `hull_plating` receipts, and the system recorded nine repair commits
+in total. The first adrift observation is tick 6,673 with minimum battery zero and health still
+250. The flight/recovery failure is real and is not the older match-loop timing failure: those
+later steps were skipped.
+The observed panel histories, material receipts, first adrift row and artifact checksum are retained
+in [ci-966-live-failure.json](ci-966-live-failure.json).
+
+The initial judge reported no restored targets because it recognized only air as destruction,
+while the production damage pipeline left `voidcraft:slag`. The corrected judge recognizes that
+actual residue and retains the exact-coordinate, exact-recipe, consumption-before-restoration and
+healthy-redocking requirements. It also distinguishes an early assertion failure from a timeout.
+Additional bounded observers retain individual drone states and actual blocking entity identity.
+
+The same failed flight run completed 329 real Damage Control encode/decode observations across
+ticks 140–6,700, with up to 12 tasks and 16 bulkheads and a maximum packet size of 1,875 bytes.
+This is live codec evidence for that workload; the richer 17,199-byte regression remains the
+separate proof at the byte-budget boundary. The overall live smoke is still a failure until a
+subsequent run completes both repair/redock cycles. Build and runtime evidence are retained in
+the run's `build-reports` and `dedicated-server-smoke` artifacts; the PR records the latest result.
 
 ## Reproduction commands in a complete checkout
 

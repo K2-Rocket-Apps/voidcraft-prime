@@ -292,6 +292,7 @@ def run(options):
         # Retain the small decisive observations, not a generated capital-ship world.
         for source in [attempt / 'server.log', attempt / 'classpath.txt', attempt / 'witness.gradle',
                        *run_dir.glob('*.csv'), *run_dir.glob('*.json'),
+                       *run_dir.glob('failure-*-drones.txt'),
                        *run_dir.glob('crash-reports/*.txt')]:
             if source.is_file():
                 shutil.copy2(source, evidence / source.name)

@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.drone.DroneBaySite;
+import dev.voidcraft.model.drone.DroneCommand;
 import dev.voidcraft.model.drone.DroneFaultCode;
 import dev.voidcraft.model.drone.DroneId;
 import dev.voidcraft.model.drone.DroneState;
@@ -18,6 +19,7 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 
 /** Automatic dispatch must make progress through the real repair actor and material escrow. */
@@ -85,6 +87,64 @@ class DroneAutomaticDeploymentTest {
         doors.fault = null;
         rig.runUntil(() -> rig.drones.drone(fleet.get(0)).orElseThrow().state() == DroneState.TRANSIT, 40);
         assertEquals(Optional.of(task.id()), viewTask(rig, fleet.get(0)));
+    }
+
+    @Test
+    void aValidatedReturnBudgetSurvivesShortDirtyTopologyAfterALongPreflightPump() {
+        FailingBay doors = new FailingBay(DroneFaultCode.BAY_INTERLOCK);
+        doors.gasToTransfer = 4000;
+        doors.estimateAvailable = false;
+        doors.returnDelay = 1000;
+        DroneRig rig = new DroneRig(doors);
+        List<DroneId> fleet = fit(rig);
+        rig.stockLocker(PLATING, 2);
+        BlockCell hole = new BlockCell(-40, 0, 6);
+        var task = rig.destroy(PLATING, hole);
+        rig.run(100);
+        assertEquals(0, rig.drones.launches(), "fresh pressure information is required before admitting a sortie");
+
+        doors.estimateAvailable = true;
+        rig.runUntil(() -> doors.gasToTransfer == 0, 2400);
+        doors.estimateAvailable = false;
+        doors.fault = null;
+        rig.run(80);
+        assertEquals(Optional.of(task.id()), viewTask(rig, fleet.get(0)),
+                "another bay's short dirty topology cannot recall an already budgeted healthy mission");
+        assertFalse(rig.drones.drone(fleet.get(0)).orElseThrow().fault()
+                .equals(Optional.of(DroneFaultCode.BATTERY_LOW)));
+
+        doors.estimateAvailable = true;
+        rig.runUntil(() -> rig.blocks.cells.containsKey(hole), 1200);
+        rig.runUntil(() -> rig.drones.drone(fleet.get(0)).orElseThrow().state().docked(), 1200);
+        assertEquals(1, rig.drones.lockerCount(SHIP.ship(), PLATING));
+    }
+
+    @Test
+    void aProlongedUnavailablePressureForecastRecallsWhileBatteryAndMaterialRemain() {
+        FailingBay doors = new FailingBay(null);
+        doors.returnDelay = 1000;
+        DroneRig rig = new DroneRig(doors);
+        DroneBaySite bay = DroneRig.bay(1, ComponentGrade.STANDARD, 0);
+        rig.fit(List.of(bay), 128);
+        DroneId drone = rig.drones.commission(SHIP.ship(), bay.id(), ComponentGrade.STANDARD, "ONLY", true);
+        rig.stockLocker(PLATING, 1);
+        BlockCell hole = new BlockCell(-8, 0, 6);
+        rig.destroy(PLATING, hole);
+        rig.runUntil(() -> rig.drones.drone(drone).orElseThrow().state() == DroneState.TRANSIT, 100);
+        assertTrue(rig.drones.command(SHIP.ship(), new DroneCommand.Pause(drone)).isEmpty());
+        doors.estimateAvailable = false;
+        rig.run(550);
+        assertEquals(DroneState.HOLDING, rig.drones.drone(drone).orElseThrow().state(),
+                "a validated mission budget survives the bounded transient topology grace");
+
+        rig.runUntil(() -> rig.drones.drone(drone).orElseThrow().fault()
+                .equals(Optional.of(DroneFaultCode.BATTERY_LOW)), 100);
+        assertEquals(DroneState.EMERGENCY_RECALL, rig.drones.drone(drone).orElseThrow().state());
+        rig.runUntil(() -> rig.drones.drone(drone).orElseThrow().state() == DroneState.DOCKED_CHARGING, 100);
+        assertEquals(1, rig.drones.lockerCount(SHIP.ship(), PLATING));
+        assertEquals(0, rig.drones.holdCount(drone, PLATING));
+        assertFalse(rig.blocks.cells.containsKey(hole), "an interrupted sortie never spends repair material");
+        assertEquals(1, rig.drones.launches(), "unknown pressure must prevent a fresh automatic departure");
     }
 
     @Test
@@ -205,9 +265,16 @@ class DroneAutomaticDeploymentTest {
         int failedLaunchCompletions;
         int gasToTransfer;
         int pumpRequests;
+        boolean estimateAvailable = true;
+        int returnDelay;
 
         FailingBay(DroneFaultCode fault) {
             this.fault = fault;
+        }
+
+        @Override
+        public OptionalInt recoveryDelayTicks(ShipKey ship, DroneBaySite bay) {
+            return estimateAvailable ? OptionalInt.of(returnDelay) : OptionalInt.empty();
         }
 
         @Override

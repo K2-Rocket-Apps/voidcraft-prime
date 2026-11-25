@@ -37,6 +37,7 @@ abstract class FleetTiming {
     @Unique private long evidenceTick;
     @Unique private BufferedWriter evidenceWriter;
     @Unique private BufferedWriter consumptionWriter;
+    @Unique private BufferedWriter navigationWriter;
     @Unique private List<RepairMaterial> escrowBefore = List.of();
     @Unique private DroneId consumptionDrone;
     @Unique private RepairActionKey consumptionAction;
@@ -111,9 +112,48 @@ abstract class FleetTiming {
                     + faults + "," + batteryMin + "," + healthMin + "," + roster + "," + dockPoseMismatches + ","
                     + dockSites.stream().sorted().collect(Collectors.joining(";")) + "\n");
             if (now.tick() % 20 == 0) evidenceWriter.flush();
+            if (now.tick() % 20 == 0) navigation(self, evidenceShip, now.tick());
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
+    }
+
+    /** One existing bounded console report each second, for the selected carrier only. */
+    @Unique
+    private void navigation(RepairDroneSystem self, ShipKey ship, long tick) throws IOException {
+        var report = self.consoleReport(ship);
+        if (report.isEmpty()) return;
+        if (navigationWriter == null) {
+            navigationWriter = Files.newBufferedWriter(Path.of("drone-navigation.csv"));
+            navigationWriter.write("run,ship,tick,drone,bay,state,poseX,poseY,poseZ,batteryPercent,health,"
+                    + "held,task,stateTicks,fault,bayFault,powered,returnMarginSeconds,navigation,waitingTicks,"
+                    + "replans,expandedNodes,returnTicks,obstructionX,obstructionY,obstructionZ,"
+                    + "homeMouthX,homeMouthY,homeMouthZ,route\n");
+        }
+        for (var unit : report.orElseThrow().units()) {
+            var drone = unit.drone();
+            var nav = unit.navigation();
+            var mouth = self.homeBay(drone.id()).map(b -> b.mouthPosition());
+            String route = nav.route().stream().map(p -> p.x() + ":" + p.y() + ":" + p.z())
+                    .collect(Collectors.joining(";"));
+            navigationWriter.write(WitnessSelection.run + "," + ship.value() + "," + tick + ","
+                    + drone.id().value() + "," + drone.bay().value() + "," + drone.state() + ","
+                    + drone.pose().x() + "," + drone.pose().y() + "," + drone.pose().z() + ","
+                    + drone.batteryPercent() + "," + drone.health() + "," + drone.held() + ","
+                    + drone.task().map(t -> t.value()).orElse(0L) + "," + drone.progressTicks() + ","
+                    + drone.fault().map(Enum::name).orElse("NONE") + ","
+                    + unit.fault().map(Enum::name).orElse("NONE") + "," + unit.powered() + ","
+                    + unit.returnMarginSeconds() + "," + nav.status() + "," + nav.waitingTicks() + ","
+                    + nav.replans() + "," + nav.expandedNodes() + "," + nav.returnTicks() + ","
+                    + point(nav.obstruction()) + "," + point(mouth) + "," + (route.isEmpty() ? "NONE" : route)
+                    + "\n");
+        }
+        navigationWriter.flush();
+    }
+
+    @Unique
+    private static String point(Optional<dev.voidcraft.model.space.ModelPoint> point) {
+        return point.map(p -> p.x() + "," + p.y() + "," + p.z()).orElse("NaN,NaN,NaN");
     }
 
     @Inject(method = "consume", at = @At("HEAD"))

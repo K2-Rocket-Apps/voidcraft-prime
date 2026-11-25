@@ -21,7 +21,8 @@ import uuid
 DOCKED = {'DOCKED_IDLE', 'DOCKED_CHARGING', 'SERVICING'}
 DEFAULT_TARGETS = [
     {'label': f'dorsal-{i}', 'offset': [x - 6, 9, z + 88],
-     'material': 'voidcraft:ablative_plate', 'repairMaterial': 'voidcraft:hull_plating', 'count': 1}
+     'material': 'voidcraft:ablative_plate', 'damageRemnant': 'voidcraft:slag',
+     'repairMaterial': 'voidcraft:hull_plating', 'count': 1}
     for i, (x, z) in enumerate((x, z) for x in (14, -14) for z in (-89, -83, -77))
 ]
 
@@ -92,6 +93,10 @@ def targets_from(path=None):
         if not isinstance(repair_material, str) or not re.fullmatch(
                 r'[a-z0-9_.-]+:[a-z0-9_/.-]+', repair_material):
             raise EvidenceError('A target must name its exact consumed repair material')
+        remnant = target.get('damageRemnant', 'minecraft:air')
+        if (not isinstance(remnant, str) or not re.fullmatch(r'[a-z0-9_.-]+:[a-z0-9_/.-]+', remnant)
+                or remnant == target['material']):
+            raise EvidenceError('A damage remnant must name a distinct exact block material')
         if type(target.get('count')) is not int or target['count'] < 1:
             raise EvidenceError('A target must specify the expected recipe count')
     return targets
@@ -150,7 +155,7 @@ def timing_samples(rows, units):
     return rows
 
 
-def flight_result(rows, start_tick, units, peak_away, roster):
+def flight_result(rows, start_tick, units, peak_away, roster, through_tick=None):
     recent = [r for r in timing_samples(rows, units) if integer(r, 'tick') > start_tick]
     if not recent:
         return {'complete': False, 'maxAway': 0, 'reason': 'No fresh flight samples'}
@@ -158,6 +163,14 @@ def flight_result(rows, start_tick, units, peak_away, roster):
         raise EvidenceError('Flight evidence no longer describes the initial drones')
     if any(integer(r, 'adrift') or integer(r, 'destroyed') or not integer(r, 'healthMin') for r in recent):
         raise EvidenceError('A drone became adrift, required retrieval, or was destroyed')
+    observed_through = integer(recent[-1], 'tick')
+    # Judge the slower queue stream's common frontier, but never hide later catastrophic fleet evidence.
+    if through_tick is not None:
+        if observed_through < through_tick:
+            return {'complete': False, 'reason': 'Fleet observations do not yet cover the queue frontier'}
+        recent = [r for r in recent if integer(r, 'tick') <= through_tick]
+        if not recent or integer(recent[-1], 'tick') != through_tick:
+            return {'complete': False, 'reason': 'Missing flight sample at the queue frontier'}
     maximum = max(integer(r, 'away') for r in recent)
     settled = len(recent) >= 20 and all(
         integer(r, 'docked') == units and integer(r, 'away') == 0
@@ -165,6 +178,7 @@ def flight_result(rows, start_tick, units, peak_away, roster):
         and integer(r, 'batteryMin') > 0 for r in recent[-20:])
     return {'complete': maximum >= peak_away and settled, 'maxAway': maximum,
             'lastTick': integer(recent[-1], 'tick'),
+            'observedThroughTick': observed_through,
             'reason': 'Waiting for deployment and 20 healthy docked observations'}
 
 
@@ -205,7 +219,8 @@ def repair_result(panel_rows, consumed_rows, baseline, targets, start_tick, rost
         original = tuple(integer(baseline[panel], 'local' + a, -2147483648) for a in 'XYZ')
         if cell != original:
             raise EvidenceError('A panel identity moved to a different ship-local cell')
-        if tick > start_tick and row['material'] == 'minecraft:air':
+        remnant = targets[panel].get('damageRemnant', 'minecraft:air')
+        if tick > start_tick and row['material'] in ('minecraft:air', remnant):
             damaged.setdefault(panel, tick)
     cells = {tuple(integer(r, 'local' + a, -2147483648) for a in 'XYZ'): p for p, r in baseline.items()}
     for row in consumed_rows:
@@ -240,6 +255,27 @@ def repair_result(panel_rows, consumed_rows, baseline, targets, start_tick, rost
             completed.append(target['label'])
     return {'complete': len(completed) == len(targets), 'restoredTargets': completed,
             'reason': 'Waiting for each damaged cell, matching material commit and restored block'}
+
+
+def repair_queue_result(rows, start_tick, fleet_tick):
+    """The full owner projection includes collateral work and omitted task counts."""
+    recent = []
+    previous = -1
+    for row in rows:
+        tick = integer(row, 'tick')
+        pending = integer(row, 'tasks') + integer(row, 'omittedTasks')
+        if tick <= previous:
+            raise EvidenceError('Repair queue observations rewound or duplicated a tick')
+        previous = tick
+        if tick > start_tick:
+            recent.append((tick, pending))
+    if not recent:
+        return {'complete': False, 'reason': 'No fresh complete repair queue observations'}
+    last_tick, pending = recent[-1]
+    settled = (len(recent) >= 2 and recent[-2][0] + 20 == last_tick
+               and recent[-2][1] == 0 and pending == 0 and 0 <= fleet_tick - last_tick <= 20)
+    return {'complete': settled, 'pendingTasks': pending, 'lastTick': last_tick,
+            'reason': 'Waiting for two fresh empty complete repair queue observations'}
 
 
 def check_fleet_poses(receipt, sites):
@@ -283,7 +319,8 @@ def fleet_receipt(text, ship, units, sites=None):
 
 def require_complete(summary):
     if (summary.get('timedOut', True) or not summary.get('flight', {}).get('complete')
-            or not summary.get('repairs', {}).get('complete') or not summary.get('finalFleet')):
+            or not summary.get('repairs', {}).get('complete')
+            or not summary.get('queue', {}).get('complete') or not summary.get('finalFleet')):
         raise EvidenceError('Repair-and-redock workload incomplete; see exercise.json for the failing evidence')
 
 
@@ -364,6 +401,15 @@ def space_forceload_commands(bounds):
     return commands
 
 
+def capture_failure_report(server, directory, ship, phase):
+    """Read the production diagnostic command without requiring the failed fleet to be healthy."""
+    found = server.ask(f'voidcraftdev drones {int(ship)}',
+                       rf'fleet ship#{int(ship)} drones=\d+ active=\d+ docked=\d+\b', 10)
+    path = directory / f'failure-{phase}-drones.txt'
+    path.write_text(found.string)
+    return path.name
+
+
 def run(options):
     targets = targets_from(options.targets)
     if options.units < 1 or options.units > 8 or not 1 <= options.peak_away <= options.units:
@@ -426,23 +472,42 @@ def run(options):
             server.ask(f'voidcraftdev damage inject {ship} {x} {y} {z} {options.energy}',
                        r'damage hit at .*: queued ')
         deadline = time.monotonic() + options.seconds
-        summary['timedOut'] = True
         while time.monotonic() < deadline:
             timings = server.samples('fleet-ticks.csv', run_id, ship)
-            summary['flight'] = flight_result(timings, start_tick, options.units, options.peak_away, roster)
+            summary['queue'] = repair_queue_result(
+                server.samples('decompression-wire.csv', run_id, ship), start_tick,
+                integer(timings[-1], 'tick') if timings else start_tick)
+            frontier = summary['queue'].get('lastTick')
+            summary['flight'] = flight_result(
+                timings, start_tick, options.units, options.peak_away, roster, frontier)
+            panels = server.samples('panels.csv', run_id, ship)
+            consumed = server.samples('repair-consumption.csv', run_id, ship)
+            if frontier is not None:
+                panels = [row for row in panels if integer(row, 'tick') <= frontier]
+                consumed = [row for row in consumed if integer(row, 'tick') <= frontier]
             summary['repairs'] = repair_result(
-                server.samples('panels.csv', run_id, ship),
-                server.samples('repair-consumption.csv', run_id, ship), baseline, targets, start_tick, roster)
-            if summary['flight']['complete'] and summary['repairs']['complete']:
+                panels, consumed, baseline, targets, start_tick, roster)
+            if (summary['flight']['complete'] and summary['repairs']['complete']
+                    and summary['queue']['complete']):
                 summary['finalFleet'] = server.fleet(ship, options.units)
                 check_fleet_poses(summary['finalFleet'], sites)
                 summary['timedOut'] = False
                 break
             time.sleep(1)
+        else:
+            summary['timedOut'] = True
         require_complete(summary)
         summary['status'] = 'PASS'
     except Exception as error:
         summary['error'] = f'{type(error).__name__}: {error}'
+        if isinstance(error, TimeoutError):
+            summary['timedOut'] = True
+        if 'ship' in summary:
+            try:
+                summary['failureDroneReport'] = capture_failure_report(
+                    server, options.run, summary['ship'], summary['phase'])
+            except Exception as diagnostic_error:
+                summary['failureDiagnosticError'] = f'{type(diagnostic_error).__name__}: {diagnostic_error}'
         raise
     finally:
         report = 'exercise-space.json' if space else 'exercise.json'
@@ -463,5 +528,5 @@ if __name__ == '__main__':
     parser.add_argument('--units', type=int, default=6)
     parser.add_argument('--peak-away', type=int, default=6)
     parser.add_argument('--targets', type=Path,
-                        help='JSON targets: label, bay-relative offset, material, repairMaterial, recipe count')
+                        help='JSON targets: label, offset, material, damageRemnant, repairMaterial, recipe count')
     run(parser.parse_args())

@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -87,6 +88,30 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
     @Override
     public void close(ShipKey ship, DroneBaySite bay) {
         // PARK advances from the measured stroke on the following fleet tick.
+    }
+
+    @Override
+    public OptionalInt recoveryDelayTicks(ShipKey ship, DroneBaySite bay) {
+        var view = topology.published(ship).orElse(null);
+        ShipHandle handle = ships.directory().resolve(ship).value().orElse(null);
+        if (handle == null || view == null || view.dirty() || !view.ownershipValid()) {
+            return OptionalInt.empty();
+        }
+        var chamber = view.lookup().compartmentAt(chamberCell(bay))
+                .flatMap(id -> atmosphere.status(ship, id)).orElse(null);
+        var cabin = view.lookup().compartmentAt(cabinCell(bay))
+                .flatMap(id -> atmosphere.status(ship, id)).orElse(null);
+        if (chamber == null || cabin == null || chamber.id().equals(cabin.id())) {
+            return OptionalInt.empty();
+        }
+        var estimate = DroneBayPump.recoveryTicks(chamber.pressurePascals(), chamber.volumeCells(),
+                cabin.pressurePascals(), cabin.volumeCells(), exterior.pressurePascals(handle),
+                bay.design() == DroneBayDesign.BASTION, PUMP,
+                atmosphere.tuning().molarPressurePerCubicMetre(), doors.tuning().pressureInterlockThresholdPascals());
+        // A depressurized ship already matching the exterior needs no pump. Actual seal and hardware gates
+        // still decide movement; only a positive pumping forecast needs the same intact rooms as equalise().
+        return estimate.orElse(0) > 0 && (chamber.breached() || cabin.breached())
+                ? OptionalInt.empty() : estimate;
     }
 
     public void forget(ShipKey ship) {
@@ -372,17 +397,9 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
         if (view == null || view.dirty() || !view.ownershipValid()) {
             return new Failure(DroneFaultCode.BAY_INTERLOCK, "topology unavailable or dirty");
         }
-        var dock = site.bay.dock();
-        var chamberCell = site.shaft ? dock.offset(0, 6, 0) : dock.offset(0, 1, 0);
-        var cabinCell = switch (site.bay.design()) {
-            case BASTION -> dock;
-            case STRAKE_PORT -> dock.offset(-5, 0, 0);
-            case STRAKE_STARBOARD -> dock.offset(5, 0, 0);
-            default -> dock.offset(-3, 0, 0);
-        };
-        var chamber = view.lookup().compartmentAt(chamberCell)
+        var chamber = view.lookup().compartmentAt(chamberCell(site.bay))
                 .flatMap(id -> atmosphere.status(site.ship.ship(), id)).orElse(null);
-        var cabin = view.lookup().compartmentAt(cabinCell)
+        var cabin = view.lookup().compartmentAt(cabinCell(site.bay))
                 .flatMap(id -> atmosphere.status(site.ship.ship(), id)).orElse(null);
         if (chamber == null || cabin == null || chamber.id().equals(cabin.id())
                 || cabin.breached() || chamber.breached()) {
@@ -416,6 +433,19 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
         return new Failure(DroneFaultCode.BAY_INTERLOCK, moved > 0 ? "equalising" : "no gas transferred", moved > 0);
     }
 
+    private static BlockCell chamberCell(DroneBaySite bay) {
+        return bay.dock().offset(0, bay.design() == DroneBayDesign.BASTION ? 6 : 1, 0);
+    }
+
+    private static BlockCell cabinCell(DroneBaySite bay) {
+        return switch (bay.design()) {
+            case BASTION -> bay.dock();
+            case STRAKE_PORT -> bay.dock().offset(-5, 0, 0);
+            case STRAKE_STARBOARD -> bay.dock().offset(5, 0, 0);
+            default -> bay.dock().offset(-3, 0, 0);
+        };
+    }
+
     private String obstruction(Site site) {
         var dock = site.bay.dock();
         int width = site.width();
@@ -444,10 +474,13 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
                 }
             }
         }
-        var corridor = BlockRegion.between(dock.offset(-1, 0, -1),
-                new BlockCell(dock.x() + width - 2, top, dock.z() + width - 2));
-        String obstacle = worldObstruction(site, corridor);
-        return obstacle != null ? obstacle : worldObstruction(site, pockets);
+        for (BlockRegion region : DroneBayTravel.clearanceRegions(site.bay)) {
+            String obstacle = worldObstruction(site, region);
+            if (obstacle != null) {
+                return obstacle;
+            }
+        }
+        return null;
     }
 
     private String worldObstruction(Site site, BlockRegion region) {

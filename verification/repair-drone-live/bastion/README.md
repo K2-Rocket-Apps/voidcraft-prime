@@ -54,16 +54,19 @@ The CI launcher gives each repair-and-redock phase its own deadline (900 seconds
 
 `--targets PATH` accepts a JSON array. Every target declares a unique `label`, an
 `offset` of three integer block coordinates relative to **bay 1's physical dock cell**,
-the exact hull block/material ID, its consumed `repairMaterial` and repair recipe `count`. The
+the exact hull block/material ID, its destroyed `damageRemnant`, consumed `repairMaterial` and recipe `count`. The
 consumed ID defaults to the hull ID only when `repairMaterial` is omitted. Positions are sampled
 through the real carrier frame; the initial block must match the declared material.
+The damage remnant defaults to air. Ablative plating's production damage profile leaves
+`voidcraft:slag`; the default targets explicitly declare it. An unrelated replacement or an unreadable
+block never counts as observed damage.
 Targets must come from the commissioned hull's census, not estimated world positions.
 
 For example, one of the existing Bastion dorsal panels is:
 
 ```json
 [{"label":"dorsal-port-aft","offset":[8,9,-1],"material":"voidcraft:ablative_plate",
-  "repairMaterial":"voidcraft:hull_plating","count":1}]
+  "damageRemnant":"voidcraft:slag","repairMaterial":"voidcraft:hull_plating","count":1}]
 ```
 
 For each of the five presets, run separate cases on the bow, stern, both flanks,
@@ -84,12 +87,18 @@ applying the test movement, then keep that movement through flight and recovery.
 - The same exact commissioned drone roster throughout, with the required simultaneous
   deployment count, no destroyed drone and no adrift/retrieval state.
   Missing simulation ticks invalidate the run because they could conceal an unsafe state.
-- Each declared ship-local cell observed as air after the damage command, followed by
+- Each declared ship-local cell observed as air or its exact declared damage remnant after the command, followed by
   the correct restored material at the same cell.
 - A matching authoritative task/action receipt for each cell, with exactly the declared
   material and quantity removed from its real repair escrow. The witness compares
   escrow immediately before and after `RepairDroneSystem.consume`; a stale action that
   leaves escrow intact produces no receipt. Global repair counts cannot replace this.
+- The complete repair queue empty in two consecutive full-owner Damage Control observations
+  20 simulation ticks apart. Flight, target restoration and material receipts are judged through
+  the latest queue tick, with fleet observations covering it and no more than 20 ticks ahead.
+  All observed fleet rows still undergo the catastrophic-failure checks, including rows beyond that frontier.
+  Both visible and omitted task counts must be zero. Named target repairs cannot hide collateral
+  tasks waiting while the fleet charges or cools down; the harness waits for that work within the same deadline.
 - Twenty healthy observations in `DOCKED_IDLE`, `DOCKED_CHARGING` or `SERVICING`, with
   each body within 0.00001 blocks of its own authoritative physical dock position.
   `POWERING_UP`, `PREFLIGHT` and `CLAMPED` never count as completed recovery. The witness
@@ -115,6 +124,15 @@ use **simulation ticks**; the panel witness records server ticks separately so s
 motion cannot silently mix the two clocks. Preserve the exact tested build/commit,
 world and client evidence with a live result. Script compilation or unit tests do not
 constitute a live result.
+
+For failure diagnosis, `drone-navigation.csv` samples the selected fleet's existing bounded console
+report every 20 simulation ticks: each drone's state, pose, battery, assignment, faults, return margin,
+navigation wait, obstruction and capped route. `bay-obstructions.csv` observes the actual entity UUID
+returned by the physical collision check at the same interval, records its type, position and bounds,
+and identifies a fleet drone only when the production `belongsTo` check proves the association.
+These observers do not move bodies, alter collision policy or change navigation decisions. On failure,
+the script also captures the production read-only drone command before shutdown. The original error
+is retained if that diagnostic command is unavailable; `timedOut` describes actual deadline expiry.
 
 ## Gate regressions
 

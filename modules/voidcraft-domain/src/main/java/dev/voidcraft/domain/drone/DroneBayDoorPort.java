@@ -2,6 +2,7 @@ package dev.voidcraft.domain.drone;
 
 import dev.voidcraft.model.drone.DroneBaySite;
 import dev.voidcraft.model.ship.ShipKey;
+import java.util.OptionalInt;
 
 /**
  * The bay's physical door cycle (spec section 5.3). Stage 5's bay blocks drive real door leaves through
@@ -21,6 +22,14 @@ public interface DroneBayDoorPort {
                 dev.voidcraft.model.drone.DroneFaultCode fault) {
             this(position, done, fault, false);
         }
+    }
+
+    /**
+     * Additional powered-flight time needed for pressure conditioning on return, beyond the mechanical stroke.
+     * An unavailable estimate cannot admit a new sortie. Reading this forecast never moves gas or draws power.
+     */
+    default OptionalInt recoveryDelayTicks(ShipKey ship, DroneBaySite bay) {
+        return OptionalInt.of(0);
     }
 
     /** Legacy aperture installations have no lift. Fitted bays implement the full driven travel. */

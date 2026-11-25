@@ -37,6 +37,10 @@ def receipt(number=200, index=0, **overrides):
     return row
 
 
+def queue(number, tasks=0, omitted=0):
+    return dict(tick=str(number), tasks=str(tasks), omittedTasks=str(omitted))
+
+
 def fleet_text(state='DOCKED_CHARGING', docked=6, fault='Optional.empty', health=250, battery=75, ship=1):
     lines = [
         f'drone USS Bastion {i} grade=CAPITAL bay={i} state={state} '
@@ -73,6 +77,24 @@ class EvidenceGateTest(unittest.TestCase):
     def test_healthy_sustained_redocking_passes(self):
         rows = [tick(161, away=6)] + [tick(t) for t in range(162, 182)]
         self.assertTrue(exercise.flight_result(rows, 160, 6, 6, ROSTER)['complete'])
+
+    def test_flight_and_queue_use_a_common_frontier_without_poll_phase_coincidence(self):
+        rows = [tick(161, away=6)] + [tick(t) for t in range(162, 240)]
+        flight = exercise.flight_result(rows, 160, 6, 6, ROSTER, through_tick=220)
+        self.assertTrue(flight['complete'])
+        self.assertEqual(220, flight['lastTick'])
+        self.assertEqual(239, flight['observedThroughTick'])
+        self.assertTrue(exercise.repair_queue_result([queue(200), queue(220)], 160, 239)['complete'])
+
+    def test_catastrophic_flight_after_queue_frontier_still_fails(self):
+        rows = [tick(161, 6)] + [tick(t) for t in range(162, 240)] + [tick(240, adrift=1)]
+        with self.assertRaisesRegex(exercise.EvidenceError, 'adrift'):
+            exercise.flight_result(rows, 160, 6, 6, ROSTER, through_tick=220)
+
+    def test_missing_fleet_coverage_or_twenty_docked_samples_at_frontier_waits(self):
+        rows = [tick(161, 6)] + [tick(t) for t in range(162, 201)]
+        self.assertFalse(exercise.flight_result(rows, 160, 6, 6, ROSTER, through_tick=220)['complete'])
+        self.assertFalse(exercise.flight_result(rows, 160, 6, 6, ROSTER, through_tick=180)['complete'])
 
     def test_one_docked_sample_is_not_sustained_recovery(self):
         self.assertFalse(exercise.flight_result([tick(161, 6), tick(162)], 160, 6, 6, ROSTER)['complete'])
@@ -122,6 +144,33 @@ class EvidenceGateTest(unittest.TestCase):
 
     def test_unknown_panel_read_is_not_observed_damage(self):
         self.assertFalse(self.repairs(panels=[panel(160), panel(180, 'unknown'), panel(220)])['complete'])
+
+    def test_production_ablative_slag_then_exact_consumption_and_restoration_is_repair(self):
+        self.assertTrue(self.repairs(panels=[panel(160), panel(180, 'voidcraft:slag'), panel(220)])['complete'])
+
+    def test_slag_restoration_without_material_consumption_is_incomplete(self):
+        self.assertFalse(self.repairs(panels=[panel(160), panel(180, 'voidcraft:slag'), panel(220)],
+                                     consumed=[])['complete'])
+
+    def test_unlisted_block_replacement_does_not_count_as_damage(self):
+        self.assertFalse(self.repairs(panels=[panel(160), panel(180, 'minecraft:stone'), panel(220)])['complete'])
+
+    def test_omitted_damage_remnant_preserves_air_only_compatibility(self):
+        self.target = copy.deepcopy(self.target)
+        self.target[0].pop('damageRemnant')
+        self.assertTrue(self.repairs()['complete'])
+        self.assertFalse(self.repairs(panels=[panel(160), panel(180, 'voidcraft:slag'), panel(220)])['complete'])
+
+    def test_five_slag_repairs_cannot_qualify_a_six_target_mission(self):
+        targets = exercise.DEFAULT_TARGETS
+        baseline = {i: panel(160, index=i) for i in range(6)}
+        panels = [panel(160, index=i) for i in range(6)]
+        panels += [panel(180, 'voidcraft:slag', i) for i in range(6)]
+        panels += [panel(220, 'voidcraft:ablative_plate' if i < 5 else 'voidcraft:slag', i) for i in range(6)]
+        result = exercise.repair_result(panels, [receipt(index=i) for i in range(5)],
+                                        baseline, targets, 160, ROSTER)
+        self.assertFalse(result['complete'])
+        self.assertEqual([t['label'] for t in targets[:5]], result['restoredTargets'])
 
     def test_restoration_without_material_consumption_is_incomplete(self):
         self.assertFalse(self.repairs(consumed=[])['complete'])
@@ -206,15 +255,50 @@ class EvidenceGateTest(unittest.TestCase):
     def test_timeout_never_passes_even_if_all_other_counters_succeeded(self):
         with self.assertRaises(exercise.EvidenceError):
             exercise.require_complete(dict(timedOut=True, flight={'complete': True},
-                                           repairs={'complete': True}, finalFleet={'docked': 6}))
+                                           repairs={'complete': True}, queue={'complete': True},
+                                           finalFleet={'docked': 6}))
 
     def test_incomplete_or_absent_final_receipts_fail(self):
-        for missing in ('flight', 'repairs', 'finalFleet', 'timedOut'):
+        for missing in ('flight', 'repairs', 'queue', 'finalFleet', 'timedOut'):
             summary = dict(timedOut=False, flight={'complete': True},
-                           repairs={'complete': True}, finalFleet={'docked': 6})
+                           repairs={'complete': True}, queue={'complete': True}, finalFleet={'docked': 6})
             summary.pop(missing)
             with self.subTest(missing=missing), self.assertRaises(exercise.EvidenceError):
                 exercise.require_complete(summary)
+
+    def test_complete_queue_requires_two_fresh_empty_samples(self):
+        result = exercise.repair_queue_result([queue(180, 3), queue(200), queue(220)], 160, 220)
+        self.assertTrue(result['complete'])
+        self.assertEqual(0, result['pendingTasks'])
+
+    def test_visible_or_omitted_collateral_tasks_prevent_completion(self):
+        for last in (queue(220, 1), queue(220, omitted=1)):
+            with self.subTest(last=last):
+                result = exercise.repair_queue_result([queue(200), last], 160, 220)
+                self.assertFalse(result['complete'])
+                self.assertEqual(1, result['pendingTasks'])
+
+    def test_one_empty_sample_after_pending_work_does_not_settle_queue(self):
+        self.assertFalse(exercise.repair_queue_result([queue(200, 1), queue(220)], 160, 220)['complete'])
+
+    def test_stale_missing_or_nonconsecutive_empty_queue_cannot_complete(self):
+        cases = ([], [queue(140), queue(160)], [queue(220)], [queue(180), queue(220)],
+                 [queue(160), queue(180)], [queue(220), queue(240)])
+        for rows in cases:
+            with self.subTest(rows=rows):
+                self.assertFalse(exercise.repair_queue_result(rows, 160, 220)['complete'])
+
+    def test_empty_queue_older_than_its_cadence_is_stale(self):
+        rows = [queue(200), queue(220)]
+        self.assertTrue(exercise.repair_queue_result(rows, 160, 240)['complete'])
+        self.assertFalse(exercise.repair_queue_result(rows, 160, 241)['complete'])
+
+    def test_invalid_or_rewound_complete_queue_evidence_fails(self):
+        cases = ([queue(200), queue(200)], [queue(220), queue(200)], [queue(220, -1)],
+                 [queue(220, omitted=-1)], [dict(tick='220', tasks='0')])
+        for rows in cases:
+            with self.subTest(rows=rows), self.assertRaises(exercise.EvidenceError):
+                exercise.repair_queue_result(rows, 160, 220)
 
     def test_missing_target_snapshot_and_nonfinite_world_position(self):
         self.assertIsNone(exercise.panel_snapshot([], self.target))
@@ -229,6 +313,14 @@ class EvidenceGateTest(unittest.TestCase):
             path.write_text(json.dumps([self.target[0], dict(self.target[0], label='duplicate')]))
             with self.assertRaises(exercise.EvidenceError):
                 exercise.targets_from(path)
+
+    def test_damage_remnant_must_be_an_exact_distinct_material(self):
+        for remnant in ('unknown', 'voidcraft:ablative_plate', None):
+            with self.subTest(remnant=remnant), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / 'targets.json'
+                path.write_text(json.dumps([dict(self.target[0], damageRemnant=remnant)]))
+                with self.assertRaises(exercise.EvidenceError):
+                    exercise.targets_from(path)
 
     def test_run_selection_is_explicit_and_atomic(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -253,10 +345,11 @@ class FakeClock:
 
 
 class RunControlTest(unittest.TestCase):
-    def execute_fixture(self, redock):
+    def execute_fixture(self, redock, adrift=False, pending_tasks=0, queue_clears=False):
         class FixtureConsole:
             def __init__(self, run):
                 self.damaged = False
+                self.queue_polls = 0
 
             def expect(self, pattern, *args, **kwargs):
                 return None
@@ -267,19 +360,33 @@ class RunControlTest(unittest.TestCase):
             def ask(self, command, *args, **kwargs):
                 if command.startswith('voidcraftdev damage inject'):
                     self.damaged = True
+                if command.startswith('voidcraftdev drones'):
+                    return SimpleNamespace(string='navigation drone=20 status=WAITING_TRAFFIC\n'
+                                           'fleet ship#1 drones=6 active=5 docked=0\n')
                 return None
 
             def samples(self, filename, *args):
                 if filename == 'fleet-ticks.csv':
                     rows = [tick(n, commits=0) for n in range(1, 161)]
                     if self.damaged:
-                        rows += [tick(161, 6)] + [tick(n, 0 if redock else 6) for n in range(162, 221)]
+                        final_tick = 260 if queue_clears and self.queue_polls else 220
+                        rows += [tick(161, 6)] + [tick(n, 0 if redock else 6) for n in range(162, final_tick + 1)]
+                        if adrift:
+                            rows[-1] = tick(220, 5, adrift=1, batteryMin=0)
                     return rows
                 if filename == 'panels.csv':
                     rows = [panel(160, index=i) for i in range(6)]
                     if self.damaged:
                         rows += [panel(180, 'minecraft:air', i) for i in range(6)]
                         rows += [panel(220, index=i) for i in range(6)]
+                    return rows
+                if filename == 'decompression-wire.csv':
+                    if not self.damaged:
+                        return [queue(140), queue(160)]
+                    self.queue_polls += 1
+                    rows = [queue(180, 12), queue(200, pending_tasks), queue(220, pending_tasks)]
+                    if queue_clears and self.queue_polls > 1:
+                        rows += [queue(240), queue(260)]
                     return rows
                 return [receipt(index=i) for i in range(6)] if self.damaged else []
 
@@ -292,7 +399,7 @@ class RunControlTest(unittest.TestCase):
             with patch.object(exercise, 'Console', FixtureConsole), patch.object(
                     exercise.time, 'monotonic', clock.monotonic), patch.object(
                     exercise.time, 'sleep', clock.sleep), contextlib.redirect_stdout(io.StringIO()):
-                if redock:
+                if redock and (not pending_tasks or queue_clears):
                     exercise.run(options)
                 else:
                     with self.assertRaises(exercise.EvidenceError):
@@ -304,6 +411,23 @@ class RunControlTest(unittest.TestCase):
         self.assertEqual('PASS', result['status'])
         self.assertFalse(result['timedOut'])
         self.assertEqual(6, result['finalFleet']['docked'])
+        self.assertTrue(result['queue']['complete'])
+
+    def test_six_named_repairs_and_docked_fleet_cannot_hide_collateral_work(self):
+        result = self.execute_fixture(True, pending_tasks=3)
+        self.assertEqual('FAIL', result['status'])
+        self.assertTrue(result['timedOut'])
+        self.assertTrue(result['repairs']['complete'])
+        self.assertTrue(result['flight']['complete'])
+        self.assertFalse(result['queue']['complete'])
+        self.assertEqual(3, result['queue']['pendingTasks'])
+        self.assertNotIn('finalFleet', result)
+
+    def test_pending_collateral_work_waits_and_can_finish_before_deadline(self):
+        result = self.execute_fixture(True, pending_tasks=3, queue_clears=True)
+        self.assertEqual('PASS', result['status'])
+        self.assertFalse(result['timedOut'])
+        self.assertEqual(0, result['queue']['pendingTasks'])
 
     def test_timeout_after_six_repairs_is_reported_as_failed_with_evidence(self):
         result = self.execute_fixture(False)
@@ -312,6 +436,27 @@ class RunControlTest(unittest.TestCase):
         self.assertTrue(result['repairs']['complete'])
         self.assertFalse(result['flight']['complete'])
         self.assertIn('incomplete', result['error'])
+        self.assertEqual('failure-overworld-drones.txt', result['failureDroneReport'])
+
+    def test_early_adrift_failure_is_not_labeled_as_a_timeout(self):
+        result = self.execute_fixture(False, adrift=True)
+        self.assertEqual('FAIL', result['status'])
+        self.assertFalse(result['timedOut'])
+        self.assertIn('adrift', result['error'])
+        self.assertEqual('failure-overworld-drones.txt', result['failureDroneReport'])
+
+    def test_failure_report_records_unhealthy_fleet_without_issuing_orders(self):
+        calls = []
+        class Diagnostics:
+            def ask(self, command, pattern, timeout):
+                calls.append(command)
+                return SimpleNamespace(string='drone state=DISABLED_ADRIFT battery=0\n'
+                                       'fleet ship#1 drones=6 active=5 docked=0\n')
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report = exercise.capture_failure_report(Diagnostics(), root, 1, 'overworld')
+            self.assertIn('DISABLED_ADRIFT', (root / report).read_text())
+            self.assertEqual(['voidcraftdev drones 1'], calls)
 
 
 class SpaceResidencyTest(unittest.TestCase):
