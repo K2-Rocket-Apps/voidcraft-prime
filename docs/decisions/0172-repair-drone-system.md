@@ -164,10 +164,18 @@ blocked the separate automatic deployment; the following defects were reproduced
 A drone in `PREFLIGHT` previously kept its task indefinitely when the physical bay returned a durable fault. That
 assignment prevented every healthy bay from attempting the repair. A confirmed `BAY_DAMAGED` now releases the
 assignment immediately. Other physical refusals retain the job for up to 600 simulation ticks without mechanism
-progress, then release it and impose the existing 200-tick retry interval on that drone. Normal door movement or
-measured lift motion renews the wait. A partly raised drone reverses through the physical controller; it is never
+progress, then release it and impose the existing 200-tick retry interval on that drone. Normal door movement,
+measured lift motion or gas actually transferred toward the pressure target renews the wait. A partly raised drone
+reverses through the physical controller; it is never
 teleported to the cradle and keeps its materials until it has actually docked. Pressure, obstruction, power and
 Fleet Battle gates continue to decide movement.
+
+Pressure equalisation is physical progress even while the drone stays on its lift. The rated pump moves only
+2 moles per tick, so an intact 64-cell Bastion chamber takes more than 600 ticks to reach the exterior-door
+threshold in vacuum. `DroneBayDoorPort.Step.progressed` carries actual successful work across the domain boundary;
+the production bay sets it from the positive amount returned by `CompartmentAtmosphereSystem.transfer`, after the
+pressure direction, reserve, topology and power checks. A pump request, supplied power alone or a zero transfer
+does not renew the deadline. The existing three-argument step constructor defaults this evidence to false.
 
 Automatic orders also used to label a stocked carrier `MATERIAL_MISSING` on its first bounded cargo transfer and
 discard its planned route. They now retain the pending order as manual dispatch does while physical material moves
@@ -178,7 +186,10 @@ shared repair system consumes the successful mission's escrow.
 
 `DroneAutomaticDeploymentTest` covers automatic failover from a damaged or persistently interlocked bay, a
 temporary interlock, physical reversal of a raised lift, immediate continuation after real cargo transfer, absent
-cargo and a stale positive cargo observation whose withdrawals fail. These are in-process tests through the real
+cargo and a stale positive cargo observation whose withdrawals fail. A long successful pressure transfer retains
+the original mission beyond 1,500 ticks, while repeated pump requests with zero transfer still yield to another
+bay. `DroneBayPumpTest` checks the actual rated pump's duration and conservation for a 64-cell vacuum cycle.
+These are in-process tests through the real
 repair system and its inventory/access chain, with a controlled physical-bay boundary. They do not replace the
 dedicated-server and real-client qualification in `verification/repair-drone-live/bastion/` or establish the cause
 of the older space Strake equalisation investigation (#800).

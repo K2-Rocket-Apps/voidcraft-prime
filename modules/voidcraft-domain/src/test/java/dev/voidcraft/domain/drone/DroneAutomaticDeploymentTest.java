@@ -62,6 +62,29 @@ class DroneAutomaticDeploymentTest {
         rig.runUntil(() -> viewTask(rig, fleet.get(1)).equals(Optional.of(task.id())), 600);
         assertTrue(viewTask(rig, fleet.get(0)).isEmpty());
         assertEquals(0, doors.failedLaunchCompletions, "failover never bypasses the held hatch");
+        assertTrue(doors.pumpRequests > 600, "repeated pump requests without gas moved do not renew the wait");
+    }
+
+    @Test
+    void aSlowHealthyPumpRetainsItsTaskWhileGasActuallyMovesTowardThePressureTarget() {
+        FailingBay doors = new FailingBay(DroneFaultCode.BAY_INTERLOCK);
+        doors.gasToTransfer = 4_000;
+        DroneRig rig = new DroneRig(doors);
+        List<DroneId> fleet = fit(rig);
+        rig.stockLocker(PLATING, 2);
+        var task = rig.destroy(PLATING, new BlockCell(-8, 0, 6));
+
+        rig.run(1_500);
+        assertTrue(doors.gasToTransfer > 0 && doors.gasToTransfer < 2_000,
+                "a large chamber can need more than the stall deadline even at its rated pump flow");
+        assertEquals(Optional.of(task.id()), viewTask(rig, fleet.get(0)));
+        assertTrue(viewTask(rig, fleet.get(1)).isEmpty());
+        assertEquals(1, rig.drones.launches(), "pressure progress never launches a duplicate mission");
+
+        rig.runUntil(() -> doors.gasToTransfer == 0, 700);
+        doors.fault = null;
+        rig.runUntil(() -> rig.drones.drone(fleet.get(0)).orElseThrow().state() == DroneState.TRANSIT, 40);
+        assertEquals(Optional.of(task.id()), viewTask(rig, fleet.get(0)));
     }
 
     @Test
@@ -180,6 +203,8 @@ class DroneAutomaticDeploymentTest {
         ModelPoint raised;
         int recoverySteps;
         int failedLaunchCompletions;
+        int gasToTransfer;
+        int pumpRequests;
 
         FailingBay(DroneFaultCode fault) {
             this.fault = fault;
@@ -194,7 +219,13 @@ class DroneAutomaticDeploymentTest {
                     return new Step(raised, false, null);
                 }
                 if (fault != null) {
-                    return new Step(position, false, fault);
+                    int moved = 0;
+                    if (fault == DroneFaultCode.BAY_INTERLOCK) {
+                        pumpRequests++;
+                        moved = Math.min(2, gasToTransfer);
+                        gasToTransfer -= moved;
+                    }
+                    return new Step(position, false, fault, moved > 0);
                 }
                 failedLaunchCompletions++;
             }

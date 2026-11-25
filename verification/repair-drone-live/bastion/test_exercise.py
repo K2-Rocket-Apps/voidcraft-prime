@@ -314,5 +314,44 @@ class RunControlTest(unittest.TestCase):
         self.assertIn('incomplete', result['error'])
 
 
+class SpaceResidencyTest(unittest.TestCase):
+    def test_actual_transformed_bounds_with_margin_are_covered(self):
+        bounds = dict(dimension='voidcraft:space', minX=1234.5, minZ=-9876.25, maxX=1314.5, maxZ=-9686.25)
+        commands = exercise.space_forceload_commands(bounds)
+        self.assertEqual(1, len(commands))
+        left, rear, right, front = map(int, commands[0].split()[-4:])
+        self.assertLessEqual(left, bounds['minX'] - 16)
+        self.assertLessEqual(rear, bounds['minZ'] - 16)
+        self.assertGreaterEqual(right, bounds['maxX'] + 15)
+        self.assertGreaterEqual(front, bounds['maxZ'] + 15)
+
+    def test_large_observed_box_is_tiled_within_vanilla_command_limit(self):
+        bounds = dict(dimension='voidcraft:space', minX=-230, minZ=-230, maxX=230, maxZ=230)
+        commands = exercise.space_forceload_commands(bounds)
+        self.assertEqual(4, len(commands))
+        chunks = set()
+        for command in commands:
+            left, rear, right, front = map(int, command.split()[-4:])
+            tile = {(x, z) for x in range(left // 16, right // 16 + 1)
+                    for z in range(rear // 16, front // 16 + 1)}
+            self.assertLessEqual(len(tile), 256)
+            self.assertFalse(chunks & tile)
+            chunks |= tile
+        self.assertEqual(1024, len(chunks))
+
+    def test_wrong_dimension_and_nonfinite_bounds_fail(self):
+        bounds = dict(dimension='minecraft:overworld', minX=0, minZ=0, maxX=80, maxZ=190)
+        with self.assertRaises(exercise.EvidenceError):
+            exercise.space_forceload_commands(bounds)
+        bounds.update(dimension='voidcraft:space', minX=float('nan'))
+        with self.assertRaises(exercise.EvidenceError):
+            exercise.space_forceload_commands(bounds)
+
+    def test_unbounded_residency_request_fails(self):
+        with self.assertRaises(exercise.EvidenceError):
+            exercise.space_forceload_commands(dict(dimension='voidcraft:space', minX=-1000, minZ=-1000,
+                                                   maxX=1000, maxZ=1000))
+
+
 if __name__ == '__main__':
     unittest.main()

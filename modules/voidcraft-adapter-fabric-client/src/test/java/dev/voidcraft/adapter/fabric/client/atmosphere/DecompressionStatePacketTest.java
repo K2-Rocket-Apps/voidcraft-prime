@@ -21,7 +21,8 @@ class DecompressionStatePacketTest {
 
     @Test
     void richTasksAndMultibyteTextFitTheRealWireWithoutDiscardingTheirContext() {
-        for (String text : List.of("x".repeat(32), "\u754c".repeat(32), "\ud83d\ude80".repeat(16))) {
+        for (String text : List.of("x".repeat(32), String.valueOf((char) 0x754c).repeat(32),
+                new String(Character.toChars(0x1f680)).repeat(16))) {
             DecompressionShipProjection original = richProjection(text);
             assertTrue(DecompressionWireBudget.encodedBytes(original)
                     > DecompressionStatePacket.MAX_ENCODED_BYTES, "this is the old crash input");
@@ -60,7 +61,7 @@ class DecompressionStatePacketTest {
     @Test
     void malformedSurrogateTextIsChargedConservativelyWithoutExceedingTheWireLimit() {
         DecompressionStatePacket.Payload payload = DecompressionStatePacket.Payload.state(
-                30L, richProjection("\ud83d\u4e2d".repeat(16)));
+                30L, richProjection(new String(new char[] {(char) 0xd83d, (char) 0x4e2d}).repeat(16)));
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             DecompressionStatePacket.write(buf, payload);

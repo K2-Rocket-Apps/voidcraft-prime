@@ -1,0 +1,153 @@
+package dev.voidcraft.evidence.drone.mixin;
+
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.drone.PhysicalDroneBays;
+import dev.voidcraft.domain.atmosphere.AirlockTuning;
+import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
+import dev.voidcraft.domain.atmosphere.CompartmentTopologySystem;
+import dev.voidcraft.domain.atmosphere.ExteriorAirPort;
+import dev.voidcraft.domain.atmosphere.DecompressionSystem;
+import dev.voidcraft.domain.drone.DroneBayDoorPort;
+import dev.voidcraft.evidence.drone.WitnessSelection;
+import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
+import dev.voidcraft.model.drone.DroneBaySite;
+import dev.voidcraft.model.drone.DroneState;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.time.TickStamp;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Coerce;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/** Observes the real bay's gas before and after a stroke; never requests or changes gas, power or doors. */
+@Mixin(value = PhysicalDroneBays.class, remap = false)
+abstract class BayPumpTrace {
+    @Shadow @Final private VsShipAdapter ships;
+    @Shadow @Final private CompartmentTopologySystem topology;
+    @Shadow @Final private CompartmentAtmosphereSystem atmosphere;
+    @Shadow @Final private ExteriorAirPort exterior;
+    @Shadow @Final private DecompressionSystem doors;
+    @Shadow @Final private static AirlockTuning PUMP;
+    @Unique private BufferedWriter pumpEvidence;
+    @Unique private String pumpRun;
+    @Unique private String pumpDimension;
+    @Unique private String pumpTarget;
+    @Unique private long pumpVersion;
+    @Unique private long pumpDrone;
+    @Unique private long pumpTask;
+    @Unique private long pumpAttempt;
+    @Unique private double pumpExterior;
+    @Unique private CompartmentAtmosphereStatus chamberBefore;
+    @Unique private CompartmentAtmosphereStatus cabinBefore;
+
+    @Inject(method = "move", at = @At("HEAD"))
+    private void before(ShipKey ship, DroneBaySite bay, DroneBayDoorPort.Intent intent, ModelPoint position,
+            TickStamp tick, CallbackInfoReturnable<DroneBayDoorPort.Step> ci) {
+        pumpRun = null;
+        pumpTarget = "NONE";
+        if (!ship.equals(WitnessSelection.active) || WitnessSelection.drones == null) {
+            return;
+        }
+        var handle = ships.directory().resolve(ship).value();
+        var frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+        if (frame.isEmpty()) {
+            return;
+        }
+        pumpRun = WitnessSelection.run;
+        var dimension = frame.orElseThrow().dimension();
+        pumpDimension = dimension.namespace() + ":" + dimension.path();
+        pumpExterior = exterior.pressurePascals(handle.orElseThrow());
+        pumpVersion = cleanVersion(ship);
+        chamberBefore = pressure(ship, bay.dock().offset(0, 6, 0));
+        cabinBefore = pressure(ship, bay.dock());
+        var drone = WitnessSelection.drones.fleet(ship).stream().flatMap(f -> f.drones().stream())
+                .filter(d -> d.bay().equals(bay.id())).findFirst();
+        pumpDrone = drone.map(d -> d.id().value()).orElse(0L);
+        pumpTask = drone.flatMap(d -> d.task()).map(t -> t.value()).orElse(0L);
+        pumpAttempt = drone.filter(d -> d.state() == DroneState.PREFLIGHT)
+                .map(d -> tick.tick() - d.progressTicks()).orElse(-1L);
+    }
+
+    @Inject(method = "equalise", at = @At("HEAD"))
+    private void target(@Coerce Object site, boolean inner, boolean parked, TickStamp tick,
+            CallbackInfoReturnable<?> ci) {
+        // The private Site/Failure types remain private. Observe the actual chosen target directly.
+        pumpTarget = inner ? "CABIN" : "EXTERIOR";
+    }
+
+    @Inject(method = "move", at = @At("RETURN"))
+    private void after(ShipKey ship, DroneBaySite bay, DroneBayDoorPort.Intent intent, ModelPoint position,
+            TickStamp tick, CallbackInfoReturnable<DroneBayDoorPort.Step> ci) {
+        if (pumpRun == null || !pumpRun.equals(WitnessSelection.run)) {
+            return;
+        }
+        var chamberAfter = pressure(ship, bay.dock().offset(0, 6, 0));
+        var cabinAfter = pressure(ship, bay.dock());
+        boolean valid = pumpVersion >= 0 && pumpVersion == cleanVersion(ship)
+                && sameRoom(chamberBefore, chamberAfter) && sameRoom(cabinBefore, cabinAfter)
+                && !chamberBefore.id().equals(cabinBefore.id());
+        var step = ci.getReturnValue();
+        try {
+            if (pumpEvidence == null) {
+                pumpEvidence = Files.newBufferedWriter(Path.of("bay-pump.csv"));
+                pumpEvidence.write("run,ship,tick,bay,drone,task,attemptTick,intent,done,fault,progressed,"
+                        + "dimension,valid,chamberVolume,cabinVolume,chamberBefore,chamberAfter,"
+                        + "cabinBefore,cabinAfter,exterior,molarPressure,pumpRate,interlockThreshold,"
+                        + "target,poseChanged\n");
+            }
+            pumpEvidence.write(pumpRun + "," + ship.value() + "," + tick.tick() + "," + bay.id().value()
+                    + "," + pumpDrone + "," + pumpTask + "," + pumpAttempt + "," + intent + "," + step.done()
+                    + "," + (step.fault() == null ? "NONE" : step.fault()) + "," + step.progressed() + ","
+                    + pumpDimension + "," + valid + "," + volume(chamberBefore) + "," + volume(cabinBefore)
+                    + "," + pascals(chamberBefore) + "," + pascals(chamberAfter) + "," + pascals(cabinBefore)
+                    + "," + pascals(cabinAfter) + "," + pumpExterior + ","
+                    + atmosphere.tuning().molarPressurePerCubicMetre() + "," + PUMP.pumpMolesPerTick() + ","
+                    + doors.tuning().pressureInterlockThresholdPascals() + "," + pumpTarget + ","
+                    + !position.equals(step.position())
+                    + "\n");
+            if (tick.tick() % 20 == 0) {
+                pumpEvidence.flush();
+            }
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
+    @Unique
+    private long cleanVersion(ShipKey ship) {
+        return topology.published(ship).filter(v -> !v.dirty() && v.ownershipValid())
+                .map(v -> v.topologyVersion()).orElse(-1L);
+    }
+
+    @Unique
+    private CompartmentAtmosphereStatus pressure(ShipKey ship, dev.voidcraft.model.space.BlockCell cell) {
+        return topology.published(ship).flatMap(v -> v.lookup().compartmentAt(cell))
+                .flatMap(id -> atmosphere.status(ship, id)).orElse(null);
+    }
+
+    @Unique
+    private static boolean sameRoom(CompartmentAtmosphereStatus before, CompartmentAtmosphereStatus after) {
+        return before != null && after != null && !before.breached() && !after.breached()
+                && before.id().equals(after.id()) && before.volumeCells() == after.volumeCells();
+    }
+
+    @Unique
+    private static int volume(CompartmentAtmosphereStatus room) {
+        return room == null ? 0 : room.volumeCells();
+    }
+
+    @Unique
+    private static double pascals(CompartmentAtmosphereStatus room) {
+        return room == null ? Double.NaN : room.pressurePascals();
+    }
+}

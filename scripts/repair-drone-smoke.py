@@ -9,6 +9,7 @@ import argparse
 import csv
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -35,6 +36,9 @@ def verify_wire(path, exercise):
         rows = [r for r in csv.DictReader(source) if r['run'] == exercise['run']]
     if any(int(r['ship']) != exercise['ship'] for r in rows):
         raise RuntimeError('Live packet observations contain another carrier in this run')
+    # A later relocation may append observations under the old selection until the next refresh.
+    # The completed phase ends at its authoritative final fleet tick.
+    rows = [r for r in rows if int(r['tick']) <= exercise['flight']['lastTick']]
     if len(rows) < 2:
         raise RuntimeError('Missing live Damage Control packet observations')
     ticks = [int(r['tick']) for r in rows]
@@ -54,6 +58,104 @@ def verify_wire(path, exercise):
             'maxOmittedTasks': max(int(r['omittedTasks']) for r in rows)}
 
 
+def verify_vacuum_pump(path, exercise):
+    """Require measured, conserved gas work through one continuing real launch past the old deadline."""
+    with path.open() as source:
+        rows = [r for r in csv.DictReader(source) if r['run'] == exercise['run']]
+    if any(int(r['ship']) != exercise['ship'] for r in rows):
+        raise RuntimeError('Live pump observations contain another carrier in this run')
+    rows = [r for r in rows if exercise['startTick'] < int(r['tick']) <= exercise['flight']['lastTick']]
+    attempts, last_tick, active = {}, {}, {}
+
+    def close_hold(attempt):
+        if attempt['hold']:
+            attempt['holds'].append(attempt['hold'])
+            attempt['hold'] = []
+
+    for row in rows:
+        bay, tick = int(row['bay']), int(row['tick'])
+        if tick <= last_tick.get(bay, -1):
+            raise RuntimeError('Live pump observations duplicated or rewound a bay tick')
+        last_tick[bay] = tick
+        if row['dimension'] != 'voidcraft:space':
+            raise RuntimeError('The vacuum phase did not observe the actual space dimension')
+        for key in ('progressed', 'valid', 'done', 'poseChanged'):
+            if row[key] not in ('true', 'false'):
+                raise RuntimeError('Invalid live pump boolean')
+        if row['intent'] != 'LAUNCH':
+            if bay in active:
+                close_hold(attempts[active.pop(bay)])
+            continue
+        drone, task, entered = int(row['drone']), int(row['task']), int(row['attemptTick'])
+        if drone <= 0 or task <= 0 or entered < 0 or entered > tick:
+            raise RuntimeError('A launch lacks its authoritative drone, assignment or PREFLIGHT entry tick')
+        key = (bay, drone, task, entered)
+        if bay in active and active[bay] != key:
+            close_hold(attempts[active[bay]])
+        active[bay] = key
+        attempt = attempts.setdefault(key, {'hold': [], 'holds': [], 'doneTick': None, 'motionTicks': []})
+        # These are the successful mechanism events that reset the production no-progress timer.
+        # Several shorter pressure holds separated by motion cannot qualify as one long stall.
+        if row['done'] == 'true' or row['poseChanged'] == 'true' or row['fault'] == 'NONE':
+            close_hold(attempt)
+        if row['done'] == 'true':
+            attempt['doneTick'] = tick
+        if row['poseChanged'] == 'true':
+            attempt['motionTicks'].append(tick)
+        if row['progressed'] != 'true':
+            continue
+        if row['valid'] != 'true':
+            raise RuntimeError('A bay claimed pump progress without stable, sealed distinct compartments')
+        names = ('chamberVolume', 'cabinVolume', 'chamberBefore', 'chamberAfter',
+                 'cabinBefore', 'cabinAfter', 'exterior', 'molarPressure', 'pumpRate', 'interlockThreshold')
+        values = {name: float(row[name]) for name in names}
+        if (not all(math.isfinite(v) for v in values.values())
+                or any(values[n] <= 0 for n in ('chamberVolume', 'cabinVolume', 'molarPressure', 'pumpRate'))
+                or values['interlockThreshold'] < 0):
+            raise RuntimeError('Invalid measured pressure, volume or gas tuning')
+        removed = ((values['chamberBefore'] - values['chamberAfter'])
+                   * values['chamberVolume'] / values['molarPressure'])
+        added = ((values['cabinAfter'] - values['cabinBefore'])
+                 * values['cabinVolume'] / values['molarPressure'])
+        if (abs(removed) <= 1e-9 or abs(removed) > values['pumpRate'] + 1e-6
+                or not math.isclose(removed, added, rel_tol=1e-6, abs_tol=1e-7)):
+            raise RuntimeError('A pump progress flag lacks actual conserved gas transfer at the rated flow')
+        if row['target'] not in ('CABIN', 'EXTERIOR'):
+            raise RuntimeError('A pump progress flag lacks its actual pressure target')
+        before_target = values['cabinBefore'] if row['target'] == 'CABIN' else values['exterior']
+        after_target = values['cabinAfter'] if row['target'] == 'CABIN' else values['exterior']
+        if abs(values['chamberAfter'] - after_target) >= abs(values['chamberBefore'] - before_target):
+            raise RuntimeError('Measured gas transfer did not move toward the actual pressure target')
+        # Only real evacuation toward the fixed exterior vacuum counts. Interior refill is observed,
+        # but cannot be pooled with pumpdown to manufacture a long launch.
+        if row['target'] != 'EXTERIOR':
+            close_hold(attempt)
+        if (row['target'] == 'EXTERIOR' and removed > 0 and abs(values['exterior']) <= 1e-9
+                and values['chamberBefore'] > values['chamberAfter'] >= 0
+                and row['poseChanged'] == 'false' and row['fault'] != 'NONE' and row['done'] == 'false'):
+            attempt['hold'].append((tick, values['chamberBefore'], values['chamberAfter'],
+                                    values['interlockThreshold'], removed))
+    qualified = []
+    for (bay, drone, task, entered), attempt in attempts.items():
+        close_hold(attempt)
+        for positive in attempt['holds']:
+            threshold = positive[0][3]
+            if (len(positive) > 600 and positive[-1][0] - positive[0][0] > 600
+                    and positive[0][1] >= 50_000 and positive[-1][2] <= threshold + 1e-6
+                    and all(p[3] == threshold for p in positive) and attempt['doneTick'] is not None
+                    and attempt['doneTick'] > positive[-1][0]
+                    and any(positive[-1][0] < t <= attempt['doneTick'] for t in attempt['motionTicks'])):
+                qualified.append({'bay': bay, 'drone': drone, 'task': task, 'preflightTick': entered,
+                                  'positiveTransferTicks': len(positive),
+                                  'firstPumpTick': positive[0][0], 'lastPumpTick': positive[-1][0],
+                                  'initialPressurePascals': positive[0][1],
+                                  'finalPressurePascals': positive[-1][2], 'interlockThresholdPascals': threshold,
+                                  'movedMoles': sum(p[4] for p in positive), 'launchDoneTick': attempt['doneTick']})
+    if not qualified:
+        raise RuntimeError('No continuing launch completed after more than 600 ticks of real vacuum pumping')
+    return {'samples': len(rows), 'qualifiedLaunches': qualified}
+
+
 def stop_server(process, console):
     if process.poll() is None:
         try:
@@ -68,6 +170,10 @@ def stop_server(process, console):
                 process.wait()
             raise RuntimeError('Dedicated drone server did not stop cleanly')
     return process.returncode
+
+
+def deadline_exceeded(signum, frame):
+    raise TimeoutError('The complete isolated drone smoke exceeded its 30-minute deadline')
 
 
 def run(options):
@@ -126,12 +232,15 @@ def run(options):
               f'-Dvoidcraft.droneSmokeClasspath={classpath}',
               f'-Dvoidcraft.droneSmokeRun={run_dir.relative_to(ROOT)}', '-Dvoidcraft.devCommands=true']
     summary = {'status': 'FAIL', 'attempt': str(attempt.relative_to(ROOT)),
-               'scope': 'live dedicated server; automatic repair/redock and Damage Control wire encoding',
+               'scope': 'live dedicated server; Overworld and vacuum automatic repair/redock, real pumping and wire encoding',
                'head': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()}
     process = None
     keeper = None
     console = None
+    previous_alarm_handler = signal.getsignal(signal.SIGALRM)
     try:
+        signal.signal(signal.SIGALRM, deadline_exceeded)
+        signal.alarm(1800)
         subprocess.run([*gradle, 'repairDroneSmokeClasspath'], cwd=ROOT, check=True)
         subprocess.run([sys.executable, str(WITNESS / 'prepare.py'), 'server',
                         str(run_dir / 'mods'), str(classpath)], cwd=ROOT, check=True)
@@ -143,11 +252,17 @@ def run(options):
         with (attempt / 'server.log').open('w') as log:
             process = subprocess.Popen([*gradle, 'runServer'], cwd=ROOT, stdin=keeper,
                                        stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-            result = exercise.run(argparse.Namespace(run=run_dir, spawn=True, ship='1', energy=96,
-                                                    seconds=options.seconds, units=6, peak_away=6,
-                                                    targets=None))
-            summary['exercise'] = result
-            summary['wire'] = verify_wire(run_dir / 'decompression-wire.csv', result)
+            phases = summary['phases'] = {}
+            result = exercise.run(argparse.Namespace(run=run_dir, spawn=True, space=False, ship='1', energy=96,
+                                                    seconds=options.seconds, units=6, peak_away=6, targets=None))
+            phases['overworld'] = {'exercise': result,
+                                   'wire': verify_wire(run_dir / 'decompression-wire.csv', result)}
+            result = exercise.run(argparse.Namespace(run=run_dir, spawn=False, space=True,
+                                                    ship=str(result['ship']), energy=96, seconds=options.seconds,
+                                                    units=6, peak_away=6, targets=None))
+            phases['space'] = {'exercise': result,
+                               'wire': verify_wire(run_dir / 'decompression-wire.csv', result),
+                               'pump': verify_vacuum_pump(run_dir / 'bay-pump.csv', result)}
             summary['serverExit'] = stop_server(process, console)
         if summary['serverExit'] != 0:
             raise RuntimeError(f'Dedicated server exited {summary["serverExit"]}')
@@ -164,6 +279,8 @@ def run(options):
         summary['error'] = f'{type(error).__name__}: {error}'
         raise
     finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous_alarm_handler)
         if process is not None and process.poll() is None:
             try:
                 stop_server(process, console)
@@ -186,7 +303,7 @@ def run(options):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--seconds', type=int, default=900, help='Repair-and-redock deadline after damage')
+    parser.add_argument('--seconds', type=int, default=900, help='Repair-and-redock deadline per phase after damage')
     options = parser.parse_args()
     if options.seconds < 1:
         parser.error('--seconds must be positive')

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.atmosphere.AirlockTuning;
+import dev.voidcraft.domain.atmosphere.DecompressionTuning;
 import org.junit.jupiter.api.Test;
 
 class DroneBayPumpTest {
@@ -32,5 +33,28 @@ class DroneBayPumpTest {
         double reserve = PUMP.minimumInteriorPressurePascals();
         assertEquals(0, DroneBayPump.towardCabin(0, 31, reserve, 240, reserve, true, true, PUMP, 2400), 0);
         assertEquals(0, DroneBayPump.towardCabin(95_000, 31, 95_400, 240, 95_400, true, true, PUMP, 2400));
+    }
+
+    @Test
+    void intactBastionChamberNeedsMoreThanTheStallDeadlineToPumpDownAtTheRealRate() {
+        int chamberVolume = 64;
+        int cabinVolume = 2400;
+        double chamber = 101_000;
+        double cabin = 101_000;
+        double initialGas = chamber * chamberVolume + cabin * cabinVolume;
+        double threshold = DecompressionTuning.defaults().pressureInterlockThresholdPascals();
+        int ticks = 0;
+        while (chamber > threshold && ticks < 2000) {
+            double transfer = DroneBayPump.towardCabin(chamber, chamberVolume, cabin, cabinVolume,
+                    0, false, false, PUMP, 2400);
+            assertTrue(transfer > 0 && transfer <= PUMP.pumpMolesPerTick());
+            cabin += transfer * 2400 / cabinVolume;
+            chamber -= transfer * 2400 / chamberVolume;
+            ticks++;
+        }
+        assertTrue(ticks > 600, "successful pumping must renew the scheduler's no-progress deadline");
+        assertTrue(chamber <= threshold, "the rated pump still reaches the real door interlock threshold");
+        assertEquals(initialGas, chamber * chamberVolume + cabin * cabinVolume, 0.001,
+                "evacuated gas goes into the cabin; no gas is invented or discarded");
     }
 }

@@ -343,6 +343,27 @@ def select_run(directory, run_id, ship, targets):
     temporary.replace(directory / 'drone-witness.properties')
 
 
+def space_forceload_commands(bounds):
+    """Keep the observed arrived hull resident without assuming its frame origin is its centre."""
+    if bounds['dimension'] != 'voidcraft:space':
+        raise EvidenceError('The arrival bounds are not in the actual space dimension')
+    values = {key: float(bounds[key]) for key in ('minX', 'minZ', 'maxX', 'maxZ')}
+    if (not all(math.isfinite(v) and abs(v) < 30_000_000 for v in values.values())
+            or values['maxX'] <= values['minX'] or values['maxZ'] <= values['minZ']):
+        raise EvidenceError('Invalid observed hull bounds')
+    left, right = math.floor(values['minX'] / 16) - 1, math.ceil(values['maxX'] / 16)
+    rear, front = math.floor(values['minZ'] / 16) - 1, math.ceil(values['maxZ'] / 16)
+    if (right - left + 1) * (front - rear + 1) > 1024:
+        raise EvidenceError('Observed hull and margin exceed the bounded residency fixture')
+    commands = []
+    for x in range(left, right + 1, 16):
+        for z in range(rear, front + 1, 16):
+            last_x, last_z = min(x + 15, right), min(z + 15, front)
+            commands.append(f'execute in voidcraft:space run forceload add {x * 16} {z * 16} '
+                            f'{(last_x + 1) * 16 - 1} {(last_z + 1) * 16 - 1}')
+    return commands
+
+
 def run(options):
     targets = targets_from(options.targets)
     if options.units < 1 or options.units > 8 or not 1 <= options.peak_away <= options.units:
@@ -351,7 +372,9 @@ def run(options):
         raise EvidenceError('Timeout, damage energy and ship ID must be positive')
     server = Console(options.run)
     run_id = str(uuid.uuid4())
-    summary = {'schema': 2, 'run': run_id, 'status': 'FAIL', 'timedOut': False, 'targets': targets}
+    space = getattr(options, 'space', False)
+    summary = {'schema': 2, 'run': run_id, 'status': 'FAIL', 'timedOut': False, 'targets': targets,
+               'phase': 'space' if space else 'overworld'}
     try:
         server.expect(r'Done \(.*\)!')
         if options.spawn:
@@ -361,6 +384,21 @@ def run(options):
         else:
             ship = options.ship
         summary['ship'] = int(ship)
+        if space:
+            # Use the production relocation path after a normal pressurised Overworld cycle.
+            # Fresh selection follows arrival so old coordinates and relocation gaps cannot qualify it.
+            arrival_run = str(uuid.uuid4())
+            select_run(options.run, arrival_run, ship, targets)
+            arrived = server.ask(f'voidcraftdev ship space {ship}',
+                                 rf'ship {int(ship)} arrived in voidcraft:space at [^\n]+', 180)
+            summary['relocation'] = arrived[0]
+            arrivals = server.samples('space-arrival.csv', arrival_run, ship)
+            if len(arrivals) != 1:
+                raise EvidenceError('Missing unique actual arrival bounds before relocation released its tickets')
+            summary['arrivalBounds'] = arrivals[0]
+            summary['residencyCommands'] = space_forceload_commands(arrivals[0])
+            for command in summary['residencyCommands']:
+                server.ask(command, 'Marked|already|No chunks were marked', 120)
         summary['initialFleet'] = server.fleet(ship, options.units)
         select_run(options.run, run_id, ship, targets)
         claims = options.run / 'bastion-live/voidcraft/damage-claims.txt'
@@ -407,7 +445,8 @@ def run(options):
         summary['error'] = f'{type(error).__name__}: {error}'
         raise
     finally:
-        (options.run / 'exercise.json').write_text(json.dumps(summary, indent=2) + '\n')
+        report = 'exercise-space.json' if space else 'exercise.json'
+        (options.run / report).write_text(json.dumps(summary, indent=2) + '\n')
         print(json.dumps(summary), flush=True)
     return summary
 
@@ -416,6 +455,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path)
     parser.add_argument('--spawn', action='store_true')
+    parser.add_argument('--space', action='store_true',
+                        help='Move the pressurised carrier naturally to space before fresh observations and damage')
     parser.add_argument('--ship', default='1')
     parser.add_argument('--energy', type=int, default=96)
     parser.add_argument('--seconds', type=int, default=600)

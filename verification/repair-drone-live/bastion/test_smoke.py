@@ -72,6 +72,154 @@ class WireEvidenceTest(unittest.TestCase):
         self.rows.insert(0, dict(self.rows[0], run='old-run', bytes=9000, ship=2))
         self.assertEqual(8000, self.verify()['maxEncodedBytes'])
 
+    def test_later_relocation_observations_cannot_change_a_completed_phase(self):
+        self.rows.append(dict(self.rows[-1], tick=400, tasks=0))
+        self.assertEqual(7, self.verify()['samples'])
+
+
+class VacuumPumpEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.summary = {'run': 'vacuum-run', 'ship': 1, 'startTick': 160, 'flight': {'lastTick': 3000}}
+        self.rows = []
+        chamber, cabin = 101325.0, 101325.0
+        molar_pressure = 8.314462618 * 293.15
+        tick = 200
+        while chamber > 5000:
+            # A normal continuing attempt may have brief no-transfer power/topology waits.
+            moved = 0 if tick % 50 == 0 else 2.0
+            after_chamber = chamber - moved * molar_pressure / 64
+            after_cabin = cabin + moved * molar_pressure / 1509
+            self.rows.append(dict(run='vacuum-run', ship=1, tick=tick, bay=1, drone=1, task=11,
+                                  attemptTick=180, intent='LAUNCH', done='false', fault='BAY_INTERLOCK',
+                                  progressed='true' if moved else 'false', dimension='voidcraft:space',
+                                  valid='true', chamberVolume=64, cabinVolume=1509,
+                                  chamberBefore=chamber, chamberAfter=after_chamber,
+                                  cabinBefore=cabin, cabinAfter=after_cabin,
+                                  exterior=0, molarPressure=molar_pressure, pumpRate=2.0,
+                                  interlockThreshold=5000, target='EXTERIOR', poseChanged='false'))
+            chamber, cabin = after_chamber, after_cabin
+            tick += 1
+        self.rows.append(dict(self.rows[-1], tick=tick + 10, done='true', fault='NONE', progressed='false',
+                              chamberBefore=chamber, chamberAfter=chamber, cabinBefore=cabin,
+                              cabinAfter=cabin, poseChanged='true'))
+
+    def verify(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'pump.csv'
+            with path.open('w') as output:
+                writer = csv.DictWriter(output, fieldnames=self.rows[0].keys())
+                writer.writeheader()
+                writer.writerows(self.rows)
+            return smoke.verify_vacuum_pump(path, self.summary)
+
+    def test_actual_long_conserved_transfer_and_later_launch_completion_pass(self):
+        result = self.verify()['qualifiedLaunches'][0]
+        self.assertEqual(1265, result['positiveTransferTicks'])
+        self.assertAlmostEqual(2530, result['movedMoles'])
+        self.assertEqual(self.rows[-1]['tick'], result['launchDoneTick'])
+        self.assertLessEqual(result['finalPressurePascals'], 5000)
+
+    def test_pump_requests_without_actual_gas_work_fail(self):
+        for row in self.rows:
+            row['progressed'] = 'false'
+            row['chamberAfter'] = row['chamberBefore']
+            row['cabinAfter'] = row['cabinBefore']
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_a_false_progress_flag_cannot_substitute_for_gas_transfer(self):
+        self.rows[1]['chamberAfter'] = self.rows[1]['chamberBefore']
+        self.rows[1]['cabinAfter'] = self.rows[1]['cabinBefore']
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_nonconserved_transfer_fails(self):
+        self.rows[1]['cabinAfter'] = self.rows[1]['cabinBefore']
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_invalid_topology_cannot_claim_progress(self):
+        self.rows[1]['valid'] = 'false'
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_brief_dirty_topology_without_transfer_does_not_split_a_launch(self):
+        for row in self.rows:
+            if row['progressed'] == 'false' and row['done'] == 'false':
+                row['valid'] = 'false'
+                row['chamberBefore'] = row['chamberAfter'] = 'NaN'
+        self.assertEqual(1265, self.verify()['qualifiedLaunches'][0]['positiveTransferTicks'])
+
+    def test_overworld_pressure_cannot_qualify_as_vacuum(self):
+        self.rows[1]['dimension'] = 'minecraft:overworld'
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_aborted_and_retried_launches_cannot_pool_pumping(self):
+        for index, row in enumerate(self.rows):
+            row['attemptTick'] += (index // 435) * 435
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_a_changed_assignment_cannot_pool_pumping(self):
+        for index, row in enumerate(self.rows):
+            row['task'] += index // 435
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_pumping_without_eventual_physical_launch_fails(self):
+        self.rows[-1]['done'] = 'false'
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_reported_done_without_observed_post_pump_motion_fails(self):
+        self.rows[-1]['poseChanged'] = 'false'
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_short_pumping_holds_separated_by_normal_motion_cannot_pool_work(self):
+        for index in (435, 870):
+            self.rows[index].update(progressed='false', poseChanged='true', fault='NONE')
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_fault_free_steps_also_reset_the_stall_deadline(self):
+        for index in (435, 870):
+            self.rows[index].update(progressed='false', fault='NONE')
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_premature_launch_above_the_real_interlock_threshold_fails(self):
+        self.rows = self.rows[:700]
+        last = self.rows[-1]
+        self.rows.append(dict(last, tick=last['tick'] + 10, done='true', fault='NONE', progressed='false',
+                              chamberBefore=last['chamberAfter'], cabinBefore=last['cabinAfter'],
+                              poseChanged='true'))
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_interior_target_pumping_cannot_substitute_for_exterior_vacuum_work(self):
+        for row in self.rows:
+            row['target'] = 'CABIN'
+            row['cabinBefore'] -= 101325
+            row['cabinAfter'] -= 101325
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_one_ship_cannot_supply_another_ship_pump_evidence(self):
+        self.rows[1]['ship'] = 2
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_duplicate_tick_cannot_inflate_real_work(self):
+        self.rows.insert(2, dict(self.rows[1]))
+        with self.assertRaises(RuntimeError):
+            self.verify()
+
+    def test_previous_run_cannot_contribute_pump_evidence(self):
+        self.rows.insert(0, dict(self.rows[1], run='old-run', ship=2, dimension='minecraft:overworld'))
+        self.assertEqual(1265, self.verify()['qualifiedLaunches'][0]['positiveTransferTicks'])
+
 
 if __name__ == '__main__':
     unittest.main()

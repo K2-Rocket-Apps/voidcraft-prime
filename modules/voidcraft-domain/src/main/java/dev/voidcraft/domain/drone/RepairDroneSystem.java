@@ -532,7 +532,7 @@ public final class RepairDroneSystem
         }
         drone.fault = step.fault();
         if (intent == DroneBayDoorPort.Intent.LAUNCH) {
-            if (step.done() || step.fault() == null || !before.equals(step.position())) {
+            if (step.done() || step.progressed() || step.fault() == null || !before.equals(step.position())) {
                 drone.bayWaitStarted = -1;
             } else {
                 if (drone.bayWaitStarted < 0) {

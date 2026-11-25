@@ -3,10 +3,10 @@ package dev.voidcraft.bootstrap.atmosphere;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.atmosphere.DecompressionStatePacket;
+import dev.voidcraft.adapter.fabric.atmosphere.DecompressionWireTestCodec;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import dev.voidcraft.contract.atmosphere.DecompressionWireBudget;
 import dev.voidcraft.contract.component.ObserverRelation;
@@ -28,13 +28,11 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.atmosphere.DecompressionReplicationCoordinator;
-import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.Test;
 
 /** Actual production projector/coordinator/codec boundary; this is not a live Minecraft client. */
@@ -223,26 +221,18 @@ class DecompressionDeliveryIntegrationTest {
         }
 
         private boolean queue(long observer, ShipKey ship, DecompressionStatePacket.Payload payload) {
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-            try {
-                DecompressionStatePacket.write(buf, payload);
-                int bytes = buf.readableBytes();
-                int expected = payload.projection().map(DecompressionWireBudget::encodedBytes)
-                        .orElse(DecompressionWireBudget.CLEAR_BYTES);
-                assertEquals(expected, bytes, "the shared budget must match the actual Minecraft codec");
-                assertTrue(bytes <= DecompressionStatePacket.MAX_ENCODED_BYTES);
-                int aggregate = bytesByObserver.merge(observer, bytes, Integer::sum);
-                assertTrue(aggregate <= DecompressionReplicationCoordinator.MAX_OBSERVER_BYTES);
-                byte[] wire = new byte[bytes];
-                buf.getBytes(buf.readerIndex(), wire);
-                DecompressionStatePacket.Payload received = DecompressionStatePacket.read(buf);
-                assertFalse(buf.isReadable());
-                assertEquals(payload, received);
-                deliveries.add(new Delivery(ship, wire, received));
-                return true;
-            } finally {
-                buf.release();
-            }
+            var encoded = DecompressionWireTestCodec.roundTrip(payload);
+            int bytes = encoded.bytes().length;
+            int expected = payload.projection().map(DecompressionWireBudget::encodedBytes)
+                    .orElse(DecompressionWireBudget.CLEAR_BYTES);
+            assertEquals(expected, bytes, "the shared budget must match the actual Minecraft codec");
+            assertTrue(bytes <= DecompressionStatePacket.MAX_ENCODED_BYTES);
+            int aggregate = bytesByObserver.merge(observer, bytes, Integer::sum);
+            assertTrue(aggregate <= DecompressionReplicationCoordinator.MAX_OBSERVER_BYTES);
+            assertEquals(0, encoded.unreadBytes());
+            assertEquals(payload, encoded.decoded());
+            deliveries.add(new Delivery(ship, encoded.bytes(), encoded.decoded()));
+            return true;
         }
     }
 }

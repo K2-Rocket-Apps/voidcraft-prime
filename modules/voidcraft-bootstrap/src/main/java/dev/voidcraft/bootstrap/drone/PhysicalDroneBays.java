@@ -203,7 +203,7 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
             if (TRACE) {
                 trace(site, intent, current, failure.fault + " " + failure.detail);
             }
-            return new Step(position, false, failure.fault);
+            return new Step(position, false, failure.fault, failure.progressed);
         }
         if (site.shaft && (current == 0 || current == end)) {
             lastStart.put(ship, tick.tick());
@@ -237,7 +237,10 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
         }
     }
 
-    private record Failure(DroneFaultCode fault, String detail) {
+    private record Failure(DroneFaultCode fault, String detail, boolean progressed) {
+        Failure(DroneFaultCode fault, String detail) {
+            this(fault, detail, false);
+        }
     }
 
     private Failure drive(Site site, int current, DroneBayTravel.Pose pose, TickStamp tick) {
@@ -270,14 +273,15 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
         return inner == null ? null : gateFailure(site, inner, lower, "inner hatch");
     }
 
-    private Failure gateFailure(Site site, DroneFaultCode code, List<ComponentRecord> leaves, String bank) {
-        if (TRACE && code == DroneFaultCode.BAY_INTERLOCK) {
+    private Failure gateFailure(Site site, Failure failure, List<ComponentRecord> leaves, String bank) {
+        String detail = bank + " " + failure.detail;
+        if (TRACE && failure.fault == DroneFaultCode.BAY_INTERLOCK) {
             var pressure = doors.interlockOf(site.ship.ship(), leaves.get(0).key());
             // Round into 5 kPa bands to show equalisation without logging each tick of a pump stroke.
-            return new Failure(code, bank + " " + pressure.verdict() + " differential~"
-                    + 5 * Math.round(pressure.differentialPascals() / 5000) + "kPa");
+            detail += " " + pressure.verdict() + " differential~"
+                    + 5 * Math.round(pressure.differentialPascals() / 5000) + "kPa";
         }
-        return new Failure(code, bank);
+        return new Failure(failure.fault, detail, failure.progressed);
     }
 
     private List<ComponentRecord> leaves(Site site, int y) {
@@ -332,16 +336,16 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
                 && state.hasProperty(AtmosphereDoorBlock.OPEN) && state.getValue(AtmosphereDoorBlock.OPEN) == open;
     }
 
-    private DroneFaultCode gate(Site site, List<ComponentRecord> bank, int before, int next, boolean inner,
+    private Failure gate(Site site, List<ComponentRecord> bank, int before, int next, boolean inner,
             TickStamp tick) {
         if (next > before && before == 0 || next == 100 && before < 100) {
             var view = topology.published(site.ship.ship()).orElse(null);
             if (view == null || view.dirty() || !view.ownershipValid()) {
-                return DroneFaultCode.BAY_INTERLOCK;
+                return new Failure(DroneFaultCode.BAY_INTERLOCK, "topology unavailable or dirty");
             }
             var pressure = doors.interlockOf(site.ship.ship(), bank.get(0).key());
             if (pressure.verdict() == InterlockVerdict.NOT_EVALUATED) {
-                return DroneFaultCode.BAY_INTERLOCK;
+                return new Failure(DroneFaultCode.BAY_INTERLOCK, "pressure not evaluated");
             }
             if (pressure.refused()) {
                 return equalise(site, inner, false, tick);
@@ -353,20 +357,20 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
             if (!matches(site, leaf, open)) {
                 var drive = site.bay.powerConsumer().orElse(null);
                 if (drive == null) {
-                    return DroneFaultCode.NO_POWER;
+                    return new Failure(DroneFaultCode.NO_POWER, "no drive feed");
                 }
                 doors.requestBayLeaf(site.ship, leaf.key(), open ? DoorControlCommand.OPEN : DoorControlCommand.CLOSE,
                         drive, tick);
                 pending = true;
             }
         }
-        return pending ? DroneFaultCode.BAY_BUSY : null;
+        return pending ? new Failure(DroneFaultCode.BAY_BUSY, "awaiting door commit") : null;
     }
 
-    private DroneFaultCode equalise(Site site, boolean inner, boolean parked, TickStamp tick) {
+    private Failure equalise(Site site, boolean inner, boolean parked, TickStamp tick) {
         var view = topology.published(site.ship.ship()).orElse(null);
         if (view == null || view.dirty() || !view.ownershipValid()) {
-            return DroneFaultCode.BAY_INTERLOCK;
+            return new Failure(DroneFaultCode.BAY_INTERLOCK, "topology unavailable or dirty");
         }
         var dock = site.bay.dock();
         var chamberCell = site.shaft ? dock.offset(0, 6, 0) : dock.offset(0, 1, 0);
@@ -382,14 +386,14 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
                 .flatMap(id -> atmosphere.status(site.ship.ship(), id)).orElse(null);
         if (chamber == null || cabin == null || chamber.id().equals(cabin.id())
                 || cabin.breached() || chamber.breached()) {
-            return DroneFaultCode.BAY_INTERLOCK;
+            return new Failure(DroneFaultCode.BAY_INTERLOCK, "chamber or cabin missing, shared or breached");
         }
         double target = inner ? cabin.pressurePascals() : exterior.pressurePascals(site.ship);
         double flow = DroneBayPump.towardCabin(chamber.pressurePascals(), chamber.volumeCells(),
                 cabin.pressurePascals(), cabin.volumeCells(), target, inner, parked, PUMP,
                 atmosphere.tuning().molarPressurePerCubicMetre());
         if (flow == 0) {
-            return parked ? null : DroneFaultCode.BAY_INTERLOCK;
+            return parked ? null : new Failure(DroneFaultCode.BAY_INTERLOCK, "no usable pressure reserve");
         }
         // Both ends of a small-bay stroke have closed exterior leaves. Restore its sealed chamber
         // from the crew compartment, even while its drone is away. A breached chamber or a missing
@@ -397,18 +401,19 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
         if (parked) {
             var outer = leaves(site, site.upper());
             if (outer == null || !sealed(site, outer)) {
-                return DroneFaultCode.BAY_INTERLOCK;
+                return new Failure(DroneFaultCode.BAY_INTERLOCK, "outer hatch not sealed");
             }
         }
         if (!power.draw(site.ship.ship(), site.bay, PUMP.pumpWatts(), tick)) {
-            return DroneFaultCode.NO_POWER;
+            return new Failure(DroneFaultCode.NO_POWER, "pump power unavailable");
         }
+        double moved;
         if (flow > 0) {
-            atmosphere.transfer(site.ship, chamber.id(), cabin.id(), flow);
+            moved = atmosphere.transfer(site.ship, chamber.id(), cabin.id(), flow);
         } else {
-            atmosphere.transfer(site.ship, cabin.id(), chamber.id(), -flow);
+            moved = atmosphere.transfer(site.ship, cabin.id(), chamber.id(), -flow);
         }
-        return DroneFaultCode.BAY_INTERLOCK;
+        return new Failure(DroneFaultCode.BAY_INTERLOCK, moved > 0 ? "equalising" : "no gas transferred", moved > 0);
     }
 
     private String obstruction(Site site) {

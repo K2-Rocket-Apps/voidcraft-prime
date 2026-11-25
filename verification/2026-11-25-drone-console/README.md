@@ -39,9 +39,23 @@ budget is conservative; ordinary valid Unicode byte counts match the actual Mine
 
 A repair assignment could remain on a drone stuck in a damaged or persistently held bay forever,
 preventing another bay from taking it. A damaged bay now releases the task immediately; other
-bay faults release it after 600 ticks without mechanical progress. The failed bay receives a
+bay faults release it after 600 ticks without physical progress. The failed bay receives a
 retry cooldown. A partly raised drone reverses through the actual mechanism and keeps its cargo
 until it reaches the cradle; no safety interlock or physical movement is skipped.
+
+A healthy capital chamber can take more than 600 ticks to pump down at the real two-moles-per-tick
+rating. Actual gas transferred toward the pressure target therefore renews the deadline through
+the bay port's progress result, even while the drone stays still. An outstanding command, available
+power or a zero transfer does not count as progress. Review caught and reproduced this edge case
+against the initial PR commit before its timeout could repeatedly abort healthy vacuum launches.
+
+An independent `BastionHull.blueprint()` / `ProductionSealCatalog` / `FullFloodOracle` inspection
+finds 203,415 blocks, 11 compartments and 19 connections. All six shaft chambers are sealed,
+distinct 64-cell compartments connected through 16-cell inner banks to the same sealed 1,509-cell
+cabin, and through 16-cell outer banks to the exterior. With the actual 101,325 Pa nominal pressure,
+2,437.3847164667 Pa m³/mol gas constant, 2 mol/tick pump and 5,000 Pa interlock, each chamber needs
+at least **1,265 powered pumping ticks** to permit opening in vacuum. This is a production geometry
+and constant inspection, not a live flight measurement.
 
 Automatic dispatch previously treated the first bounded transfer from stocked physical cargo as
 missing material, discarded its planned route and cooled down the task. It now retains the plan
@@ -62,6 +76,10 @@ battery, grade, collision and pressure requirements remain authoritative.
 - The original exact drone scheduler fails four of the initial six deployment regressions.
   The changed scheduler passes the expanded seven cases, including stale cargo, alongside the
   existing drone/model suite: **112 tests passed, none skipped**.
+- After review, the combined source-overlay suite passes **206 tests, none skipped**. This includes
+  a healthy pressure cycle that keeps its assignment beyond 1,500 ticks, the real pump's duration
+  and gas conservation, and the clear/disconnect retry cases. The initial PR scheduler fails the
+  long healthy pressure-cycle regression; the corrected progress-aware scheduler passes it.
 - `NullstarDroneRepairIntegrationTest` runs the production Nullstar → damage commit → repair task
   → default automatic Capital drone → navigation → physical repair → redock chain over the fake
   Ship API. Hostile evidence stays true. It asserts the real destroyed/restored capital plating,
@@ -71,6 +89,14 @@ battery, grade, collision and pressure requirements remain authoritative.
   plating is restored with hull plating. Its judge must reject the wrong restored block and wrong
   consumed material independently. All Python witness checks and the actual Java 17 witness
   compilation passed before the PR was opened.
+- The expanded Overworld/space witness compiles on actual Java 17; **71 Python checks pass** after
+  independent review. Negative cases reject false gas progress, nonconservation, wrong targets,
+  premature opening, pooled short holds or aborted attempts, and unbounded destination residency.
+- CI run #965 compiled the production code and passed the bytecode boundary check, then rejected a
+  Minecraft buffer import in the composition-root integration test. The test now delegates only
+  its byte encoding/decoding to an adapter-owned test fixture. The real-codec suite passes 25/25
+  and the unchanged source boundary checker reports zero violations over the hydrated source.
+  No architecture rule or test assertion was weakened; the next CI run rechecks the complete tree.
 
 ## Full build and live verification
 
@@ -82,11 +108,19 @@ python3 scripts/repair-drone-smoke.py
 ```
 
 That launcher boots a disposable real Minecraft/Fabric/VS server, commissions a real six-drone
-Bastion, damages six real panels through the production damage pipeline, and requires automatic
-deployment, exact repair consumption, restored blocks, correct healthy dock poses and clean server
-shutdown. Its development-only observer also encodes/decodes the live Damage Control projections
-through the actual packet codec. Small decisive CSV/JSON/log evidence is retained in the existing
-CI runtime artifact. A timeout, incomplete recovery or missing evidence fails the run.
+Bastion and damages six real panels through the production damage pipeline. After automatic repair
+and redocking in the Overworld, the production ship relocation command moves the same pressurised
+carrier to space. Fresh observations and a second damage cycle must complete there as well. Both
+phases require automatic deployment, exact repair consumption, restored blocks and correct healthy
+dock poses, followed by clean server shutdown.
+
+Its development-only observers encode/decode the live Damage Control projections through the real
+packet codec and measure actual chamber/cabin gas before and after bay work. The vacuum gate must
+observe a single continuing launch pump past the old 600-tick deadline, with conserved gas at the
+rated flow and pressure reaching the opening threshold before physical launch completes. Commands,
+false progress flags, separate short waits or aborted attempts cannot supply that proof. Small
+decisive CSV/JSON/log evidence is retained in the existing CI runtime artifact. A timeout, incomplete
+recovery or missing evidence fails the run.
 
 The PR description is the current result record. Adding or compiling this launcher is not a live
 pass. A rendered console click, two real LAN clients, moving/rotating ships and the full vacuum

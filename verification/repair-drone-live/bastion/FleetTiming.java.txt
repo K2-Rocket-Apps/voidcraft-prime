@@ -46,6 +46,7 @@ abstract class FleetTiming {
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void start(TickStamp now, CallbackInfo ci) {
+        WitnessSelection.drones = (RepairDroneSystem) (Object) this;
         allocatedBefore = allocations.getCurrentThreadAllocatedBytes();
         evidenceStart = System.nanoTime();
         evidenceTick = now.tick();

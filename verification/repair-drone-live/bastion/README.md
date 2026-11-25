@@ -9,8 +9,17 @@ manufactures repair results or substitutes a navigation implementation.
 The CI dedicated-server job runs `python3 scripts/repair-drone-smoke.py`. This creates
 an isolated development server and a fresh world, installs the observer, spawns the six-drone
 Bastion, and requires automatic deployment, actual hull restoration, correct material consumption,
-and physical redocking. It also encodes and decodes the live ship's full Damage Control projection
-through the production projector and codec while the bays operate. Small JSON/CSV/log evidence is
+and physical redocking. It then moves that pressurised carrier through the existing `ship space`
+command, selects a fresh run UUID, samples its new world coordinates, and repeats damage and the
+complete automatic repair cycle in `voidcraft:space`. This second phase requires a real launch
+whose pump transfers gas on more than 600 ticks over more than 600 elapsed ticks before completing.
+The observer reads actual chamber/cabin pressures and volumes before and after each bay operation;
+the gate checks conserved gas at the production pump rate, the actual selected exterior target,
+and pressure reaching the real door interlock threshold before the lift resumes.
+It never overrides atmosphere, power, door policy, or repair decisions.
+
+Both phases also encode and decode the live ship's full Damage Control projection through the
+production projector and codec while the bays operate. Small JSON/CSV/log evidence is
 retained under `build/reports/runtime/repair-drone-smoke/`; the generated world is not uploaded.
 This headless check is not a rendered console-click, LAN, or moving-carrier acceptance claim.
 
@@ -22,6 +31,7 @@ parent. Nothing else may use the same Gradle outputs while live verification run
 ```sh
 python3 verification/repair-drone-live/bastion/prepare.py server RUN/mods CLASSPATH_FILE
 python3 verification/repair-drone-live/bastion/exercise.py RUN --spawn
+python3 verification/repair-drone-live/bastion/exercise.py RUN --ship ID --space
 ```
 
 Use `--ship ID` for an already commissioned carrier. The default workload requires all
@@ -33,6 +43,12 @@ For the one-drone Endeavours use `--units 1 --peak-away 1`; for Strake use
 Each invocation atomically writes `drone-witness.properties` with a new run UUID, one
 ship identity and the tested cells. Other ships, previous runs and unscoped old witness
 files cannot satisfy the result. Rebuild older witnesses before using this version.
+`--space` waits for the real relocation acknowledgement before selecting the new run and baseline.
+An observation at relocation completion captures the actual transformed hull bounds before temporary
+arrival tickets are released. The script keeps those space chunks and a one-chunk margin loaded for
+the zero-player fixture, using bounded vanilla commands; it never guesses bounds from a ship origin.
+The CI launcher gives each repair-and-redock phase its own deadline (900 seconds by default), with a
+30-minute limit for the complete isolated run including setup and both phases.
 
 ## Whole-hull cases
 
@@ -82,9 +98,19 @@ applying the test movement, then keep that movement through flight and recovery.
   independently checks every final pose against the initial dock sites, with positive
   health/battery and no task or fault.
 - Completion before the deadline. Six repairs with drones still outside is a failure.
+- The vacuum phase additionally joins each pump observation to the actual drone, assigned task and
+  PREFLIGHT entry tick. More than 600 positive transfers must belong to one stalled pressure hold
+  within the same continuing launch, starting above 50 kPa and ending within the actual door rating,
+  followed by actual lift movement and successful launch completion. Successful motion or a fault-free
+  step ends the hold; shorter holds separated by motion cannot be added together.
+  Power/topology waits without gas movement are allowed but contribute no progress. Repeated aborted
+  attempts, a progress flag without pressure change, nonconserved gas, and an Overworld run cannot
+  qualify. The normal repair receipts and physical redocking checks still apply to this phase.
 
-`exercise.json` records PASS or FAIL and any error. Raw `fleet-ticks.csv`, `panels.csv`
-and `repair-consumption.csv` remain beside it for inspection. All cross-stream joins
+`exercise.json` and `exercise-space.json` retain the two phases independently, including FAIL and any
+error. Raw `fleet-ticks.csv`, `panels.csv`, `repair-consumption.csv`, `bay-pump.csv`, and
+`decompression-wire.csv` remain beside them for inspection. `space-arrival.csv` retains the exact
+arrival bounds under a separate relocation UUID. All cross-stream joins
 use **simulation ticks**; the panel witness records server ticks separately so slow
 motion cannot silently mix the two clocks. Preserve the exact tested build/commit,
 world and client evidence with a live result. Script compilation or unit tests do not

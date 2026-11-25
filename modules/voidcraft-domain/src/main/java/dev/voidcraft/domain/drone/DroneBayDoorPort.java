@@ -11,9 +11,17 @@ public interface DroneBayDoorPort {
 
     enum Intent { LAUNCH, RECOVER, PARK, EMPTY, HOLD }
 
-    /** Authoritative ship-local drone position and the result of this tick of the mechanism. */
+    /**
+     * Authoritative pose and mechanism result. Progress means completed physical work, including gas actually
+     * transferred toward the pressure target; an outstanding command or a powered pump alone is not progress.
+     */
     record Step(dev.voidcraft.model.space.ModelPoint position, boolean done,
-            dev.voidcraft.model.drone.DroneFaultCode fault) { }
+            dev.voidcraft.model.drone.DroneFaultCode fault, boolean progressed) {
+        public Step(dev.voidcraft.model.space.ModelPoint position, boolean done,
+                dev.voidcraft.model.drone.DroneFaultCode fault) {
+            this(position, done, fault, false);
+        }
+    }
 
     /** Legacy aperture installations have no lift. Fitted bays implement the full driven travel. */
     default Step move(ShipKey ship, DroneBaySite bay, Intent intent, dev.voidcraft.model.space.ModelPoint position,
