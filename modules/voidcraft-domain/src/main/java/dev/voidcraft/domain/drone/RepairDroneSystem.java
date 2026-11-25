@@ -866,9 +866,15 @@ public final class RepairDroneSystem
             return;
         }
         if (drone.route == null) {
-            DroneNavigator.Plan plan = plan(drone,
-                    new DroneNavigator.Request(fleet.ship, departure(fleet, drone, now), bay.site.mouth(),
-                            drone.cls.grade(), true, drone.state == DroneState.DAMAGED), now);
+            DroneNavigator.Request request = new DroneNavigator.Request(fleet.ship, drone.pose.containingCell(),
+                    bay.site.mouth(), drone.cls.grade(), true, drone.state == DroneState.DAMAGED)
+                    .arrivingAt(bay.site.mouthPosition());
+            Optional<BlockCell> from = navigator.departureAvoiding(request, drone.pose, now);
+            if (from.isEmpty()) {
+                waiting(fleet, drone, DroneNavigationStatus.WAITING_AIRSPACE, now);
+                return;
+            }
+            DroneNavigator.Plan plan = plan(drone, request.startingAt(from.orElseThrow()), now);
             if (plan instanceof DroneNavigator.Plan.Found found) {
                 drone.setRoute(found.path());
                 drone.verifiedReturnTicks = flightEstimate(drone.cls, found.path());

@@ -30,8 +30,12 @@ navigation cause are unknown. No particular failure mechanism is inferred from t
 
 [Attempt 1](ci-976-attempt1-result.json) preserves the first mission pass and later match failure;
 [attempt 2](ci-976-attempt2-live-failure.json) preserves the new mission failure and its exact unknowns.
-An exact-production diagnostic run is collecting complete local traces. Another pass alone cannot
-resolve the CI loss; a causal observation is needed before choosing the next production correction.
+One exact-production local diagnostic completed and was independently rejudged PASS: Overworld at
+tick 2,940 and space at 19,320, with twelve paid repairs, an empty complete queue and six healthy physical
+docks in each phase. Space minimum charge was 27%, minimum health 250, and 21 qualified launches each
+had 1,192 to 1,367 positive pump ticks. The actual process exited zero. The retained raw local traces
+support this pass, which did not reproduce or identify the CI loss.
+[Local diagnostic result](local-diagnostic-ci976-loss-result.json) records its provenance and limits.
 
 The launcher now emits bounded failure evidence to Actions stdout after its existing cleanup: the
 captured console report, the first catastrophic fleet row in the retained scan, recent per-unit
@@ -39,6 +43,52 @@ navigation/bay transitions and final rows. Each CSV read is bounded to a 2 MiB t
 rows and truncated text are labeled. At most ten 16 KiB records are emitted, including an error fallback.
 Missing files or broken stdout cannot replace the original failure. No live command, mission predicate,
 deadline, pressure/battery/material requirement or cleanup behavior changes in this diagnostic update.
+
+## Follow-up diagnosis on published production
+
+A separate, executed controller lifecycle proves an ordinary-return endpoint defect. The planner
+uses the mouth cell centre, but flight substitutes the actual even-width mouth. At the committed
+partial-block geometry, the cell-centre connector is clear, the actual direct connector is blocked,
+and a checked two-segment detour to the physical mouth exists. The old production never moves: it
+replans 2,914 times and reaches `DISABLED_ADRIFT` at tick 6,000 with health 250, battery zero and its
+carried item conserved. No peer, bay reservation or pressure delay is present.
+[The baseline](ordinary-return-endpoint-d45b66c4-result.json) preserves the precise pose, shape and trace hashes.
+
+Ordinary homeward planning now declares the actual mouth position before choosing a checked departure.
+The resulting request preserves that endpoint throughout search, caching and final connector checks.
+Unavailable departure clearance remains waiting and does not consume the hard failed-plan counter.
+Collision envelopes, battery drain, traffic priority, the 100-attempt policy and all 208 physical
+recovery steps are unchanged. The committed full lifecycle regression is awaiting its postpublication
+run. This demonstrated defect is not attributed to CI #976 attempt 2 without the missing trace.
+
+A separately reviewed five-case pressure/admission probe finished with **three passes and two deadline
+failures**. It uses the production controller, navigator, finite battery/cargo, pump and flow math with
+six 64-cell chambers, their real 16-cell connector banks and a shared 1,509-cell cabin. Every case has
+160 powered warmup ticks and the same 18,000-tick post-damage limit. It remains a reduced deterministic
+port model, not a Minecraft run or a reconstruction of unknown CI charge values.
+
+| Initial charge | Result | Final tick | Paid repairs | Accepted launches |
+| --- | --- | ---: | ---: | ---: |
+| Six at 100% | PASS | 10,983 | 12/12 | 13 |
+| Observed local rounded 75/100/98/100/100/100% | PASS | 12,008 | 12/12 | 16 |
+| Synthetic 75/75/75/75/100/100%, simultaneous damage | TIMEOUT | 18,160 | 12/12 | 27 |
+| Synthetic 30/30/30/30/100/100%, natural admission | TIMEOUT | 18,160 | 2/12 | 30 |
+| Synthetic four at 75%, damage pairs six ticks apart | PASS | 15,921 | 12/12 | 21 |
+
+No case lost a drone, violated body separation or created gas/material. The four-at-75% timeout had
+one healthy, positively pumping recovery unfinished after all work was paid. The low-charge case
+repeatedly admitted roughly 55 to 61% sorties that conservatively recalled as the shared-cabin recovery
+cost rose. This is evidence of nonproductive cycling within this bounded model; it neither establishes
+an infinite cycle nor explains the CI loss. Its omitted topology latency, moving-carrier effects,
+entities and complete carrier geometry remain material limits. The original incorrect merged-volume
+model was excluded. [Frozen outcomes and assumptions](partial-charge-model-result.json) retain the
+failed aggregate and exact source/evidence hashes. No battery policy was changed on this evidence alone.
+
+CI #977's full build on `d45b66c4` passed in 27m30s: zero format or source/bytecode boundary findings,
+fresh root and registry test tasks, and nine cached inward-module test tasks. Raw XML and JAR uploads
+hit quota, so no aggregate test count or downloaded-JAR identity is inferred. Its dedicated mission is
+still running at this snapshot. [Build accounting](ci-977-build-result.json) separates executed and
+cached work. This build predates the ordinary-return production correction.
 
 ## Root fixes
 

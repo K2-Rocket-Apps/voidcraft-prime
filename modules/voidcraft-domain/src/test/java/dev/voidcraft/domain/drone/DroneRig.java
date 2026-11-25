@@ -10,6 +10,7 @@ import dev.voidcraft.domain.repair.RepairSystem;
 import dev.voidcraft.domain.repair.RepairTuning;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
@@ -260,16 +261,24 @@ final class DroneRig {
         }
 
         final Set<BlockCell> blocked = new HashSet<>();
+        final Map<BlockCell, List<BlockCollisionBox>> shapes = new HashMap<>();
         final Set<BlockCell> unknown = new HashSet<>();
         long revision = 1;
         int reads;
 
         void block(BlockCell cell) {
+            shapes.remove(cell);
             blocked.add(cell);
             revision++;
         }
 
+        void blockShape(BlockCell cell, List<BlockCollisionBox> boxes) {
+            block(cell);
+            shapes.put(cell, List.copyOf(boxes));
+        }
+
         void open(BlockCell cell) {
+            shapes.remove(cell);
             blocked.remove(cell);
             revision++;
         }
@@ -280,6 +289,7 @@ final class DroneRig {
             long seen = revision;
             Set<BlockCell> wall = Set.copyOf(blocked);
             Set<BlockCell> fog = Set.copyOf(unknown);
+            Map<BlockCell, List<BlockCollisionBox>> geometry = Map.copyOf(shapes);
             return new Box() {
                 @Override
                 public long revision() {
@@ -292,6 +302,12 @@ final class DroneRig {
                         return Passage.UNKNOWN;
                     }
                     return wall.contains(cell) ? Passage.BLOCKED : Passage.OPEN;
+                }
+
+                @Override
+                public List<BlockCollisionBox> collisionShape(BlockCell cell) {
+                    return geometry.getOrDefault(cell, wall.contains(cell)
+                            ? List.of(BlockCollisionBox.FULL_CELL) : List.of());
                 }
             };
         }
