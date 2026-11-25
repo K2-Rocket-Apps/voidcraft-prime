@@ -87,6 +87,17 @@ routine short topology changes retain a previously validated mission estimate fo
 This energy defect was reproduced in a controlled port fixture, not observed during the first
 Overworld live run. The real vacuum cycle remains a required subsequent verification.
 
+The subsequent real vacuum experiment exposed a separate admission failure: after one bay recovered,
+it could immediately start another long launch cycle across an older returner's approach. The waiting
+drone eventually reached its own bay but exhausted its remaining energy during refill. New dispatch
+and the final transition from power-up to preflight now defer for an active homebound drone whose body
+or remaining route intersects the proposed bay's full clearance regions. The check reuses the bounded
+route and current fleet state; it adds no path search or durable wait reservation. Independent bays can
+keep working, and an existing mechanism finishes normally. A manual order keeps its real cargo and
+assignment; automatic work remains available to another bay. Paused ordinary returns and explicit bay
+failures do not reserve an approach, while emergency and damaged returns retain their moving priority.
+Review also reproduced and removed exemptions based on stale outbound faults or unobserved power.
+
 ### Capital physics during relocation
 
 CI #967 completed the Overworld repair mission, then exposed the previously documented ADR-0082
@@ -250,6 +261,30 @@ waiting for console responses. A server crash fails immediately and is recorded 
 a genuine repair deadline. Regression tests preserve normal optional-compatibility warnings and
 reject stale successful startup markers after process exit. Physical and material acceptance gates
 are unchanged.
+
+### Local real-server follow-up at `8a393529`
+
+A separate scratch experiment overlaid 275 remapped classes from 97 production sources at
+`8a393529` onto the SHA-verified CI #967 artifact. Independent verification matched every source
+and named class to the published seal, checked all runtime mod hashes, and confirmed 7,918 parent
+entries were unchanged. This is real Minecraft/Fabric/VS execution, not packaged CI qualification.
+The frozen result and provenance are in
+[local-overlay-8a393529-result.json](local-overlay-8a393529-result.json).
+
+The full Overworld mission passed: all six drones deployed, all 12 tasks settled, all six target
+panels were restored with actual material commits, and every drone physically redocked healthy.
+The real Damage Control codec completed 161 encode/decode observations. Natural relocation and
+all six initial vacuum launches then succeeded without physics-frame backpressure or a watchdog.
+
+The unchanged vacuum gate exposed another scheduling failure. Drone 17 finished its repair at
+tick 5,524 and waited behind bay 2's recovery. That mechanism finished at 7,148, but drone 18
+re-entered PREFLIGHT at 7,187 and held the shared corridor through another long pressure cycle.
+Drone 17 finally entered its own recovery at 8,916 with insufficient charge to finish. The first
+per-tick catastrophic fleet row was 10,020: one drone adrift at zero battery, with health still 250.
+Six space repair commits completed, six tasks remained and four of six named targets were restored.
+The witness correctly failed, the server remained responsive and shutdown returned zero. This
+failure is distinct from the earlier physics watchdog and must pass an unchanged replay after
+the recovery-priority fix.
 
 ## Reproduction commands in a complete checkout
 

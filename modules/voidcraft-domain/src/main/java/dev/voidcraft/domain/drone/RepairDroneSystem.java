@@ -713,6 +713,9 @@ public final class RepairDroneSystem
         if (drone.assignment == null || now.tick() < drone.retryAt) {
             return false;
         }
+        if (deferLaunchForReturn(fleet, drone, bay)) {
+            return false;
+        }
         DroneNavigator.Plan result = plan(drone, new DroneNavigator.Request(fleet.ship, bay.site.mouth(),
                 drone.assignment.cell, drone.cls.grade(), false), now);
         if (result instanceof DroneNavigator.Plan.Pending pending) {
@@ -1166,6 +1169,52 @@ public final class RepairDroneSystem
 
     private static boolean constrained(Drone drone) {
         return drone.state == DroneState.PREFLIGHT || drone.state == DroneState.DOCKING;
+    }
+
+    /** Admit a new mechanism only after an airborne returner's intersecting approach has cleared it. */
+    private boolean deferLaunchForReturn(Fleet fleet, Drone launcher, Bay bay) {
+        List<BlockRegion> regions = DroneBayTravel.clearanceRegions(bay.site);
+        if (regions.isEmpty()) {
+            return false;
+        }
+        for (Drone other : fleet.drones.values()) {
+            if (other == launcher || !other.state.homebound() || !other.state.flying() || constrained(other)
+                    || other.tethered || other.carrierBlocked || other.battery <= 0 || other.health <= 0
+                    || other.paused && other.state != DroneState.EMERGENCY_RECALL
+                            && other.state != DroneState.DAMAGED) {
+                continue;
+            }
+            Bay home = fleet.bays.get(other.bay);
+            if (home == null || home.fault == DroneFaultCode.BAY_DAMAGED || home.fault == DroneFaultCode.NO_POWER) {
+                continue;
+            }
+            DroneAirframeBounds body = DroneAirframeBounds.of(other.cls.grade(), other.state == DroneState.DAMAGED);
+            for (BlockRegion region : regions) {
+                ModelPoint from = other.pose;
+                boolean conflict = DroneTraffic.intersects(from, from, body, region);
+                if (other.route == null || other.routeIndex >= other.route.size()) {
+                    conflict |= DroneTraffic.intersects(from, home.site.mouthPosition(), body, region);
+                } else {
+                    // Reuse the bounded route; admission never starts a second path search.
+                    for (int index = other.routeIndex; !conflict && index < other.route.size(); index++) {
+                        ModelPoint to = index + 1 == other.route.size() ? home.site.mouthPosition()
+                                : other.route.get(index).centreInModel();
+                        conflict = DroneTraffic.intersects(from, to, body, region);
+                        from = to;
+                    }
+                }
+                if (conflict) {
+                    clearPlanning(launcher);
+                    launcher.navigation = DroneNavigationStatus.WAITING_TRAFFIC;
+                    launcher.obstruction = other.pose;
+                    launcher.waitStarted = -1;
+                    launcher.fault = null;
+                    fleet.dirty = true;
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static List<BlockRegion> activeBayRegions(Fleet fleet) {
@@ -1653,6 +1702,10 @@ public final class RepairDroneSystem
         RepairTask task = ranked.task;
         Bay bay = fleet.bays.get(drone.bay);
         boolean docked = drone.state.docked();
+        if (docked && deferLaunchForReturn(fleet, drone, bay)) {
+            // Keep a crew order pending; AUTO may give this unclaimed task to a disjoint bay instead.
+            return manual ? Outcome.PENDING : Outcome.FAILED;
+        }
         if (!task.id().equals(drone.plannedTask)) {
             clearPlanning(drone);
             drone.plannedTask = task.id();
