@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "result": "PASS",
+  "scope": "Real Minecraft 1.20.1 / Fabric / Valkyrien Skies 2.4.11 dedicated-server experiment using a local compiled-class overlay; this is not packaged CI qualification or a rendered client-console click test.",
+  "publishedOverlayHead": "bef3412686d44f367c013241cb1287e40bd400ad",
+  "parent": {
+    "workflowRun": 45591055285,
+    "mergeCommit": "a53b4943afcdc298fec04af120ea98b68e359405",
+    "artifactId": 15013218749,
+    "artifactName": "voidcraft-prime-jar",
+    "artifactZipSha256": "5e3e4fe0b2714c9b1412b1b75249da1e343b8544bb45e77d1e6fe45ed4cbdfe8",
+    "packagedJarSha256": "e28691b822ef45ec66cd1561dddfc2eed55c2ec5ff5ec94037d57fe61a81cc13"
+  },
+  "provenance": {
+    "verifiedProductionSources": 97,
+    "verifiedCompiledClasses": 275,
+    "unchangedParentEntries": 7918,
+    "runtimeOverlayJarSha256": "1782901265939614209a99a3695bfbf8a0d1d1c9fb5d9a913a78eef2a8ca8e38",
+    "method": "Source and class payloads independently matched the published Java17 seal. Compared with the preceding 29717de3 run, only RepairDroneSystem and its nested class payloads changed. Other mods, observer payloads, Java launch arguments and judges were identical; the runner changed only its isolated directory."
+  },
+  "sourceVerification": {
+    "java17SourceOverlayTests": {
+      "tests": 300,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "pythonJudgeTestsPassed": 102,
+    "compiledSourceFiles": 153,
+    "testResources": 1,
+    "witnessSources": 12,
+    "publishedChangedPaths": 67,
+    "independentlyMatchedPublishedBlobs": 182,
+    "observerCompile": "PASS; fresh payload identical to preceding 29717de3 observer",
+    "sourceDrift": false,
+    "sealSha256": "8879c14eba4bcfbc72e74a5bf36b58ea23fe80fa2b4131d9a3252fab0ab56c22"
+  },
+  "phases": {
+    "overworld": {
+      "result": "PASS",
+      "run": "e8f0e800-6324-4976-8d84-d8f282c2bbba",
+      "startTick": 300,
+      "completedTick": 3120,
+      "observedThroughTick": 3140,
+      "namedTargetsRestored": 6,
+      "paidRepairTasks": 12,
+      "consumed": {
+        "voidcraft:hull_plating": 12
+      },
+      "pendingRepairTasks": 0,
+      "mechanicalLaunches": 12,
+      "mechanicalRecoveries": 12,
+      "maxSimultaneouslyAway": 6,
+      "minimumObservedBatteryPercent": 69,
+      "minimumHealth": 250,
+      "physicallyDockedAtCompletion": 6,
+      "faultsAtCompletion": 0,
+      "dockPoseMismatchesAtCompletion": 0,
+      "adriftObserved": false,
+      "destroyedObserved": false,
+      "wire": {
+        "samples": 150,
+        "maxEncodedBytes": 1379,
+        "maxTasks": 12,
+        "maxOmittedTasks": 0
+      }
+    },
+    "space": {
+      "result": "PASS",
+      "run": "d786a34f-4d47-405b-8f2b-56a273f544ab",
+      "startTick": 3340,
+      "completedTick": 19500,
+      "observedThroughTick": 19540,
+      "namedTargetsRestored": 6,
+      "paidRepairTasks": 12,
+      "consumed": {
+        "voidcraft:hull_plating": 12
+      },
+      "pendingRepairTasks": 0,
+      "mechanicalLaunches": 21,
+      "mechanicalRecoveries": 21,
+      "maxSimultaneouslyAway": 6,
+      "minimumObservedBatteryPercent": 27,
+      "minimumHealth": 250,
+      "physicallyDockedAtCompletion": 6,
+      "faultsAtCompletion": 0,
+      "dockPoseMismatchesAtCompletion": 0,
+      "adriftObserved": false,
+      "destroyedObserved": false,
+      "wire": {
+        "samples": 817,
+        "maxEncodedBytes": 1961,
+        "maxTasks": 14,
+        "maxOmittedTasks": 0
+      },
+      "pressureWitness": {
+        "strictJudgePassed": true,
+        "qualifiedCompletedLaunches": 21,
+        "singleHoldPositiveTransferTicksMin": 1192,
+        "singleHoldPositiveTransferTicksMax": 1366,
+        "finalPressurePascalsMin": 4926.35809128549,
+        "finalPressurePascalsMax": 4981.268541085777,
+        "openingThresholdPascals": 5000,
+        "checks": [
+          "More than 600 actual positive gas-transfer samples in one continuing outer-pressure hold; separate short holds are not pooled.",
+          "Measured chamber/cabin mole conservation and transfer toward the actual exterior target.",
+          "Final chamber pressure within the real interlock threshold, followed by mechanism movement and completed physical launch."
+        ]
+      },
+      "finalDrones": [
+        {
+          "id": 17,
+          "bay": 1,
+          "state": "DOCKED_IDLE",
+          "batteryPercent": 100,
+          "health": 250,
+          "held": 0,
+          "task": 0,
+          "fault": "NONE"
+        },
+        {
+          "id": 18,
+          "bay": 2,
+          "state": "DOCKED_CHARGING",
+          "batteryPercent": 72,
+          "health": 250,
+          "held": 0,
+          "task": 0,
+          "fault": "NONE"
+        },
+        {
+          "id": 19,
+          "bay": 3,
+          "state": "DOCKED_IDLE",
+          "batteryPercent": 100,
+          "health": 250,
+          "held": 0,
+          "task": 0,
+          "fault": "NONE"
+        },
+        {
+          "id": 20,
+          "bay": 4,
+          "state": "DOCKED_IDLE",
+          "batteryPercent": 100,
+          "health": 250,
+          "held": 0,
+          "task": 0,
+          "fault": "NONE"
+        },
+        {
+          "id": 21,
+          "bay": 5,
+          "state": "DOCKED_IDLE",
+          "batteryPercent": 100,
+          "health": 250,
+          "held": 0,
+          "task": 0,
+          "fault": "NONE"
+        },
+        {
+          "id": 22,
+          "bay": 6,
+          "state": "DOCKED_IDLE",
+          "batteryPercent": 100,
+          "health": 250,
+          "held": 0,
+          "task": 0,
+          "fault": "NONE"
+        }
+      ]
+    }
+  },
+  "unchangedCompletionRequirements": {
+    "healthyPhysicalDockedObservations": 20,
+    "freshEmptyCompleteQueueObservations": 2,
+    "allNamedDamagedTargetsRestoredWithExactPaidMaterial": true,
+    "catastrophicRowsCheckedAfterCompletionFrontier": true
+  },
+  "shutdown": {
+    "serverExit": 0,
+    "cleanStopObserved": true,
+    "fatalOrPhysicsBacklogLines": 0,
+    "crashReports": 0
+  },
+  "restartScope": "Normal developer-SPAWN teardown deletes the test ship before the final world save. Persistence is therefore evaluated separately using an intact fixture snapshot taken after save-all flush and before normal teardown; no restart pass is claimed in this mission result.",
+  "evidence": {
+    "rawDirectory": "/workspace/scratch/d4fe1033e56f/verification-work/local-overlay-charged-fault",
+    "independentRejudgeSha256": "5814206e268c88f0caeed4bceb33957458c8b4b7ca6c6ed4ea8cba87a95d456c",
+    "independentProvenanceSha256": "eb150d4100868a636ade407bb20352b90ce9b868725b27998f59ec008c20ffc7",
+    "inputSha256": {
+      "summary.json": "b7e9dfbc0775023c1aef2d58b119528e11d696066fbc35f8de9cbd8aa00a0c44",
+      "provenance.json": "44f779dee038232e3be1fcc9d89d42782b6ad766aaed437ba23e5b15e0a04891",
+      "server.log": "9a81ea4d33c9f714afae8e9f7ea4e377dec67125efd0191266a483b6b17f6c2a",
+      "run/bay-pump.csv": "78bb178a621c434a9361aaf0273b40e34f5e6cafbe08137bc62b57a526b607fb",
+      "run/decompression-wire.csv": "c2c90876a8c6c0662852c01573a920b75d24051aedbde83a08c4df12b1fbc966",
+      "run/drone-navigation.csv": "7a46c6c9feb4149390d07ca9327758d7fccc9946b756e4e9dd7471228c30e659",
+      "run/fleet-ticks.csv": "9190a95f7bb1530e9a8e7b229f51a09bed9626d494b8c5ea8b999263935e0bb1",
+      "run/panels.csv": "209d9bf0d326c0b5ad03bfb42873081a5d4a59834fe55ef34dd491c7211d811b",
+      "run/repair-consumption.csv": "caaa6b6f47b81353c4a09bfccaee94136643c3e12f01647f39051ad04285653d",
+      "run/space-arrival.csv": "6bdac294e81cbe40af35b641e64c31fad4a93a0c730b5f070375f89f3fcfe264",
+      "run/exercise-space.json": "c75f17c06c32c284ae2c9f6dc3e2d1c7f0fefbd79b318801dff19ea84adb04df",
+      "run/exercise.json": "60f718283e7c71cc1b84a3c34672137aa2b7c706944b023953a62ae4c8b83e12"
+    }
+  }
+}

@@ -512,8 +512,10 @@ controller at the next P0 cannot stop a reconstruction step that has already ent
    shutdown, so an integrated server that closes leaves no captured adapter behind.
 
 4. **Retain known qualification across restart.** A supported plain-data attachment, `VsCapitalHull`, is
-   registered before world loading under the stable key `voidcraft:capital_hull`. Its schema 1 binary payload
-   contains only a schema integer and known workload long; it has no physics callback and no world, chunk or
+   registered before world loading under the stable key `voidcraft:capital_hull` with the supported Jackson
+   serializer strategy. Its schema 1 JSON object contains only `schema` and `knownBlocks`; a bounded reader
+   also accepts the former 12-byte schema/workload record transported as 16-character base64 JSON text.
+   It has no physics callback and no world, chunk or
    controller reference. Its presence records prior qualification; zero workload records a qualification
    from the bound without inventing an occupied count. The new loaded controller reads that marker before
    first publication, even if its current bound or chunks are unavailable. The serializer refuses truncated,
@@ -540,7 +542,8 @@ introduced.
 the published bound-only policy fails the production Bastion regression, and the amended inventory passes.
 `VsOccupiedBlockCountTest` uses the production generator's 174 occupied section counts (203,415 blocks) for
 complete legacy-load and partial-residency lower-bound/retry cases. It also checks the 512-section ceiling,
-unknown-vs-complete semantics and cache invalidation. `VsCapitalHullTest` checks the binary format, restart
+unknown-vs-complete semantics and cache invalidation. `VsCapitalHullTest` checks the supported JSON format,
+legacy marker decoding and actual mapper roundtrips through JSON bytes, restart
 without bounds/chunks, bound-only qualification without a fabricated count, and observation release without
 loss of qualification. `ScenarioConstructionPreparationTest` drives the real streamed scenario steps through
 repeated refusal and acceptance: one materialized Bastion, one origin, the same 203,415-block advisory, and no

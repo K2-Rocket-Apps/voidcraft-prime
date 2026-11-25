@@ -151,7 +151,7 @@ were still doing valid launch pump-down when the server's physics-frame backlog 
 The performance policy now retains the volume fallback and also recognizes at least 150,000 known
 blocks. The actual generator inventory shows that only the production Bastion changes classification;
 the smaller craft and lower scale probes retain their existing behavior. Generic streamed construction
-announces its already materialized workload before writing sections. A supported plain binary marker
+announces its already materialized workload before writing sections. A supported versioned plain-data marker
 retains capital qualification, and a supported synchronous ship-load callback disables a replacement
 controller before its first physics frame is published. It does not drain in that callback; the existing
 four-physics-firing gate and bounded normal drain remain unchanged.
@@ -169,6 +169,20 @@ Independent review also checks that construction-advisory retries reuse one mate
 qualification, unload and shutdown release resident chunk observation references. The real-controller
 regressions queue 203,415 actual events and retain the existing concurrent in-flight drain tests. These
 in-process results do not replace the required new full server vacuum mission; the PR records its outcome.
+
+The separate actual save/reload check exposed a persistence incompatibility in the initial marker.
+VS 2.4.11's binary attachment strategy writes a binary node through JSON, which reloads as a text node;
+its reader then casts that text to a binary node before calling the marker decoder. The saved twelve bytes
+were correct, but the engine marked the attachment as failed. Later qualification could not replace that
+failed key and crashed the server tick. Direct binary codec tests had not exercised this JSON boundary.
+
+The marker now uses the public Jackson serializer strategy with explicit `schema` and `knownBlocks`
+fields. Its bounded legacy decoder also accepts the valid old twelve-byte record in its saved base64
+text form, keeping the stable key and schema semantics. Regression verification passes through actual
+VS mapper JSON bytes and checks registration strategy, rather than relying on a direct in-memory codec
+roundtrip. Production names no private engine serializer or attachment-holder implementation, and the
+architecture rules remain unchanged. Actual fresh-JVM legacy-save migration and a second reload of the
+new representation are recorded separately from the passing drone mission.
 
 ## Executed local evidence
 
@@ -384,6 +398,68 @@ healthy-fleet rejection, and the fault check was not removed. Raw observations e
 without an adrift or destroyed drone. There was no watchdog or physics backlog, and shutdown returned
 zero. Successful physical work and pressure observations are retained separately from this failed overall
 mission result. The production fault-lifecycle follow-up above is required to clear the final gate.
+
+### Passing local real-server replay at `bef34126`
+
+The following unchanged full mission passed on the published battery-fault revision. Independent
+verification matched all 97 overlaid production sources and 275 compiled/remapped classes to that
+revision and retained all 7,918 other parent artifact entries. The observer payload, runtime dependencies,
+commands, judges and deadlines remained unchanged. Its compact result, source seal and raw-evidence
+checksums are in [local-overlay-bef34126-result.json](local-overlay-bef34126-result.json).
+
+The Overworld phase passed at tick 3,120 after 2,820 simulation ticks. Natural relocation then carried
+the same partly charged fleet to space; that phase passed at tick 19,500 after 16,160 simulation ticks,
+within the original 900-second deadline. Each phase completed twelve distinct material-paid tasks,
+restored all six named panels and settled the complete owner repair queue. All six drones returned
+to their own exact physical dock poses with zero faults. The required fresh queue observations and
+twenty healthy docked observations passed, and subsequent retained rows remained safe. Minimum health
+was 250 throughout; the lowest observed battery was 69% in the Overworld and 27% in space. No drone
+became adrift or was destroyed.
+
+The space phase includes twenty-one physical launches and recoveries as AUTO safely recalls and
+reassigns energy-limited sorties. Every completed launch passes the strict continuing-pressure witness:
+1,192–1,366 actual positive-transfer ticks in one attempt, conserved gas at the rated flow, the real
+5,000 Pa opening interlock, subsequent mechanism movement and physical departure. No pressure, collision,
+battery, material, timeout or healthy-fleet gate was relaxed.
+
+The actual Damage Control codec passed 150 Overworld observations (maximum 1,379 bytes) and 817 space
+observations (maximum 1,961 bytes). The richer 17,199-byte crash reproduction remains the independent
+boundary regression; these live counts describe the actual mission workload. The server shut down with
+exit code zero, no crash report, fatal log or VS physics-frame backlog. This is a passing real runtime
+experiment using a sealed class overlay, not a replacement for the packaged CI qualification recorded
+on the PR.
+
+### Separate marker restart failure at `bef34126`
+
+Normal developer-fixture teardown deletes the successful mission's temporary ship before final save.
+Its empty saved ship list therefore cannot prove persistence. A separate intact Bastion was saved with
+`save-off` and an acknowledged `save-all flush`, and all 103 saved files were copied and hash-checked
+before normal cleanup. An independent NBT decoder found one saved engine ship and the actual marker
+`000000010000000000031a67`: schema 1, known workload 203,367. The runtime files and Java command matched
+the successful mission.
+
+The pristine snapshot's fresh-JVM reload crashed before completing the check. The binary attachment
+strategy rejected its JSON text representation; a fallback resident-section count protected the ship
+with workload 150,383, then attempting to persist qualification hit the failed attachment key and threw.
+The required exact restored count caught this: the bounded fallback stops after reaching 150,000 and
+can report at most 154,095, so a generic protection log is insufficient evidence of marker restoration.
+
+The crash report and unchanged snapshot are retained separately in
+[capital-marker-restart-bef34126-result.json](capital-marker-restart-bef34126-result.json). The old scratch
+wrapper did not capture the failed JVM's exit code after its crash check interrupted cleanup; that exit
+is deliberately unclaimed. The process is no longer running. This failure does not alter the successful
+repair/return results; the serializer follow-up must pass both legacy migration and a new-format reload.
+
+### CI #971: actual full-build resource integration passed
+
+[CI #971](https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45618712428) built the earlier
+`461c55b0` source successfully in 52m37s. Its retained 1,838 suites contain 11,517 passing Java cases,
+five Windows-only skips and no failures or errors. Of 11,522 total cases, 11,276 ran fresh; only the
+246 unchanged build-tools cases came from cache. Formatting and source/bytecode boundaries report
+zero violations. The real root `processTestResources` task executed, and all five occupied-block-count
+tests passed fresh, qualifying the additive fixture-resource root in the complete Gradle build.
+This earlier-head result does not qualify the later yielding or battery-fault changes; the PR records
+the current revision's complete CI outcome separately.
 
 ## Reproduction commands in a complete checkout
 
