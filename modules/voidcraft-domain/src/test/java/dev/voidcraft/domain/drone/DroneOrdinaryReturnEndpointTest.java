@@ -15,10 +15,12 @@ import dev.voidcraft.model.drone.DroneBayId;
 import dev.voidcraft.model.drone.DroneBaySite;
 import dev.voidcraft.model.drone.DroneCommand;
 import dev.voidcraft.model.drone.DroneFleetSnapshot;
+import dev.voidcraft.model.drone.DroneNavigationStatus;
 import dev.voidcraft.model.drone.DroneSnapshot;
 import dev.voidcraft.model.drone.DroneState;
 import dev.voidcraft.model.drone.DroneView;
 import dev.voidcraft.model.repair.RepairMaterial;
+import dev.voidcraft.model.repair.RepairTask;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
@@ -28,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -131,6 +134,7 @@ class DroneOrdinaryReturnEndpointTest {
         rig.drones.command(SHIP.ship(), new DroneCommand.SetAuto(false));
         rig.airspace.block(outsideShaft);
         var task = rig.destroy(PLATING, target);
+        AtomicInteger paid = observePaidRepairs(rig, task);
         rig.step(); // Observe actual standby power before issuing the public airborne order.
         assertTrue(rig.drones.consoleReport(SHIP.ship()).orElseThrow().bays().get(0).powered());
         assertEquals(DroneState.HOLDING, rig.drones.drone(original.id()).orElseThrow().state());
@@ -169,10 +173,10 @@ class DroneOrdinaryReturnEndpointTest {
         Path trace = Path.of(System.getProperty("retask.trace", temporary.resolve("retask.csv").toString()));
         Files.createDirectories(trace.getParent());
         try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(trace))) {
-            out.println("tick,state,x,y,z,battery,batteryPercent,health,fault,navigation,assigned,repairs,pending,"
-                    + "held,locker,bayStroke,recoveryMoves,route");
+            out.println("tick,state,x,y,z,battery,batteryPercent,health,fault,navigation,assigned,repairs,"
+                    + "paidCommits,pending,held,locker,bayStroke,recoveryMoves,route");
             var refusal = rig.drones.command(SHIP.ship(), new DroneCommand.AssignTask(original.id(), task.id()));
-            writeRetask(out, rig, doors);
+            writeRetask(out, rig, doors, paid.get());
             assertTrue(refusal.isEmpty(), () -> "the complete physical bay is clear and the post-repair return "
                     + "has a checked route, but airborne reassignment refused: " + refusal + " "
                     + rig.drones.consoleReport(SHIP.ship()));
@@ -180,7 +184,7 @@ class DroneOrdinaryReturnEndpointTest {
                 ModelPoint before = rig.drones.drone(original.id()).orElseThrow().pose();
                 rig.step();
                 DroneView unit = rig.drones.drone(original.id()).orElseThrow();
-                writeRetask(out, rig, doors);
+                writeRetask(out, rig, doors, paid.get());
                 assertFalse(DroneCollision.sweep(before, unit.pose(), BODY, outsideShaft,
                         List.of(BlockCollisionBox.FULL_CELL)));
                 assertFalse(DroneCollision.sweep(before, unit.pose(), BODY, target,
@@ -188,9 +192,10 @@ class DroneOrdinaryReturnEndpointTest {
                 assertEquals(250, unit.health());
                 assertFalse(unit.state() == DroneState.DISABLED_ADRIFT || unit.state() == DroneState.DESTROYED);
                 assertEquals(1, unit.held() + rig.drones.lockerCount(SHIP.ship(), PLATING)
-                        + rig.drones.repairsCompleted(), "exact paid material conservation including escrow");
+                        + paid.get(), "exact paid material conservation including escrow");
                 if (unit.state() == DroneState.DOCKED_IDLE || unit.state() == DroneState.DOCKED_CHARGING) {
                     assertEquals(1, rig.drones.repairsCompleted());
+                    assertEquals(1, paid.get());
                     assertEquals(PLATING, rig.blocks.cells.get(target));
                     assertTrue(rig.repairs.tasks(SHIP).isEmpty());
                     assertEquals(bay.dockPosition(), unit.pose());
@@ -222,6 +227,7 @@ class DroneOrdinaryReturnEndpointTest {
         rig.stockLocker(PLATING, 1);
         rig.airspace.block(outsideShaft);
         var task = rig.destroy(PLATING, target);
+        AtomicInteger paid = observePaidRepairs(rig, task);
         assertTrue(rig.drones.snapshot(SHIP.ship()).orElseThrow().behavior().auto());
         for (var region : DroneBayTravel.clearanceRegions(bay)) {
             boolean overlap = outsideShaft.x() < region.max().x() + 1 && outsideShaft.x() + 1 > region.min().x()
@@ -257,14 +263,14 @@ class DroneOrdinaryReturnEndpointTest {
         boolean assigned = false;
         boolean flew = false;
         try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(trace))) {
-            out.println("tick,state,x,y,z,battery,batteryPercent,health,fault,navigation,assigned,repairs,pending,"
-                    + "held,locker,bayStroke,recoveryMoves,route");
-            writeRetask(out, rig, doors);
+            out.println("tick,state,x,y,z,battery,batteryPercent,health,fault,navigation,assigned,repairs,"
+                    + "paidCommits,pending,held,locker,bayStroke,recoveryMoves,route");
+            writeRetask(out, rig, doors, paid.get());
             for (int tick = 0; tick < 1_600; tick++) {
                 ModelPoint before = rig.drones.drone(id).orElseThrow().pose();
                 rig.step();
                 DroneView unit = rig.drones.drone(id).orElseThrow();
-                writeRetask(out, rig, doors);
+                writeRetask(out, rig, doors, paid.get());
                 assigned |= unit.task().equals(Optional.of(task.id()));
                 flew |= unit.state() == DroneState.TRANSIT;
                 assertTrue(rig.drones.consoleReport(SHIP.ship()).orElseThrow().bays().get(0).powered());
@@ -275,7 +281,7 @@ class DroneOrdinaryReturnEndpointTest {
                 assertEquals(250, unit.health());
                 assertFalse(unit.state() == DroneState.DISABLED_ADRIFT || unit.state() == DroneState.DESTROYED);
                 assertEquals(1, unit.held() + rig.drones.lockerCount(SHIP.ship(), PLATING)
-                        + rig.drones.repairsCompleted());
+                        + paid.get());
                 if (rig.now().tick() >= 100) {
                     assertTrue(assigned, () -> "AUTO has a powered clear bay and a checked reversible path, "
                             + "but still refuses the job: " + rig.drones.consoleReport(SHIP.ship()));
@@ -284,6 +290,7 @@ class DroneOrdinaryReturnEndpointTest {
                         || unit.state() == DroneState.DOCKED_CHARGING)) {
                     assertTrue(assigned);
                     assertTrue(flew);
+                    assertEquals(1, paid.get());
                     assertEquals(1, rig.drones.launches());
                     assertEquals(208, doors.launchMoves);
                     assertEquals(208, doors.recoveryMoves);
@@ -303,6 +310,108 @@ class DroneOrdinaryReturnEndpointTest {
                 + rig.drones.consoleReport(SHIP.ship()));
     }
 
+    @Test
+    void unavailableInitialMouthGeometryWaitsThenRepairsAndPhysicallyRedocks() {
+        for (boolean budgetDenied : List.of(false, true)) {
+            DroneBaySite bay = new DroneBaySite(new DroneBayId(1), ComponentGrade.CAPITAL,
+                    new BlockCell(0, -11, 0), new BlockCell(0, 0, 0), Optional.empty(), DroneBayDesign.BASTION);
+            MechanicalBay doors = new MechanicalBay(bay);
+            doors.stroke = 0;
+            DroneRig rig = new DroneRig(doors);
+            rig.fit(List.of(bay), 16);
+            var id = rig.drones.commission(SHIP.ship(), bay.id(), ComponentGrade.CAPITAL, "WAIT-THEN-AUTO", true);
+            rig.stockLocker(PLATING, 1);
+            List<BlockCell> blockers = List.of(new BlockCell(3, 0, 1), new BlockCell(0, 0, 3));
+            blockers.forEach(rig.airspace::block);
+            BlockCell unknown = new BlockCell(-3, 0, -3);
+            rig.airspace.unknown.add(unknown);
+            ModelPoint mouth = bay.mouthPosition();
+            TickStamp geometryTick = rig.now();
+            assertEquals(DroneNavigator.Clearance.CLEAR, rig.navigator.sweep(SHIP.ship(), mouth, mouth,
+                    ComponentGrade.CAPITAL, geometryTick));
+            assertEquals(DroneNavigator.Clearance.CLEAR, rig.navigator.sweep(SHIP.ship(), bay.dockPosition(), mouth,
+                    ComponentGrade.CAPITAL, geometryTick));
+            assertEquals(DroneNavigator.Clearance.UNKNOWN, rig.navigator.sweep(SHIP.ship(), mouth,
+                    bay.mouth().centreInModel(), ComponentGrade.CAPITAL, geometryTick));
+            for (int[] offset : new int[][]{{0, 0, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0},
+                    {0, 0, 1}, {0, 0, -1}}) {
+                BlockCell fallback = mouth.containingCell().offset(offset[0], offset[1], offset[2]);
+                assertEquals(DroneNavigator.Clearance.BLOCKED, rig.navigator.sweep(SHIP.ship(), mouth,
+                        fallback.centreInModel(), ComponentGrade.CAPITAL, geometryTick));
+            }
+            for (var region : DroneBayTravel.clearanceRegions(bay)) {
+                for (BlockCell obstacle : List.of(blockers.get(0), blockers.get(1), unknown)) {
+                    assertFalse(obstacle.x() <= region.max().x() && obstacle.x() >= region.min().x()
+                            && obstacle.y() <= region.max().y() && obstacle.y() >= region.min().y()
+                            && obstacle.z() <= region.max().z() && obstacle.z() >= region.min().z());
+                }
+            }
+            BlockCell target = new BlockCell(-12, 0, -12);
+            var task = rig.destroy(PLATING, target);
+            AtomicInteger paid = observePaidRepairs(rig, task);
+            if (budgetDenied) {
+                rig.airspace.unknown.clear();
+                rig.airspace.revision++;
+                TickStamp admissionTick = new TickStamp(rig.now().tick() + 1);
+                for (int i = 0; i < DroneNavigator.SHIP_NODES_PER_TICK
+                        && rig.navigator.used(SHIP.ship()) < DroneNavigator.SHIP_NODES_PER_TICK; i++) {
+                    ModelPoint remote = new ModelPoint(100 + i * 16, .5, 100);
+                    rig.navigator.sweep(SHIP.ship(), remote, remote, ComponentGrade.CAPITAL, admissionTick);
+                }
+                assertEquals(DroneNavigator.SHIP_NODES_PER_TICK, rig.navigator.used(SHIP.ship()));
+                assertEquals(DroneNavigator.Clearance.DEFERRED, rig.navigator.sweep(SHIP.ship(), mouth, mouth,
+                        ComponentGrade.CAPITAL, admissionTick));
+            }
+            rig.step();
+            DroneView waiting = rig.drones.drone(id).orElseThrow();
+            assertEquals(DroneState.DOCKED_IDLE, waiting.state());
+            assertTrue(waiting.fault().isEmpty(), "unknown or budget-delayed origin is not a hard start failure");
+            assertTrue(waiting.task().isEmpty());
+            assertEquals(DroneNavigationStatus.WAITING_AIRSPACE,
+                    rig.drones.consoleReport(SHIP.ship()).orElseThrow().units().get(0).navigation().status());
+            assertEquals(0, rig.drones.launches());
+            assertEquals(0, waiting.held());
+            assertEquals(1, rig.drones.lockerCount(SHIP.ship(), PLATING));
+            assertEquals(0, paid.get());
+            rig.airspace.unknown.clear();
+            rig.airspace.revision++;
+            assertEquals(DroneNavigator.Clearance.CLEAR, new DroneNavigator(rig.airspace).sweep(SHIP.ship(), mouth,
+                    bay.mouth().centreInModel(), ComponentGrade.CAPITAL, rig.now()));
+            boolean completed = false;
+            for (int tick = 0; tick < 1_600; tick++) {
+                ModelPoint before = rig.drones.drone(id).orElseThrow().pose();
+                rig.step();
+                DroneView unit = rig.drones.drone(id).orElseThrow();
+                for (BlockCell obstacle : List.of(blockers.get(0), blockers.get(1), target)) {
+                    assertFalse(DroneCollision.sweep(before, unit.pose(), BODY, obstacle,
+                            List.of(BlockCollisionBox.FULL_CELL)));
+                }
+                assertEquals(250, unit.health());
+                assertFalse(unit.state() == DroneState.DISABLED_ADRIFT || unit.state() == DroneState.DESTROYED);
+                assertEquals(1, unit.held() + rig.drones.lockerCount(SHIP.ship(), PLATING) + paid.get());
+                if (paid.get() == 1 && (unit.state() == DroneState.DOCKED_IDLE
+                        || unit.state() == DroneState.DOCKED_CHARGING)) {
+                    assertEquals(1, rig.drones.repairsCompleted());
+                    assertEquals(PLATING, rig.blocks.cells.get(target));
+                    assertTrue(rig.repairs.tasks(SHIP).isEmpty());
+                    assertEquals(1, rig.drones.launches());
+                    assertEquals(208, doors.launchMoves);
+                    assertEquals(208, doors.recoveryMoves);
+                    assertTrue(doors.recovered);
+                    assertEquals(0, doors.stroke);
+                    assertEquals(bay.dockPosition(), unit.pose());
+                    assertTrue(unit.batteryPercent() > 0);
+                    assertEquals(0, unit.held());
+                    assertEquals(0, rig.drones.lockerCount(SHIP.ship(), PLATING));
+                    completed = true;
+                    break;
+                }
+            }
+            assertTrue(completed, () -> "revealed physical-mouth departure did not complete: budgetDenied="
+                    + budgetDenied + " " + rig.drones.consoleReport(SHIP.ship()));
+        }
+    }
+
     private static DroneNavigator.Plan finish(DroneNavigator navigator, DroneNavigator.Request request, long tick) {
         for (long now = tick; now < tick + 500; now++) {
             DroneNavigator.Plan result = navigator.plan(request, new TickStamp(now));
@@ -315,7 +424,18 @@ class DroneOrdinaryReturnEndpointTest {
         throw new AssertionError("bounded prospective return did not complete: " + navigator.diagnostics(request));
     }
 
-    private static void writeRetask(PrintWriter out, DroneRig rig, MechanicalBay doors) {
+    private static AtomicInteger observePaidRepairs(DroneRig rig, RepairTask expected) {
+        AtomicInteger paid = new AtomicInteger();
+        // RepairSystem commits after the drone tick; the fleet statistic observes it on the next tick.
+        rig.repairs.addCommitObserver((action, committed, now) -> {
+            assertEquals(expected.id(), committed.id());
+            assertEquals(List.of(new RepairMaterial(PLATING, 1)), committed.recipe().materials());
+            paid.incrementAndGet();
+        });
+        return paid;
+    }
+
+    private static void writeRetask(PrintWriter out, DroneRig rig, MechanicalBay doors, int paid) {
         var report = rig.drones.consoleReport(SHIP.ship()).orElseThrow().units().get(0);
         DroneView unit = report.drone();
         long battery = rig.drones.snapshot(SHIP.ship()).orElseThrow().drones().get(0).battery();
@@ -325,7 +445,8 @@ class DroneOrdinaryReturnEndpointTest {
                 + "," + unit.pose().z() + "," + battery + "," + unit.batteryPercent() + "," + unit.health()
                 + "," + unit.fault().map(Enum::name).orElse("") + "," + report.navigation().status() + ","
                 + unit.task().map(task -> Long.toString(task.value())).orElse("") + ","
-                + rig.drones.repairsCompleted() + "," + rig.repairs.tasks(SHIP).size() + "," + unit.held() + ","
+                + rig.drones.repairsCompleted() + "," + paid + "," + rig.repairs.tasks(SHIP).size() + ","
+                + unit.held() + ","
                 + rig.drones.lockerCount(SHIP.ship(), PLATING) + "," + doors.stroke + "," + doors.recoveryMoves
                 + "," + route);
     }

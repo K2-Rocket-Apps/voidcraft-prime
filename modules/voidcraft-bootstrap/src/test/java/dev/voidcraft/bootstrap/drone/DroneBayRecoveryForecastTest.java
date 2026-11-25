@@ -115,8 +115,11 @@ class DroneBayRecoveryForecastTest {
         f.gas.put(new CompartmentId(1), Fixture.status(1, 1509, 0, false));
         assertEquals(0, f.forecast(f.sites, false, true).orElseThrow());
         f.add(1, 3, NOMINAL, false);
+        assertEquals(0, f.forecast(f.sites, false, true).orElseThrow(),
+                "one 64-cell peer raises this cabin only 4297 Pa, below the actual 5000 Pa interlock");
+        f.add(1, 4, NOMINAL, false);
         assertTrue(f.forecast(f.sites, false, true).isEmpty(),
-                "real peer gas can make the candidate's future return need pumping it cannot perform");
+                "two distinct peers raise it above the interlock and require pumping the breached bay cannot do");
     }
 
     @Test

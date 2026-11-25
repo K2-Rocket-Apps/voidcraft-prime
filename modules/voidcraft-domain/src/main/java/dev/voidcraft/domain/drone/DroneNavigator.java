@@ -480,6 +480,21 @@ public final class DroneNavigator {
 
     /** A safe continuous escape must not round back into a reservation or treat a deferred read as blocked. */
     Optional<BlockCell> departureAvoiding(Request request, ModelPoint pose, TickStamp now) {
+        return selectDeparture(request, pose, now).cell();
+    }
+
+    /** Keeps a proven blocked departure distinct from unavailable geometry or this tick's exhausted budget. */
+    record Departure(Optional<BlockCell> cell, Clearance clearance) {
+        Departure {
+            Objects.requireNonNull(cell, "cell");
+            Objects.requireNonNull(clearance, "clearance");
+            if (cell.isPresent() != (clearance == Clearance.CLEAR)) {
+                throw new IllegalArgumentException("a clear departure needs exactly one selected cell");
+            }
+        }
+    }
+
+    Departure selectDeparture(Request request, ModelPoint pose, TickStamp now) {
         DroneEnvelope envelope = DroneEnvelope.of(request.grade(), request.limp());
         List<BlockCell> candidates = new ArrayList<>();
         BlockCell containing = pose.containingCell();
@@ -487,15 +502,23 @@ public final class DroneNavigator {
         for (int[] face : FACES) {
             candidates.add(containing.offset(face[0], face[1], face[2]));
         }
+        Clearance unavailable = Clearance.BLOCKED;
         for (BlockCell candidate : candidates) {
             ModelPoint first = request.position(candidate);
             if (request.reservedRegions().stream()
-                    .noneMatch(region -> DroneTraffic.intersects(pose, first, body(envelope), region))
-                    && sweep(request.ship(), pose, first, envelope, now) == Clearance.CLEAR) {
-                return Optional.of(candidate);
+                    .anyMatch(region -> DroneTraffic.intersects(pose, first, body(envelope), region))) {
+                continue;
+            }
+            Clearance clearance = sweep(request.ship(), pose, first, envelope, now);
+            if (clearance == Clearance.CLEAR) {
+                return new Departure(Optional.of(candidate), Clearance.CLEAR);
+            }
+            if (clearance == Clearance.DEFERRED
+                    || clearance == Clearance.UNKNOWN && unavailable != Clearance.DEFERRED) {
+                unavailable = clearance;
             }
         }
-        return Optional.empty();
+        return new Departure(Optional.empty(), unavailable);
     }
 
     private Plan pending(Request request, WaitReason reason) {

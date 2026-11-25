@@ -84,6 +84,26 @@ three regression cases have separate traces and require paid repair/material acc
 applicable, the full mechanical travel and exact healthy docking. Their final execution follows
 publication; [PR #805](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/805) records the current results.
 
+The combined `3f9adb30` candidate compiled all 98 production sources / 277 classes and passed formatting
+and source boundaries, but its focused execution was **88/92**, with four failures.
+[The failed result](shared-cabin-3f9adb30-test-result.json) is preserved. One was a real regression:
+a definitely blocked launch connector became pending and retained a task that a healthy bay should
+receive. The existing 100-tick failover regression remains unchanged. A classified departure result now
+distinguishes all checked connectors blocked from unavailable geometry or budget. Both launch callers
+reuse the existing per-drone denial/cooldown or preflight abort/refund. The original Optional-only
+return/bypass wrapper and seven-candidate bound are unchanged. Uncertainty on the separate preferred
+diagonal connector is preserved even when every fallback is blocked.
+
+The other three failures were new fixture/accounting errors, not production material or pressure
+failures. Actual repair commits occur before the drone statistic updates on the following tick; the
+per-tick conservation assertion now counts authoritative commit events and retains final counters,
+restored blocks and full mechanical checks. One nominal 64-cell peer raises an empty 1,509-cell cabin
+only 4,297.42 Pa, below the 5,000 Pa interlock; the pressure test preserves that valid zero estimate,
+then adds a distinct second chamber to exercise 8,594.83 Pa and the positive-pump refusal. A further
+initial-mouth lifecycle covers a verified preferred-only UNKNOWN connector and a genuinely exhausted
+planning budget; each must wait without spending material and later complete paid repair and all
+208 launch plus 208 recovery strokes. Final corrected execution follows publication.
+
 A separately reviewed five-case pressure/admission probe finished with **three passes and two deadline
 failures**. It uses the production controller, navigator, finite battery/cargo, pump and flow math with
 six 64-cell chambers, their real 16-cell connector banks and a shared 1,509-cell cabin. Every case has

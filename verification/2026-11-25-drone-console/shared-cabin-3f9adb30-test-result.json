@@ -1,0 +1,44 @@
+{
+  "head": "3f9adb30e13e38f2851b5a9309d7d6e8b8daacc0",
+  "status": "FAIL",
+  "scope": "Actual Java 17 compilation of all source-overlay production classes and ten selected test classes; unchanged external dependencies are named game/VS/Fabric jars and the prior baseline artifact. This is not a Gradle or live-game result.",
+  "junit": {
+    "tests": 92,
+    "failures": 4,
+    "errors": 0,
+    "skipped": 0
+  },
+  "failures": [
+    {
+      "class": "dev.voidcraft.domain.drone.DroneOrdinaryReturnEndpointTest",
+      "test": "anAutomaticDockedLaunchUsesACheckedDepartureAtThePhysicalMouth()",
+      "message": "expected: <1> but was: <0>",
+      "reportSha256": "2536ce146b4febca221acea89d1ad5e77bc51bfac01b91178efd0fc5d640e966"
+    },
+    {
+      "class": "dev.voidcraft.bootstrap.drone.DroneBayRecoveryForecastTest",
+      "test": "aBreachedCandidateChamberOnlyAllowsKnownZeroConditioning()",
+      "message": "real peer gas can make the candidate's future return need pumping it cannot perform ==> expected: <true> but was: <false>",
+      "reportSha256": "2536ce146b4febca221acea89d1ad5e77bc51bfac01b91178efd0fc5d640e966"
+    },
+    {
+      "class": "dev.voidcraft.domain.drone.DroneOrdinaryReturnEndpointTest",
+      "test": "anAirborneRetaskChecksItsReturnAgainstTheClearPhysicalMouth()",
+      "message": "exact paid material conservation including escrow ==> expected: <1> but was: <0>",
+      "reportSha256": "2536ce146b4febca221acea89d1ad5e77bc51bfac01b91178efd0fc5d640e966"
+    },
+    {
+      "class": "dev.voidcraft.domain.drone.DroneNavigationLifecycleTest",
+      "test": "oneBlockedDepartureDoesNotBlacklistTheTaskForOtherBays()",
+      "message": "condition not reached in 100 ticks",
+      "reportSha256": "2536ce146b4febca221acea89d1ad5e77bc51bfac01b91178efd0fc5d640e966"
+    }
+  ],
+  "classification": {
+    "productionRegression": "A definite blocked physical launch departure became pending, retaining its task instead of taking the existing per-drone START_BLOCKED cooldown path. Existing100-tick healthy-bay regression stays unchanged.",
+    "endpointTestAccounting": "Actual RepairSystem commit consumes escrow and restores the block before the drone completion statistic advances on the next tick. DroneView.held already includes escrow. Use authoritative commit events for the per-tick paid term, preserving final counters and physical/material assertions.",
+    "pressureFixture": "One64-cell chamber at101325Pa can raise an empty1509-cell cabin only4297.42Pa, below5000Pa. Preserve its zero estimate, then add a second distinct chamber to test8594.83Pa positive work and breached-candidate refusal."
+  },
+  "nextSteps": "Reviewed correction and narrow uncertainty regression; no model or real mission has run on this candidate. Final execution follows publication.",
+  "verificationSealSha256": "18a947cf607e29a3e8e330fade46915f2e7910e81d3e9116795451c583bcd554"
+}

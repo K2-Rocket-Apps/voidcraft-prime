@@ -711,15 +711,22 @@ public final class RepairDroneSystem
     }
 
     /** Preserve the usual first waypoint when clear, otherwise use an already checked link from the real mouth. */
-    private Optional<DroneNavigator.Request> launchRequest(Fleet fleet, Bay bay, Drone drone, BlockCell target,
+    private DroneNavigator.Departure launchDeparture(Fleet fleet, Bay bay, Drone drone, BlockCell target,
             TickStamp now) {
         DroneNavigator.Request request = new DroneNavigator.Request(fleet.ship, bay.site.mouth(), target,
                 drone.cls.grade(), false);
-        if (navigator.sweep(fleet.ship, bay.site.mouthPosition(), bay.site.mouth().centreInModel(),
-                drone.cls.grade(), now) == DroneNavigator.Clearance.CLEAR) {
-            return Optional.of(request);
+        DroneNavigator.Clearance preferred = navigator.sweep(fleet.ship, bay.site.mouthPosition(),
+                bay.site.mouth().centreInModel(), drone.cls.grade(), now);
+        if (preferred == DroneNavigator.Clearance.CLEAR) {
+            return new DroneNavigator.Departure(Optional.of(bay.site.mouth()), preferred);
         }
-        return navigator.departureAvoiding(request, bay.site.mouthPosition(), now).map(request::startingAt);
+        DroneNavigator.Departure fallback = navigator.selectDeparture(request, bay.site.mouthPosition(), now);
+        if (fallback.clearance() == DroneNavigator.Clearance.BLOCKED
+                && (preferred == DroneNavigator.Clearance.UNKNOWN || preferred == DroneNavigator.Clearance.DEFERRED)) {
+            // An even-width mouth's preferred cell can be diagonal, outside the seven fallback candidates.
+            return new DroneNavigator.Departure(Optional.empty(), preferred);
+        }
+        return fallback;
     }
 
     /** Recheck a mission after loading/power-up, while it can still be cancelled safely in its cradle. */
@@ -730,12 +737,17 @@ public final class RepairDroneSystem
         if (deferLaunchForReturn(fleet, drone, bay)) {
             return false;
         }
-        Optional<DroneNavigator.Request> request = launchRequest(fleet, bay, drone, drone.assignment.cell, now);
-        if (request.isEmpty()) {
+        DroneNavigator.Departure departure = launchDeparture(fleet, bay, drone, drone.assignment.cell, now);
+        DroneNavigator.Plan result;
+        if (departure.clearance() == DroneNavigator.Clearance.BLOCKED) {
+            result = new DroneNavigator.Plan.Unreachable(DroneNavigator.FailureReason.START_BLOCKED, false);
+        } else if (departure.cell().isEmpty()) {
             waiting(fleet, drone, DroneNavigationStatus.WAITING_AIRSPACE, now);
             return false;
+        } else {
+            result = plan(drone, new DroneNavigator.Request(fleet.ship, departure.cell().orElseThrow(),
+                    drone.assignment.cell, drone.cls.grade(), false), now);
         }
-        DroneNavigator.Plan result = plan(drone, request.orElseThrow(), now);
         if (result instanceof DroneNavigator.Plan.Pending pending) {
             waiting(fleet, drone, status(pending.reason()), now);
             return false;
@@ -1815,12 +1827,17 @@ public final class RepairDroneSystem
         BlockCell target = cellOf(task.target());
         DroneNavigator.Request outbound;
         if (docked) {
-            Optional<DroneNavigator.Request> request = launchRequest(fleet, bay, drone, target, now);
-            if (request.isEmpty()) {
+            DroneNavigator.Departure departure = launchDeparture(fleet, bay, drone, target, now);
+            if (departure.clearance() == DroneNavigator.Clearance.BLOCKED) {
+                return dispatchDenied(fleet, drone, task,
+                        new DroneNavigator.Plan.Unreachable(DroneNavigator.FailureReason.START_BLOCKED, false), now);
+            }
+            if (departure.cell().isEmpty()) {
                 return waiting(fleet, drone, DroneNavigationStatus.WAITING_AIRSPACE, now)
                         ? Outcome.PENDING : Outcome.FAILED;
             }
-            outbound = request.orElseThrow();
+            outbound = new DroneNavigator.Request(fleet.ship, departure.cell().orElseThrow(), target,
+                    drone.cls.grade(), false);
         } else {
             outbound = new DroneNavigator.Request(fleet.ship, departure(fleet, drone, now), target,
                     drone.cls.grade(), false);
