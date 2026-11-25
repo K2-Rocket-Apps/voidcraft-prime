@@ -1,0 +1,174 @@
+{
+  "status": "PASS",
+  "sourceHead": "1209d254bd5b1c2666e1a1b716cfcfc816f8199a",
+  "sourceTree": "329e4f918a05b65c7aed9df7cf414a91e9346e14",
+  "verifiedAtUtc": "2026-11-25T14:35:51.019520+00:00",
+  "scope": "Two actual fresh Minecraft 1.20.1 / Fabric 0.17.2 / Valkyrien Skies 2.4.11 JVM reloads using a source overlay. This is not packaged CI qualification or a new drone repair mission.",
+  "fixture": "A separate intact Bastion was saved and snapshotted before developer-SPAWN teardown. The successful full repair mission remains independently recorded at bef34126; its normal shutdown deletes the developer fixture.",
+  "runtime": {
+    "parentArtifactId": 15013218749,
+    "parentMerge": "a53b4943afcdc298fec04af120ea98b68e359405",
+    "parentArtifactZipSha256": "5e3e4fe0b2714c9b1412b1b75249da1e343b8544bb45e77d1e6fe45ed4cbdfe8",
+    "parentJarSha256": "e28691b822ef45ec66cd1561dddfc2eed55c2ec5ff5ec94037d57fe61a81cc13",
+    "overlayJarSha256": "5971c0e105981172bfb970f5309d1fa5c545e9ae5ef160a739dd42e7279f98a1",
+    "publishedProductionSources": 97,
+    "compiledProductionClasses": 274,
+    "deltaFromSuccessfulBef34126": {
+      "added": [],
+      "removed": [
+        "dev/voidcraft/adapter/vs/VsCapitalHull$Serializer.class"
+      ],
+      "changed": [
+        "dev/voidcraft/adapter/vs/VsCapitalHull.class"
+      ],
+      "unchangedEntries": 8191
+    },
+    "otherModPayloadsUnchanged": true,
+    "javaLaunchCommandUnchanged": true,
+    "configuration": "Both actual startup logs confirm the production profile. Parsed VS/Forge defaults match the mission; TOML field order differs, and the restart template omits the explicit default profile field."
+  },
+  "marker": {
+    "attachmentKey": "voidcraft:capital_hull",
+    "engineShip": 9,
+    "logicalShip": 2,
+    "legacyBase64": "AAAAAQAAAAAAAxpn",
+    "legacyHex": "000000010000000000031a67",
+    "legacyBytes": 12,
+    "legacyBytesSha256": "7de4b9563086284d5544303dd35a238667e3171494aaf1b97afe0c914548437e",
+    "savedObject": {
+      "schema": 1,
+      "knownBlocks": 203367
+    },
+    "boundedLegacyFallbackMaximum": 154095,
+    "proof": "Each JVM restores the exact saved 203367 before physics publication, above the resident fallback maximum. No spawn, build, damage or workload preparation command runs during either reload."
+  },
+  "independentChecks": [
+    "All 103 pristine input files still match the seed snapshot; all 107 first-output files exactly match the second JVM input.",
+    "Full gzip/NBT parsing consumes the complete save and confirms exactly one ship with the expected marker; parsed pipelines match retained JSON.",
+    "Both JVMs acknowledge save-all flush, stop normally with actual exit 0, retain the object marker, and use no forced cleanup.",
+    "Only the marker class changed and its obsolete nested serializer was removed from the successful mission runtime; 8191 other archive entries are identical."
+  ],
+  "phases": [
+    {
+      "name": "restart-json-migration",
+      "status": "PASS",
+      "inputFormat": "base64",
+      "outputFormat": "object",
+      "inputFiles": 103,
+      "outputFiles": 107,
+      "inputVsDataSha256": "9ca367902c10ad88e81579e94f4ba20b34d3be44cf668ce1f0a4f7eb3accb405",
+      "outputVsDataSha256": "de21c867bb56feb145d565bc73011ffc04d55cdc905feb5bb653b1b923fe16c1",
+      "earlyProtectionLine": "[08:28:11] [Server thread/INFO]: ADR-0082: protected engine ship 9 before physics publication; bound (-28665896 128 12289952) < (-28665816 168 12290142), known workload 203367 blocks",
+      "fleet": {
+        "drones": 6,
+        "state": "DOCKED_IDLE",
+        "batteryPercent": 100,
+        "health": 250,
+        "faults": 0
+      },
+      "commands": [
+        "voidcraftdev drones 2",
+        "save-all flush",
+        "stop"
+      ],
+      "serverExit": 0,
+      "forcedCleanup": false,
+      "crashReports": 0,
+      "fatalServerErrors": 0,
+      "watchdogOrPhysicsBacklog": false,
+      "evidence": {
+        "summary.json": {
+          "path": "/workspace/scratch/d4fe1033e56f/verification-work/capital-marker-restart/restart-json-migration/summary.json",
+          "sha256": "d26b9db6eaa3cc77354dc800dd82266f387bcd694e62466c00995d5faf78eb06"
+        },
+        "server.log": {
+          "path": "/workspace/scratch/d4fe1033e56f/verification-work/capital-marker-restart/restart-json-migration/server.log",
+          "sha256": "9d9f26e6c5ed449e40c19943e00687373ae86db7d5306f12ee7dd0f082d44343"
+        },
+        "launch.json": {
+          "path": "/workspace/scratch/d4fe1033e56f/verification-work/capital-marker-restart/restart-json-migration/launch.json",
+          "sha256": "073842ba5b69ba2de51ac10bc5f9674c31e3b85e420656be68aae96eab14147f"
+        },
+        "pipeline-after.json": {
+          "path": "/workspace/scratch/d4fe1033e56f/verification-work/capital-marker-restart/restart-json-migration/pipeline-after.json",
+          "sha256": "98df99b0129ca5133291dd2dbc8b22251f5bb438af2fec17b350c81da2c6c79c"
+        }
+      }
+    },
+    {
+      "name": "restart-json-roundtrip",
+      "status": "PASS",
+      "inputFormat": "object",
+      "outputFormat": "object",
+      "inputFiles": 107,
+      "outputFiles": 107,
+      "inputVsDataSha256": "de21c867bb56feb145d565bc73011ffc04d55cdc905feb5bb653b1b923fe16c1",
+      "outputVsDataSha256": "7e088ccf258109588bde1c3242531ea1d9f32228645a8d9edd2c73d2f4ecdf45",
+      "earlyProtectionLine": "[08:29:00] [Server thread/INFO]: ADR-0082: protected engine ship 9 before physics publication; bound (-28665896 128 12289952) < (-28665816 168 12290142), known workload 203367 blocks",
+      "fleet": {
+        "drones": 6,
+        "state": "DOCKED_IDLE",
+        "batteryPercent": 100,
+        "health": 250,
+        "faults": 0
+      },
+      "commands": [
+        "voidcraftdev drones 2",
+        "save-all flush",
+        "stop"
+      ],
+      "serverExit": 0,
+      "forcedCleanup": false,
+      "crashReports": 0,
+      "fatalServerErrors": 0,
+      "watchdogOrPhysicsBacklog": false,
+      "evidence": {
+        "summary.json": {
+          "path": "/workspace/scratch/d4fe1033e56f/verification-work/capital-marker-restart/restart-json-roundtrip/summary.json",
+          "sha256": "f8c4deb352c11f9ba42c5cc3b07d4ec00be44f6ca239559bda5037d0a93d8487"
+        },
+        "server.log": {
+          "path": "/workspace/scratch/d4fe1033e56f/verification-work/capital-marker-restart/restart-json-roundtrip/server.log",
+          "sha256": "ed89cb94a7c3256e05678ddd9bb29fc8bfecd9a9ba46fddf0d6c05adc5644ea4"
+        },
+        "launch.json": {
+          "path": "/workspace/scratch/d4fe1033e56f/verification-work/capital-marker-restart/restart-json-roundtrip/launch.json",
+          "sha256": "073842ba5b69ba2de51ac10bc5f9674c31e3b85e420656be68aae96eab14147f"
+        },
+        "pipeline-after.json": {
+          "path": "/workspace/scratch/d4fe1033e56f/verification-work/capital-marker-restart/restart-json-roundtrip/pipeline-after.json",
+          "sha256": "7c641713e0d25dcb0fe23ad450c1f4f76292edf509487a88492130e5b98daacd"
+        }
+      }
+    }
+  ],
+  "logScope": "No attachment error, server-thread error, fatal tick, watchdog, physics backlog or crash report. Existing nonfatal startup notices concern VS data fixers and unavailable external authentication-key retrieval.",
+  "sourceVerification": {
+    "javaTests": {
+      "tests": 303,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "pythonTests": 102,
+    "compiledSources": 153,
+    "uniquePublishedBlobs": 184,
+    "freshObserverCompile": true,
+    "observerPayloadUnchanged": true,
+    "sealPath": "/workspace/scratch/d4fe1033e56f/verification-work/results/marker-json-published-1209d254/verification-seal.json",
+    "sealSha256": "74431ec20bcc4eff21a90fbbcebfdf7f711f0660c574945687dabe279e5af34f",
+    "formattingFollowup": "The compiled published test is preserved. A subsequent three-line test-only wrap has identical non-whitespace bytes; no new execution is claimed for that formatting change."
+  },
+  "rawEvidenceRoot": "/workspace/scratch/d4fe1033e56f/verification-work/capital-marker-restart",
+  "independentAudit": {
+    "path": "/workspace/scratch/d4fe1033e56f/verification-work/capital-marker-restart/independent-json-reload-review.json",
+    "sha256": "6729ab24e1a4e5061fab2d842542e8fa8202d708abd4b0e45f31514c6f927658"
+  },
+  "runtimeAudit": {
+    "path": "/workspace/scratch/d4fe1033e56f/verification-work/local-overlay-marker-json/independent-provenance.json",
+    "sha256": "d4b478f55e82ab4bc81ae3a93e20412833f6884314d521f0d348d7e8953a5569"
+  },
+  "harnessSha256": "859363a10dacf2e126a9bfee8479241b3ab8681e44b111e70bd105dd6efa8bf3",
+  "priorMissionResult": "local-overlay-bef34126-result.json",
+  "priorRestartFailure": "capital-marker-restart-bef34126-result.json"
+}

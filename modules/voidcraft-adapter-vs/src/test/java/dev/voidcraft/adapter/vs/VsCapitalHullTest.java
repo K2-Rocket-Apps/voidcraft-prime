@@ -150,7 +150,9 @@ class VsCapitalHullTest {
                 (proxy, method, arguments) -> switch (method.getName()) {
                     case "key" -> { key.set((String) arguments[0]); yield proxy; }
                     case "serializer" -> { serializer.set((AttachmentSerializer) arguments[0]); yield proxy; }
-                    case "useJacksonSerializer" -> { serializer.set(JacksonAttachmentSerializer.INSTANCE); yield proxy; }
+                    case "useJacksonSerializer" -> {
+                        serializer.set(JacksonAttachmentSerializer.INSTANCE); yield proxy;
+                    }
                     case "build" -> new AttachmentRegistration<VsCapitalHull>() {
                         @Override public Class<VsCapitalHull> getAttachmentClass() { return VsCapitalHull.class; }
                         @Override public String getKey() { return key.get(); }
@@ -164,7 +166,9 @@ class VsCapitalHullTest {
                         assertEquals(VsCapitalHull.class, arguments[0]);
                         yield builder;
                     }
-                    case "registerAttachment" -> { registered.set((AttachmentRegistration<?>) arguments[0]); yield null; }
+                    case "registerAttachment" -> {
+                        registered.set((AttachmentRegistration<?>) arguments[0]); yield null;
+                    }
                     default -> throw new UnsupportedOperationException(method.toString());
                 });
         VsCapitalHull.register(api);
@@ -179,6 +183,7 @@ class VsCapitalHullTest {
 
     private static VsCapitalHull roundTrip(VsCapitalHull saved) throws IOException {
         ObjectMapper mapper = ENGINE_MAPPERS.get(0);
-        return mapper.treeToValue(JSON.readTree(JSON.writeValueAsBytes(mapper.valueToTree(saved))), VsCapitalHull.class);
+        return mapper.treeToValue(JSON.readTree(JSON.writeValueAsBytes(mapper.valueToTree(saved))),
+                VsCapitalHull.class);
     }
 }

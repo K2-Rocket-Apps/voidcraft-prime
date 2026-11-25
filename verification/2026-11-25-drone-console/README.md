@@ -450,6 +450,32 @@ wrapper did not capture the failed JVM's exit code after its crash check interru
 is deliberately unclaimed. The process is no longer running. This failure does not alter the successful
 repair/return results; the serializer follow-up must pass both legacy migration and a new-format reload.
 
+### Passing legacy migration and new-save reload at `1209d254`
+
+Both separate fresh-JVM persistence checks passed on the published JSON serializer correction. The first
+loaded the untouched legacy base64 snapshot, restored the exact saved workload of 203,367 at the supported
+early-load protection boundary, and wrote `{"schema":1,"knownBlocks":203367}` through a real acknowledged
+save. The second booted that newly saved world and restored the same record again. Independent full NBT
+decoding verifies both representations; all 103 pristine input files remain unchanged, and all 107 files
+from the first run match the second run's input.
+
+Each run observed six healthy, fully charged `DOCKED_IDLE` drones, performed no construction or damage,
+and shut down normally with actual exit code zero. No forced cleanup, attachment error, server-thread
+error, watchdog, physics backlog or crash report occurred. The startup log confirms the production
+profile, and the parsed VS/Forge settings match the passing gameplay experiment. Only `VsCapitalHull.class`
+changed from that experiment and the obsolete nested binary serializer was removed; 8,191 other archive
+entries, the other mod payloads and the Java command were unchanged.
+
+The exact restored count exceeds the legacy fallback maximum, so these runs prove marker restoration,
+not merely a new resident-block classification. The compact independent result and full evidence hashes
+are in [capital-marker-restart-1209d254-result.json](capital-marker-restart-1209d254-result.json).
+
+The published correction also passed 303 Java 17 regression cases with no failures or skips, all 102
+unchanged Python checks and a fresh observer compilation. The later three line wraps in its test file
+change formatting only; no additional test execution is claimed for those wraps. The full drone mission
+and these two persistence checks retain their distinct exact source revisions. The PR records the latest
+packaged CI result and any artifact-retention limitation separately.
+
 ### CI #971: actual full-build resource integration passed
 
 [CI #971](https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45618712428) built the earlier
