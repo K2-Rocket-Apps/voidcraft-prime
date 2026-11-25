@@ -618,7 +618,8 @@ public final class RepairDroneSystem
     private void charge(Fleet fleet, Bay bay, Drone drone, TickStamp now) {
         long capacity = drone.cls.batteryCapacity();
         if (drone.battery >= capacity) {
-            if (drone.fault == DroneFaultCode.NO_POWER && bay.powered) {
+            if (drone.fault == DroneFaultCode.NO_POWER && bay.powered
+                    || drone.fault == DroneFaultCode.BATTERY_LOW && drone.state == DroneState.DOCKED_CHARGING) {
                 drone.fault = null;
                 fleet.dirty = true;
             }
@@ -1577,6 +1578,16 @@ public final class RepairDroneSystem
         fleet.cooldown.values().removeIf(until -> until <= now.tick());
         fleet.routeCooldown.values().removeIf(until -> until <= now.tick());
         List<Ranked> open = openTasks(fleet);
+        if (open.isEmpty()) {
+            for (Drone drone : fleet.drones.values()) {
+                if (dockedReady(drone, false) && drone.battery >= drone.cls.batteryCapacity()
+                        && drone.assignment == null && drone.manualTask == null && drone.plannedTask == null
+                        && drone.fault == DroneFaultCode.BATTERY_LOW) {
+                    // A past admission refusal is stale once this full dock has no currently available work.
+                    drone.fault = null;
+                }
+            }
+        }
         Set<DroneId> attempted = new HashSet<>();
         for (Drone drone : fleet.drones.values()) {
             if (drone.manualTask == null) {

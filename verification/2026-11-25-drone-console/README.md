@@ -125,6 +125,21 @@ Both exhaust charge on the published predecessor; the fixed cases require all th
 their physical recovery and return the exact carried material. The bay fixture also proves that the
 owner remains physically held while its shaft is occupied.
 
+### Battery status after recovery
+
+The following full mission completed every repair and physically recovered all six drones, but the
+strict healthy-fleet gate still failed. Two units retained `BATTERY_LOW` after reaching full charge;
+with no remaining work, no successful dispatch was available to replace that historical fault.
+
+Battery faults now clear at two existing lifecycle boundaries: completion of a real docked recharge,
+and a due scheduler evaluation with no currently available work for an already full, unassigned
+docked drone. Active crew orders, planned work and unrelated faults remain intact. The scheduler's
+available-work list excludes work already assigned or in cooldown; it is not a claim that the entire
+authoritative repair queue is empty. Clearing on every full-battery tick would repeatedly dirty the
+scheduler when a mission is still unaffordable even at capacity. The fix preserves that real refusal
+and the normal evaluation cadence. Live fleet views read the current fault directly; status cleanup
+does not need to trigger another planning pass.
+
 ### Capital physics during relocation
 
 CI #967 completed the Overworld repair mission, then exposed the previously documented ADR-0082
@@ -349,6 +364,26 @@ The real packet codec completed 343 observations with a maximum of 1,875 bytes. 
 physics backlog or crash report; the responsive server shut down with exit code zero. The unchanged
 healthy-return and complete-queue gates correctly rejected the mission despite all six named panels
 being restored. The space phase did not run and is not qualified by this revision.
+
+### Repeated local replay at `29717de3`
+
+The next sealed experiment changed only `RepairDroneSystem` and its nested runtime classes from the
+previous replay. The same observer, dependencies, missions and strict acceptance rules remained in use.
+The independently frozen result is in
+[local-overlay-29717de3-result.json](local-overlay-29717de3-result.json).
+
+The Overworld mission passed at tick 3,040. In natural space, all twelve material-paid tasks completed,
+all six target panels were restored, and the complete owner queue was empty from tick 14,140. All six
+drones reached their exact physical docks by tick 15,771; every displayed battery reached 100% by
+16,314, with health 250 throughout. The fifteen completed vacuum launches each satisfy the unchanged
+single-attempt pressure witness, with 1,192–1,279 actual positive gas-transfer ticks.
+
+The run nevertheless failed at its original 900-second phase deadline. Drones 17 and 18 still carried
+`BATTERY_LOW` despite full recharge and no remaining work. Those two stale faults were the sole remaining
+healthy-fleet rejection, and the fault check was not removed. Raw observations extend through tick 21,300
+without an adrift or destroyed drone. There was no watchdog or physics backlog, and shutdown returned
+zero. Successful physical work and pressure observations are retained separately from this failed overall
+mission result. The production fault-lifecycle follow-up above is required to clear the final gate.
 
 ## Reproduction commands in a complete checkout
 

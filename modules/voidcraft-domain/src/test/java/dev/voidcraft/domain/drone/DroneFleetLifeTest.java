@@ -32,6 +32,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -76,6 +77,106 @@ class DroneFleetLifeTest {
         assertEquals(LIGHT.rechargeTicks() + 1, ticks, "full after 45 s of charging and one settling tick");
         assertEquals(LIGHT.batteryCapacity(), saved(rig, id).battery());
         assertEquals(LIGHT.rechargeTicks(), rig.power.draws.get(LIGHT.chargingWatts()));
+        assertEquals(Optional.empty(), view(rig, id).fault());
+    }
+
+    @Test
+    void aCompletedRechargeClearsTheBatteryFaultAfterAnotherDroneFinishesTheWork() {
+        DroneRig rig = new DroneRig();
+        List<DroneBaySite> bays = List.of(DroneRig.bay(1, ComponentGrade.LIGHT, 0),
+                DroneRig.bay(2, ComponentGrade.LIGHT, 8));
+        rig.fit(bays, 64);
+        DroneId charging = rig.drones.commission(SHIP.ship(), bays.get(0).id(), ComponentGrade.LIGHT, "LOW", false);
+        DroneId ready = rig.drones.commission(SHIP.ship(), bays.get(1).id(), ComponentGrade.LIGHT, "READY", true);
+        rig.drones.command(SHIP.ship(), new DroneCommand.Pause(ready));
+        rig.stockLocker(PLATING, 1);
+        rig.destroy(PLATING, FAR);
+        rig.runUntil(() -> view(rig, charging).fault().equals(Optional.of(DroneFaultCode.BATTERY_LOW)), 100);
+        rig.run(20);
+        assertTrue(saved(rig, charging).battery() < LIGHT.batteryCapacity());
+        assertEquals(Optional.of(DroneFaultCode.BATTERY_LOW), view(rig, charging).fault(),
+                "charging alone does not prove that the low battery has been replenished");
+        assertTrue(rig.drones.command(SHIP.ship(), new DroneCommand.Resume(ready)).isEmpty());
+        rig.runUntil(() -> rig.drones.repairsCompleted() == 1
+                && view(rig, charging).state() == DroneState.DOCKED_IDLE
+                && view(rig, ready).state() == DroneState.DOCKED_IDLE, 2_000);
+        assertTrue(rig.repairs.tasks(SHIP).isEmpty());
+        assertEquals(LIGHT.batteryCapacity(), saved(rig, charging).battery());
+        assertEquals(bays.get(0).dockPosition(), view(rig, charging).pose());
+        assertEquals(Optional.empty(), view(rig, charging).fault(),
+                "a fully recharged physical dock must not retain its old battery refusal");
+        assertEquals(0, rig.drones.holdCount(charging, PLATING));
+        assertEquals(0, rig.drones.holdCount(ready, PLATING));
+        assertEquals(0, rig.drones.lockerCount(SHIP.ship(), PLATING));
+    }
+
+    @Test
+    void aFullBatteryRefusalRemainsUntilItsWorkIsUnavailableWithoutAcceleratingEvaluation() {
+        int[] estimates = {0};
+        DroneBayDoorPort doors = new DroneBayDoorPort() {
+            @Override
+            public boolean open(ShipKey ship, DroneBaySite bay) {
+                return true;
+            }
+
+            @Override
+            public void close(ShipKey ship, DroneBaySite bay) {
+            }
+
+            @Override
+            public OptionalInt recoveryDelayTicks(ShipKey ship, DroneBaySite bay) {
+                if (bay.id().equals(BAY)) {
+                    estimates[0]++;
+                    return OptionalInt.of(LIGHT.batteryTicks());
+                }
+                return OptionalInt.of(0);
+            }
+        };
+        DroneRig rig = new DroneRig(doors);
+        List<DroneBaySite> bays = List.of(DroneRig.bay(1, ComponentGrade.LIGHT, 0),
+                DroneRig.bay(2, ComponentGrade.LIGHT, 8));
+        rig.fit(bays, 64);
+        DroneId limited = rig.drones.commission(SHIP.ship(), bays.get(0).id(), ComponentGrade.LIGHT, "LIMITED", true);
+        DroneId ready = rig.drones.commission(SHIP.ship(), bays.get(1).id(), ComponentGrade.LIGHT, "READY", true);
+        rig.drones.command(SHIP.ship(), new DroneCommand.Pause(ready));
+        rig.stockLocker(PLATING, 1);
+        rig.destroy(PLATING, FAR);
+        rig.runUntil(() -> view(rig, limited).fault().equals(Optional.of(DroneFaultCode.BATTERY_LOW)), 100);
+        int before = estimates[0];
+        rig.run(100);
+        assertEquals(LIGHT.batteryCapacity(), saved(rig, limited).battery());
+        assertEquals(Optional.of(DroneFaultCode.BATTERY_LOW), view(rig, limited).fault(),
+                "the currently available mission really costs more than this full battery");
+        assertEquals(Optional.of(DroneFaultCode.PAUSED), view(rig, ready).fault());
+        assertEquals(100 / RepairDroneTuning.defaults().evaluateIntervalTicks(), estimates[0] - before,
+                "starting just after admission, the next 100 stable ticks retain the configured evaluation cadence");
+        rig.drones.command(SHIP.ship(), new DroneCommand.SetAuto(false));
+        rig.drones.command(SHIP.ship(), new DroneCommand.Resume(ready));
+        assertTrue(rig.drones.command(SHIP.ship(), new DroneCommand.Launch(ready)).isEmpty());
+        rig.runUntil(() -> rig.drones.repairsCompleted() == 1
+                && view(rig, ready).state() == DroneState.DOCKED_IDLE, 2_000);
+        assertTrue(rig.repairs.tasks(SHIP).isEmpty());
+        assertEquals(DroneState.DOCKED_IDLE, view(rig, limited).state());
+        assertEquals(bays.get(0).dockPosition(), view(rig, limited).pose());
+        assertEquals(Optional.empty(), view(rig, limited).fault(),
+                "a due no-work evaluation clears stale battery evidence even while AUTO is off");
+        assertEquals(0, rig.drones.lockerCount(SHIP.ship(), PLATING));
+    }
+
+    @Test
+    void fullChargeDoesNotClearAnUnpoweredBayFault() {
+        DroneRig rig = new DroneRig();
+        DroneId id = light(rig, true);
+        rig.stockLocker(PLATING, 1);
+        rig.destroy(PLATING, FAR);
+        rig.power.on = false;
+        rig.runUntil(() -> view(rig, id).fault().equals(Optional.of(DroneFaultCode.NO_POWER)), 100);
+        rig.drones.command(SHIP.ship(), new DroneCommand.SetAuto(false));
+        rig.run(40);
+        assertEquals(LIGHT.batteryCapacity(), saved(rig, id).battery());
+        assertEquals(Optional.of(DroneFaultCode.NO_POWER), view(rig, id).fault());
+        rig.power.on = true;
+        rig.step();
         assertEquals(Optional.empty(), view(rig, id).fault());
     }
 
