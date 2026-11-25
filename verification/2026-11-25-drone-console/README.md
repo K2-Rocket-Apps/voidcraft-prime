@@ -487,6 +487,19 @@ tests passed fresh, qualifying the additive fixture-resource root in the complet
 This earlier-head result does not qualify the later yielding or battery-fault changes; the PR records
 the current revision's complete CI outcome separately.
 
+### CI #975: test registration helper boundary correction
+
+[CI #975](https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45636253569) compiled the
+`a8eaf424` production, client and test sources and passed the bytecode boundary check, but the source
+checker rejected one public VS return signature in the anonymous `AttachmentRegistration` test helper.
+No unit tests ran, and all downstream runtime jobs were skipped.
+
+The helper now uses the same public-API proxy pattern as its builder and API doubles, preserving the
+stable-key, attachment-class and Jackson-strategy assertions without declaring a public VS signature.
+Production sources, serialization behavior, architecture rules and runtime evidence are unchanged.
+The affected seven-test suite and exact source gate are checked again; their results and the subsequent
+complete packaged CI run are recorded on the PR.
+
 ## Reproduction commands in a complete checkout
 
 ```sh

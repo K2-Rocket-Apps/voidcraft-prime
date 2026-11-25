@@ -153,11 +153,14 @@ class VsCapitalHullTest {
                     case "useJacksonSerializer" -> {
                         serializer.set(JacksonAttachmentSerializer.INSTANCE); yield proxy;
                     }
-                    case "build" -> new AttachmentRegistration<VsCapitalHull>() {
-                        @Override public Class<VsCapitalHull> getAttachmentClass() { return VsCapitalHull.class; }
-                        @Override public String getKey() { return key.get(); }
-                        @Override public AttachmentSerializer getSerializer() { return serializer.get(); }
-                    };
+                    case "build" -> Proxy.newProxyInstance(VsCoreApi.class.getClassLoader(),
+                            new Class<?>[] {AttachmentRegistration.class},
+                            (registration, getter, ignored) -> switch (getter.getName()) {
+                                case "getAttachmentClass" -> VsCapitalHull.class;
+                                case "getKey" -> key.get();
+                                case "getSerializer" -> serializer.get();
+                                default -> throw new UnsupportedOperationException(getter.toString());
+                            });
                     default -> throw new UnsupportedOperationException(method.toString());
                 });
         var api = (VsCoreApi) Proxy.newProxyInstance(VsCoreApi.class.getClassLoader(), new Class<?>[] {VsCoreApi.class},
