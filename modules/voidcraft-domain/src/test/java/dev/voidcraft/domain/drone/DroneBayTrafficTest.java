@@ -125,6 +125,78 @@ class DroneBayTrafficTest {
         exerciseReservedBypass(DroneState.DAMAGED, true, 100);
     }
 
+    @Test
+    void aMovingPeerRequiresANewBayEscapeWithoutReleasingTheConstrainedOwner() {
+        MechanicalBays doors = new MechanicalBays();
+        DroneRig rig = new DroneRig(doors);
+        List<DroneBaySite> bays = bastionBays().subList(0, 3);
+        rig.fit(bays, 64);
+        for (DroneBaySite bay : bays) {
+            rig.drones.commission(SHIP.ship(), bay.id(), ComponentGrade.CAPITAL, "RETURN-" + bay.id(), true);
+        }
+        DroneFleetSnapshot saved = rig.drones.snapshot(SHIP.ship()).orElseThrow();
+        List<ModelPoint> poses = List.of(DroneBayTravel.at(bays.get(0), 114).drone(),
+                new ModelPoint(7.5, 41.5, -95.5), new ModelPoint(6.5, 41.5, -87.5));
+        List<DroneSnapshot> units = saved.drones().stream().map(drone -> new DroneSnapshot(drone.id(), drone.bay(),
+                drone.grade(), drone.designation(), drone.id().slot() == 1 ? DroneState.DOCKING
+                        : DroneState.RETURN_APPROACH, drone.health(), drone.battery() / 2,
+                poses.get(drone.id().slot() - 1), drone.id().slot() == 1 ? List.of()
+                        : List.of(new RepairMaterial(PLATING, 1)), List.of(), drone.id().slot() == 2)).toList();
+        rig.drones.install(new DroneFleetSnapshot(saved.ship(), saved.behavior(), saved.locker(),
+                saved.lockerCapacity(), saved.bays(), units, saved.nextActionSequence()));
+        doors.units = () -> rig.drones.fleet(SHIP.ship()).orElseThrow().drones();
+        doors.strokes.put(1L, 114);
+        doors.strokes.put(2L, DroneBayTravel.end(bays.get(1)));
+        doors.strokes.put(3L, DroneBayTravel.end(bays.get(2)));
+        DroneId owner = DroneId.of(SHIP.ship(), 1), approaching = DroneId.of(SHIP.ship(), 2);
+        DroneId escaping = DroneId.of(SHIP.ship(), 3);
+        DroneAirframeBounds body = DroneAirframeBounds.of(ComponentGrade.CAPITAL, false);
+        ModelPoint originalEscape = null;
+        boolean escapeBecameBlocked = false;
+        for (int tick = 0; tick < 3_200; tick++) {
+            rig.step();
+            List<DroneView> current = doors.units.get();
+            assertSeparated(current);
+            assertFalse(current.stream().anyMatch(unit -> unit.state() == DroneState.DISABLED_ADRIFT),
+                    "a new peer obstruction must replace the stale bay escape while its mechanism still owns priority");
+            DroneView moving = rig.drones.drone(escaping).orElseThrow();
+            if (originalEscape == null && moving.pose().z() < -87.6) {
+                List<ModelPoint> route = rig.drones.consoleReport(SHIP.ship()).orElseThrow().units().stream()
+                        .filter(unit -> unit.drone().id().equals(escaping)).findFirst().orElseThrow()
+                        .navigation().route();
+                originalEscape = route.get(route.size() - 1);
+                assertTrue(originalEscape.z() < moving.pose().z(), "the actual initial escape points forward");
+                ModelPoint peer = rig.drones.drone(approaching).orElseThrow().pose();
+                assertFalse(DroneTraffic.conflicts(moving.pose(), originalEscape, body, peer, peer, body));
+                assertTrue(DroneTraffic.clearExit(moving.pose(), originalEscape, body,
+                        DroneBayTravel.clearanceRegions(bays.get(0))));
+                assertTrue(rig.drones.command(SHIP.ship(), new DroneCommand.Resume(approaching)).isEmpty());
+            }
+            if (originalEscape != null) {
+                ModelPoint peer = rig.drones.drone(approaching).orElseThrow().pose();
+                escapeBecameBlocked |= DroneTraffic.conflicts(moving.pose(), originalEscape, body, peer, peer, body);
+            }
+            if (DroneBayTravel.clearanceRegions(bays.get(0)).stream()
+                    .anyMatch(region -> DroneTraffic.intersects(moving.pose(), moving.pose(), body, region))) {
+                assertEquals(DroneState.DOCKING, rig.drones.drone(owner).orElseThrow().state());
+                assertEquals(114, doors.strokes.get(1L), "the occupied mechanism must retain its physical interlock");
+            }
+            if (current.stream().allMatch(unit -> settled(unit.state()))) {
+                assertTrue(escapeBecameBlocked, "a peer must really invalidate the first complete bay escape");
+                assertEquals(Set.of(1L, 2L, 3L), doors.recoveredBays);
+                assertEquals(2, rig.drones.lockerCount(SHIP.ship(), PLATING));
+                for (DroneView unit : current) {
+                    assertEquals(bays.get(unit.id().slot() - 1).dockPosition(), unit.pose());
+                    assertEquals(0, rig.drones.holdCount(unit.id(), PLATING));
+                    assertTrue(unit.batteryPercent() > 0);
+                }
+                return;
+            }
+        }
+        throw new AssertionError("the fresh checked escape must free the owner and complete all recoveries: "
+                + rig.drones.consoleReport(SHIP.ship()));
+    }
+
     private static void exerciseReservedBypass(DroneState returnState, boolean paused, int batteryPercent) {
         MechanicalBays doors = new MechanicalBays();
         doors.pressureTicks = 1403;

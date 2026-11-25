@@ -1254,7 +1254,8 @@ public final class RepairDroneSystem
         List<BlockRegion> regions = activeBayRegions(fleet);
         DroneAirframeBounds body = DroneAirframeBounds.of(drone.cls.grade(), drone.state == DroneState.DAMAGED);
         if (drone.bayYieldOwner != null && drone.yieldGoal != null
-                && DroneTraffic.clearExit(drone.pose, drone.yieldGoal, body, regions)) {
+                && DroneTraffic.clearExit(drone.pose, drone.yieldGoal, body, regions)
+                && trafficBlocker(fleet, drone, drone.yieldGoal) == null) {
             return;
         }
         drone.bayYieldOwner = owner.id;
@@ -1312,6 +1313,17 @@ public final class RepairDroneSystem
         if (safe != DroneNavigator.Clearance.CLEAR) {
             waiting(fleet, drone, safe == DroneNavigator.Clearance.UNKNOWN
                     ? DroneNavigationStatus.WAITING_AIRSPACE : DroneNavigationStatus.WAITING_BUDGET, now);
+            return true;
+        }
+        Drone movingBlocker = drone.bayYieldOwner == null ? trafficBlocker(fleet, drone, goal) : null;
+        if (movingBlocker != null) {
+            // A peer can enter a once-clear ordinary hold. Replan through the usual priority and escape checks.
+            drone.yieldGoal = null;
+            drone.route = null;
+            cancelSearch(drone);
+            drone.replans++;
+            drone.obstruction = movingBlocker.pose;
+            waiting(fleet, drone, DroneNavigationStatus.WAITING_TRAFFIC, now);
             return true;
         }
         var delta = goal.minus(drone.pose);

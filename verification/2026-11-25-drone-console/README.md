@@ -110,6 +110,21 @@ reproduces battery exhaustion on the published predecessor, then requires a 34%-
 its own recovery while both other real Bastion mechanisms are still pumping, with all three drones safely
 redocked and the carried material conserved.
 
+A further full mission exposed a dynamic yielding defect. A waypoint could be safe when selected,
+then become blocked by another returning drone. The existing movement guard correctly refused the
+new collision, but the retained waypoint prevented selection of another escape. Repeated homebound
+timeouts preserved the stale goal, so two safely separated drones waited until one exhausted its charge.
+
+Ordinary yielding now revalidates the entire remaining peer sweep after the world sweep is definitively
+clear. A stale goal releases only its route/search state and returns to the existing bounded priority
+and escape selection. Bay-owned escapes also require a current clear peer sweep before reuse; a blocked
+goal is reselected through the existing full-region exit selector while retaining the constrained bay
+owner. Neither path resets wait age, claims physical progress, moves a drone or relaxes a safety check.
+Two real-controller regressions make an initially checked escape unsafe by resuming another drone.
+Both exhaust charge on the published predecessor; the fixed cases require all three drones to complete
+their physical recovery and return the exact carried material. The bay fixture also proves that the
+owner remains physically held while its shaft is occupied.
+
 ### Capital physics during relocation
 
 CI #967 completed the Overworld repair mission, then exposed the previously documented ADR-0082
@@ -315,6 +330,25 @@ independent result is in [local-overlay-f55857b5-result.json](local-overlay-f558
 This failure exposed the cumulative hold described above. The navigation follow-up requires an actual
 safe detour while the other mechanisms remain active, followed by the same full real-server mission.
 The PR records that later result separately from these failed experimental revisions.
+
+### Repeated local replay at `461c55b0`
+
+The next experiment retained the same parent runtime, observers, mission commands and acceptance gates.
+Independent source and payload checks found only `DroneNavigator`, `RepairDroneSystem` and their nested
+production classes changed from the preceding experiment. Its frozen result and provenance are in
+[local-overlay-461c55b0-result.json](local-overlay-461c55b0-result.json).
+
+The Overworld mission failed before relocation. All six named panels were restored, but only eleven
+paid repair commits completed and one task remained in the complete owner queue. Drones 21 and 22
+remained at mutually blocking positions from tick 1,900 onward. The first actual adrift row was tick
+6,925, identifying drone 21 at zero charge and health 250. Drone 22 still reported a return state with
+a rounded zero-percent display at the final sample; a second loss was not observed. This is the stale
+yielding-waypoint defect described above, separate from the earlier active-bay and physics failures.
+
+The real packet codec completed 343 observations with a maximum of 1,875 bytes. There was no watchdog,
+physics backlog or crash report; the responsive server shut down with exit code zero. The unchanged
+healthy-return and complete-queue gates correctly rejected the mission despite all six named panels
+being restored. The space phase did not run and is not qualified by this revision.
 
 ## Reproduction commands in a complete checkout
 
