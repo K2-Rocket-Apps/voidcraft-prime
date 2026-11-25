@@ -6,8 +6,10 @@ repair decisions. This proves the dedicated-server repair cycle and live packet 
 It does not claim a rendered console click, a LAN client or moving-carrier qualification.
 """
 import argparse
+from collections import deque
 import csv
 import importlib.util
+import io
 import json
 import math
 import os
@@ -22,6 +24,142 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 WITNESS = ROOT / 'verification/repair-drone-live/bastion'
+FAILURE_SCAN_BYTES = 2 * 1024 * 1024
+FAILURE_RECORD_BYTES = 16 * 1024
+FAILURE_TAIL_ROWS = 24
+
+
+def _print_failure_record(kind, text='', **metadata):
+    """At most 16 KiB of valid JSON per record, including its prefix and newline."""
+    original = len(text)
+    while True:
+        record = dict(kind=kind, **metadata, text=text, textTruncated=len(text) < original,
+                      omittedTextCharacters=original - len(text))
+        line = 'DRONE_FAILURE_DIAGNOSTIC ' + json.dumps(record)
+        if len(line.encode('utf-8')) + 1 <= FAILURE_RECORD_BYTES:
+            print(line, flush=True)
+            return
+        if not text:
+            raise ValueError('Failure diagnostic metadata exceeds its output budget')
+        text = text[:len(text) // 2]
+
+
+def _failure_csv(path, selected):
+    """Read only a bounded tail; a truncated prefix is never described as a complete history."""
+    with path.open('rb') as source:
+        header = source.readline(8193)
+        if len(header) > 8192 or not header.endswith(b'\n'):
+            raise ValueError('Missing or oversized CSV header')
+        size = source.seek(0, os.SEEK_END)
+        start = max(len(header), size - FAILURE_SCAN_BYTES)
+        source.seek(start)
+        if start > len(header):
+            source.readline(FAILURE_SCAN_BYTES)
+        scanned_from = source.tell()
+        raw = source.read(FAILURE_SCAN_BYTES)
+    tail, first_bad, matched = deque(maxlen=FAILURE_TAIL_ROWS), None, 0
+    transitions, changed, excess = {}, 0, 0
+    identity, fields, columns = None, (), ()
+    if path.name == 'drone-navigation.csv':
+        identity, fields = 'drone', ('state', 'navigation', 'task', 'fault', 'bayFault')
+        columns = ('tick', 'drone', 'bay', *fields, 'batteryPercent', 'health', 'held', 'waitingTicks',
+                   'returnTicks', 'returnMarginSeconds', 'poseX', 'poseY', 'poseZ',
+                   'obstructionX', 'obstructionY', 'obstructionZ')
+    elif path.name == 'bay-pump.csv':
+        identity, fields = 'bay', ('intent', 'drone', 'task', 'attemptTick', 'done', 'fault',
+                                  'progressed', 'target', 'poseChanged')
+        columns = ('tick', 'bay', *fields, 'valid', 'chamberAfter', 'cabinAfter', 'exterior')
+    for row in csv.DictReader(io.StringIO((header + raw).decode('utf-8'))):
+        if row['run'] != selected['run'] or row['ship'] != str(selected['ship']):
+            continue
+        if int(row['tick']) <= selected['startTick']:
+            continue
+        matched += 1
+        tail.append(row)
+        if path.name == 'fleet-ticks.csv' and first_bad is None:
+            if int(row['adrift']) or int(row['destroyed']) or int(row['healthMin']) == 0:
+                first_bad = row
+        if identity is not None:
+            unit = row[identity]
+            if unit not in transitions and len(transitions) == 8:
+                excess += 1
+                continue
+            history = transitions.setdefault(unit, deque(maxlen=3))
+            if not history or any(row.get(key) != history[-1].get(key) for key in fields):
+                history.append({key: row[key] for key in columns if key in row})
+                changed += 1
+    recent_changes = [row for history in transitions.values() for row in reversed(history)]
+    return list(tail), first_bad, recent_changes, dict(
+        fileBytes=size, scannedFromByte=scanned_from, prefixTruncated=scanned_from > len(header),
+        matchedRowsInScan=matched, transitionRowsOmittedInScan=changed - len(recent_changes),
+        transitionRowsOmittedForExcessUnits=excess)
+
+
+def _failure_diagnostics(directory):
+    """Nine data records at most; read existing evidence only, after normal server cleanup."""
+    try:
+        selection = next((directory / name for name in ('exercise-space.json', 'exercise.json')
+                          if (directory / name).is_file()), None)
+        if selection is None:
+            _print_failure_record('selection', status='missing', detail='No captured exercise summary')
+            return
+        with selection.open('rb') as source:
+            raw = source.read(64 * 1024 + 1)
+        if len(raw) > 64 * 1024:
+            raise ValueError('Captured exercise summary exceeds 64 KiB')
+        selected = json.loads(raw)
+        if (not isinstance(selected['run'], str) or not 1 <= len(selected['run']) <= 128
+                or type(selected['ship']) is not int or not 0 < selected['ship'] < 2**63
+                or 'startTick' in selected and (type(selected['startTick']) is not int
+                                               or not 0 <= selected['startTick'] < 2**63)
+                or selected['phase'] not in ('overworld', 'space')):
+            raise ValueError('Invalid captured run, ship, tick or phase')
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        _print_failure_record('selection', status='unavailable', detail=str(error)[:1024])
+        return
+    scope = dict(run=selected['run'], ship=selected['ship'], phase=selected['phase'],
+                 startTick=selected.get('startTick'))
+    _print_failure_record('selection', status='captured', **scope)
+    report = directory / f'failure-{selected["phase"]}-drones.txt'
+    try:
+        with report.open('rb') as source:
+            raw = source.read(FAILURE_RECORD_BYTES + 1)
+        _print_failure_record('console-report', raw[:FAILURE_RECORD_BYTES].decode('utf-8', errors='replace'),
+                              status='captured', file=report.name,
+                              readTruncated=len(raw) > FAILURE_RECORD_BYTES, readWindow='prefix', **scope)
+    except OSError as error:
+        _print_failure_record('console-report', status='unavailable', file=report.name,
+                              detail=str(error)[:1024], **scope)
+    if 'startTick' not in selected:
+        _print_failure_record('csv-scope', status='unavailable', detail='No captured damage start tick', **scope)
+        return
+    for name in ('fleet-ticks.csv', 'drone-navigation.csv', 'bay-pump.csv', 'bay-obstructions.csv'):
+        try:
+            rows, bad, changes, scan = _failure_csv(directory / name, selected)
+            if name == 'fleet-ticks.csv':
+                _print_failure_record('first-catastrophic-in-scan', json.dumps(bad) if bad else '',
+                                      status='observed' if bad else 'not-observed', file=name, **scope, **scan)
+            if name in ('drone-navigation.csv', 'bay-pump.csv'):
+                _print_failure_record('recent-transitions', '\n'.join(json.dumps(row) for row in changes),
+                                      status='captured', file=name, order='per-unit-newest-first',
+                                      rowsSelected=len(changes), **scope, **scan)
+            _print_failure_record('final-rows', '\n'.join(json.dumps(row) for row in reversed(rows)),
+                                  status='captured', file=name, order='newest-first', rowsSelected=len(rows),
+                                  rowsOmittedInScan=scan['matchedRowsInScan'] - len(rows), **scope, **scan)
+        except (OSError, UnicodeError, ValueError, KeyError, TypeError, csv.Error) as error:
+            _print_failure_record('final-rows', status='unavailable', file=name,
+                                  detail=str(error)[:1024], **scope)
+
+
+def print_failure_diagnostics(directory):
+    """At most 160 KiB including one error record; unavailable stdout cannot replace the mission failure."""
+    try:
+        _failure_diagnostics(directory)
+    except Exception as error:
+        try:
+            _print_failure_record('diagnostic-error', detail=str(error)[:1024])
+        except Exception:
+            pass  # The existing failure and completed cleanup take precedence over diagnostic output.
 
 
 def import_exercise():
@@ -309,6 +447,8 @@ def run(options):
         summary['evidence'] = str(evidence.relative_to(ROOT))
         (report / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         print(json.dumps(summary), flush=True)
+        if summary['status'] != 'PASS':
+            print_failure_diagnostics(run_dir)
     return summary
 
 

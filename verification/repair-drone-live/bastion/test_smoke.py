@@ -1,6 +1,9 @@
 """Synthetic judge regressions; these samples are not live packet evidence."""
 import csv
+from contextlib import redirect_stdout
 import importlib.util
+import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,6 +13,168 @@ spec = importlib.util.spec_from_file_location(
     'repair_drone_smoke', Path(__file__).resolve().parents[3] / 'scripts/repair-drone-smoke.py')
 smoke = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(smoke)
+
+
+class FailureDiagnosticsTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        self.selected = dict(run='failed-space', ship=1, phase='space', startTick=100,
+                             status='FAIL', flight={'lastTick': 120})
+        (self.directory / 'exercise-space.json').write_text(json.dumps(self.selected))
+        (self.directory / 'failure-space-drones.txt').write_text('fleet ship#1 drones=6\n17 DISABLED_ADRIFT\n')
+        self.write_csv('fleet-ticks.csv', [self.fleet_row(121)])
+        self.write_csv('drone-navigation.csv', [dict(run='failed-space', ship=1, tick=121, drone=17, bay=1,
+                                                    state='DOCKING', navigation='WAITING_TRAFFIC', task=1,
+                                                    fault='NONE', bayFault='NONE', batteryPercent=20)])
+        self.write_csv('bay-pump.csv', [dict(run='failed-space', ship=1, tick=121, bay=1, drone=17, task=1,
+                                           attemptTick=110, intent='RECOVER', done='false', fault='BAY_INTERLOCK',
+                                           progressed='true', target='CABIN', poseChanged='false')])
+        self.write_csv('bay-obstructions.csv', [dict(run='failed-space', ship=1, tick=121, bay=1, blockerDrone=18)])
+
+    @staticmethod
+    def fleet_row(tick, **changes):
+        return dict(dict(run='failed-space', ship=1, tick=tick, adrift=0, destroyed=0, healthMin=250), **changes)
+
+    def write_csv(self, name, rows):
+        with (self.directory / name).open('w', newline='') as output:
+            writer = csv.DictWriter(output, fieldnames=rows[0].keys())
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def capture(self):
+        output = io.StringIO()
+        with redirect_stdout(output), patch.object(smoke.subprocess, 'Popen') as start:
+            smoke.print_failure_diagnostics(self.directory)
+        start.assert_not_called()
+        text = output.getvalue()
+        return text, [json.loads(line.removeprefix('DRONE_FAILURE_DIAGNOSTIC ')) for line in text.splitlines()]
+
+    @staticmethod
+    def find(records, kind, filename=None):
+        return next(row for row in records if row['kind'] == kind
+                    and (filename is None or row.get('file') == filename))
+
+    def test_captured_report_and_first_catastrophe_survive_the_stale_flight_frontier(self):
+        self.write_csv('fleet-ticks.csv', [self.fleet_row(130, run='old-run', adrift=1),
+                                         self.fleet_row(130, ship=2, adrift=1), self.fleet_row(100, adrift=1),
+                                         self.fleet_row(121), self.fleet_row(130, adrift=1),
+                                         self.fleet_row(131, adrift=1)])
+        (self.directory / 'exercise.json').write_text(json.dumps(dict(self.selected, run='old-run', phase='overworld')))
+        _, records = self.capture()
+        self.assertIn('17 DISABLED_ADRIFT', self.find(records, 'console-report')['text'])
+        bad = self.find(records, 'first-catastrophic-in-scan')
+        self.assertEqual('observed', bad['status'])
+        self.assertEqual('130', json.loads(bad['text'])['tick'])
+        self.assertFalse(bad['prefixTruncated'])
+        tail = self.find(records, 'final-rows', 'fleet-ticks.csv')
+        self.assertEqual(3, tail['rowsSelected'])
+        self.assertTrue(all(row['run'] == 'failed-space' for row in records))
+
+    def test_each_actual_catastrophic_predicate_is_visible(self):
+        for fields in ({'adrift': 1}, {'destroyed': 1}, {'healthMin': 0}):
+            with self.subTest(fields=fields):
+                self.write_csv('fleet-ticks.csv', [self.fleet_row(130, **fields)])
+                _, records = self.capture()
+                row = json.loads(self.find(records, 'first-catastrophic-in-scan')['text'])
+                self.assertEqual({key: str(value) for key, value in fields.items()},
+                                 {key: row[key] for key in fields})
+
+    def test_recent_per_drone_transitions_survive_a_long_unchanged_wait(self):
+        rows = []
+        for tick, state in ((110, 'TRANSIT'), (120, 'RETURN_APPROACH'),
+                            (130, 'EMERGENCY_RECALL'), (140, 'DISABLED_ADRIFT')):
+            rows.extend(dict(run='failed-space', ship=1, tick=tick, drone=unit, bay=unit - 16,
+                             state=state, navigation='WAITING_TRAFFIC', task=1, fault='NONE', bayFault='NONE')
+                        for unit in (17, 18))
+        last = rows[-2:]
+        rows.extend(dict(row, tick=tick) for tick in range(150, 201) for row in last)
+        self.write_csv('drone-navigation.csv', rows)
+        _, records = self.capture()
+        transitions = self.find(records, 'recent-transitions', 'drone-navigation.csv')
+        changed = [json.loads(line) for line in transitions['text'].splitlines()]
+        for unit in (17, 18):
+            self.assertEqual(['140', '130', '120'], [row['tick'] for row in changed if row['drone'] == str(unit)])
+        self.assertEqual(2, transitions['transitionRowsOmittedInScan'])
+        self.assertEqual(24, self.find(records, 'final-rows', 'drone-navigation.csv')['rowsSelected'])
+
+    def test_final_rows_are_bounded_without_losing_an_earlier_trigger_in_the_scan(self):
+        self.write_csv('fleet-ticks.csv', [self.fleet_row(tick, adrift=int(tick == 125))
+                                         for tick in range(101, 201)])
+        _, records = self.capture()
+        self.assertEqual('125', json.loads(self.find(records, 'first-catastrophic-in-scan')['text'])['tick'])
+        tail = self.find(records, 'final-rows', 'fleet-ticks.csv')
+        self.assertEqual(24, tail['rowsSelected'])
+        self.assertEqual(76, tail['rowsOmittedInScan'])
+        self.assertEqual(['200', '199'], [json.loads(line)['tick'] for line in tail['text'].splitlines()[:2]])
+
+    def test_a_bounded_file_window_reports_its_missing_prefix(self):
+        self.write_csv('fleet-ticks.csv', [self.fleet_row(tick, adrift=int(tick in (101, 400)))
+                                         for tick in range(101, 401)])
+        with patch.object(smoke, 'FAILURE_SCAN_BYTES', 512):
+            _, records = self.capture()
+        bad = self.find(records, 'first-catastrophic-in-scan')
+        self.assertTrue(bad['prefixTruncated'])
+        self.assertGreater(bad['scannedFromByte'], 0)
+        self.assertEqual('400', json.loads(bad['text'])['tick'])
+
+    def test_unicode_reports_and_long_routes_obey_the_actual_stdout_byte_budget(self):
+        (self.directory / 'failure-space-drones.txt').write_text('\u4e2d\n' * 20_000)
+        self.write_csv('drone-navigation.csv', [dict(run='failed-space', ship=1, tick=130, drone=17,
+                                                    state='RETURN_APPROACH', route='\u4e2d' * 30_000)])
+        output, records = self.capture()
+        self.assertLessEqual(len(records), 9)
+        self.assertLessEqual(len(output.encode('utf-8')), 9 * smoke.FAILURE_RECORD_BYTES)
+        self.assertTrue(all(len(line.encode('utf-8')) + 1 <= smoke.FAILURE_RECORD_BYTES
+                            for line in output.splitlines()))
+        report = self.find(records, 'console-report')
+        self.assertTrue(report['readTruncated'])
+        self.assertTrue(report['textTruncated'])
+        self.assertTrue(self.find(records, 'final-rows', 'drone-navigation.csv')['textTruncated'])
+
+    def test_missing_and_malformed_files_are_reported_without_replacing_the_original_failure(self):
+        (self.directory / 'failure-space-drones.txt').unlink()
+        self.write_csv('fleet-ticks.csv', [self.fleet_row(130, healthMin='invalid')])
+        with self.assertRaisesRegex(RuntimeError, 'original fatal fleet evidence'):
+            try:
+                raise RuntimeError('original fatal fleet evidence')
+            finally:
+                _, records = self.capture()
+        self.assertEqual('unavailable', self.find(records, 'console-report')['status'])
+        self.assertEqual('unavailable', self.find(records, 'final-rows', 'fleet-ticks.csv')['status'])
+        self.assertEqual('captured', self.find(records, 'final-rows', 'bay-pump.csv')['status'])
+        self.assertEqual(self.selected, json.loads((self.directory / 'exercise-space.json').read_text()))
+
+    def test_malformed_latest_selection_cannot_fall_back_to_an_old_success(self):
+        (self.directory / 'exercise-space.json').write_text('{')
+        (self.directory / 'exercise.json').write_text(json.dumps(dict(self.selected, phase='overworld')))
+        _, records = self.capture()
+        self.assertEqual(1, len(records))
+        self.assertEqual('unavailable', records[0]['status'])
+
+    def test_missing_selection_is_explicit(self):
+        (self.directory / 'exercise-space.json').unlink()
+        _, records = self.capture()
+        self.assertEqual(1, len(records))
+        self.assertEqual('missing', records[0]['status'])
+
+    def test_a_report_captured_before_damage_does_not_invent_a_csv_start_tick(self):
+        self.selected.pop('startTick')
+        (self.directory / 'exercise-space.json').write_text(json.dumps(self.selected))
+        _, records = self.capture()
+        self.assertIn('17 DISABLED_ADRIFT', self.find(records, 'console-report')['text'])
+        self.assertIsNone(records[0]['startTick'])
+        self.assertEqual('unavailable', self.find(records, 'csv-scope')['status'])
+        self.assertFalse(any(row['kind'] == 'first-catastrophic-in-scan' for row in records))
+
+    def test_broken_stdout_cannot_replace_the_original_mission_failure(self):
+        with patch('builtins.print', side_effect=BrokenPipeError('closed Actions stdout')):
+            with self.assertRaisesRegex(RuntimeError, 'original fatal fleet evidence'):
+                try:
+                    raise RuntimeError('original fatal fleet evidence')
+                finally:
+                    smoke.print_failure_diagnostics(self.directory)
 
 
 class ServerShutdownTest(unittest.TestCase):

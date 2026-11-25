@@ -14,6 +14,32 @@ The single initial `NO_POWER` line is followed by movement; it does not establis
 failure. The separate Nullstar report has no task, cargo or bay telemetry in this log, so its exact
 runtime refusal cannot be identified from the attachment alone.
 
+## CI #976 reliability follow-up at `d735f78a`
+
+The complete build and the first real Overworld/space mission passed on this published production
+version. Its later match-loop gate failed two staging-time limits that also fail on the exact source
+tree of pre-PR `develop`. The one unchanged failed-jobs retry then exposed a different, blocking result:
+Overworld passed again, but a fresh space fleet observation met the catastrophic-state predicate before
+the mission deadline. The prior successful mission does not clear that loss.
+
+The last stored noncatastrophic flight summary is at tick 9,760. A queue sample at 9,800 has eight tasks
+pending and only two named targets restored. Neither timestamp identifies the first catastrophic row.
+The completed console log names `failure-space-drones.txt` but does not contain its text. Artifact quota
+discarded that report and the raw CSVs, so the affected drone, first failing tick, battery, health and
+navigation cause are unknown. No particular failure mechanism is inferred from the retained summaries.
+
+[Attempt 1](ci-976-attempt1-result.json) preserves the first mission pass and later match failure;
+[attempt 2](ci-976-attempt2-live-failure.json) preserves the new mission failure and its exact unknowns.
+An exact-production diagnostic run is collecting complete local traces. Another pass alone cannot
+resolve the CI loss; a causal observation is needed before choosing the next production correction.
+
+The launcher now emits bounded failure evidence to Actions stdout after its existing cleanup: the
+captured console report, the first catastrophic fleet row in the retained scan, recent per-unit
+navigation/bay transitions and final rows. Each CSV read is bounded to a 2 MiB tail; omitted prefixes,
+rows and truncated text are labeled. At most ten 16 KiB records are emitted, including an error fallback.
+Missing files or broken stdout cannot replace the original failure. No live command, mission predicate,
+deadline, pressure/battery/material requirement or cleanup behavior changes in this diagnostic update.
+
 ## Root fixes
 
 ### Packet size, issue #797
