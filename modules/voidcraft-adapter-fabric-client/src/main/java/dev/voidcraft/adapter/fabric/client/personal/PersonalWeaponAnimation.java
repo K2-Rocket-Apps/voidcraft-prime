@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.personal;
 
+import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityAvatar;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
@@ -180,8 +182,12 @@ public final class PersonalWeaponAnimation {
         }
         float bodyYaw = renderedBodyYaw(entity, partialTick);
         float headYawWorld = Mth.rotLerp(partialTick, entity.yHeadRotO, entity.yHeadRot);
+        var deck = CrewGravityAvatar.pose(entity, partialTick);
+        if (deck.isPresent()) {
+            headYawWorld = deck.get().yaw();
+        }
         double netHeadYaw = Math.toRadians(Mth.wrapDegrees(headYawWorld - bodyYaw));
-        double headPitch = Math.toRadians(entity.getViewXRot(partialTick));
+        double headPitch = Math.toRadians(deck.isPresent() ? deck.get().pitch() : entity.getViewXRot(partialTick));
         boolean right = entity.getMainArm() == HumanoidArm.RIGHT;
         float age = entity.tickCount + partialTick;
         boolean riding = entity.isPassenger();
@@ -213,6 +219,10 @@ public final class PersonalWeaponAnimation {
      * @return degrees
      */
     static float renderedBodyYaw(LivingEntity entity, float partialTick) {
+        var deck = CrewGravityAvatar.pose(entity, partialTick);
+        if (deck.isPresent()) {
+            return deck.get().yaw();
+        }
         float body = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
         if (entity.isPassenger() && entity.getVehicle() instanceof LivingEntity mount) {
             float head = Mth.rotLerp(partialTick, entity.yHeadRotO, entity.yHeadRot);

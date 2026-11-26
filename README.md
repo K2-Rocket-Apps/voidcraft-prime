@@ -31,18 +31,22 @@ PR #735 adds consistent first-person picking, validated ship-local console reach
 support. Its real Minecraft qualification is recorded in
 [the moving Endeavour evidence](verification/moving-endeavour/README.md).
 
-File counts refreshed on **2026-11-23** for the weapon-flight correction (#794–#796), based on
-`develop` at `8abee793` plus this change, from the tracked tree paths. The commit count remains the last verified one.
+Local artificial-gravity rear/front F5 cameras and the local avatar now share the deck frame (#742), including
+collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
+[Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
+
+File counts refreshed on **2026-11-26** for local artificial-gravity F5 (#742), based on
+`develop` at `2bef40a08` plus this change, from the complete local tree paths. The commit count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
-| Commits in the source snapshot | **1,344** through `671846992` (not recounted on Issue #505's branch, whose checkout is shallow) |
+| Commits on the `develop` base | **1,525** through `2bef40a08` |
 | ADR Markdown files in `docs/decisions/` | **178** (ADR-0172 and ADR-0173 added 2026-11-23 on `feat/repair-drone-system`) |
-| Java files under `modules/` | **3,395 production** (`src/main`) and **1,621 test-source** (`src/test`) |
+| Java files under `modules/` | **3,409 production** (`src/main`) and **1,631 test-source** (`src/test`) |
 | Blockstate JSON definitions | **145**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **166**, including the original LAN logs and weapon-flight verification |
-| Tracked files under `scripts/` | **177**, including nested files |
+| Top-level directories under `verification/` | **167**, including artificial-gravity F5 verification |
+| Tracked files under `scripts/` | **178**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|

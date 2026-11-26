@@ -1,0 +1,97 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :
+Fabric Loom: 1.10.5
+
+> Task :voidcraft-model:compileJava UP-TO-DATE
+> Task :voidcraft-contract:compileJava UP-TO-DATE
+> Task :voidcraft-domain:compileJava UP-TO-DATE
+> Task :voidcraft-adapter-fake:compileJava UP-TO-DATE
+> Task :voidcraft-application:compileJava UP-TO-DATE
+> Task :voidcraft-diagnostics:compileJava UP-TO-DATE
+> Task :voidcraft-persistence:compileJava UP-TO-DATE
+> Task :voidcraft-replication:compileJava UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :processResources
+> Task :classes
+> Task :compileClientJava UP-TO-DATE
+> Task :processClientResources UP-TO-DATE
+> Task :voidcraft-adapter-fake:processResources NO-SOURCE
+> Task :voidcraft-adapter-fake:classes UP-TO-DATE
+> Task :voidcraft-adapter-fake:jar UP-TO-DATE
+> Task :voidcraft-application:processResources NO-SOURCE
+> Task :voidcraft-application:classes UP-TO-DATE
+> Task :voidcraft-application:jar UP-TO-DATE
+> Task :voidcraft-contract:processResources NO-SOURCE
+> Task :voidcraft-contract:classes UP-TO-DATE
+> Task :voidcraft-contract:jar UP-TO-DATE
+> Task :voidcraft-diagnostics:processResources NO-SOURCE
+> Task :voidcraft-diagnostics:classes UP-TO-DATE
+> Task :voidcraft-diagnostics:jar UP-TO-DATE
+> Task :voidcraft-domain:processResources NO-SOURCE
+> Task :voidcraft-domain:classes UP-TO-DATE
+> Task :voidcraft-domain:jar UP-TO-DATE
+> Task :voidcraft-model:processResources NO-SOURCE
+> Task :voidcraft-model:classes UP-TO-DATE
+> Task :voidcraft-model:jar UP-TO-DATE
+> Task :voidcraft-persistence:processResources NO-SOURCE
+> Task :voidcraft-persistence:classes UP-TO-DATE
+> Task :voidcraft-persistence:jar UP-TO-DATE
+> Task :voidcraft-replication:processResources NO-SOURCE
+> Task :voidcraft-replication:classes UP-TO-DATE
+> Task :voidcraft-replication:jar UP-TO-DATE
+> Task :jar
+> Task :sourcesJar UP-TO-DATE
+> Task :clientClasses UP-TO-DATE
+> Task :compileTestJava UP-TO-DATE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test
+> Task :jacocoTestReport
+> Task :processIncludeJars UP-TO-DATE
+> Task :remapSourcesJar UP-TO-DATE
+> Task :voidcraft-adapter-fake:sourcesJar UP-TO-DATE
+> Task :voidcraft-adapter-fake:assemble UP-TO-DATE
+> Task :voidcraft-application:sourcesJar UP-TO-DATE
+> Task :voidcraft-application:assemble UP-TO-DATE
+> Task :voidcraft-build-tools:compileJava UP-TO-DATE
+> Task :voidcraft-build-tools:processResources NO-SOURCE
+> Task :voidcraft-build-tools:classes UP-TO-DATE
+> Task :voidcraft-build-tools:jar UP-TO-DATE
+> Task :voidcraft-build-tools:sourcesJar UP-TO-DATE
+> Task :voidcraft-build-tools:assemble UP-TO-DATE
+> Task :voidcraft-contract:sourcesJar UP-TO-DATE
+> Task :voidcraft-contract:assemble UP-TO-DATE
+> Task :voidcraft-diagnostics:sourcesJar UP-TO-DATE
+> Task :voidcraft-diagnostics:assemble UP-TO-DATE
+> Task :voidcraft-domain:sourcesJar UP-TO-DATE
+> Task :voidcraft-domain:assemble UP-TO-DATE
+> Task :voidcraft-model:sourcesJar UP-TO-DATE
+> Task :voidcraft-model:assemble UP-TO-DATE
+> Task :voidcraft-persistence:sourcesJar UP-TO-DATE
+> Task :voidcraft-persistence:assemble UP-TO-DATE
+> Task :voidcraft-replication:sourcesJar UP-TO-DATE
+> Task :voidcraft-replication:assemble UP-TO-DATE
+> Task :checkArchitectureSources UP-TO-DATE
+> Task :checkArchitectureBytecode UP-TO-DATE
+
+> Task :verifySelectedPins
+verifySelectedPins: 8 pinned coordinates resolved exactly.
+
+> Task :checkLifecycleEvidence UP-TO-DATE
+> Task :checkForceEvidence UP-TO-DATE
+> Task :checkFormat UP-TO-DATE
+> Task :remapJar
+> Task :assemble
+
+[Incubating] Problems report is available at: file:///C:/Users/kihi2024/.codex/worktrees/gravity-f5/voidcraft-prime/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.12/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 1m 32s
+45 actionable tasks: 6 executed, 39 up-to-date

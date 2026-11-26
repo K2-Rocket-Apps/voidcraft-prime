@@ -1,0 +1,380 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.systems.RenderSystem;
+import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityAvatar;
+import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.gravity.ShipSpaceMotion;
+import dev.voidcraft.client.personal.PhaserHold;
+import dev.voidcraft.model.personal.PersonalWeaponFamily;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.ServerShip;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/** Real-client F5 matrix. Server commands create the fixture; ordinary gravity decides every hold. */
+public final class GravityF5Witness implements ClientModInitializer {
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/f5-witness");
+    private static final boolean PHYSICAL_ONLY = Boolean.getBoolean("voidcraft.f5.physicalOnly");
+    private static final double[][] ATTITUDES = {{0, 0}, {0, 90}, {0, 180}, {48, 0}, {35, 70}, {35, 70},
+            {0, 90}, {0, 90}, {0, 90}, {90, 0}, {180, 0}, {35, 70}, {25, 45}};
+    private static int state, ticks, age, phase, frames, models;
+    private static long shipId;
+    private static BlockPos feet;
+    private static boolean configured, failed, shot;
+    private static Vector3f drawnMuzzle;
+    private static int equipmentFrames;
+    private static int reactivationWait;
+    private static boolean checkedRelease, checkedSecondary;
+    private static final AtomicBoolean READY = new AtomicBoolean();
+    private static final List<BlockPos> generators = new ArrayList<>();
+    private static final List<BlockState> generatorStates = new ArrayList<>();
+
+    @Override public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(GravityF5Witness::tick);
+        WorldRenderEvents.END.register(context -> inspect(Minecraft.getInstance()));
+    }
+
+    private static void tick(Minecraft mc) {
+        GLFW.glfwHideWindow(mc.getWindow().getWindow());
+        if (failed) return;
+        try {
+            if (++ticks > 6000) throw new IllegalStateException("timeout state=" + state + " phase=" + phase);
+            if (state == 0) {
+                if (mc.screen instanceof AccessibilityOnboardingScreen) {
+                    mc.options.onboardAccessibility = false;
+                    mc.setScreen(new TitleScreen());
+                } else if (mc.screen instanceof TitleScreen) {
+                    mc.options.pauseOnLostFocus = false;
+                    mc.options.bobView().set(false);
+                    mc.createWorldOpenFlows().createFreshLevel("gravity-f5",
+                            new LevelSettings("Gravity F5", GameType.CREATIVE, false, Difficulty.PEACEFUL,
+                                    true, new GameRules(), WorldDataConfiguration.DEFAULT),
+                            new WorldOptions(742L, false, false), registries -> registries
+                                    .registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
+                                    .createWorldDimensions());
+                    state = 1;
+                }
+            } else if (state == 1 && mc.player != null && mc.level != null) {
+                mc.player.getAbilities().flying = true;
+                mc.player.onUpdateAbilities();
+                command(mc, "gamerule doDaylightCycle false");
+                command(mc, "time set noon");
+                command(mc, "voidcraftdev ship spawn endeavour 0 180 0");
+                state = 2;
+            } else if (state == 2 && ++age > 180 && !configured) {
+                configured = true;
+                var viewer = mc.player.getUUID();
+                mc.getSingleplayerServer().execute(() -> {
+                    try {
+                        var server = mc.getSingleplayerServer();
+                        var level = server.overworld();
+                        ServerShip own = null;
+                        for (var candidate : ValkyrienSkies.api().getServerShipWorld(server).getLoadedShips()) {
+                            own = candidate; break;
+                        }
+                        if (own == null) throw new IllegalStateException("no production Endeavour");
+                        own.setStatic(true);
+                        shipId = own.getId();
+                        var b = own.getShipAABB();
+                        feet = new BlockPos((b.minX() + b.maxX()) / 2, b.maxY() + 2,
+                                (b.minZ() + b.maxZ()) / 2);
+                        for (BlockPos pos : BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(),
+                                b.maxX(), b.maxY(), b.maxZ())) {
+                            if (BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString()
+                                    .startsWith("voidcraft:gravity_generator")) {
+                                generators.add(pos.immutable()); generatorStates.add(level.getBlockState(pos));
+                            }
+                        }
+                        if (generators.isEmpty()) throw new IllegalStateException("no actual generators");
+                        for (int x = -7; x <= 7; x++) for (int z = -7; z <= 7; z++) {
+                            level.setBlockAndUpdate(feet.offset(x, -1, z),
+                                    ((x == 0 || z == 0) ? Blocks.YELLOW_CONCRETE : Blocks.IRON_BLOCK)
+                                            .defaultBlockState());
+                        }
+                        Vector3d at = own.getTransform().getShipToWorld().transformPosition(
+                                new Vector3d(feet.getX() + .5, feet.getY(), feet.getZ() + .5));
+                        var player = server.getPlayerList().getPlayer(viewer);
+                        player.teleportTo(at.x, at.y, at.z);
+                        LOG.info("F5WITNESS fixture ship={} feet={} generators={}", shipId, feet, generators.size());
+                        READY.set(true);
+                    } catch (Throwable failure) { mc.execute(() -> fail(mc, failure)); }
+                });
+            } else if (state == 2 && READY.get() && CrewGravityClient.status().isPresent()) {
+                if (PHYSICAL_ONLY) phase = 36;
+                state = 3; age = 0; select(mc);
+            } else if (state == 3) {
+                if (phase == 21 && age < 40 && CrewGravityClient.heldCamera(mc.player, mc.getFrameTime()).isEmpty()) {
+                    if (++reactivationWait > 200) throw new IllegalStateException("generator reactivation timeout");
+                    return;
+                }
+                if (phase / 3 == 5 && age % 4 == 0) move(mc, age * .02);
+                if (phase == 2 && age == 45) {
+                    mc.player.turn(200, -100);
+                    LOG.info("F5WITNESS normal mouse turn yaw={} pitch={}",
+                            CrewGravityClient.status().orElseThrow().yawDegrees(),
+                            CrewGravityClient.status().orElseThrow().pitchDegrees());
+                }
+                if (++age == 100) {
+                    boolean detached = phase % 3 != 2;
+                    boolean held = phase / 3 != 6;
+                    if (frames < 10 || !shot || (held && detached && models < 10)) {
+                        throw new IllegalStateException("missing rendered evidence phase=" + phase
+                                + " frames=" + frames + " models=" + models);
+                    }
+                    LOG.info("F5WITNESS PASS phase={} group={} view={} frames={} models={}", phase, phase / 3,
+                            mc.options.getCameraType(), frames, models);
+                    if (phase == 34 && equipmentFrames < 10) throw new IllegalStateException("no equipment proof");
+                    if (++phase == ATTITUDES.length * 3) {
+                        LOG.info("F5WITNESS DONE GPU={}", org.lwjgl.opengl.GL11.glGetString(
+                                org.lwjgl.opengl.GL11.GL_RENDERER));
+                        state = 4; mc.stop();
+                    } else { age = 0; frames = 0; models = 0; shot = false; select(mc); }
+                }
+            }
+        } catch (Throwable failure) { fail(mc, failure); }
+    }
+
+    private static void select(Minecraft mc) {
+        CrewGravityClient.status().ifPresent(pose -> mc.player.turn(-pose.yawDegrees() / .15,
+                -pose.pitchDegrees() / .15));
+        mc.options.setCameraType(phase % 3 == 0 ? CameraType.THIRD_PERSON_BACK
+                : phase % 3 == 1 ? CameraType.THIRD_PERSON_FRONT : CameraType.FIRST_PERSON);
+        if (phase % 3 == 0 || phase / 3 == 12) move(mc, 0);
+        if (phase == 18 || phase == 21) {
+            boolean restore = phase == 21;
+            mc.getSingleplayerServer().execute(() -> {
+                for (int i = 0; i < generators.size(); i++) mc.getSingleplayerServer().overworld()
+                        .setBlockAndUpdate(generators.get(i), restore ? generatorStates.get(i)
+                                : Blocks.AIR.defaultBlockState());
+            });
+        }
+        if (phase == 24) {
+            // Both booms encounter a real carrying-ship wall. Leave room for the local body and near plane.
+            mc.getSingleplayerServer().execute(() -> {
+                var level = mc.getSingleplayerServer().overworld();
+                for (int x = -2; x <= 2; x++) for (int y = 0; y <= 3; y++) {
+                    level.setBlockAndUpdate(feet.offset(x, y, -3), Blocks.RED_CONCRETE.defaultBlockState());
+                    level.setBlockAndUpdate(feet.offset(x, y, 3), Blocks.RED_CONCRETE.defaultBlockState());
+                }
+            });
+        }
+        if (phase == 27) {
+            mc.getSingleplayerServer().execute(() -> {
+                var level = mc.getSingleplayerServer().overworld();
+                for (int x = -2; x <= 2; x++) for (int y = 0; y <= 3; y++) {
+                    level.setBlockAndUpdate(feet.offset(x, y, -3), Blocks.AIR.defaultBlockState());
+                    level.setBlockAndUpdate(feet.offset(x, y, 3), Blocks.AIR.defaultBlockState());
+                }
+            });
+        }
+        if (phase == 33) {
+            mc.player.getAbilities().flying = false;
+            mc.player.onUpdateAbilities();
+            mc.options.keyShift.setDown(true);
+            command(mc, "item replace entity @s armor.chest with minecraft:diamond_chestplate");
+            command(mc, "item replace entity @s weapon.mainhand with voidcraft:phaser_rifle");
+        }
+        if (phase == 36) {
+            mc.options.keyShift.setDown(false);
+            mc.player.getAbilities().flying = true;
+            mc.player.onUpdateAbilities();
+        }
+        LOG.info("F5WITNESS stage={} view={}", phase, mc.options.getCameraType());
+    }
+
+    private static void move(Minecraft mc, double x) {
+        double[] attitude = ATTITUDES[phase / 3];
+        int group = phase / 3;
+        mc.getSingleplayerServer().execute(() -> {
+            var server = mc.getSingleplayerServer();
+            if (group == 12) {
+                ((ServerShip) ValkyrienSkies.getShipById(server.overworld(), shipId)).setStatic(false);
+            }
+            server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+                    String.format(Locale.ROOT, "vs teleport @v[id=%d] %.4f 180 0 (%.4f 0 %.4f) (%d 0 0) (0 0 0)",
+                            shipId, x, attitude[0], attitude[1], group == 12 ? 20 : 0));
+            if (group == 7) {
+                var own = ValkyrienSkies.getShipById(server.overworld(), shipId);
+                Vector3d eye = own.getTransform().getShipToWorld().transformPosition(new Vector3d(
+                        feet.getX() + .5, feet.getY() + 1.62, feet.getZ() + .5));
+                server.getPlayerList().getPlayer(mc.player.getUUID()).teleportTo(eye.x, eye.y - 1.62, eye.z);
+            }
+        });
+    }
+
+    private static Quaterniond view(Minecraft mc) {
+        var camera = mc.gameRenderer.getMainCamera();
+        Quaterniond view = new Quaterniond().rotateX(Math.toRadians(camera.getXRot()))
+                .rotateY(Math.toRadians(camera.getYRot() + 180));
+        CrewGravityClient.viewShipRotation(mc.player).ifPresent(q -> view.mul(new Quaterniond(q).conjugate()));
+        return view;
+    }
+
+    private static void inspect(Minecraft mc) {
+        if (state != 3 || age < 40 || failed || RenderPass.secondary()) return;
+        try {
+            boolean held = phase / 3 != 6;
+            var first = CrewGravityClient.heldCamera(mc.player, mc.getFrameTime());
+            if (first.isPresent() != held) throw new IllegalStateException("hold mismatch phase=" + phase);
+            var camera = mc.gameRenderer.getMainCamera();
+            if (held) {
+                boolean front = phase % 3 == 1;
+                var look = ShipSpaceMotion.viewLook(new ShipSpaceMotion.YawPitch(first.get().localYaw(),
+                        first.get().localPitch()), front);
+                Quaterniond expected = new Quaterniond(first.get().shipRotation()).mul(new Quaterniond()
+                        .rotateY(Math.toRadians(-look.yawDegrees())).rotateX(Math.toRadians(look.pitchDegrees())));
+                if (Math.abs(expected.dot(new Quaterniond(camera.rotation()))) < .99999) {
+                    throw new IllegalStateException("camera quaternion mismatch");
+                }
+                double distance = camera.getPosition().distanceTo(new Vec3(first.get().eye().x,
+                        first.get().eye().y, first.get().eye().z));
+                if (phase % 3 == 2 ? distance > .001 : phase / 3 == 8 ? distance >= 3 : Math.abs(distance - 4) > .01) {
+                    throw new IllegalStateException("boom distance=" + distance + " phase=" + phase);
+                }
+                // This is the real camera and the real renderer's inverse-view publication, not a unit-test pose.
+                Vector3d left = new Vector3d(camera.getLeftVector());
+                Vector3d up = first.get().shipRotation().transform(new Vector3d(0, 1, 0));
+                if (Math.abs(left.dot(up)) > .001) throw new IllegalStateException("deck roll mismatch");
+                for (Vector3f axis : new Vector3f[] {new Vector3f(1, 0, 0), new Vector3f(0, 1, 0),
+                        new Vector3f(0, 0, 1)}) {
+                    Vector3f published = RenderSystem.getInverseViewRotationMatrix().transform(new Vector3f(axis));
+                    Vector3d expectedInverse = view(mc).conjugate().transform(new Vector3d(axis));
+                    if (published.distance(new Vector3f((float) expectedInverse.x, (float) expectedInverse.y,
+                            (float) expectedInverse.z)) > .001) {
+                        throw new IllegalStateException("published inverse view mismatch");
+                    }
+                }
+            } else if (CrewGravityClient.avatar(mc.player, mc.getFrameTime()).isPresent()
+                    || CrewGravityClient.viewShipRotation(mc.player).isPresent()) {
+                throw new IllegalStateException("released player kept gravity render pose");
+            }
+            if (CrewGravityAvatar.current(mc.player) != null) throw new IllegalStateException("scope leaked");
+            if (phase == 0 && age >= 65 && !checkedSecondary) {
+                checkedSecondary = true;
+                var before = CrewGravityClient.viewShipRotation(mc.player).orElseThrow();
+                new net.minecraft.client.Camera().setup(mc.level, mc.player, true, true, mc.getFrameTime());
+                if (!before.equals(CrewGravityClient.viewShipRotation(mc.player).orElseThrow())) {
+                    throw new IllegalStateException("secondary setup replaced main gravity pose");
+                }
+                LOG.info("F5WITNESS PASS auxiliary camera isolation");
+            }
+            if (phase == 0 && age >= 70 && !checkedRelease) {
+                checkedRelease = true;
+                CrewGravityClient.onServerState(CrewGravityPacket.Payload.RELEASED);
+                try {
+                    if (CrewGravityClient.avatar(mc.player, mc.getFrameTime()).isPresent()
+                            || CrewGravityClient.heldCamera(mc.player, mc.getFrameTime()).isPresent()
+                            || CrewGravityClient.viewShipRotation(mc.player).isPresent()) {
+                        throw new IllegalStateException("release waited for the next movement tick");
+                    }
+                    LOG.info("F5WITNESS PASS release packet handler before next travel tick");
+                } finally {
+                    CrewGravityClient.onServerState(new CrewGravityPacket.Payload(true, shipId));
+                }
+            }
+            if (phase / 3 == 11 && phase % 3 != 2) {
+                if (!mc.player.isCrouching()) throw new IllegalStateException("ordinary crouch input not active");
+                Class<?> client = Class.forName("dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponClient");
+                var method = client.getDeclaredMethod("muzzleOf", net.minecraft.client.multiplayer.ClientLevel.class,
+                        int.class, PersonalWeaponFamily.class, float.class);
+                method.setAccessible(true);
+                var muzzle = (java.util.Optional<?>) method.invoke(null, mc.level, mc.player.getId(),
+                        PersonalWeaponFamily.RIFLE, mc.getFrameTime());
+                Vec3 world = (Vec3) muzzle.orElseThrow();
+                Vec3 eye = camera.getPosition();
+                Vector3d expected = view(mc).transform(new Vector3d(world.x - eye.x, world.y - eye.y, world.z - eye.z));
+                if (drawnMuzzle == null || expected.distance(new Vector3d(drawnMuzzle)) > .01) {
+                    throw new IllegalStateException("beam origin differs from actually rendered muzzle");
+                }
+                equipmentFrames++;
+            }
+            if (phase / 3 == 12) {
+                double speed = VsClientShipTransforms.worldVelocityAt(mc.level, shipId, mc.player.getX(),
+                        mc.player.getEyeY(), mc.player.getZ()).orElseThrow().length();
+                if (speed < 5) throw new IllegalStateException("physical moving fixture stopped: " + speed);
+                if (age == 80) LOG.info("F5WITNESS physical ship phase={} measuredSpeed={} m/s", phase, speed);
+            }
+            frames++;
+            if (age > 80 && !shot) {
+                Screenshot.grab(mc.gameDirectory, "f5-" + phase + ".png", mc.getMainRenderTarget(), ignored -> { });
+                shot = true;
+            }
+        } catch (Throwable failure) { fail(mc, failure); }
+    }
+
+    public static void model(PoseStack poses, float partial) {
+        Minecraft mc = Minecraft.getInstance();
+        if (state != 3 || age < 40 || failed || phase % 3 == 2 || phase / 3 == 6 || RenderPass.secondary()) return;
+        try {
+            var avatar = CrewGravityClient.avatar(mc.player, partial).orElseThrow();
+            Vector3f actualUp = poses.last().normal().transform(new Vector3f(0, -1, 0)).normalize();
+            Vector3d expectedUp = view(mc).transform(avatar.rotation().transform(new Vector3d(0, 1, 0)));
+            if (actualUp.dot((float) expectedUp.x, (float) expectedUp.y, (float) expectedUp.z) < .999) {
+                throw new IllegalStateException("actual model up=" + actualUp + " expected=" + expectedUp);
+            }
+            Vector3f drawnFeet = poses.last().pose().transformPosition(new Vector3f(0, 1.501f, 0));
+            Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
+            Vec3 offset = mc.getEntityRenderDispatcher().getRenderer(mc.player).getRenderOffset(mc.player, partial);
+            Vector3d expectedFeet = view(mc).transform(new Vector3d(avatar.feet())
+                    .add(avatar.rotation().transform(new Vector3d(offset.x, offset.y, offset.z)))
+                    .sub(camera.x, camera.y, camera.z));
+            if (expectedFeet.distance(new Vector3d(drawnFeet)) > .01) {
+                throw new IllegalStateException("actual model feet=" + drawnFeet + " expected=" + expectedFeet);
+            }
+            models++;
+        } catch (Throwable failure) { fail(mc, failure); }
+    }
+
+    public static void equipment(PoseStack poses, float partial) {
+        if (state != 3 || phase / 3 != 11 || phase % 3 == 2 || age < 40 || failed || RenderPass.secondary()) return;
+        try {
+            Class<?> animation = Class.forName("dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponAnimation");
+            var field = animation.getDeclaredField("lastPosedHold");
+            field.setAccessible(true);
+            PhaserHold.ThirdPerson hold = (PhaserHold.ThirdPerson) field.get(null);
+            if (hold == null) throw new IllegalStateException("no actually posed phaser");
+            var muzzle = hold.muzzle();
+            drawnMuzzle = poses.last().pose().transformPosition(new Vector3f((float) muzzle.x() / 16,
+                    (float) muzzle.y() / 16, (float) muzzle.z() / 16));
+        } catch (Throwable failure) { fail(Minecraft.getInstance(), failure); }
+    }
+
+    private static void command(Minecraft mc, String text) { mc.player.connection.sendCommand(text); }
+    private static void fail(Minecraft mc, Throwable failure) {
+        if (failed) return;
+        failed = true; LOG.error("F5WITNESS FAIL phase=" + phase, failure); mc.stop();
+    }
+}

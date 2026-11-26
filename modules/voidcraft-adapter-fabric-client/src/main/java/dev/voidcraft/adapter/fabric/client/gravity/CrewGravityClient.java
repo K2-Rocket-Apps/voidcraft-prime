@@ -3,6 +3,9 @@ package dev.voidcraft.adapter.fabric.client.gravity;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometry;
+import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.client.gravity.ShipSpaceMotion;
 import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.gravity.DeckSupport;
@@ -365,31 +368,50 @@ public final class CrewGravityClient {
     }
 
     /**
-     * Where the first-person camera stands this frame, when a field holds the player.
+     * Where the camera stands this frame, when a field holds the player.
      *
      * @param entity the camera entity
      * @param partialTick the frame's partial tick
-     * @param detached whether the camera is in third person, which vanilla keeps placing
+     * @param detached whether to place the rear third-person camera instead of the first-person eye
      * @return the eye position and orientation, empty when vanilla should place the camera
      */
     public static Optional<CameraPose> camera(Entity entity, float partialTick, boolean detached) {
+        return camera(entity, partialTick, detached, false);
+    }
+
+    /** Selects first person or either F5 view; the interaction ray remains {@link #heldCamera}. */
+    public static Optional<CameraPose> camera(Entity entity, float partialTick, boolean detached, boolean mirrored) {
         cameraPlaced = false;
-        Optional<CameraPose> pose = detached ? Optional.empty() : heldCamera(entity, partialTick);
-        cameraPlaced = pose.isPresent();
-        return pose;
+        Optional<CameraPose> first = heldCamera(entity, partialTick);
+        if (first.isEmpty()) {
+            return Optional.empty();
+        }
+        CameraPose pose = first.get();
+        if (detached) {
+            var local = ShipSpaceMotion.viewLook(new ShipSpaceMotion.YawPitch(pose.localYaw(), pose.localPitch()),
+                    mirrored);
+            Quaterniond rotation = ShipSpaceMotion.cameraRotation(pose.shipRotation(), local);
+            Vector3d wanted = ShipSpaceMotion.cameraOffset(pose.eye(), rotation, 4);
+            Vec3 anchor = new Vec3(pose.eye().x, pose.eye().y, pose.eye().z);
+            Vec3 eye = new Vec3(wanted.x, wanted.y, wanted.z);
+            double radius = CameraCollisionGeometry.nearPlaneRadius(RenderSystem.getProjectionMatrix());
+            double clear = VsChaseCameraCollision.clearFraction(entity.level(), anchor, eye, radius);
+            // Retract immediately, including initial overlap. Keep a centimetre off an obstructing visual shape.
+            double distance = clear == 1 ? 4 : Math.max(0, 4 * clear - 0.01);
+            Vector3d resolved = new Vector3d(pose.eye()).lerp(wanted, distance / 4);
+            pose = new CameraPose(resolved, (float) local.yawDegrees(), (float) local.pitchDegrees(), rotation,
+                    pose.shipRotation());
+        }
+        cameraPlaced = true;
+        return Optional.of(pose);
     }
 
     /**
-     * The held first-person pose shared by camera placement and targeting. Picking happens before
-     * {@code Camera.setup}, so it derives this frame's pose directly rather than reading the previous camera.
-     * Unlike {@link #camera}, this does not change the main camera's placement state.
-     *
-     * @param entity the camera entity
-     * @param partialTick the frame's partial tick
-     * @return the rendered eye and orientation, empty when no loaded ship holds this entity
+     * Side-effect-free first-person pose shared by rendering and targeting before Camera.setup.
+     * Perspective selection must not move the interaction ray onto the F5 boom.
      */
     public static Optional<CameraPose> heldCamera(Entity entity, float partialTick) {
-        if (!holds(entity)) {
+        if (!renders(entity)) {
             return Optional.empty();
         }
         Optional<Matrix4dc> render = VsClientShipTransforms.renderShipToWorld(entity.level(), ship);
@@ -404,6 +426,26 @@ public final class CrewGravityClient {
         return Optional.of(new CameraPose(eye, (float) yaw, (float) pitch, rotation, shipRotation));
     }
 
+    /** Rendering stops on the release packet, even before the next travel tick hands velocity back. */
+    private static boolean renders(Entity entity) {
+        return holds(entity) && serverHeld && ship == serverShip && !entity.isPassenger()
+                && !((LocalPlayer) entity).isSleeping();
+    }
+
+    /** The local avatar's real feet and orientation; never changes the simulated entity pose. */
+    public static Optional<AvatarPose> avatar(Entity entity, float partialTick) {
+        if (!renders(entity)) {
+            return Optional.empty();
+        }
+        return VsClientShipTransforms.renderShipToWorld(entity.level(), ship).map(render -> new AvatarPose(
+                ShipSpaceMotion.toWorldPoint(render, new Vector3d(feetOld).lerp(feet, partialTick)),
+                render.getNormalizedRotation(new Quaterniond()), (float) yaw, (float) pitch));
+    }
+
+    /** A world-space draw origin with deck-relative model angles. */
+    public record AvatarPose(Vector3d feet, Quaterniond rotation, float yaw, float pitch) {
+    }
+
     /**
      * The ship rotation the view matrix has to be turned by this frame, when the camera was placed
      * by {@link #camera}.
@@ -412,7 +454,7 @@ public final class CrewGravityClient {
      * @return the ship's render rotation, empty when vanilla placed the camera
      */
     public static Optional<Quaterniond> viewShipRotation(Entity entity) {
-        if (!cameraPlaced || !holds(entity)) {
+        if (!cameraPlaced || !renders(entity)) {
             return Optional.empty();
         }
         return VsClientShipTransforms.renderShipToWorld(entity.level(), ship)
@@ -420,7 +462,7 @@ public final class CrewGravityClient {
     }
 
     /**
-     * A first-person camera placement.
+     * A selected camera placement (the eye or a collision-shortened F5 boom).
      *
      * @param eye the eye, in the world
      * @param localYaw the look's yaw in the ship's frame
