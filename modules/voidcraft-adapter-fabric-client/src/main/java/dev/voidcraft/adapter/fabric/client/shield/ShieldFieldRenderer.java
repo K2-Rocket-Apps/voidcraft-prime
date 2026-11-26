@@ -175,8 +175,11 @@ public final class ShieldFieldRenderer {
             RenderSystem.disableCull();
             RenderSystem.depthMask(false);
             if (plasma) {
-                ShieldPlasmaShaders.use((float) ((context.world().getGameTime() + clampUnit(context.tickDelta()))
-                        / 20.0));
+                boolean reduceMotion = dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder
+                        .get().motionReduced();
+                float seconds = reduceMotion ? 0.0f
+                        : (float) ((context.world().getGameTime() + clampUnit(context.tickDelta())) / 20.0);
+                ShieldPlasmaShaders.use(seconds);
             } else {
                 RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
             }

@@ -22,7 +22,7 @@ not a verified Minecraft screenshot; physically exact cinematic refraction is no
 - Hit with two or more weapons simultaneously; continuous fire must not strobe.
 - Fast rotating VS2 ships and capital hulls (Endeavour, Bastion, Strake).
 - Toggle Plasma/Legacy live and restart to check persistence.
-- Custom shield colours, accessibility options, Iris/shader pack and resource reload.
+- Custom shield colours, reduced motion (static filaments), reduced flashes, Iris/shader pack and resource reload.
 - GPU frame timing before/after; the plasma fragment uses four texture samples.
 - Confirm the final image visually against the supplied reference using screenshots/video.
 
