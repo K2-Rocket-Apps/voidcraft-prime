@@ -380,7 +380,7 @@ public final class ShieldBubbleGeometry {
                         double grown = Math.min(reach, Math.max(0.035, spec.frontFraction() + 0.065));
                         double organic = 1.0 + 0.13 * Math.sin(13.0 * dx + 7.0 * dy + 11.0 * dz)
                                 + 0.07 * Math.sin(27.0 * dy - 16.0 * dx + 9.0 * dz);
-                        double edge = Math.max(1e-6, grown * organic);
+                        double edge = Math.max(1e-6, Math.min(reach, grown * organic));
                         double surface = Math.max(0.0, 1.0 - f / edge);
                         double falloff = 1.0 - smoothstep(0.65 * edge, edge, f);
                         double spot = Math.max(0.0, 1.0 - f / (HOT_SPOT_SHARE * edge));
