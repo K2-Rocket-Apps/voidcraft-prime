@@ -12,7 +12,9 @@ not a verified Minecraft screenshot; physically exact cinematic refraction is no
 - GLSL 150 material animates flowing, domain-warped cloud/vein textures without rings.
 - The existing soft flash, collapse, recovery, strain, colour selection and server simulation stay.
 - On shader registration failure, original Legacy path is used automatically.
-- No new particles or gameplay packets; same bubble cap and flare budgets as before.
+- No new particles or gameplay packets; same six-bubble and flare-source caps as before.
+- Plasma has 18 cells per cube face (1,944 quads max) versus Legacy's original 10
+  (600 quads), improving local curved edges; actual fill-rate cost must be benchmarked.
 
 ## Verification still required in a real Minecraft client
 

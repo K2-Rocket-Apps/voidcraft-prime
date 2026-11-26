@@ -45,7 +45,8 @@ import org.joml.Vector3f;
  * {@link ShieldFieldAtlas}. No shader mod, no resource pack: both ship in the mod jar and the shader
  * is vanilla's own position-texture-colour program.
  *
- * <p><b>Bounded.</b> A bubble is at most {@link ShieldBubbleGeometry#MAX_QUADS} quads, for at most
+ * <p><b>Bounded.</b> A plasma bubble is at most {@link ShieldBubbleGeometry#MAX_PLASMA_QUADS} quads
+ * (Legacy at most {@link ShieldBubbleGeometry#MAX_QUADS}), for at most
  * {@link #MAX_BUBBLES_PER_FRAME} ships a frame, nearest first; a flare is
  * {@link ShieldBubbleGeometry#FLARE_QUADS} quads for each live hit, and {@link ShieldImpactEffects}
  * caps those at six a ship and twenty-four in total. Its shape is fitted to the client's own block

@@ -295,7 +295,7 @@ class ShieldBubbleGeometryTest {
                 ShieldBubbleGeometry.NO_GROUND, true);
         assertTrue(quads(light) > 0, "a weak hit lights its local area");
         assertTrue(quads(heavy) > quads(light), "a heavy hit reveals more surface");
-        assertTrue(quads(heavy) < ShieldBubbleGeometry.MAX_QUADS / 2,
+        assertTrue(quads(heavy) < ShieldBubbleGeometry.MAX_PLASMA_QUADS / 2,
                 "the untouched half of the field must stay invisible");
         assertTrue(ShieldBubbleGeometry.build(transform, SHAPE, List.of(), camera,
                 ShieldBubbleGeometry.NO_GROUND, true).isEmpty());
@@ -305,7 +305,7 @@ class ShieldBubbleGeometryTest {
     void plasmaRetainsCollapsedFieldAndLegacyPath() {
         Matrix4d transform = new Matrix4d();
         Vector3d camera = new Vector3d();
-        assertEquals(ShieldBubbleGeometry.MAX_QUADS, quads(ShieldBubbleGeometry.build(
+        assertEquals(ShieldBubbleGeometry.MAX_PLASMA_QUADS, quads(ShieldBubbleGeometry.build(
                 transform, SHAPE, List.of(collapse(1.0)), camera,
                 ShieldBubbleGeometry.NO_GROUND, true)));
         ShieldBubbleSpec hit = impact(0.2, 0.27, 1.0);
