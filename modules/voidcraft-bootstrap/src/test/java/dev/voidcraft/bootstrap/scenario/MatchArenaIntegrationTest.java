@@ -181,6 +181,35 @@ class MatchArenaIntegrationTest {
     // ------------------------------------------------------------------ the reset
 
     @Test
+    void delayedShipyardPurgeDoesNotCompeteWithTheNextMatch() {
+        MatchRuntimeIntegrationTest.Rig rig = rig();
+        rig.stage.purgeReady = false;
+        start(rig, 1, 10);
+        rig.until(MatchState.LIVE, 6_000 + COUNTDOWN);
+        rig.until(MatchState.ENDED, 10 * 20 + 5);
+        rig.until(MatchState.IDLE, RESULTS + MatchDefinition.RESET_WATCHDOG_TICKS + 5);
+        assertEquals(2, rig.ledgerStore.load().orElseThrow().purges().size());
+        assertTrue(rig.stage.purged.isEmpty());
+
+        // The old claims become reclaimable during the next match's staging, as on a busy server.
+        start(rig, 1, 10);
+        rig.stage.purgeReady = true;
+        rig.until(MatchState.COUNTDOWN, 6_000);
+        assertTrue(rig.stage.purged.isEmpty(), "no synchronous storage purge during staging");
+        rig.until(MatchState.LIVE, COUNTDOWN + 5);
+        assertTrue(rig.stage.purged.isEmpty(), "no purge during countdown");
+        rig.until(MatchState.ENDED, 10 * 20 + 5);
+        assertTrue(rig.stage.purged.isEmpty(), "no purge during the live battle");
+        rig.until(MatchState.IDLE, RESULTS + MatchDefinition.RESET_WATCHDOG_TICKS + 5);
+        for (int i = 0; i < 25; i++) {
+            rig.harness.step(null);
+        }
+        assertEquals(4, rig.stage.purged.size(), "both matches' claims are reclaimed after play");
+        assertTrue(rig.ledgerStore.load().isEmpty(), "no pending claims are lost or left behind");
+        assertEquals(0, rig.runtime.faults());
+    }
+
+    @Test
     void tenConsecutiveMatchesEachLeaveACleanArena() {
         MatchRuntimeIntegrationTest.Rig rig = rig();
         Set<ShipKey> every = new LinkedHashSet<>();
