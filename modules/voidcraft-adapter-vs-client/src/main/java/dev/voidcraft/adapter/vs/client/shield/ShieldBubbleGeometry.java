@@ -169,7 +169,7 @@ public final class ShieldBubbleGeometry {
         }
         double amplitude = UNDULATION * Math.min(shape.radii().x(), Math.min(shape.radii().y(), shape.radii().z()));
         int cells = plasma ? PLASMA_GRID : GRID;
-        float tilesPerCell = 3.0f / cells;
+        float tilesPerCell = plasma ? 3.0f / PLASMA_GRID : TILES_PER_CELL;
         double[] directions = plasma ? PLASMA_DIRECTIONS : UNIT_DIRECTIONS;
         int side = cells + 1;
         List<Vertex> out = new ArrayList<>();
