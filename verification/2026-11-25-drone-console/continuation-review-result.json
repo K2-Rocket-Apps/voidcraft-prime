@@ -1,0 +1,369 @@
+{
+  "reviewDate": "2026-11-26",
+  "parentHead": "a2c4fcafd4e7ad45c2d1aff5d878c68617720654",
+  "status": "PASS_FOCUSED_CHECKS_FULL_CI_PENDING",
+  "rootCause": "Retiring a ship removed its engine id even when the observer clear was rejected or byte-budget deferred. Subsequent retries could never obtain the transport route.",
+  "fix": "Retain inactive mappings while coordinator delivered state references the ship; release after final successful clear or observer disconnect. Take one retained-ship snapshot only when retired mappings exist.",
+  "productionSourceSha256": {
+    "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/atmosphere/DecompressionReplicationHook.java": "3221d51be119b1fbb36f84a2f5b2d0defb3e662100ca15939baa65a32291083d",
+    "modules/voidcraft-replication/src/main/java/dev/voidcraft/replication/atmosphere/DecompressionReplicationCoordinator.java": "03b3f01feb218269b935ab8ea423d935bad5f0acee829f7f1e0dd9c50840359f",
+    "modules/voidcraft-bootstrap/src/test/java/dev/voidcraft/bootstrap/atmosphere/DecompressionRetirementDeliveryTest.java": "2c33586cc49d712b84647bc4505b5e57072ac9d13bc158ff503adc56be4e347b"
+  },
+  "retirement": {
+    "scope": "Exact changed Java sources compiled as an isolated overlay using Java 17 and cached named baseline dependencies; no live Minecraft client or server was launched.",
+    "jdk": "Amazon Corretto 17.0.21.1.2",
+    "classpath_file": "/workspace/scratch/f1aa8693bb01/packet-tests/classpath.txt",
+    "fixed": {
+      "tests": 12,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "failed_cases": []
+    },
+    "original_cleanup_mutation": {
+      "tests": 4,
+      "failures": 3,
+      "errors": 0,
+      "skipped": 0,
+      "failed_cases": [
+        "dev.voidcraft.bootstrap.atmosphere.DecompressionRetirementDeliveryTest#retiredShipKeepsItsRouteUntilARefusedOrThrowingEraseCanBeQueued()",
+        "dev.voidcraft.bootstrap.atmosphere.DecompressionRetirementDeliveryTest#oneObserversEraseCannotDiscardAnotherObserversRouteAndDisconnectReleasesIt()",
+        "dev.voidcraft.bootstrap.atmosphere.DecompressionRetirementDeliveryTest#observerByteBudgetDefersRetirementWithoutLosingTheLastRoute()"
+      ]
+    },
+    "mutation": "Replace inactive && !retained.contains(ship) cleanup with original inactive-only removal in isolated Hook source.",
+    "source_sha256": {
+      "modules/voidcraft-contract/src/main/java/dev/voidcraft/contract/atmosphere/DecompressionWireBudget.java": "e5f88933e88b40b30f3265ba50b0864e480624243f273b005c6b3d2b6d52ff9c",
+      "modules/voidcraft-replication/src/main/java/dev/voidcraft/replication/atmosphere/DecompressionProjector.java": "724b6c1f74a31c67ab4ea9b6477675745fce0403d80fa769ef128968574ef2a4",
+      "modules/voidcraft-replication/src/main/java/dev/voidcraft/replication/atmosphere/DecompressionReplicationCoordinator.java": "03b3f01feb218269b935ab8ea423d935bad5f0acee829f7f1e0dd9c50840359f",
+      "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/atmosphere/DecompressionReplicationHook.java": "3221d51be119b1fbb36f84a2f5b2d0defb3e662100ca15939baa65a32291083d",
+      "modules/voidcraft-bootstrap/src/test/java/dev/voidcraft/bootstrap/atmosphere/DecompressionReplicationHookTest.java": "ad12ffb7757a11c6bf01fbc0b4c6a585a0b00bff4f0217c3614c81d5573153a9",
+      "modules/voidcraft-bootstrap/src/test/java/dev/voidcraft/bootstrap/atmosphere/DecompressionRetirementDeliveryTest.java": "2c33586cc49d712b84647bc4505b5e57072ac9d13bc158ff503adc56be4e347b",
+      "modules/voidcraft-replication/src/test/java/dev/voidcraft/replication/atmosphere/DecompressionReplicationCoordinatorTest.java": "f1ec2d0faefeb951010168e9f5a7b8dd63e8f6ffd62429861aa8f4a1b75b6305"
+    },
+    "loaded_source_audit": {
+      "baseline_loaded_top_level_classes": 18,
+      "changed_source_loaded_from_baseline": [],
+      "unmapped": [],
+      "vs_adapter_loaded": false
+    },
+    "scaling": "Production cleanup returns before allocating when every mapped ship is active. Otherwise takes one immutable snapshot bounded by delivered pairs, then one map pass using set membership; no per-retired-ship scan and no block/world inspection."
+  },
+  "drone": {
+    "ref": "a2c4fcafd4e7ad45c2d1aff5d878c68617720654",
+    "compileExit": 0,
+    "junitExit": 0,
+    "sources": 73,
+    "productionSources": 60,
+    "productionAndTestClasses": 185,
+    "reports": [
+      {
+        "report": "TEST-junit-jupiter.xml",
+        "tests": "94",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "report": "TEST-junit-platform-suite.xml",
+        "tests": "0",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "report": "TEST-junit-vintage.xml",
+        "tests": "0",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      }
+    ],
+    "limitation": "Fresh exact-source focused compilation over a cached named Minecraft/mod runtime, not a full Gradle build or real Minecraft execution.",
+    "status": "PASS",
+    "tests": 94,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "aborted": 0,
+    "java": "Amazon Corretto 17.0.21.1.2",
+    "perClass": {
+      "dev.voidcraft.domain.drone.DroneNavigationLifecycleTest": 11,
+      "dev.voidcraft.domain.drone.DroneBayTrafficTest": 15,
+      "dev.voidcraft.bootstrap.drone.DroneBayRecoveryForecastTest": 7,
+      "dev.voidcraft.bootstrap.drone.DroneBayPumpTest": 9,
+      "dev.voidcraft.domain.drone.DroneFleetLifeTest": 21,
+      "dev.voidcraft.domain.drone.DroneTrafficLifecycleTest": 2,
+      "dev.voidcraft.domain.drone.DroneAutomaticDeploymentTest": 10,
+      "dev.voidcraft.domain.drone.DroneNavigatorTest": 12,
+      "dev.voidcraft.domain.drone.DroneOrdinaryReturnEndpointTest": 4,
+      "dev.voidcraft.application.weapon.NullstarDroneRepairIntegrationTest": 1,
+      "dev.voidcraft.domain.drone.DroneFleetForecastTest": 2
+    },
+    "classAudit": {
+      "ref": "a2c4fcafd4e7ad45c2d1aff5d878c68617720654",
+      "baseline": "f8aaa6a42ab70dd8e882ae8f97a00ae642afc7b3",
+      "loadedVoidcraftClasses": 459,
+      "modes": {
+        "fresh exact source": 160,
+        "baseline source unchanged": 299
+      },
+      "violations": []
+    },
+    "evidenceSha256": {
+      "source-seal.json": "12c972a813f88481e1aeb22ec24763cf8d39f5a32855afe864b350408e9f6e1f",
+      "runtime-hashes.json": "69084ad1c67c85241e1206176d4aaa3c00f2579f85789fe4de948be6e333c57d",
+      "compile-command.json": "db807d446f59329a6f0dbdb78d31f2a2869b121641ff63c14accead284ac4be1",
+      "junit-command.json": "929393e36281f43f1f7a0f8c8b58c85b2003d635d97e5e7315b3842b9972b9e8",
+      "compile.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "junit.txt": "191d7150d5e65ec945b90df2b8421a3935411d9de438bfdfeda94e92a4f2939d",
+      "loaded-class-audit.json": "c859043d8dba85702c61b3d9839f2cda39c0ba6062b92f11dbd7941cb7b639b5",
+      "reports/TEST-junit-jupiter.xml": "6b1428f74f8f7e668c67756680231e90fe7a5897bf69b711f5b00edb9e992163",
+      "baseline-tree.json": "3056d414a792df586488b64f05cce6b18724623bc79bae235e03ff8cb627a529",
+      "differing-main-sources.json": "49e9698dd99ee24a97e32ee6a917f72b84db5177a85c26d11e1bc78d1e0c79d0"
+    },
+    "invocations": [
+      "python /workspace/scratch/f1aa8693bb01/drone-tests/stage.py",
+      "python /workspace/scratch/f1aa8693bb01/drone-tests/run.py",
+      "python /workspace/scratch/f1aa8693bb01/drone-tests/audit_loaded.py"
+    ]
+  },
+  "packet": {
+    "tests": 18,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "loadedDependencyAudit": {
+      "baseline_loaded_top_level_classes": 26,
+      "changed_source_loaded_from_baseline": [],
+      "unmapped": []
+    },
+    "coverage": "Actual production UTF-8 encoder/projector/coordinator, observer budget fairness, send/clear failure retries, role revocation and malformed inputs.",
+    "testClassCount": 3
+  },
+  "pythonWitness": {
+    "command": "python3 -m unittest discover -s verification/repair-drone-live/bastion -p 'test_*.py' -q",
+    "tests": 113,
+    "status": "PASS"
+  },
+  "distinctJavaTests": 118,
+  "countExplanation": "94 drone tests plus 18 packet tests plus 12 hook/coordinator tests; six coordinator tests occur in both network runs, giving118 distinct tests.",
+  "independentReview": "Three subagent contexts: crash/wire lifecycle, drone state-machine + fresh execution, CI evidence + independent final code review. Parent review corrected repeated pair scanning to a one-pass snapshot; revised tests and original-cleanup mutation were rerun.",
+  "scope": "Exact-source focused Java17 compilation over an audited cached named baseline. Not a complete local Gradle build or a new live Minecraft run. The completed real-server evidence at parent a2c4fcaf remains separate. New source CI is pending.",
+  "remainingEvidence": [
+    "Rendered Damage Control/Drones interaction",
+    "Actual player Null Star firing on a live Bastion in the same run as repairs",
+    "Two real clients/LAN",
+    "Full current CI including unwaived match-staging timing gate"
+  ],
+  "commandEncoding": "Replace each expandClasspath object with the string from classpaths to reconstruct the exact executed argument array.",
+  "classpaths": {
+    "classpath1": "/workspace/scratch/4b74cbc61a4c/geometry-validation/voidcraft-baseline-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/junit-platform-console-standalone-1.10.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/minecraft-1.20.1-mojmap.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/authlib-4.0.43.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/blocklist-1.0.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/brigadier-1.1.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-codec-1.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-compress-1.21.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-io-2.11.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-lang3-3.12.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-logging-1.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/datafixerupper-6.0.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/failureaccess-1.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/fastutil-8.5.9.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/gson-2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/guava-31.1-jre.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpclient-4.5.13.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpcore-4.4.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/icu4j-71.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-platform-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/joml-1.10.5.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jopt-simple-5.0.4.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-api-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-core-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-slf4j2-impl-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/logging-1.1.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-glfw-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-jemalloc-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-openal-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-opengl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-stb-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-tinyfd-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-buffer-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-codec-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-handler-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-resolver-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-classes-epoll-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-aarch_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-x86_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-unix-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/oshi-core-6.2.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/patchy-2.2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/slf4j-api-2.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/text2speech-1.17.9.jar",
+    "classpath2": "/workspace/scratch/f1aa8693bb01/drone-tests/classes:/workspace/scratch/4b74cbc61a4c/geometry-validation/voidcraft-baseline-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/junit-platform-console-standalone-1.10.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/minecraft-1.20.1-mojmap.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/authlib-4.0.43.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/blocklist-1.0.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/brigadier-1.1.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-codec-1.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-compress-1.21.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-io-2.11.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-lang3-3.12.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-logging-1.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/datafixerupper-6.0.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/failureaccess-1.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/fastutil-8.5.9.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/gson-2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/guava-31.1-jre.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpclient-4.5.13.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpcore-4.4.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/icu4j-71.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-platform-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/joml-1.10.5.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jopt-simple-5.0.4.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-api-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-core-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-slf4j2-impl-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/logging-1.1.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-glfw-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-jemalloc-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-openal-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-opengl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-stb-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-tinyfd-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-buffer-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-codec-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-handler-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-resolver-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-classes-epoll-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-aarch_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-x86_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-unix-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/oshi-core-6.2.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/patchy-2.2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/slf4j-api-2.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/text2speech-1.17.9.jar",
+    "classpath3": "/workspace/scratch/4b74cbc61a4c/geometry-validation/voidcraft-baseline-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/minecraft-1.20.1-mojmap.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/mapping-io-0.6.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/junit-platform-console-standalone-1.10.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/tiny-remapper-0.10.4-fat.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-aarch_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/failureaccess-1.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-codec-1.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/joml-1.10.5.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/text2speech-1.17.9.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jopt-simple-5.0.4.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-buffer-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpclient-4.5.13.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-handler-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-jemalloc-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-slf4j2-impl-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-api-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-tinyfd-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-unix-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/icu4j-71.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-openal-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-opengl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-lang3-3.12.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpcore-4.4.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-codec-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/slf4j-api-2.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-core-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-classes-epoll-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-stb-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/blocklist-1.0.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/datafixerupper-6.0.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-logging-1.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/logging-1.1.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/fastutil-8.5.9.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/gson-2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-resolver-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-io-2.11.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-x86_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-compress-1.21.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/brigadier-1.1.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/oshi-core-6.2.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/patchy-2.2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-glfw-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-platform-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/guava-31.1-jre.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/authlib-4.0.43.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-api-base-0.92.6-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-networking-api-v1-0.92.6-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-loader.jar",
+    "classpath4": "/workspace/scratch/f1aa8693bb01/retirement-tests/classes:/workspace/scratch/4b74cbc61a4c/geometry-validation/voidcraft-baseline-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/minecraft-1.20.1-mojmap.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/mapping-io-0.6.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/junit-platform-console-standalone-1.10.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/tiny-remapper-0.10.4-fat.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-aarch_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/failureaccess-1.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-codec-1.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/joml-1.10.5.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/text2speech-1.17.9.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jopt-simple-5.0.4.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-buffer-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpclient-4.5.13.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-handler-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-jemalloc-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-slf4j2-impl-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-api-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-tinyfd-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-unix-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/icu4j-71.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-openal-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-opengl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-lang3-3.12.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpcore-4.4.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-codec-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/slf4j-api-2.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-core-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-classes-epoll-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-stb-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/blocklist-1.0.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/datafixerupper-6.0.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-logging-1.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/logging-1.1.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/fastutil-8.5.9.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/gson-2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-resolver-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-io-2.11.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-x86_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-compress-1.21.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/brigadier-1.1.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/oshi-core-6.2.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/patchy-2.2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-glfw-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-platform-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/guava-31.1-jre.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/authlib-4.0.43.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-api-base-0.92.6-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-networking-api-v1-0.92.6-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-loader.jar",
+    "classpath5": "/workspace/scratch/f1aa8693bb01/retirement-tests/mutant-classes:/workspace/scratch/f1aa8693bb01/retirement-tests/classes:/workspace/scratch/4b74cbc61a4c/geometry-validation/voidcraft-baseline-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/minecraft-1.20.1-mojmap.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/mapping-io-0.6.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/junit-platform-console-standalone-1.10.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/tiny-remapper-0.10.4-fat.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-aarch_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/failureaccess-1.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-codec-1.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/joml-1.10.5.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/text2speech-1.17.9.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jopt-simple-5.0.4.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-buffer-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpclient-4.5.13.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-handler-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-jemalloc-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-slf4j2-impl-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-api-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-tinyfd-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-unix-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/icu4j-71.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-openal-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-opengl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-lang3-3.12.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpcore-4.4.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-codec-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/slf4j-api-2.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-core-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-classes-epoll-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-stb-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/blocklist-1.0.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/datafixerupper-6.0.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-logging-1.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/logging-1.1.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/fastutil-8.5.9.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/gson-2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-resolver-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-io-2.11.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-x86_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-compress-1.21.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/brigadier-1.1.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/oshi-core-6.2.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/patchy-2.2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-glfw-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-platform-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/guava-31.1-jre.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/authlib-4.0.43.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-api-base-0.92.6-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-networking-api-v1-0.92.6-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-loader.jar",
+    "classpath6": "/workspace/scratch/f1aa8693bb01/packet-tests/classes:/workspace/scratch/4b74cbc61a4c/geometry-validation/voidcraft-baseline-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/minecraft-1.20.1-mojmap.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/mapping-io-0.6.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/junit-platform-console-standalone-1.10.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/tiny-remapper-0.10.4-fat.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-aarch_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/failureaccess-1.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-codec-1.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/joml-1.10.5.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/text2speech-1.17.9.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jopt-simple-5.0.4.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-buffer-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpclient-4.5.13.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-handler-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-jemalloc-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-slf4j2-impl-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-api-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-tinyfd-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-unix-common-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/icu4j-71.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-openal-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-opengl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-lang3-3.12.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/httpcore-4.4.15.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-codec-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/slf4j-api-2.0.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/log4j-core-2.19.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-classes-epoll-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-stb-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/blocklist-1.0.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/datafixerupper-6.0.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-logging-1.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/logging-1.1.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/fastutil-8.5.9.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/gson-2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-resolver-4.1.82.Final.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-io-2.11.0.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/netty-transport-native-epoll-4.1.82.Final-linux-x86_64.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/commons-compress-1.21.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/brigadier-1.1.8.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/oshi-core-6.2.2.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/patchy-2.2.10.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/lwjgl-glfw-3.3.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/jna-platform-5.12.1.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/guava-31.1-jre.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/lib/minecraft/authlib-4.0.43.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-api-base-0.92.6-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-networking-api-v1-0.92.6-named.jar:/workspace/scratch/f0b3b8c21155/work-notes/test-runtime/client-review/fabric-runtime/fabric-loader.jar"
+  },
+  "commands": {
+    "droneCompile": [
+      "/workspace/scratch/4b74cbc61a4c/drone-review/runtime/amazon-corretto-17.0.21.1.2-linux-x64/bin/java",
+      "com.sun.tools.javac.Main",
+      "--release",
+      "17",
+      "-proc:none",
+      "-cp",
+      {
+        "expandClasspath": "classpath1"
+      },
+      "-d",
+      "/workspace/scratch/f1aa8693bb01/drone-tests/classes",
+      "@/workspace/scratch/f1aa8693bb01/drone-tests/sources.txt"
+    ],
+    "droneJunit": [
+      "/workspace/scratch/4b74cbc61a4c/drone-review/runtime/amazon-corretto-17.0.21.1.2-linux-x64/bin/java",
+      "-Xlog:class+load=info:file=/workspace/scratch/f1aa8693bb01/drone-tests/class-loading.log",
+      "-cp",
+      {
+        "expandClasspath": "classpath2"
+      },
+      "org.junit.platform.console.ConsoleLauncher",
+      "execute",
+      "--select-class",
+      "dev.voidcraft.application.weapon.NullstarDroneRepairIntegrationTest",
+      "--select-class",
+      "dev.voidcraft.bootstrap.drone.DroneBayPumpTest",
+      "--select-class",
+      "dev.voidcraft.bootstrap.drone.DroneBayRecoveryForecastTest",
+      "--select-class",
+      "dev.voidcraft.domain.drone.DroneAutomaticDeploymentTest",
+      "--select-class",
+      "dev.voidcraft.domain.drone.DroneBayTrafficTest",
+      "--select-class",
+      "dev.voidcraft.domain.drone.DroneFleetForecastTest",
+      "--select-class",
+      "dev.voidcraft.domain.drone.DroneFleetLifeTest",
+      "--select-class",
+      "dev.voidcraft.domain.drone.DroneNavigationLifecycleTest",
+      "--select-class",
+      "dev.voidcraft.domain.drone.DroneNavigatorTest",
+      "--select-class",
+      "dev.voidcraft.domain.drone.DroneOrdinaryReturnEndpointTest",
+      "--select-class",
+      "dev.voidcraft.domain.drone.DroneTrafficLifecycleTest",
+      "--details",
+      "summary",
+      "--disable-ansi-colors",
+      "--reports-dir",
+      "/workspace/scratch/f1aa8693bb01/drone-tests/reports"
+    ],
+    "retirementCompile": [
+      "/workspace/scratch/4b74cbc61a4c/drone-review/runtime/amazon-corretto-17.0.21.1.2-linux-x64/bin/javac",
+      "--release",
+      "17",
+      "-cp",
+      {
+        "expandClasspath": "classpath3"
+      },
+      "-d",
+      "/workspace/scratch/f1aa8693bb01/retirement-tests/classes",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-contract/src/main/java/dev/voidcraft/contract/atmosphere/DecompressionWireBudget.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-replication/src/main/java/dev/voidcraft/replication/atmosphere/DecompressionProjector.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-replication/src/main/java/dev/voidcraft/replication/atmosphere/DecompressionReplicationCoordinator.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/atmosphere/DecompressionReplicationHook.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-bootstrap/src/test/java/dev/voidcraft/bootstrap/atmosphere/DecompressionReplicationHookTest.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-bootstrap/src/test/java/dev/voidcraft/bootstrap/atmosphere/DecompressionRetirementDeliveryTest.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-replication/src/test/java/dev/voidcraft/replication/atmosphere/DecompressionReplicationCoordinatorTest.java"
+    ],
+    "retirementJunit": [
+      "/workspace/scratch/4b74cbc61a4c/drone-review/runtime/amazon-corretto-17.0.21.1.2-linux-x64/bin/java",
+      "-Xlog:class+load=info:file=/workspace/scratch/f1aa8693bb01/retirement-tests/class-load.log",
+      "-cp",
+      {
+        "expandClasspath": "classpath4"
+      },
+      "org.junit.platform.console.ConsoleLauncher",
+      "execute",
+      "--disable-banner",
+      "--disable-ansi-colors",
+      "--details=summary",
+      "--reports-dir",
+      "/workspace/scratch/f1aa8693bb01/retirement-tests/reports",
+      "--select-class",
+      "dev.voidcraft.bootstrap.atmosphere.DecompressionRetirementDeliveryTest",
+      "--select-class",
+      "dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHookTest",
+      "--select-class",
+      "dev.voidcraft.replication.atmosphere.DecompressionReplicationCoordinatorTest"
+    ],
+    "retirementMutationCompile": [
+      "/workspace/scratch/4b74cbc61a4c/drone-review/runtime/amazon-corretto-17.0.21.1.2-linux-x64/bin/javac",
+      "--release",
+      "17",
+      "-cp",
+      {
+        "expandClasspath": "classpath4"
+      },
+      "-d",
+      "/workspace/scratch/f1aa8693bb01/retirement-tests/mutant-classes",
+      "/workspace/scratch/f1aa8693bb01/retirement-tests/mutant-src/dev/voidcraft/bootstrap/atmosphere/DecompressionReplicationHook.java"
+    ],
+    "retirementMutationJunit": [
+      "/workspace/scratch/4b74cbc61a4c/drone-review/runtime/amazon-corretto-17.0.21.1.2-linux-x64/bin/java",
+      "-cp",
+      {
+        "expandClasspath": "classpath5"
+      },
+      "org.junit.platform.console.ConsoleLauncher",
+      "execute",
+      "--disable-banner",
+      "--disable-ansi-colors",
+      "--details=summary",
+      "--reports-dir",
+      "/workspace/scratch/f1aa8693bb01/retirement-tests/mutant-reports",
+      "--select-class",
+      "dev.voidcraft.bootstrap.atmosphere.DecompressionRetirementDeliveryTest"
+    ],
+    "packetCompile": [
+      "/workspace/scratch/4b74cbc61a4c/drone-review/runtime/amazon-corretto-17.0.21.1.2-linux-x64/bin/javac",
+      "--release",
+      "17",
+      "-encoding",
+      "UTF-8",
+      "-cp",
+      {
+        "expandClasspath": "classpath3"
+      },
+      "-d",
+      "/workspace/scratch/f1aa8693bb01/packet-tests/classes",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-contract/src/main/java/dev/voidcraft/contract/atmosphere/DecompressionWireBudget.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/atmosphere/DecompressionStatePacket.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-replication/src/main/java/dev/voidcraft/replication/atmosphere/DecompressionProjector.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-replication/src/main/java/dev/voidcraft/replication/atmosphere/DecompressionReplicationCoordinator.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-adapter-fabric/src/test/java/dev/voidcraft/adapter/fabric/atmosphere/DecompressionWireTestCodec.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-adapter-fabric-client/src/test/java/dev/voidcraft/adapter/fabric/client/atmosphere/DecompressionStatePacketTest.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-bootstrap/src/test/java/dev/voidcraft/bootstrap/atmosphere/DecompressionDeliveryIntegrationTest.java",
+      "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules/voidcraft-replication/src/test/java/dev/voidcraft/replication/atmosphere/DecompressionReplicationCoordinatorTest.java"
+    ],
+    "packetJunit": [
+      "/workspace/scratch/4b74cbc61a4c/drone-review/runtime/amazon-corretto-17.0.21.1.2-linux-x64/bin/java",
+      "-Xmx1g",
+      "-Xlog:class+load=info:file=/workspace/scratch/f1aa8693bb01/packet-tests/class-load.log",
+      "-cp",
+      {
+        "expandClasspath": "classpath6"
+      },
+      "org.junit.platform.console.ConsoleLauncher",
+      "execute",
+      "--disable-banner",
+      "--details=tree",
+      "--reports-dir",
+      "/workspace/scratch/f1aa8693bb01/packet-tests/reports",
+      "--select-class",
+      "dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionStatePacketTest",
+      "--select-class",
+      "dev.voidcraft.bootstrap.atmosphere.DecompressionDeliveryIntegrationTest",
+      "--select-class",
+      "dev.voidcraft.replication.atmosphere.DecompressionReplicationCoordinatorTest"
+    ]
+  },
+  "qualityChecks": {
+    "format": {
+      "command": [
+        "/workspace/scratch/4b74cbc61a4c/drone-review/runtime/amazon-corretto-17.0.21.1.2-linux-x64/bin/java",
+        "-cp",
+        "/workspace/scratch/f1aa8693bb01/quality-gates/classes",
+        "dev.voidcraft.buildtools.format.FormatCheck",
+        "--root",
+        "/workspace/scratch/f1aa8693bb01/voidcraft-prime",
+        "--path",
+        "modules",
+        "--path",
+        "verification",
+        "--report",
+        "/workspace/scratch/f1aa8693bb01/quality-gates/format-report.txt"
+      ],
+      "findings": 0,
+      "scope": "Hydrated module sources and verification files, not a complete local checkout."
+    },
+    "sourceBoundaries": {
+      "command": [
+        "/workspace/scratch/4b74cbc61a4c/drone-review/runtime/amazon-corretto-17.0.21.1.2-linux-x64/bin/java",
+        "-cp",
+        "/workspace/scratch/f1aa8693bb01/quality-gates/classes",
+        "dev.voidcraft.verification.issue2.boundary.BoundaryRuleCheck",
+        "--rules",
+        "/workspace/scratch/f1aa8693bb01/quality-gates/module-rules.txt",
+        "--root",
+        "/workspace/scratch/f1aa8693bb01/voidcraft-prime/modules",
+        "--label",
+        "PR805-followup-hydrated-sources",
+        "--report",
+        "/workspace/scratch/f1aa8693bb01/quality-gates/source-boundary-report.txt"
+      ],
+      "report": "# boundary-rule-check report\nlabel: PR805-followup-hydrated-sources\nrules: /workspace/scratch/f1aa8693bb01/quality-gates/module-rules.txt\nroot: /workspace/scratch/f1aa8693bb01/voidcraft-prime/modules\nmodules: 14\nsourceFiles: 46\nresourceFiles: 0\nsourceLines: 23927\nreferences: 2983\nviolations: 0\nelapsedMillis: 292\n",
+      "scope": "Hydrated source subset; repository checker and rule file unchanged and fetched at exact parent head.",
+      "violations": 0
+    }
+  }
+}

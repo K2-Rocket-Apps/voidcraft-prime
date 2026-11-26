@@ -106,6 +106,19 @@ public final class DecompressionReplicationCoordinator {
         return delivered.size();
     }
 
+    /**
+     * Immutable snapshot of ships still held by any observer, including erases not yet queued.
+     * One pass and an allocation bounded by delivered pairs; the transport retains each routing
+     * identity until its final erase or disconnect without rescanning every pair for every ship.
+     */
+    public Set<ShipKey> retainedShips() {
+        Set<ShipKey> ships = new LinkedHashSet<>();
+        for (ObserverShip key : delivered.keySet()) {
+            ships.add(key.ship());
+        }
+        return Set.copyOf(ships);
+    }
+
     private static boolean reserve(Map<Long, Integer> spent, long observer, int bytes) {
         int used = spent.getOrDefault(observer, 0);
         if (bytes > MAX_OBSERVER_BYTES - used) {

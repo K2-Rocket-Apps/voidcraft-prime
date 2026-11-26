@@ -14,6 +14,70 @@ The single initial `NO_POWER` line is followed by movement; it does not establis
 failure. The separate Nullstar report has no task, cargo or bay telemetry in this log, so its exact
 runtime refusal cannot be identified from the attachment alone.
 
+## 2026-11-26 continuation: CI #981 completed on `a2c4fcaf`
+
+The earlier "CI #981 building / current mission pending" status is superseded for
+`a2c4fcafd4e7ad45c2d1aff5d878c68617720654` by the completed
+[CI #981](https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45679788145)
+logs. Its PR merge checkout was `0424ab39fa5f92db0002140c5e94bd0ebd923fe7`, tree
+`caf0510108f000632eda35339e833de291438e0f`, against `develop` at `2bef40a08f85`.
+The exact commands, job links, provenance, log-copy hashes and limits are retained in
+[`ci-981-result.json`](ci-981-result.json).
+
+- **Full build PASS in 35m14s:** 94 actionable tasks, 81 executed and 13 cached;
+  zero format, source-boundary or bytecode-boundary findings. Root tests, registry tests
+  and affected module tests executed. The complete JUnit case total is unavailable.
+- **113/113 Python witness tests PASS.** The real Bastion AUTO repair/redock mission
+  passed in Overworld at tick 2,760 and natural vacuum at tick 13,580. Each phase
+  restored all six named damaged panels with matching material receipts, emptied the
+  complete queue, observed six simultaneous flights and returned the same six drones
+  to their own physical cradles with positive battery/health and no fault.
+- Space retained 13 qualified pressure holds with 1,212-1,305 positive-transfer ticks
+  and final pressure 4,932.076-4,998.403 Pa below the unchanged 5,000 Pa interlock.
+  Real encoded packet maxima were 1,875 bytes in Overworld and 1,961 in space.
+- Client boot/capture scripts and protected-JAR checks passed. **Overall CI still
+  failed** at the later match-staging gate: 37/39 assertions passed; worst ticks were
+  1,449.659 and 6,799.490 ms against the 1,000 ms limit. Both matches otherwise finished
+  and reset cleanly. The timings do not identify the responsible stack. Hull lint and
+  TNT were skipped; the timing gate remains unchanged.
+
+The drone mission uses a real development dedicated server (`runServer`) with observation
+instrumentation. Packaged protected-JAR boot and ship-system smoke are separate checks.
+Damage uses the production damage-injection command; this is not a rendered console-click,
+two-client/LAN, player-fired Null Star or moving-carrier qualification. GitHub artifact
+quota prevented retention of raw CSVs, screenshots and the exact built JAR, so the completed
+console summaries are the retained evidence and unavailable values are not inferred.
+
+### Additional clear-retry correction from this review
+
+Independent review found that the composition hook removed a retired ship's engine ID
+immediately even when its clear packet was rejected, threw or exhausted the observer budget.
+The coordinator correctly retained the clear, but subsequent attempts had no transport route.
+The hook now retains the ID until every delivered observer state has cleared or disconnected.
+A single immutable retained-ship snapshot keeps cleanup linear; active-only ticks allocate none.
+Entitlements, atmosphere state, packet limits and gameplay are unchanged.
+
+The four new retirement tests exercise the real coordinator and hook cleanup. They cover
+refused/throwing clears, two observers and final disconnect, 911 simultaneous retirements
+forcing a clear into the next tick, and active ships with no remaining observer. Restoring
+only the original cleanup in an isolated source copy fails three of the four tests; the
+unaffected active/disconnect control passes. The correction passes all four, the two existing
+hook tests and six coordinator tests: **12/12**. A separate agent reviewed the final source.
+
+Fresh Java 17 verification also passes **94/94** drone and Null Star integration cases and
+**18/18** packet/observer cases. Six coordinator cases overlap the two networking runs, so this
+is **118 distinct Java tests**, with no failures/errors/skips, plus **113/113** Python witness
+tests. The new correction changes neither the drone controller nor the live witness. Runtime
+class-loading audits found no changed source reused from the cached binary baseline.
+The source and format gates pass on the hydrated source subset. Exact commands, source hashes,
+review scope and the failing-before evidence are in
+[`continuation-review-result.json`](continuation-review-result.json).
+
+These are focused source-overlay checks, not a new full local Gradle or Minecraft run. The
+complete CI and physical-mission results above belong to parent `a2c4fcaf`; the subsequent
+clear-retry source requires its own CI. The PR remains draft while normal CI and the original
+rendered console/two-client acceptance are incomplete. No gate is waived and no issue is closed.
+
 ## Completed verification on published `90467e9a`
 
 The corrected source passed **93/93 focused Java 17 tests**, with zero failures, errors or skips.
