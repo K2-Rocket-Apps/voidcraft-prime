@@ -999,6 +999,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `<world>/voidcraft/collision/ship-<key>.episodes`. P7 `reserve` and P8 `acknowledge` are the only way work is consumed;
   a later damage issue must use them, not a contact cache of its own. `/voidcraftdev collision episodes [trace]` prints
   it; `scripts/collision-range-smoke.sh a4-ground a4-ships` is its live check (same Gradle rule as the range).
+- **Collision diagnostics** (Issue #662, A9): `/voidcraftdev inspect collision <ship> [episode]` and
+  `/voidcraftdev collision stats [reset]` read bounded retained evidence, work ledgers and the server tick sample;
+  collision lifecycle events join the Bug Recorder trace. See [Reading a collision](docs/dev-commands.md#reading-a-collision).
 - **Planet transitions** (Issue #39, [ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)):
   `/voidcraftdev planet bind-earth|park|board|approach|where|status|cancel` drives the staged space-to-surface prototype
   (`PlanetRuntime` over `PlanetTransferCoordinator`); `-Dvoidcraft.planet.faultPause=<stage>` holds a transfer at a

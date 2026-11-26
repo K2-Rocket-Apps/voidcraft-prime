@@ -1743,6 +1743,41 @@ point so a harness can kill the server there. `scripts/planet-transition-smoke.p
 See [`collisions.md`](collisions.md) for the file format, the gates, the ceilings and the joule-to-EU boundary, and
 `scripts/collision-config-smoke.sh` for the dedicated-server boot check.
 
+## Reading a collision
+
+Requires `-Dvoidcraft.devCommands=true` and permission level 4. The server console also has this permission.
+`/voidcraftdev inspect collision <ship> [episode]` reads the retained server state without scanning the hull or
+running the contact solve again. A numeric ship key works even after that ship has retired; `here` resolves the
+ship the operator is standing on. The index lists the retained episode IDs. With no ID, the command selects an
+open episode if present, otherwise the most recent closed episode for that ship.
+
+Read in order: the last delivered A2 witness decision (#645, including refusals), the selected episode and its
+state and pulse (#647), the witness and the A3 point velocities, normal, speeds and effective mass (#646), then
+the physics and work ledgers. The physics line labels the ideal rebound and ideal dissipation separately from the
+observed ledger; work's `error=0` means `generated = pending + reserved + consumed + released`. The conversion
+line gives the current calibration version and any historical slice versions and EU; the patch rows are the
+retained contact anchors. The selected witness names its own point and A cell, even if more anchors arrived than the
+episode retained. Later shield (#672), hull-field (#674), material and cell mutation (#651) and consequence issues
+own their corresponding lines; this build does not claim those stages have run.
+
+At most 16 closed episodes are kept per ship, for at most 256 ships, and the witness-decision cache holds at most
+1,024 ships. The command prints these caps and each episode's patch, slice and transition caps. Histories and
+opening witnesses are in-memory diagnostics: after a restart a rehydrated episode can have a durable ledger but
+no retained opening witness or solve. The last delivered witness is explicitly a discovery result, not a claim that
+the episode book accepted it; its last book event is printed separately.
+
+`/voidcraftdev collision stats [reset]` reports discovery counts, witness reasons, episode events, duplicate and
+deferral counts, ledger mismatches, consumed joules since reset, and the current pending/reserved balances. The
+1,200-server-tick window reports collision work in P1 ingestion, P3 discovery and episode processing, and P10
+episode persistence as time and as a share of the measured whole server tick; physics-thread capture is outside
+that measurement. `reset` clears counters and timing, not collision state. Cells mutated are not yet available
+until #651 lands. A saturated consumed-joule total is marked with `+` instead of wrapping negative.
+
+The `voidcraft/collision` logger emits one line per episode transition at DEBUG, or at INFO with
+`-Dvoidcraft.bridgeDiagnostics=true`. The Bug Recorder's authorized server trace adds episode open, commit and
+final retirement events with server tick, simulation tick, ship keys and the shared episode ID. An operator who
+loses permission during recording has the queued server trace discarded before it can be sent.
+
 ## Contact episodes (`collision episodes`)
 
 | Command | What it does |

@@ -22,9 +22,43 @@ def kinds(recording, kind):
     return [event for event in recording["events"] if event["kind"] == kind]
 
 
+def collision_zip_valid(path):
+    """Prove the exported ZIP joins an open and final close beside a Helm action."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            recording = json.loads(archive.read("recording.json"))
+            steps = archive.read("steps.md").decode("utf-8")
+        events = recording["events"]
+        for index, opened in enumerate(events):
+            if opened.get("kind") != "server.collision_open":
+                continue
+            fields = opened.get("fields", {})
+            identity = fields.get("episode")
+            if not identity or not fields.get("ship_a") or not fields.get("ship_b"):
+                continue
+            helm = any(event.get("kind") == "server.button"
+                       and event.get("fields", {}).get("console") == "voidcraft:helm"
+                       and event.get("fields", {}).get("ship")
+                       and event.get("server_tick", -1) <= opened.get("server_tick", -1)
+                       for event in events[:index])
+            for closed in events[index + 1:]:
+                if (closed.get("kind") == "server.collision_close"
+                        and closed.get("fields", {}).get("episode") == identity
+                        and closed.get("fields", {}).get("ship_a") == fields["ship_a"]
+                        and closed.get("fields", {}).get("ship_b") == fields["ship_b"]
+                        and closed.get("server_tick", -1) >= opened.get("server_tick", 0)
+                        and helm and "Helm" in steps and identity in steps
+                        and "server collision open" in steps and "server collision close" in steps):
+                    return True
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return False
+    return False
+
+
 def main():
     out = pathlib.Path(sys.argv[1])
     external = "--external" in sys.argv
+    collision_only = "--collision-only" in sys.argv
     reports = out / "reports"
     client_log = (out / "client.log").read_text(errors="replace") if (out / "client.log").exists() else ""
     server_log = (out / "server.log").read_text(errors="replace") if (out / "server.log").exists() else ""
@@ -92,6 +126,13 @@ def main():
         check("the beam fires and the console says HIT" in summary and "nothing obvious happened" in summary,
               "summary.md puts expected beside observed")
         check("Steps copied to the clipboard" in client_log, "Copy Reproduction Steps reached the clipboard")
+        if collision_only:
+            check(bool(zips) and collision_zip_valid(zips[0]),
+                  "the ZIP co-records a real collision and Helm presses (causation is not asserted)")
+    if collision_only:
+        check("Server trace refused" in client_log, "a deopped player is refused the server trace")
+        finish(out, checks)
+        return
     chat = [str(path) for path in reports.rglob("*") if path.is_file() and path.suffix != ".zip"
             and "[CHAT]" in path.read_text(errors="replace")]
     check(not chat, "no chat line in any report", str(chat))

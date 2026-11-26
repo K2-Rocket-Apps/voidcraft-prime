@@ -593,6 +593,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private dev.voidcraft.domain.collision.CollisionWitnessTracker collisionWitnesses;
     /** Issue #647, A4: the durable contact episodes and their joule ledgers; null when their store could not open. */
     private volatile dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime contactEpisodes;
+    private long collisionWorkNanos;
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     /** Repair drone spec: every fitted ship's drones and their saves; null while no server runs. */
     private volatile dev.voidcraft.domain.drone.RepairDroneSystem repairDrones;
@@ -1297,6 +1298,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
         contactEpisodes = dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime.open(
                 server.getWorldPath(LevelResource.ROOT).resolve("voidcraft").resolve("collision"), sweptForEpisodes,
                 ships.tick().tick()).orElse(null);
+        collisionWorkNanos = 0;
+        if (contactEpisodes != null) {
+            contactEpisodes.useEventObserver(event -> {
+                var recorder = bugRecorder;
+                if (recorder != null) {
+                    recorder.collision(event);
+                }
+            });
+        }
         ships.lifecycle().addLifecycleListener(transition -> {
             dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime episodes = contactEpisodes;
             if (episodes != null && transition.to() == ShipLifecycleState.RETIRED) {
@@ -3822,6 +3832,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     private void startTick(MinecraftServer server) {
         tickStartedNanos = System.nanoTime();
+        collisionWorkNanos = 0;
         var match = matchRuntime;
         if (match != null) {
             match.recordOverloadWarning(((dev.voidcraft.adapter.fabric.match.mixin.MinecraftServerOverloadAccessor)
@@ -3864,8 +3875,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.flight().ingestPhysics(active.ships().directory(), active.ships().physics());
         var collisionSettings = collisionConfig();
         active.ships().watchCollisions(collisionSettings.dimensions());
+        var collisionTimer = contactEpisodes;
+        long collisionStart = System.nanoTime();
         if (collisionWitnesses != null) {
             collisionWitnesses.ingest();
+        }
+        if (collisionTimer != null) {
+            collisionWorkNanos += System.nanoTime() - collisionStart;
         }
         active.tickDriver().applyStructureEvents(active.ships().tick());
         // P2: the compartment mirror catches up with the blocks discovery just observed, and
@@ -3992,6 +4008,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime episodeBook = contactEpisodes;
         if (collisionWitnesses != null) {
+            long collisionP3Start = System.nanoTime();
             if (episodeBook != null) {
                 episodeBook.watch(collisionWitnesses);
             }
@@ -4010,6 +4027,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     LOGGER.error("Voidcraft contact episodes failed and are off for this run", failure);
                     contactEpisodes = null;
                 }
+            }
+            if (episodeBook != null) {
+                collisionWorkNanos += System.nanoTime() - collisionP3Start;
             }
         }
         dev.voidcraft.domain.hullfield.HullFieldSystem demandingFields = hullFields;
@@ -4095,6 +4115,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         } finally {
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
             long wholeTick = tickStartedNanos == 0L ? -1L : System.nanoTime() - tickStartedNanos;
+            var collisionTimer = contactEpisodes;
+            if (collisionTimer != null && wholeTick >= 0L) {
+                collisionTimer.recordTick(collisionWorkNanos, wholeTick);
+            }
             if (spaceRuntime != null && wholeTick >= 0L) {
                 spaceRuntime.recordWholeTick(wholeTick);
             }
@@ -4459,12 +4483,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime savedEpisodes = contactEpisodes;
         if (savedEpisodes != null) {
+            long collisionPersistStart = System.nanoTime();
             // Issue #647: changed contact episode shards, at most once every 20 simulation ticks.
             try {
                 savedEpisodes.persist(active.ships().tick().tick());
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft contact episodes could not be saved; tried again next write", failure);
             }
+            collisionWorkNanos += System.nanoTime() - collisionPersistStart;
         }
         dev.voidcraft.persistence.automation.AutomationPersister automationSaves = automationPersister;
         dev.voidcraft.domain.automation.ShipAutomationBook automationBook = automationBooks;
