@@ -51,7 +51,8 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
     }
 
     public GraphicsSettings withViewscreenCap(int width, int height) {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withViewscreenCap(width, height), legacyShieldEffects);
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed,
+                profile.withViewscreenCap(width, height), legacyShieldEffects);
     }
 
     public GraphicsSettings withTargets(GraphicsTargets value) {
@@ -59,7 +60,8 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
     }
 
     public GraphicsSettings withWorkSharePercent(int value) {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withWorkSharePercent(value), legacyShieldEffects);
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed,
+                profile.withWorkSharePercent(value), legacyShieldEffects);
     }
 
     public GraphicsSettings withSunlight(boolean value) {
