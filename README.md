@@ -452,9 +452,9 @@ Beyond unit tests, this repository verifies claims it cannot settle in JUnit:
   `scripts/solo-shuttle-smoke.sh` (the single-seat Halcyon, one client), `scripts/space-content-smoke.sh` and
   `scripts/space-realization-smoke.sh` (one client each), `scripts/space-discovery-smoke.sh` (two clients), and
   `scripts/vessel-spawn-smoke.sh`.
-- **Live acceptance in CI** — internal pull requests and manual dispatch additionally run Issue #267's
-  two-ship, block-built TNT shield-boundary acceptance with a real client, retaining its server, client, visual,
-  and accounting evidence.
+- **Live acceptance in CI** — internal pull requests and manual dispatch also run Issue #267's two-ship TNT
+  shield-boundary acceptance, plus #662's ground-contact inspection and Bug Recorder ZIP checks. The latter
+  co-records Helm presses and a separate crash fixture; it does not claim the presses caused that crash.
 - **Client-side visual harnesses** — 146 directories under `verification/` hold capture scripts, machine-written
   state records, and mostly a `.java.txt` harness copied in for the run. They photograph or film what a test
   cannot judge: shield bubbles, beam and tractor VFX, the Tactical console across six states, the tactical plot

@@ -1768,7 +1768,7 @@ the episode book accepted it; its last book event is printed separately.
 
 `/voidcraftdev collision stats [reset]` reports discovery counts, witness reasons, episode events, duplicate and
 deferral counts, ledger mismatches, consumed joules since reset, and the current pending/reserved balances. The
-1,200-server-tick window reports collision work in P1 ingestion, P3 discovery and episode processing, and P10
+1,200-server-tick window reports collision work in P1 registration and ingestion, P3 discovery and episode processing, and P10
 episode persistence as time and as a share of the measured whole server tick; physics-thread capture is outside
 that measurement. `reset` clears counters and timing, not collision state. Cells mutated are not yet available
 until #651 lands. A saturated consumed-joule total is marked with `+` instead of wrapping negative.

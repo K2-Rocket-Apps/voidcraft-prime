@@ -3874,9 +3874,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         active.flight().ingestPhysics(active.ships().directory(), active.ships().physics());
         var collisionSettings = collisionConfig();
-        active.ships().watchCollisions(collisionSettings.dimensions());
         var collisionTimer = contactEpisodes;
         long collisionStart = System.nanoTime();
+        active.ships().watchCollisions(collisionSettings.dimensions());
         if (collisionWitnesses != null) {
             collisionWitnesses.ingest();
         }
