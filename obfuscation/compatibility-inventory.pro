@@ -8,7 +8,7 @@
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 10 mixin configs, 84 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 10 mixin configs, 86 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -44,8 +44,10 @@
 -keep class dev.voidcraft.adapter.fabric.client.mixin.KeyboardHandlerFighterMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.KeyboardInputFighterMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererAccessor { *; }  # voidcraft.client.mixins.json
+-keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererGravityAvatarMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererSecondaryPassMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LightTextureSpaceTintMixin { *; }  # voidcraft.client.mixins.json
+-keep class dev.voidcraft.adapter.fabric.client.mixin.LivingEntityRendererGravityMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LocalPlayerGravityPoseMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.MinecraftMainTargetMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.MinecraftPersonalTriggerMixin { *; }  # voidcraft.client.mixins.json
