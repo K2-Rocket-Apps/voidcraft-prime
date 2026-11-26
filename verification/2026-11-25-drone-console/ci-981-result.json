@@ -1,0 +1,221 @@
+{
+  "schema": 1,
+  "reviewedDate": "2026-11-26",
+  "repository": "K2-Rocket-Apps/voidcraft-prime",
+  "pr": 805,
+  "run": 45679788145,
+  "runNumber": 981,
+  "attempt": 1,
+  "url": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45679788145",
+  "head": "a2c4fcafd4e7ad45c2d1aff5d878c68617720654",
+  "checkout": {
+    "sha": "0424ab39fa5f92db0002140c5e94bd0ebd923fe7",
+    "tree": "caf0510108f000632eda35339e833de291438e0f",
+    "message": "Merge a2c4fcafd4e7ad45c2d1aff5d878c68617720654 into 2bef40a08f85b702aee321a9224ed40d6256f065",
+    "provenanceJobUrl": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45679788145/job/139443998034",
+    "base": "2bef40a08f85b702aee321a9224ed40d6256f065"
+  },
+  "scope": "Completed CI on the recorded head only. Subsequent source changes require separate validation.",
+  "overallConclusion": "FAILURE",
+  "repositoryIntegrity": "PASS",
+  "build": {
+    "status": "PASS",
+    "jobUrl": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45679788145/job/139444120796",
+    "command": "./gradlew build --build-cache --no-daemon --console=plain --stacktrace",
+    "duration": "35m 14s",
+    "actionableTasks": 94,
+    "executedTasks": 81,
+    "cachedTasks": 13,
+    "formatFindings": 0,
+    "sourceArchitectureViolations": 0,
+    "bytecodeArchitectureViolations": 0,
+    "registryTestExecuted": true,
+    "executedTestTasks": [
+      ":test",
+      ":voidcraft-adapter-fake:test",
+      ":voidcraft-application:test",
+      ":voidcraft-diagnostics:test",
+      ":voidcraft-domain:test",
+      ":voidcraft-persistence:test",
+      ":voidcraft-replication:test"
+    ],
+    "cachedTestTasks": [
+      ":voidcraft-build-tools:test",
+      ":voidcraft-contract:test",
+      ":voidcraft-model:test"
+    ],
+    "aggregateJUnitCaseCount": null,
+    "countLimitation": "The console does not provide the complete JUnit case total, and report artifacts were not retained."
+  },
+  "dedicated": {
+    "jobConclusion": "FAILURE",
+    "jobUrl": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45679788145/job/139464759335",
+    "basicBoot": {
+      "status": "PASS",
+      "command": "./scripts/dedicated-server-smoke.sh"
+    },
+    "witnessTests": {
+      "status": "PASS",
+      "count": 113,
+      "command": "python3 -m unittest discover -s verification/repair-drone-live/bastion -p 'test_*.py' -q"
+    },
+    "droneMission": {
+      "status": "PASS",
+      "command": "python3 scripts/repair-drone-smoke.py",
+      "runtime": "Real Minecraft/Fabric dedicated server launched by Gradle runServer on the development classpath, with an observation mod. This is not a packaged-JAR drone mission.",
+      "damageSource": "Six named panels in each phase receive production voidcraftdev damage inject hits; no player Null Star firing is exercised.",
+      "serverExit": 0,
+      "phases": {
+        "overworld": {
+          "status": "PASS",
+          "run": "f5619c3c-fcb6-47d5-91b4-8646e699ddf5",
+          "startTick": 260,
+          "completedTick": 2760,
+          "initialCommits": 0,
+          "restoredTargets": [
+            "dorsal-0",
+            "dorsal-1",
+            "dorsal-2",
+            "dorsal-3",
+            "dorsal-4",
+            "dorsal-5"
+          ],
+          "pendingTasks": 0,
+          "maxSimultaneouslyAway": 6,
+          "finalFleet": {
+            "drones": 6,
+            "active": 0,
+            "docked": 6
+          },
+          "wire": {
+            "samples": 134,
+            "maxEncodedBytes": 1875,
+            "maxTasks": 12,
+            "maxOmittedTasks": 0
+          }
+        },
+        "space": {
+          "status": "PASS",
+          "run": "5a12091e-ddae-4d0d-8c7d-1d1cf610ff1c",
+          "startTick": 2960,
+          "completedTick": 13580,
+          "initialCommits": 12,
+          "restoredTargets": [
+            "dorsal-0",
+            "dorsal-1",
+            "dorsal-2",
+            "dorsal-3",
+            "dorsal-4",
+            "dorsal-5"
+          ],
+          "pendingTasks": 0,
+          "maxSimultaneouslyAway": 6,
+          "finalFleet": {
+            "drones": 6,
+            "active": 0,
+            "docked": 6
+          },
+          "wire": {
+            "samples": 540,
+            "maxEncodedBytes": 1961,
+            "maxTasks": 14,
+            "maxOmittedTasks": 0
+          }
+        }
+      },
+      "acceptance": "Each named cell is observed damaged, then restored to ablative_plate with the exact hull_plating consumption receipt. Complete queues include omitted tasks. All six original drones return to their own physical cradle; 20 consecutive docked observations require positive battery and no fault. Any observed adrift, destroyed or zero-health drone fails the judge.",
+      "healthLimitation": "Positive health is required; maximum health and exact battery/health minima are not inferred from unavailable raw CSVs.",
+      "vacuumPump": {
+        "samples": 63026,
+        "qualified_launches": 13,
+        "positive_transfer_ticks_min": 1212,
+        "positive_transfer_ticks_max": 1305,
+        "final_pressure_pascals_min": 4932.075889011067,
+        "final_pressure_pascals_max": 4998.4031565451305,
+        "interlock_threshold_pascals": 5000
+      }
+    },
+    "laterMatchGate": {
+      "status": "FAIL",
+      "command": "bash ./scripts/match-loop-smoke.sh",
+      "passedChecks": 37,
+      "totalChecks": 39,
+      "serverExit": 0,
+      "failures": [
+        {
+          "match": 1,
+          "staging_ticks": 82,
+          "worst_tick_ms": 1449.659,
+          "limit_ms": 1000
+        },
+        {
+          "match": 2,
+          "staging_ticks": 336,
+          "worst_tick_ms": 6799.49,
+          "limit_ms": 1000
+        }
+      ],
+      "remainingChecks": "Both matches completed and reset to IDLE, removed their ships, restored the force-load baseline, and passed the health archive checks.",
+      "attribution": "Timing summaries do not identify the responsible stack or establish whether this PR caused the stalls. The gate is not waived or weakened."
+    },
+    "hullLint": "SKIPPED"
+  },
+  "client": {
+    "status": "PASS",
+    "jobUrl": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45679788145/job/139476693632",
+    "commands": [
+      "./scripts/client-smoke.sh",
+      "bash ./verification/issue-134-layered-hull/capture.sh",
+      "bash ./verification/issue-126-repair-assets/capture.sh"
+    ],
+    "reportedRepairAssetScreenshots": 20,
+    "limitation": "Capture script success is retained; screenshots are unavailable. These scripts do not verify Damage Control or Drones console interaction."
+  },
+  "protectedJar": {
+    "status": "PASS",
+    "jobUrl": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45679788145/job/139484926543",
+    "commands": [
+      "./gradlew verifyProtectedJar --build-cache --no-daemon --console=plain --stacktrace",
+      "VOIDCRAFT_SERVER_JAR=\"build/libs/${name}-${version}-protected.jar\" bash ./scripts/dedicated-server-smoke.sh",
+      "python3 scripts/protected-jar-live.py --phases \"${phases}\""
+    ],
+    "resolvedPhases": [
+      "persistence",
+      "decompile",
+      "server"
+    ],
+    "fullProtectedJar": false,
+    "checkerUnitTests": 8,
+    "reportedJarSha256": "e90bb8597f4d51df1c4d0b9568a55f8378f91db1c93f79e383dba5b932efea8b",
+    "limitation": "The packaged protected server boots and its selected ship-system phases pass. This does not prove the drone mission on a packaged protected JAR."
+  },
+  "shieldBoundaryTnt": "SKIPPED",
+  "evidence": {
+    "source": "Full completed GitHub job console logs and exact-head witness sources independently inspected on 2026-11-26.",
+    "retainedLogCopySha256": {
+      "dedicated.log": "304d9385dccbe18259ba64ac112e5b880c78ab11fa863da6feeba381da7cd5a3",
+      "protected.log": "5dfc55fd8055844083c2313098e26e25174c407205697e0ba49e27995d9baf4a",
+      "integrity.log": "f9cb9fe71dec9ea662a7e6b7443cdd05d84b36528dff8b2a7dbd06840c6d86a2",
+      "client.log": "5b846f7a8309302b39b5f5b42600967f08a2ce59ddc2ee41eeebc157ebc699e2",
+      "build.log": "beab6952ea273fefaaca29a3fb685e4aab7d4a03ff1e76d0617243e0414f6448"
+    },
+    "artifactsReturnedByApi": 0,
+    "artifactUploadFailure": "Artifact storage quota has been hit",
+    "rawMissionCsvAvailable": false,
+    "exactBuiltJarAvailable": false,
+    "renderedScreenshotsAvailable": false,
+    "limitations": [
+      "Console PASS summary and pressure summaries are retained; unavailable raw CSVs cannot be independently re-judged.",
+      "No actual Damage Control to Drones click sequence is demonstrated.",
+      "No two-client or LAN drone run is demonstrated.",
+      "No player-fired Null Star to automatic repair sequence is demonstrated.",
+      "Stationary Bastion acceptance does not establish moving/rotating carriers or every preset hull."
+    ],
+    "reviewedWitnessBlobShas": {
+      "scripts/repair-drone-smoke.py": "de173bef82cd078a87d35cb4add4508005584e0e",
+      "verification/repair-drone-live/bastion/exercise.py": "0f70ff77352e9bd92f011f7dd10a41decb9bb07f",
+      "verification/repair-drone-live/bastion/prepare.py": "7886d6faa87a66caccf56b7310218374ef8fcc8d",
+      "verification/repair-drone-live/bastion/README.md": "9919950a747329bea1f8860251177736426042d2"
+    }
+  }
+}

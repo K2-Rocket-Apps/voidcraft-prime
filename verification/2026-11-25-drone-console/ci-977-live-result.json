@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "run": 45663200524,
+  "job": 139395748747,
+  "url": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45663200524",
+  "head": "d45b66c47e64b8430ee52fb4e9cbda86c8b1baeb",
+  "checkout": {
+    "sha": "67891fc7bdafedffbcf762589bf70d84e2e48bd6",
+    "tree": "dab9c8de0e81ad4e3f627b08689ffb6eda90b5ca",
+    "parents": [
+      "2bef40a08f85b702aee321a9224ed40d6256f065",
+      "d45b66c47e64b8430ee52fb4e9cbda86c8b1baeb"
+    ],
+    "message": "Merge d45b66c47e64b8430ee52fb4e9cbda86c8b1baeb into 2bef40a08f85b702aee321a9224ed40d6256f065"
+  },
+  "jobConclusion": "FAILURE",
+  "basicDedicatedBoot": "PASS",
+  "strictDroneMission": {
+    "status": "PASS",
+    "serverExit": 0,
+    "scope": "live dedicated server; Overworld and vacuum automatic repair/redock, real pumping and wire encoding",
+    "phases": {
+      "overworld": {
+        "run": "2fe1d697-7d63-4a0f-9b22-52fe00e8d64e",
+        "status": "PASS",
+        "startTick": 280,
+        "initialCommits": 0,
+        "queue": {
+          "complete": true,
+          "pendingTasks": 0,
+          "lastTick": 3060,
+          "reason": "Waiting for two fresh empty complete repair queue observations"
+        },
+        "flight": {
+          "complete": true,
+          "maxAway": 6,
+          "lastTick": 3060,
+          "observedThroughTick": 3060,
+          "reason": "Waiting for deployment and 20 healthy docked observations"
+        },
+        "restoredTargets": [
+          "dorsal-0",
+          "dorsal-1",
+          "dorsal-2",
+          "dorsal-3",
+          "dorsal-4",
+          "dorsal-5"
+        ],
+        "materialJoin": "Each named damaged panel matched an actual hull_plating consumption receipt and restored ablative_plate block",
+        "finalFleet": {
+          "drones": 6,
+          "active": 0,
+          "docked": 6,
+          "states": [
+            "DOCKED_CHARGING",
+            "DOCKED_IDLE",
+            "DOCKED_IDLE",
+            "DOCKED_IDLE",
+            "DOCKED_IDLE",
+            "DOCKED_IDLE"
+          ]
+        },
+        "wire": {
+          "samples": 148,
+          "maxEncodedBytes": 1431,
+          "maxTasks": 12,
+          "maxOmittedTasks": 0
+        }
+      },
+      "space": {
+        "run": "744603fb-78e0-41a3-8d2f-d307485b1965",
+        "status": "PASS",
+        "startTick": 3260,
+        "initialCommits": 12,
+        "queue": {
+          "complete": true,
+          "pendingTasks": 0,
+          "lastTick": 14360,
+          "reason": "Waiting for two fresh empty complete repair queue observations"
+        },
+        "flight": {
+          "complete": true,
+          "maxAway": 6,
+          "lastTick": 14360,
+          "observedThroughTick": 14360,
+          "reason": "Waiting for deployment and 20 healthy docked observations"
+        },
+        "restoredTargets": [
+          "dorsal-0",
+          "dorsal-1",
+          "dorsal-2",
+          "dorsal-3",
+          "dorsal-4",
+          "dorsal-5"
+        ],
+        "materialJoin": "Each named damaged panel matched an actual hull_plating consumption receipt and restored ablative_plate block",
+        "finalFleet": {
+          "drones": 6,
+          "active": 0,
+          "docked": 6,
+          "states": [
+            "DOCKED_IDLE",
+            "DOCKED_CHARGING",
+            "DOCKED_IDLE",
+            "DOCKED_IDLE",
+            "DOCKED_IDLE",
+            "DOCKED_IDLE"
+          ]
+        },
+        "wire": {
+          "samples": 564,
+          "maxEncodedBytes": 1961,
+          "maxTasks": 14,
+          "maxOmittedTasks": 0
+        }
+      }
+    },
+    "relocation": "ship 1 arrived in voidcraft:space at (150040.5, 128.5, 3000.5) after 1 ticks; 0 player(s) put back aboard",
+    "residencyCommands": [
+      "execute in voidcraft:space run forceload add 149984 2896 150111 3135"
+    ],
+    "vacuumPump": {
+      "samples": 65917,
+      "qualifiedLaunchHolds": 13,
+      "positiveTransferTicksMin": 1265,
+      "positiveTransferTicksMax": 1349,
+      "finalPressurePascalsMin": 4924.111945389011,
+      "finalPressurePascalsMax": 4979.337772432833,
+      "interlockThresholdPascals": 5000,
+      "qualification": "Actual positive transfers for more than 600 ticks in one uninterrupted outer-pressure hold, threshold reached, then measured motion and completed launch"
+    },
+    "paidOverworldCommits": 12,
+    "paidSpaceCommitTotal": null,
+    "exactMinimumBattery": null,
+    "exactMinimumHealth": null
+  },
+  "laterMatchGate": {
+    "status": "FAIL",
+    "passedChecks": 37,
+    "totalChecks": 39,
+    "serverExit": 0,
+    "failures": [
+      {
+        "match": 1,
+        "stage": "STAGING",
+        "scheduledTicks": 64,
+        "maximumWholeTickMs": 1353.117,
+        "limitMs": 1000
+      },
+      {
+        "match": 2,
+        "stage": "STAGING",
+        "scheduledTicks": 179,
+        "maximumWholeTickMs": 1710.697,
+        "limitMs": 1000
+      }
+    ],
+    "remainingChecks": "Both matches completed all six transitions, ended DRAW, reset ships/forced chunks/crew/records to zero, and passed health archive checks",
+    "attribution": "Completed timing summaries do not identify the responsible stack or component; no gate waiver or cause attribution is made."
+  },
+  "hullLint": "SKIPPED",
+  "evidence": {
+    "completedConsoleLog": {
+      "path": "verification-work/ci977/dedicated/completed-job.log",
+      "sha256": "471de6b0394bdb9793c9ce8bd3e33eb05ba3897eedbba7dfca75f2f12db072f7"
+    },
+    "parsedConsoleJudgeObjects": {
+      "path": "verification-work/ci977/dedicated/console-json-objects.json",
+      "sha256": "71bdeb74c71481385c95a7b9724c5ba12131db419b818945009bf5b2dc7d12ef"
+    },
+    "sourceIdentity": {
+      "path": "verification-work/ci977/dedicated/source-identity.json",
+      "sha256": "fcbcb6f9e323b2e63836a61b18cbe51771a8bde8d3ccd0e6f2860d0179a9499e"
+    },
+    "jobSteps": {
+      "path": "verification-work/ci977/dedicated/job-steps.json",
+      "sha256": "ca1dc0ea3b339d3544c468860338f8de3ef7980f7bd6772498042a67b6bdf1e4"
+    },
+    "artifactApiCount": 0,
+    "retentionFailure": "GitHub artifact storage quota hit",
+    "scopeLimit": "Metrics are the completed live console judge output. Raw CSV/server log artifacts were not retained, so no independent raw rejudge or unprinted space commit/battery/health totals are claimed."
+  }
+}

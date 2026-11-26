@@ -153,3 +153,111 @@ fit-out record says so; reload, chunk load, dock, recall, repair, ship copy and 
 - **Open for Stage 5/6.** Bays are fitted and preset drones commissioned by Stage 5 (until then no ship has a fleet
   and the drone tick does nothing); a DISABLED_ADRIFT drone has no recovery yet; the threat signal is shield impacts
   and hull hits (not yet sensor contacts).
+
+## Amendment 1: automatic dispatch must recover from a failed launch (2026-11-25)
+
+The 2026-11-25 playtest reported a drone-console crash during a Bastion launch and a separate failure to deploy
+under Nullstar fire. The crash is the decompression projection's wire-budget defect, documented with its packet
+regressions. The uploaded log does not contain enough task or combat telemetry to identify which scheduler gate
+blocked the separate automatic deployment; the following defects were reproduced against its exact build source.
+
+A drone in `PREFLIGHT` previously kept its task indefinitely when the physical bay returned a durable fault. That
+assignment prevented every healthy bay from attempting the repair. A confirmed `BAY_DAMAGED` now releases the
+assignment immediately. Other physical refusals retain the job for up to 600 simulation ticks without mechanism
+progress, then release it and impose the existing 200-tick retry interval on that drone. Normal door movement,
+measured lift motion or gas actually transferred toward the pressure target renews the wait. A partly raised drone
+reverses through the physical controller; it is never
+teleported to the cradle and keeps its materials until it has actually docked. Pressure, obstruction, power and
+Fleet Battle gates continue to decide movement.
+
+Pressure equalisation is physical progress even while the drone stays on its lift. The rated pump moves only
+2 moles per tick, so an intact 64-cell Bastion chamber takes more than 600 ticks to reach the exterior-door
+threshold in vacuum. `DroneBayDoorPort.Step.progressed` carries actual successful work across the domain boundary;
+the production bay sets it from the positive amount returned by `CompartmentAtmosphereSystem.transfer`, after the
+pressure direction, reserve, topology and power checks. A pump request, supplied power alone or a zero transfer
+does not renew the deadline. The existing three-argument step constructor defaults this evidence to false.
+
+Automatic orders also used to label a stocked carrier `MATERIAL_MISSING` on its first bounded cargo transfer and
+discard its planned route. They now retain the pending order as manual dispatch does while physical material moves
+from cargo to locker. A positive cargo observation never counts as a successful withdrawal: after 100 simulation
+ticks without additional required items reaching the locker, the order yields with `MATERIAL_MISSING` and its
+material cooldown. Other available work can then proceed. Missing supplies still prevent launch, and only the
+shared repair system consumes the successful mission's escrow.
+
+`DroneAutomaticDeploymentTest` covers automatic failover from a damaged or persistently interlocked bay, a
+temporary interlock, physical reversal of a raised lift, immediate continuation after real cargo transfer, absent
+cargo and a stale positive cargo observation whose withdrawals fail. A long successful pressure transfer retains
+the original mission beyond 1,500 ticks, while repeated pump requests with zero transfer still yield to another
+bay. `DroneBayPumpTest` checks the actual rated pump's duration and conservation for a 64-cell vacuum cycle.
+These are in-process tests through the real
+repair system and its inventory/access chain, with a controlled physical-bay boundary. They do not replace the
+dedicated-server and real-client qualification in `verification/repair-drone-live/bastion/` or establish the cause
+of the older space Strake equalisation investigation (#800).
+
+## Amendment 2: flight traffic must clear the whole moving bay (2026-11-25)
+
+The first real-server run of the follow-up launched all six Bastion drones and restored five of
+the six damaged panels with material receipts, but the fleet did not recover. One drone exhausted
+its battery. A deterministic six-drone reproduction identified a mismatch between the domain's
+airframe-only traffic checks and the physical bay's wider shaft and hatch-pocket clearance.
+A lower-ID returning drone could wait beside a higher-ID docking drone, obstruct the bay's
+required volume, and refuse to yield under the ordinary return/ID priority rule. Neither could move.
+
+`DroneBayTravel.clearanceRegions` is the shared model-space definition of those shaft and pocket
+volumes. The physical adapter uses the same regions for its existing world-entity and neighbouring
+hull checks; their dimensions and safety requirements are not reduced. A drone mechanically
+constrained in `PREFLIGHT` or `DOCKING` owns its bay reservation regardless of its drone ID.
+
+A drone in transit or returning that obstructs that reservation must yield through checked airspace to a pose
+whose complete airframe clears every active bay region. The escape sweep cannot enter another
+bay region that it did not already occupy. The reservation remains associated with the yielding
+drone until the mechanism leaves its constrained state, so an immediate route retry cannot put
+the blocker back into the same corridor. Ordinary drone-body separation still applies at every
+step. When no checked escape exists, movement remains refused; the system does not teleport a
+drone, disable collision checks, manufacture battery charge or bypass a door interlock.
+
+A flyer already at its checked holding pose can wait longer than the ordinary navigation deadline
+while its constrained bay owner makes measured mechanical or gas-transfer progress. Only progress
+in the current or immediately preceding fleet tick renews that dependent wait; the one-tick allowance
+handles rotating fleet tick order. An idle owner, a requested pump or available power does not renew
+it, and the waiting flyer's battery still drains. A controlled 1,265-tick launch/recovery hold
+reproduces the former false navigation timeout and verifies the corrected coordination. This port
+fixture does not simulate gas; actual flow remains the responsibility of the pump and live tests.
+
+`DroneBayTrafficTest` exercises six capital bays with production travel and clearance geometry,
+repair and return missions, and pairwise airframe separation. This deterministic regression is
+additional evidence, not a replacement for the real Overworld and vacuum cycles. The live witness
+retains per-drone navigation and actual obstruction identity so a future failure can distinguish
+another drone from debris, an item or another world entity.
+
+## Amendment 3: returning through a pressure cycle costs flight energy (2026-11-25)
+
+The traffic regression also runs with 512 items behind a bounded `ShipCargoPort` fixture and an
+empty drone locker. That forces repeated material-loading sorties, as observed in the
+first live run. Adding controlled 1,265-tick launch and recovery pressure holds exposed a separate
+energy defect: dispatch and recall priced the mechanical return stroke but omitted pressure
+conditioning. A partly charged drone could finish its work and run out of battery inside recovery.
+This was reproduced in the controlled fixture; the first live Overworld failure does not establish
+that a vacuum pressure cycle caused its battery exhaustion.
+
+`DroneBayDoorPort.recoveryDelayTicks` supplies a read-only forecast of the additional powered-flight
+ticks required on return. The physical adapter derives it from current pressures, chamber volume,
+the rated pump flow, molar pressure conversion and the real door interlock threshold. A shaft bay
+must budget for refilling after returning from exterior pressure; the currently pressurised chamber
+before departure is not the return condition. A small bay's parked chamber can refill from its
+cabin while the drone is away, so its next exterior conditioning is included instead. The default
+aperture port adds no pressure work. Reading a forecast moves no gas and draws no power.
+
+The same forecast is charged to automatic and manual dispatch, the final departure check and
+airborne return margins. A docked sortie needs a fresh valid estimate. During a mission the
+validated cost can survive at most 600 consecutive ticks of unavailable atmosphere data, retaining
+the greatest valid cost observed while away. Fresh observations during preflight prevent a long
+healthy pump from making the estimate stale before flight begins. An empty or dirty reading never
+refreshes this evidence, and console reads do not mutate its age. With no valid mission estimate
+or prolonged unavailability, the return calculation is conservative. Finite calculations saturate
+before they can overflow the energy budget.
+
+Known equal-pressure, zero-conditioning conditions do not acquire a new unconditional breach
+ban. Actual gas transfer still requires the existing sealed, distinct compartments and usable
+pressure reserve, and the driven controller still decides every movement. Battery capacity,
+charging, cargo transfer limits and physical safety checks are unchanged.

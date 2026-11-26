@@ -24,8 +24,9 @@ import org.valkyrienskies.core.api.ships.DragController;
  *
  * <p>Voidcraft flies its ships itself (the Helm, the autopilot, lift engines for weight), and no
  * Voidcraft system reads Valkyrien Skies' drag or lift, so a capital hull loses nothing it uses. A
- * hull is capital here by its voxel bound, which Valkyrien Skies keeps and which costs nothing to
- * read, never by counting its blocks. Smaller hulls keep the aerodynamics they fly with today.
+ * hull qualifies by its cheap voxel bound or its known occupied workload. The build supplies an already
+ * materialized count before streaming; older saves use a bounded resident-section count at load. Smaller
+ * hulls keep the aerodynamics they fly with today (Amendment 3).
  *
  * <p><b>The queue a disabled controller leaves behind.</b> A disabled controller still queues an event
  * for every block change on the ship and removes events only while enabled, so without more its queue
@@ -56,11 +57,24 @@ final class VsCapitalAerodynamics {
      * @return true when the bound holds at least {@link #CAPITAL_BOUND_CELLS} cells
      */
     static boolean applies(AABBic voxels) {
-        if (voxels == null) {
-            return false;
-        }
-        return CapitalHullBound.reaches((long) voxels.maxX() - voxels.minX(), (long) voxels.maxY() - voxels.minY(),
-                (long) voxels.maxZ() - voxels.minZ());
+        return applies(voxels, 0L);
+    }
+
+    /** Includes the already materialized build or a bounded count of resident occupied cells. */
+    static boolean applies(AABBic voxels, long knownBlocks) {
+        return knownBlocks >= CapitalHullBound.WORKLOAD_BLOCKS || voxels != null
+                && CapitalHullBound.reaches((long) voxels.maxX() - voxels.minX(),
+                        (long) voxels.maxY() - voxels.minY(), (long) voxels.maxZ() - voxels.minZ());
+    }
+
+    /** A smaller bound cannot possibly contain the workload cutoff, so it needs no occupancy read. */
+    static boolean couldReachWorkload(AABBic voxels) {
+        if (!VsOccupiedBlockCount.valid(voxels)) { return false; }
+        long x = (long) voxels.maxX() - voxels.minX();
+        long y = (long) voxels.maxY() - voxels.minY();
+        long z = (long) voxels.maxZ() - voxels.minZ();
+        long cutoff = CapitalHullBound.WORKLOAD_BLOCKS;
+        return x >= cutoff || y >= cutoff || z >= cutoff || x * y >= cutoff || x * y * z >= cutoff;
     }
 
     /**

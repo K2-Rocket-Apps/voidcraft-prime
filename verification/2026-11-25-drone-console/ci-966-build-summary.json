@@ -1,0 +1,99 @@
+{
+  "repository": "K2-Rocket-Apps/voidcraft-prime",
+  "pullRequest": 805,
+  "headSha": "3a4f6de104676206441db9fcc7960d5c2447298c",
+  "runId": 45574052367,
+  "jobId": 139067569990,
+  "jobName": "Build, checks, and unit tests",
+  "conclusion": "success",
+  "jobUrl": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45574052367/job/139067569990",
+  "gradle": {
+    "result": "BUILD SUCCESSFUL",
+    "duration": "45m 33s",
+    "tasks": 93,
+    "executed": 83,
+    "fromCache": 10
+  },
+  "compilation": {
+    "rootMain": "passed",
+    "rootClient": "passed",
+    "allRequiredModules": "passed"
+  },
+  "architecture": {
+    "source": {
+      "modules": 14,
+      "sourceFiles": 5039,
+      "resourceFiles": 750,
+      "sourceLines": 881209,
+      "references": 90327,
+      "violations": 0
+    },
+    "bytecode": {
+      "classRoots": 10,
+      "violations": 0
+    },
+    "format": {
+      "findings": 0
+    }
+  },
+  "javaTests": {
+    "tests": 11491,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 5,
+    "suites": 1836,
+    "passed": 11486,
+    "fresh": {
+      "tests": 9385,
+      "passed": 9380,
+      "skipped": 5
+    },
+    "fromCache": {
+      "tests": 2106,
+      "tasks": {
+        "voidcraft-model:test": 1860,
+        "voidcraft-build-tools:test": 246
+      }
+    },
+    "changedAreaTestsWereFresh": true
+  },
+  "skipExplanation": {
+    "count": 5,
+    "reason": "Windows-only tests skipped on the Linux runner; conditions checked in source at this exact head.",
+    "cases": [
+      {
+        "class": "dev.voidcraft.client.lumen.services.LocalRuntimeServiceTest",
+        "method": "programsAloneAreNotAnInstall",
+        "condition": "Assumptions.assumeTrue(sherpa != null && sherpa.platform().os() == Platform.Os.WINDOWS)"
+      },
+      {
+        "class": "dev.voidcraft.persistence.shield.FileShieldStoreWindowsTest",
+        "tests": 4,
+        "condition": "@EnabledOnOs(OS.WINDOWS)"
+      }
+    ]
+  },
+  "focusedFreshTests": {
+    "DecompressionStatePacketTest": 8,
+    "DecompressionDeliveryIntegrationTest": 4,
+    "DecompressionProjectorTest": 7,
+    "DecompressionReplicationCoordinatorTest": 6,
+    "DroneAutomaticDeploymentTest": 8,
+    "DroneBayPumpTest": 3,
+    "NullstarDroneRepairIntegrationTest": 1
+  },
+  "nonfatalDiagnostic": {
+    "type": "org.cadixdev.mercury.shadow.org.eclipse.jdt.core.compiler.InvalidInputException: Invalid_Character_Constant",
+    "task": "remapSourcesJar",
+    "note": "Logged by source remapping during documentation comment parsing; no source path is given. The task and build succeeded. This evidence does not attribute the diagnostic to these changes."
+  },
+  "artifact": {
+    "id": 15005928414,
+    "name": "build-reports",
+    "bytes": 24942762,
+    "sha256": "c65e4eb8519d78ecbefcaa7451df74c08d66632a0fdb33d41b0a2cd38fa58bf2",
+    "sha256VerifiedAgainstGitHub": true,
+    "url": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45574052367/artifacts/15005928414"
+  },
+  "scope": "Completed full build evidence only. Dedicated-server smoke evidence is collected separately."
+}

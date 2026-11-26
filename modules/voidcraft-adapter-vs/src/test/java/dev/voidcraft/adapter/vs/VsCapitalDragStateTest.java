@@ -48,6 +48,24 @@ class VsCapitalDragStateTest {
     }
 
     @Test
+    void aKnownConstructionWorkloadProtectsBeforeAnyBoundAndNeverAddsRepeatedCounts() {
+        var controller = shaped(5);
+        var state = new VsCapitalDragState("known construction", true, 100);
+        state.prepare(103_688);
+        state.prepare(103_688);
+        assertFalse(state.protect(null, mustNotBeAsked(), at(0)), "repeated 100k probe hints do not add up");
+        state.prepare(203_415);
+        assertTrue(state.protect(null, () -> controller, at(1)), "the planned Bastion is protected before streaming");
+        assertEquals(5, controller.queued());
+        state.protect(null, () -> controller, at(100));
+        assertEquals(5, controller.queued(), "protect-only load/frame callbacks never take the drain's budget");
+        state.reconcile(null, () -> null, at(100));
+        assertEquals(5, controller.queued(), "an absent current controller is still skipped after the gate opens");
+        state.reconcile(null, () -> controller, at(100));
+        assertEquals(0, controller.queued());
+    }
+
+    @Test
     @DisplayName("a hull below the capital size is left alone and her controller is never asked for")
     void aSmallHullIsLeftAlone() {
         VsCapitalDragState state = new VsCapitalDragState("ship#1", true, 100);

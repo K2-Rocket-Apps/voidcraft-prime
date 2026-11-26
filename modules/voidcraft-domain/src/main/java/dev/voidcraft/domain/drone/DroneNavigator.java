@@ -40,6 +40,8 @@ public final class DroneNavigator {
     public static final int MAX_TOTAL_NODES = 262_144;
     public static final int MAX_TOTAL_BOXES = 16_384;
     public static final int MAX_PATH_CELLS = 8_192;
+    /** Eight physical bays have at most one shaft and one roof-pocket region each. */
+    public static final int MAX_RESERVED_REGIONS = 16;
     private static final int INITIAL_NODES = 4_000;
     private static final int COARSE_STEP = 8;
     private static final int MAX_MARGIN = 256;
@@ -54,13 +56,34 @@ public final class DroneNavigator {
 
     /** Stable owner tokens isolate cancellations even when two drones happen to ask the same geometric question. */
     public record Request(ShipKey ship, BlockCell from, BlockCell target, ComponentGrade grade, boolean docking,
-            boolean limp, long ownerToken, Optional<BlockCell> restoredCell) {
+            boolean limp, long ownerToken, Optional<BlockCell> restoredCell, List<BlockRegion> reservedRegions,
+            Optional<ModelPoint> arrival) {
         public Request {
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(from, "from");
             Objects.requireNonNull(target, "target");
             Objects.requireNonNull(grade, "grade");
             restoredCell = Objects.requireNonNull(restoredCell, "restoredCell");
+            Objects.requireNonNull(reservedRegions, "reservedRegions");
+            if (reservedRegions.size() > MAX_RESERVED_REGIONS) {
+                throw new IllegalArgumentException("too many reserved regions");
+            }
+            reservedRegions = List.copyOf(reservedRegions);
+            arrival = Objects.requireNonNull(arrival, "arrival");
+            if (arrival.isPresent()) {
+                ModelPoint point = arrival.orElseThrow();
+                if (!docking || !Double.isFinite(point.x()) || !Double.isFinite(point.y())
+                        || !Double.isFinite(point.z()) || Math.abs(point.x() - (target.x() + .5)) > .5
+                        || Math.abs(point.y() - (target.y() + .5)) > .5
+                        || Math.abs(point.z() - (target.z() + .5)) > .5) {
+                    throw new IllegalArgumentException("physical arrival must lie within the docking target cell");
+                }
+            }
+        }
+
+        public Request(ShipKey ship, BlockCell from, BlockCell target, ComponentGrade grade, boolean docking,
+                boolean limp, long ownerToken, Optional<BlockCell> restoredCell) {
+            this(ship, from, target, grade, docking, limp, ownerToken, restoredCell, List.of(), Optional.empty());
         }
 
         public Request(ShipKey ship, BlockCell from, BlockCell target, ComponentGrade grade, boolean docking,
@@ -77,11 +100,30 @@ public final class DroneNavigator {
         }
 
         public Request ownedBy(long owner) {
-            return new Request(ship, from, target, grade, docking, limp, owner, restoredCell);
+            return new Request(ship, from, target, grade, docking, limp, owner, restoredCell, reservedRegions, arrival);
         }
 
         public Request withBlockedCell(BlockCell cell) {
-            return new Request(ship, from, target, grade, docking, limp, ownerToken, Optional.of(cell));
+            return new Request(ship, from, target, grade, docking, limp, ownerToken, Optional.of(cell),
+                    reservedRegions, arrival);
+        }
+
+        public Request avoiding(List<BlockRegion> regions) {
+            return new Request(ship, from, target, grade, docking, limp, ownerToken, restoredCell, regions, arrival);
+        }
+
+        public Request arrivingAt(ModelPoint position) {
+            return new Request(ship, from, target, grade, docking, limp, ownerToken, restoredCell, reservedRegions,
+                    Optional.of(position));
+        }
+
+        public Request startingAt(BlockCell position) {
+            return new Request(ship, position, target, grade, docking, limp, ownerToken, restoredCell, reservedRegions,
+                    arrival);
+        }
+
+        ModelPoint position(BlockCell cell) {
+            return cell.equals(target) ? arrival.orElseGet(cell::centreInModel) : cell.centreInModel();
         }
 
         int estimate(BlockCell cell) {
@@ -436,6 +478,49 @@ public final class DroneNavigator {
         return cell;
     }
 
+    /** A safe continuous escape must not round back into a reservation or treat a deferred read as blocked. */
+    Optional<BlockCell> departureAvoiding(Request request, ModelPoint pose, TickStamp now) {
+        return selectDeparture(request, pose, now).cell();
+    }
+
+    /** Keeps a proven blocked departure distinct from unavailable geometry or this tick's exhausted budget. */
+    record Departure(Optional<BlockCell> cell, Clearance clearance) {
+        Departure {
+            Objects.requireNonNull(cell, "cell");
+            Objects.requireNonNull(clearance, "clearance");
+            if (cell.isPresent() != (clearance == Clearance.CLEAR)) {
+                throw new IllegalArgumentException("a clear departure needs exactly one selected cell");
+            }
+        }
+    }
+
+    Departure selectDeparture(Request request, ModelPoint pose, TickStamp now) {
+        DroneEnvelope envelope = DroneEnvelope.of(request.grade(), request.limp());
+        List<BlockCell> candidates = new ArrayList<>();
+        BlockCell containing = pose.containingCell();
+        candidates.add(containing);
+        for (int[] face : FACES) {
+            candidates.add(containing.offset(face[0], face[1], face[2]));
+        }
+        Clearance unavailable = Clearance.BLOCKED;
+        for (BlockCell candidate : candidates) {
+            ModelPoint first = request.position(candidate);
+            if (request.reservedRegions().stream()
+                    .anyMatch(region -> DroneTraffic.intersects(pose, first, body(envelope), region))) {
+                continue;
+            }
+            Clearance clearance = sweep(request.ship(), pose, first, envelope, now);
+            if (clearance == Clearance.CLEAR) {
+                return new Departure(Optional.of(candidate), Clearance.CLEAR);
+            }
+            if (clearance == Clearance.DEFERRED
+                    || clearance == Clearance.UNKNOWN && unavailable != Clearance.DEFERRED) {
+                unavailable = clearance;
+            }
+        }
+        return new Departure(Optional.empty(), unavailable);
+    }
+
     private Plan pending(Request request, WaitReason reason) {
         Search search = searches.get(request);
         if (search != null) {
@@ -554,7 +639,18 @@ public final class DroneNavigator {
 
     private static Clearance localSweep(ShipKey ship, ModelPoint from, ModelPoint to, DroneEnvelope envelope,
             Reader reader, Optional<BlockCell> restored) {
+        return localSweep(ship, from, to, envelope, reader, restored, List.of());
+    }
+
+    private static Clearance localSweep(ShipKey ship, ModelPoint from, ModelPoint to, DroneEnvelope envelope,
+            Reader reader, Optional<BlockCell> restored, List<BlockRegion> reserved) {
         DroneAirframeBounds body = body(envelope);
+        for (BlockRegion region : reserved) {
+            if (DroneTraffic.intersects(from, to, body, region)) {
+                reader.blocked(region.min());
+                return Clearance.BLOCKED;
+            }
+        }
         if (restored.isPresent() && DroneCollision.sweep(from, to, body, restored.orElseThrow(),
                 List.of(BlockCollisionBox.FULL_CELL))) {
             reader.blocked(restored.orElseThrow());
@@ -1222,12 +1318,13 @@ public final class DroneNavigator {
         }
 
         private Clearance edge(BlockCell from, BlockCell to) {
-            if (blockedExternally(request.ship(), from, to)) {
+            if (blockedExternally(request.ship(), request.position(from).containingCell(),
+                    request.position(to).containingCell())) {
                 obstruction = to;
                 return Clearance.BLOCKED;
             }
-            Clearance result = localSweep(request.ship(), from.centreInModel(), to.centreInModel(), envelope, this,
-                    request.obstacle());
+            Clearance result = localSweep(request.ship(), request.position(from), request.position(to), envelope,
+                    this, request.obstacle(), request.reservedRegions());
             if (result == Clearance.UNKNOWN && cost.containsKey(from)) {
                 waitingNodes.add(from);
             }
@@ -1240,7 +1337,8 @@ public final class DroneNavigator {
             }
             ModelPoint station = workStation(request.target(), cell, request.grade());
             return !blockedExternally(request.ship(), cell, station.containingCell())
-                    && localSweep(request.ship(), cell.centreInModel(), station, envelope, this, request.obstacle())
+                    && localSweep(request.ship(), cell.centreInModel(), station, envelope, this, request.obstacle(),
+                            request.reservedRegions())
                     == Clearance.CLEAR
                     && workspace(request.target(), station, request.grade(), this) == Clearance.CLEAR;
         }
@@ -1318,8 +1416,8 @@ public final class DroneNavigator {
                 charge(request.ship(), request, 1);
                 BlockCell from = completed.get(Math.max(0, validatedSegments - 1));
                 BlockCell to = completed.get(validatedSegments);
-                Clearance local = localSweep(request.ship(), from.centreInModel(), to.centreInModel(),
-                        envelope, reader, request.obstacle());
+                Clearance local = localSweep(request.ship(), request.position(from), request.position(to),
+                        envelope, reader, request.obstacle(), request.reservedRegions());
                 if (local == Clearance.UNKNOWN) {
                     return new Plan.Pending(WaitReason.AIRSPACE_UNKNOWN);
                 }
@@ -1327,13 +1425,13 @@ public final class DroneNavigator {
                     reset(now);
                     return new Plan.Pending(WaitReason.GEOMETRY_CHANGED);
                 }
-                DroneAirspace.Passage external = airspace.externalClearance(request.ship(), from.centreInModel(),
-                        to.centreInModel(), body(envelope), now);
+                DroneAirspace.Passage external = airspace.externalClearance(request.ship(), request.position(from),
+                        request.position(to), body(envelope), now);
                 if (external == DroneAirspace.Passage.UNKNOWN) {
                     return new Plan.Pending(WaitReason.AIRSPACE_UNKNOWN);
                 }
                 if (external == DroneAirspace.Passage.BLOCKED) {
-                    rememberObstacle(request.ship(), from.centreInModel(), to.centreInModel(), now);
+                    rememberObstacle(request.ship(), request.position(from), request.position(to), now);
                     if (validatedSegments == 0) {
                         return new Plan.Unreachable(FailureReason.START_BLOCKED, false);
                     }
@@ -1347,7 +1445,7 @@ public final class DroneNavigator {
                 ModelPoint station = workStation(request.target(), end, request.grade());
                 Clearance work = workspace(request.target(), station, request.grade(), reader);
                 Clearance approach = localSweep(request.ship(), end.centreInModel(), station,
-                        envelope, reader, request.obstacle());
+                        envelope, reader, request.obstacle(), request.reservedRegions());
                 if (work == Clearance.UNKNOWN || approach == Clearance.UNKNOWN) {
                     return new Plan.Pending(WaitReason.AIRSPACE_UNKNOWN);
                 }

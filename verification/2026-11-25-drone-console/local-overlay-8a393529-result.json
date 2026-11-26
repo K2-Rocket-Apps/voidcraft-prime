@@ -1,0 +1,145 @@
+{
+  "schema": 1,
+  "result": "FAIL",
+  "scope": "Real Minecraft 1.20.1 / Fabric / Valkyrien Skies 2.4.11 dedicated-server experiment using a local compiled-class overlay; not packaged CI968 qualification.",
+  "publishedOverlayHead": "8a393529e559068199a62fc514ee1337818addcc",
+  "parent": {
+    "workflowRun": 45591055285,
+    "mergeCommit": "a53b4943afcdc298fec04af120ea98b68e359405",
+    "artifactId": 15013218749,
+    "artifactName": "voidcraft-prime-jar",
+    "artifactZipSha256": "5e3e4fe0b2714c9b1412b1b75249da1e343b8544bb45e77d1e6fe45ed4cbdfe8",
+    "packagedJarSha256": "e28691b822ef45ec66cd1561dddfc2eed55c2ec5ff5ec94037d57fe61a81cc13"
+  },
+  "provenance": {
+    "verifiedProductionSources": 97,
+    "verifiedCompiledClasses": 275,
+    "unchangedParentEntries": 7918,
+    "runtimeOverlayJarSha256": "f80bd7e29f508578efe23ecbf9696bf6e9a81acb30a2639c92189b593126e9b6",
+    "method": "Sources and named class payloads matched the published-head Java17 seal; all remapped runtime replacements matched the overlay; other runtime entries matched the SHA-verified CI967 parent. Published witness judges were unchanged."
+  },
+  "overworld": {
+    "result": "PASS",
+    "startTick": 300,
+    "completionTick": 3340,
+    "namedTargetsRestored": 6,
+    "paidRepairTasks": 12,
+    "consumed": {
+      "voidcraft:hull_plating": 12
+    },
+    "pendingRepairTasks": 0,
+    "emptyQueueTicks": [
+      3320,
+      3340
+    ],
+    "physicallyDockedDrones": 6,
+    "mechanicalLaunches": 12,
+    "mechanicalRecoveries": 12,
+    "minimumBatteryPercent": 65,
+    "minimumHealth": 250,
+    "wire": {
+      "samples": 161,
+      "maxEncodedBytes": 1379,
+      "maxTasks": 12,
+      "maxOmittedTasks": 0
+    }
+  },
+  "vacuum": {
+    "result": "FAIL",
+    "startTick": 3540,
+    "firstAdriftTick": 10020,
+    "failureObservedThroughTick": 10040,
+    "failedDrone": 17,
+    "failedBay": 1,
+    "state": "DISABLED_ADRIFT",
+    "health": 250,
+    "firstDisplayedZeroBatteryTick": 9960,
+    "pendingRepairTasks": 6,
+    "namedTargetsRestored": 4,
+    "paidRepairTasks": 6,
+    "consumed": {
+      "voidcraft:hull_plating": 6
+    },
+    "mechanicalLaunches": 8,
+    "mechanicalRecoveries": 2,
+    "maxSimultaneouslyAway": 6,
+    "wire": {
+      "samples": 334,
+      "maxEncodedBytes": 1961,
+      "maxTasks": 14,
+      "maxOmittedTasks": 0
+    },
+    "pressureSubgate": {
+      "result": "PASS",
+      "completedLaunchesWithSingleLongHold": 8,
+      "positiveTransferTickRange": [
+        1265,
+        1403
+      ],
+      "interlockThresholdPascals": 5000,
+      "actualRatedFlowMolesPerTick": 2,
+      "conservationAndTargetDirectionChecked": true
+    }
+  },
+  "starvationTimeline": [
+    {
+      "tick": 5524,
+      "event": "Drone 17 completes a paid repair, then returns."
+    },
+    {
+      "tick": 5620,
+      "event": "First observed traffic hold for drone 17 behind drone 18 / bay 2 recovery; obstruction coordinates match drone 18's physical pose. Drone 17 has 73% battery and a reported reserve margin of 49 seconds."
+    },
+    {
+      "tick": 6620,
+      "event": "Drone 17 remains held; its reported reserve margin first turns negative (-1 second), with 56% battery and an estimated home trip of 1,913 ticks."
+    },
+    {
+      "tick": 7148,
+      "event": "Bay 2 completes physical recovery. Drone 17 resumes movement at the observations at ticks 7,160 and 7,180."
+    },
+    {
+      "tick": 7187,
+      "event": "Drone 18 enters another PREFLIGHT for task 13 before drone 17 returns; its second mechanical launch runs from tick 7,227 through 8,847 with 1,403 real positive pump ticks."
+    },
+    {
+      "tick": 7200,
+      "event": "Drone 17 is observed waiting again, at 46% battery. Its hold continues through tick 8,840, when battery is 19%."
+    },
+    {
+      "tick": 7226,
+      "event": "Drone 20 / bay 4 similarly enters a second PREFLIGHT; launch completes at tick 8,885 after 1,402 positive pump ticks."
+    },
+    {
+      "tick": 8916,
+      "event": "Drone 17 finally begins its own physical recovery; inner refill starts at tick 9,015."
+    },
+    {
+      "tick": 9960,
+      "event": "Drone 17 displays 0% battery while still DOCKING. This rounded display alone does not establish exact charge exhaustion."
+    },
+    {
+      "tick": 10020,
+      "event": "The per-tick fleet and navigation records first show drone 17 DISABLED_ADRIFT. Its refill is incomplete: chamber 76,227.17 Pa, cabin 105,608.41 Pa, and interlock threshold 5,000 Pa. Health remains 250."
+    }
+  ],
+  "interpretation": {
+    "cause": "Source-backed inference from the matched bay reservation, state and pressure timeline: new long launch reservations reacquired contested access before older homebound drones could recover, extending traffic waits until drone 17 exhausted charge during its own refill. Actual pressure work continued; this was not the earlier VS watchdog failure.",
+    "reserveMarginMeaning": "The reported margin subtracts the configured reserve and estimated return cost. A negative margin means the reserve target is lost, not by itself that remaining charge cannot cover the physical return. Actual charge exhaustion is established by the later DISABLED_ADRIFT transition.",
+    "gateOutcome": "The unchanged complete-queue, named-target and healthy-return gates all reject the vacuum phase; successful long pumping does not make the run pass."
+  },
+  "server": {
+    "exitCode": 0,
+    "cleanShutdownObserved": true,
+    "watchdogOrPhysicsBacklogLines": 0,
+    "crashReports": 0,
+    "timedOut": false
+  },
+  "rawEvidence": {
+    "directory": "/workspace/scratch/d4fe1033e56f/verification-work/local-overlay",
+    "independentReportSha256": "87979f5cc067b98b6f19f4262159d918202cf0baba0f0ecd51830f2c807565f9",
+    "serverLogSha256": "92ef69d2fc051f7146c2071d4715e3dc98ec19d1660127f15866f23ac3716c07",
+    "csvAndLogHashes": "independent-rejudge.json/inputSha256",
+    "provenance": "independent-provenance.json and independent-parent-artifact.json"
+  }
+}

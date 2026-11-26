@@ -14,7 +14,9 @@ SOURCE = Path(__file__).resolve().parent
 def build(role, directory, classpath):
     directory.mkdir(parents=True, exist_ok=True)
     client = role == 'client'
-    classes = ['FleetObserver', 'ObserverTraffic'] if client else ['FleetTiming', 'CarrierTrace', 'WitnessSelection']
+    classes = (['FleetObserver', 'ObserverTraffic'] if client else
+               ['FleetTiming', 'CarrierTrace', 'WitnessSelection', 'DecompressionWireTrace', 'BayPumpTrace',
+                'SpaceArrivalTrace'])
     with tempfile.TemporaryDirectory() as scratch:
         temporary = Path(scratch)
         out = temporary / 'classes'
@@ -36,7 +38,8 @@ def build(role, directory, classpath):
             mod['entrypoints'] = dict(client=['dev.voidcraft.evidence.drone.FleetObserver'])
             mixin['client'] = ['ObserverTraffic']
         else:
-            mixin['mixins'] = ['FleetTiming', 'CarrierTrace']
+            mixin['mixins'] = ['FleetTiming', 'CarrierTrace', 'DecompressionWireTrace', 'BayPumpTrace',
+                               'SpaceArrivalTrace']
         with zipfile.ZipFile(directory / 'bastion-drone-witness.jar', 'w', zipfile.ZIP_DEFLATED) as jar:
             jar.writestr('fabric.mod.json', json.dumps(mod))
             jar.writestr('witness.mixins.json', json.dumps(mixin))

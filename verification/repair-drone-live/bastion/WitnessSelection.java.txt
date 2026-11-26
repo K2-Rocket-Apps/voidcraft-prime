@@ -17,6 +17,8 @@ public final class WitnessSelection {
     public static ShipKey active;
     public static String run = "";
     public static List<BlockCell> offsets = List.of();
+    /** The real fleet currently being observed; shared only by the witness's read-only hooks. */
+    public static dev.voidcraft.domain.drone.RepairDroneSystem drones;
 
     private WitnessSelection() {
     }

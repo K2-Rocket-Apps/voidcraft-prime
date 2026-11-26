@@ -1,0 +1,73 @@
+{
+  "runId": 45663200524,
+  "runNumber": 977,
+  "headSha": "d45b66c47e64b8430ee52fb4e9cbda86c8b1baeb",
+  "headTree": "dab9c8de0e81ad4e3f627b08689ffb6eda90b5ca",
+  "baseSha": "2bef40a08f85b702aee321a9224ed40d6256f065",
+  "checkoutSha": "67891fc7bdafedffbcf762589bf70d84e2e48bd6",
+  "checkoutVerification": "Completed Actions checkout log names this synthetic PR merge; GitHub commit metadata message confirms d45b66c4 merged into unchanged2bef40a0. No downloaded build artifact available.",
+  "jobId": 139378373035,
+  "conclusion": "success",
+  "gradleBuildDuration": "27m30s",
+  "gradleTasks": {
+    "actionable": 94,
+    "executed": 54,
+    "fromCache": 40
+  },
+  "compilation": {
+    "rootMain": "FROM-CACHE",
+    "rootClient": "FROM-CACHE",
+    "rootTests": "FROM-CACHE",
+    "scope": "Gradle reused cache entries for unchanged inputs; no claim these compiles reran."
+  },
+  "sourceArchitecture": {
+    "violations": 0,
+    "modules": 14,
+    "sourceFiles": 5045,
+    "resourceFiles": 750,
+    "sourceLines": 883635,
+    "references": 90495
+  },
+  "bytecodeArchitecture": {
+    "violations": 0,
+    "classRoots": 10
+  },
+  "formatFindings": 0,
+  "freshJavaTestTasks": [
+    ":test",
+    ":registryTest"
+  ],
+  "cachedJavaTestTasks": [
+    ":voidcraft-adapter-fake:test",
+    ":voidcraft-application:test",
+    ":voidcraft-build-tools:test",
+    ":voidcraft-contract:test",
+    ":voidcraft-diagnostics:test",
+    ":voidcraft-domain:test",
+    ":voidcraft-model:test",
+    ":voidcraft-persistence:test",
+    ":voidcraft-replication:test"
+  ],
+  "printedJavaSkips": [
+    "LocalRuntimeServiceTest > only its programs, without the core wheel's libraries anywhere, is not an install on Windows SKIPPED"
+  ],
+  "testCountScope": "Root test/registry tasks succeeded, all9 inward-module test tasks were cache hits. The log prints one Windows-only skip; no XML artifacts survived quota, so exact aggregate tests/pass/skip/suite totals are not inferred.",
+  "resourceTask": ":processTestResources executed successfully",
+  "retention": {
+    "artifactCount": 0,
+    "uploadErrors": 2,
+    "reason": "GitHub artifact storage quota hit; existing workflow continue-on-error keeps these retention errors separate from build/check success.",
+    "rawXmlAvailable": false,
+    "jarDownloaded": false
+  },
+  "nonfatalLogFinding": "remapSourcesJar prints Mercury/JDT Invalid_Character_Constant while parsing a doc comment; task and build succeed. The log does not name an offending source, and no unrelated source change is made.",
+  "logSha256": "3661a93ee943923b6b668912c122ce1b78be39f8fc292cc54e5cf5499c8253ac",
+  "jobsSha256": "603287bed837474412b195e5a8074d771d39b64d58687e08d4bf332079d3d895",
+  "artifactsSha256": "fb09a9699b26ad536855bb4263ff01baa31a107d9af48b348e96cb4a9eb2b8d9",
+  "downstreamAtSnapshot": {
+    "dedicatedJob": 139395748747,
+    "status": "in_progress",
+    "owner": "verification_review"
+  },
+  "noRunningLogsFetched": true
+}

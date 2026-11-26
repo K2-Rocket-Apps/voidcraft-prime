@@ -773,9 +773,16 @@ public final class ScenarioBuild {
                     }
                     ScenarioShip ship = assembledShip.value;
                     if (shipyard.value == null) {
-                        at.value = origin.apply(run, ship);
-                        ship.hullOrigin(at.value);
-                        source.value = hull.apply(run, ship);
+                        if (source.value == null) {
+                            at.value = origin.apply(run, ship);
+                            ship.hullOrigin(at.value);
+                            source.value = hull.apply(run, ship);
+                        }
+                        Optional<ShipHandle> preparing = handle(ctx, ship.key());
+                        if (preparing.isEmpty() || !ctx.systems().blocks().prepareConstruction(
+                                preparing.orElseThrow(), source.value.blockCount())) {
+                            return StepOutcome.CONTINUE;
+                        }
                         BlockCell named = at.value;
                         source.value.rooms().forEach((cell, room) -> ctx.systems().rooms().name(ship.key(),
                                 new BlockCell(named.x() + cell.x(), named.y() + cell.y(), named.z() + cell.z()),

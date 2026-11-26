@@ -52,11 +52,16 @@ final class VsShipRecord {
     private long transferStructureVersion;
 
     VsShipRecord(ShipKey key, long engineId, DimensionKey dimension, int ringCapacity, TickStamp tick) {
+        this(key, engineId, dimension, ringCapacity, tick, VsCapitalDragState.forShip(key.toString()));
+    }
+
+    VsShipRecord(ShipKey key, long engineId, DimensionKey dimension, int ringCapacity, TickStamp tick,
+            VsCapitalDragState capitalDrag) {
         this.key = Objects.requireNonNull(key, "key");
         this.engineId = engineId;
         this.dimension = Objects.requireNonNull(dimension, "dimension");
         this.handle = new ShipHandle(key, ShipEpoch.INITIAL);
-        this.capitalDrag = VsCapitalDragState.forShip(key.toString());
+        this.capitalDrag = Objects.requireNonNull(capitalDrag, "capitalDrag");
         // The adapter publishes the real UNTRACKED -> DISCOVERED transition only after this record
         // is visible through both indexes. That event is what schedules the initial index build;
         // constructing the record directly in DISCOVERED would let a no-job publication gate pass.

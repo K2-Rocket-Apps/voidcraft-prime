@@ -1,0 +1,520 @@
+{
+  "branchHead": "60e19d1499bad7a2d1b2eaf1d8d828b004fc4388",
+  "testedMergeHead": "a53b4943afcdc298fec04af120ea98b68e359405",
+  "runId": 45591055285,
+  "jobId": 139148272545,
+  "artifactId": 15014939916,
+  "archiveSha256": "ebd4be1e8694dbbe64ce15faa6e5731b6300ddee3a42cd5fc2e4b51fabe1dbe2",
+  "archiveBytes": 289719,
+  "overallStatus": "FAIL",
+  "phases": {
+    "overworld": {
+      "status": "PASS",
+      "run": "e72b751b-365a-4e38-aca8-d216f2a5d4b3",
+      "startTick": 260,
+      "frontierTick": 3240,
+      "elapsedSimulationTicks": 2980,
+      "completeQueue": {
+        "complete": true,
+        "pendingTasks": 0,
+        "lastTick": 3240,
+        "reason": "Waiting for two fresh empty complete repair queue observations"
+      },
+      "flight": {
+        "complete": true,
+        "maxAway": 6,
+        "lastTick": 3240,
+        "observedThroughTick": 3240,
+        "reason": "Waiting for deployment and 20 healthy docked observations"
+      },
+      "restoredTargets": [
+        "dorsal-0",
+        "dorsal-1",
+        "dorsal-2",
+        "dorsal-3",
+        "dorsal-4",
+        "dorsal-5"
+      ],
+      "observations": 3140,
+      "postDamageObservations": 2980,
+      "commitsDuringPhase": 12,
+      "actualMaterialReceipts": 12,
+      "consumedMaterials": {
+        "voidcraft:hull_plating": 12
+      },
+      "launchCounterAtEnd": 12,
+      "minimumBatteryPercent": 66,
+      "minimumHealth": 250,
+      "maximumAdrift": 0,
+      "maximumDestroyed": 0,
+      "maximumDockPoseMismatches": 0,
+      "wireSamples": 158,
+      "wireBytesMax": 1379,
+      "wireTasksMax": 12,
+      "finalWireSamples": [
+        {
+          "run": "e72b751b-365a-4e38-aca8-d216f2a5d4b3",
+          "ship": "1",
+          "tick": "3220",
+          "bytes": "47",
+          "tasks": "0",
+          "omittedTasks": "0",
+          "bulkheads": "0",
+          "sources": "0"
+        },
+        {
+          "run": "e72b751b-365a-4e38-aca8-d216f2a5d4b3",
+          "ship": "1",
+          "tick": "3240",
+          "bytes": "47",
+          "tasks": "0",
+          "omittedTasks": "0",
+          "bulkheads": "0",
+          "sources": "0"
+        }
+      ],
+      "finalFleet": {
+        "drones": 6,
+        "active": 0,
+        "docked": 6,
+        "states": [
+          "DOCKED_CHARGING",
+          "DOCKED_CHARGING",
+          "DOCKED_IDLE",
+          "DOCKED_IDLE",
+          "DOCKED_IDLE",
+          "DOCKED_IDLE"
+        ],
+        "bayPoses": {
+          "1": [
+            -28669945.0,
+            158.5,
+            12289960.0
+          ],
+          "2": [
+            -28669945.0,
+            158.5,
+            12289965.0
+          ],
+          "3": [
+            -28669945.0,
+            158.5,
+            12289970.0
+          ],
+          "4": [
+            -28669956.0,
+            158.5,
+            12289960.0
+          ],
+          "5": [
+            -28669956.0,
+            158.5,
+            12289965.0
+          ],
+          "6": [
+            -28669956.0,
+            158.5,
+            12289970.0
+          ]
+        }
+      },
+      "finalDroneObservations": [
+        {
+          "tick": "3240",
+          "drone": "17",
+          "bay": "1",
+          "state": "DOCKED_CHARGING",
+          "batteryPercent": "69",
+          "health": "250",
+          "task": "0",
+          "fault": "NONE",
+          "powered": "true",
+          "returnMarginSeconds": "134",
+          "waitingTicks": "0"
+        },
+        {
+          "tick": "3240",
+          "drone": "18",
+          "bay": "2",
+          "state": "DOCKED_CHARGING",
+          "batteryPercent": "84",
+          "health": "250",
+          "task": "0",
+          "fault": "NONE",
+          "powered": "true",
+          "returnMarginSeconds": "178",
+          "waitingTicks": "0"
+        },
+        {
+          "tick": "3240",
+          "drone": "19",
+          "bay": "3",
+          "state": "DOCKED_IDLE",
+          "batteryPercent": "100",
+          "health": "250",
+          "task": "0",
+          "fault": "NONE",
+          "powered": "true",
+          "returnMarginSeconds": "225",
+          "waitingTicks": "0"
+        },
+        {
+          "tick": "3240",
+          "drone": "20",
+          "bay": "4",
+          "state": "DOCKED_IDLE",
+          "batteryPercent": "100",
+          "health": "250",
+          "task": "0",
+          "fault": "NONE",
+          "powered": "true",
+          "returnMarginSeconds": "225",
+          "waitingTicks": "0"
+        },
+        {
+          "tick": "3240",
+          "drone": "21",
+          "bay": "5",
+          "state": "DOCKED_IDLE",
+          "batteryPercent": "100",
+          "health": "250",
+          "task": "0",
+          "fault": "NONE",
+          "powered": "true",
+          "returnMarginSeconds": "225",
+          "waitingTicks": "0"
+        },
+        {
+          "tick": "3240",
+          "drone": "22",
+          "bay": "6",
+          "state": "DOCKED_IDLE",
+          "batteryPercent": "100",
+          "health": "250",
+          "task": "0",
+          "fault": "NONE",
+          "powered": "true",
+          "returnMarginSeconds": "225",
+          "waitingTicks": "0"
+        }
+      ],
+      "mechanicalLaunchCompletions": 12,
+      "mechanicalRecoveryCompletions": 12,
+      "physicallyRecoveredBays": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "wireRejudged": {
+        "samples": 158,
+        "maxEncodedBytes": 1379,
+        "maxTasks": 12,
+        "maxOmittedTasks": 0
+      },
+      "independentRejudge": "PASS",
+      "targetReceiptTicks": {
+        "0": 672,
+        "1": 751,
+        "2": 821,
+        "3": 1531,
+        "4": 1618,
+        "5": 2478
+      }
+    },
+    "space": {
+      "status": "FAIL",
+      "run": "4e7c05a5-afd7-49f6-84c0-52f9fc374367",
+      "startTick": 3440,
+      "frontierTick": 4120,
+      "elapsedSimulationTicks": 680,
+      "completeQueue": {
+        "complete": false,
+        "pendingTasks": 12,
+        "lastTick": 4120,
+        "reason": "Waiting for two fresh empty complete repair queue observations"
+      },
+      "flight": {
+        "complete": false,
+        "maxAway": 0,
+        "lastTick": 4120,
+        "observedThroughTick": 4120,
+        "reason": "Waiting for deployment and 20 healthy docked observations"
+      },
+      "restoredTargets": [],
+      "observations": 840,
+      "postDamageObservations": 680,
+      "commitsDuringPhase": 0,
+      "actualMaterialReceipts": 0,
+      "consumedMaterials": {},
+      "launchCounterAtEnd": 18,
+      "minimumBatteryPercent": 80,
+      "minimumHealth": 250,
+      "maximumAdrift": 0,
+      "maximumDestroyed": 0,
+      "maximumDockPoseMismatches": 0,
+      "wireSamples": 43,
+      "wireBytesMax": 1875,
+      "wireTasksMax": 12,
+      "finalWireSamples": [
+        {
+          "run": "4e7c05a5-afd7-49f6-84c0-52f9fc374367",
+          "ship": "1",
+          "tick": "4100",
+          "bytes": "1379",
+          "tasks": "12",
+          "omittedTasks": "0",
+          "bulkheads": "0",
+          "sources": "0"
+        },
+        {
+          "run": "4e7c05a5-afd7-49f6-84c0-52f9fc374367",
+          "ship": "1",
+          "tick": "4120",
+          "bytes": "1379",
+          "tasks": "12",
+          "omittedTasks": "0",
+          "bulkheads": "0",
+          "sources": "0"
+        }
+      ],
+      "finalFleet": null,
+      "finalDroneObservations": [
+        {
+          "tick": "4120",
+          "drone": "17",
+          "bay": "1",
+          "state": "PREFLIGHT",
+          "batteryPercent": "82",
+          "health": "250",
+          "task": "18",
+          "fault": "BAY_INTERLOCK",
+          "powered": "true",
+          "returnMarginSeconds": "172",
+          "waitingTicks": "0"
+        },
+        {
+          "tick": "4120",
+          "drone": "18",
+          "bay": "2",
+          "state": "PREFLIGHT",
+          "batteryPercent": "97",
+          "health": "250",
+          "task": "17",
+          "fault": "BAY_INTERLOCK",
+          "powered": "true",
+          "returnMarginSeconds": "217",
+          "waitingTicks": "0"
+        },
+        {
+          "tick": "4120",
+          "drone": "19",
+          "bay": "3",
+          "state": "PREFLIGHT",
+          "batteryPercent": "100",
+          "health": "250",
+          "task": "13",
+          "fault": "BAY_INTERLOCK",
+          "powered": "true",
+          "returnMarginSeconds": "225",
+          "waitingTicks": "0"
+        },
+        {
+          "tick": "4120",
+          "drone": "20",
+          "bay": "4",
+          "state": "PREFLIGHT",
+          "batteryPercent": "100",
+          "health": "250",
+          "task": "14",
+          "fault": "BAY_INTERLOCK",
+          "powered": "true",
+          "returnMarginSeconds": "225",
+          "waitingTicks": "0"
+        },
+        {
+          "tick": "4120",
+          "drone": "21",
+          "bay": "5",
+          "state": "PREFLIGHT",
+          "batteryPercent": "100",
+          "health": "250",
+          "task": "15",
+          "fault": "BAY_INTERLOCK",
+          "powered": "true",
+          "returnMarginSeconds": "225",
+          "waitingTicks": "0"
+        },
+        {
+          "tick": "4120",
+          "drone": "22",
+          "bay": "6",
+          "state": "PREFLIGHT",
+          "batteryPercent": "100",
+          "health": "250",
+          "task": "16",
+          "fault": "BAY_INTERLOCK",
+          "powered": "true",
+          "returnMarginSeconds": "225",
+          "waitingTicks": "0"
+        }
+      ],
+      "mechanicalLaunchCompletions": 0,
+      "mechanicalRecoveryCompletions": 0,
+      "physicallyRecoveredBays": [],
+      "relocation": "ship 1 arrived in voidcraft:space at (150040.5, 128.5, 3000.5) after 2 ticks; 0 player(s) put back aboard",
+      "arrivalBounds": {
+        "run": "128acbcb-ecdb-42c1-a35d-4e3ba92c7fe6",
+        "ship": "1",
+        "tick": "3257",
+        "dimension": "voidcraft:space",
+        "minX": "150000.5",
+        "minZ": "2924.795152448388",
+        "maxX": "150080.5000374537",
+        "maxZ": "3114.7951790176066"
+      },
+      "residencyCommands": [
+        "execute in voidcraft:space run forceload add 149984 2896 150111 3135"
+      ],
+      "lastPumps": [
+        {
+          "bay": 1,
+          "drone": 17,
+          "task": 18,
+          "attemptTick": 3497,
+          "lastTick": 4120,
+          "positiveExteriorTransferTicks": 453,
+          "firstPositiveExteriorTick": 3656,
+          "lastChamberPressurePa": 66820.77260751995,
+          "lastCabinPressurePa": 108598.87607626768,
+          "chamberVolume": 64,
+          "cabinVolume": 1509,
+          "lastMolesOutOfChamber": 1.9999999999998646,
+          "lastMolesIntoCabin": 2.000000000005214,
+          "lastConservationErrorMoles": 5.349498621853854e-12,
+          "interlockThresholdPa": 5000.0,
+          "launchDone": false,
+          "progressed": true,
+          "fault": "BAY_INTERLOCK"
+        },
+        {
+          "bay": 2,
+          "drone": 18,
+          "task": 17,
+          "attemptTick": 3498,
+          "lastTick": 4120,
+          "positiveExteriorTransferTicks": 436,
+          "firstPositiveExteriorTick": 3677,
+          "lastChamberPressurePa": 68115.77362117336,
+          "lastCabinPressurePa": 108602.10653977528,
+          "chamberVolume": 64,
+          "cabinVolume": 1509,
+          "lastMolesOutOfChamber": 2.0000000000002465,
+          "lastMolesIntoCabin": 2.0000000000142233,
+          "lastConservationErrorMoles": 1.397681970161102e-11,
+          "interlockThresholdPa": 5000.0,
+          "launchDone": false,
+          "progressed": true,
+          "fault": "BAY_INTERLOCK"
+        },
+        {
+          "bay": 3,
+          "drone": 19,
+          "task": 13,
+          "attemptTick": 3499,
+          "lastTick": 4120,
+          "positiveExteriorTransferTicks": 398,
+          "firstPositiveExteriorTick": 3719,
+          "lastChamberPressurePa": 71050.07226164607,
+          "lastCabinPressurePa": 108605.33700328284,
+          "chamberVolume": 64,
+          "cabinVolume": 1509,
+          "lastMolesOutOfChamber": 1.9999999999998646,
+          "lastMolesIntoCabin": 1.9999999999871956,
+          "lastConservationErrorMoles": 1.2668976978602586e-11,
+          "interlockThresholdPa": 5000.0,
+          "launchDone": false,
+          "progressed": true,
+          "fault": "BAY_INTERLOCK"
+        },
+        {
+          "bay": 4,
+          "drone": 20,
+          "task": 14,
+          "attemptTick": 3500,
+          "lastTick": 4120,
+          "positiveExteriorTransferTicks": 360,
+          "firstPositiveExteriorTick": 3761,
+          "lastChamberPressurePa": 74136.95530017998,
+          "lastCabinPressurePa": 108608.56746679042,
+          "chamberVolume": 64,
+          "cabinVolume": 1509,
+          "lastMolesOutOfChamber": 1.9999999999998646,
+          "lastMolesIntoCabin": 2.000000000005214,
+          "lastConservationErrorMoles": 5.349498621853854e-12,
+          "interlockThresholdPa": 5000.0,
+          "launchDone": false,
+          "progressed": true,
+          "fault": "BAY_INTERLOCK"
+        },
+        {
+          "bay": 5,
+          "drone": 21,
+          "task": 15,
+          "attemptTick": 3501,
+          "lastTick": 4120,
+          "positiveExteriorTransferTicks": 417,
+          "firstPositiveExteriorTick": 3698,
+          "lastChamberPressurePa": 69570.03275880142,
+          "lastCabinPressurePa": 108592.41514925251,
+          "chamberVolume": 64,
+          "cabinVolume": 1509,
+          "lastMolesOutOfChamber": 1.9999999999998646,
+          "lastMolesIntoCabin": 2.000000000005214,
+          "lastConservationErrorMoles": 5.349498621853854e-12,
+          "interlockThresholdPa": 5000.0,
+          "launchDone": false,
+          "progressed": true,
+          "fault": "BAY_INTERLOCK"
+        },
+        {
+          "bay": 6,
+          "drone": 22,
+          "task": 16,
+          "attemptTick": 3502,
+          "lastTick": 4120,
+          "positiveExteriorTransferTicks": 379,
+          "firstPositiveExteriorTick": 3740,
+          "lastChamberPressurePa": 72569.50177096193,
+          "lastCabinPressurePa": 108595.6456127601,
+          "chamberVolume": 64,
+          "cabinVolume": 1509,
+          "lastMolesOutOfChamber": 1.9999999999998646,
+          "lastMolesIntoCabin": 2.000000000005214,
+          "lastConservationErrorMoles": 5.349498621853854e-12,
+          "interlockThresholdPa": 5000.0,
+          "launchDone": false,
+          "progressed": true,
+          "fault": "BAY_INTERLOCK"
+        }
+      ],
+      "vacuumQualification": "NOT COMPLETE: server watchdog interrupted real positive pumping before pressure threshold or launch completion"
+    }
+  },
+  "fatalServerEvidence": {
+    "time": "2026-11-25 10:54:51",
+    "file": "crash-2026-11-25_10.54.51-server.txt",
+    "description": "Watching Server",
+    "exception": "java.lang.Error: Watchdog",
+    "serverThread": [
+      "java.lang.Thread.sleep",
+      "org.valkyrienskies.core.impl.shadow.FQ.postTickGame",
+      "MinecraftServer.tickServer"
+    ],
+    "processExit": 1
+  },
+  "sourceArtifactUrl": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45591055285/artifacts/15014939916",
+  "interpretation": "Overworld automatic repair and physical recovery passed. The space mission was interrupted during valid launch pump-down by a real server watchdog. The single thread sample does not identify the underlying workload root cause."
+}
