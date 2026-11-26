@@ -1974,7 +1974,11 @@
   "screen.voidcraft.menu.graphics.combat": "Impact spark detail",
   "screen.voidcraft.menu.graphics.combat.help": "Limits detailed impact sparks; the core explosion remains visible for every impact.",
   "screen.voidcraft.menu.graphics.trails": "Trail point budget",
-  "screen.voidcraft.menu.graphics.trails.help": "Limits visible torpedo trail points while keeping launch flashes.",
+  "screen.voidcraft.menu.graphics.trails.help": "Limits visible torpedo trail points while keeping launch flashes.",  "screen.voidcraft.menu.graphics.shield.style": "Shield visuals",
+  "screen.voidcraft.menu.graphics.shield.style.plasma": "Plasma (new)",
+  "screen.voidcraft.menu.graphics.shield.style.legacy": "Legacy",
+  "screen.voidcraft.menu.graphics.shield.style.help": "Plasma is the default: organic energy at the hit, invisible elsewhere. Legacy keeps the classic expanding wave. This changes visuals only.",
+
   "screen.voidcraft.menu.graphics.shields": "Shield flare detail",
   "screen.voidcraft.menu.graphics.shields.help": "Limits extra flares without removing the shield shells.",
   "screen.voidcraft.menu.graphics.hull": "Hull sparks",
