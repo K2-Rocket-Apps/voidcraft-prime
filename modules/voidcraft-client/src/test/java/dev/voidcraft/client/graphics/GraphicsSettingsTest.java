@@ -242,12 +242,15 @@ class GraphicsSettingsTest {
         Path file = dir.resolve("graphics.json");
         GraphicsSettings old = GraphicsSettings.forPreset(GraphicsPreset.LOW).withMotes(false);
         old.save(file);
-        String former = Files.readString(file).replace("  \\"legacyShieldEffects\\": false,\\n", "");
-        Files.writeString(file, former);
+        com.google.gson.JsonObject former = com.google.gson.JsonParser
+                .parseString(Files.readString(file)).getAsJsonObject();
+        former.remove("legacyShieldEffects");
+        Files.writeString(file, former.toString());
         GraphicsSettings loaded = GraphicsSettings.load(file);
         assertEquals(old.profile(), loaded.profile());
         assertFalse(loaded.legacyShieldEffects());
-        Files.writeString(file, former.replace("\\"profile\\":", "\\"legacyShieldEffects\\": \\"no\\", \\"profile\\":"));
+        former.addProperty("legacyShieldEffects", "no");
+        Files.writeString(file, former.toString());
         assertEquals(GraphicsSettings.defaults(), GraphicsSettings.load(file));
     }
 

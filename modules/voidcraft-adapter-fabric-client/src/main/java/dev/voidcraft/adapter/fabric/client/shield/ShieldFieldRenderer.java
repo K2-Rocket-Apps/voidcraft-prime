@@ -95,6 +95,7 @@ public final class ShieldFieldRenderer {
 
     /** Registers the world-render hook. Called once at client start. */
     public static void registerAll() {
+        ShieldPlasmaShaders.register();
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ShieldFieldRenderer::render);
     }
 
@@ -144,11 +145,12 @@ public final class ShieldFieldRenderer {
         bubbles.sort(Comparator.comparingDouble(Bubble::distanceSquared));
         List<ShieldBubbleGeometry.Vertex> shells = new ArrayList<>();
         List<ShieldBubbleGeometry.Vertex> flares = new ArrayList<>();
-        int flareRemaining = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile()
-                .targets().shieldEffects();
+        var settings = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get();
+        boolean plasma = !settings.legacyShieldEffects() && ShieldPlasmaShaders.loaded();
+        int flareRemaining = settings.profile().targets().shieldEffects();
         for (Bubble bubble : bubbles.subList(0, Math.min(MAX_BUBBLES_PER_FRAME, bubbles.size()))) {
             shells.addAll(ShieldBubbleGeometry.build(
-                    bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(), viewpoint, bubble.ground()));
+                    bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(), viewpoint, bubble.ground(), plasma));
             if (flareRemaining > 0) {
                 var batch = ShieldBubbleGeometry.flares(bubble.shipToWorld(), bubble.shape(),
                         bubble.ship().bubbles(), viewpoint, right, up, bubble.ground(), flareRemaining);
@@ -171,12 +173,18 @@ public final class ShieldFieldRenderer {
                     GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
             RenderSystem.disableCull();
             RenderSystem.depthMask(false);
-            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+            if (plasma) {
+                ShieldPlasmaShaders.use((float) ((context.world().getGameTime() + clampUnit(context.tickDelta()))
+                        / 20.0));
+            } else {
+                RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+            }
             // The shader multiplies by the colour modulator; an earlier hook in this same event
             // may have left a tint, and the vertex colour here is the whole colour decision.
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             Matrix4f pose = poses.last().pose();
             draw(pose, BUBBLE_TEXTURE, shells, false);
+            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
             draw(pose, TEXTURE, flares, true);
         } finally {
             // A throwing end() must not be able to leave the depth mask off, culling disabled, or

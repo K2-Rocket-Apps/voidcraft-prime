@@ -283,4 +283,36 @@ class ShieldBubbleGeometryTest {
         assertTrue(quads(vertices) <= ShieldBubbleGeometry.MAX_QUADS);
         assertEquals(600, ShieldBubbleGeometry.MAX_QUADS, "the recorded budget: six faces of a ten-cell grid");
     }
+    @Test
+    void plasmaOnlyRevealsItsGrowingHitArea() {
+        Matrix4d transform = new Matrix4d();
+        Vector3d camera = new Vector3d(100.0, 64.0, 200.0);
+        List<ShieldBubbleGeometry.Vertex> light = ShieldBubbleGeometry.build(
+                transform, SHAPE, List.of(impact(0.08, 0.2, 0.6)), camera,
+                ShieldBubbleGeometry.NO_GROUND, true);
+        List<ShieldBubbleGeometry.Vertex> heavy = ShieldBubbleGeometry.build(
+                transform, SHAPE, List.of(impact(0.35, 0.4, 1.0)), camera,
+                ShieldBubbleGeometry.NO_GROUND, true);
+        assertTrue(quads(light) > 0, "a weak hit lights its local area");
+        assertTrue(quads(heavy) > quads(light), "a heavy hit reveals more surface");
+        assertTrue(quads(heavy) < ShieldBubbleGeometry.MAX_QUADS / 2,
+                "the untouched half of the field must stay invisible");
+        assertTrue(ShieldBubbleGeometry.build(transform, SHAPE, List.of(), camera,
+                ShieldBubbleGeometry.NO_GROUND, true).isEmpty());
+    }
+
+    @Test
+    void plasmaRetainsCollapsedFieldAndLegacyPath() {
+        Matrix4d transform = new Matrix4d();
+        Vector3d camera = new Vector3d();
+        assertEquals(ShieldBubbleGeometry.MAX_QUADS, quads(ShieldBubbleGeometry.build(
+                transform, SHAPE, List.of(collapse(1.0)), camera,
+                ShieldBubbleGeometry.NO_GROUND, true)));
+        ShieldBubbleSpec hit = impact(0.2, 0.27, 1.0);
+        assertEquals(ShieldBubbleGeometry.build(transform, SHAPE, List.of(hit), camera),
+                ShieldBubbleGeometry.build(transform, SHAPE, List.of(hit), camera,
+                        ShieldBubbleGeometry.NO_GROUND, false),
+                "Legacy geometry must stay byte-for-byte unchanged");
+    }
+
 }
