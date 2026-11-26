@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.personal;
 
+import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityAvatar;
+import dev.voidcraft.client.gravity.ShipSpaceMotion;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
@@ -515,6 +518,13 @@ public final class PersonalWeaponClient {
         }
         PhaserHold.Vec model = hold.muzzle();
         double mx = (leftHanded ? -model.x() : model.x()) / 16.0;
+        var deck = CrewGravityAvatar.pose(body, partialTick);
+        if (deck.isPresent()) {
+            var pose = deck.get();
+            Vector3d muzzle = ShipSpaceMotion.playerModelPoint(pose.feet(), pose.rotation(), pose.yaw(),
+                    new Vector3d(mx, model.y() / 16.0, model.z() / 16.0), body.isCrouching() ? -0.125 : 0);
+            return Optional.of(new Vec3(muzzle.x, muzzle.y, muzzle.z));
+        }
         double my = model.y() / 16.0 - 1.501;
         double mz = model.z() / 16.0;
         // LivingEntityRenderer: scale(-1, -1, 1), the player's 0.9375, then the body's yaw (YP, 180 - yaw).

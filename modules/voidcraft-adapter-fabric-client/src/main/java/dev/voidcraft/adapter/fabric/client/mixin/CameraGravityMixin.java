@@ -76,7 +76,7 @@ public abstract class CameraGravityMixin {
             setPosition(pose.x(), pose.y(), pose.z());
             return;
         }
-        CrewGravityClient.camera(entity, partialTick, detached).ifPresent(pose -> {
+        CrewGravityClient.camera(entity, partialTick, detached, mirrored).ifPresent(pose -> {
             setPosition(pose.eye().x(), pose.eye().y(), pose.eye().z());
             xRot = pose.localPitch();
             yRot = pose.localYaw();

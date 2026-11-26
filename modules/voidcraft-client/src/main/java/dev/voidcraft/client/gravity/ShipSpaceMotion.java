@@ -3,6 +3,7 @@ package dev.voidcraft.client.gravity;
 import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
 import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
@@ -174,12 +175,37 @@ public final class ShipSpaceMotion {
      * @return the world orientation of the camera
      */
     public static Quaterniond cameraRotation(Matrix4dc shipToWorld, YawPitch local) {
-        Quaterniond ship = shipToWorld.getNormalizedRotation(new Quaterniond());
+        return cameraRotation(shipToWorld.getNormalizedRotation(new Quaterniond()), local);
+    }
+
+    /** Composes an already sampled ship quaternion with the local look, without resampling a moving frame. */
+    public static Quaterniond cameraRotation(Quaterniondc shipRotation, YawPitch local) {
         Quaterniond look = new Quaterniond()
                 .rotateY(Math.toRadians(-local.yawDegrees()))
                 .rotateX(Math.toRadians(local.pitchDegrees()))
                 .normalize();
-        return ship.mul(look);
+        return new Quaterniond(shipRotation).mul(look);
+    }
+
+    /** Vanilla front F5 reverses the look in the deck frame, before composing the ship's rotation. */
+    public static YawPitch viewLook(YawPitch local, boolean mirrored) {
+        return mirrored ? new YawPitch(local.yawDegrees() + 180.0, -local.pitchDegrees()) : local;
+    }
+
+    /** Places a boom behind the rendered eye using the camera's composed world orientation. */
+    public static Vector3d cameraOffset(Vector3dc eye, Quaterniondc rotation, double distance) {
+        return new Vector3d(eye).sub(rotation.transform(new Vector3d(0, 0, distance)));
+    }
+
+    /**
+     * A point from the player model (metres, +Y down) through the same scale, origin and yaw as its mesh.
+     * Used by held equipment's visual muzzle; this never changes an authoritative firing ray.
+     */
+    public static Vector3d playerModelPoint(Vector3dc feet, Quaterniondc ship, double localYaw,
+            Vector3dc model, double crouchOffset) {
+        return new Matrix4d().translation(feet).rotate(ship).translate(0, crouchOffset, 0)
+                .rotateY(Math.toRadians(180.0 - localYaw)).scale(-0.9375, -0.9375, 0.9375)
+                .translate(0, -1.501, 0).transformPosition(new Vector3d(model));
     }
 
     /**

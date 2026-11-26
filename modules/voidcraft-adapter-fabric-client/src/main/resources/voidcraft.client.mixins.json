@@ -19,6 +19,8 @@
     "GameRendererGravityMixin",
     "GameRendererGravityPickingMixin",
     "EntityGravityPickingMixin",
+    "LevelRendererGravityAvatarMixin",
+    "LivingEntityRendererGravityMixin",
     "GuiFlightViewMixin",
     "PlayerTravelGravityMixin",
     "LocalPlayerGravityPoseMixin",
