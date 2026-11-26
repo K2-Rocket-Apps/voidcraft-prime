@@ -79,6 +79,9 @@ public final class CameraWitness implements ClientModInitializer {
 
     private static void tick(Minecraft mc) {
         GLFW.glfwHideWindow(mc.getWindow().getWindow());
+        // A hidden Windows fixture has no native focus; SeatInput intentionally ignores V while inactive.
+        // Give this isolated test logical input focus so the ordinary queued key reaches the seated chase path.
+        mc.setWindowActive(true);
         if (failed) return;
         try {
             if (++ticks > 6000) throw new IllegalStateException("timeout state=" + state);

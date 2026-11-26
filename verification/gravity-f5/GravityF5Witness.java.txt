@@ -47,14 +47,16 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
 /** Real-client F5 matrix. Server commands create the fixture; ordinary gravity decides every hold. */
 public final class GravityF5Witness implements ClientModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/f5-witness");
+    private static final boolean PHYSICAL_ONLY = Boolean.getBoolean("voidcraft.f5.physicalOnly");
     private static final double[][] ATTITUDES = {{0, 0}, {0, 90}, {0, 180}, {48, 0}, {35, 70}, {35, 70},
-            {0, 90}, {0, 90}, {0, 90}, {90, 0}, {180, 0}, {35, 70}};
+            {0, 90}, {0, 90}, {0, 90}, {90, 0}, {180, 0}, {35, 70}, {25, 45}};
     private static int state, ticks, age, phase, frames, models;
     private static long shipId;
     private static BlockPos feet;
     private static boolean configured, failed, shot;
     private static Vector3f drawnMuzzle;
     private static int equipmentFrames;
+    private static int reactivationWait;
     private static boolean checkedRelease, checkedSecondary;
     private static final AtomicBoolean READY = new AtomicBoolean();
     private static final List<BlockPos> generators = new ArrayList<>();
@@ -131,8 +133,13 @@ public final class GravityF5Witness implements ClientModInitializer {
                     } catch (Throwable failure) { mc.execute(() -> fail(mc, failure)); }
                 });
             } else if (state == 2 && READY.get() && CrewGravityClient.status().isPresent()) {
+                if (PHYSICAL_ONLY) phase = 36;
                 state = 3; age = 0; select(mc);
             } else if (state == 3) {
+                if (phase == 21 && age < 40 && CrewGravityClient.heldCamera(mc.player, mc.getFrameTime()).isEmpty()) {
+                    if (++reactivationWait > 200) throw new IllegalStateException("generator reactivation timeout");
+                    return;
+                }
                 if (phase / 3 == 5 && age % 4 == 0) move(mc, age * .02);
                 if (phase == 2 && age == 45) {
                     mc.player.turn(200, -100);
@@ -165,7 +172,7 @@ public final class GravityF5Witness implements ClientModInitializer {
                 -pose.pitchDegrees() / .15));
         mc.options.setCameraType(phase % 3 == 0 ? CameraType.THIRD_PERSON_BACK
                 : phase % 3 == 1 ? CameraType.THIRD_PERSON_FRONT : CameraType.FIRST_PERSON);
-        if (phase % 3 == 0) move(mc, 0);
+        if (phase % 3 == 0 || phase / 3 == 12) move(mc, 0);
         if (phase == 18 || phase == 21) {
             boolean restore = phase == 21;
             mc.getSingleplayerServer().execute(() -> {
@@ -200,6 +207,11 @@ public final class GravityF5Witness implements ClientModInitializer {
             command(mc, "item replace entity @s armor.chest with minecraft:diamond_chestplate");
             command(mc, "item replace entity @s weapon.mainhand with voidcraft:phaser_rifle");
         }
+        if (phase == 36) {
+            mc.options.keyShift.setDown(false);
+            mc.player.getAbilities().flying = true;
+            mc.player.onUpdateAbilities();
+        }
         LOG.info("F5WITNESS stage={} view={}", phase, mc.options.getCameraType());
     }
 
@@ -208,9 +220,12 @@ public final class GravityF5Witness implements ClientModInitializer {
         int group = phase / 3;
         mc.getSingleplayerServer().execute(() -> {
             var server = mc.getSingleplayerServer();
+            if (group == 12) {
+                ((ServerShip) ValkyrienSkies.getShipById(server.overworld(), shipId)).setStatic(false);
+            }
             server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
-                    String.format(Locale.ROOT, "vs teleport @v[id=%d] %.4f 180 0 (%.4f 0 %.4f) (0 0 0) (0 0 0)",
-                            shipId, x, attitude[0], attitude[1]));
+                    String.format(Locale.ROOT, "vs teleport @v[id=%d] %.4f 180 0 (%.4f 0 %.4f) (%d 0 0) (0 0 0)",
+                            shipId, x, attitude[0], attitude[1], group == 12 ? 20 : 0));
             if (group == 7) {
                 var own = ValkyrienSkies.getShipById(server.overworld(), shipId);
                 Vector3d eye = own.getTransform().getShipToWorld().transformPosition(new Vector3d(
@@ -305,6 +320,12 @@ public final class GravityF5Witness implements ClientModInitializer {
                     throw new IllegalStateException("beam origin differs from actually rendered muzzle");
                 }
                 equipmentFrames++;
+            }
+            if (phase / 3 == 12) {
+                double speed = VsClientShipTransforms.worldVelocityAt(mc.level, shipId, mc.player.getX(),
+                        mc.player.getEyeY(), mc.player.getZ()).orElseThrow().length();
+                if (speed < 5) throw new IllegalStateException("physical moving fixture stopped: " + speed);
+                if (age == 80) LOG.info("F5WITNESS physical ship phase={} measuredSpeed={} m/s", phase, speed);
             }
             frames++;
             if (age > 80 && !shot) {

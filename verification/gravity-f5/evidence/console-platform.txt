@@ -1,0 +1,1 @@
+PASS: 11 transporter-console assets match byte-for-byte when the scratch JSON writer uses LF.

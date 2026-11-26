@@ -1,0 +1,1 @@
+PASS: 20 chair source files match their generator after newline normalization; geometry unchanged.

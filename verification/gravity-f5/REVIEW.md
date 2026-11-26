@@ -20,6 +20,11 @@ source/bytecode architecture checks and format gate. The real-client observer ad
 actually posed equipment's model-space muzzle through its live draw matrix with `muzzleOf` outside the scope.
 The verification README records whether that runtime assertion completed.
 
+Execution follow-up: the 36-stage actual-client matrix passed the model and equipment assertions, including
+the scoped phaser muzzle correction. Three further real-physics perspectives passed at measured 30.681–46.055
+m/s. The existing Helm/seated chase fixture then passed all eight camera cases after giving the hidden test
+window logical input focus; both client-free dedicated-server boots passed. Raw evidence is linked in the README.
+
 ## Additional checks and follow-up
 
 The reviewer confirmed by inspection: front inversion precedes ship rotation; the origin and crouch algebra
@@ -37,3 +42,8 @@ After rebasing onto `develop` at `2bef40a08` on 2026-11-26, the same independent
 production diff again and found no new concrete issues. It confirmed the merged PR #735 picking paths,
 deck/membership/server validation and later warp carry/release guards remain unchanged. Runtime and build
 claims remain dependent on the execution evidence, not this review.
+
+The final build exposed two inventory failures for the new mixins. The inventory was regenerated with exact
+keep rules, its count updated from 84 to 86, and explicit assertions added for both classes. The reviewer checked
+this follow-up and confirmed it adds no broad exclusions and preserves inventory equality/completeness and the
+rename-only posture. All six inventory tests then passed in the final 48-test selection.

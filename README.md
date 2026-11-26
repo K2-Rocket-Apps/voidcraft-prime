@@ -31,6 +31,10 @@ PR #735 adds consistent first-person picking, validated ship-local console reach
 support. Its real Minecraft qualification is recorded in
 [the moving Endeavour evidence](verification/moving-endeavour/README.md).
 
+Local artificial-gravity rear/front F5 cameras and the local avatar now share the deck frame (#742), including
+collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
+[Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
+
 File counts refreshed on **2026-11-26** for local artificial-gravity F5 (#742), based on
 `develop` at `2bef40a08` plus this change, from the complete local tree paths. The commit count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.

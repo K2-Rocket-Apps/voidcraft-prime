@@ -43,6 +43,7 @@ def quote(value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--prepare', action='store_true')
+    parser.add_argument('--physical-only', action='store_true', help='Run only the three real-physics perspectives')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--timeout', type=int, default=600)
     args = parser.parse_args()
@@ -101,7 +102,8 @@ def main():
             (out / 'options.txt').write_text('onboardAccessibility:false\npauseOnLostFocus:false\nguiScale:2\n'
                                            'renderDistance:8\nmaxFps:30\nbobView:false\n', encoding='utf-8')
             tokens = ['-Xmx6G', *[arg for arg in launch['jvmArgs'] if not arg.startswith('@')],
-                      '-Dvoidcraft.devCommands=true', '-cp', launch['classpath'], launch['mainClass'],
+                      '-Dvoidcraft.devCommands=true', '-Dvoidcraft.f5.physicalOnly=' + str(args.physical_only).lower(),
+                      '-cp', launch['classpath'], launch['mainClass'],
                       '--gameDir', out, '--username', 'GravityWitness', '--width', '1280', '--height', '720']
             arguments = out / 'launch.args'
             arguments.write_text('\n'.join(map(quote, tokens)), encoding='utf-8')
@@ -127,7 +129,7 @@ def main():
             check('client exits cleanly', process.poll() == 0)
             check('no renderer or witness failure', 'F5WITNESS FAIL' not in contents
                   and 'Mixin apply failed' not in contents and not list((out / 'crash-reports').glob('*.txt')))
-            for phase in range(36):
+            for phase in range(36 if args.physical_only else 0, 39):
                 check('rendered phase ' + str(phase), 'F5WITNESS PASS phase=' + str(phase) + ' ' in contents)
                 picture = out / 'screenshots' / ('f5-' + str(phase) + '.png')
                 check('actual framebuffer ' + str(phase), picture.exists() and picture.stat().st_size > 1000)
