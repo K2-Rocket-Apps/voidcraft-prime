@@ -32,18 +32,22 @@ PR #735 adds consistent first-person picking, validated ship-local console reach
 support. Its real Minecraft qualification is recorded in
 [the moving Endeavour evidence](verification/moving-endeavour/README.md).
 
+Local artificial-gravity rear/front F5 cameras and the local avatar now share the deck frame (#742), including
+collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
+[Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
+
 File counts refreshed on **2026-11-26** for collision diagnostics (#662), based on
-`develop` at `2bef40a08` plus this change, from the tracked tree paths. The commit count remains the last verified one.
+`develop` at `f8cef1320` plus this change, from the tracked tree paths. The commit count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
-| Commits in the source snapshot | **1,344** through `671846992` (not recounted on Issue #505's branch, whose checkout is shallow) |
+| Commits on the `develop` base | **1,532** through `f8cef1320` |
 | ADR Markdown files in `docs/decisions/` | **178** (ADR-0172 and ADR-0173 added 2026-11-23 on `feat/repair-drone-system`) |
-| Java files under `modules/` | **3,409 production** (`src/main`) and **1,635 test-source** (`src/test`) |
+| Java files under `modules/` | **3,412 production** (`src/main`) and **1,638 test-source** (`src/test`) |
 | Blockstate JSON definitions | **145**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **167**, including collision diagnostics and the original LAN logs |
-| Tracked files under `scripts/` | **179**, including nested files |
+| Top-level directories under `verification/` | **168**, including collision diagnostics and artificial-gravity F5 |
+| Tracked files under `scripts/` | **180**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|
@@ -540,6 +544,12 @@ permission node and needs no dev flag ([`docs/fleet-battle.md`](docs/fleet-battl
 
 ## Repository and release status
 
+- **Pull-request verification.** [CI](.github/workflows/ci.yml) is triggered by pull requests into
+  `develop`, `main`, or `qa`, including documentation-only changes. It can also run
+  manually from GitHub Actions, but it does not rerun on merge pushes. See
+  [`CONTRIBUTING.md`](CONTRIBUTING.md) for the automated build gate and
+  [`docs/RUNNERS.md`](docs/RUNNERS.md) for self-hosted runner constraints. Passing CI
+  does not replace gameplay's required live-client qualification evidence.
 - **Private repository.** `fabric.mod.json` declares `LicenseRef-Voidcraft-Prime`; see Licensing below.
 - **Release channels.** `release.yml` publishes `0.1.0` SemVer prereleases on pushes to
   `main`, `develop`, and `qa` on a self-hosted Voidcraft runner, with the full build gate.

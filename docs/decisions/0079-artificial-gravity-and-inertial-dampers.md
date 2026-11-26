@@ -185,10 +185,10 @@ positions is VS's default (`enableMovementChecks = false`), exactly as for any p
     remote models is follow-up work.
   - Mobs, items and projectiles keep world physics.
   - Fluids aboard are treated as air by the held simulation.
-  - The third-person camera stays world-upright.
+  - Originally the third-person camera stayed world-upright; Amendment 3 supersedes this for the local player.
   - **VS drag.** VS's own drag still runs at the end of the client tick for up to 25 ticks after
     boarding. The camera is placed from the ship-space state, so first person is smooth, but the
-    third-person model can stutter in that window.
+    third-person model could stutter in that window. Amendment 3 uses local feet for the local F5 model too.
   - A very fast roll can rubber-band, because the server evaluates membership only every other
     tick.
 - **Cost.** Every online player gets one aboard lookup (`shipCarrying`) every other tick. A player
@@ -300,3 +300,31 @@ Tests include `CrewGravityPickingTest` (including another thread), `CrewInteract
 `VsPlayerInteractionPoseTest`, `DeckSupportTest`, `VsBlockCollisionShapesTest`, `CrewGravityLedgerTest` and
 `CrewHoldDecisionTest`. Real-client evidence and limitations are in
 [the moving Endeavour record](../../verification/moving-endeavour/README.md).
+
+## Amendment 3: Local F5 presentation, issue #742 (2026-11-26)
+
+The owner's request extends the deck-relative first-person frame to rear and front F5 and the local avatar.
+This does not change D2 membership, the movement simulation, server authority or collision hitboxes.
+
+- **Camera:** rear F5 uses the held first-person eye and a four-block rear boom. Front F5 reverses local yaw and
+  pitch before composing with the ship quaternion. Both use the same local-feet interpolation and render frame
+  as first person. The existing inverse-ship view transform and inverse-view publication apply to both.
+- **Obstruction:** the boom is swept through the existing render-transform visual-shape camera adapter, including
+  the carrying hull, other loaded ships and static world. It retracts on obstruction or initial overlap, with
+  near-plane clearance. A clear segment restores the normal four-block distance.
+- **Avatar:** only the local held player's main-world draw is scoped. Its model stack starts at the real render
+  feet and rotates with the ship, before vanilla body yaw. Renderer-only local yaw/pitch inputs keep the head,
+  armor and held items in that frame. The crouch offset rotates with the deck. Local F5 phaser muzzle presentation
+  follows that same model transform; authoritative firing rays and other players are unchanged.
+- **Isolation:** no entity position/rotation is temporarily or permanently rewritten. Inventory previews and
+  secondary cameras keep their own paths. Helm and seated chase views retain priority and the existing mounted
+  camera repair hook. The most recent server release disables presentation before the next travel tick.
+- **Remaining limits:** remote avatars still draw world-upright, while the local torso follows local look directly
+  instead of vanilla's world-coordinate torso lag. World-space shadows, flame and debug-hitbox drawing remain
+  vanilla. Water/lava, mobs and other entities retain the original limitations.
+
+Pure geometry and collision tests cover level, 90/180-degree roll, pitch, combined attitudes, moving/large
+coordinates, front inversion, fractional feet interpolation, near-plane obstruction and held equipment points.
+The actual-client observer reads the main camera, published inverse view and actual local-player model matrices,
+and captures raw framebuffers. Exact executed results and limits are recorded in
+[the F5 verification record](../../verification/gravity-f5/README.md); tests alone are not visual evidence.

@@ -1,0 +1,23 @@
+Command: .\gradlew.bat build --continue --console=plain --max-workers=2
+Result: exit 1. This extract retains the initial full-build failures; subsequent fixes are in README.md.
+
+> Task :checkCommandChairs FAILED
+> Task :checkComputerBlocks FAILED
+> Task :checkTransporterBlocks FAILED
+> Task :checkTransporterConsole FAILED
+> Task :checkTransporterEffects FAILED
+CollisionConfigHolderTest > aDanglingSymlinkIsRefusedNotTakenForNoFile() FAILED
+ObfuscationInventoryTest > theInventoryCoversEveryKnownSurface() FAILED
+ObfuscationInventoryTest > theCommittedInventoryIsWhatTheCodeRequires() FAILED
+ArchivesTest > a zip's Unix modes come from its central directory: executables, links and plain files FAILED
+CredentialStoresTest > Linux uses secret-tool from PATH only when a session bus exists to reach the keyring FAILED
+CredentialStoresTest > macOS uses the Keychain when /usr/bin/security is there FAILED
+MacKeychainStoreTest > write sends one quoted add-generic-password line to security -i, never the secret in argv FAILED
+MacKeychainStoreTest > delete succeeds when the item is gone, whether it was there or not FAILED
+MacKeychainStoreTest > read asks find-generic-password -w and returns the password without its newline FAILED
+SecretToolStoreTest > clear's exit 1 with no message means there was nothing to delete; with a message it failed FAILED
+SecretToolStoreTest > lookup returns what secret-tool printed; a miss or an error is no secret FAILED
+SecretToolStoreTest > store gets the secret alone on standard input, with no newline, and never in argv FAILED
+4553 tests completed, 12 failed, 10 skipped
+> Task :test FAILED
+BUILD FAILED in 14m 17s

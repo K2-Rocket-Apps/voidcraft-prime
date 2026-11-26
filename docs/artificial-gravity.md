@@ -30,6 +30,7 @@ Design and authority rules are in
 | Stepping aboard | "Artificial gravity: you are standing on the deck" appears. The deck becomes down; walk, jump, sprint, climb stairs and ladders, or fly in Creative, all relative to the ship. |
 | The ship banks, pitches or turns | Your view tilts with her. You stay standing on the deck. |
 | The ship accelerates | You feel nothing; the dampers absorb it. |
+| F5 rear or front view | Your camera and your own avatar stand along the ship's up. The front view reverses your look within the deck frame. Nearby hull or world blocks shorten the normal four-block camera boom. |
 | A generator is destroyed or unpowered and no other covers you | "Artificial gravity lost" appears. You are back under the world's gravity, with the velocity you had, and slide on a tilted deck. |
 | Walking out an airlock onto open hull | While there is hull under your feet and a field reaches you, you stay on it, like magnetic boots. Step off and you fall normally. |
 
@@ -61,5 +62,19 @@ second.
 
 - Other players see you standing world-upright at your spot on the deck. Only your own view tilts.
 - Water and lava aboard behave as air while the field holds you.
-- Third-person view stays world-upright.
+- Your own F5 avatar follows the deck; other clients still see a world-upright avatar. Torso yaw follows the held
+  look directly, without vanilla's world-space torso lag. Vanilla shadows, fire and debug hitbox drawing retain
+  their world-space behavior; the simulation hitbox is unchanged.
 - Mobs, dropped items and projectiles are not affected by the field.
+
+## Third-person rendering
+
+Issue [#742](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/742) extends the first-person render frame to
+both F5 views. The camera and avatar use interpolated ship-local feet through the ship's render transform. The
+simulated entity's base is deliberately one world eye-height below the held eye and cannot serve as the avatar's
+deck origin. Only the local avatar's model stack and angle inputs are changed, including its armor and held-item
+layers. Inventory previews and secondary hull cameras keep their own rendering paths.
+
+The Helm and seated chase views retain priority. A server release disables the gravity render pose immediately,
+including between the release packet and the next movement tick. No physics, membership or hitbox rule changes.
+See [verification and remaining evidence](../verification/gravity-f5/README.md).

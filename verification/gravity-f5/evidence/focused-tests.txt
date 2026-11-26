@@ -1,0 +1,13 @@
+dev.voidcraft.adapter.fabric.client.bridge.ChaseCameraCollisionTest: 1 tests, 0 failures
+dev.voidcraft.adapter.fabric.client.bridge.GravityCameraCollisionTest: 1 tests, 0 failures
+dev.voidcraft.adapter.fabric.client.seat.holo.SeatCameraIntegrationTest: 1 tests, 0 failures
+dev.voidcraft.adapter.fabric.devcommand.DevCommandsShipSpaceTest: 4 tests, 0 failures
+dev.voidcraft.bootstrap.obfuscation.ObfuscationInventoryTest: 6 tests, 0 failures
+dev.voidcraft.client.gravity.HeldPlayerModelPointTest: 2 tests, 0 failures
+dev.voidcraft.client.gravity.ShipSpaceMotionTest: 8 tests, 0 failures
+dev.voidcraft.client.gravity.ShipSpaceViewTest: 4 tests, 0 failures
+dev.voidcraft.client.helm.ChaseCameraBoomTest: 2 tests, 0 failures
+dev.voidcraft.client.helm.FighterChaseCameraTest: 6 tests, 0 failures
+dev.voidcraft.client.helm.SeatCameraStateTest: 1 tests, 0 failures
+dev.voidcraft.client.personal.PhaserHoldTest: 12 tests, 0 failures
+TOTAL 48 tests, 0 failures, 0 errors, 0 skipped
