@@ -338,7 +338,7 @@ public final class GravityF5Witness implements ClientModInitializer {
     }
 
     public static void equipment(PoseStack poses, float partial) {
-        if (state != 3 || phase / 3 != 11 || phase % 3 == 2 || age < 40 || failed) return;
+        if (state != 3 || phase / 3 != 11 || phase % 3 == 2 || age < 40 || failed || RenderPass.secondary()) return;
         try {
             Class<?> animation = Class.forName("dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponAnimation");
             var field = animation.getDeclaredField("lastPosedHold");

@@ -68,10 +68,10 @@ recorded here after execution; no live or full-build completion is claimed yet.
 
 ## Integration and limitations
 
-Base: `develop` at `11c92ade3fa35ee641464fc1872931941704faa6`. PR #735 was inspected at `a1f6fb8`; this branch
-does not import or change its targeting, server pose validation or deck-support work. Its `heldCamera` extraction
-overlaps this branch's equivalent extraction: retain one first-person method and this branch's perspective
-selection when integrating. No prerequisite on merging #735.
+Initial base: `develop` at `11c92ade3`. PR #735 was initially inspected at `a1f6fb8`. On resuming on 2026-11-26,
+it had merged as `e29081045`; this branch was rebased onto current `develop` at `2bef40a08`. The overlapping
+`heldCamera` extraction and client mixin registrations were integrated explicitly. The final diff retains the
+merged targeting, server pose validation, deck support and later warp-release safeguards unchanged.
 
 Other clients still render the held player world-upright; mobs and other entities are unchanged. The local torso
 follows held yaw directly rather than the world-coordinate body's lag. Water/lava retain ADR-0079's existing

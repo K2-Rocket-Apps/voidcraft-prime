@@ -368,11 +368,11 @@ public final class CrewGravityClient {
     }
 
     /**
-     * Where the first-person camera stands this frame, when a field holds the player.
+     * Where the camera stands this frame, when a field holds the player.
      *
      * @param entity the camera entity
      * @param partialTick the frame's partial tick
-     * @param detached whether the camera is in third person, which vanilla keeps placing
+     * @param detached whether to place the rear third-person camera instead of the first-person eye
      * @return the eye position and orientation, empty when vanilla should place the camera
      */
     public static Optional<CameraPose> camera(Entity entity, float partialTick, boolean detached) {
@@ -407,7 +407,7 @@ public final class CrewGravityClient {
     }
 
     /**
-     * Side-effect-free first-person pose, also suitable for PR #735's targeting before Camera.setup.
+     * Side-effect-free first-person pose shared by rendering and targeting before Camera.setup.
      * Perspective selection must not move the interaction ray onto the F5 boom.
      */
     public static Optional<CameraPose> heldCamera(Entity entity, float partialTick) {
@@ -462,7 +462,7 @@ public final class CrewGravityClient {
     }
 
     /**
-     * A first-person camera placement.
+     * A selected camera placement (the eye or a collision-shortened F5 boom).
      *
      * @param eye the eye, in the world
      * @param localYaw the look's yaw in the ship's frame

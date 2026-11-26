@@ -20,10 +20,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * ADR-0079: a held player's first-person camera stands on the deck. Its eye is on the ship's up
+ * ADR-0079: a held player's camera stands on the deck. Its eye is on the ship's up
  * from their feet, and its angles are their look in the ship's frame; its world orientation is the
  * ship's rotation composed with that look. This is the composition Valkyrien Skies itself uses for
- * a player mounted on a ship, applied to a player standing in a field.
+ * a player mounted on a ship, applied to a player standing in a field. F5 composes its rear/front look and
+ * collision-shortened boom in this same frame; the held eye remains the first-person targeting origin.
  *
  * <p>Task #34 (ADR-0099): while the Helm's flight view is up, the camera is its chase camera instead, behind and
  * above the ship, and detached, so the pilot's own hand is not drawn across it. ADR-0129 Amendment 2: so is a seated

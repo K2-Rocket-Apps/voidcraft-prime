@@ -24,6 +24,7 @@ rootProject { afterEvaluate {
     }
     tasks.register('exportGravityLaunch') {
         dependsOn 'clientClasses', 'configureClientLaunch'
+        dependsOn rootProject.subprojects.collect { it.tasks.named('jar') }
         doLast {
             def launch = tasks.named('runClient').get()
             rootProject.file('build/gravity-launch.json').text = groovy.json.JsonOutput.toJson([
