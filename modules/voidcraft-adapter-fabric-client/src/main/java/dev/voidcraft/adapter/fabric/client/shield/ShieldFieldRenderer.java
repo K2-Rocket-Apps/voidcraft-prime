@@ -179,7 +179,9 @@ public final class ShieldFieldRenderer {
                         .get().motionReduced();
                 float seconds = reduceMotion ? 0.0f
                         : (float) ((context.world().getGameTime() + clampUnit(context.tickDelta())) / 20.0);
-                ShieldPlasmaShaders.use(seconds);
+                if (!ShieldPlasmaShaders.use(seconds)) {
+                    RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+                }
             } else {
                 RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
             }

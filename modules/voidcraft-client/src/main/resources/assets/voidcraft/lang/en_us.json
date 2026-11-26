@@ -1978,6 +1978,9 @@
   "screen.voidcraft.menu.graphics.shield.style.plasma": "Plasma (new)",
   "screen.voidcraft.menu.graphics.shield.style.legacy": "Legacy",
   "screen.voidcraft.menu.graphics.shield.style.help": "Plasma is the default: organic energy at the hit, invisible elsewhere. Legacy keeps the classic expanding wave. This changes visuals only.",
+  "screen.voidcraft.menu.graphics.shield.style.status.legacy": "Active: classic Legacy shield",
+  "screen.voidcraft.menu.graphics.shield.style.status.plasma": "Active: animated Plasma shield",
+  "screen.voidcraft.menu.graphics.shield.style.status.fallback": "Plasma unavailable on this renderer; using Legacy",
 
   "screen.voidcraft.menu.graphics.shields": "Shield flare detail",
   "screen.voidcraft.menu.graphics.shields.help": "Limits extra flares without removing the shield shells.",

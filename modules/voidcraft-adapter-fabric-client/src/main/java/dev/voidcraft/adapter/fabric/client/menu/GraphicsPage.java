@@ -99,6 +99,11 @@ final class GraphicsPage implements MenuPage {
                         screen.rebuild();
                     }));
             form.help(text("shield.style.help"));
+            form.liveParagraph(2, () -> text(GraphicsSettingsHolder.get().legacyShieldEffects()
+                    ? "shield.style.status.legacy"
+                    : dev.voidcraft.adapter.fabric.client.shield.ShieldPlasmaShaders.loaded()
+                    ? "shield.style.status.plasma" : "shield.style.status.fallback"),
+                    () -> MenuForm.NOTE);
             form.row(text("motes"), box -> MenuPage.toggle(box, settings.profile().motes(), value -> {
                 GraphicsSettingsHolder.set(GraphicsSettingsHolder.get().withMotes(value));
                 screen.rebuild();

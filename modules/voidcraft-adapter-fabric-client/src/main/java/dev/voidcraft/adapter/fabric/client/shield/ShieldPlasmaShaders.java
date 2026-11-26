@@ -15,7 +15,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class ShieldPlasmaShaders {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/shield-plasma");
-    private static ShaderInstance plasma;
+    private static volatile ShaderInstance plasma;
 
     private ShieldPlasmaShaders() { }
 
@@ -35,13 +35,25 @@ public final class ShieldPlasmaShaders {
         return plasma != null;
     }
 
-    /** Called on render thread, driven by world time rather than the wall clock. */
-    public static void use(float seconds) {
+    /**
+     * Binds Plasma on the render thread, with simulation time rather than wall-clock time.
+     * Any runtime uniform/program failure disables Plasma until the next resource reload.
+     *
+     * @return true when the material was bound, false when the caller must use vanilla
+     */
+    public static boolean use(float seconds) {
         ShaderInstance shader = plasma;
         if (shader == null) {
-            throw new IllegalStateException("plasma shield shader not registered");
+            return false;
         }
-        shader.safeGetUniform("Time").set(seconds);
-        RenderSystem.setShader(() -> shader);
+        try {
+            shader.safeGetUniform("Time").set(seconds);
+            RenderSystem.setShader(() -> shader);
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            plasma = null;
+            LOGGER.error("Plasma shield shader failed at draw time; using Legacy until reload", failure);
+            return false;
+        }
     }
 }
