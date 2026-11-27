@@ -410,9 +410,9 @@ public final class SandboxScenario implements ScenarioDefinition {
             return BlockRegion.between(new BlockCell(at.x() - 24, at.y() - 1, at.z() - 47),
                     new BlockCell(at.x() + 24, at.y() - 1, at.z() + 44));
         }));
-        steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, HorizonHull.SHIP_NAME,
+        steps.addAll(ScenarioBuild.streamedShip(ScenarioLifecycle.SETUP, HorizonHull.SHIP_NAME,
                 r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(),
-                (r, ship) -> HorizonHull.blueprint(), HorizonHull.fitted()));
+                (r, ship) -> HorizonHull.blueprint().asSource(), HorizonHull.fitted()));
         steps.add(PresetDroneCommissioner.step("horizon-drone-bays", HorizonHull.SHIP_NAME,
                 PresetDroneBays.HORIZON));
         CrewedShip horizon = new CrewedShip(HorizonHull.SHIP_NAME);
