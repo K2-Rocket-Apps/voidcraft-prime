@@ -493,18 +493,9 @@ public final class ShipSpawnService implements DevShipSpawnControl {
             case HORIZON -> {
                 steps.add(ScenarioBuild.survey(RINGS));
                 CrewedShip horizon = new CrewedShip(HorizonHull.SHIP_NAME);
-                SandboxScenario.Keeper keeper = new SandboxScenario.Keeper(HorizonHull.SHIP_NAME,
-                        List.of(new SandboxScenario.AirlockSite("starboard airlock", HorizonHull.AIRLOCK,
-                                HorizonHull::airlockZone)));
+                SandboxScenario.Keeper keeper = SandboxScenario.horizonKeeper();
                 run.monitor(keeper::observe);
-                steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "horizon-pad", r -> {
-                    BlockCell at = r.context().requireSite().cell(0, 1, 0);
-                    return BlockRegion.between(new BlockCell(at.x() - 24, at.y() - 1, at.z() - 47),
-                            new BlockCell(at.x() + 24, at.y() - 1, at.z() + 44));
-                }));
-                steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, HorizonHull.SHIP_NAME,
-                        r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(),
-                        (r, ship) -> HorizonHull.blueprint(), HorizonHull.fitted()));
+                steps.addAll(SandboxScenario.horizonBuild());
                 steps.add(keeper.find(horizon));
                 yield new Standing("the Horizon is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Board through her starboard airlock; every console is free.", "her");
