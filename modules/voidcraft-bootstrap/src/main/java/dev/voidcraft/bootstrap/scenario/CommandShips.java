@@ -59,6 +59,11 @@ public final class CommandShips {
             "capital assault warship, 190 m wedge, 6 decks, ~190k blocks: 4 spinals, 24 beams, 96 phasers,"
                     + " 24 heavy tubes, 48 PD, 48 shields, cloak, tractors; built for speed");
 
+    /** Four-deck STANDARD cruiser with layered defenses. */
+    public static final ShipOption HORIZON = new ShipOption("horizon", "USS Horizon",
+            "four-deck STANDARD cruiser: twin nacelles, 8 shields, 12 hull-field emitters,"
+                    + " phasers, beams, torpedoes and Nullstar");
+
     private CommandShips() {
     }
 }

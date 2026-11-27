@@ -15,6 +15,7 @@ class DroneBayPocketTest {
         verify(EndeavourThreeHull.blueprint(), PresetDroneBays.ENDEAVOUR_THREE, DroneBayDesign.ENDEAVOUR);
         verify(StrakeHull.blueprint(), PresetDroneBays.STRAKE, DroneBayDesign.STRAKE_PORT);
         verify(BastionHull.streamed(), PresetDroneBays.BASTION, DroneBayDesign.BASTION);
+        verify(HorizonHull.blueprint(), PresetDroneBays.HORIZON, DroneBayDesign.ENDEAVOUR);
     }
 
     private static void verify(Blueprint hull, PresetDroneBays fit, DroneBayDesign design) {
