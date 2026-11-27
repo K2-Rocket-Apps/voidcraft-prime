@@ -175,7 +175,8 @@ public final class SandboxScenario implements ScenarioDefinition {
     @Override
     public List<ShipOption> ships() {
         return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR,
-                CommandShips.ENDEAVOUR_2, CommandShips.ENDEAVOUR_3, CommandShips.STRAKE, CommandShips.BASTION, CommandShips.HORIZON);
+                CommandShips.ENDEAVOUR_2, CommandShips.ENDEAVOUR_3, CommandShips.STRAKE,
+                CommandShips.BASTION, CommandShips.HORIZON);
     }
 
     @Override
