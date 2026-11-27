@@ -46,7 +46,8 @@ class HorizonReadinessIntegrationTest {
                 new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER))
                 .withShip(CommandShips.HORIZON.id()));
         ScenarioRun run = manager.active().orElseThrow();
-        harness.runUntil(manager, 12_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
+        harness.runUntil(manager, 12_000,
+                () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure().toString());
 
         ScenarioContext ctx = run.context();
