@@ -427,7 +427,8 @@ public final class HorizonHull {
 
     static ScenarioBuild.Fitted fitted() {
         return ScenarioBuild.fitted(List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING,
-                        StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
+                        StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL,
+                        StationRoles.VIEWSCREEN,
                         StationRoles.OPERATIONS, StationRoles.COMPUTER, StationRoles.AUTOMATION, StationRoles.DEFENSE,
                         StationRoles.TRANSPORTER),
                 PowerTypes.GENERATOR, 16, PowerTypes.STORAGE, 8,
