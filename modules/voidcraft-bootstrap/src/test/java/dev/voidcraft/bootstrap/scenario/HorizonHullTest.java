@@ -61,7 +61,7 @@ class HorizonHullTest {
     void deterministicFourDeckHullHasTheCompleteStandardFit() {
         Blueprint hull = HorizonHull.blueprint();
         assertEquals(hull.blocks(), HorizonHull.blueprint().blocks());
-        assertTrue(hull.size() > 10_000 && hull.size() < 25_000, "keep a medium-sized cruiser");
+        assertEquals(16_931, hull.size(), "deterministic cruiser geometry");
         FIT.forEach((type, count) -> assertEquals(count.longValue(),
                 hull.blocks().values().stream().filter(p -> p.type().equals(type)).count(), type.toString()));
         for (int floor : new int[] {1, 6, 11, 16}) {
@@ -94,7 +94,7 @@ class HorizonHullTest {
         blocks.forEach((cell, placement) -> {
             if (nodes.contains(placement.type())) {
                 assertTrue(reached.contains(cell), "isolated power node at " + cell);
-            } else if (FIT.containsKey(placement.type())) {
+            } else if (FIT.containsKey(placement.type()) || placement.type().equals(PresetDroneBays.FEED)) {
                 boolean connected = false;
                 for (int[] face : FACES) {
                     connected |= reached.contains(cell.offset(face[0], face[1], face[2]));
