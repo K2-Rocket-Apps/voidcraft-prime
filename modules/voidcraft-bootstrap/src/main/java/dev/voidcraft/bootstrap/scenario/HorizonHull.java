@@ -91,6 +91,14 @@ public final class HorizonHull {
         propulsion(b);
         airlock(b);
         circulation(b);
+        interior(b);
+        for (int side : new int[] {-1, 1}) {
+            feed(b, side * 8, 16, -28);
+            put(b, side * 8, 19, -28, BUS);
+            put(b, side * 8, 20, -28, BUS);
+            feed(b, side * 8, 21, -28);
+        }
+        PresetDroneBays.HORIZON.install(b);
         return b;
     }
 
@@ -245,7 +253,8 @@ public final class HorizonHull {
         fit(b, 6, 6, 24, TransporterTypes.CORE_BLOCK, BlockFacing.WEST);
         fit(b, 6, 6, 26, TransporterTypes.BUFFER_BLOCK, BlockFacing.WEST);
         fit(b, -5, 6, 24, TransporterTypes.PAD_BLOCK);
-        fit(b, -5, 6, 26, TransporterTypes.EMITTER_BLOCK, BlockFacing.UP);
+        feed(b, -5, 11, 24);
+        b.set(cell(-5, 10, 24), TransporterTypes.EMITTER_BLOCK, BlockFacing.DOWN);
     }
 
     private static void defenses(Blueprint b) {
@@ -278,7 +287,8 @@ public final class HorizonHull {
         fit(b, 0, 6, STERN, ShieldEmitterTypes.EMITTER_BLOCK);
         fit(b, 0, 21, 32, SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.SOUTH);
         fit(b, 0, 21, 28, SensorTypes.SURVEY_ARRAY_BLOCK, BlockFacing.SOUTH);
-        fit(b, 0, 1, 30, TractorTypes.EMITTER_BLOCK, BlockFacing.SOUTH);
+        feed(b, 0, 1, 30);
+        b.set(cell(0, 0, 30), TractorTypes.EMITTER_BLOCK, BlockFacing.DOWN);
         fit(b, 0, 16, BOW, EndeavourHull.HULL_CAMERA, BlockFacing.SOUTH);
         fit(b, 0, 11, STERN, EndeavourHull.HULL_CAMERA, BlockFacing.NORTH);
         fit(b, 0, 21, 0, EndeavourHull.HULL_CAMERA, BlockFacing.UP);
@@ -328,13 +338,17 @@ public final class HorizonHull {
                 put(b, x, y, -1, WALL);
                 put(b, x, y, 1, WALL);
             }
-            put(b, x, 4, 0, WALL);
+            put(b, x, 4, 0, BUS);
             put(b, x, 5, 0, WALL);
             for (int y = 2; y <= 3; y++) {
                 b.clear(cell(x, y, 0));
             }
         }
         feed(b, -15, 1, 0);
+        for (int y = 1; y <= 4; y++) {
+            put(b, -13, y, -1, BUS);
+        }
+        feed(b, -13, 1, -1);
         for (int x : new int[] {-15, -11}) {
             for (int y = 2; y <= 3; y++) {
                 put(b, x, y, 0, AtmosphereTypes.PRESSURE_DOOR);
@@ -371,6 +385,46 @@ public final class HorizonHull {
         }
     }
 
+    private static void interior(Blueprint b) {
+        BlockTypeId bench = new BlockTypeId("minecraft", "polished_andesite");
+        BlockTypeId cushion = new BlockTypeId("minecraft", "blue_wool");
+        BlockTypeId counter = new BlockTypeId("minecraft", "smooth_quartz");
+        BlockTypeId lab = new BlockTypeId("minecraft", "iron_block");
+        // Upper deck: observation benches and a ready room with an actual desk.
+        for (int side : new int[] {-1, 1}) {
+            for (int z = -23; z <= -20; z++) {
+                put(b, side * 5, 17, z, bench);
+                put(b, side * 5, 18, z, cushion);
+            }
+            for (int z = 2; z <= 8; z++) {
+                put(b, side * 11, 17, z, counter);
+            }
+            // Crew deck: bunks, lockers, lab benches and a galley along the forward wall.
+            for (int z : new int[] {-16, -9, -2}) {
+                for (int x = 8; x <= 10; x++) {
+                    put(b, side * x, 12, z, bench);
+                    put(b, side * x, 13, z, cushion);
+                }
+                put(b, side * 12, 12, z, LOCKER);
+            }
+            for (int z = 15; z <= 24; z++) {
+                put(b, side * 6, 12, z, counter);
+            }
+            for (int z = 6; z <= 9; z++) {
+                put(b, side * 10, 12, z, lab);
+            }
+            // Cargo racks and operations workstations, with the aisle left open.
+            for (int z : new int[] {-15, -10, -5, 3, 8}) {
+                put(b, side * 10, 7, z, LOCKER);
+                put(b, side * 11, 7, z, LOCKER);
+            }
+            // Engineering service benches and visible vertical accents.
+            for (int z = -29; z <= -21; z += 2) {
+                put(b, side * 11, 4, z, StrakeSkin.LAMP);
+            }
+        }
+    }
+
     static ScenarioBuild.Fitted fitted() {
         return ScenarioBuild.fitted(List.of(StationRoles.HELM, StationRoles.TACTICAL, StationRoles.ENGINEERING,
                         StationRoles.SCIENCE, StationRoles.CAPTAIN, StationRoles.DAMAGE_CONTROL, StationRoles.VIEWSCREEN,
@@ -383,6 +437,11 @@ public final class HorizonHull {
                 PointDefenseTypes.MOUNT, 4, ThrusterTypes.LIFT_ENGINE, 24,
                 AtmosphereTypes.LIFE_SUPPORT, 8, GravityGeneratorTypes.GENERATOR, 8,
                 SensorTypes.SEARCH_ARRAY, 1, SensorTypes.SURVEY_ARRAY, 1, ComputerCoreTypes.CORE, 1,
-                AtmosphereTypes.AIRLOCK_CONTROLLER, 1, AtmosphereTypes.DOOR, 4);
+                AtmosphereTypes.AIRLOCK_CONTROLLER, 1, AtmosphereTypes.DOOR, 8,
+                WeaponTypes.NULLSTAR_MOUNT, 2, WeaponTypes.FLAK_MOUNT, 4,
+                ThrusterTypes.MAIN_ENGINE, 50, ThrusterTypes.MANEUVERING_THRUSTER, 16,
+                WarpCoilTypes.COIL, 6, TractorTypes.EMITTER, 1,
+                TransporterTypes.CORE, 1, TransporterTypes.PAD, 1,
+                TransporterTypes.EMITTER, 1, TransporterTypes.PATTERN_BUFFER, 1);
     }
 }
