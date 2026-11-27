@@ -166,8 +166,8 @@ grew **16.5 MB a match** (11.5 MB to 177 MB over ten), all of it in `dimensions/
 region files per deleted Endeavour. The owner asked for it to be deleted, not recorded.
 
 So `LedgeredStage` reads each match ship's claim (`Ship.getChunkClaim()`, public in `core.api`) while the engine still
-has her, and once she is deleted the ledger lists the claim to purge. At most once a second, from any match state,
-the runtime asks the stage to purge each listed claim (`ScenarioStage.purgeShipyard`, `FabricScenarioStage`):
+has her, and once she is deleted the ledger lists the claim to purge. At most once a second while idle, ended or
+resetting, the runtime asks the stage to purge each listed claim (`ScenarioStage.purgeShipyard`, `FabricScenarioStage`):
 
 - only a claim made of whole region files is touched (a file reaching outside it could hold another ship's or the
   world's chunks), and only the files inside it are deleted;
@@ -184,7 +184,9 @@ the runtime asks the stage to purge each listed claim (`ScenarioStage.purgeShipy
 
 Each purge blocks the server thread for one `flushWorker()` of the dimension's chunk storage (every dirty region file
 of the level, not only the claim's) and one task on its file worker; the 22 measured live purges did not show in the
-tick numbers, but the cost is the flush's, not bounded by this record.
+tick numbers, but the cost is the flush's, not bounded by this record. To avoid competing with ship assembly or
+interrupting combat, pending claims remain in the ledger during staging, countdown and live play; the first
+eligible maintenance ticks resume the purge.
 
 The claims stay in the ledger across a clean reset and a restart until each is purged, so a crash before a purge is
 finished at the next boot. Only the `region` folder is purged; a shipyard's `entities` and `poi` files were measured at
@@ -222,7 +224,8 @@ server's: #326 and #473 own those.
 **The bound.** With D7, a match leaves the save the size it found it, give or take a few bytes of world metadata,
 once its deleted ships' unloaded shipyards are purged (within about a second of the reset here). The only lasting
 growth is the arena's own world chunks, written the first time a match loads them (3 MB here) and rewritten in place
-after that. A purge that waits (a chunk still loaded) is retried every second and finished at the next start.
+after that. A purge that waits (a chunk still loaded) is retried during eligible maintenance ticks and remains
+durably queued across matches and restarts.
 
 ## Verification
 

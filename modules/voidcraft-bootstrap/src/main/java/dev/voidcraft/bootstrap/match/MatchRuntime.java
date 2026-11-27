@@ -693,7 +693,11 @@ public final class MatchRuntime implements MatchControl {
      * @param drained this tick's station drain answers, which a setup engineer's presses read
      */
     public void tick(List<CommandAcknowledgement> drained) {
-        if (ledger.purging()) {
+        Match current = match;
+        // The storage flush can block on every dirty region in the dimension. Do not compete with ship
+        // assembly or interrupt a countdown or a live battle to reclaim an earlier match's disk space.
+        if (ledger.purging() && (current == null || current.state == MatchState.ENDED
+                || current.state == MatchState.RESETTING)) {
             try {
                 purgeShipyards();
             } catch (RuntimeException broken) {
@@ -702,7 +706,6 @@ public final class MatchRuntime implements MatchControl {
                 LOGGER.error("match: the shipyard purge failed; it is tried again", broken);
             }
         }
-        Match current = match;
         if (current == null) {
             if (!sweep.done() || arenaRefusal == null) {
                 prepare();
@@ -1239,9 +1242,10 @@ public final class MatchRuntime implements MatchControl {
 
     /**
      * Deletes the saved chunks of every deleted match ship's shipyard the ledger lists (ADR-0124 D7), at most once a
-     * second, from whatever state the match is in: Valkyrien Skies never reuses a shipyard claim, so without this the
-     * save grows by each deleted ship's region files. A claim with a chunk still loaded waits for the next try; one the
-     * stage cannot purge is dropped with a warning rather than tried for ever.
+     * second while idle, ended or resetting: Valkyrien Skies never reuses a shipyard claim, so without this the
+     * save grows by each deleted ship's region files. Claims stay in the ledger during staging, countdown and live
+     * play. A claim with a chunk still loaded waits for the next try; one the stage cannot purge is dropped with a
+     * warning rather than tried for ever.
      */
     private void purgeShipyards() {
         if (++purgeTicks < PURGE_PERIOD_TICKS) {

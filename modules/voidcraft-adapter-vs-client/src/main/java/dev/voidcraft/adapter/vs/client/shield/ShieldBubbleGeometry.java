@@ -36,6 +36,11 @@ public final class ShieldBubbleGeometry {
     /** Grid cells along each cube face's edge: forty around the bubble's waist. */
     public static final int GRID = 10;
 
+    /** Finer curvature and soft patch edges for close-up Plasma impacts only. */
+    public static final int PLASMA_GRID = 18;
+
+    public static final int MAX_PLASMA_QUADS = 6 * PLASMA_GRID * PLASMA_GRID;
+
     /** The most quads one bubble can emit: six faces of the grid. */
     public static final int MAX_QUADS = 6 * GRID * GRID;
 
@@ -116,7 +121,7 @@ public final class ShieldBubbleGeometry {
      */
     public static List<Vertex> build(
             Matrix4dc shipToWorld, ShieldBubbleShape shape, List<ShieldBubbleSpec> specs, Vector3d viewpoint) {
-        return build(shipToWorld, shape, specs, viewpoint, NO_GROUND);
+        return build(shipToWorld, shape, specs, viewpoint, NO_GROUND, false);
     }
 
     /**
@@ -138,6 +143,12 @@ public final class ShieldBubbleGeometry {
      */
     public static List<Vertex> build(Matrix4dc shipToWorld, ShieldBubbleShape shape, List<ShieldBubbleSpec> specs,
             Vector3d viewpoint, double groundWorldY) {
+        return build(shipToWorld, shape, specs, viewpoint, groundWorldY, false);
+    }
+
+    /** Alternative plasma presentation with the same authoritative hits and Legacy fallback. */
+    public static List<Vertex> build(Matrix4dc shipToWorld, ShieldBubbleShape shape, List<ShieldBubbleSpec> specs,
+            Vector3d viewpoint, double groundWorldY, boolean plasma) {
         Objects.requireNonNull(shipToWorld, "shipToWorld");
         Objects.requireNonNull(shape, "shape");
         Objects.requireNonNull(specs, "specs");
@@ -157,7 +168,10 @@ public final class ShieldBubbleGeometry {
                     spec.region().outwardAxis(), Math.cos(Math.PI * extent));
         }
         double amplitude = UNDULATION * Math.min(shape.radii().x(), Math.min(shape.radii().y(), shape.radii().z()));
-        int side = GRID + 1;
+        int cells = plasma ? PLASMA_GRID : GRID;
+        float tilesPerCell = plasma ? 3.0f / PLASMA_GRID : TILES_PER_CELL;
+        double[] directions = plasma ? PLASMA_DIRECTIONS : UNIT_DIRECTIONS;
+        int side = cells + 1;
         List<Vertex> out = new ArrayList<>();
         Sample[] grid = new Sample[side * side];
         Scratch scratch = new Scratch();
@@ -165,11 +179,11 @@ public final class ShieldBubbleGeometry {
             for (int j = 0; j < side; j++) {
                 for (int i = 0; i < side; i++) {
                     grid[j * side + i] = sample(shipToWorld, shape, (face * side + j) * side + i, prepared,
-                            amplitude, viewpoint, groundWorldY, scratch);
+                            amplitude, viewpoint, groundWorldY, scratch, plasma, directions);
                 }
             }
-            for (int j = 0; j < GRID; j++) {
-                for (int i = 0; i < GRID; i++) {
+            for (int j = 0; j < cells; j++) {
+                for (int i = 0; i < cells; i++) {
                     Sample a = grid[j * side + i];
                     Sample b = grid[j * side + i + 1];
                     Sample c = grid[(j + 1) * side + i + 1];
@@ -179,10 +193,10 @@ public final class ShieldBubbleGeometry {
                     }
                     // Coordinates run on across the face, so the repeating tile is unbroken from one
                     // cell to the next.
-                    float s0 = i * TILES_PER_CELL;
-                    float s1 = (i + 1) * TILES_PER_CELL;
-                    float t0 = j * TILES_PER_CELL;
-                    float t1 = (j + 1) * TILES_PER_CELL;
+                    float s0 = i * tilesPerCell;
+                    float s1 = (i + 1) * tilesPerCell;
+                    float t0 = j * tilesPerCell;
+                    float t1 = (j + 1) * tilesPerCell;
                     out.add(a.vertex(s0, t0));
                     out.add(b.vertex(s1, t0));
                     out.add(c.vertex(s1, t1));
@@ -302,16 +316,17 @@ public final class ShieldBubbleGeometry {
      * scaled by its radii, so a point is {@code centre + radii * direction} and "the way round" is
      * measured on the sphere itself: a frame spends no work on the grid's own shape.
      */
-    private static final double[] UNIT_DIRECTIONS = unitDirections();
+    private static final double[] UNIT_DIRECTIONS = unitDirections(GRID);
+    private static final double[] PLASMA_DIRECTIONS = unitDirections(PLASMA_GRID);
 
-    private static double[] unitDirections() {
-        int side = GRID + 1;
+    private static double[] unitDirections(int cells) {
+        int side = cells + 1;
         double[] direction = new double[3 * 6 * side * side];
         for (int face = 0; face < 6; face++) {
             for (int j = 0; j < side; j++) {
                 for (int i = 0; i < side; i++) {
                     int index = 3 * ((face * side + j) * side + i);
-                    double[] cube = cubePoint(face, -1.0 + 2.0 * i / GRID, -1.0 + 2.0 * j / GRID);
+                    double[] cube = cubePoint(face, -1.0 + 2.0 * i / cells, -1.0 + 2.0 * j / cells);
                     double length = Math.sqrt(cube[0] * cube[0] + cube[1] * cube[1] + cube[2] * cube[2]);
                     direction[index] = cube[0] / length;
                     direction[index + 1] = cube[1] / length;
@@ -323,11 +338,12 @@ public final class ShieldBubbleGeometry {
     }
 
     private static Sample sample(Matrix4dc shipToWorld, ShieldBubbleShape shape, int vertex, Prepared[] prepared,
-            double amplitude, Vector3d viewpoint, double groundWorldY, Scratch scratch) {
+            double amplitude, Vector3d viewpoint, double groundWorldY, Scratch scratch, boolean plasma,
+            double[] directions) {
         int index = 3 * vertex;
-        double dx = UNIT_DIRECTIONS[index];
-        double dy = UNIT_DIRECTIONS[index + 1];
-        double dz = UNIT_DIRECTIONS[index + 2];
+        double dx = directions[index];
+        double dy = directions[index + 1];
+        double dz = directions[index + 2];
         double rx = shape.radii().x();
         double ry = shape.radii().y();
         double rz = shape.radii().z();
@@ -367,15 +383,32 @@ public final class ShieldBubbleGeometry {
             switch (spec.kind()) {
                 case IMPACT -> {
                     double reach = Math.max(1e-6, spec.reachFraction());
-                    double taper = 1.0 - smoothstep(0.6 * reach, reach, f);
-                    double near = Math.pow(Math.max(0.0, 1.0 - f / reach), 1.5);
-                    double behind = f < spec.frontFraction() ? 0.45 : 0.15;
-                    // The thin field lit around the hit, and the hot spot burning at the hit itself.
-                    double spot = Math.max(0.0, 1.0 - f / (HOT_SPOT_SHARE * reach));
-                    light = spec.intensity() * taper * (0.7 * front + behind * near + 0.5 * near * near)
-                            + spec.hotSpot() * HOT_SPOT_GAIN * spot * spot;
-                    originShare = near * near;
-                    rimShare = 0.4;
+                    if (plasma) {
+                        // Grow only the local impact area. Smooth deterministic harmonics deform its
+                        // boundary so the hit reads as moving plasma, not a target-like round band.
+                        // All directions are ship-local: a rotating VS ship cannot slide the effect.
+                        double grown = Math.min(reach, Math.max(0.035, spec.frontFraction() + 0.065));
+                        double organic = 1.0 + 0.13 * Math.sin(13.0 * dx + 7.0 * dy + 11.0 * dz)
+                                + 0.07 * Math.sin(27.0 * dy - 16.0 * dx + 9.0 * dz);
+                        double edge = Math.max(1e-6, Math.min(reach, grown * organic));
+                        double surface = Math.max(0.0, 1.0 - f / edge);
+                        double falloff = 1.0 - smoothstep(0.65 * edge, edge, f);
+                        double spot = Math.max(0.0, 1.0 - f / (HOT_SPOT_SHARE * edge));
+                        light = spec.intensity() * falloff * (0.18 + 0.82 * surface * surface)
+                                + spec.hotSpot() * HOT_SPOT_GAIN * spot * spot;
+                        originShare = surface * surface;
+                        rimShare = 0.08;
+                    } else {
+                        // Exact legacy travelling front, with its annulus and displaced surface.
+                        double taper = 1.0 - smoothstep(0.6 * reach, reach, f);
+                        double near = Math.pow(Math.max(0.0, 1.0 - f / reach), 1.5);
+                        double behind = f < spec.frontFraction() ? 0.45 : 0.15;
+                        double spot = Math.max(0.0, 1.0 - f / (HOT_SPOT_SHARE * reach));
+                        light = spec.intensity() * taper * (0.7 * front + behind * near + 0.5 * near * near)
+                                + spec.hotSpot() * HOT_SPOT_GAIN * spot * spot;
+                        originShare = near * near;
+                        rimShare = 0.4;
+                    }
                 }
                 case COLLAPSE -> {
                     // The whole bubble, brightest over the face that fell.
@@ -408,7 +441,8 @@ public final class ShieldBubbleGeometry {
             red += light * ((colour >> 16) & 0xFF);
             green += light * ((colour >> 8) & 0xFF);
             blue += light * (colour & 0xFF);
-            if (spec.kind() != ShieldBubbleSpec.Kind.STRAIN) {
+            if (spec.kind() != ShieldBubbleSpec.Kind.STRAIN
+                    && !(plasma && spec.kind() == ShieldBubbleSpec.Kind.IMPACT)) {
                 // The surface swells and sinks as the front goes over it.
                 push += spec.intensity() * front * Math.cos(2.0 * Math.PI * fromFront / WAVELENGTH);
             }
