@@ -301,6 +301,10 @@ jobs:
         shell: bash
         run: ./scripts/dedicated-server-smoke.sh
 
+      - name: Verify the USS Horizon on the real dedicated server
+        shell: bash
+        run: bash ./scripts/horizon-live-smoke.sh
+
       - name: Repair Bastion automatically and verify Damage Control packets
         shell: bash
         run: |
