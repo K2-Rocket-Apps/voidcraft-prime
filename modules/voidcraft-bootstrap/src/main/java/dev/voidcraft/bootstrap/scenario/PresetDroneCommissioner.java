@@ -51,7 +51,7 @@ public final class PresetDroneCommissioner {
                 return false;
             }
             var design = switch (preset) {
-                case ENDEAVOUR, ENDEAVOUR_THREE -> DroneBayDesign.ENDEAVOUR;
+                case ENDEAVOUR, ENDEAVOUR_THREE, HORIZON -> DroneBayDesign.ENDEAVOUR;
                 case ENDEAVOUR_TWO -> DroneBayDesign.ENDEAVOUR_CAPITAL;
                 case STRAKE -> sites.isEmpty() ? DroneBayDesign.STRAKE_PORT : DroneBayDesign.STRAKE_STARBOARD;
                 case BASTION -> DroneBayDesign.BASTION;
