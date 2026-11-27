@@ -415,6 +415,19 @@ public final class SandboxScenario implements ScenarioDefinition {
                 (r, ship) -> HorizonHull.blueprint(), HorizonHull.fitted()));
         steps.add(PresetDroneCommissioner.step("horizon-drone-bays", HorizonHull.SHIP_NAME,
                 PresetDroneBays.HORIZON));
+        CrewedShip horizon = new CrewedShip(HorizonHull.SHIP_NAME);
+        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "horizon-setup-engineer", horizon,
+                EnumSet.of(CombatSteps.Station.ENGINEERING, CombatSteps.Station.HELM)));
+        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "horizon-cap-cores", horizon,
+                CORE_CAP_WATTS));
+        steps.add(fullPowerVertical("horizon-vertical", horizon));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "horizon-crew-leaves",
+                "release the setup stations", r -> {
+                    r.context().crew().release(horizon.engineer(), r.context().now());
+                    horizon.engineer = null;
+                    r.context().crew().release(horizon.pilot(), r.context().now());
+                    horizon.pilot = null;
+                }));
         return steps;
     }
 
