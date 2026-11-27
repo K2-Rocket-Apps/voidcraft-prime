@@ -16,12 +16,13 @@ import org.junit.jupiter.api.Test;
 
 class PresetDroneBaysTest {
     @Test
-    void allElevenBaysHaveRealFeedsClosedLeavesAndClearSpaceForTheLiftAndExit() {
+    void allThirteenBaysHaveRealFeedsClosedLeavesAndClearSpaceForTheLiftAndExit() {
         verify(EndeavourHull.blueprint(), PresetDroneBays.ENDEAVOUR, 1, 236, 8);
         verify(EndeavourTwoHull.blueprint(), PresetDroneBays.ENDEAVOUR_TWO, 1, 432, 10);
         verify(EndeavourThreeHull.blueprint(), PresetDroneBays.ENDEAVOUR_THREE, 1, 236, 8);
         verify(StrakeHull.blueprint(), PresetDroneBays.STRAKE, 2, 472, 9);
         verify(BastionHull.streamed(), PresetDroneBays.BASTION, 6, 1888, 30);
+        verify(HorizonHull.blueprint(), PresetDroneBays.HORIZON, 2, 472, 9);
     }
 
     private static void verify(Blueprint hull, PresetDroneBays preset, int count, int items, int slots) {
@@ -32,7 +33,7 @@ class PresetDroneBaysTest {
         preset.lockers.forEach(locker -> assertEquals(PresetDroneBays.LOCKER, hull.blocks().get(locker).type()));
         if (preset == PresetDroneBays.BASTION) {
             verifyBastionMaintenanceHall(hull);
-        } else if (preset != PresetDroneBays.STRAKE) {
+        } else if (preset != PresetDroneBays.STRAKE && preset != PresetDroneBays.HORIZON) {
             Set<BlockCell> chamber = sealedRoom(hull.blocks(), new BlockCell(5, 3, -13),
                     BlockRegion.between(new BlockCell(4, 2, -14), new BlockCell(6, 4, -12)));
             assertEquals(27, chamber.size(), "closed Endeavour chamber has no connection to the cabin or exterior");
