@@ -89,7 +89,9 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         /** The USS Tempest (Issue #337): the capital sister ship, streamed in as the sandbox streams her. */
         TEMPEST("tempest", HullProfile.TEMPEST.shipKey(), CoscoSandbox.hullArena(HullProfile.TEMPEST)),
         /** The USS Bastion: the capital assault warship, streamed in a section at a time as the Tempest is. */
-        BASTION("bastion", BastionHull.SHIP_NAME, SandboxScenario.BASTION_ARENA);
+        BASTION("bastion", BastionHull.SHIP_NAME, SandboxScenario.BASTION_ARENA),
+        /** The four-deck STANDARD multipurpose cruiser. */
+        HORIZON("horizon", HorizonHull.SHIP_NAME, new ArenaPlan(-25, 25, -48, 45, 30));
 
         final String id;
         final String shipName;
@@ -487,6 +489,25 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 steps.add(keeper.find(strake));
                 yield new Standing("the Strake is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
+            }
+            case HORIZON -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip horizon = new CrewedShip(HorizonHull.SHIP_NAME);
+                SandboxScenario.Keeper keeper = new SandboxScenario.Keeper(HorizonHull.SHIP_NAME,
+                        List.of(new SandboxScenario.AirlockSite("starboard airlock", HorizonHull.AIRLOCK,
+                                HorizonHull::airlockZone)));
+                run.monitor(keeper::observe);
+                steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "horizon-pad", r -> {
+                    BlockCell at = r.context().requireSite().cell(0, 1, 0);
+                    return BlockRegion.between(new BlockCell(at.x() - 24, at.y() - 1, at.z() - 47),
+                            new BlockCell(at.x() + 24, at.y() - 1, at.z() + 44));
+                }));
+                steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, HorizonHull.SHIP_NAME,
+                        r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(),
+                        (r, ship) -> HorizonHull.blueprint(), HorizonHull.fitted()));
+                steps.add(keeper.find(horizon));
+                yield new Standing("the Horizon is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Board through her starboard airlock; every console is free.", "her");
             }
             case DRONE -> {
                 steps.add(ScenarioBuild.survey(RINGS));
