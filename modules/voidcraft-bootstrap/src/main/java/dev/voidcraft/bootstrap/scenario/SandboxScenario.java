@@ -413,6 +413,8 @@ public final class SandboxScenario implements ScenarioDefinition {
         steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, HorizonHull.SHIP_NAME,
                 r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(),
                 (r, ship) -> HorizonHull.blueprint(), HorizonHull.fitted()));
+        steps.add(PresetDroneCommissioner.step("horizon-drone-bays", HorizonHull.SHIP_NAME,
+                PresetDroneBays.HORIZON));
         return steps;
     }
 
