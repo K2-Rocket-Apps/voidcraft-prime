@@ -99,7 +99,7 @@ drive() {
         sleep 3
         echo "voidcraftdev inspect component ${horizon} voidcraft:weapon/phaser_array"
         sleep 3
-        for family in weapon/nullstar_mount weapon/flak_mount launcher/launcher_mount hullfield/emitter; do
+        for family in weapon/nullstar_mount weapon/flak_mount launcher/mount defense/hull_field_emitter; do
             echo "voidcraftdev inspect component ${horizon} voidcraft:${family}"
             sleep 2
         done
