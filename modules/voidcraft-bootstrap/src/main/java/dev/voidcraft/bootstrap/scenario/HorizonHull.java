@@ -168,7 +168,9 @@ public final class HorizonHull {
                 }
             }
             for (int z = -35; z < 35; z += 5) {
-                put(b, 0, floor + 4, z, StrakeSkin.LAMP);
+                if (z != -30) {
+                    put(b, 0, floor + 4, z, StrakeSkin.LAMP);
+                }
             }
         }
         for (int z : new int[] {-12, -5, 5}) {
@@ -248,9 +250,11 @@ public final class HorizonHull {
 
     private static void defenses(Blueprint b) {
         for (int side : new int[] {-1, 1}) {
-            for (int z : new int[] {-27, -9, 9, 26}) {
-                fit(b, side * 5, 21, z, ShieldEmitterTypes.EMITTER_BLOCK);
-            }
+            // Shield coverage is distributed across the actual six hull faces.
+            fit(b, side * 5, 21, 9, ShieldEmitterTypes.EMITTER_BLOCK);
+            fit(b, side * width(-9), 6, -9, ShieldEmitterTypes.EMITTER_BLOCK);
+            feed(b, side * 5, 1, 26);
+            put(b, side * 5, 0, 26, ShieldEmitterTypes.EMITTER_BLOCK);
             for (int z : new int[] {-25, -8, 8}) {
                 fit(b, side * 8, 1, z, HullFieldTypes.EMITTER_BLOCK);
                 fit(b, side * 8, 11, z, HullFieldTypes.EMITTER_BLOCK);
@@ -270,9 +274,20 @@ public final class HorizonHull {
             fit(b, side * 4, 11, 34, LauncherTypes.MAGAZINE_BLOCK);
             fit(b, side * 4, 21, -36, WeaponTypes.BEAM_MOUNT_BLOCK, BlockFacing.NORTH);
         }
+        fit(b, 0, 11, BOW, ShieldEmitterTypes.EMITTER_BLOCK);
+        fit(b, 0, 6, STERN, ShieldEmitterTypes.EMITTER_BLOCK);
         fit(b, 0, 21, 32, SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.SOUTH);
         fit(b, 0, 21, 28, SensorTypes.SURVEY_ARRAY_BLOCK, BlockFacing.SOUTH);
         fit(b, 0, 1, 30, TractorTypes.EMITTER_BLOCK, BlockFacing.SOUTH);
+        fit(b, 0, 16, BOW, EndeavourHull.HULL_CAMERA, BlockFacing.SOUTH);
+        fit(b, 0, 11, STERN, EndeavourHull.HULL_CAMERA, BlockFacing.NORTH);
+        fit(b, 0, 21, 0, EndeavourHull.HULL_CAMERA, BlockFacing.UP);
+        for (int side : new int[] {-1, 1}) {
+            fit(b, side * width(0), 11, 0, EndeavourHull.HULL_CAMERA,
+                    side > 0 ? BlockFacing.EAST : BlockFacing.WEST);
+        }
+        feed(b, 0, 1, 15);
+        b.set(cell(0, 0, 15), EndeavourHull.HULL_CAMERA, BlockFacing.DOWN);
     }
 
     private static void propulsion(Blueprint b) {
