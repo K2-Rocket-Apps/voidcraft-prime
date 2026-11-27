@@ -100,7 +100,7 @@ public final class HorizonHull {
             int inner = Math.min(width(z - 1), width(z + 1));
             for (int x = -w; x <= w; x++) {
                 for (int y = 1; y <= ROOF; y++) {
-                    boolean edge = Math.abs(x) >= w || Math.abs(x) > inner;
+                    boolean edge = z == STERN || z == BOW || Math.abs(x) >= w || Math.abs(x) > inner;
                     boolean deck = (y - 1) % 5 == 0;
                     if (!edge && !deck) {
                         continue;
@@ -291,7 +291,7 @@ public final class HorizonHull {
                 for (int x : new int[] {4, 8}) {
                     feed(b, side * x, 1, z);
                     b.set(cell(side * x, 0, z), ThrusterTypes.LIFT_ENGINE_BLOCK, BlockFacing.DOWN);
-                    fit(b, side * x, 21, z + 1, ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.UP);
+                    fit(b, side * x, 21, z + 2, ThrusterTypes.MAIN_ENGINE_BLOCK, BlockFacing.UP);
                 }
             }
             for (int z : new int[] {-24, -12, 12, 24}) {
