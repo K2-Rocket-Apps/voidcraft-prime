@@ -113,26 +113,34 @@ The fixed Earth heights become a function of the binding:
 Earth's bands are unchanged, and existing `PlanetApproachTest` goldens must still pass. An airless body (Luna) keeps
 ADR-0163's three-band shape. Mars has a thin atmosphere, so it gets an atmosphere band.
 
-### D5a. Luna does not fit beside a 1:44 Earth yet (owner decision)
+### D5a. Luna is drawn smaller in space and mapped onto her full surface (owner decision: option 1)
 
 Mars at 77,143 m fits its orbit and is drawn at exactly its binding's half-extent. Luna does not, and the space pack's
 own clearance check (`VisualClearance`) proves it:
 
-- **Too close to Earth:** within about 320 km of Earth's centre, Luna's 79 km cube (swept reach 68.5 km) meets Earth's
-  drawn cube, whose corners reach 251 km. Earth's capture cube (191.4 km) also needs the Moon beyond about 422 km in
-  the worst orientation.
+- **Too close to Earth:** within about 320 km of Earth's centre, a 1:44 Luna's 79 km cube (swept reach 68.5 km) meets
+  Earth's drawn cube, whose corners reach 251 km. Earth's capture cube (191.4 km) also needs the Moon beyond about
+  422 km in the worst orientation.
 - **Too far from Earth:** beyond about 199 km, Luna's sweep reaches Venus's orbit (Earth's 1,496 km orbit, Venus's
   1,082 km, Venus's own 146 km reach).
 
-No orbit satisfies both, so the pack keeps today's 1 km Luna and today's orbit. A second limit applies too: the space
-registry gives a body a frame only when its orbit's parent is anchored (a planet around a star), so no moon can be
-bound by the ADR-0163 transfer today. Luna's surface world still generates at 1:44 from LOLA data, but autobind
-refuses Luna by name until the owner chooses how it is drawn, and the transfer learns to follow a moon's parent:
+No orbit satisfies both. The three choices were: (1) draw Luna smaller in space than on her surface and map a landing
+proportionally; (2) move Venus inward, breaking real distances; (3) draw Earth smaller. **The owner chose option 1.**
 
-1. draw Luna smaller in space than on its surface, and map a landing proportionally (a binding gains a surface scale
-   distinct from its drawn half-extent);
-2. move Venus inward (breaks real planetary distances);
-3. draw Earth smaller.
+- The space pack keeps Luna's 1 km half-extent and her orbit. Her surface world is generated at the full 1:44 scale,
+  39,542 m, from LOLA data.
+- A planet profile names its drawn half-extent (`drawnRadiusMetres`, 0 meaning its surface half-extent). Its binding
+  keeps the surface half-extent, so the charts, bands, insertion height and rendezvous range are all the surface's.
+- `PlanetTransforms` multiplies every space offset from the body's centre by the surface scale, surface over drawn
+  (39.542 for Luna, exactly 1 for every other body) as it projects, and divides by it as it unprojects. A point 50 m
+  above Luna's drawn face is 1,977 m above her surface face, and lands over the same point of the chart. A pilot keeps
+  her own speed through an assisted capture; only positions and the coordinate derivative are rescaled.
+- Autobind checks a body's drawn half-extent against its profile's `drawnRadius()`, not its surface half-extent.
+- The space registry used to give a body a frame only when its orbit's parent was anchored. A moon's frame now adds
+  its parent's analytic orbital velocity, recursively down to an anchored body, so Luna follows Earth.
+
+The cost is honest: in space, Luna looks 1 km across and her bands are compressed 39.5 times, so a ship crosses her
+upper-orbit band in seconds. Once in her world, everything is the real Moon at Earth's scale.
 
 ### D5b. Air
 

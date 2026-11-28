@@ -225,6 +225,30 @@ class PlanetTransformsTest {
     }
 
     @Test
+    void aBodyDrawnSmallerInSpaceMapsOntoItsFullSurface() {
+        // ADR-0176 D5a option 1: Luna is drawn 1,000 m in space and generated 39,542 m on her surface.
+        var luna = dev.voidcraft.model.planet.PlanetProfiles.LUNA;
+        PlanetBinding binding = new PlanetBinding(luna.body(), 1, luna.surface(), luna.radiusBlocks(), 0, 0, 0);
+        double scale = PlanetTransforms.spaceScale(binding);
+        assertEquals(1_000.0 / luna.radiusBlocks(), scale, 1e-12);
+        assertEquals(1.0, PlanetTransforms.spaceScale(BINDING), 0, "Earth is drawn at its surface size");
+        BodyFrame frame = new BodyFrame(luna.body(), SPACE, 0, WorldPoint.ORIGIN, Rotation.IDENTITY,
+                WorldVector.ZERO, WorldVector.ZERO);
+        // 50 m above the drawn +Y face in space is 50 / scale above the surface face.
+        WorldPoint above = new WorldPoint(100, 1_050, -200);
+        WorldVector b = PlanetTransforms.bodyPoint(binding, frame, above);
+        assertEquals(1_050 / scale, b.y(), 1e-6);
+        assertEquals(50 / scale, PlanetInsertion.heightOf(binding, b), 1e-6);
+        Motion input = motion(above, new WorldVector(4, -2, 1), Rotation.IDENTITY);
+        var surface = PlanetTransforms.toSurface(binding, frame, input);
+        assertEquals(50 / scale, surface.height(), 1e-6);
+        assertMotion(input, PlanetTransforms.toSpace(binding, frame, surface));
+        // A pilot keeps her own speed through the assisted capture; only positions are rescaled.
+        var pilot = PlanetTransforms.captureAssisted(binding, frame, input, false);
+        assertMotion(input, PlanetTransforms.releaseAssisted(binding, frame, pilot));
+    }
+
+    @Test
     void analyticOrbitDerivativeKeepsSubMetreMotionAndAddsParentVelocity() {
         OrbitElements orbit = OrbitElements.flat(EARTH, 1, 24_000, 0);
         WorldVector parent = new WorldVector(10, 20, 30);

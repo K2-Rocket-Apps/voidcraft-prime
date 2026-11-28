@@ -4,14 +4,14 @@
 A dedicated server (developer flag on, for the spawn and fixture moves only) in a fresh world, with the terrain sets
 built by tools/planet-terrain copied into <world>/voidcraft/terrain/. The rig:
 
-  1. boots, waits for Mars to bind itself ("autobind: mars bound") and for Luna's named refusal (ADR-0176 D5a: a 1:44
-     Moon does not fit beside Earth in today's space pack), and for the generator to log which terrain set each uses;
+  1. boots, waits for Mars and Luna to bind themselves ("autobind: <body> bound"; Luna is drawn 1 km in space and
+     mapped onto her 1:44 surface, ADR-0176 D5a), and for the generator to log which terrain set each uses;
   2. generates the chunk under each landmark (Olympus Mons, Hellas, Valles Marineris, Gale, the Mars north cap;
      Tycho, Copernicus, Mare Imbrium, the Moon's far-side highlands) and reads its surface height back with vanilla
      commands (a marker summoned at `positioned over world_surface`), next to the height the terrain set predicts;
-  3. spawns an Endeavour in space, parks her above Mars (the developer fixture), asks her Helm to
-     enter Mars orbit through the production request path, and then sets her down on Gale's floor in the Mars world
-     and lets Mars gravity hold her.
+  3. for each body, spawns an Endeavour in space, parks her above it (the developer fixture), asks her Helm to
+     enter orbit through the production request path, and then sets her down on its surface (Gale crater on Mars,
+     Mare Imbrium on Luna) and lets the body's gravity hold her.
 
 Evidence (the console log and a JSON summary) goes to build/reports/runtime/planet-surface/.
 
@@ -106,11 +106,10 @@ def main() -> int:
         if not server.wait(r"For help, type", 1800):
             summary["fatal"] = "server did not boot"
             return 2
-        bound = server.wait(r"autobind: mars bound: (.*)", 180)
-        summary["binds"].append(bound.group(0) if bound else "mars: NOT BOUND")
-        # ADR-0176 D5a: Luna is refused by name until the owner settles how a 1:44 Moon is drawn in space.
-        luna = server.wait(r"autobind luna refused: (.*)", 60)
-        summary["luna_refusal"] = luna.group(0) if luna else None
+        for planet in PLANETS:
+            bound = server.wait(rf"autobind: {planet} bound: (.*)|autobind {planet} refused: (.*)", 180)
+            summary["binds"].append(bound.group(0) if bound and bound.group(1) else f"{planet}: NOT BOUND "
+                                    + (bound.group(0) if bound else ""))
         for planet, spec in PLANETS.items():
             dim = f"voidcraft:{planet}"
             for name, lat, lon in spec["landmarks"]:
@@ -138,16 +137,18 @@ def main() -> int:
                 summary["landmarks"].append(entry)
                 server.send(f"say PLANETRIG {planet} {name}: surface y {y} predicted {expected:.1f} ({metres} m)")
         if not args.skip_ship:
-            summary["ship"] = land_endeavour(server, args.terrain)
+            # Gale crater floor; Mare Imbrium. Parked inside each body's upper-orbit band (24,686 m and 12,654 m).
+            summary["ship"] = {"mars": land_endeavour(server, args.terrain, "mars", -5.1, 137.0, 20_000),
+                               "luna": land_endeavour(server, args.terrain, "luna", 33.0, 344.0, 10_000)}
     finally:
         server.stop()
         (REPORT / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
         print(json.dumps(summary, indent=2))
     ok = all(e["ok"] for e in summary["landmarks"]) and all("NOT" not in b for b in summary["binds"])
-    return 0 if ok and (args.skip_ship or summary["ship"].get("ok")) else 1
+    return 0 if ok and (args.skip_ship or all(v.get("ok") for v in summary["ship"].values())) else 1
 
 
-def land_endeavour(server: Server, terrain: Path) -> dict:
+def land_endeavour(server: Server, terrain: Path, planet: str, lat: float, lon: float, park: float) -> dict:
     out: dict = {}
     # Spawned in space: the park fixture moves a ship only within her own dimension.
     server.ask("execute in voidcraft:space run forceload add -48 -16 48 112", r"Marked|already", 60)
@@ -161,30 +162,30 @@ def land_endeavour(server: Server, terrain: Path) -> dict:
     ship = built.group(1)
     out["ship"] = ship
     time.sleep(8)
-    r = radius(PLANETS["mars"]["real"])
-    face, s, t, x, z = block_of("mars", -5.1, 137.0)  # Gale crater floor
-    parked = server.ask(f"voidcraftdev planet park {ship} {face} {s * r:.1f} {t * r:.1f} 20000 body=mars",
+    r = radius(PLANETS[planet]["real"])
+    face, s, t, x, z = block_of(planet, lat, lon)
+    parked = server.ask(f"voidcraftdev planet park {ship} {face} {s * r:.1f} {t * r:.1f} {park} body={planet}",
                         r"parked ship .*|planet: .*", 60)
     out["park"] = parked.group(0) if parked else None
     time.sleep(5)
-    asked = server.ask(f"voidcraftdev planet request {ship} enter-orbit body=mars", r"ACCEPTED.*|refused.*|.*error.*",
+    asked = server.ask(f"voidcraftdev planet request {ship} enter-orbit body={planet}", r"ACCEPTED.*|refused.*|.*error.*",
                        60)
     out["enter_orbit"] = asked.group(0) if asked else None
     arrived = None
     for _ in range(60):
         time.sleep(5)
         arrived = server.ask(f"voidcraftdev planet where {ship}", r"ship \d+ epoch \d+ in ([a-z_:]+) .*", 20)
-        if arrived and arrived.group(1) == "voidcraft:mars":
+        if arrived and arrived.group(1) == f"voidcraft:{planet}":
             break
     out["after_orbit"] = arrived.group(0) if arrived else None
-    if not arrived or arrived.group(1) != "voidcraft:mars":
+    if not arrived or arrived.group(1) != f"voidcraft:{planet}":
         out["ok"] = False
         return out
-    _, expected = predicted_y(terrain, "mars", face, s, t)
+    _, expected = predicted_y(terrain, planet, face, s, t)
     height = expected - 64 + 12
-    server.ask(f"execute in voidcraft:mars run forceload add {x - 48} {z - 48} {x + 48} {z + 48}", r"Marked|already",
+    server.ask(f"execute in voidcraft:{planet} run forceload add {x - 48} {z - 48} {x + 48} {z + 48}", r"Marked|already",
                120)
-    settled = server.ask(f"voidcraftdev planet park {ship} {face} {s * r:.1f} {t * r:.1f} {height:.1f} body=mars",
+    settled = server.ask(f"voidcraftdev planet park {ship} {face} {s * r:.1f} {t * r:.1f} {height:.1f} body={planet}",
                          r"parked ship .*|planet: .*", 60)
     out["set_down"] = settled.group(0) if settled else None
     samples = []
@@ -198,7 +199,7 @@ def land_endeavour(server: Server, terrain: Path) -> dict:
     out["samples"] = samples
     gravity = server.ask("voidcraftdev gravity", r".*", 10)
     out["gravity_reply"] = gravity.group(0) if gravity else None
-    still = len(samples) >= 4 and all(d == "voidcraft:mars" for d, _ in samples) and \
+    still = len(samples) >= 4 and all(d == f"voidcraft:{planet}" for d, _ in samples) and \
         abs(samples[-1][1] - samples[-4][1]) < 0.5
     out["ok"] = bool(still)
     return out

@@ -16,15 +16,18 @@ import java.util.Optional;
  */
 public final class PlanetProfiles {
 
-    /** The Moon: real 1,737.4 km radius, 1.62 m/s² (0.165 g), airless. */
+    /**
+     * The Moon: real 1,737.4 km radius, 1.62 m/s² (0.165 g), airless. Drawn at 1 km in space, beside Earth, and mapped
+     * proportionally onto its 39.5 km surface (owner's choice, ADR-0176 D5a option 1).
+     */
     public static final PlanetProfile LUNA = new PlanetProfile("luna",
             new CelestialKey("voidcraft", "sol/earth/luna"), new DimensionKey("voidcraft", "luna"),
-            1_737_400, 1.0, 0.165, -256, 640, 0.0, -8_982, 10_686, 0, 0, 3.0, 0x4C554E41L);
+            1_737_400, 1.0, 0.165, -256, 640, 0.0, -8_982, 10_686, 0, 0, 3.0, 0x4C554E41L, 1_000);
 
     /** Mars: real 3,389.5 km radius, 3.72 m/s² (0.379 g), a thin atmosphere drawn 30 per mille of R thick. */
     public static final PlanetProfile MARS = new PlanetProfile("mars",
             new CelestialKey("voidcraft", "sol/mars"), new DimensionKey("voidcraft", "mars"),
-            3_389_500, 1.0, 0.379, -256, 1024, 226.2, -8_206, 21_181, 2_314, 610, 2.0, 0x4D415253L);
+            3_389_500, 1.0, 0.379, -256, 1024, 226.2, -8_206, 21_181, 2_314, 610, 2.0, 0x4D415253L, 0);
 
     private static final List<PlanetProfile> ALL = List.of(LUNA, MARS);
 

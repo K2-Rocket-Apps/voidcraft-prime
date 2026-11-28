@@ -608,8 +608,8 @@ public final class SpaceSkyService {
     /**
      * A planet's authoritative body frame in the space dimension at one tick (Issue #39): its world centre, its
      * analytic orbital velocity (never a difference of metre-rounded positions), its spin, and its drawn half-extent
-     * and atmosphere in world metres from its admitted look. Empty when the body is unknown, unplaced, or orbits a
-     * parent that itself moves: the prototype supports bodies whose parent is anchored, which Sol's Earth is.
+     * and atmosphere in world metres from its admitted look. Empty when the body is unknown, unplaced, or has no
+     * anchored ancestor. A moon's velocity includes its planet's (ADR-0176 D5a).
      *
      * @param key the body
      * @param dimension the space dimension the frame is expressed in
@@ -625,10 +625,6 @@ public final class SpaceSkyService {
         }
         CelestialBody body = found.orElseThrow();
         OrbitElements orbit = body.orbit().orElseThrow();
-        Optional<CelestialBody> parent = registry.body(orbit.parent());
-        if (parent.isEmpty() || !parent.orElseThrow().isAnchored()) {
-            return Optional.empty();
-        }
         Optional<SystemDescriptor> system = registry.system(body.system());
         SpaceResult<WorldPoint> centre = registry.worldPositionOf(key, tick, layout);
         if (system.isEmpty() || !centre.isAvailable()) {
@@ -638,11 +634,34 @@ public final class SpaceSkyService {
         BodyLook look = looks.of(key, body.kind());
         double radius = (double) look.drawnRadiusMetres(body.radiusMetres()) / compression;
         double atmosphere = radius * look.atmosphereThicknessPermille() / 1_000.0;
-        WorldVector velocity = dev.voidcraft.domain.planet.PlanetTransforms.orbitVelocity(
-                orbit, tick, compression, new WorldVector(0, 0, 0));
+        Optional<WorldVector> velocity = orbitalVelocity(body, tick, compression, 0);
+        if (velocity.isEmpty()) {
+            return Optional.empty();
+        }
         var frame = dev.voidcraft.domain.planet.PlanetTransforms.spinningFrame(
-                key, dimension, tick, centre.orElseThrow(), velocity, look);
+                key, dimension, tick, centre.orElseThrow(), velocity.orElseThrow(), look);
         return Optional.of(new PlanetGeometry(frame, radius, atmosphere));
+    }
+
+    /**
+     * A body's analytic velocity in world metres a second: its own orbit's plus its parent's, down to an anchored body
+     * (ADR-0176 D5a: a moon's frame follows its planet). Empty for an unknown or unplaced parent, or a chain deeper
+     * than any real system's.
+     */
+    private Optional<WorldVector> orbitalVelocity(CelestialBody body, long tick, long compression, int depth) {
+        if (body.isAnchored()) {
+            return Optional.of(new WorldVector(0, 0, 0));
+        }
+        if (body.orbit().isEmpty() || depth > 4) {
+            return Optional.empty();
+        }
+        OrbitElements orbit = body.orbit().orElseThrow();
+        Optional<CelestialBody> parent = registry.body(orbit.parent());
+        if (parent.isEmpty()) {
+            return Optional.empty();
+        }
+        return orbitalVelocity(parent.orElseThrow(), tick, compression, depth + 1).map(parentVelocity ->
+                dev.voidcraft.domain.planet.PlanetTransforms.orbitVelocity(orbit, tick, compression, parentVelocity));
     }
 
     /**

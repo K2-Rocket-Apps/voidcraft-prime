@@ -103,12 +103,12 @@ public final class PlanetApproach {
                     events);
         }
         Bands bands = bands(sample.binding());
-        WorldVector end = PlanetTransforms.bodyPoint(sample.body(), sample.position());
+        WorldVector end = PlanetTransforms.bodyPoint(sample.binding(), sample.body(), sample.position());
         PlanetAddress canonical = PlanetTransforms.addressOf(sample.binding(), end);
         WorldVector start = end;
         if (old != null && old.admitted() && old.binding().equals(sample.binding())
                 && old.dimension().equals(sample.dimension())) {
-            start = PlanetTransforms.bodyPoint(old.body(), old.position());
+            start = PlanetTransforms.bodyPoint(old.binding(), old.body(), old.position());
         }
         List<Double> cuts = cuts(start, end, sample.binding().radiusMetres(), bands);
         int region = bands.regions().indexOf(previous.region());

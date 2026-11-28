@@ -50,19 +50,25 @@ class PlanetDataTest {
     }
 
     @Test
-    void marsIsDrawnInSpaceAtExactlyItsSurfaceHalfExtent() throws Exception {
-        // ADR-0176 D1: a ship over a point in space must land on that point. Luna is the recorded exception (D5a).
+    void everyProfileIsDrawnInSpaceAtItsProfilesDrawnHalfExtent() throws Exception {
+        // ADR-0176 D1: a ship over a point in space lands on that point. Mars is drawn at its surface size; Luna is
+        // drawn smaller and mapped onto her full surface (D5a, option 1).
         JsonObject pack = json(DATA.resolve("voidcraft/space/default-pack.json"));
         long compression = pack.getAsJsonArray("systems").get(0).getAsJsonObject()
                 .get("metres_per_world_metre").getAsLong();
+        assertEquals(PlanetProfiles.MARS.radiusBlocks(), PlanetProfiles.MARS.drawnRadius(), 0.0);
+        assertEquals(1_000, PlanetProfiles.LUNA.drawnRadius(), 0.0);
+        int found = 0;
         for (var element : pack.getAsJsonArray("bodies")) {
             JsonObject body = element.getAsJsonObject();
-            if (body.get("id").getAsString().equals(PlanetProfiles.MARS.body().toString())) {
-                assertEquals(PlanetProfiles.MARS.radiusBlocks() * compression,
-                        body.get("visual_radius_m").getAsDouble(), 0.0);
-                return;
+            for (var p : PlanetProfiles.all()) {
+                if (body.get("id").getAsString().equals(p.body().toString())) {
+                    assertEquals(p.drawnRadius() * compression, body.get("visual_radius_m").getAsDouble(), 0.0,
+                            p.id());
+                    found++;
+                }
             }
         }
-        throw new AssertionError("Mars is not in the default pack");
+        assertEquals(PlanetProfiles.all().size(), found, "every profile's body is in the default pack");
     }
 }

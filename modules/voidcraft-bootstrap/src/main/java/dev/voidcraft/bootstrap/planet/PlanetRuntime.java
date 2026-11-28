@@ -2028,7 +2028,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                     region == PlanetRegion.SPACE ? PlanetRegion.UPPER_ORBIT : region);
         }
         if (body.isPresent() && frame.dimension().equals(body.orElseThrow().frame().dimension())) {
-            WorldVector b = PlanetTransforms.bodyPoint(body.orElseThrow().frame(), frame.worldAnchor());
+            WorldVector b = PlanetTransforms.bodyPoint(binding, body.orElseThrow().frame(), frame.worldAnchor());
             return new PlanetTransitionValidator.Location.InSpace(PlanetInsertion.heightOf(binding, b));
         }
         return new PlanetTransitionValidator.Location.Elsewhere(frame.dimension().toString());
@@ -2195,15 +2195,15 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         PlanetGeometry body = geometry.apply(profile.body(), tick.tick()).orElseThrow(
                 () -> new IllegalStateException(profile.body() + " has no frame in this world's space registry"
                         + " (its orbit's parent must be anchored)"));
-        if (Math.abs(body.radiusMetres() - profile.radiusBlocks()) > 0.5) {
+        if (Math.abs(body.radiusMetres() - profile.drawnRadius()) > 0.5) {
             throw new IllegalStateException(profile.id() + " is drawn with a " + (long) body.radiusMetres()
-                    + " m half-extent but generated at " + (long) profile.radiusBlocks() + " m (ADR-0176 D1)");
+                    + " m half-extent but its profile says " + (long) profile.drawnRadius() + " m (ADR-0176 D1)");
         }
         ServerLevel level = levelOf(profile.surface()).orElseThrow(
                 () -> new IllegalStateException(profile.surface() + " is not loaded"));
         var border = level.getWorldBorder();
         PlanetBinding binding = bindings.create(dev.voidcraft.domain.planet.terrain.PlanetTerrain.layoutOf(profile)
-                        .withAtmosphere(body.atmosphereMetres()),
+                        .withAtmosphere(body.atmosphereMetres() * profile.radiusBlocks() / profile.drawnRadius()),
                 border.getMinX(), border.getMinZ(), border.getMaxX(), border.getMaxZ());
         return List.of(profile.id() + " bound: revision " + binding.revision() + ", half-extent "
                 + (long) binding.radiusMetres() + " m, atmosphere " + (long) binding.atmosphereMetres()
@@ -2495,7 +2495,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                                 + " height=" + (frame.worldAnchor().y() - PlanetBinding.SURFACE_DATUM_Y)));
             } else {
                 geometry.apply(binding.body(), tick.tick()).ifPresent(earth -> {
-                    WorldVector b = PlanetTransforms.bodyPoint(earth.frame(), frame.worldAnchor());
+                    WorldVector b = PlanetTransforms.bodyPoint(binding, earth.frame(), frame.worldAnchor());
                     PlanetAddress address = PlanetTransforms.addressOf(binding, b);
                     double h = Math.max(Math.abs(b.x()), Math.max(Math.abs(b.y()), Math.abs(b.z())))
                             - binding.radiusMetres();

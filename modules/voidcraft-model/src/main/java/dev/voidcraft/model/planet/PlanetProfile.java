@@ -27,11 +27,13 @@ import java.util.Objects;
  * @param surfacePressurePascals the open air's pressure at the datum (Mars about 610 Pa, Luna 0)
  * @param jumpCapBlocks the highest a player may jump here, in blocks
  * @param detailSeed seeds procedural detail, so one body is the same on every server
+ * @param drawnRadiusMetres the half-extent the space pack draws the body at, in world metres; 0 means the surface
+ *     half-extent itself. A body drawn smaller in space (Luna, ADR-0176 D5a) maps a landing proportionally.
  */
 public record PlanetProfile(String id, CelestialKey body, DimensionKey surface, double realRadiusMetres,
         double verticalExaggeration, double gravityFactor, int minY, int height, double longitudeOffsetDegrees,
         double reliefLowMetres, double reliefHighMetres, double atmosphereMetres, double surfacePressurePascals,
-        double jumpCapBlocks, long detailSeed) {
+        double jumpCapBlocks, long detailSeed, double drawnRadiusMetres) {
 
     /** Earth's real radius over its drawn half-extent: one block is this many real metres. */
     public static final double EARTH_SCALE_DIVISOR = 6_371_000.0 / 145_000.0;
@@ -58,7 +60,7 @@ public record PlanetProfile(String id, CelestialKey body, DimensionKey surface, 
         }
         if (!(reliefLowMetres <= 0) || !(reliefHighMetres >= 0) || !(atmosphereMetres >= 0)
                 || !(surfacePressurePascals >= 0)
-                || !(jumpCapBlocks > 0)) {
+                || !(jumpCapBlocks > 0) || !(drawnRadiusMetres >= 0) || !Double.isFinite(drawnRadiusMetres)) {
             throw new IllegalArgumentException("invalid relief, atmosphere or jump cap");
         }
         if (lowestSurfaceY(reliefLowMetres, verticalExaggeration) - 16 < minY
@@ -77,6 +79,11 @@ public record PlanetProfile(String id, CelestialKey body, DimensionKey surface, 
      */
     public double radiusBlocks() {
         return Math.round(realRadiusMetres / EARTH_SCALE_DIVISOR);
+    }
+
+    /** @return the half-extent the body is drawn at in space: the surface half-extent unless the profile says less */
+    public double drawnRadius() {
+        return drawnRadiusMetres > 0 ? drawnRadiusMetres : radiusBlocks();
     }
 
     /** @return blocks above the datum for a real height above the body's reference surface */
