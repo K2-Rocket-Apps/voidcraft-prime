@@ -128,66 +128,127 @@
     }
   ],
   "ship": {
-    "ship": "1",
-    "park": "parked ship 1 in voidcraft:space at POS_Z (1077.2, 6885.5) 20000.0 m above sol/mars: WorldPoint[x=-2086630.9322722293, y=24066.848756505748, z=690272.7022837412]",
-    "enter_orbit": "ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/mars); the command bus applies it on the next tick and logs the outcome",
-    "after_orbit": "ship 1 epoch 5 in voidcraft:mars at WorldPoint[x=-159453.91183675407, y=17763.568784451956, z=159815.31306468675]",
-    "set_down": "parked ship 1 in voidcraft:mars at POS_Z (1077.2, 6885.5) -89.1 m above sol/mars: WorldPoint[x=-153272.8, y=-25.099999999999994, z=161235.5]",
-    "samples": [
-      [
-        "voidcraft:mars",
-        -31.63150965058744
+    "mars": {
+      "ship": "1",
+      "park": "parked ship 1 in voidcraft:space at POS_Z (1077.2, 6885.5) 20000.0 m above sol/mars: WorldPoint[x=-2087946.3595437543, y=24359.2894647923, z=688329.953680106]",
+      "enter_orbit": "ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/mars); the command bus applies it on the next tick and logs the outcome",
+      "after_orbit": "ship 1 epoch 5 in voidcraft:mars at WorldPoint[x=-159433.9327233549, y=16600.704632290355, z=159817.58494011458]",
+      "set_down": "parked ship 1 in voidcraft:mars at POS_Z (1077.2, 6885.5) -89.1 m above sol/mars: WorldPoint[x=-153272.8, y=-25.099999999999994, z=161235.5]",
+      "samples": [
+        [
+          "voidcraft:mars",
+          -31.631293093883162
+        ],
+        [
+          "voidcraft:mars",
+          -31.634252760254473
+        ],
+        [
+          "voidcraft:mars",
+          -31.634252760255276
+        ],
+        [
+          "voidcraft:mars",
+          -31.634252760246646
+        ],
+        [
+          "voidcraft:mars",
+          -31.63425385495848
+        ],
+        [
+          "voidcraft:mars",
+          -31.634253854958455
+        ],
+        [
+          "voidcraft:mars",
+          -31.63425385496033
+        ],
+        [
+          "voidcraft:mars",
+          -31.63425385496492
+        ],
+        [
+          "voidcraft:mars",
+          -31.634253854963525
+        ],
+        [
+          "voidcraft:mars",
+          -31.634253854961308
+        ],
+        [
+          "voidcraft:mars",
+          -31.63425928769675
+        ],
+        [
+          "voidcraft:mars",
+          -31.634259287700708
+        ]
       ],
-      [
-        "voidcraft:mars",
-        -31.634259287703916
+      "gravity_reply": "[20:56:09] [Server thread/INFO] (Minecraft) gravity: reports=on accepted=0 refused=0 ignored=0 graced=0 releases={}",
+      "ok": true
+    },
+    "luna": {
+      "ship": "2",
+      "park": "parked ship 2 in voidcraft:space at POS_X (11338.5, 26713.7) 10000.0 m above sol/earth/luna: WorldPoint[x=1315283.604559351, y=878.136486103715, z=358217.3798131849]",
+      "enter_orbit": "ACCEPTED voidcraft:nav.planet_transition on ship#2 at station#14 (voidcraft:helm) (enter-orbit sol/earth/luna); the command bus applies it on the next tick and logs the outcome",
+      "after_orbit": "ship 2 epoch 5 in voidcraft:luna at WorldPoint[x=-91226.38879489576, y=12060.17754501445, z=73359.62446005747]",
+      "set_down": "parked ship 2 in voidcraft:luna at POS_X (11338.5, 26713.7) -70.2 m above sol/earth/luna: WorldPoint[x=-146957.5, y=-6.200000000000003, z=26713.7]",
+      "samples": [
+        [
+          "voidcraft:luna",
+          -11.939080910741586
+        ],
+        [
+          "voidcraft:luna",
+          -13.057733757352914
+        ],
+        [
+          "voidcraft:luna",
+          -13.099465751868886
+        ],
+        [
+          "voidcraft:luna",
+          -13.111140302744404
+        ],
+        [
+          "voidcraft:luna",
+          -13.16352315943666
+        ],
+        [
+          "voidcraft:luna",
+          -13.161181571711543
+        ],
+        [
+          "voidcraft:luna",
+          -13.16961630650421
+        ],
+        [
+          "voidcraft:luna",
+          -13.165789277117918
+        ],
+        [
+          "voidcraft:luna",
+          -13.169231111275915
+        ],
+        [
+          "voidcraft:luna",
+          -13.170147423436454
+        ],
+        [
+          "voidcraft:luna",
+          -13.170147423519678
+        ],
+        [
+          "voidcraft:luna",
+          -13.170147423519529
+        ]
       ],
-      [
-        "voidcraft:mars",
-        -31.634259287692977
-      ],
-      [
-        "voidcraft:mars",
-        -31.634259287701646
-      ],
-      [
-        "voidcraft:mars",
-        -31.63425928768569
-      ],
-      [
-        "voidcraft:mars",
-        -31.63425276026492
-      ],
-      [
-        "voidcraft:mars",
-        -31.634252760263994
-      ],
-      [
-        "voidcraft:mars",
-        -31.63425276025968
-      ],
-      [
-        "voidcraft:mars",
-        -31.634252760262587
-      ],
-      [
-        "voidcraft:mars",
-        -31.634252760263067
-      ],
-      [
-        "voidcraft:mars",
-        -31.63425276026477
-      ],
-      [
-        "voidcraft:mars",
-        -31.634253854963987
-      ]
-    ],
-    "gravity_reply": "[20:05:54] [Server thread/INFO] (Minecraft) gravity: reports=on accepted=0 refused=0 ignored=0 graced=0 releases={}",
-    "ok": true
+      "gravity_reply": "[20:58:37] [Server thread/INFO] (Minecraft) gravity: reports=on accepted=0 refused=0 ignored=0 graced=0 releases={}",
+      "ok": true
+    }
   },
   "binds": [
-    "autobind: mars bound: revision 1, half-extent 77143 m, atmosphere 2314 m, gravity 0.379 g, in voidcraft:mars"
-  ],
-  "luna_refusal": "autobind luna refused: voidcraft:sol/earth/luna has no frame in this world's space registry (its orbit's parent must be anchored)"
+    "autobind: mars bound: revision 1, half-extent 77143 m, atmosphere 2314 m, gravity 0.379 g, in voidcraft:mars",
+    "autobind: luna bound: revision 1, half-extent 39542 m, atmosphere 0 m, gravity 0.165 g, in voidcraft:luna"
+  ]
 }

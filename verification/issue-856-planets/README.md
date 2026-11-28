@@ -18,9 +18,9 @@ resolve.
 ## Binding
 
 - `autobind: mars bound: revision 1, half-extent 77143 m, atmosphere 2314 m, gravity 0.379 g, in voidcraft:mars`.
-- `autobind luna refused: voidcraft:sol/earth/luna has no frame in this world's space registry (its orbit's parent
-  must be anchored)`. This is expected: see ADR-0176 D5a. Luna's world generates, but no ship lands on it until the
-  owner decides how a 1:44 Moon is drawn beside Earth and the transfer follows a moon's parent.
+- `autobind: luna bound: revision 1, half-extent 39542 m, atmosphere 0 m, gravity 0.165 g, in voidcraft:luna`. Luna is
+  drawn 1 km in space and mapped onto her full 1:44 surface (ADR-0176 D5a, the owner's option 1); her frame follows
+  Earth's orbit.
 
 ## Real terrain, read back from the generated world
 
@@ -48,11 +48,23 @@ Every landmark is within two blocks of its prediction. Olympus Mons stands 593 b
 1. Spawned in `voidcraft:space` (a developer fixture) and parked 20 km above Gale crater, inside Mars's upper-orbit
    band (24,686 m at Mars's scale).
 2. `planet request 1 enter-orbit body=mars`, submitted through her Helm from a server seat:
-   `ACCEPTED voidcraft:nav.planet_transition ... (enter-orbit sol/mars)`. The production transfer then ran: arriving,
-   destination ready, `ARRIVED ... region=UPPER_ORBIT`. She was `in voidcraft:mars` at y 17,764.
-3. Set down 12 blocks above Gale's floor (a developer fixture on the surface leg). Under Mars gravity she fell about
-   6.5 blocks in under two seconds and came to rest at y −31.634. She stayed there, unchanged to the millimetre, for
-   the following minute.
+   `ACCEPTED voidcraft:nav.planet_transition ... (enter-orbit sol/mars)`. The production transfer then ran:
+   `ARRIVED ... region=UPPER_ORBIT`. She was `in voidcraft:mars` at y 16,601.
+3. Set down 12 blocks above Gale's floor (a developer fixture on the surface leg). Under Mars gravity she fell and came
+   to rest at y −31.634, and stayed there to the hundredth of a millimetre for the following minute.
+
+## An Endeavour to the Moon
+
+1. A second Endeavour, spawned in space and parked over Mare Imbrium 10,000 m above Luna's surface face. In space
+   that is about 253 m above Luna's 1 km drawn cube: positions are scaled by 39.542 (surface over drawn).
+2. `planet request 2 enter-orbit body=luna`: `accepted`, then `ARRIVED ... region=UPPER_ORBIT`, `in voidcraft:luna`.
+3. Set down 12 blocks above the Imbrium floor (y −6.2). Under the Moon's 0.165 g she fell slowly, about 7 blocks over
+   ten seconds, and came to rest at y −13.170, unchanged for the rest of the minute.
+
+The first attempt was refused, and the refusal found a real bug: `OUT_OF_RANGE (122 km above the face; the rendezvous
+range is 100 km)`. The range had been 100 km of Luna's *surface*, only 2.5 km of space, and in the five seconds
+between parking and asking, the Moon's orbital motion carried her out of it. The range is now measured in space
+(100 km or 2R, whichever is larger) for every body; Earth's and Mars's are unchanged.
 
 ## Not shown here
 
