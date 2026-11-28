@@ -11,6 +11,7 @@ import dev.voidcraft.model.launcher.MagazineTuning;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.pointdefense.PointDefenseTuning;
 import dev.voidcraft.model.power.PowerBlockRatings;
+import dev.voidcraft.model.presentation.EnergyFormat;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.propulsion.ThrusterRatings;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
@@ -195,7 +196,8 @@ public final class ComponentClassStats {
             long nominal = (long) shields.perEmitterCapacityWattTicks()
                     * ShieldEmitterSupport.weightPermille(grade) / 1000L;
             long overcharged = nominal * shields.maxOverchargePermille() / 1000L;
-            stats.add(stat("tooltip.voidcraft.stat.shield_capacity", nominal, overcharged));
+            stats.add(stat("tooltip.voidcraft.stat.shield_capacity", EnergyFormat.grouped(nominal),
+                    EnergyFormat.grouped(overcharged)));
         }
         return tooltip(grade, stats);
     }

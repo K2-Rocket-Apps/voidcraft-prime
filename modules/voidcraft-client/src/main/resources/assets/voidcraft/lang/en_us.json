@@ -337,7 +337,7 @@
   "voidcraft.engineering.ceiling": "Ceiling",
   "voidcraft.engineering.declared": "Rated",
   "voidcraft.engineering.target": "Target",
-  "voidcraft.engineering.watts": "%sW",
+  "voidcraft.engineering.watts": "%s",
   "voidcraft.engineering.heat": "Stored Heat",
   "voidcraft.engineering.alarm_with_cause": "%s \u00b7 %s",
   "voidcraft.engineering.alarm.cause.thermal_damage": "thermal damage",

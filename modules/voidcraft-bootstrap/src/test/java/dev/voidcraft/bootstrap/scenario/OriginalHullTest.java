@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -292,4 +293,65 @@ class OriginalHullTest {
         assertTrue(!OriginalHulls.withoutMagazines(ship.build(), ship.grade()).components()
                 .containsKey(LauncherTypes.MAGAZINE), "the stream lays no magazines");
     }
+
+    /**
+     * Her component manifest, family by family (each family named by its standard block), as her doc in
+     * {@code docs/uss-thessaly.md} or {@code docs/uss-concordance.md} records it, so the doc and the generator
+     * cannot drift apart.
+     */
+    @ParameterizedTest
+    @MethodSource("ships")
+    void herManifestIsTheOneHerDocRecords(Ship ship) {
+        Map<String, Long> manifest = manifest(ship);
+        System.out.println("MANIFEST " + ship + " " + manifest);
+        assertEquals(MANIFESTS.get(ship.name()), manifest, ship + "'s manifest changed: update her doc too");
+    }
+
+    static Map<String, Long> manifest(Ship ship) {
+        ComponentDiscoveryCatalog catalog = OriginalHulls.catalog();
+        Map<String, Long> manifest = new TreeMap<>();
+        for (Blueprint.Placement placement : ship.build().ship.blocks().values()) {
+            BlockTypeId type = placement.type();
+            if (catalog.find(type).isEmpty()) {
+                continue;
+            }
+            ComponentGrade named = ComponentGrade.ofVariantPath(type.path());
+            String standard = named == ComponentGrade.STANDARD ? type.path()
+                    : type.path().substring(0, type.path().length() - named.id().length() - 1);
+            manifest.merge(standard, 1L, Long::sum);
+        }
+        return manifest;
+    }
+
+    private static final Map<String, Map<String, Long>> MANIFESTS = Map.of(
+            ThessalyHull.SHIP_NAME, Map.ofEntries(
+                    Map.entry("airlock_controller", 2L), Map.entry("beam_mount", 8L), Map.entry("cloaking_device", 1L),
+                    Map.entry("computer_core", 1L), Map.entry("decoy_launcher", 2L), Map.entry("flak_cannon", 8L),
+                    Map.entry("gravity_generator", 4L), Map.entry("holo_projector", 1L), Map.entry("hull_camera", 4L),
+                    Map.entry("hull_field_emitter", 10L), Map.entry("jammer_array", 2L),
+                    Map.entry("launcher_magazine", 12L), Map.entry("launcher_mount", 6L),
+                    Map.entry("life_support_unit", 8L), Map.entry("lift_engine", 64L), Map.entry("main_engine", 21L),
+                    Map.entry("nullstar_launcher", 4L), Map.entry("pattern_buffer", 2L), Map.entry("phaser_array", 18L),
+                    Map.entry("pointdefense_mount", 12L), Map.entry("power_conduit", 6257L),
+                    Map.entry("power_storage", 9L), Map.entry("pressure_door", 8L), Map.entry("reactor_core", 9L),
+                    Map.entry("search_array", 2L), Map.entry("shield_emitter", 18L), Map.entry("spinal_mount", 2L),
+                    Map.entry("survey_array", 2L), Map.entry("thruster", 40L), Map.entry("tractor_emitter", 2L),
+                    Map.entry("transporter_core", 1L), Map.entry("transporter_emitter", 4L),
+                    Map.entry("transporter_inhibitor", 1L), Map.entry("transporter_pad", 4L),
+                    Map.entry("warp_coil", 4L)),
+            ConcordanceHull.SHIP_NAME, Map.ofEntries(
+                    Map.entry("airlock_controller", 2L), Map.entry("beam_mount", 12L), Map.entry("cloaking_device", 2L),
+                    Map.entry("computer_core", 2L), Map.entry("decoy_launcher", 2L), Map.entry("flak_cannon", 12L),
+                    Map.entry("gravity_generator", 8L), Map.entry("holo_projector", 2L), Map.entry("hull_camera", 6L),
+                    Map.entry("hull_field_emitter", 16L), Map.entry("jammer_array", 2L),
+                    Map.entry("launcher_magazine", 12L), Map.entry("launcher_mount", 6L),
+                    Map.entry("life_support_unit", 12L), Map.entry("lift_engine", 12L), Map.entry("main_engine", 18L),
+                    Map.entry("nullstar_launcher", 6L), Map.entry("pattern_buffer", 4L), Map.entry("phaser_array", 24L),
+                    Map.entry("pointdefense_mount", 24L), Map.entry("power_conduit", 5595L),
+                    Map.entry("power_storage", 12L), Map.entry("pressure_door", 8L), Map.entry("reactor_core", 12L),
+                    Map.entry("search_array", 4L), Map.entry("shield_emitter", 30L), Map.entry("spinal_mount", 1L),
+                    Map.entry("survey_array", 3L), Map.entry("thruster", 68L), Map.entry("tractor_emitter", 4L),
+                    Map.entry("transporter_core", 2L), Map.entry("transporter_emitter", 8L),
+                    Map.entry("transporter_inhibitor", 2L), Map.entry("transporter_pad", 8L),
+                    Map.entry("warp_coil", 6L)));
 }

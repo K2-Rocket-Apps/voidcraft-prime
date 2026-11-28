@@ -2,7 +2,8 @@
 """ADR-0174 live check: the four five-class ships on a client-free dedicated server, with their tick cost.
 
 Boots the pinned dedicated server (no client classes on the classpath) on a fresh superflat world and, for each of
-USS Endeavour 4, USS Endeavour 5, USS Thessaly and USS Concordance in turn:
+USS Endeavour 4, USS Endeavour 5, USS Thessaly and USS Concordance in turn (named as the spawn reports
+them):
 
   1. resets the `space stats` window and spawns her with `/voidcraftdev ship spawn <kind>`;
   2. requires "<name> spawned as ship#N", and records how long the streamed build took on the wall clock;
@@ -33,7 +34,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-SHIPS = [("endeavour4", "USS Endeavour 4"), ("endeavour5", "USS Endeavour 5"),
+SHIPS = [("endeavour4", "Endeavour 4"), ("endeavour5", "Endeavour 5"),
          ("thessaly", "USS Thessaly"), ("concordance", "USS Concordance")]
 WHOLE_TICK = re.compile(r"server whole tick: samples=(\d+) p50Ms=([0-9.]+) p95Ms=([0-9.]+) maxMs=([0-9.]+)"
                         r" over50Ms=(\d+)")

@@ -262,7 +262,8 @@ public final class CombatSteps {
                         side.starvedAtStart.clear();
                         side.starvedAtStart.addAll(read.starved(ship));
                         run.beat(side + ": engineer set " + cores.size() + " warp cores to their coolable line ("
-                                + watts + " W a standard core) so none overheats (#241, ADR-0174)");
+                                + watts + " W a standard core, a supercapital or strategic core its own line) so"
+                                + " none overheats (#241, ADR-0174)");
                         return StepOutcome.DONE;
                     }
                     return StepOutcome.CONTINUE;
