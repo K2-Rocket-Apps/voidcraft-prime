@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.domain.collision.CollisionMaterialPort;
+import dev.voidcraft.domain.collision.ContactCrushView;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipStructureListener;
 import dev.voidcraft.domain.surface.HullSurfaceIndex;
@@ -33,6 +37,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
@@ -68,6 +73,46 @@ class HullSurfaceIndexTest {
         port = new CountingPort(world.blocks());
         index = new HullSurfaceIndex(world.directory(), port);
         world.blocks().addStructureListener(index);
+    }
+
+    @Test
+    void crushViewUsesOnlyResidentLocalCellsOfALargeSparseHull() {
+        BlockCell nose = new BlockCell(0, 0, 0);
+        BlockCell torch = new BlockCell(1, 0, 0);
+        BlockCell gap = new BlockCell(0, 1, 0);
+        BlockCell far = new BlockCell(110, 110, 110);
+        ShipKey ship = add(Map.of(nose, PLATE, torch, new BlockTypeId("minecraft", "torch"), far, PLATE));
+        build(ship);
+        ShipHandle handle = world.handleOf(ship);
+        long sections = port.reads;
+        int[] samples = {0};
+        var material = new CollisionMaterialPort() {
+            @Override
+            public ShipResult<Sample> hullMaterial(ShipHandle target, BlockCell cell) {
+                samples[0]++;
+                return world.blocks().sample(target, cell).map(block -> block.type().equals(PLATE)
+                        ? new Sample(PLATE, true, 2, 6) : Sample.EMPTY);
+            }
+
+            @Override
+            public ShipResult<Sample> terrainMaterial(DimensionKey level, BlockCell cell) {
+                throw new AssertionError("the planner must only read the target ship");
+            }
+        };
+        var view = ContactCrushView.resident(world.directory(), index, material,
+                new ComponentRegistry(new ComponentTypeCatalog()), (target, cell) -> !cell.equals(far));
+        var revision = view.revision(handle).orElseThrow();
+        assertEquals(SurfaceCellState.EXTERIOR, view.sample(handle, revision, nose, now()).orElseThrow().surface());
+        assertEquals(SurfaceCellState.EMPTY, view.sample(handle, revision, gap, now()).orElseThrow().surface());
+        assertFalse(view.sample(handle, revision, torch, now()).orElseThrow().material().contact());
+        assertEquals(sections, port.reads);
+        assertEquals(3, samples[0]);
+        assertEquals(PLATE, world.blocks().sample(handle, nose).orElseThrow().type());
+
+        world.authorBlockChange(ship, new BlockMutation.RemoveBlock(nose));
+        assertFalse(view.sample(handle, revision, nose, now()).isAvailable());
+        assertEquals(3, samples[0]);
+        assertEquals(revision.structure() + 1, view.revision(handle).orElseThrow().structure());
     }
 
     @Test

@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.domain.collision.CollisionGeometryPort;
 import dev.voidcraft.domain.collision.CollisionMaterialPort;
+import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipResult;
@@ -129,11 +130,21 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
 
     static Sample materialOf(BlockState state, BlockGetter blocks, BlockPos pos) {
         ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        if (state.isAir() || id.equals(BREACH_FIELD) || state.getCollisionShape(blocks, pos).isEmpty()) {
+        if (state.isAir() || id.equals(BREACH_FIELD)) {
+            return Sample.EMPTY;
+        }
+        List<BlockCollisionBox> shape = new ArrayList<>();
+        state.getCollisionShape(blocks, pos).forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> {
+            if (shape.size() == Sample.MAX_SHAPE_BOXES) {
+                throw new UnresolvedMaterialShape();
+            }
+            shape.add(new BlockCollisionBox(minX, minY, minZ, maxX, maxY, maxZ));
+        });
+        if (shape.isEmpty()) {
             return Sample.EMPTY;
         }
         return new Sample(new BlockTypeId(id.getNamespace(), id.getPath()), true,
-                state.getDestroySpeed(blocks, pos), state.getBlock().getExplosionResistance());
+                state.getDestroySpeed(blocks, pos), state.getBlock().getExplosionResistance(), shape);
     }
 
     /** Some native and modded shapes read their neighbors. Restrict that context to nearby resident blocks. */

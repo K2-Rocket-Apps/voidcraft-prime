@@ -420,6 +420,8 @@ These are illustrative calibration figures from our previous planning, not mater
 
 ### 8.3  Contact-driven crush propagation
 
+The implemented B2 planning contract is described in [normal contact crush](contact-crush-planner.md).
+
 - Acquire the initial contact manifold and nearest occupied cells for each ship, mapped in ship-local coordinates.
 
 - Seed a bounded priority frontier by earliest physical contact and load concentration, not by arbitrary file order or alphabetical block type.
