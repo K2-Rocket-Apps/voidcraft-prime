@@ -354,6 +354,7 @@
 
 # 6. Voidcraft screens and container menus: the Bug Recorder records their simple names and
 # replay matches them, including against a recording made on an unprotected build.
+-keepnames class dev.voidcraft.adapter.fabric.assembly.AssemblyMenu
 -keepnames class dev.voidcraft.adapter.fabric.bridge.AutomationConsoleMenu
 -keepnames class dev.voidcraft.adapter.fabric.bridge.BridgeViewportMenu
 -keepnames class dev.voidcraft.adapter.fabric.bridge.CaptainConsoleMenu
@@ -369,6 +370,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.bridge.ViewscreenConsoleMenu
 -keepnames class dev.voidcraft.adapter.fabric.bridge.ViewscreenMenu
 -keepnames class dev.voidcraft.adapter.fabric.client.appearance.AppearanceScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.assembly.AssemblyScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.automation.AutomationConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.BridgeViewportScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.CaptainConsoleScreen
