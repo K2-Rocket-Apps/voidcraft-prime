@@ -341,9 +341,10 @@ phase_normal() {
     tick_stats normal
     fight
     helm
-    plate
     if [ "${BUG_RECORDER_COLLISION:-0}" = "1" ]; then
         collision_crash || note "collision crash failed"
+    else
+        plate
     fi
     d rec open
     d wait 5

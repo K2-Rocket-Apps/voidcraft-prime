@@ -96,7 +96,8 @@ def main():
         presses = kinds(recording, "server.button")
         submits = kinds(recording, "server.submit")
         drains = kinds(recording, "server.drain")
-        check(len(buttons) >= 7, "seven or more console presses recorded on the client", str(len(buttons)))
+        if not collision_only:
+            check(len(buttons) >= 7, "seven or more console presses recorded on the client", str(len(buttons)))
         complete = 0
         for button in buttons:
             action = button["action"]
@@ -109,7 +110,8 @@ def main():
               "%d of %d" % (complete, len(buttons)))
         ships = {p["fields"]["ship"] for p in presses}
         consoles = {p["fields"]["console"] for p in presses}
-        check(len(ships) >= 2, "presses reached two ships", str(sorted(ships)))
+        if not collision_only:
+            check(len(ships) >= 2, "presses reached two ships", str(sorted(ships)))
         check({"voidcraft:tactical", "voidcraft:helm"} <= consoles, "Tactical and Helm consoles", str(sorted(consoles)))
         check(bool(kinds(recording, "server.fire_result")), "a fire result was recorded",
               str(len(kinds(recording, "server.fire_result"))))
