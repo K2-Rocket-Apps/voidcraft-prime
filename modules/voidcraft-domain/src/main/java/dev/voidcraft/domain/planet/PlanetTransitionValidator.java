@@ -121,7 +121,7 @@ public final class PlanetTransitionValidator {
         if (surface.region() != PlanetRegion.UPPER_ORBIT) {
             return Verdict.refuse(Refusal.WRONG_REGION, "in " + surface.region() + " at "
                     + Math.round(surface.height()) + " m; climb above "
-                    + (long) PlanetApproach.LOW_ORBIT_HEIGHT + " m");
+                    + (long) PlanetApproach.lowOrbitHeight(binding) + " m");
         }
         return ACCEPT;
     }

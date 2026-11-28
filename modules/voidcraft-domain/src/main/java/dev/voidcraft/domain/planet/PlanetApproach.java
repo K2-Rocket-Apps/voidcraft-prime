@@ -25,6 +25,8 @@ public final class PlanetApproach {
     public static final double LOW_ORBIT_HEIGHT = 23_200;
     public static final double SURFACE_HEIGHT = 512;
     public static final double HYSTERESIS = 128;
+    /** Earth's drawn half-extent; the fixed heights above are Earth's and scale with a body's R (ADR-0176 D5). */
+    public static final double EARTH_RADIUS = 145_000;
     public static final double FACE_HYSTERESIS = 1;
 
     private PlanetApproach() { }
@@ -230,16 +232,42 @@ public final class PlanetApproach {
 
     private record Bands(List<PlanetRegion> regions, double[] thresholds) { }
 
+    /** @return the capture height above this binding's faces: Earth's 46,400 m, scaled by R (ADR-0176 D5) */
+    public static double captureHeight(PlanetBinding binding) {
+        return CAPTURE_HEIGHT * binding.radiusMetres() / EARTH_RADIUS;
+    }
+
+    /** @return the low-orbit boundary: Earth's 23,200 m, scaled by R */
+    public static double lowOrbitHeight(PlanetBinding binding) {
+        return LOW_ORBIT_HEIGHT * binding.radiusMetres() / EARTH_RADIUS;
+    }
+
+    /**
+     * @return the surface band's top: Earth's 512 m, or the body's highest terrain plus the hysteresis if that is
+     *     higher, so a hull parked on Olympus Mons is still on the surface (ADR-0176 D5)
+     */
+    public static double surfaceHeight(PlanetBinding binding) {
+        double terrain = dev.voidcraft.model.planet.PlanetProfiles.byBody(binding.body())
+                .map(p -> p.reliefCeilingBlocks() + HYSTERESIS).orElse(0.0);
+        return Math.max(SURFACE_HEIGHT, terrain);
+    }
+
     private static Bands bands(PlanetBinding binding) {
+        double capture = captureHeight(binding);
+        double low = lowOrbitHeight(binding);
+        double surface = surfaceHeight(binding);
+        if (!(surface < low)) {
+            throw new IllegalArgumentException("this body's terrain reaches its low-orbit band");
+        }
         if (binding.atmosphereMetres() == 0) {
             return new Bands(List.of(PlanetRegion.SPACE, PlanetRegion.UPPER_ORBIT, PlanetRegion.LOW_ORBIT,
-                    PlanetRegion.SURFACE), new double[] {CAPTURE_HEIGHT, LOW_ORBIT_HEIGHT, SURFACE_HEIGHT});
+                    PlanetRegion.SURFACE), new double[] {capture, low, surface});
         }
-        if (binding.atmosphereMetres() <= SURFACE_HEIGHT || binding.atmosphereMetres() >= LOW_ORBIT_HEIGHT) {
+        if (binding.atmosphereMetres() <= surface || binding.atmosphereMetres() >= low) {
             throw new IllegalArgumentException("atmosphere does not fit the prototype's ordered flight bands");
         }
         return new Bands(List.of(PlanetRegion.SPACE, PlanetRegion.UPPER_ORBIT, PlanetRegion.LOW_ORBIT,
                 PlanetRegion.ATMOSPHERE, PlanetRegion.SURFACE),
-                new double[] {CAPTURE_HEIGHT, LOW_ORBIT_HEIGHT, binding.atmosphereMetres(), SURFACE_HEIGHT});
+                new double[] {capture, low, binding.atmosphereMetres(), surface});
     }
 }

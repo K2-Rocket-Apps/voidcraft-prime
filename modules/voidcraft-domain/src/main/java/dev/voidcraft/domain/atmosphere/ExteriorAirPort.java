@@ -27,7 +27,8 @@ public interface ExteriorAirPort {
     double pressurePascals(ShipHandle ship);
 
     /**
-     * Open air at sea level anywhere but space, vacuum in space or when the ship's frame is unknown.
+     * Open air at sea level anywhere but space and the airless or thin-aired planet surfaces (ADR-0176), vacuum in
+     * space or when the ship's frame is unknown.
      * The same "not in space means breathable" rule {@code CrewAir} applies to people.
      *
      * @param shipState where the ship is
@@ -40,7 +41,10 @@ public interface ExteriorAirPort {
             if (!frame.isAvailable() || DimensionGravity.SPACE.equals(frame.orElseThrow().dimension())) {
                 return 0.0;
             }
-            return AtmosphereTuning.SEA_LEVEL_PASCALS;
+            // A planet surface's open air is its profile's (ADR-0176): Mars's thin CO2, Luna's vacuum.
+            return dev.voidcraft.model.planet.PlanetProfiles.bySurface(frame.orElseThrow().dimension())
+                    .map(dev.voidcraft.model.planet.PlanetProfile::surfacePressurePascals)
+                    .orElse(AtmosphereTuning.SEA_LEVEL_PASCALS);
         };
     }
 }

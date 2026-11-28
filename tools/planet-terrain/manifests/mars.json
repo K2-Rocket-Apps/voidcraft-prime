@@ -1,0 +1,80 @@
+{
+  "format": 1,
+  "body": "mars",
+  "celestial": "voidcraft:sol/mars",
+  "real_radius_m": 3389500,
+  "longitude_offset_deg": 226.2,
+  "longitude_offset_reason": "POS_X centred on Olympus Mons (18.65N 226.2E); the equatorial faces then centre near 316.2E (Valles Marineris), 46.2E (Jezero side) and 136.2E (Gale); the polar faces hold the caps.",
+  "datasets": [
+    {
+      "id": "mola-meg032",
+      "source": "MGS MOLA MEGDR, 32 pixels/degree (MGS-M-MOLA-5-MEGDR-L3-V1.0)",
+      "licence": "NASA Planetary Data System archive product: no copyright, no use restriction (NASA data policy). Credit: NASA/GSFC MOLA Science Team",
+      "height_reference": "MOLA areoid (IAU2000)",
+      "pixels_per_degree": 32,
+      "sample_type": "MSB_INTEGER",
+      "files": [
+        {
+          "name": "megt90n000fb.img",
+          "url": "https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg032/megt90n000fb.img",
+          "bytes": 132710400,
+          "lines": 5760,
+          "line_samples": 11520,
+          "max_lat": 90,
+          "west_lon": 0,
+          "sha256": "09ae1c0956afcdc869bd82c55993849f67c16ef0efe73f38cb1ea204c186ad8b"
+        }
+      ]
+    },
+    {
+      "id": "mola-meg064",
+      "source": "MGS MOLA MEGDR, 64 pixels/degree (MGS-M-MOLA-5-MEGDR-L3-V1.0)",
+      "licence": "NASA Planetary Data System archive product: no copyright, no use restriction (NASA data policy). Credit: NASA/GSFC MOLA Science Team",
+      "height_reference": "MOLA areoid (IAU2000)",
+      "pixels_per_degree": 64,
+      "sample_type": "MSB_INTEGER",
+      "files": [
+        {
+          "name": "megt90n000gb.img",
+          "url": "https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg064/megt90n000gb.img",
+          "bytes": 132710400,
+          "lines": 5760,
+          "line_samples": 11520,
+          "max_lat": 90,
+          "west_lon": 0,
+          "sha256": "95b492b0670e0f572736820c13c3907a5294a04aa21cbbddd30e038bbd46f1b6"
+        },
+        {
+          "name": "megt90n180gb.img",
+          "url": "https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg064/megt90n180gb.img",
+          "bytes": 132710400,
+          "lines": 5760,
+          "line_samples": 11520,
+          "max_lat": 90,
+          "west_lon": 180,
+          "sha256": "72c9ea46b2e2485718cddfc0041fec76d9024020d93d6ddf985ac727988d7e9a"
+        },
+        {
+          "name": "megt00n000gb.img",
+          "url": "https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg064/megt00n000gb.img",
+          "bytes": 132710400,
+          "lines": 5760,
+          "line_samples": 11520,
+          "max_lat": 0,
+          "west_lon": 0,
+          "sha256": "59313efe92045324503e54f130ddc29096668523ae8dd0e6d64553cc8144c193"
+        },
+        {
+          "name": "megt00n180gb.img",
+          "url": "https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg064/megt00n180gb.img",
+          "bytes": 132710400,
+          "lines": 5760,
+          "line_samples": 11520,
+          "max_lat": 0,
+          "west_lon": 180,
+          "sha256": "6cec4b2a319dc3f1d699a73cef303e097bcd9cd490ff85c412c725e1d81ae4a3"
+        }
+      ]
+    }
+  ]
+}

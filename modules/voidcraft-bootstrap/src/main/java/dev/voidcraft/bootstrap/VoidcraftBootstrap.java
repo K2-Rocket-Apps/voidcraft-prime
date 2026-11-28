@@ -652,6 +652,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0129/0130: the physical chairs, their seat entity and the seat channel.
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.planet.PlanetRegistrations.registerAll();
         // ADR-0171: the warp coils, the ship's warp drive.
         dev.voidcraft.adapter.fabric.warp.WarpRegistrations.registerAll();
         // ADR-0172/0173: the repair drone feature's blocks (Stage 2: the GeckoLib PoC stand).

@@ -84,7 +84,7 @@
       },
       "radius_m": 3389500,
       "appearance": "rocky_red",
-      "visual_radius_m": 9000000000,
+      "visual_radius_m": 7714200000,
       "rotation": {"period_ticks": 24600, "phase_ticks": 8964, "tilt_mrad": 439},
       "look": {"category": "desert", "clouds_permille": 40,
         "atmosphere": {"rgb": "#E8A27A", "density_permille": 250, "thickness_permille": 30}}

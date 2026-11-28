@@ -97,11 +97,14 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     /**
-     * {@code planet request <ship> enter-orbit [<face> <u> <v>] | leave-orbit | cancel}, for Earth: Issue #41's
+     * {@code planet request <ship> enter-orbit [<face> <u> <v>] | leave-orbit | cancel [body=<earth|luna|mars>]}, for
+     * Earth unless a body is named (ADR-0176): Issue #41's
      * production request, submitted through the ship's own Helm station from a server seat (ADR-0170 D1), so the
      * station pipeline, the handler and the planet runtime decide it exactly as they decide a seated pilot's press.
      */
-    private String planetRequest(String[] words) {
+    private String planetRequest(String[] all) {
+        dev.voidcraft.model.celestial.CelestialKey body = dev.voidcraft.bootstrap.planet.PlanetRuntime.bodyNamed(all);
+        String[] words = dev.voidcraft.bootstrap.planet.PlanetRuntime.withoutBody(all);
         dev.voidcraft.model.ship.ShipKey key = new dev.voidcraft.model.ship.ShipKey(Long.parseLong(words[1]));
         ShipHandle ship = ctx.shipDirectory().resolve(key).value().orElseThrow(
                 () -> new DevCommandGatewayException("no active ship " + key.value()));
@@ -118,8 +121,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                     dev.voidcraft.model.planet.CubeFace.valueOf(words[3].toUpperCase(java.util.Locale.ROOT)),
                     Double.parseDouble(words[4]), Double.parseDouble(words[5])));
         }
-        var payload = new dev.voidcraft.model.station.CommandPayload.PlanetTransitionPayload(intent,
-                dev.voidcraft.bootstrap.planet.PlanetRuntime.EARTH, target);
+        var payload = new dev.voidcraft.model.station.CommandPayload.PlanetTransitionPayload(intent, body, target);
         return translating(() -> ctx.stationCommands().planetTransition(ctx, ship, new ActorKey(1L), payload));
     }
 

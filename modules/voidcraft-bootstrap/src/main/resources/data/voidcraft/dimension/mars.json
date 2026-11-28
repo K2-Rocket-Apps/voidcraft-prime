@@ -1,0 +1,11 @@
+{
+  "type": "voidcraft:mars",
+  "generator": {
+    "type": "voidcraft:planet",
+    "profile": "mars",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "voidcraft:mars_surface"
+    }
+  }
+}
