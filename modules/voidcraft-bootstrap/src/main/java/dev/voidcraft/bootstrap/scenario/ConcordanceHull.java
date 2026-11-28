@@ -59,13 +59,13 @@ public final class ConcordanceHull {
 
     /** The ring's mean radius and half thickness, its keel and crown. */
     static final double RING_R = 70.0;
-    static final double RING_HALF = 12.0;
+    static final double RING_HALF = 11.5;
     static final int RING_KEEL = 2;
     static final int RING_CROWN = 24;
     /** The spindle's radius. */
     static final double SPINDLE_R = 14.0;
     /** Pod centres: radius and height, six of them from {@link #POD_PHASE} degrees. */
-    static final double POD_R = 90.0;
+    static final double POD_R = 86.0;
     static final double POD_RADIUS = 8.0;
     static final int POD_Y = 13;
     static final double POD_PHASE = 30.0;
@@ -147,7 +147,7 @@ public final class ConcordanceHull {
             double cz = z + 0.5;
             double r = radius(cx, cz);
             boolean ring = Math.abs(r - RING_R) <= 1.5;
-            boolean spoke = (Math.abs(cz) <= 1.5 || Math.abs(cx) <= 1.5) && r >= 6 && r <= RING_R;
+            boolean spoke = (Math.abs(cz) <= 1.5 || Math.abs(cx) <= 1.5) && r >= 9 && r <= RING_R;
             boolean core = Math.abs(r - 8.0) <= 1.0;
             return ring || spoke || core;
         }
@@ -186,23 +186,26 @@ public final class ConcordanceHull {
     }
 
     private static ShipworksBuild assemble() {
-        ShipworksBuild b = new ShipworksBuild(SHIP_NAME, SHAPE, 4);
+        // Two layers, strategic plate over strategic armour: her armour's 37,264 EU cells carry the protection a third
+        // layer gives a lighter hull, and two keep her under the capital workload line (CapitalHullBound) and light
+        // enough to lift.
+        ShipworksBuild b = new ShipworksBuild(SHIP_NAME, SHAPE, 3);
         b.shell(d -> switch (d) {
             case 1 -> PLATE;
             case 2 -> ARMOUR;
-            case 3 -> ShipworksBuild.SPALL;
             default -> null;
         });
         b.decks(FLOORS, DECKHEAD);
-        b.partition(CORRIDORS, 10);
+        b.partition(CORRIDORS, 14);
         List<int[]> risers = stairs(b);
         rooms(b);
         List<BlockCell> locks = new ArrayList<>();
         locks.add(b.airlock(1, FLOORS[0], 0, 72));
         locks.add(b.airlock(-1, FLOORS[0], -1, -73));
         airlocks = List.copyOf(locks);
-        ShipworksFit.bridge(b, "flag bridge", FLOORS[4], -5, 4, -6, 7);
-        ShipworksFit.bridge(b, "battle bridge", FLOORS[3], -5, 4, -6, 7);
+        // Forward edge at z = 4: the screen at 5 is backed by the spindle's own core at 6, inside the round corridor.
+        ShipworksFit.bridge(b, "flag bridge", FLOORS[4], -5, 4, -7, 4);
+        ShipworksFit.bridge(b, "battle bridge", FLOORS[3], -5, 4, -7, 4);
         plants(b);
         weapons(b);
         defences(b);
@@ -267,7 +270,7 @@ public final class ConcordanceHull {
     }
 
     private static void rooms(ShipworksBuild b) {
-        b.room("fleet operations centre", FLOORS[2], -5, 4, -6, 7);
+        b.room("fleet operations centre", FLOORS[2], -5, 4, -7, 4);
         b.room("arboretum and mess", FLOORS[1], 52, 60, -40, -30);
         b.room("medbay", FLOORS[1], -60, -52, 30, 40);
         b.room("brig", FLOORS[2], 30, 40, 52, 60);

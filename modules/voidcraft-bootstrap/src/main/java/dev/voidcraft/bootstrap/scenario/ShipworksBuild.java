@@ -215,7 +215,8 @@ final class ShipworksBuild {
                         boolean lamp = Math.floorMod(z, 6) == 0 && Math.floorMod(x, 6) == 3;
                         set(x, y, z, y != floors[0] && lamp ? LIGHT : DECK);
                     } else if (y < floors[0] || y > deckhead) {
-                        if (Math.floorMod(x, 4) == 0 || Math.floorMod(z, 4) == 0) {
+                        // Columns, not planes: the keel void and the crown are braced, not filled.
+                        if (Math.floorMod(x, 6) == 0 && Math.floorMod(z, 6) == 0) {
                             set(x, y, z, RIB);
                         }
                     }
@@ -450,34 +451,81 @@ final class ShipworksBuild {
         return java.util.Optional.empty();
     }
 
-    /** Places a powered mount on the skin facing out; returns whether it found a place. */
-    boolean mount(BlockTypeId type, BlockFacing facing, int a, int b, String what) {
-        java.util.Optional<BlockCell> cell = surface(facing, a, b);
-        if (cell.isEmpty()) {
-            return false;
+    /** Offsets in a square spiral out to a radius, nearest first: where a placement looks when its cell is taken. */
+    static final List<int[]> SPIRAL = spiral(5);
+
+    private static List<int[]> spiral(int radius) {
+        List<int[]> out = new ArrayList<>();
+        for (int ring = 0; ring <= radius; ring++) {
+            for (int da = -ring; da <= ring; da++) {
+                for (int db = -ring; db <= ring; db++) {
+                    if (Math.max(Math.abs(da), Math.abs(db)) == ring) {
+                        out.add(new int[] {da, db});
+                    }
+                }
+            }
         }
-        fit(cell.get(), type, facing, what, true);
-        return true;
+        return List.copyOf(out);
     }
 
-    /** Equipment on a deck: the cell just above {@code floor}, cleared of whatever partition stood there. */
-    boolean equip(BlockTypeId type, BlockFacing facing, int x, int floor, int z, String what) {
-        BlockCell cell = new BlockCell(x, floor + 1, z);
-        if (!interior(x, floor + 1, z) || clearAt(x, floor + 1, z) || !free(cell)) {
-            return false;
+    /**
+     * Places a powered mount on the skin facing out, at the given coordinates or the nearest place round them where
+     * the skin is backed by structure a conduit can reach (the cell behind it at least two deep), so every mount faces
+     * open space and is fed. Returns the cell, or empty when nothing within reach qualifies.
+     */
+    java.util.Optional<BlockCell> mountAt(BlockTypeId type, BlockFacing facing, int a, int b, String what) {
+        for (int[] o : SPIRAL) {
+            java.util.Optional<BlockCell> cell = surface(facing, a + o[0], b + o[1]);
+            if (cell.isEmpty()) {
+                continue;
+            }
+            BlockCell c = cell.get();
+            int bx = c.x() - facing.stepX();
+            int by = c.y() - facing.stepY();
+            int bz = c.z() - facing.stepZ();
+            if (depth(bx, by, bz) < 2 || !free(new BlockCell(bx, by, bz))) {
+                continue;
+            }
+            fit(c, type, facing, what, true);
+            return cell;
         }
-        ship.clear(cell);
-        fit(cell, type, facing, what, true);
-        return true;
+        return java.util.Optional.empty();
+    }
+
+    /** {@link #mountAt}, answering whether it placed the mount. */
+    boolean mount(BlockTypeId type, BlockFacing facing, int a, int b, String what) {
+        return mountAt(type, facing, a, b, what).isPresent();
+    }
+
+    /**
+     * Equipment on a deck: the cell just above {@code floor} at {@code (x, z)}, or the nearest such cell round it that
+     * is interior, off every walkway and free, cleared of whatever partition stood there.
+     */
+    java.util.Optional<BlockCell> equipAt(BlockTypeId type, BlockFacing facing, int x, int floor, int z, String what) {
+        for (int[] o : SPIRAL) {
+            int ex = x + o[0];
+            int ez = z + o[1];
+            BlockCell cell = new BlockCell(ex, floor + 1, ez);
+            if (!interior(ex, floor + 1, ez) || clearAt(ex, floor + 1, ez) || !free(cell)) {
+                continue;
+            }
+            ship.clear(cell);
+            fit(cell, type, facing, what, true);
+            return java.util.Optional.of(cell);
+        }
+        return java.util.Optional.empty();
+    }
+
+    /** {@link #equipAt}, answering whether it placed the equipment. */
+    boolean equip(BlockTypeId type, BlockFacing facing, int x, int floor, int z, String what) {
+        return equipAt(type, facing, x, floor, z, what).isPresent();
     }
 
     /** A generator of a named plant, on a deck. */
     boolean generator(BlockTypeId core, String plant, int x, int floor, int z) {
-        if (!equip(core, null, x, floor, z, "reactor core (" + plant + ")")) {
-            return false;
-        }
-        plants.computeIfAbsent(plant, ignored -> new ArrayList<>()).add(new BlockCell(x, floor + 1, z));
-        return true;
+        java.util.Optional<BlockCell> placed = equipAt(core, null, x, floor, z, "reactor core (" + plant + ")");
+        placed.ifPresent(cell -> plants.computeIfAbsent(plant, ignored -> new ArrayList<>()).add(cell));
+        return placed.isPresent();
     }
 
     // ------------------------------------------------------------------ power

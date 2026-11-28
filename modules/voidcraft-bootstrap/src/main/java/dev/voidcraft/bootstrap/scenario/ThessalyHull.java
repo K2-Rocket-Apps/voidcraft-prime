@@ -244,7 +244,7 @@ public final class ThessalyHull {
         for (int side : new int[] {1, -1}) {
             int bx = (int) Math.floor(side * BLADE_X);
             b.mount(v(WeaponTypes.SPINAL_MOUNT_BLOCK, GRADE), BlockFacing.SOUTH, bx, 10, "spinal mount");
-            for (int y : new int[] {6, 14}) {
+            for (int y : new int[] {8, 12}) {
                 b.mount(v(LauncherTypes.LAUNCHER_MOUNT_BLOCK, GRADE), BlockFacing.SOUTH, bx, y, "siege tube");
             }
             b.mount(v(LauncherTypes.LAUNCHER_MOUNT_BLOCK, GRADE), BlockFacing.SOUTH, bx + side, 12, "siege tube");
@@ -315,12 +315,12 @@ public final class ThessalyHull {
         BlockTypeId lift = v(ThrusterTypes.LIFT_ENGINE_BLOCK, GRADE);
         for (int side : new int[] {1, -1}) {
             int bx = (int) Math.round(side * BLADE_X);
-            for (int z : new int[] {-20, 10, 40}) {
+            for (int z : new int[] {-30, -16, -2, 12, 26, 40, 54}) {
                 b.mount(lift, BlockFacing.DOWN, bx, z, "lift engine");
             }
         }
-        for (int x : new int[] {-16, -6, 6, 16}) {
-            for (int z : new int[] {-80, -60}) {
+        for (int x : new int[] {-18, -10, -2, 6, 14}) {
+            for (int z : new int[] {-82, -70, -58, -46}) {
                 b.mount(lift, BlockFacing.DOWN, x, z, "lift engine");
             }
         }
@@ -337,7 +337,7 @@ public final class ThessalyHull {
                 b.mount(thruster, BlockFacing.UP, bx, z, "thruster");
                 b.mount(thruster, BlockFacing.DOWN, bx + 2 * side, z, "thruster");
             }
-            for (int y : new int[] {4, 16}) {
+            for (int y : new int[] {9, 13}) {
                 b.mount(thruster, BlockFacing.SOUTH, bx + 2 * side, y, "thruster");
             }
             for (int y : new int[] {6, 24}) {

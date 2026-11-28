@@ -86,6 +86,11 @@ class CapitalHullInventoryTest {
         hulls.add(of("Endeavour", EndeavourHull.blueprint()));
         hulls.add(of("USS Strake", StrakeHull.blueprint()));
         hulls.add(of(BastionHull.SHIP_NAME, BastionHull.blueprint()));
+        // ADR-0174: the two Endeavour refits and the two original hulls.
+        hulls.add(of(EndeavourFourHull.SHIP_NAME, EndeavourFourHull.blueprint()));
+        hulls.add(of(EndeavourFiveHull.SHIP_NAME, EndeavourFiveHull.blueprint()));
+        hulls.add(of(ThessalyHull.SHIP_NAME, ThessalyHull.blueprint()));
+        hulls.add(of(ConcordanceHull.SHIP_NAME, ConcordanceHull.blueprint()));
         hulls.add(of("target drone", EndeavourHull.targetDrone()));
         hulls.add(of("Tender", TenderHull.blueprint()));
         hulls.add(of("shuttle", ShuttleHull.blueprint()));

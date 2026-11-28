@@ -283,7 +283,7 @@ class OriginalHullTest {
     void herFittedCheckNamesEveryStationAndComponent(Ship ship) {
         ScenarioBuild.Fitted fitted = OriginalHulls.fitted(ship.build(), ship.grade());
         assertEquals(12, fitted.stations().size());
-        assertTrue(fitted.components().get(WeaponTypes.NULLSTAR_LAUNCHER) > 0);
+        assertTrue(fitted.components().get(WeaponTypes.NULLSTAR_MOUNT) > 0);
         assertTrue(fitted.components().get(ShieldEmitterTypes.EMITTER) > 0);
         assertTrue(!OriginalHulls.withoutMagazines(ship.build(), ship.grade()).components()
                 .containsKey(LauncherTypes.MAGAZINE), "the stream lays no magazines");
