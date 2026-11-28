@@ -218,6 +218,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     private PlanetConfig config = PlanetConfig.defaults();
     private Hooks hooks = Hooks.none();
     private boolean autobindTried;
+    private boolean profilesTried;
     /** Requests answered, for {@code planet status} and the admin view. */
     private final List<String> answers = new ArrayList<>();
     private static final int SWEEP_PER_TICK = 64;
@@ -603,6 +604,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         handleJoins();
         if (haltRequested || holding()) { return; }
         autobind(tick);
+        autobindProfiles(tick);
         if (!quarantined && journal.usable()) { sweepSurface(tick); }
         if (transfer == null) {
             observeApproach(tick);
@@ -725,8 +727,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                             : lastDiagnostic));
             if (outcome == PlanetTransfer.Outcome.DESTINATION) {
                 tellCrew(done.ship, done.direction == Direction.DESCEND
-                        ? "Captured by Earth: upper orbit, flying relative to the planet"
-                        : "Released from Earth's orbit into space");
+                        ? "Captured by " + bodyName(done.binding) + ": upper orbit, flying relative to the planet"
+                        : "Released from " + bodyName(done.binding) + "'s orbit into space");
             }
         }
         if (watch != null && watch.ship.equals(done.ship) && outcome != PlanetTransfer.Outcome.DESTINATION) {
@@ -738,12 +740,13 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             if (outcome == PlanetTransfer.Outcome.DESTINATION) {
                 if (done.direction == Direction.DESCEND) {
                     watch.region = PlanetRegion.UPPER_ORBIT;
-                    tellCrew(done.ship, "Captured by Earth: upper orbit, flying relative to the planet");
+                    tellCrew(done.ship, "Captured by " + bodyName(done.binding)
+                            + ": upper orbit, flying relative to the planet");
                 } else {
                     // Released with her own (pilot) velocity and none of Earth's carry, Earth's spin sweeps the face
                     // back over a slow hull within seconds. A completed ascent therefore ends the approach rather
                     // than re-capturing her; flying away from a moving body is #41's approach controller.
-                    tellCrew(done.ship, "Released from Earth's orbit into space");
+                    tellCrew(done.ship, "Released from " + bodyName(done.binding) + "'s orbit into space");
                     note("approach of ship " + done.ship.value() + " complete; admit it again to approach");
                     watch = null;
                 }
@@ -2025,7 +2028,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                     region == PlanetRegion.SPACE ? PlanetRegion.UPPER_ORBIT : region);
         }
         if (body.isPresent() && frame.dimension().equals(body.orElseThrow().frame().dimension())) {
-            WorldVector b = PlanetTransforms.bodyPoint(body.orElseThrow().frame(), frame.worldAnchor());
+            WorldVector b = PlanetTransforms.bodyPoint(binding, body.orElseThrow().frame(), frame.worldAnchor());
             return new PlanetTransitionValidator.Location.InSpace(PlanetInsertion.heightOf(binding, b));
         }
         return new PlanetTransitionValidator.Location.Elsewhere(frame.dimension().toString());
@@ -2033,7 +2036,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
 
     /** A region from height alone, for a ship seen for the first time on a surface world (no hysteresis yet). */
     private static PlanetRegion freshRegion(PlanetBinding binding, double height) {
-        if (height >= PlanetApproach.CAPTURE_HEIGHT + PlanetApproach.HYSTERESIS) { return PlanetRegion.SPACE; }
+        if (height >= PlanetApproach.captureHeight(binding) + PlanetApproach.HYSTERESIS) { return PlanetRegion.SPACE; }
         return PlanetApproach.surfaceRegion(binding, PlanetRegion.UPPER_ORBIT, height);
     }
 
@@ -2168,6 +2171,45 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
     }
 
+    /**
+     * ADR-0176: binds each generated surface world (Luna, Mars) once, when its body is in the space registry and its
+     * dimension is loaded. The layout is the one its generator uses: revision 1, home (+Y) chart at the origin, R the
+     * profile's. A body drawn at another half-extent is refused by name, because a ship would land somewhere else.
+     */
+    private void autobindProfiles(TickStamp tick) {
+        // After Earth's own attempt, so the space registry is known to be up; then each body once, on its own: one
+        // body without a frame (Luna's parent is not anchored) must not hold the others back.
+        if (profilesTried || !config.autobind() || !autobindTried) { return; }
+        profilesTried = true;
+        for (dev.voidcraft.model.planet.PlanetProfile profile : dev.voidcraft.model.planet.PlanetProfiles.all()) {
+            if (bindings.bindings().stream().anyMatch(b -> b.body().equals(profile.body()))) { continue; }
+            try {
+                bindProfile(profile, tick).forEach(line -> note("autobind: " + line));
+            } catch (RuntimeException refused) {
+                note("autobind " + profile.id() + " refused: " + refused.getMessage());
+            }
+        }
+    }
+
+    private List<String> bindProfile(dev.voidcraft.model.planet.PlanetProfile profile, TickStamp tick) {
+        PlanetGeometry body = geometry.apply(profile.body(), tick.tick()).orElseThrow(
+                () -> new IllegalStateException(profile.body() + " has no frame in this world's space registry"
+                        + " (its orbit's parent must be anchored)"));
+        if (Math.abs(body.radiusMetres() - profile.drawnRadius()) > 0.5) {
+            throw new IllegalStateException(profile.id() + " is drawn with a " + (long) body.radiusMetres()
+                    + " m half-extent but its profile says " + (long) profile.drawnRadius() + " m (ADR-0176 D1)");
+        }
+        ServerLevel level = levelOf(profile.surface()).orElseThrow(
+                () -> new IllegalStateException(profile.surface() + " is not loaded"));
+        var border = level.getWorldBorder();
+        PlanetBinding binding = bindings.create(dev.voidcraft.domain.planet.terrain.PlanetTerrain.layoutOf(profile)
+                        .withAtmosphere(body.atmosphereMetres() * profile.radiusBlocks() / profile.drawnRadius()),
+                border.getMinX(), border.getMinZ(), border.getMaxX(), border.getMaxZ());
+        return List.of(profile.id() + " bound: revision " + binding.revision() + ", half-extent "
+                + (long) binding.radiusMetres() + " m, atmosphere " + (long) binding.atmosphereMetres()
+                + " m, gravity " + profile.gravityFactor() + " g, in " + binding.surface());
+    }
+
     // ---- crew presentation ----------------------------------------------------------------------------------------
 
     private PlanetTransition.Progress progress(long number, Ask ask, Phase phase, Refusal refusal, int position,
@@ -2264,6 +2306,9 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         try {
             return switch (words[0].toLowerCase(Locale.ROOT)) {
                 case "bind-earth" -> bindEarth(tick);
+                case "bind" -> bindProfile(dev.voidcraft.model.planet.PlanetProfiles.byId(words.length > 1
+                        ? words[1] : "").orElseThrow(() -> new IllegalArgumentException(
+                        "usage: planet bind <luna|mars>")), tick);
                 case "park" -> park(words, tick);
                 case "approach" -> approach(words);
                 case "board" -> board(words);
@@ -2271,8 +2316,10 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 case "where" -> where(words, tick);
                 case "status" -> status();
                 case "compat" -> compat(words);
-                default -> List.of("usage: planet bind-earth | park <ship> <face> <u> <v> <height> | approach <ship>"
-                        + " | board <ship> <player> <dx> <dy> <dz> | request <ship> enter-orbit [<face> <u> <v>]"
+                default -> List.of("usage: planet bind-earth | bind <luna|mars>"
+                        + " | park <ship> <face> <u> <v> <height> [body=<earth|luna|mars>] | approach <ship>"
+                        + " | board <ship> <player> <dx> <dy> <dz>"
+                        + " | request <ship> enter-orbit [<face> <u> <v>] [body=<earth|luna|mars>]"
                         + " | request <ship> leave-orbit | request <ship> cancel | compat <ship> | where <ship>"
                         + " | status | cancel");
             };
@@ -2299,6 +2346,41 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         return bindings.bindings();
     }
 
+    /**
+     * The binding a developer command names with a trailing {@code body=<earth|luna|mars>} word (default Earth), and
+     * the words without it.
+     */
+    private PlanetBinding bindingNamed(String[] words) {
+        CelestialKey body = bodyNamed(words);
+        return bindings.bindings().stream().filter(b -> b.body().equals(body)).findFirst()
+                .orElseThrow(() -> new IllegalStateException(body + " is not bound"));
+    }
+
+    /** @return the body a trailing {@code body=<earth|luna|mars>} word names, Earth when there is none */
+    public static CelestialKey bodyNamed(String[] words) {
+        for (String word : words) {
+            if (word.startsWith("body=")) {
+                String id = word.substring(5);
+                if (id.equals("earth")) { return EARTH; }
+                return dev.voidcraft.model.planet.PlanetProfiles.byId(id).map(p -> p.body()).orElseThrow(
+                        () -> new IllegalArgumentException("unknown body " + id + "; use earth, luna or mars"));
+            }
+        }
+        return EARTH;
+    }
+
+    /** @return the words without any {@code body=} word */
+    public static String[] withoutBody(String[] words) {
+        return java.util.Arrays.stream(words).filter(w -> !w.startsWith("body=")).toArray(String[]::new);
+    }
+
+    /** @return a body's display name from its key: "sol/earth" is Earth, "sol/mars" is Mars */
+    private static String bodyName(PlanetBinding binding) {
+        String path = binding.body().path();
+        String last = path.substring(path.lastIndexOf('/') + 1);
+        return last.isEmpty() ? path : Character.toUpperCase(last.charAt(0)) + last.substring(1);
+    }
+
     private PlanetBinding earthBinding() {
         return bindings.bindings().stream().filter(b -> b.body().equals(EARTH)).findFirst()
                 .orElseThrow(() -> new IllegalStateException("run planet bind-earth first"));
@@ -2309,9 +2391,10 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
      * this tick. Earth moves about 0.78 km/s through the space dimension (ADR-0126 Amendment 1), faster than a hull
      * holds station under thrust; normal flight to that point is #41's approach controller, not this issue's.
      */
-    private List<String> park(String[] words, TickStamp tick) {
+    private List<String> park(String[] all, TickStamp tick) {
         if (transfer != null) { throw new IllegalStateException("a transfer is in flight"); }
-        PlanetBinding binding = earthBinding();
+        PlanetBinding binding = bindingNamed(all);
+        String[] words = withoutBody(all);
         ShipKey ship = new ShipKey(Long.parseLong(words[1]));
         CubeFace face = CubeFace.valueOf(words[2].toUpperCase(Locale.ROOT));
         double u = Double.parseDouble(words[3]);
@@ -2342,7 +2425,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
         ships.placeForFixture(handle, target);
         return List.of("parked ship " + ship.value() + " in " + target.frame().dimension() + " at " + face + " (" + u
-                + ", " + v + ") " + height + " m above Earth: " + target.frame().worldAnchor());
+                + ", " + v + ") " + height + " m above " + binding.body().path() + ": " + target.frame().worldAnchor());
     }
 
     /**
@@ -2412,7 +2495,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                                 + " height=" + (frame.worldAnchor().y() - PlanetBinding.SURFACE_DATUM_Y)));
             } else {
                 geometry.apply(binding.body(), tick.tick()).ifPresent(earth -> {
-                    WorldVector b = PlanetTransforms.bodyPoint(earth.frame(), frame.worldAnchor());
+                    WorldVector b = PlanetTransforms.bodyPoint(binding, earth.frame(), frame.worldAnchor());
                     PlanetAddress address = PlanetTransforms.addressOf(binding, b);
                     double h = Math.max(Math.abs(b.x()), Math.max(Math.abs(b.y()), Math.abs(b.z())))
                             - binding.radiusMetres();

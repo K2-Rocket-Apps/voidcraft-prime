@@ -1,0 +1,11 @@
+{
+  "type": "voidcraft:luna",
+  "generator": {
+    "type": "voidcraft:planet",
+    "profile": "luna",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "voidcraft:luna_surface"
+    }
+  }
+}

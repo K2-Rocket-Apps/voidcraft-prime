@@ -97,7 +97,7 @@ public final class CrewAir {
      * @param aboard the ship carrying the player, if any
      * @param body points inside the player's body, in world coordinates, as the server holds them —
      *     the eye and the corners of their box
-     * @param inSpace whether the player is in voidcraft:space
+     * @param inSpace whether open air is unbreathable here: voidcraft:space, or an airless planet surface (ADR-0176)
      * @return what they breathe
      */
     public Air air(Optional<ShipHandle> aboard, List<WorldPoint> body, boolean inSpace) {
@@ -110,7 +110,7 @@ public final class CrewAir {
      *
      * @param aboard the ship carrying the player, if any
      * @param body points inside the player's body, in world coordinates
-     * @param inSpace whether the player is in voidcraft:space
+     * @param inSpace whether open air is unbreathable here: voidcraft:space, or an airless planet surface (ADR-0176)
      * @return what they breathe, and from where
      */
     public Reading breathe(Optional<ShipHandle> aboard, List<WorldPoint> body, boolean inSpace) {

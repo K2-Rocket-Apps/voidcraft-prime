@@ -78,6 +78,21 @@ public final class PlanetTransforms {
         return unrotate(body.rotation(), world.minus(body.centre()));
     }
 
+    /**
+     * As {@link #bodyPoint(BodyFrame, WorldPoint)}, at the binding's surface scale: a body drawn smaller in space than
+     * its surface (ADR-0176 D5a, Luna) has every space offset multiplied by surface over drawn half-extent, so heights,
+     * bands and charts are the surface's. For every body drawn at its surface size the scale is 1.
+     */
+    public static WorldVector bodyPoint(PlanetBinding binding, BodyFrame body, WorldPoint world) {
+        return bodyPoint(body, world).scaled(1 / spaceScale(binding));
+    }
+
+    /** @return drawn half-extent over surface half-extent: 1 except for a body drawn smaller in space (Luna) */
+    public static double spaceScale(PlanetBinding binding) {
+        return dev.voidcraft.model.planet.PlanetProfiles.byBody(binding.body())
+                .map(p -> p.drawnRadius() / binding.radiusMetres()).orElse(1.0);
+    }
+
     /** Canonical address, independent of the approach controller's hysteretic preparation face. */
     public static PlanetAddress addressOf(PlanetBinding binding, WorldVector bodyPoint) {
         CubeFace face = CubeFace.of(bodyPoint);
@@ -93,7 +108,8 @@ public final class PlanetTransforms {
             throw new IllegalArgumentException("planet transform requires a unit-scale ship in the body's dimension");
         }
         WorldVector offset = motion.frame().worldAnchor().minus(body.centre());
-        WorldVector b = unrotate(body.rotation(), offset);
+        double scale = spaceScale(binding);
+        WorldVector b = unrotate(body.rotation(), offset).scaled(1 / scale);
         PlanetAddress address = addressOf(binding, b);
         CubeFace face = address.face();
         double m = b.dot(face.normal());
@@ -107,6 +123,7 @@ public final class PlanetTransforms {
         WorldVector db = unrotate(body.rotation(), velocity);
         WorldVector chartVelocity = chartVector(face, db);
         if (derivative) {
+            db = db.scaled(1 / scale); // the coordinate derivative is of the surface-scale point; a pilot's is not
             double dh = db.dot(face.normal());
             chartVelocity = new WorldVector(binding.radiusMetres() / m
                     * (db.dot(face.u()) - b.dot(face.u()) / m * dh), dh,
@@ -126,13 +143,14 @@ public final class PlanetTransforms {
         CubeFace face = surface.address().face();
         WorldVector radial = face.normal().plus(face.u().scaled(surface.address().u() / radius))
                 .plus(face.v().scaled(surface.address().v() / radius));
-        WorldVector offset = rotate(body.rotation(), radial.scaled(m));
+        double scale = spaceScale(binding);
+        WorldVector offset = rotate(body.rotation(), radial.scaled(m * scale));
         WorldVector db;
         boolean derivative = surface.policy() == VelocityPolicy.COORDINATE_DERIVATIVE;
         if (derivative) {
             WorldVector ds = surface.linearVelocity();
             db = radial.scaled(ds.y()).plus(face.u().scaled(ds.x() * m / radius))
-                    .plus(face.v().scaled(ds.z() * m / radius));
+                    .plus(face.v().scaled(ds.z() * m / radius)).scaled(scale);
         } else {
             db = bodyVector(face, surface.linearVelocity());
         }

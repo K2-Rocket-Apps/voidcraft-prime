@@ -1,0 +1,11 @@
+{
+  "dimensionId": "minecraft:dimension:voidcraft:luna",
+  "maxYPos": -1,
+  "seaLevel": 0,
+  "gravity": [
+    0.0,
+    -1.65,
+    0.0
+  ],
+  "priority": 0
+}

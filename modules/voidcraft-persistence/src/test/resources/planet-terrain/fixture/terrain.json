@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "body": "fixture",
+  "celestial": "voidcraft:fixture",
+  "dataset": "synthetic",
+  "source": "height = 100 * latitude + longitude / 4 (degrees), from tools/planet-terrain tests",
+  "licence": "generated",
+  "face_samples": 8,
+  "height_unit": "metre",
+  "height_reference": "sphere",
+  "real_radius_m": 1000.0,
+  "longitude_offset_deg": 30.0,
+  "materials": {
+    "0": "default",
+    "1": "lowland_basalt",
+    "2": "highland",
+    "3": "steep_rock",
+    "4": "polar_ice",
+    "5": "volcanic",
+    "6": "basin_floor"
+  },
+  "faces": {
+    "POS_X": {
+      "min_m": -4091,
+      "max_m": 4106
+    },
+    "NEG_X": {
+      "min_m": -4046,
+      "max_m": 4151
+    },
+    "POS_Y": {
+      "min_m": 3913,
+      "max_m": 8084
+    },
+    "NEG_Y": {
+      "min_m": -7979,
+      "max_m": -3808
+    },
+    "POS_Z": {
+      "min_m": -4023,
+      "max_m": 4173
+    },
+    "NEG_Z": {
+      "min_m": -4068,
+      "max_m": 4128
+    }
+  }
+}

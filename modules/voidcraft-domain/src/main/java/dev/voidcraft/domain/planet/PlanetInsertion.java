@@ -27,10 +27,22 @@ public final class PlanetInsertion {
 
     private PlanetInsertion() { }
 
-    /** How far above a body's face (Chebyshev height) a hull may ask to be inserted: at least 100 km, else 2R. */
+    /** @return where a captured hull is put: Earth's 44,000 m, scaled by R like the bands (ADR-0176 D5) */
+    public static double insertionHeight(PlanetBinding binding) {
+        Objects.requireNonNull(binding, "binding");
+        return INSERTION_HEIGHT * binding.radiusMetres() / PlanetApproach.EARTH_RADIUS;
+    }
+
+    /**
+     * How far above a body's face (Chebyshev height, in the binding's surface metres) a hull may ask to be inserted:
+     * at least 100 km, else 2R, measured in space. A body drawn smaller in space than on its surface (ADR-0176 D5a,
+     * Luna) keeps the same reach in space, so the range in surface metres is that divided by its space scale;
+     * otherwise a 1 km Moon moving at orbital speed leaves a parked ship's range within seconds.
+     */
     public static double rendezvousHeight(PlanetBinding binding) {
         Objects.requireNonNull(binding, "binding");
-        return Math.max(MIN_RENDEZVOUS_HEIGHT, 2 * binding.radiusMetres());
+        double scale = PlanetTransforms.spaceScale(binding);
+        return Math.max(MIN_RENDEZVOUS_HEIGHT, 2 * binding.radiusMetres() * scale) / scale;
     }
 
     /** A body-relative point's height above the nominal cube face. */
@@ -79,10 +91,10 @@ public final class PlanetInsertion {
             }
             address = new PlanetAddress(binding.body(), binding.revision(), chart.face(), chart.u(), chart.v());
         }
-        double height = Math.min(captured.height(), INSERTION_HEIGHT);
-        if (height <= PlanetApproach.LOW_ORBIT_HEIGHT + PlanetApproach.HYSTERESIS) {
+        double height = Math.min(captured.height(), insertionHeight(binding));
+        if (height <= PlanetApproach.lowOrbitHeight(binding) + PlanetApproach.HYSTERESIS) {
             // A hull already deep in the body's bands is still inserted into upper orbit: the surface leg is flown.
-            height = INSERTION_HEIGHT;
+            height = insertionHeight(binding);
         }
         return new SurfaceMotion(address, height, captured.modelAnchor(), captured.rotation(),
                 captured.linearVelocity(), captured.angularVelocity(), VelocityPolicy.ASSISTED_PILOT);

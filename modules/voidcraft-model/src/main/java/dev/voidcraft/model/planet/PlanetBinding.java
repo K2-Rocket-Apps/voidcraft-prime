@@ -29,6 +29,11 @@ public record PlanetBinding(CelestialKey body, int revision, DimensionKey surfac
         }
     }
 
+    /** @return this geometry with another atmosphere thickness; the charts are unchanged */
+    public PlanetBinding withAtmosphere(double atmosphere) {
+        return new PlanetBinding(body, revision, surface, radiusMetres, atmosphere, homeX, homeZ);
+    }
+
     /** Freeze this once at creation, then persist it. Negative coordinates snap toward negative infinity. */
     public static PlanetBinding atSpawn(CelestialKey body, int revision, DimensionKey surface,
             double radius, double atmosphere, long spawnX, long spawnZ) {

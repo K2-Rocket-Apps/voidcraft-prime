@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "body": "luna",
+  "celestial": "voidcraft:sol/earth/luna",
+  "real_radius_m": 1737400,
+  "longitude_offset_deg": 0.0,
+  "longitude_offset_reason": "POS_X centred on the near side (0N 0E), which faces Earth; NEG_Y centred on the south pole and Shackleton crater.",
+  "datasets": [
+    {
+      "id": "lola-ldem16",
+      "source": "LRO LOLA LDEM_16, 16 pixels/degree (LRO-L-LOLA-4-GDR-V1.0)",
+      "licence": "NASA Planetary Data System archive product: no copyright, no use restriction (NASA data policy). Credit: NASA/GSFC LRO LOLA Science Team",
+      "height_reference": "1737.4 km sphere",
+      "pixels_per_degree": 16,
+      "sample_type": "LSB_INTEGER",
+      "scaling_factor": 0.5,
+      "files": [
+        {
+          "name": "LDEM_16.IMG",
+          "url": "https://imbrium.mit.edu/DATA/LOLA_GDR/CYLINDRICAL/IMG/LDEM_16.IMG",
+          "bytes": 33177600,
+          "lines": 2880,
+          "line_samples": 5760,
+          "max_lat": 90,
+          "west_lon": 0,
+          "sha256": "a511e40d7a3ea3275945b4da2a1df377133264fab0be94b7434b1cf8907254cb"
+        }
+      ]
+    },
+    {
+      "id": "lola-ldem64",
+      "source": "LRO LOLA LDEM_64, 64 pixels/degree (LRO-L-LOLA-4-GDR-V1.0)",
+      "licence": "NASA Planetary Data System archive product: no copyright, no use restriction (NASA data policy). Credit: NASA/GSFC LRO LOLA Science Team",
+      "height_reference": "1737.4 km sphere",
+      "pixels_per_degree": 64,
+      "sample_type": "LSB_INTEGER",
+      "scaling_factor": 0.5,
+      "files": [
+        {
+          "name": "LDEM_64.IMG",
+          "url": "https://imbrium.mit.edu/DATA/LOLA_GDR/CYLINDRICAL/IMG/LDEM_64.IMG",
+          "bytes": 530841600,
+          "lines": 11520,
+          "line_samples": 23040,
+          "max_lat": 90,
+          "west_lon": 0,
+          "sha256": "1c4958699d4cffd7e777d51421b6044bba300aa0bef286a544309efb082cdbd6"
+        }
+      ]
+    }
+  ]
+}

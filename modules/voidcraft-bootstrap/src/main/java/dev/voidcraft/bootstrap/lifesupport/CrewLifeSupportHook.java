@@ -165,8 +165,14 @@ public final class CrewLifeSupportHook {
                 boolean weightless = inSpace && !heldByGravity.test(player) && !player.isPassenger()
                         && !player.isFallFlying() && !player.getAbilities().flying
                         && !player.isInWater() && !player.isInLava();
+                // Vacuum rules (breathe only from a ship's compartments) apply in space and on any planet surface
+                // whose open air cannot be breathed (ADR-0176): Luna has none, Mars about 610 Pa of CO2.
+                net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
+                boolean airless = inSpace || dev.voidcraft.model.planet.PlanetProfiles.bySurface(
+                        new dev.voidcraft.model.space.DimensionKey(level.getNamespace(), level.getPath()))
+                        .map(profile -> !profile.breathable()).orElse(false);
                 if (judge || breath.reading == null) {
-                    breath.reading = read(player, inSpace);
+                    breath.reading = read(player, airless);
                     // Only real air ends the benefit of the doubt: a review found a vacuum reading
                     // between two unknown ones re-armed it, so bobbing out of a hull's bound once
                     // every ten seconds was endless air.
@@ -374,12 +380,12 @@ public final class CrewLifeSupportHook {
     }
 
     /** What a player breathes; a hull that is still loading around them is not known yet. */
-    private CrewAir.Reading read(ServerPlayer player, boolean inSpace) {
+    private CrewAir.Reading read(ServerPlayer player, boolean airless) {
         Optional<ShipHandle> aboard = aboard(player);
-        if (inSpace && aboard.isEmpty() && ships.insidePendingShip(player)) {
+        if (airless && aboard.isEmpty() && ships.insidePendingShip(player)) {
             return new CrewAir.Reading(CrewAir.Air.UNKNOWN, Optional.empty(), Optional.empty());
         }
-        return air.breathe(aboard, bodyOf(player), inSpace);
+        return air.breathe(aboard, bodyOf(player), airless);
     }
 
     private Optional<ShipHandle> aboard(ServerPlayer player) {

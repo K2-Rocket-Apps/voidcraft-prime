@@ -31,8 +31,16 @@ public abstract class LivingEntityAirSupplyMixin {
         if (self instanceof ServerPlayer player && SpaceWeightless.isInVacuum(player)) {
             callback.setReturnValue(air);
         } else if (self instanceof Player player && player.level().isClientSide()
-                && player.level().dimension().equals(SpaceDimension.LEVEL)) {
+                && (player.level().dimension().equals(SpaceDimension.LEVEL) || airlessPlanet(player))) {
             callback.setReturnValue(air);
         }
+    }
+
+    /** A planet surface whose open air cannot be breathed (ADR-0176): the client must not refill there either. */
+    private static boolean airlessPlanet(Player player) {
+        var level = player.level().dimension().location();
+        return dev.voidcraft.model.planet.PlanetProfiles.bySurface(
+                new dev.voidcraft.model.space.DimensionKey(level.getNamespace(), level.getPath()))
+                .map(profile -> !profile.breathable()).orElse(false);
     }
 }
