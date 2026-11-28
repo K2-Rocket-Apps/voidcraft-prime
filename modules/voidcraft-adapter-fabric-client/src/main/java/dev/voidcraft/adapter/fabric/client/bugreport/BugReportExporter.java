@@ -109,7 +109,11 @@ public final class BugReportExporter {
 
     /** Writes synchronously; for the writer thread and the replay runner's own writer task. */
     static Path write(BugRecording recording, Kind kind) throws IOException {
-        Path folder = folderOf(recording);
+        return write(recording, kind, folderOf(recording));
+    }
+
+    /** The same export into an explicit folder, for an isolated report destination. */
+    static Path write(BugRecording recording, Kind kind, Path folder) throws IOException {
         Files.createDirectories(folder);
         writeText(folder.resolve("recording.json"), RecordingJson.write(recording));
         writeText(folder.resolve("steps.md"), BugReportText.steps(recording));

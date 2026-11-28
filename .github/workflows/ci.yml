@@ -336,6 +336,56 @@ jobs:
           set -euo pipefail
           rm -rf "${GITHUB_WORKSPACE}/run"
 
+  collision-diagnostics-live:
+    name: Collision diagnostics live
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        )
+      )
+    # The listeners share one VM: these Minecraft runs must follow the existing live checks.
+    needs: [build, dedicated-server-smoke, hull-client-evidence, shield-boundary-tnt-live]
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 90
+    steps:
+      - name: Reset the workspace
+        shell: bash
+        run: rm -rf "${GITHUB_WORKSPACE}/build" "${GITHUB_WORKSPACE}/run" "${GITHUB_WORKSPACE}/.gradle"
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Inspect a real ground contact and reconcile its ledger
+        shell: bash
+        run: COLLISION_REPEATS=1 bash scripts/collision-range-smoke.sh a4-ground
+      - name: Co-record a collision and Helm presses and reject a deopped player
+        shell: bash
+        run: BUG_RECORDER_COLLISION=1 BUG_RECORDER_PHASES='setup normal refused' bash scripts/bug-recorder-smoke.sh
+      - name: Retain collision and recorder evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: collision-diagnostics-live
+          path: |
+            build/reports/runtime/collision-range/**
+            build/reports/bug-recorder/**
+          retention-days: 14
+          if-no-files-found: error
+      - name: Clean up the workspace
+        if: always()
+        shell: bash
+        run: rm -rf "${GITHUB_WORKSPACE}/run"
+
   hull-client-evidence:
     name: Issue 134 client smoke and hull evidence
     if: >-
@@ -477,7 +527,7 @@ jobs:
           github.event.pull_request.head.repo.full_name == github.repository
         )
       )
-    needs: [build, dedicated-server-smoke, hull-client-evidence, shield-boundary-tnt-live]
+    needs: [build, dedicated-server-smoke, hull-client-evidence, shield-boundary-tnt-live, collision-diagnostics-live]
     runs-on: [self-hosted, Linux, X64, voidcraft-prime]
     timeout-minutes: 90
 

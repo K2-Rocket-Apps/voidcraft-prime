@@ -362,6 +362,26 @@ def episodes(server):
     return rows
 
 
+def inspection_errors(text, episode_id, ledger):
+    """Compare the inspector to the episode book's independent live output."""
+    errors = []
+    for required in ("witness #645", "episode #647: " + episode_id, "kinematics #646", "physics J #646",
+                     "conversion #660", "patches #647", "closure #647", "cap="):
+        if required not in text:
+            errors.append("missing " + required)
+    match = re.search(r"work J #647: generated=(\d+) pending=(\d+) reserved=(\d+) consumed=(\d+) released=(\d+)"
+                      r".*?error=(-?\d+)", text)
+    if not match:
+        errors.append("missing work ledger")
+    else:
+        actual = tuple(int(value) for value in match.groups())
+        expected = (ledger["generated"], ledger["pending"], ledger["reserved"], ledger["consumed"],
+                    sum(ledger["released"].values()), 0)
+        if actual != expected:
+            errors.append(f"ledger differs: {actual} != {expected}")
+    return errors
+
+
 def a4_episode_cases(server, case, evidence, directory):
     """One real impact, then (for the ground) a long rest: one pulse, however often the backend repeats the contact."""
     before = episodes(server)
@@ -380,16 +400,28 @@ def a4_episode_cases(server, case, evidence, directory):
         a1_record(server, evidence, "a4-ships-ram", f"ram {ship} {target} 10", 170)
         landed = episodes(server)
     rested = episodes(server)
+    new = {key: row for key, row in rested.items() if key not in before}
+    inspections = {}
+    for key, episode in new.items():
+        if episode["a"] != "ship#" + str(ship) and episode["b"] != "ship#" + str(ship):
+            continue
+        offset = server.command(f"voidcraftdev inspect collision {ship} {key}")
+        server.wait(r"closure #647:", offset, timeout=30)
+        output = "".join(server.lines[offset:])
+        inspections[key] = {"output": output, "errors": inspection_errors(output, key, episode)}
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"collision tick:", offset, timeout=30)
+    statistics = "".join(server.lines[offset:])
     time.sleep(2)  # at least one shard write (once a second)
     files_open = sorted(p.name for p in directory.glob("ship-*.episodes"))
     server.collide("reset", expect=r"collision reset .*remaining=0")
     time.sleep(3)
     after_reset = episodes(server)
     files_after = sorted(p.name for p in directory.glob("ship-*.episodes"))
-    new = {key: row for key, row in rested.items() if key not in before}
     row = {"label": case, "ship": "ship#" + str(ship), "landed": {k: v for k, v in landed.items() if k not in before},
            "rested": new, "afterReset": {k: v for k, v in after_reset.items() if k in new},
-           "filesWhileOpen": files_open, "filesAfterReset": files_after}
+           "filesWhileOpen": files_open, "filesAfterReset": files_after,
+           "inspections": inspections, "collisionStats": statistics}
     evidence.append(row)
     print("A4 " + json.dumps(row), flush=True)
     if MANIFEST:
@@ -411,6 +443,10 @@ def judge_episodes(rows):
         pairs = {k: v for k, v in mine.items() if v["b"].startswith(wanted)}
         check(pairs, f"{row['label']}: the real impact opened an episode ({sorted(pairs)})")
         for key, episode in pairs.items():
+            inspection = row["inspections"].get(key)
+            check(inspection and not inspection["errors"],
+                  f"{row['label']} {key}: inspector matches the retained ledger "
+                  f"({inspection and inspection['errors']})")
             check(episode["pulses"] == 1, f"{row['label']} {key}: exactly one impact pulse ({episode['pulses']})")
             check(episode["generated"] > 0, f"{row['label']} {key}: A3 authorized work ({episode['generated']} J)")
             landed = row["landed"].get(key)
@@ -425,6 +461,8 @@ def judge_episodes(rows):
             check(ended is None or ended["where"] == "ended" and ended["state"] in ("CANCELLED", "CLOSED"),
                   f"{row['label']} {key}: the reset ended it ({ended and ended['state']})")
         check(not row["filesAfterReset"], f"{row['label']}: no collision file is left ({row['filesAfterReset']})")
+        check("candidate-pairs=" in row["collisionStats"] and "episodes: started=" in row["collisionStats"],
+              f"{row['label']}: collision stats are available")
     return passed
 
 
