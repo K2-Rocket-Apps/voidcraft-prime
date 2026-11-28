@@ -104,6 +104,16 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   otherwise and would need a superseding record to match. When a record demands a
   review that did not happen, say so and name what the work *was* reviewed by;
   never relabel a same-family review as cross-model to close a checklist item.
+- **Every new feature is checked for Lumen** (owner's rule, 2026-11-28). When a change adds or changes something
+  a crew member can do or read at a console (a station command kind, a console page, a status a console shows),
+  decide in the same change whether Lumen, the ship computer, should be able to do or read it too. If it should,
+  add the tool in the same pull request: an action is exactly the station command a console key already sends,
+  through `ConsoleActionTool` (so the seat's role, lease, claims and every consent the feature needs, such as a
+  crew member's agreement, the Captain's authorization or a server config switch, still decide it), and a read
+  shows only what that console shows its own seat. Add a `voidcraft_manual` topic when the feature needs
+  explaining, and keep the catalog under `LumenReply.MAX_TOOLS` by giving a family one tool with a choice rather
+  than one tool per key. If Lumen should not have it (for example it bypasses a person's consent, or reveals what
+  the crew cannot see), say why in the pull request. See [`docs/lumen.md`](docs/lumen.md) ("Tools").
 - Profile before claiming a performance improvement. Include fixture, hardware/runtime context, before/after measurements, percentiles, allocation/network data where relevant, and the profiler or harness used.
 - For asynchronous work, prove that snapshots are immutable or safely owned, budgets are bounded, cancellation/staleness is handled, and world mutation returns to the authoritative server thread.
 - Validate client-only and dedicated-server paths separately whenever rendering, networking, classloading, native libraries, or environment detection is involved.
