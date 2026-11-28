@@ -27,6 +27,8 @@ import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
 import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
 import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.block.StructureChangeKind;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentCause;
@@ -35,6 +37,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.BlockIntegrityChange;
 import dev.voidcraft.model.damage.DamageFaultCode;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
@@ -60,6 +63,7 @@ import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
@@ -73,6 +77,7 @@ import dev.voidcraft.model.topology.InvalidationTopic;
 import dev.voidcraft.model.topology.InvalidationSource;
 import dev.voidcraft.model.topology.TopologyInvalidation;
 import java.util.Optional;
+import java.util.List;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.lang.management.ManagementFactory;
@@ -84,6 +89,39 @@ import org.junit.jupiter.api.Test;
 class DamageEngineIntegrationTest {
 
     private static final BlockCell TARGET = new BlockCell(0, 8, 0);
+
+    @Test
+    void authoredReplacementsAndPhysicalRepairResetOnlyTheActualCell() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        var world = fixture.world();
+        var ship = fixture.ship();
+        var state = fixture.engine().state();
+        var plate = new BlockTypeId("voidcraft", "hull_plate");
+        var slag = new BlockTypeId("voidcraft", "slag");
+        BlockCell neighbor = TARGET.offset(0, 0, 1);
+        world.onBlockReplacement(state::replaced);
+        world.authorBlockChange(ship, new BlockMutation.SetBlock(TARGET, plate));
+        world.authorBlockChange(ship, new BlockMutation.SetBlock(neighbor, plate));
+        var partial = new BlockIntegrityChange(TARGET, plate, 12, 12, 6);
+        state.applyIntegrity(ship, List.of(partial, new BlockIntegrityChange(neighbor, plate, 12, 12, 5)));
+
+        world.placeOriented(ship, TARGET, plate, BlockFacing.NORTH);
+        assertEquals(6, state.remainingIntegrity(ship, TARGET, plate, 12));
+        world.authorBlockChange(ship, new BlockMutation.RemoveBlock(TARGET));
+        world.authorBlockChange(ship, new BlockMutation.SetBlock(TARGET, plate));
+        assertEquals(12, state.remainingIntegrity(ship, TARGET, plate, 12));
+
+        state.applyIntegrity(ship, List.of(partial));
+        var temporary = new BlockMutationPlan(fixture.handle(), new PlanId(648),
+                List.of(new BlockMutation.SetBlock(TARGET, slag)));
+        assertTrue(world.blocks().commitWithoutStructureNotification(temporary).isAvailable());
+        assertEquals(6, state.remainingIntegrity(ship, TARGET, plate, 12));
+        var repair = new BlockMutationPlan(fixture.handle(), new PlanId(649),
+                List.of(new BlockMutation.SetBlock(TARGET, plate)));
+        assertTrue(world.blocks().commit(repair).isAvailable());
+        assertEquals(12, state.remainingIntegrity(ship, TARGET, plate, 12));
+        assertEquals(5, state.remainingIntegrity(ship, neighbor, plate, 12));
+    }
     private static final int BENCHMARK_WARMUP = 50;
     private static final int BENCHMARK_MEASURED = 500;
 

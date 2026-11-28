@@ -138,6 +138,8 @@ the named issue reports. The blocked work does not start before then.
 - **Blocks:** B2 #649, B4 #651.
 - **Owner's answer (2026-11-14):** "Defer to B1 data".
 - **Status:** DEFERRED → B1 #648. B1 proposes tested profiles and the owner approves the numbers.
+- **B1 proposal:** 3× standard crush work for capital hull plate and 20× for capital armor. The comparison uses
+  identical patch geometry. See the [version 1 balance table](../decisions/0175-mechanical-hull-materials.md).
 
 ### D-08
 

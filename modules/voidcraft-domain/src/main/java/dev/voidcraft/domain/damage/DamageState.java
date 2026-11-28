@@ -32,8 +32,8 @@ import java.util.TreeMap;
 /**
  * Authoritative durable damage state: partial block integrity, replay watermarks, and queued work.
  *
- * <p>Only non-pristine integrity is retained. A block replacement whose type or material maximum
- * no longer matches lazily invalidates that one entry; no whole-ship reconciliation scan exists.
+ * <p>Only non-pristine integrity is retained. Authored replacements clear the exact cell. A type
+ * or maximum mismatch also reads as pristine, including when loading older saves.
  */
 public final class DamageState {
 
@@ -234,18 +234,27 @@ public final class DamageState {
         return sequence;
     }
 
-    /** Current integrity, resetting only this cell when its block/material identity changed. */
+    /** Current integrity. An entry for a different block identity or maximum never applies. */
     public int remainingIntegrity(
             ShipKey ship,
             BlockCell cell,
             BlockTypeId type,
             int maximum) {
-        ShipState state = state(ship);
-        DamageIntegrityEntry entry = state.integrity.get(cell);
+        ShipState state = ships.get(Objects.requireNonNull(ship, "ship"));
+        DamageIntegrityEntry entry = state == null ? null : state.integrity.get(cell);
         if (entry == null || !entry.type().equals(type) || entry.maximum() != maximum) {
             return maximum;
         }
         return entry.remaining();
+    }
+
+    /** Clears stale wear after a successful authored type change or physical repair. */
+    public void replaced(ShipKey ship, BlockCell cell) {
+        Objects.requireNonNull(cell, "cell");
+        ShipState state = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (state != null && state.integrity.remove(cell) != null) {
+            changed(ship, state);
+        }
     }
 
     /** Applies a bounded plan's integrity changes and returns the exact prior entries for rollback. */
