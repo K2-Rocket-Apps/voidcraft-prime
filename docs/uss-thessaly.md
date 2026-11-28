@@ -92,12 +92,19 @@ in its sprint band unless a player does.
 
 ## Live verification
 
-`scripts/five-class-dedicated-smoke.py` on a client-free dedicated server (2026-11-28, this container; the report is
+First, before the grid fix, while nearly all her loads were shed: `scripts/five-class-dedicated-smoke.py` on a
+client-free dedicated server (2026-11-28, this container; the report is
 [`verification/adr-0174-five-class/dedicated-server-smoke.txt`](../verification/adr-0174-five-class/dedicated-server-smoke.txt)):
 she was built and registered with 6,553 components in 7.5 s of wall-clock time, listed by `ship list`, despawned, and the server
 saved and shut down cleanly. Voidcraft's whole tick over the 30 s she stood: p50 18.1 ms, p95 42.5 ms, max 89.2 ms, 16 ticks over 50 ms (idle baseline in the same JVM:
 p50 2.1 ms, p95 7.8 ms). These are numbers from a shared cloud container, not the R710; F5 #690's harness owns the
 gate.
+
+After the grid fix (#847) she is powered, and the same smoke was run again
+([`dedicated-server-smoke-after-grid-fix.txt`](../verification/adr-0174-five-class/dedicated-server-smoke-after-grid-fix.txt)):
+built and registered with 7,032 components in 7.0 s; whole tick while she stood p50 18.5 ms, p95 49.8 ms, max 255 ms,
+30 of 608 ticks over 50 ms. Powered, her p95 sits at the 50 ms budget on this shared container; the R710 measurement
+(F5 #690) is the gate, and her tick cost is the first thing to look at if it fails there.
 
 In a real client (Xvfb, software rendering) the Issue #494 hull witness found server and client agree exactly:
 234,695 blocks, 104 active columns, the same SHA-256 over every block's state, and photographed her
