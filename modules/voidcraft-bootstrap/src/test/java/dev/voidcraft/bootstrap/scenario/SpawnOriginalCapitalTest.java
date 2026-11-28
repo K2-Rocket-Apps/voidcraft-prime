@@ -9,6 +9,8 @@ import dev.voidcraft.application.damage.UnclaimedShips;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.power.PowerDegradeReason;
+import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
@@ -75,6 +77,28 @@ class SpawnOriginalCapitalTest {
         assertTrue(!read.reactors(ship.key()).isEmpty(), name + " reports her reactors");
         read.reactors(ship.key()).forEach((node, status) -> assertEquals(ReactorMode.RUNNING, status.state().mode(),
                 name + "'s core " + node + " runs at its coolable line"));
+        // Her grid as the engine sees it once she stands: every load on a conducting network with a plant on it.
+        harness.runUntil(manager, 200, () -> false);
+        var view = harness.systems.allocation().last(ship.key()).orElseThrow();
+        long isolated = view.attached().values().stream()
+                .filter(share -> share.reason() == PowerShedReason.ISOLATED).count()
+                + view.consumers().values().stream().filter(share -> share.reason() == PowerShedReason.ISOLATED)
+                        .count();
+        System.out.printf("ORIGINALGRID %s networks=%d attached=%d consumers=%d isolatedLoads=%d isolatedDemand=%d"
+                + " degrade=%s%n", name, view.flows().size(), view.attached().size(), view.consumers().size(),
+                isolated, view.isolatedDemand(), view.degrade());
+        long generating = view.flows().values().stream().filter(flow -> flow.generation() > 0).count();
+        long consuming = view.flows().values().stream().filter(flow -> flow.consumption() > 0).count();
+        long unserved = view.attached().values().stream().filter(share -> share.served() < share.demand()).count();
+        java.util.Map<PowerShedReason, Long> reasons = new java.util.TreeMap<>();
+        view.attached().values().forEach(share -> reasons.merge(share.reason(), 1L, Long::sum));
+        int demand = view.attached().values().stream().mapToInt(share -> share.demand()).sum();
+        int served = view.attached().values().stream().mapToInt(share -> share.served()).sum();
+        System.out.printf("ORIGINALFLOW %s generating=%d consuming=%d unserved=%d reasons=%s demand=%d served=%d%n",
+                name, generating, consuming, unserved, reasons, demand, served);
+        assertEquals(PowerDegradeReason.NONE, view.degrade(), name + "'s power solve was refused");
+        assertEquals(0, view.isolatedDemand(), name + " has loads on no conducting network");
+        assertEquals(0L, isolated, name + " has loads shed as isolated");
         spawns.despawn("all");
     }
 }

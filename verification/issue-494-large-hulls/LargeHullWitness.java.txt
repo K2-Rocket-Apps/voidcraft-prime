@@ -277,7 +277,7 @@ public final class LargeHullWitness implements ClientModInitializer {
             // the Thessaly's count also keeps the assembler's 49-block plate, as the Cosco's and Tempest's do; the
             // Concordance's count has no plate in it.
             case "thessaly" -> 234_646 + 49;
-            case "concordance" -> 147_277;
+            case "concordance" -> 147_283;
             default -> throw new IllegalArgumentException(HULL);
         };
     }
