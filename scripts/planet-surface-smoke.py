@@ -9,7 +9,7 @@ built by tools/planet-terrain copied into <world>/voidcraft/terrain/. The rig:
   2. generates the chunk under each landmark (Olympus Mons, Hellas, Valles Marineris, Gale, the Mars north cap;
      Tycho, Copernicus, Mare Imbrium, the Moon's far-side highlands) and reads its surface height back with vanilla
      commands (a marker summoned at `positioned over world_surface`), next to the height the terrain set predicts;
-  3. spawns an Endeavour on the Overworld, parks her in space above Mars (the developer fixture), asks her Helm to
+  3. spawns an Endeavour in space, parks her above Mars (the developer fixture), asks her Helm to
      enter Mars orbit through the production request path, and then sets her down on Gale's floor in the Mars world
      and lets Mars gravity hold her.
 
@@ -149,10 +149,11 @@ def main() -> int:
 
 def land_endeavour(server: Server, terrain: Path) -> dict:
     out: dict = {}
-    server.ask("forceload add -48 -16 48 112", r"Marked|already", 60)
+    # Spawned in space: the park fixture moves a ship only within her own dimension.
+    server.ask("execute in voidcraft:space run forceload add -48 -16 48 112", r"Marked|already", 60)
     time.sleep(3)
     mark = server.mark()
-    server.send("voidcraftdev ship spawn endeavour 0 -60 0")
+    server.send("execute in voidcraft:space run voidcraftdev ship spawn endeavour 0 0 0")
     built = server.wait(r"spawned as ship#(\d+) at cell", 1200, mark)
     if not built:
         out["fatal"] = "spawn failed"
