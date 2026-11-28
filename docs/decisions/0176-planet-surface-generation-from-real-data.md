@@ -43,7 +43,7 @@ Every Sol body uses Earth's factor `k = 6,371,000 / 145,000` both horizontally a
 | Body | Real radius | Binding `R` | Face width | Relief (blocks) | World `min_y` / height |
 |---|---|---|---|---|---|
 | Luna | 1,737.4 km | 39,542 m | 79.1 km | −208 to +246 | −256 / 640 |
-| Mars | 3,389.5 km | 77,142 m | 154.3 km | −187 to +483 | −256 / 1,024 |
+| Mars | 3,389.5 km | 77,143 m | 154.3 km | −187 to +483 | −256 / 1,024 |
 
 Each planet profile has a vertical exaggeration, default 1.0. The space pack's visual radii for Luna and Mars change
 to `R` so space and surface agree. A real-scale Moon is drawn larger in the sky than today.
@@ -107,7 +107,7 @@ The fixed Earth heights become a function of the binding:
 | Body | `R` | Capture | Low orbit | Insertion | Atmosphere | Surface top |
 |---|---|---|---|---|---|---|
 | Earth | 145,000 | 46,400 | 23,200 | 44,000 | 5,800 | 512 |
-| Mars | 77,142 | 24,686 | 12,343 | 23,409 | 2,314 | 611 |
+| Mars | 77,143 | 24,686 | 12,343 | 23,409 | 2,314 | 611 |
 | Luna | 39,542 | 12,653 | 6,327 | 11,999 | none | 512 |
 
 Earth's bands are unchanged, and existing `PlanetApproachTest` goldens must still pass. An airless body (Luna) keeps
@@ -115,7 +115,7 @@ ADR-0163's three-band shape. Mars has a thin atmosphere, so it gets an atmospher
 
 ### D5a. Luna does not fit beside a 1:44 Earth yet (owner decision)
 
-Mars at 77,142 m fits its orbit and is drawn at exactly its binding's half-extent. Luna does not, and the space pack's
+Mars at 77,143 m fits its orbit and is drawn at exactly its binding's half-extent. Luna does not, and the space pack's
 own clearance check (`VisualClearance`) proves it:
 
 - **Too close to Earth:** within about 320 km of Earth's centre, Luna's 79 km cube (swept reach 68.5 km) meets Earth's

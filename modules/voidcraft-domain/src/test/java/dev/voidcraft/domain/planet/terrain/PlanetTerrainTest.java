@@ -74,7 +74,7 @@ class PlanetTerrainTest {
 
     @Test
     void theWorldsAreTheRealSizeAtEarthsScale() {
-        assertEquals(77_142, PlanetProfiles.MARS.radiusBlocks(), 1);
+        assertEquals(77_143, PlanetProfiles.MARS.radiusBlocks(), 1);
         assertEquals(39_542, PlanetProfiles.LUNA.radiusBlocks(), 1);
         assertEquals(483, PlanetProfiles.MARS.reliefCeilingBlocks(), 1, "Olympus Mons");
         assertEquals(-187, PlanetProfiles.MARS.blocksFor(-8_206), 1, "Hellas");

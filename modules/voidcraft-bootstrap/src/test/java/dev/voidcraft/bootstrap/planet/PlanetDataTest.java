@@ -48,4 +48,21 @@ class PlanetDataTest {
             assertEquals(p.id(), generator.get("profile").getAsString());
         }
     }
+
+    @Test
+    void marsIsDrawnInSpaceAtExactlyItsSurfaceHalfExtent() throws Exception {
+        // ADR-0176 D1: a ship over a point in space must land on that point. Luna is the recorded exception (D5a).
+        JsonObject pack = json(DATA.resolve("voidcraft/space/default-pack.json"));
+        long compression = pack.getAsJsonArray("systems").get(0).getAsJsonObject()
+                .get("metres_per_world_metre").getAsLong();
+        for (var element : pack.getAsJsonArray("bodies")) {
+            JsonObject body = element.getAsJsonObject();
+            if (body.get("id").getAsString().equals(PlanetProfiles.MARS.body().toString())) {
+                assertEquals(PlanetProfiles.MARS.radiusBlocks() * compression,
+                        body.get("visual_radius_m").getAsDouble(), 0.0);
+                return;
+            }
+        }
+        throw new AssertionError("Mars is not in the default pack");
+    }
 }
