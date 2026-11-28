@@ -171,6 +171,33 @@ tick_stats() {
 }
 rec() { d rec open && d wait 5 && d button "$@" ; d wait 5; d close >/dev/null 2>&1 || true; }
 
+# Issue #662: while the real client is recording, drive the A6 ground fixture on the server.
+# The recorder must see the real book's open and final retirement, not a synthetic client event.
+collision_crash() {
+    note "COLLISION fixture"
+    echo "execute in minecraft:overworld run tp ${player} 0 90 20"
+    echo "execute in minecraft:overworld run voidcraftdev collide fixture stone 0 80 0"
+    sleep 3
+    echo "execute in minecraft:overworld run voidcraftdev collide hull hull_plate 0 100 0"
+    local ship="" attempt
+    for attempt in $(seq 1 60); do
+        echo "execute in minecraft:overworld run voidcraftdev collide status"
+        sleep 2
+        ship="$(after_marker 'MARK COLLISION fixture' | sed -nE \
+            's/.*collision hull engine=[0-9]+ ship=ship#([0-9]+).*/\1/p' | tail -1)"
+        [ -n "${ship}" ] && break
+    done
+    [ -n "${ship}" ] || { note "collision fixture did not register"; return 1; }
+    wait_server "lifecycle ship ${ship} ACTIVE" 90 || { note "collision ship not active"; return 1; }
+    sleep 6
+    echo "execute in minecraft:overworld run voidcraftdev collide record 220"
+    echo "execute in minecraft:overworld run voidcraftdev collide drop ${ship} 10"
+    wait_server 'COLLISION-REPORT .*reason=complete' 180 || { note "collision report did not finish"; return 1; }
+    echo "voidcraftdev collide reset"
+    sleep 5
+    note "COLLISION complete ship=${ship}"
+}
+
 start_client() {
     Xvfb "${display_number}" -screen 0 1280x720x24 -nolisten tcp > "${out_dir}/xvfb.log" 2>&1 &
     remember XVFB_PID $!
@@ -314,7 +341,11 @@ phase_normal() {
     tick_stats normal
     fight
     helm
-    plate
+    if [ "${BUG_RECORDER_COLLISION:-0}" = "1" ]; then
+        collision_crash || note "collision crash failed"
+    else
+        plate
+    fi
     d rec open
     d wait 5
     d rec type expected the beam fires and the console says HIT
@@ -422,4 +453,6 @@ cp -r "${client_dir}/voidcraft/bug-reports" "${out_dir}/reports" 2>/dev/null || 
 echo "==> steps"
 cat "${out_dir}/steps.txt"
 echo "==> judge"
-python3 scripts/bug-recorder-judge.py "${out_dir}" ${replay_file:+--external}
+judge_args=()
+[ "${BUG_RECORDER_COLLISION:-0}" = "1" ] && judge_args+=(--collision-only)
+python3 scripts/bug-recorder-judge.py "${out_dir}" "${judge_args[@]}" ${replay_file:+--external}

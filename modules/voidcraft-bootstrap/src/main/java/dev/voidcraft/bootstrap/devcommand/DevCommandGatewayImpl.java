@@ -277,6 +277,25 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         return trace ? episodes.trace() : episodes.describe();
     }
 
+    @Override
+    public List<String> inspectCollision(ShipKey ship, Optional<String> episode) {
+        var episodes = contactEpisodes.get();
+        if (episodes == null) {
+            throw new DevCommandGatewayException("contact episodes are not composed (their store did not open)");
+        }
+        return episodes.inspect(ship, episode, collisionConfig == null
+                ? dev.voidcraft.model.collision.CollisionConfig.OFF : collisionConfig.config());
+    }
+
+    @Override
+    public List<String> collisionStats(boolean reset) {
+        var episodes = contactEpisodes.get();
+        if (episodes == null) {
+            throw new DevCommandGatewayException("contact episodes are not composed (their store did not open)");
+        }
+        return episodes.stats(reset);
+    }
+
     public void attachCollision(dev.voidcraft.bootstrap.collision.CollisionRange range) {
         collisionRange = range;
     }

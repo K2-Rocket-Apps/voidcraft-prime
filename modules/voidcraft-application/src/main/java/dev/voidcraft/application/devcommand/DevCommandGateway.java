@@ -935,6 +935,16 @@ public interface DevCommandGateway {
         throw new DevCommandGatewayException("contact episodes are not composed");
     }
 
+    /** Read one ship's retained collision evidence. */
+    default List<String> inspectCollision(dev.voidcraft.model.ship.ShipKey ship, Optional<String> episode) {
+        throw new DevCommandGatewayException("collision inspection is not composed");
+    }
+
+    /** Read or reset collision counters. */
+    default List<String> collisionStats(boolean reset) {
+        throw new DevCommandGatewayException("collision statistics are not composed");
+    }
+
     /** Permission-4, developer-only collision measurements. */
     default List<String> collide(String request, DimensionKey dimension) {
         throw new DevCommandGatewayException("collision range is not composed");

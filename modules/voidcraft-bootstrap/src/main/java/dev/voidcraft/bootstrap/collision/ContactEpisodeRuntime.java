@@ -1,6 +1,8 @@
 package dev.voidcraft.bootstrap.collision;
 
 import dev.voidcraft.domain.collision.CollisionWitnessTracker;
+import dev.voidcraft.domain.collision.CollisionInspector;
+import dev.voidcraft.domain.collision.CollisionStatistics;
 import dev.voidcraft.domain.collision.ContactEpisodeBook;
 import dev.voidcraft.model.collision.CollisionConfig;
 import dev.voidcraft.model.collision.EpisodeRecord;
@@ -16,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,13 +41,18 @@ public final class ContactEpisodeRuntime {
     private long bytesWritten;
     private long writeFailures;
     private long lastWriteNanos;
-    private long loggedEvents;
-    private final java.util.Set<dev.voidcraft.model.collision.EpisodeId> loggedEnded = new java.util.HashSet<>();
+    private final CollisionStatistics statistics = new CollisionStatistics();
+    private Consumer<ContactEpisodeBook.Event> eventObserver = event -> { };
 
     private ContactEpisodeRuntime(FileContactEpisodeStore store, ContactEpisodeBook book, List<String> bootLines) {
         this.store = store;
         this.book = book;
         this.bootLines = List.copyOf(bootLines);
+        book.useEventObserver(event -> {
+            statistics.event(event);
+            eventObserver.accept(event);
+        });
+        book.useTransitionObserver(this::logTransition);
     }
 
     /**
@@ -100,40 +108,104 @@ public final class ContactEpisodeRuntime {
      */
     public void observe(CollisionWitnessTracker.Report report, long tick, CollisionConfig config,
             Predicate<ShipKey> resident) {
+        statistics.report(report);
         book.observe(report, tick, config, resident);
-        log();
     }
 
-    private void log() {
-        ContactEpisodeBook.Snapshot snapshot = book.snapshot();
-        long total = 0;
-        for (long count : snapshot.counts().values()) {
-            total += count;
+    private void logTransition(ContactEpisodeBook.TransitionNotice notice) {
+        var transition = notice.transition();
+        if (Boolean.getBoolean("voidcraft.bridgeDiagnostics")) {
+            LOGGER.info("collision {} t{} {} -> {} reason={} sequence={}", notice.episode(), transition.tick(),
+                    transition.from(), transition.to(), transition.reason(), transition.sequence());
+        } else if (LOGGER.isDebugEnabled()) {
+            LOGGER.debug("collision {} t{} {} -> {} reason={} sequence={}", notice.episode(), transition.tick(),
+                    transition.from(), transition.to(), transition.reason(), transition.sequence());
         }
-        long fresh = Math.min(total - loggedEvents, snapshot.events().size());
-        loggedEvents = total;
-        boolean info = Boolean.getBoolean("voidcraft.bridgeDiagnostics");
-        if (fresh <= 0 || !info && !LOGGER.isDebugEnabled()) {
-            return;
+    }
+
+    /** Attach the Bug Recorder's server-thread observer. */
+    public void useEventObserver(Consumer<ContactEpisodeBook.Event> observer) {
+        eventObserver = java.util.Objects.requireNonNull(observer, "observer");
+    }
+
+    /** Read the bounded inspector without rerunning a solve. */
+    public List<String> inspect(ShipKey ship, Optional<String> episode, CollisionConfig config) {
+        return CollisionInspector.inspect(book, ship, episode, System.nanoTime(), config);
+    }
+
+    /** End one sample of collision work. */
+    public void recordTick(long nanos, long serverNanos) {
+        statistics.endTick(nanos, serverNanos);
+    }
+
+    /** Read or clear counters, with pending work derived from the current authoritative book. */
+    public List<String> stats(boolean reset) {
+        if (reset) {
+            statistics.reset();
         }
-        List<ContactEpisodeBook.Event> events = snapshot.events();
-        for (ContactEpisodeBook.Event event : events.subList(events.size() - (int) fresh, events.size())) {
-            String text = String.format(Locale.ROOT, "contact episode t%d %s %s %d J %s", event.tick(),
-                    event.kind().name().toLowerCase(Locale.ROOT), event.episode().map(Object::toString).orElse("-"),
-                    event.joules(), event.detail());
-            if (info) {
-                LOGGER.info("Voidcraft {}", text);
+        var counts = statistics.snapshot();
+        var events = counts.events();
+        long pending = 0;
+        long reserved = 0;
+        boolean pendingSaturated = false;
+        boolean reservedSaturated = false;
+        for (EpisodeRecord episode : book.snapshot().open()) {
+            long nextPending = episode.ledger().pending();
+            long nextReserved = episode.ledger().reserved();
+            if (nextPending > Long.MAX_VALUE - pending) {
+                pending = Long.MAX_VALUE;
+                pendingSaturated = true;
             } else {
-                LOGGER.debug("Voidcraft {}", text);
+                pending += nextPending;
+            }
+            if (nextReserved > Long.MAX_VALUE - reserved) {
+                reserved = Long.MAX_VALUE;
+                reservedSaturated = true;
+            } else {
+                reserved += nextReserved;
             }
         }
-        if (info) {
-            for (EpisodeRecord episode : snapshot.recent()) {
-                if (loggedEnded.add(episode.id())) {
-                    LOGGER.info("Voidcraft contact episode ended {}", line(episode));
+        List<String> lines = new ArrayList<>();
+        lines.add("collision stats since reset: candidate-pairs=" + counts.candidatePairs() + " sweeps="
+                + counts.sweeps() + " patches=" + counts.patches() + " cells-sampled=" + counts.cellsSampled()
+                + " cells-mutated=unavailable (#651)");
+        lines.add("episodes: started=" + events.get(ContactEpisodeBook.EventKind.OPENED) + " closed="
+                + events.get(ContactEpisodeBook.EventKind.CLOSED) + " cancelled="
+                + events.get(ContactEpisodeBook.EventKind.CANCELLED) + " duplicates="
+                + (events.get(ContactEpisodeBook.EventKind.DUPLICATE_FACT)
+                        + events.get(ContactEpisodeBook.EventKind.DUPLICATE_ACK)) + " deferrals="
+                + events.get(ContactEpisodeBook.EventKind.DEFERRED));
+        lines.add("joules: consumed-since-reset=" + counts.committedJoules()
+                + (counts.committedJoulesOverflow() ? "+ (saturated)" : "") + " pending=" + pending
+                + (pendingSaturated ? "+ (saturated)" : "") + " reserved=" + reserved
+                + (reservedSaturated ? "+ (saturated)" : "") + " ledger-mismatches="
+                + events.get(ContactEpisodeBook.EventKind.LEDGER_MISMATCH));
+        lines.add("witness reasons #645: " + counts.reasons());
+        lines.add("episode events #647: " + events);
+        long[] ticks = counts.tickNanos();
+        if (ticks.length == 0) {
+            lines.add("collision tick: no samples");
+        } else {
+            long sum = 0;
+            long measuredCollision = 0;
+            long measuredServer = 0;
+            long[] serverTicks = counts.serverTickNanos();
+            for (int i = 0; i < ticks.length; i++) {
+                sum += ticks[i];
+                if (serverTicks[i] > 0) {
+                    measuredCollision += ticks[i];
+                    measuredServer += serverTicks[i];
                 }
             }
+            java.util.Arrays.sort(ticks);
+            lines.add(String.format(Locale.ROOT, "collision tick: window=%d mean=%.4f p95=%.4f max=%.4f ms",
+                    ticks.length, sum / (double) ticks.length / 1e6,
+                    ticks[(int) Math.ceil(ticks.length * 0.95) - 1] / 1e6, ticks[ticks.length - 1] / 1e6));
+            lines.add(measuredServer == 0 ? "server tick share: unavailable"
+                    : String.format(Locale.ROOT, "server tick share: %.4f%% (measured ticks only)",
+                            100.0 * measuredCollision / measuredServer));
         }
+        return List.copyOf(lines);
     }
 
     /**
