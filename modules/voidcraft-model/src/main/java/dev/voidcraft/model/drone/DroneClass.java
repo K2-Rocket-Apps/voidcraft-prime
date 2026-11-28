@@ -57,6 +57,7 @@ public record DroneClass(
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
             case CAPITAL -> CAPITAL;
+            case SUPERCAPITAL, STRATEGIC -> throw DroneGrades.refuse(grade);
         };
     }
 
@@ -66,6 +67,7 @@ public record DroneClass(
             case LIGHT -> 3;
             case STANDARD -> 6;
             case CAPITAL -> 10;
+            case SUPERCAPITAL, STRATEGIC -> throw DroneGrades.refuse(grade);
         };
     }
 

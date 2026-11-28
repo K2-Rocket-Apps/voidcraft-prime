@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/spinal_mount_side_strategic",
+    "front": "voidcraft:block/spinal_mount_front_strategic",
+    "side": "voidcraft:block/spinal_mount_side_strategic"
+  }
+}

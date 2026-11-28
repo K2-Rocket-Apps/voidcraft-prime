@@ -129,7 +129,7 @@ class TacticalReadinessCodecTest {
     }
 
     @Test
-    @DisplayName("version 2: a mount row's class, sector and bearing ride in one byte at the row's end")
+    @DisplayName("version 5: a mount row's class (three bits), sector and bearing ride in one byte at the row's end")
     void placementByteLayout() {
         TacticalReadinessProjection report = new TacticalReadinessProjection(List.of(
                 TacticalReadinessFixtures.phaser(4, ComponentGrade.CAPITAL, BankSector.STARBOARD, true)), 0,
@@ -138,13 +138,13 @@ class TacticalReadinessCodecTest {
         // version(4) count(1) omitted(2) slot(2) kind(1) blocking(1) capacitor(2) shot(2) power(1) alarm(1)
         // heat(2) cooldown(2) -> placement at 21
         int placement = encoded[21] & 0xFF;
-        assertEquals(ComponentGrade.CAPITAL.ordinal() | BankSector.STARBOARD.ordinal() << 2 | 1 << 5, placement);
+        assertEquals(ComponentGrade.CAPITAL.ordinal() | BankSector.STARBOARD.ordinal() << 3 | 1 << 6, placement);
         assertEquals(report, codec.decode(encoded));
-        encoded[21] = (byte) (placement | 1 << 6);
+        encoded[21] = (byte) (placement | 1 << 7);
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded), "unknown bits");
-        encoded[21] = (byte) (3 | BankSector.STARBOARD.ordinal() << 2);
-        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded), "no fourth class");
-        encoded[21] = (byte) (7 << 2);
+        encoded[21] = (byte) (5 | BankSector.STARBOARD.ordinal() << 3);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded), "no sixth class");
+        encoded[21] = (byte) (7 << 3);
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded), "no eighth sector");
     }
 
@@ -163,10 +163,10 @@ class TacticalReadinessCodecTest {
         index[FIRST_BANK_ROW] = (byte) WeaponBank.COUNT;
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(index), "no 25th bank");
         byte[] packed = encoded.clone();
-        packed[FIRST_BANK_ROW + 5] = (byte) (packed[FIRST_BANK_ROW + 5] | 1 << 5);
+        packed[FIRST_BANK_ROW + 5] = (byte) (packed[FIRST_BANK_ROW + 5] | 1 << 6);
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(packed), "unknown bits");
         byte[] hold = encoded.clone();
-        hold[FIRST_BANK_ROW + 5] = (byte) (ComponentGrade.CAPITAL.ordinal() | 7 << 2);
+        hold[FIRST_BANK_ROW + 5] = (byte) (ComponentGrade.CAPITAL.ordinal() | 7 << 3);
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(hold), "no eighth hold");
         byte[] ready = encoded.clone();
         ready[FIRST_BANK_ROW + 2] = 7;
@@ -202,7 +202,7 @@ class TacticalReadinessCodecTest {
     }
 
     @Test
-    @DisplayName("version 4: a tractor row is six packed bytes, and the seat's own token only when it names one")
+    @DisplayName("version 5: a tractor row is seven packed bytes, and the seat's own token only when it names one")
     void tractorRowLayout() {
         TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(
                 TacticalReadinessFixtures.pulling(1, FireTargetRelation.DESIGNATED, 0x0102030405060708L),
@@ -211,13 +211,13 @@ class TacticalReadinessCodecTest {
         assertEquals(report, codec.decode(encoded));
         // Golden: every byte of both rows, as the layout in TacticalReadinessCodec says.
         byte[] expected = {
-            // T1: capital(2) | operational(1<<2) | pull(2<<4) | short(2<<6); 600/10 and mode's high bit 0;
+            // T1: operational(1<<2) | pull(2<<4) | short(2<<6); 600/10 and mode's high bit 0;
             // warning(1) | designated(1<<2) | 300/100<<4; 42 m; no fault, not docked, boresight; no tow length;
-            // token
-            (byte) (2 | 1 << 2 | 2 << 4 | 2 << 6), 60, (byte) (1 | 1 << 2 | 3 << 4), 42, 0, 0,
+            // capital(2); token
+            (byte) (1 << 2 | 2 << 4 | 2 << 6), 60, (byte) (1 | 1 << 2 | 3 << 4), 42, 0, 0, 2,
             1, 2, 3, 4, 5, 6, 7, 8,
-            // T2: standard(1) | operational; 1000/10; nominal | none; 0 m; NO_LOCK + 1; no tow length
-            (byte) (1 | 1 << 2), 100, 0, 0, (byte) (TractorFaultCode.NO_LOCK.ordinal() + 1), 0,
+            // T2: operational; 1000/10; nominal | none; 0 m; NO_LOCK + 1; no tow length; standard(1)
+            (byte) (1 << 2), 100, 0, 0, (byte) (TractorFaultCode.NO_LOCK.ordinal() + 1), 0, 1,
         };
         assertEquals(2, encoded[FIRST_TRACTOR_ROW - 3], "the row count");
         assertEquals(5, encoded[FIRST_TRACTOR_ROW - 2], "the omitted count");
@@ -234,7 +234,7 @@ class TacticalReadinessCodecTest {
     }
 
     @Test
-    @DisplayName("version 4: an unidentified held hull rides with no token, and every packed field is checked")
+    @DisplayName("version 5: an unidentified held hull rides with no token, and every packed field is checked")
     void tractorRowRefusals() {
         TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(
                 TacticalReadinessFixtures.pulling(1, FireTargetRelation.UNIDENTIFIED, 0L)), 0);
@@ -243,9 +243,13 @@ class TacticalReadinessCodecTest {
                 "no token for a hull the seat holds no contact on");
         assertEquals(report, codec.decode(encoded));
 
+        byte[] stateBits = encoded.clone();
+        stateBits[FIRST_TRACTOR_ROW] = (byte) (stateBits[FIRST_TRACTOR_ROW] | 3);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(stateBits),
+                "version 5 leaves the state byte's two low bits clear");
         byte[] grade = encoded.clone();
-        grade[FIRST_TRACTOR_ROW] = (byte) (grade[FIRST_TRACTOR_ROW] | 3);
-        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(grade), "no fourth class");
+        grade[FIRST_TRACTOR_ROW + 6] = 5;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(grade), "no sixth class");
         byte[] strength = encoded.clone();
         strength[FIRST_TRACTOR_ROW + 1] = 101;
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(strength), "past full strength");
@@ -294,7 +298,7 @@ class TacticalReadinessCodecTest {
     }
 
     @Test
-    @DisplayName("version 4: TOW and DOCK ride with their tow length or distance to go, DOCKED, and the seat's aim")
+    @DisplayName("version 5: TOW and DOCK ride with their tow length or distance to go, DOCKED, and the seat's aim")
     void towAndDockRide() {
         TractorEmitterReadiness towing = new TractorEmitterReadiness(1, ComponentGrade.CAPITAL, true, false,
                 Optional.of(TractorMode.TOW), 1000, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
@@ -310,16 +314,41 @@ class TacticalReadinessCodecTest {
         byte[] expected = {
             // T1: capital | operational | TOW (4 + 1 = 5: low bits 1, high bit 1) | fed(1<<6); full strength
             // with the high bit; nominal | unidentified(3<<2) | 200/100<<4; 41 m; no fault | aim(1<<6); 40 m
-            (byte) (2 | 1 << 2 | 1 << 4 | 1 << 6), (byte) (100 | 0x80), (byte) (3 << 2 | 2 << 4), 41,
-            (byte) (1 << 6), 40,
+            (byte) (1 << 2 | 1 << 4 | 1 << 6), (byte) (100 | 0x80), (byte) (3 << 2 | 2 << 4), 41,
+            (byte) (1 << 6), 40, 2,
             // T2: standard | operational | DOCK (6: low bits 2, high bit 1) | fed; 50 with the high bit;
             // unidentified; 14 m; DOCK_UNFIT + 1 | docked(1<<5) | aim(1<<6); 0 m to go
-            (byte) (1 | 1 << 2 | 2 << 4 | 1 << 6), (byte) (50 | 0x80), (byte) (3 << 2), 14,
-            (byte) ((TractorFaultCode.DOCK_UNFIT.ordinal() + 1) | 1 << 5 | 1 << 6), 0,
+            (byte) (1 << 2 | 2 << 4 | 1 << 6), (byte) (50 | 0x80), (byte) (3 << 2), 14,
+            (byte) ((TractorFaultCode.DOCK_UNFIT.ordinal() + 1) | 1 << 5 | 1 << 6), 0, 1,
         };
         assertEquals(java.util.HexFormat.of().formatHex(expected), java.util.HexFormat.of().formatHex(
                 Arrays.copyOfRange(encoded, FIRST_TRACTOR_ROW, encoded.length)));
         assertTrue(TractorFaultCode.values().length < 32, "a fault code rides in five bits");
+    }
+
+    @Test
+    @DisplayName("version 4 is refused rather than read with a two-bit class (ADR-0174)")
+    void versionFourRefused() {
+        byte[] encoded = codec.encode(TacticalReadinessProjection.unarmed());
+        ByteBuffer.wrap(encoded).putInt(0, 4);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded));
+    }
+
+    @Test
+    @DisplayName("ADR-0174: a strategic mount, bank and tractor round-trip in the three-bit class")
+    void strategicRoundTrips() {
+        TacticalReadinessProjection report = new TacticalReadinessProjection(List.of(
+                TacticalReadinessFixtures.phaser(4, ComponentGrade.STRATEGIC, BankSector.STARBOARD, true)), 0,
+                List.of(), 0, List.of(), 0, true, List.of(
+                        new BankReadiness(new WeaponBank(BankFamily.LAUNCHER, BankSector.DORSAL), 6, 4, 3, 2,
+                                ComponentGrade.SUPERCAPITAL, BankHold.OVERHEATED, 350, 12, 9)));
+        assertEquals(report, codec.decode(codec.encode(report)));
+        TractorEmitterReadiness strategic = new TractorEmitterReadiness(1, ComponentGrade.STRATEGIC, true, false,
+                Optional.of(TractorMode.TOW), 1000, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
+                FireTargetRelation.UNIDENTIFIED, Optional.empty(), 41, 200, Optional.empty(), true, 40, false);
+        TacticalReadinessProjection towing = TacticalReadinessProjection.unarmed()
+                .withTractors(List.of(strategic), 0);
+        assertEquals(towing, codec.decode(codec.encode(towing)));
     }
 
     @Test

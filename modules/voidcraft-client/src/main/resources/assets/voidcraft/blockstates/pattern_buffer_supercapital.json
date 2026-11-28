@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "condition=active,facing=east": {
+      "model": "voidcraft:block/pattern_buffer_supercapital_active",
+      "y": 90
+    },
+    "condition=active,facing=north": {
+      "model": "voidcraft:block/pattern_buffer_supercapital_active"
+    },
+    "condition=active,facing=south": {
+      "model": "voidcraft:block/pattern_buffer_supercapital_active",
+      "y": 180
+    },
+    "condition=active,facing=west": {
+      "model": "voidcraft:block/pattern_buffer_supercapital_active",
+      "y": 270
+    },
+    "condition=damaged,facing=east": {
+      "model": "voidcraft:block/pattern_buffer_supercapital_damaged",
+      "y": 90
+    },
+    "condition=damaged,facing=north": {
+      "model": "voidcraft:block/pattern_buffer_supercapital_damaged"
+    },
+    "condition=damaged,facing=south": {
+      "model": "voidcraft:block/pattern_buffer_supercapital_damaged",
+      "y": 180
+    },
+    "condition=damaged,facing=west": {
+      "model": "voidcraft:block/pattern_buffer_supercapital_damaged",
+      "y": 270
+    },
+    "condition=offline,facing=east": {
+      "model": "voidcraft:block/pattern_buffer_supercapital",
+      "y": 90
+    },
+    "condition=offline,facing=north": {
+      "model": "voidcraft:block/pattern_buffer_supercapital"
+    },
+    "condition=offline,facing=south": {
+      "model": "voidcraft:block/pattern_buffer_supercapital",
+      "y": 180
+    },
+    "condition=offline,facing=west": {
+      "model": "voidcraft:block/pattern_buffer_supercapital",
+      "y": 270
+    }
+  }
+}

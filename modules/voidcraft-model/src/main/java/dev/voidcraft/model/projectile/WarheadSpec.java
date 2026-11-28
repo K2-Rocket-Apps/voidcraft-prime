@@ -68,6 +68,25 @@ public record WarheadSpec(
         return new WarheadSpec(3200, 6, FuseKind.CONTACT, 0, 20);
     }
 
+    /**
+     * A siege torpedo, what a supercapital launcher fires (ADR-0174): 8,000 energy over an eight-cell blast,
+     * inside the damage pipeline's radius ceiling (16) and its per-hit energy ceiling.
+     *
+     * @return the siege torpedo's warhead
+     */
+    public static WarheadSpec siegeTorpedoDefaults() {
+        return new WarheadSpec(8000, 8, FuseKind.CONTACT, 0, 20);
+    }
+
+    /**
+     * A strategic torpedo, what a strategic launcher fires (ADR-0174): 20,000 energy over a ten-cell blast.
+     *
+     * @return the strategic torpedo's warhead
+     */
+    public static WarheadSpec strategicTorpedoDefaults() {
+        return new WarheadSpec(20000, 10, FuseKind.CONTACT, 0, 20);
+    }
+
     /** A missile: smaller warhead, proximity fuse, arms quickly. */
     public static WarheadSpec missileDefaults() {
         return new WarheadSpec(800, 2, FuseKind.PROXIMITY, 4, 5);

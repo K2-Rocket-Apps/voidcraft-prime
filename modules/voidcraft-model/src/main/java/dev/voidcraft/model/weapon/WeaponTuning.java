@@ -70,6 +70,18 @@ public record WeaponTuning(
     /** How far a capital spinal mount reaches, in cells (ADR-0095 D8): a spinal mount outreaches her arrays. */
     public static final int CAPITAL_SPINAL_REACH_CELLS = 800;
 
+    /** A supercapital turret's or array's reach (ADR-0174): a fifth beyond capital. */
+    public static final int SUPERCAPITAL_REACH_CELLS = 560;
+
+    /** A strategic turret's or array's reach (ADR-0174). */
+    public static final int STRATEGIC_REACH_CELLS = 640;
+
+    /** A supercapital spinal mount's reach (ADR-0174). */
+    public static final int SUPERCAPITAL_SPINAL_REACH_CELLS = 960;
+
+    /** A strategic spinal mount's reach (ADR-0174). */
+    public static final int STRATEGIC_SPINAL_REACH_CELLS = 1120;
+
     /**
      * A turreted beam weapon: fast cycle, a narrow but nonzero aim tolerance. Heat per shot
      * (40) outpaces passive cooling over one cooldown (20 ticks at 1/tick = 20), so firing at
@@ -221,13 +233,35 @@ public record WeaponTuning(
     }
 
     /**
-     * A capital Nullstar launcher: 250_000 EU (capacitor equals the shot), a 350-tick cycle, and a
-     * long reach. Heat 400 against WARNING 500 keeps one shot NOMINAL; cooling of 8 over the long
-     * cycle sheds the heat before the next fire is legal.
+     * A capital Nullstar launcher, rebalanced by the owner's five-class request (ADR-0174 D6): 100_000 EU
+     * (was 250_000, which is now the strategic round), a 280-tick cycle and a 480-cell reach. Heat 330
+     * against WARNING 450 keeps one shot NOMINAL; cooling of 6 over the cycle sheds it before the next fire.
      *
      * @return the capital Nullstar tuning
      */
     public static WeaponTuning capitalNullstar() {
+        return new WeaponTuning(
+                WeaponKind.NULLSTAR, 100_000, 1_200, 100_000, 280, 330, 6, 450, 725, 1000, 480, 2000, 4);
+    }
+
+    /**
+     * A supercapital Nullstar launcher (ADR-0174): 175_000 EU, between capital and strategic, a 320-tick
+     * cycle and a 528-cell reach. Heat 370 against WARNING 480 keeps one shot NOMINAL.
+     *
+     * @return the supercapital Nullstar tuning
+     */
+    public static WeaponTuning supercapitalNullstar() {
+        return new WeaponTuning(
+                WeaponKind.NULLSTAR, 175_000, 1_900, 175_000, 320, 370, 7, 480, 770, 1060, 528, 2000, 4);
+    }
+
+    /**
+     * A strategic Nullstar launcher (ADR-0174): 250_000 EU, the round the capital launcher fired before the
+     * rebalance, inherited whole: its 350-tick cycle, heat, cooling and 576-cell reach, the longest.
+     *
+     * @return the strategic Nullstar tuning
+     */
+    public static WeaponTuning strategicNullstar() {
         return new WeaponTuning(
                 WeaponKind.NULLSTAR, 250_000, 2_500, 250_000, 350, 400, 8, 500, 800, 1100, 576, 2000, 4);
     }
@@ -267,6 +301,94 @@ public record WeaponTuning(
      */
     public static WeaponTuning capitalFlak() {
         return new WeaponTuning(WeaponKind.FLAK, 1_800, 150, 600, 60, 90, 2, 240, 400, 560, 300, 55_000, 4);
+    }
+
+    /**
+     * A supercapital beam turret (ADR-0174): 2,000 a shot from an 8,000 capacitor at 1,400 W, a 28-tick
+     * cycle and a narrower 6-degree aim tolerance, so a heavier turret trades traverse for weight of fire.
+     * 200 heat a shot against 6 a tick sheds 168 a cycle: sustained fire climbs 32 a cycle to WARNING (400).
+     *
+     * @return the supercapital beam tuning
+     */
+    public static WeaponTuning supercapitalBeam() {
+        return new WeaponTuning(WeaponKind.BEAM, 8_000, 1_400, 2_000, 28, 200, 6, 400, 640, 880,
+                SUPERCAPITAL_REACH_CELLS, 6000, 4);
+    }
+
+    /**
+     * A strategic beam turret (ADR-0174): 6,000 a shot from a 24,000 capacitor at 3,800 W, a 34-tick cycle
+     * and a 5-degree tolerance. 400 heat a shot against 10 a tick climbs 60 a cycle to WARNING (800).
+     *
+     * @return the strategic beam tuning
+     */
+    public static WeaponTuning strategicBeam() {
+        return new WeaponTuning(WeaponKind.BEAM, 24_000, 3_800, 6_000, 34, 400, 10, 800, 1280, 1760,
+                STRATEGIC_REACH_CELLS, 5000, 4);
+    }
+
+    /**
+     * A supercapital phaser array (ADR-0174): 1,400 a shot from a 5,600 capacitor at 1,000 W on a 30-tick
+     * cycle, keeping the capital array's whole-half-space 90-degree arc: an array stays the wide-arc
+     * sustained weapon and a turret the heavier, narrower one.
+     *
+     * @return the supercapital phaser array tuning
+     */
+    public static WeaponTuning supercapitalPhaserArray() {
+        return new WeaponTuning(WeaponKind.PHASER_ARRAY, 5_600, 1_000, 1_400, 30, 110, 3, 330, 530, 730,
+                SUPERCAPITAL_REACH_CELLS, 90_000, 4);
+    }
+
+    /**
+     * A strategic phaser array (ADR-0174): 3,600 a shot from a 14,400 capacitor at 2,400 W on a 32-tick
+     * cycle, 90-degree arc.
+     *
+     * @return the strategic phaser array tuning
+     */
+    public static WeaponTuning strategicPhaserArray() {
+        return new WeaponTuning(WeaponKind.PHASER_ARRAY, 14_400, 2_400, 3_600, 32, 160, 4, 480, 770, 1060,
+                STRATEGIC_REACH_CELLS, 90_000, 4);
+    }
+
+    /**
+     * A supercapital spinal mount (ADR-0174): 36,000 a shot at 3,000 W on a 180-tick cycle. 900 heat a shot
+     * against 8 a tick sheds 1,440 a cycle, so one shot is NOMINAL and a cycle ends cooler than it began.
+     *
+     * @return the supercapital spinal tuning
+     */
+    public static WeaponTuning supercapitalSpinal() {
+        return new WeaponTuning(WeaponKind.SPINAL, 36_000, 3_000, 36_000, 180, 900, 8, 1080, 1800, 2520,
+                SUPERCAPITAL_SPINAL_REACH_CELLS, 0, 4);
+    }
+
+    /**
+     * A strategic spinal mount (ADR-0174): 96,000 a shot at 7,500 W on a 240-tick cycle.
+     *
+     * @return the strategic spinal tuning
+     */
+    public static WeaponTuning strategicSpinal() {
+        return new WeaponTuning(WeaponKind.SPINAL, 96_000, 7_500, 96_000, 240, 1200, 10, 1440, 2400, 3360,
+                STRATEGIC_SPINAL_REACH_CELLS, 0, 4);
+    }
+
+    /**
+     * A supercapital flak cannon (ADR-0174): a 1,200 EU shell every 70 ticks out to 400 m on a 50-degree
+     * half-arc; the capacitor holds one Barrage and a third. 150 heat a shot against 3 a tick sheds 210 a
+     * cycle, so single shells never accumulate; Barrages do.
+     *
+     * @return the supercapital flak tuning
+     */
+    public static WeaponTuning supercapitalFlak() {
+        return new WeaponTuning(WeaponKind.FLAK, 4_800, 320, 1_200, 70, 150, 3, 400, 660, 920, 400, 50_000, 4);
+    }
+
+    /**
+     * A strategic flak cannon (ADR-0174): a 2,000 EU shell every 80 ticks out to 500 m on a 45-degree
+     * half-arc.
+     *
+     * @return the strategic flak tuning
+     */
+    public static WeaponTuning strategicFlak() {
+        return new WeaponTuning(WeaponKind.FLAK, 9_600, 560, 2_000, 80, 220, 4, 560, 920, 1280, 500, 45_000, 4);
     }
 
     /**
@@ -317,6 +439,20 @@ public record WeaponTuning(
                 case PHASER_ARRAY -> capitalPhaserArray();
                 case NULLSTAR -> capitalNullstar();
                 case FLAK -> capitalFlak();
+            };
+            case SUPERCAPITAL -> switch (kind) {
+                case BEAM -> supercapitalBeam();
+                case SPINAL -> supercapitalSpinal();
+                case PHASER_ARRAY -> supercapitalPhaserArray();
+                case NULLSTAR -> supercapitalNullstar();
+                case FLAK -> supercapitalFlak();
+            };
+            case STRATEGIC -> switch (kind) {
+                case BEAM -> strategicBeam();
+                case SPINAL -> strategicSpinal();
+                case PHASER_ARRAY -> strategicPhaserArray();
+                case NULLSTAR -> strategicNullstar();
+                case FLAK -> strategicFlak();
             };
         };
     }

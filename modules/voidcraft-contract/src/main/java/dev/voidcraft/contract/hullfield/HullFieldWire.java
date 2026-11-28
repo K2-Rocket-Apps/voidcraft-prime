@@ -43,11 +43,17 @@ import java.util.OptionalLong;
  */
 public final class HullFieldWire {
 
-    /** The wire version of every payload here: 2 adds the transport inhibitors to the Defense console's report. */
-    public static final int VERSION = 2;
+    /**
+     * The wire version of every payload here: 2 adds the transport inhibitors to the Defense console's report; 3
+     * (ADR-0174) carries a field's cell count as a short, for the 384-cell fields of the classes above capital.
+     */
+    public static final int VERSION = 3;
 
-    /** The most bytes one ship's state may take. */
-    public static final int STATE_BYTES = 24_576;
+    /**
+     * The most bytes one ship's state may take: 32 field headers, {@link HullFieldStateProjection#MAX_TOTAL_FIELD_CELLS}
+     * cells at 13 bytes and 63 emitters fit with room to spare.
+     */
+    public static final int STATE_BYTES = 32_768;
 
     /** The most bytes one event may take. */
     public static final int EVENT_BYTES = 64;
@@ -115,7 +121,7 @@ public final class HullFieldWire {
                 out.writeInt(field.formAge());
                 out.writeByte(field.formTicks());
                 out.writeByte(field.projectionTicks());
-                out.writeByte(field.cells().size());
+                out.writeShort(field.cells().size());
                 for (Map.Entry<BlockCell, Integer> cell : field.cells().entrySet()) {
                     writeCell(out, cell.getKey());
                     out.writeByte(cell.getValue());
@@ -173,7 +179,10 @@ public final class HullFieldWire {
                 int formAge = in.readInt();
                 int formTicks = in.readUnsignedByte();
                 int projectionTicks = in.readUnsignedByte();
-                int cellCount = count(in, HullFieldStateProjection.MAX_FIELD_CELLS, "cells");
+                int cellCount = in.readUnsignedShort();
+                if (cellCount > HullFieldStateProjection.MAX_FIELD_CELLS) {
+                    throw new IllegalArgumentException("too many cells");
+                }
                 Map<BlockCell, Integer> cells = new LinkedHashMap<>();
                 for (int c = 0; c < cellCount; c++) {
                     if (cells.put(readCell(in), in.readUnsignedByte()) != null) {

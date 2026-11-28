@@ -47,6 +47,12 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
     private static final Shape LIGHT = new Shape(4f, 5f, new float[] {0f}, 2f, 10f, "_light");
     private static final Shape STANDARD = new Shape(5f, 5f, new float[] {-2.5f, 2.5f}, 2f, 11f, "");
     private static final Shape CAPITAL = new Shape(6f, 6f, new float[] {-3.75f, 0f, 3.75f}, 2.5f, 13f, "_capital");
+    /** ADR-0174: a broader, taller housing with four barrels. */
+    private static final Shape SUPERCAPITAL = new Shape(6.5f, 6.5f, new float[] {-4.5f, -1.5f, 1.5f, 4.5f}, 2.25f,
+            14f, "_supercapital");
+    /** ADR-0174: the widest housing, five barrels and the longest reach. */
+    private static final Shape STRATEGIC = new Shape(7f, 7f, new float[] {-5f, -2.5f, 0f, 2.5f, 5f}, 2f, 15f,
+            "_strategic");
 
     @SuppressWarnings("deprecation")
     static void registerAll() {
@@ -141,6 +147,8 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
             case CAPITAL -> CAPITAL;
+            case SUPERCAPITAL -> SUPERCAPITAL;
+            case STRATEGIC -> STRATEGIC;
         };
         TextureAtlasSprite housing = atlas.apply(texture("flak_cannon_housing" + shape.suffix()));
         TextureAtlasSprite barrel = atlas.apply(texture("flak_cannon_barrel" + shape.suffix()));

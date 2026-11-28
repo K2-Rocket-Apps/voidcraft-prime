@@ -91,6 +91,7 @@ final class RepairDroneModel extends GeoModel<RepairDroneEntity> {
             case LIGHT -> .52;
             case STANDARD -> .96;
             case CAPITAL -> 1.38;
+            case SUPERCAPITAL, STRATEGIC -> throw dev.voidcraft.model.drone.DroneGrades.refuse(drone.grade());
         };
         double weight = drone.state() == DroneState.SCANNING
                 ? Mth.clamp((drone.stateTicks() + partial - 10) / 10, 0, 1) : 1;

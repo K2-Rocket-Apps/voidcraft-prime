@@ -88,6 +88,12 @@ public record ReactorTuning(
                 capitalCoreDefaults());
     }
 
+    /** The supercapital core's profile, one instance, as every class's profile is (ADR-0174). */
+    public static final ReactorProfile SUPERCAPITAL_CORE = supercapitalCoreDefaults();
+
+    /** The strategic core's profile, one instance (ADR-0174). */
+    public static final ReactorProfile STRATEGIC_CORE = strategicCoreDefaults();
+
     /** The shipped default balance. Tests may build stricter tunings. */
     public static ReactorTuning defaults() {
         ReactorProfile auxiliary = new ReactorProfile(
@@ -134,6 +140,38 @@ public record ReactorTuning(
     }
 
     /**
+     * The supercapital reactor core's profile (ADR-0174).
+     *
+     * <p>Unlike the light and capital cores, it is <b>not</b> coolable flat out: 16,384 W at 50 heat per
+     * hundred watts is 8,192 heat, plus 24 idle, against 7,400 removed per tick, so its continuous line is
+     * about 90% of its declared output. Above that line it gains 816 heat a tick at 100%, reaching WARNING
+     * (600,000) after about 735 ticks: a sprint of some 37 seconds, after which its coolant boils and the
+     * crew must flush, derate or scram. {@code ReactorClassCoolingTest} holds both halves.
+     *
+     * @return the profile
+     */
+    public static ReactorProfile supercapitalCoreDefaults() {
+        return new ReactorProfile(
+                384, 768, 50, 24, 150, 12, 7_400, 48, 96_000, 96, 120, 120_000, 24_000,
+                600_000, 900_000, 1_200_000, true, 300, 600, 5);
+    }
+
+    /**
+     * The strategic reactor core's profile (ADR-0174).
+     *
+     * <p>Coolable continuously at about 80% of its 65,536 W: 32,768 heat plus 64 idle at 100% against
+     * 26,300 removed per tick, a net 6,532 a tick that reaches WARNING (4,800,000) after about 735 ticks.
+     * It ramps at 1,024 W a tick, so it takes 64 ticks to come to full output, and restarts in 400.
+     *
+     * @return the profile
+     */
+    public static ReactorProfile strategicCoreDefaults() {
+        return new ReactorProfile(
+                1_024, 2_048, 50, 64, 150, 32, 26_300, 128, 256_000, 256, 320, 960_000, 64_000,
+                4_800_000, 7_200_000, 9_600_000, true, 400, 2_048, 5);
+    }
+
+    /**
      * The profile a standard generator of the given declared capacity uses.
      *
      * @param declaredCapacityWatts the node's declared capacity
@@ -160,6 +198,8 @@ public record ReactorTuning(
             case STANDARD -> profileFor(declaredCapacityWatts);
             case LIGHT -> lightCore;
             case CAPITAL -> capitalCore;
+            case SUPERCAPITAL -> SUPERCAPITAL_CORE;
+            case STRATEGIC -> STRATEGIC_CORE;
         };
     }
 }

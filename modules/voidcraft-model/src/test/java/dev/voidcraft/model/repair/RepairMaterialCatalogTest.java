@@ -130,6 +130,10 @@ class RepairMaterialCatalogTest {
         for (ComponentGrade grade : ComponentGrade.values()) {
             assertEquals(true, RepairMaterialCatalog.mayRepair(ComponentGrade.CAPITAL, grade));
         }
+        // ADR-0174 D4: drones stay three-class, so supercapital and strategic work is capital work for the crew rule.
+        assertEquals(false, RepairMaterialCatalog.mayRepair(ComponentGrade.STANDARD, ComponentGrade.SUPERCAPITAL));
+        assertEquals(false, RepairMaterialCatalog.mayRepair(ComponentGrade.STANDARD, ComponentGrade.STRATEGIC));
+        assertEquals(ComponentGrade.CAPITAL, RepairMaterialCatalog.workGrade(ComponentGrade.STRATEGIC));
     }
 
     @Test

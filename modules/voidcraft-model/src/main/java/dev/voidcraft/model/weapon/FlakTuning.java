@@ -96,6 +96,8 @@ public record FlakTuning(
             case LIGHT -> new FlakTuning(ComponentGrade.LIGHT, 150, 2, 1, 12, 150, 0.85, 6);
             case STANDARD -> new FlakTuning(ComponentGrade.STANDARD, 300, 3, 2, 10, 200, 1.15, 10);
             case CAPITAL -> new FlakTuning(ComponentGrade.CAPITAL, 600, 5, 3, 8, 300, 1.75, 18);
+            case SUPERCAPITAL -> new FlakTuning(ComponentGrade.SUPERCAPITAL, 1_200, 6, 4, 7, 400, 2.4, 26);
+            case STRATEGIC -> new FlakTuning(ComponentGrade.STRATEGIC, 2_000, 8, 5, 6, 500, 3.2, 36);
         };
     }
 
@@ -204,13 +206,14 @@ public record FlakTuning(
     }
 
     /**
-     * Whether a mount of this class may fire a Barrage. Only the Capital cannon does.
+     * Whether a mount of this class may fire a Barrage: the capital cannon and every class above it
+     * (ADR-0174).
      *
      * @param grade the mount's class
-     * @return true for {@link ComponentGrade#CAPITAL}
+     * @return true for capital, supercapital and strategic
      */
     public static boolean barrageAllowed(ComponentGrade grade) {
-        return grade == ComponentGrade.CAPITAL;
+        return grade.atLeast(ComponentGrade.CAPITAL);
     }
 
     /**

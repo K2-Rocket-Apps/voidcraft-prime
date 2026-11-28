@@ -18,6 +18,12 @@ public record PatternBufferRatings(int idleWatts, int activeWatts) {
     /** The capital buffer. */
     public static final PatternBufferRatings CAPITAL = new PatternBufferRatings(60, 400);
 
+    /** A supercapital buffer (ADR-0174). */
+    public static final PatternBufferRatings SUPERCAPITAL = new PatternBufferRatings(120, 800);
+
+    /** A strategic buffer (ADR-0174). */
+    public static final PatternBufferRatings STRATEGIC = new PatternBufferRatings(240, 1_600);
+
     public PatternBufferRatings {
         if (idleWatts <= 0 || activeWatts < idleWatts) {
             throw new IllegalArgumentException("a buffer draws a positive idle and no less while active, got "
@@ -27,9 +33,14 @@ public record PatternBufferRatings(int idleWatts, int activeWatts) {
 
     /**
      * @param grade a buffer's class
-     * @return its ratings: CAPITAL's, or the standard buffer's for any other class
+     * @return its ratings: the standard buffer's for light and standard, and each larger class's own
      */
     public static PatternBufferRatings of(ComponentGrade grade) {
-        return Objects.requireNonNull(grade, "grade") == ComponentGrade.CAPITAL ? CAPITAL : STANDARD;
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT, STANDARD -> STANDARD;
+            case CAPITAL -> CAPITAL;
+            case SUPERCAPITAL -> SUPERCAPITAL;
+            case STRATEGIC -> STRATEGIC;
+        };
     }
 }

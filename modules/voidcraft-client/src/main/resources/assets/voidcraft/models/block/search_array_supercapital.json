@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/shield_emitter_supercapital",
+    "front": "voidcraft:block/jammer_array_supercapital",
+    "side": "voidcraft:block/shield_emitter_supercapital"
+  }
+}

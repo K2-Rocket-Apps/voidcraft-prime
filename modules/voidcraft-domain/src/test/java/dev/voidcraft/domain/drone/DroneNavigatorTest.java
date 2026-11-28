@@ -189,7 +189,7 @@ class DroneNavigatorTest {
         DroneNavigator nav = new DroneNavigator(new DroneRig.Airspace());
         BlockCell yard = new BlockCell(-28_000_012, 39, 28_000_614);
         BlockCell target = yard.offset(8, 0, 0);
-        for (ComponentGrade grade : ComponentGrade.values()) {
+        for (ComponentGrade grade : ComponentGrade.throughCapital()) { // drones stay three-class (ADR-0174 D4)
             var work = new DroneNavigator.Request(SHIP, yard, target, grade, false);
             var path = assertInstanceOf(DroneNavigator.Plan.Found.class, nav.plan(work, new TickStamp(1))).path();
             assertEquals(yard, path.get(0));

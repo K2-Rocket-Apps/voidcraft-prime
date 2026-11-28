@@ -14,6 +14,8 @@ public final class PointDefenseIds {
     /** Issue #271's class variants: {@code GradedBlocks.variant} of the id above. */
     public static final ResourceLocation MOUNT_LIGHT = id("pointdefense_mount_light");
     public static final ResourceLocation MOUNT_CAPITAL = id("pointdefense_mount_capital");
+    public static final ResourceLocation MOUNT_SUPERCAPITAL = id("pointdefense_mount_supercapital");
+    public static final ResourceLocation MOUNT_STRATEGIC = id("pointdefense_mount_strategic");
 
     private PointDefenseIds() {
     }

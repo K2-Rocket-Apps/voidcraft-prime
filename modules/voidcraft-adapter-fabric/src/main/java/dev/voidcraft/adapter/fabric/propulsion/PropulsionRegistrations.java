@@ -48,14 +48,26 @@ public final class PropulsionRegistrations {
             actuator(ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.LIGHT));
     public static final Block THRUSTER_CAPITAL_BLOCK = thruster(MapColor.COLOR_LIGHT_BLUE, 4.5f, 13.5f,
             actuator(ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.CAPITAL));
+    public static final Block THRUSTER_SUPERCAPITAL_BLOCK = thruster(MapColor.COLOR_LIGHT_BLUE, 4.5f, 13.5f,
+            actuator(ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.SUPERCAPITAL));
+    public static final Block THRUSTER_STRATEGIC_BLOCK = thruster(MapColor.COLOR_LIGHT_BLUE, 4.5f, 13.5f,
+            actuator(ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.STRATEGIC));
     public static final Block MAIN_ENGINE_LIGHT_BLOCK = thruster(MapColor.COLOR_BLUE, 2.5f, 8.0f,
             actuator(ThrusterRatings.Family.MAIN_ENGINE, ComponentGrade.LIGHT));
     public static final Block MAIN_ENGINE_CAPITAL_BLOCK = thruster(MapColor.COLOR_BLUE, 5.0f, 15.0f,
             actuator(ThrusterRatings.Family.MAIN_ENGINE, ComponentGrade.CAPITAL));
+    public static final Block MAIN_ENGINE_SUPERCAPITAL_BLOCK = thruster(MapColor.COLOR_BLUE, 5.0f, 15.0f,
+            actuator(ThrusterRatings.Family.MAIN_ENGINE, ComponentGrade.SUPERCAPITAL));
+    public static final Block MAIN_ENGINE_STRATEGIC_BLOCK = thruster(MapColor.COLOR_BLUE, 5.0f, 15.0f,
+            actuator(ThrusterRatings.Family.MAIN_ENGINE, ComponentGrade.STRATEGIC));
     public static final Block LIFT_ENGINE_LIGHT_BLOCK = thruster(MapColor.COLOR_BLUE, 2.5f, 8.0f,
             actuator(ThrusterRatings.Family.LIFT_ENGINE, ComponentGrade.LIGHT));
     public static final Block LIFT_ENGINE_CAPITAL_BLOCK = thruster(MapColor.COLOR_BLUE, 5.0f, 15.0f,
             actuator(ThrusterRatings.Family.LIFT_ENGINE, ComponentGrade.CAPITAL));
+    public static final Block LIFT_ENGINE_SUPERCAPITAL_BLOCK = thruster(MapColor.COLOR_BLUE, 5.0f, 15.0f,
+            actuator(ThrusterRatings.Family.LIFT_ENGINE, ComponentGrade.SUPERCAPITAL));
+    public static final Block LIFT_ENGINE_STRATEGIC_BLOCK = thruster(MapColor.COLOR_BLUE, 5.0f, 15.0f,
+            actuator(ThrusterRatings.Family.LIFT_ENGINE, ComponentGrade.STRATEGIC));
 
     private PropulsionRegistrations() {
     }
@@ -67,20 +79,32 @@ public final class PropulsionRegistrations {
         registerBlock(PropulsionIds.LIFT_ENGINE, LIFT_ENGINE_BLOCK);
         registerBlock(PropulsionIds.THRUSTER_LIGHT, THRUSTER_LIGHT_BLOCK);
         registerBlock(PropulsionIds.THRUSTER_CAPITAL, THRUSTER_CAPITAL_BLOCK);
+        registerBlock(PropulsionIds.THRUSTER_SUPERCAPITAL, THRUSTER_SUPERCAPITAL_BLOCK);
+        registerBlock(PropulsionIds.THRUSTER_STRATEGIC, THRUSTER_STRATEGIC_BLOCK);
         registerBlock(PropulsionIds.MAIN_ENGINE_LIGHT, MAIN_ENGINE_LIGHT_BLOCK);
         registerBlock(PropulsionIds.MAIN_ENGINE_CAPITAL, MAIN_ENGINE_CAPITAL_BLOCK);
+        registerBlock(PropulsionIds.MAIN_ENGINE_SUPERCAPITAL, MAIN_ENGINE_SUPERCAPITAL_BLOCK);
+        registerBlock(PropulsionIds.MAIN_ENGINE_STRATEGIC, MAIN_ENGINE_STRATEGIC_BLOCK);
         registerBlock(PropulsionIds.LIFT_ENGINE_LIGHT, LIFT_ENGINE_LIGHT_BLOCK);
         registerBlock(PropulsionIds.LIFT_ENGINE_CAPITAL, LIFT_ENGINE_CAPITAL_BLOCK);
+        registerBlock(PropulsionIds.LIFT_ENGINE_SUPERCAPITAL, LIFT_ENGINE_SUPERCAPITAL_BLOCK);
+        registerBlock(PropulsionIds.LIFT_ENGINE_STRATEGIC, LIFT_ENGINE_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(THRUSTER_BLOCK);
             entries.accept(MAIN_ENGINE_BLOCK);
             entries.accept(LIFT_ENGINE_BLOCK);
             entries.accept(THRUSTER_LIGHT_BLOCK);
             entries.accept(THRUSTER_CAPITAL_BLOCK);
+            entries.accept(THRUSTER_SUPERCAPITAL_BLOCK);
+            entries.accept(THRUSTER_STRATEGIC_BLOCK);
             entries.accept(MAIN_ENGINE_LIGHT_BLOCK);
             entries.accept(MAIN_ENGINE_CAPITAL_BLOCK);
+            entries.accept(MAIN_ENGINE_SUPERCAPITAL_BLOCK);
+            entries.accept(MAIN_ENGINE_STRATEGIC_BLOCK);
             entries.accept(LIFT_ENGINE_LIGHT_BLOCK);
             entries.accept(LIFT_ENGINE_CAPITAL_BLOCK);
+            entries.accept(LIFT_ENGINE_SUPERCAPITAL_BLOCK);
+            entries.accept(LIFT_ENGINE_STRATEGIC_BLOCK);
         });
     }
 

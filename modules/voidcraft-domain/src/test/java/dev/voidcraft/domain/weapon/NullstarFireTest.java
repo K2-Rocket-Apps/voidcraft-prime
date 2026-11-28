@@ -63,6 +63,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+/*
+ * ADR-0174 D6: the 250,000 EU round these cases were written against was the capital round; the owner reduced capital
+ * to 100,000 and gave the same round, unchanged, to the strategic class, so the cases follow the round.
+ */
 /** Nullstar mount: fire spends the capacitor and launches one guided round, never an instant ray. */
 class NullstarFireTest {
 
@@ -118,7 +122,7 @@ class NullstarFireTest {
 
     @Test
     void capitalFireSpawnsOneGuidedNullstarAndEmptiesCapacitor() {
-        ComponentRecord mount = registerNullstar(ComponentGrade.CAPITAL, ready(ComponentGrade.CAPITAL));
+        ComponentRecord mount = registerNullstar(ComponentGrade.STRATEGIC, ready(ComponentGrade.STRATEGIC));
 
         assertTrue(fire(mount).isAvailable());
         WeaponState after = state(mount);
@@ -130,7 +134,7 @@ class NullstarFireTest {
         List<ProjectileState> live = projectiles.allInDimension(WeaponRaycastFixture.OVERWORLD);
         assertEquals(1, live.size());
         ProjectileState round = live.get(0);
-        assertEquals(Optional.of(ComponentGrade.CAPITAL), ProjectileTuning.nullstarGrade(round.tuning()));
+        assertEquals(Optional.of(ComponentGrade.STRATEGIC), ProjectileTuning.nullstarGrade(round.tuning()));
         assertEquals(250_000, round.tuning().warhead().energy());
         assertEquals(GuidanceMode.LOCK_FOLLOWING, round.tuning().guidanceMode());
         assertEquals(lock, round.target());
@@ -159,10 +163,10 @@ class NullstarFireTest {
     @Test
     void refusesWhenNotChargedCoolingOrCritical() {
         assertFault(WeaponFaultCode.INSUFFICIENT_CHARGE,
-                fire(registerNullstar(ComponentGrade.CAPITAL, WeaponState.initial())));
-        assertFault(WeaponFaultCode.ON_COOLDOWN, fire(registerNullstar(ComponentGrade.CAPITAL,
+                fire(registerNullstar(ComponentGrade.STRATEGIC, WeaponState.initial())));
+        assertFault(WeaponFaultCode.ON_COOLDOWN, fire(registerNullstar(ComponentGrade.STRATEGIC,
                 new WeaponState(250_000, 0, 10, ThermalAlarmLevel.NOMINAL))));
-        assertFault(WeaponFaultCode.OVERHEATED, fire(registerNullstar(ComponentGrade.CAPITAL,
+        assertFault(WeaponFaultCode.OVERHEATED, fire(registerNullstar(ComponentGrade.STRATEGIC,
                 new WeaponState(250_000, 900, 0, ThermalAlarmLevel.CRITICAL))));
         assertTrue(projectiles.allInDimension(WeaponRaycastFixture.OVERWORLD).isEmpty());
     }
@@ -180,13 +184,13 @@ class NullstarFireTest {
 
     @Test
     void secondFireWhileInFlightIsRefused() {
-        ComponentRecord mount = registerNullstar(ComponentGrade.CAPITAL, ready(ComponentGrade.CAPITAL));
+        ComponentRecord mount = registerNullstar(ComponentGrade.STRATEGIC, ready(ComponentGrade.STRATEGIC));
         fire(mount).orElseThrow();
         resolve();
         ComponentRecord spent = registry.get(mount.key(), mount.ship()).orElseThrow();
         registry.update(spent.key(), spent.ship(), spent.revision(), spent.health(), spent.operatingState(),
                 Optional.of(new WeaponExtension(WeaponTypes.NULLSTAR_MOUNT, WeaponKind.NULLSTAR, 500,
-                        ready(ComponentGrade.CAPITAL))), ComponentCause.FIXTURE, stamp());
+                        ready(ComponentGrade.STRATEGIC))), ComponentCause.FIXTURE, stamp());
 
         WeaponResult<Void> again = fire(mount);
 
@@ -202,7 +206,7 @@ class NullstarFireTest {
                         new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new)),
                         Optional.empty()),
                 damage, ports, blocks, NoForeignShips.INSTANCE, Optional.empty());
-        ComponentRecord mount = registerNullstar(ComponentGrade.CAPITAL, ready(ComponentGrade.CAPITAL));
+        ComponentRecord mount = registerNullstar(ComponentGrade.STRATEGIC, ready(ComponentGrade.STRATEGIC));
 
         assertFault(WeaponFaultCode.WEAPON_UNKNOWN,
                 bare.requestFire(WeaponCommandOrigin.SERVER, handle, mount.key(), FORWARD, 1L, stamp()));

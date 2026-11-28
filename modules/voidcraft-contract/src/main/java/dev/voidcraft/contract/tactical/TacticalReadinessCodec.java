@@ -46,15 +46,17 @@ public final class TacticalReadinessCodec {
      * Version 4 (ADR-0081, Issue #289) is version 3 with a sixth byte per tractor row — a tow length or the
      * distance to a dock — a third bit for what the beam is doing, so TOW and DOCK ride too, and in the fault
      * byte's spare bits whether a DOCK reports its craft docked and whether this seat's engage keys aim at its
-     * designation.
+     * designation. Version 5 (ADR-0174) widens the class to three bits for the two classes above capital: a
+     * mount row's packed byte carries class 0-2, sector 3-5 and bearing 6; a bank's packed byte class 0-2 and
+     * its hold 3-5; and a tractor row gains a seventh byte, its class, leaving bits 0-1 of its first byte zero.
      */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
 
     /** Bytes one bank row takes on the wire, fixed. */
     public static final int BANK_ROW_BYTES = 9;
 
     /** Bytes one tractor row takes on the wire before its optional contact token. */
-    public static final int TRACTOR_ROW_BYTES = 6;
+    public static final int TRACTOR_ROW_BYTES = 7;
 
     /** The largest fault code a tractor row's fault byte carries in its low five bits, plus one. */
     private static final int TRACTOR_FAULT_MASK = 0x1F;
@@ -125,7 +127,7 @@ public final class TacticalReadinessCodec {
                 out.writeByte(bank.ready());
                 out.writeByte(bank.bearing());
                 out.writeByte(bank.readyBearing());
-                out.writeByte(bank.grade().ordinal() | bank.hold().ordinal() << 2);
+                out.writeByte(bank.grade().ordinal() | bank.hold().ordinal() << 3);
                 out.writeByte(bank.heatPermille() / TacticalReadinessProjection.DISPLAY_STEP_PERMILLE);
                 out.writeByte(bank.cooldownSeconds());
                 out.writeByte(bank.rounds());
@@ -223,12 +225,12 @@ public final class TacticalReadinessCodec {
                 int bearing = in.readUnsignedByte();
                 int readyBearing = in.readUnsignedByte();
                 int packed = in.readUnsignedByte();
-                if (packed >>> 5 != 0) {
+                if (packed >>> 6 != 0) {
                     throw new IllegalArgumentException("a bank's packed byte carries unknown bits");
                 }
                 banks.add(new BankReadiness(bank, mounts, ready, bearing, readyBearing,
-                        constant(ComponentGrade.values(), packed & 0x3),
-                        constant(BankHold.values(), packed >>> 2),
+                        constant(ComponentGrade.values(), packed & 0x7),
+                        constant(BankHold.values(), packed >>> 3),
                         in.readUnsignedByte() * TacticalReadinessProjection.DISPLAY_STEP_PERMILLE,
                         in.readUnsignedByte(),
                         in.readUnsignedByte()));
@@ -262,7 +264,7 @@ public final class TacticalReadinessCodec {
      */
     private static void writeTractor(DataOutputStream out, TractorEmitterReadiness row) throws IOException {
         int mode = row.linkMode().map(value -> value.ordinal() + 1).orElse(0);
-        out.writeByte(row.grade().ordinal() | (row.operational() ? 1 << 2 : 0) | (row.engaging() ? 1 << 3 : 0)
+        out.writeByte((row.operational() ? 1 << 2 : 0) | (row.engaging() ? 1 << 3 : 0)
                 | (mode & 0x3) << 4 | row.power().ordinal() << 6);
         out.writeByte(row.strengthPermille() / TractorEmitterReadiness.STRENGTH_STEP_PERMILLE | (mode >>> 2) << 7);
         out.writeByte(row.alarm().ordinal() | row.relation().ordinal() << 2
@@ -271,6 +273,7 @@ public final class TacticalReadinessCodec {
         int fault = row.lastFault().map(value -> value.ordinal() + 1).orElse(0);
         out.writeByte(fault | (row.docked() ? 1 << 5 : 0) | (row.aimsAtDesignation() ? 1 << 6 : 0));
         out.writeByte(row.towMetres());
+        out.writeByte(row.grade().ordinal());
         if (row.contact().isPresent()) {
             out.writeLong(row.contact().get().value());
         }
@@ -278,7 +281,9 @@ public final class TacticalReadinessCodec {
 
     private static TractorEmitterReadiness readTractor(DataInputStream in, int slot) throws IOException {
         int state = in.readUnsignedByte();
-        ComponentGrade grade = constant(ComponentGrade.values(), state & 0x3);
+        if ((state & 0x3) != 0) {
+            throw new IllegalArgumentException("a tractor's state byte carries unknown bits");
+        }
         int strengthByte = in.readUnsignedByte();
         int mode = (state >>> 4) & 0x3 | (strengthByte >>> 7) << 2;
         Optional<TractorMode> linkMode = optionalConstant(TractorMode.values(), mode);
@@ -299,6 +304,7 @@ public final class TacticalReadinessCodec {
         Optional<TractorFaultCode> lastFault =
                 optionalConstant(TractorFaultCode.values(), faultByte & TRACTOR_FAULT_MASK);
         int towMetres = in.readUnsignedByte();
+        ComponentGrade grade = constant(ComponentGrade.values(), in.readUnsignedByte());
         boolean named = relation == FireTargetRelation.DESIGNATED || relation == FireTargetRelation.OTHER_CONTACT;
         Optional<ContactToken> contact = named ? Optional.of(new ContactToken(in.readLong())) : Optional.empty();
         return new TractorEmitterReadiness(slot, grade, (state & 1 << 2) != 0, (state & 1 << 3) != 0, linkMode,
@@ -307,24 +313,24 @@ public final class TacticalReadinessCodec {
                 towMetres, (faultByte & 1 << 5) != 0);
     }
 
-    /** A mount row's class, sector and bearing flag in one byte: class in bits 0-1, sector 2-4, bearing 5. */
+    /** A mount row's class, sector and bearing flag in one byte: class in bits 0-2, sector 3-5, bearing 6. */
     private static int placement(ComponentGrade grade, BankSector sector, boolean bearing) {
-        return grade.ordinal() | sector.ordinal() << 2 | (bearing ? 1 << 5 : 0);
+        return grade.ordinal() | sector.ordinal() << 3 | (bearing ? 1 << 6 : 0);
     }
 
     private static ComponentGrade gradeOf(int placed) {
-        if (placed >>> 6 != 0) {
+        if (placed >>> 7 != 0) {
             throw new IllegalArgumentException("a mount's packed byte carries unknown bits");
         }
-        return constant(ComponentGrade.values(), placed & 0x3);
+        return constant(ComponentGrade.values(), placed & 0x7);
     }
 
     private static BankSector sectorOf(int placed) {
-        return constant(BankSector.values(), (placed >>> 2) & 0x7);
+        return constant(BankSector.values(), (placed >>> 3) & 0x7);
     }
 
     private static boolean bearingOf(int placed) {
-        return (placed & 1 << 5) != 0;
+        return (placed & 1 << 6) != 0;
     }
 
     private static void writeOptionalOrdinal(DataOutputStream out, Optional<Integer> ordinal) throws IOException {

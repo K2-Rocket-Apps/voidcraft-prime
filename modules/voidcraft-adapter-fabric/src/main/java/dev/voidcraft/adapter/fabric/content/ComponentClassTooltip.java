@@ -77,7 +77,7 @@ public final class ComponentClassTooltip {
     }
 
     /**
-     * A cool blue for light and gold for capital, the nearest chat colours to the blue-grey and
+     * A cool blue for light, gold for capital, light purple for supercapital and dark aqua for strategic, the nearest chat colours to the blue-grey and
      * amber bands the class textures carry, so a block's tooltip and its faces say the same thing.
      */
     private static ChatFormatting colourOf(ComponentGrade grade) {
@@ -85,6 +85,9 @@ public final class ComponentClassTooltip {
             case LIGHT -> ChatFormatting.AQUA;
             case STANDARD -> ChatFormatting.WHITE;
             case CAPITAL -> ChatFormatting.GOLD;
+            // ADR-0174: violet-white for supercapital and cyan-white for strategic, as their bands are drawn.
+            case SUPERCAPITAL -> ChatFormatting.LIGHT_PURPLE;
+            case STRATEGIC -> ChatFormatting.DARK_AQUA;
         };
     }
 }

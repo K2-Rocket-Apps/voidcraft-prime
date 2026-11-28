@@ -37,6 +37,12 @@ public final class TransporterRegistrations {
     public static final Block CORE_CAPITAL_BLOCK = new TransporterMachineBlock(
             conditioned(4.5f, MapColor.COLOR_LIGHT_BLUE),
             ComponentClassStats.transporterCore(ComponentGrade.CAPITAL), true);
+    public static final Block CORE_SUPERCAPITAL_BLOCK = new TransporterMachineBlock(
+            conditioned(4.5f, MapColor.COLOR_LIGHT_BLUE),
+            ComponentClassStats.transporterCore(ComponentGrade.SUPERCAPITAL), true);
+    public static final Block CORE_STRATEGIC_BLOCK = new TransporterMachineBlock(
+            conditioned(4.5f, MapColor.COLOR_LIGHT_BLUE),
+            ComponentClassStats.transporterCore(ComponentGrade.STRATEGIC), true);
 
     /** The standard transport inhibitor (plan section 5.8): wall-mounted, lit while it is on and served. */
     public static final Block INHIBITOR_BLOCK = inhibitor(ComponentGrade.STANDARD, 3.0f);
@@ -46,12 +52,16 @@ public final class TransporterRegistrations {
 
     /** The capital transport inhibitor: its room and two rooms beyond. */
     public static final Block INHIBITOR_CAPITAL_BLOCK = inhibitor(ComponentGrade.CAPITAL, 4.5f);
+    public static final Block INHIBITOR_SUPERCAPITAL_BLOCK = inhibitor(ComponentGrade.SUPERCAPITAL, 4.5f);
+    public static final Block INHIBITOR_STRATEGIC_BLOCK = inhibitor(ComponentGrade.STRATEGIC, 4.5f);
 
     /** The standard projector table (plan section 5.7): the bound console's hologram, larger, over the table. */
     public static final Block PROJECTOR_BLOCK = projector(ComponentGrade.STANDARD, 3.0f);
 
     /** The capital projector table: a taller volume at a finer level of detail. */
     public static final Block PROJECTOR_CAPITAL_BLOCK = projector(ComponentGrade.CAPITAL, 4.5f);
+    public static final Block PROJECTOR_SUPERCAPITAL_BLOCK = projector(ComponentGrade.SUPERCAPITAL, 4.5f);
+    public static final Block PROJECTOR_STRATEGIC_BLOCK = projector(ComponentGrade.STRATEGIC, 4.5f);
 
     /** The communicator (ADR-0152 Amendment 8): one a stack, as it is paired to one holder and one ship. */
     public static final CommunicatorItem COMMUNICATOR = new CommunicatorItem(new FabricItemSettings().stacksTo(1));
@@ -105,6 +115,12 @@ public final class TransporterRegistrations {
     public static final Block BUFFER_CAPITAL_BLOCK = new TransporterMachineBlock(
             conditioned(4.5f, MapColor.COLOR_CYAN),
             ComponentClassStats.patternBuffer(ComponentGrade.CAPITAL), true);
+    public static final Block BUFFER_SUPERCAPITAL_BLOCK = new TransporterMachineBlock(
+            conditioned(4.5f, MapColor.COLOR_CYAN),
+            ComponentClassStats.patternBuffer(ComponentGrade.SUPERCAPITAL), true);
+    public static final Block BUFFER_STRATEGIC_BLOCK = new TransporterMachineBlock(
+            conditioned(4.5f, MapColor.COLOR_CYAN),
+            ComponentClassStats.patternBuffer(ComponentGrade.STRATEGIC), true);
 
     /** The beam's motes (plan section 14.3): drawn by the client's own particle, never sent by the server. */
     public static final net.minecraft.core.particles.SimpleParticleType MOTE =
@@ -122,15 +138,23 @@ public final class TransporterRegistrations {
         machine(TransporterIds.CORE, CORE_BLOCK);
         machine(TransporterIds.CORE_LIGHT, CORE_LIGHT_BLOCK);
         machine(TransporterIds.CORE_CAPITAL, CORE_CAPITAL_BLOCK);
+        machine(TransporterIds.CORE_SUPERCAPITAL, CORE_SUPERCAPITAL_BLOCK);
+        machine(TransporterIds.CORE_STRATEGIC, CORE_STRATEGIC_BLOCK);
         machine(TransporterIds.PAD, PAD_BLOCK);
         machine(TransporterIds.EMITTER, EMITTER_BLOCK);
         machine(TransporterIds.BUFFER, BUFFER_BLOCK);
         machine(TransporterIds.BUFFER_CAPITAL, BUFFER_CAPITAL_BLOCK);
+        machine(TransporterIds.BUFFER_SUPERCAPITAL, BUFFER_SUPERCAPITAL_BLOCK);
+        machine(TransporterIds.BUFFER_STRATEGIC, BUFFER_STRATEGIC_BLOCK);
         machine(TransporterIds.INHIBITOR, INHIBITOR_BLOCK);
         machine(TransporterIds.INHIBITOR_LIGHT, INHIBITOR_LIGHT_BLOCK);
         machine(TransporterIds.INHIBITOR_CAPITAL, INHIBITOR_CAPITAL_BLOCK);
+        machine(TransporterIds.INHIBITOR_SUPERCAPITAL, INHIBITOR_SUPERCAPITAL_BLOCK);
+        machine(TransporterIds.INHIBITOR_STRATEGIC, INHIBITOR_STRATEGIC_BLOCK);
         machine(TransporterIds.PROJECTOR, PROJECTOR_BLOCK);
         machine(TransporterIds.PROJECTOR_CAPITAL, PROJECTOR_CAPITAL_BLOCK);
+        machine(TransporterIds.PROJECTOR_SUPERCAPITAL, PROJECTOR_SUPERCAPITAL_BLOCK);
+        machine(TransporterIds.PROJECTOR_STRATEGIC, PROJECTOR_STRATEGIC_BLOCK);
         machine(TransporterIds.BRIG_RECEIVER, BRIG_RECEIVER_BLOCK);
         // Its item carries its cell (the owner's decision: a world beacon is not recharged by picking it up).
         Registry.register(BuiltInRegistries.BLOCK, TransporterIds.BEACON, BEACON_BLOCK);
@@ -143,7 +167,9 @@ public final class TransporterRegistrations {
                 new ResourceLocation("voidcraft", "transporter_equipment"),
                 net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder.create(
                         TransporterEquipmentBlockEntity::new, CORE_BLOCK, CORE_LIGHT_BLOCK, CORE_CAPITAL_BLOCK,
+                        CORE_SUPERCAPITAL_BLOCK, CORE_STRATEGIC_BLOCK,
                         PAD_BLOCK, BRIG_RECEIVER_BLOCK, EMITTER_BLOCK, BUFFER_BLOCK, BUFFER_CAPITAL_BLOCK,
+                        BUFFER_SUPERCAPITAL_BLOCK, BUFFER_STRATEGIC_BLOCK,
                         BEACON_BLOCK).build()));
         Registry.register(BuiltInRegistries.PARTICLE_TYPE, TransporterParticleIds.MOTE, MOTE);
         Registry.register(BuiltInRegistries.PARTICLE_TYPE, TransporterParticleIds.SPARK, SPARK);

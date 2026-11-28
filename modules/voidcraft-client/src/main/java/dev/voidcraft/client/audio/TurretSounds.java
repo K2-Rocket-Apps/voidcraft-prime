@@ -164,7 +164,7 @@ public final class TurretSounds<K> {
         return switch (Objects.requireNonNull(grade, "grade")) {
             case LIGHT -> dev.voidcraft.model.audio.CombatCue.TURRET_TRAVERSE_LIGHT;
             case STANDARD -> dev.voidcraft.model.audio.CombatCue.TURRET_TRAVERSE_STANDARD;
-            case CAPITAL -> dev.voidcraft.model.audio.CombatCue.TURRET_TRAVERSE_CAPITAL;
+            case CAPITAL, SUPERCAPITAL, STRATEGIC -> dev.voidcraft.model.audio.CombatCue.TURRET_TRAVERSE_CAPITAL;
         };
     }
 }

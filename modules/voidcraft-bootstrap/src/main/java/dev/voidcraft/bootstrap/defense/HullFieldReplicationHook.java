@@ -461,15 +461,17 @@ public final class HullFieldReplicationHook {
                         Math.min(255, emitter.radius())));
             }
             List<HullFieldStateProjection.Field> fieldList = new ArrayList<>();
+            int cellBudget = HullFieldStateProjection.MAX_TOTAL_FIELD_CELLS;
             for (HullFieldPresentation.Field field : value.fields()) {
                 if (fieldList.size() == HullFieldStateProjection.MAX_FIELDS) {
                     break;
                 }
                 Map<BlockCell, Integer> cells = new LinkedHashMap<>();
                 for (Map.Entry<BlockCell, Integer> cell : field.cells().entrySet()) {
-                    if (cells.size() == HullFieldStateProjection.MAX_FIELD_CELLS) {
+                    if (cells.size() == HullFieldStateProjection.MAX_FIELD_CELLS || cellBudget == 0) {
                         break;
                     }
+                    cellBudget--;
                     cells.put(cell.getKey(), Math.max(0, Math.min(255, cell.getValue())));
                 }
                 int formTicks = Math.max(0, Math.min(255, field.formTicks()));

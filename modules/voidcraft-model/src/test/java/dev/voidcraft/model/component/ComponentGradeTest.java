@@ -9,6 +9,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -18,15 +19,17 @@ import org.junit.jupiter.api.Test;
 class ComponentGradeTest {
 
     @Test
-    @DisplayName("the wire codes are pinned: STANDARD 0, LIGHT 1, CAPITAL 2, and nothing else decodes")
+    @DisplayName("the wire codes are pinned: STANDARD 0, LIGHT 1, CAPITAL 2, SUPERCAPITAL 3, STRATEGIC 4, nothing else")
     void wireCodesArePinned() {
         assertEquals(0, ComponentGrade.STANDARD.wireCode());
         assertEquals(1, ComponentGrade.LIGHT.wireCode());
         assertEquals(2, ComponentGrade.CAPITAL.wireCode());
+        assertEquals(3, ComponentGrade.SUPERCAPITAL.wireCode());
+        assertEquals(4, ComponentGrade.STRATEGIC.wireCode());
         for (ComponentGrade grade : ComponentGrade.values()) {
             assertEquals(Optional.of(grade), ComponentGrade.fromWireCode(grade.wireCode()));
         }
-        for (int code : new int[] {-1, 3, 4, 127, 255, Integer.MAX_VALUE}) {
+        for (int code : new int[] {-1, 5, 6, 127, 255, Integer.MAX_VALUE}) {
             assertEquals(Optional.empty(), ComponentGrade.fromWireCode(code), "code " + code);
         }
     }
@@ -37,6 +40,32 @@ class ComponentGradeTest {
         assertEquals(new ComponentHealth(100, 100), ComponentGrade.STANDARD.freshHealth());
         assertEquals(new ComponentHealth(60, 60), ComponentGrade.LIGHT.freshHealth());
         assertEquals(new ComponentHealth(250, 250), ComponentGrade.CAPITAL.freshHealth());
+        assertEquals(new ComponentHealth(600, 600), ComponentGrade.SUPERCAPITAL.freshHealth());
+        assertEquals(new ComponentHealth(1500, 1500), ComponentGrade.STRATEGIC.freshHealth());
+    }
+
+    @Test
+    @DisplayName("ADR-0174: declaration order is size order and stays so; ordinals 0-2 keep their meaning")
+    void appendedInSizeOrder() {
+        assertEquals(List.of(ComponentGrade.LIGHT, ComponentGrade.STANDARD, ComponentGrade.CAPITAL,
+                ComponentGrade.SUPERCAPITAL, ComponentGrade.STRATEGIC), List.of(ComponentGrade.values()));
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            assertEquals(grade.ordinal() + 1, grade.sizeRank(), grade + " rank");
+            assertEquals(grade.sizeRank() > 3, grade.aboveCapital());
+        }
+        assertTrue(ComponentGrade.STRATEGIC.atLeast(ComponentGrade.CAPITAL));
+        assertTrue(!ComponentGrade.CAPITAL.atLeast(ComponentGrade.SUPERCAPITAL));
+    }
+
+    @Test
+    @DisplayName("ADR-0174: a variant path's whole final word names its class; _supercapital is never capital")
+    void variantPathsParseExactly() {
+        assertEquals(ComponentGrade.STANDARD, ComponentGrade.ofVariantPath("beam_mount"));
+        assertEquals(ComponentGrade.LIGHT, ComponentGrade.ofVariantPath("beam_mount_light"));
+        assertEquals(ComponentGrade.CAPITAL, ComponentGrade.ofVariantPath("beam_mount_capital"));
+        assertEquals(ComponentGrade.SUPERCAPITAL, ComponentGrade.ofVariantPath("beam_mount_supercapital"));
+        assertEquals(ComponentGrade.STRATEGIC, ComponentGrade.ofVariantPath("phaser_array_strategic"));
+        assertEquals(ComponentGrade.STANDARD, ComponentGrade.ofVariantPath("spinal_mount_standard_x"));
     }
 
     @Test
@@ -45,6 +74,8 @@ class ComponentGradeTest {
         assertEquals("light", ComponentGrade.LIGHT.id());
         assertEquals("standard", ComponentGrade.STANDARD.id());
         assertEquals("capital", ComponentGrade.CAPITAL.id());
+        assertEquals("supercapital", ComponentGrade.SUPERCAPITAL.id());
+        assertEquals("strategic", ComponentGrade.STRATEGIC.id());
     }
 
     @Test
@@ -53,6 +84,11 @@ class ComponentGradeTest {
         assertEquals(Set.of(ComponentGrade.STANDARD), ComponentGrade.standardOnly());
         assertEquals(EnumSet.allOf(ComponentGrade.class), ComponentGrade.all());
         assertEquals(Set.of(ComponentGrade.STANDARD, ComponentGrade.CAPITAL), ComponentGrade.standardAndCapital());
+        assertEquals(Set.of(ComponentGrade.LIGHT, ComponentGrade.STANDARD, ComponentGrade.CAPITAL),
+                ComponentGrade.throughCapital());
+        assertEquals(Set.of(ComponentGrade.STANDARD, ComponentGrade.CAPITAL, ComponentGrade.SUPERCAPITAL,
+                ComponentGrade.STRATEGIC), ComponentGrade.standardAndAbove());
+        assertThrows(UnsupportedOperationException.class, () -> ComponentGrade.throughCapital().clear());
         assertThrows(UnsupportedOperationException.class, () -> ComponentGrade.all().clear());
     }
 

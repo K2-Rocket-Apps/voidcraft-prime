@@ -87,7 +87,11 @@ public final class PowerDiscoveryRules {
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
         register(catalog, new dev.voidcraft.model.block.BlockTypeId("voidcraft", "drone_bay_feed"),
                 PowerTypes.CONSUMER, 2);
-        register(catalog, PowerTypes.CONDUIT_BLOCK, PowerTypes.CONDUIT, 0);
+        // ADR-0174 D7: the plain conduit and the supercapital and strategic trunks; a graded cell declares the
+        // rating it adds above plain conduit, which NetworkIndex sums into the network's carrying rating.
+        GradedBlocks.register(catalog, PowerTypes.CONDUIT_BLOCK, PowerTypes.TRUNK_GRADES, PowerTypes.CONDUIT, TOPICS,
+                (sample, grade) -> discovered(sample, PowerTypes.CONDUIT,
+                        PowerBlockRatings.conduitRatingBonusWatts(grade), DEFAULT_LINK_CAPACITY, grade));
         register(catalog, PowerTypes.EMERGENCY_CABLE_BLOCK, PowerTypes.CONDUIT, 0,
                 EMERGENCY_CABLE_LINK_CAPACITY);
         register(catalog, PowerTypes.BREAKER_BLOCK, PowerTypes.BREAKER, 0);

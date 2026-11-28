@@ -34,10 +34,18 @@ public final class LauncherRegistrations {
             mount(MapColor.COLOR_ORANGE, 2.5f, 8.0f, ComponentClassStats.launcherMount(ComponentGrade.LIGHT));
     public static final Block LAUNCHER_MOUNT_CAPITAL_BLOCK =
             mount(MapColor.COLOR_ORANGE, 5.0f, 15.0f, ComponentClassStats.launcherMount(ComponentGrade.CAPITAL));
+    public static final Block LAUNCHER_MOUNT_SUPERCAPITAL_BLOCK =
+            mount(MapColor.COLOR_ORANGE, 5.0f, 15.0f, ComponentClassStats.launcherMount(ComponentGrade.SUPERCAPITAL));
+    public static final Block LAUNCHER_MOUNT_STRATEGIC_BLOCK =
+            mount(MapColor.COLOR_ORANGE, 5.0f, 15.0f, ComponentClassStats.launcherMount(ComponentGrade.STRATEGIC));
     public static final Block MAGAZINE_LIGHT_BLOCK =
             magazine(MapColor.COLOR_GRAY, 2.25f, 7.0f, ComponentClassStats.magazine(ComponentGrade.LIGHT));
     public static final Block MAGAZINE_CAPITAL_BLOCK =
             magazine(MapColor.COLOR_GRAY, 4.5f, 13.5f, ComponentClassStats.magazine(ComponentGrade.CAPITAL));
+    public static final Block MAGAZINE_SUPERCAPITAL_BLOCK =
+            magazine(MapColor.COLOR_GRAY, 4.5f, 13.5f, ComponentClassStats.magazine(ComponentGrade.SUPERCAPITAL));
+    public static final Block MAGAZINE_STRATEGIC_BLOCK =
+            magazine(MapColor.COLOR_GRAY, 4.5f, 13.5f, ComponentClassStats.magazine(ComponentGrade.STRATEGIC));
 
     private LauncherRegistrations() {
     }
@@ -52,15 +60,23 @@ public final class LauncherRegistrations {
                 new BlockItem(MAGAZINE_BLOCK, new FabricItemSettings()));
         registerClassVariant(LauncherIds.LAUNCHER_MOUNT_LIGHT, LAUNCHER_MOUNT_LIGHT_BLOCK);
         registerClassVariant(LauncherIds.LAUNCHER_MOUNT_CAPITAL, LAUNCHER_MOUNT_CAPITAL_BLOCK);
+        registerClassVariant(LauncherIds.LAUNCHER_MOUNT_SUPERCAPITAL, LAUNCHER_MOUNT_SUPERCAPITAL_BLOCK);
+        registerClassVariant(LauncherIds.LAUNCHER_MOUNT_STRATEGIC, LAUNCHER_MOUNT_STRATEGIC_BLOCK);
         registerClassVariant(LauncherIds.MAGAZINE_LIGHT, MAGAZINE_LIGHT_BLOCK);
         registerClassVariant(LauncherIds.MAGAZINE_CAPITAL, MAGAZINE_CAPITAL_BLOCK);
+        registerClassVariant(LauncherIds.MAGAZINE_SUPERCAPITAL, MAGAZINE_SUPERCAPITAL_BLOCK);
+        registerClassVariant(LauncherIds.MAGAZINE_STRATEGIC, MAGAZINE_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(LAUNCHER_MOUNT_BLOCK);
             entries.accept(MAGAZINE_BLOCK);
             entries.accept(LAUNCHER_MOUNT_LIGHT_BLOCK);
             entries.accept(LAUNCHER_MOUNT_CAPITAL_BLOCK);
+            entries.accept(LAUNCHER_MOUNT_SUPERCAPITAL_BLOCK);
+            entries.accept(LAUNCHER_MOUNT_STRATEGIC_BLOCK);
             entries.accept(MAGAZINE_LIGHT_BLOCK);
             entries.accept(MAGAZINE_CAPITAL_BLOCK);
+            entries.accept(MAGAZINE_SUPERCAPITAL_BLOCK);
+            entries.accept(MAGAZINE_STRATEGIC_BLOCK);
         });
     }
 

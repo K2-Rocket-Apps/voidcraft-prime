@@ -29,6 +29,7 @@ final class DroneMechanismClock {
             case LIGHT -> 30;
             case STANDARD -> 40;
             case CAPITAL -> 52;
+            case SUPERCAPITAL, STRATEGIC -> throw dev.voidcraft.model.drone.DroneGrades.refuse(grade);
         };
         return age < duration;
     }

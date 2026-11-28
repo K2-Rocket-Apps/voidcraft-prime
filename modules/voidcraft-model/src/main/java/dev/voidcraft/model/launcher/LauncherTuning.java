@@ -125,9 +125,30 @@ public record LauncherTuning(
     }
 
     /**
+     * A supercapital launcher (ADR-0174): a siege torpedo tube drawing 1,800 W, arming in 80 ticks and
+     * cycling in 140. Heat 360 a launch against 3 a tick; thresholds scale with it.
+     *
+     * @return the siege tube's tuning
+     */
+    public static LauncherTuning siegeTorpedoTube() {
+        return new LauncherTuning(80, 140, 360, 3, 430, 720, 1000, 0, 1800);
+    }
+
+    /**
+     * A strategic launcher (ADR-0174): a strategic torpedo tube drawing 3,200 W, arming in 100 ticks and
+     * cycling in 200.
+     *
+     * @return the strategic tube's tuning
+     */
+    public static LauncherTuning strategicTorpedoTube() {
+        return new LauncherTuning(100, 200, 500, 4, 600, 1000, 1400, 0, 3200);
+    }
+
+    /**
      * Whether a launcher of this class can be chambered for this munition.
      *
-     * <p>A light launcher is a missile rack only; a capital launcher is a heavy torpedo tube only;
+     * <p>A light launcher is a missile rack only; a capital launcher is a heavy torpedo tube only, a
+     * supercapital one a siege tube and a strategic one a strategic tube (ADR-0174), each torpedoes only;
      * a standard launcher takes either, as it always has.
      *
      * @param kind the munition
@@ -140,7 +161,7 @@ public record LauncherTuning(
         return switch (grade) {
             case LIGHT -> kind == MunitionKind.MISSILE;
             case STANDARD -> kind != MunitionKind.NULLSTAR && kind != MunitionKind.FLAK;
-            case CAPITAL -> kind == MunitionKind.TORPEDO;
+            case CAPITAL, SUPERCAPITAL, STRATEGIC -> kind == MunitionKind.TORPEDO;
         };
     }
 
@@ -164,6 +185,8 @@ public record LauncherTuning(
             case STANDARD -> forKind(kind);
             case LIGHT -> lightMissileRack();
             case CAPITAL -> heavyTorpedoTube();
+            case SUPERCAPITAL -> siegeTorpedoTube();
+            case STRATEGIC -> strategicTorpedoTube();
         };
     }
 

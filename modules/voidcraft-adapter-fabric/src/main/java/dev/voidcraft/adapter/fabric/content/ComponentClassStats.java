@@ -120,9 +120,12 @@ public final class ComponentClassStats {
                     LauncherTuning.forKind(MunitionKind.MISSILE, grade).launchPowerWatts()));
         } else {
             MunitionKind only = torpedo ? MunitionKind.TORPEDO : MunitionKind.MISSILE;
-            stats.add(stat(grade == ComponentGrade.CAPITAL
-                    ? "tooltip.voidcraft.stat.chambers_heavy_torpedo"
-                    : "tooltip.voidcraft.stat.chambers_missile"));
+            stats.add(stat(switch (grade) {
+                case CAPITAL -> "tooltip.voidcraft.stat.chambers_heavy_torpedo";
+                case SUPERCAPITAL -> "tooltip.voidcraft.stat.chambers_siege_torpedo";
+                case STRATEGIC -> "tooltip.voidcraft.stat.chambers_strategic_torpedo";
+                case LIGHT, STANDARD -> "tooltip.voidcraft.stat.chambers_missile";
+            }));
             stats.add(stat("tooltip.voidcraft.stat.watts", LauncherTuning.forKind(only, grade).launchPowerWatts()));
         }
         return tooltip(grade, stats);
@@ -160,8 +163,14 @@ public final class ComponentClassStats {
     public static ComponentClassTooltip reactorCore(ComponentGrade grade) {
         List<Component> stats = new ArrayList<>();
         stats.add(stat("tooltip.voidcraft.stat.output_watts", PowerBlockRatings.reactorCoreWatts(grade)));
-        if (grade != ComponentGrade.STANDARD) {
-            stats.add(stat("tooltip.voidcraft.stat.coolable"));
+        switch (grade) {
+            case LIGHT, CAPITAL -> stats.add(stat("tooltip.voidcraft.stat.coolable"));
+            // ADR-0174: the two larger cores are coolable only up to a continuous line below full output.
+            case SUPERCAPITAL, STRATEGIC -> stats.add(stat("tooltip.voidcraft.stat.coolable_line",
+                    coolableLinePercent(grade)));
+            case STANDARD -> {
+                // ADR-0017's warp-core profile, unchanged (#241)
+            }
         }
         return tooltip(grade, stats);
     }
@@ -180,6 +189,13 @@ public final class ComponentClassStats {
         }
         if (!ShieldEmitterSupport.canOvercharge(grade)) {
             stats.add(stat("tooltip.voidcraft.stat.no_overcharge"));
+        }
+        if (grade.aboveCapital()) {
+            dev.voidcraft.model.shield.ShieldTuning shields = dev.voidcraft.model.shield.ShieldTuning.defaults();
+            long nominal = (long) shields.perEmitterCapacityWattTicks()
+                    * ShieldEmitterSupport.weightPermille(grade) / 1000L;
+            long overcharged = nominal * shields.maxOverchargePermille() / 1000L;
+            stats.add(stat("tooltip.voidcraft.stat.shield_capacity", nominal, overcharged));
         }
         return tooltip(grade, stats);
     }
@@ -291,8 +307,23 @@ public final class ComponentClassStats {
         List<Component> stats = ewar(grade);
         if (grade == ComponentGrade.CAPITAL) {
             stats.add(stat("tooltip.voidcraft.stat.decoy_rate"));
+        } else if (grade.aboveCapital()) {
+            stats.add(stat("tooltip.voidcraft.stat.decoy_rate_times", grade == ComponentGrade.SUPERCAPITAL ? 3 : 4));
         }
         return tooltip(grade, stats);
+    }
+
+    /**
+     * The share of a supercapital or strategic core's declared output its cooling sheds continuously, from the
+     * same profile the reactor runs (ADR-0174).
+     */
+    static int coolableLinePercent(ComponentGrade grade) {
+        dev.voidcraft.model.power.ReactorProfile profile =
+                dev.voidcraft.model.power.ReactorTuning.defaults().profileFor(PowerBlockRatings.reactorCoreWatts(grade),
+                        grade);
+        long sheddable = (long) profile.coolingRemovalPerTick() - profile.idleHeatPerTick();
+        long atFull = (long) PowerBlockRatings.reactorCoreWatts(grade) * profile.heatPerHundredWatts() / 100L;
+        return (int) Math.min(100L, sheddable * 100L / atFull);
     }
 
     private static List<Component> ewar(ComponentGrade grade) {

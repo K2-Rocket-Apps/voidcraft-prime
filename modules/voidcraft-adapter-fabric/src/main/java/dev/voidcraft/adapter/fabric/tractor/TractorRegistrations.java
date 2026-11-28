@@ -33,6 +33,8 @@ public final class TractorRegistrations {
 
     /** The capital tractor emitter block, harder to break like a capital mount. */
     public static final Block TRACTOR_EMITTER_CAPITAL_BLOCK = emitter(5.0f, 15.0f, ComponentGrade.CAPITAL);
+    public static final Block TRACTOR_EMITTER_SUPERCAPITAL_BLOCK = emitter(5.0f, 15.0f, ComponentGrade.SUPERCAPITAL);
+    public static final Block TRACTOR_EMITTER_STRATEGIC_BLOCK = emitter(5.0f, 15.0f, ComponentGrade.STRATEGIC);
 
     private TractorRegistrations() {
     }
@@ -44,11 +46,17 @@ public final class TractorRegistrations {
         Registry.register(BuiltInRegistries.BLOCK, TractorIds.TRACTOR_EMITTER_LIGHT, TRACTOR_EMITTER_LIGHT_BLOCK);
         registerItem(TractorIds.TRACTOR_EMITTER_LIGHT, TRACTOR_EMITTER_LIGHT_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, TractorIds.TRACTOR_EMITTER_CAPITAL, TRACTOR_EMITTER_CAPITAL_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, TractorIds.TRACTOR_EMITTER_SUPERCAPITAL, TRACTOR_EMITTER_SUPERCAPITAL_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, TractorIds.TRACTOR_EMITTER_STRATEGIC, TRACTOR_EMITTER_STRATEGIC_BLOCK);
         registerItem(TractorIds.TRACTOR_EMITTER_CAPITAL, TRACTOR_EMITTER_CAPITAL_BLOCK);
+        registerItem(TractorIds.TRACTOR_EMITTER_SUPERCAPITAL, TRACTOR_EMITTER_SUPERCAPITAL_BLOCK);
+        registerItem(TractorIds.TRACTOR_EMITTER_STRATEGIC, TRACTOR_EMITTER_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(TRACTOR_EMITTER_LIGHT_BLOCK);
             entries.accept(TRACTOR_EMITTER_BLOCK);
             entries.accept(TRACTOR_EMITTER_CAPITAL_BLOCK);
+            entries.accept(TRACTOR_EMITTER_SUPERCAPITAL_BLOCK);
+            entries.accept(TRACTOR_EMITTER_STRATEGIC_BLOCK);
         });
     }
 

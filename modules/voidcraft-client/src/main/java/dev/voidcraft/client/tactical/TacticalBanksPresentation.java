@@ -167,7 +167,7 @@ public final class TacticalBanksPresentation {
         boolean carried = false;
         for (WeaponMountReadiness weapon : weapons) {
             if (weapon.kind() == dev.voidcraft.model.weapon.WeaponKind.FLAK
-                    && weapon.grade() == ComponentGrade.CAPITAL) {
+                    && dev.voidcraft.model.weapon.FlakTuning.barrageAllowed(weapon.grade())) {
                 carried = true;
                 if (weapon.ready()) {
                     return new TacticalBanksView.Command(true,

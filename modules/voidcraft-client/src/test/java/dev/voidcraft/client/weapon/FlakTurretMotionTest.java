@@ -23,6 +23,13 @@ class FlakTurretMotionTest {
         assertTrue(standard.traverseDegreesPerTick() > capital.traverseDegreesPerTick());
         assertTrue(light.recoilPixels() < standard.recoilPixels() && standard.recoilPixels() < capital.recoilPixels());
         assertTrue(capital.recoilReturnTicks() > light.recoilReturnTicks(), "the heavy gun runs out slower");
+        // ADR-0174: each larger class carries more barrels on a slower mount.
+        assertEquals(4, FlakTurretMotion.spec(ComponentGrade.SUPERCAPITAL).barrels());
+        assertEquals(5, FlakTurretMotion.spec(ComponentGrade.STRATEGIC).barrels());
+        assertTrue(capital.traverseDegreesPerTick() > FlakTurretMotion.spec(ComponentGrade.SUPERCAPITAL)
+                .traverseDegreesPerTick());
+        assertTrue(FlakTurretMotion.spec(ComponentGrade.SUPERCAPITAL).traverseDegreesPerTick()
+                > FlakTurretMotion.spec(ComponentGrade.STRATEGIC).traverseDegreesPerTick());
         for (ComponentGrade grade : ComponentGrade.values()) {
             double arc = WeaponTuning.forKind(WeaponKind.FLAK, grade).arcToleranceMilliDegrees() / 1000.0;
             assertEquals(90.0 - arc, FlakTurretMotion.spec(grade).minElevationDegrees(), 1e-9,

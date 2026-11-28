@@ -76,8 +76,12 @@ class BreachFieldMathTest {
     void cellLimit() {
         assertEquals(4 * HullFieldTuning.LIGHT.breachCellsPerCluster(),
                 BreachFieldMath.cellLimit(HullFieldTuning.LIGHT));
-        assertEquals(BreachFieldMath.MAX_FIELD_CELLS, BreachFieldMath.cellLimit(HullFieldTuning.STANDARD));
-        assertEquals(BreachFieldMath.MAX_FIELD_CELLS, BreachFieldMath.cellLimit(HullFieldTuning.CAPITAL));
+        assertEquals(BreachFieldMath.ORIGINAL_MAX_FIELD_CELLS, BreachFieldMath.cellLimit(HullFieldTuning.STANDARD));
+        assertEquals(BreachFieldMath.ORIGINAL_MAX_FIELD_CELLS, BreachFieldMath.cellLimit(HullFieldTuning.CAPITAL));
+        // ADR-0174: the two larger classes seal larger holes, up to the raised ceiling a client is sent.
+        assertEquals(BreachFieldMath.MAX_FIELD_CELLS, BreachFieldMath.cellLimit(HullFieldTuning.SUPERCAPITAL));
+        assertEquals(BreachFieldMath.MAX_FIELD_CELLS, BreachFieldMath.cellLimit(HullFieldTuning.STRATEGIC));
+        assertEquals(384, BreachFieldMath.MAX_FIELD_CELLS);
         assertTrue(BreachFieldMath.cellLimit(HullFieldTuning.CAPITAL)
                 >= HullFieldTuning.CAPITAL.breachCellsPerCluster());
     }

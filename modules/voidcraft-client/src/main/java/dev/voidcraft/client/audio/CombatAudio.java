@@ -105,13 +105,13 @@ public final class CombatAudio {
         Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(set, "set");
         boolean classic = set == SoundSet.CLASSIC;
-        if (!classic && kind == WeaponKind.BEAM && grade == ComponentGrade.CAPITAL) {
-            return play(CombatCue.BEAM_DISCHARGE_CAPITAL, 1.0, NATURAL_PITCH, config);
+        if (!classic && kind == WeaponKind.BEAM && grade.atLeast(ComponentGrade.CAPITAL)) {
+            return play(CombatCue.BEAM_DISCHARGE_CAPITAL, 1.0, heavyPitch(grade), config);
         }
         if (!classic && kind == WeaponKind.PHASER_ARRAY && grade != ComponentGrade.STANDARD) {
             return grade == ComponentGrade.LIGHT
                     ? play(CombatCue.PHASER_FIRE_LIGHT, PHASER_WEIGHT, NATURAL_PITCH, config)
-                    : play(CombatCue.PHASER_FIRE_CAPITAL, 1.0, NATURAL_PITCH, config);
+                    : play(CombatCue.PHASER_FIRE_CAPITAL, 1.0, heavyPitch(grade), config);
         }
         return switch (kind) {
             case BEAM -> play(CombatCue.BEAM_DISCHARGE, BEAM_WEIGHT, BEAM_PITCH, config);
@@ -219,9 +219,9 @@ public final class CombatAudio {
         double weight = switch (grade) {
             case LIGHT -> 0.6;
             case STANDARD -> 0.8;
-            case CAPITAL -> 1.0;
+            case CAPITAL, SUPERCAPITAL, STRATEGIC -> 1.0;
         };
-        return play(CombatCue.NULLSTAR_DETONATION, weight, NATURAL_PITCH, config);
+        return play(CombatCue.NULLSTAR_DETONATION, weight, heavyPitch(grade), config);
     }
 
     /**
@@ -340,7 +340,24 @@ public final class CombatAudio {
         return switch (grade) {
             case LIGHT -> play(CombatCue.WEAPON_CHARGE, 0.8, 1.25f, config);
             case STANDARD -> play(CombatCue.WEAPON_CHARGE, 1.0, NATURAL_PITCH, config);
-            case CAPITAL -> play(CombatCue.WEAPON_CHARGE_CAPITAL, 1.0, NATURAL_PITCH, config);
+            case CAPITAL, SUPERCAPITAL, STRATEGIC ->
+                    play(CombatCue.WEAPON_CHARGE_CAPITAL, 1.0, heavyPitch(grade), config);
+        };
+    }
+
+    /**
+     * The pitch the capital samples play at for a class at or above capital (ADR-0174): natural for capital,
+     * lower for the two larger classes, so a supercapital or strategic mount sounds heavier than a capital one
+     * from the same recorded sample. Below capital it is natural; those classes have samples of their own.
+     *
+     * @param grade the class
+     * @return the pitch
+     */
+    static float heavyPitch(ComponentGrade grade) {
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT, STANDARD, CAPITAL -> NATURAL_PITCH;
+            case SUPERCAPITAL -> 0.85f;
+            case STRATEGIC -> 0.72f;
         };
     }
 
@@ -370,7 +387,8 @@ public final class CombatAudio {
         if (!recorded(set) || grade == ComponentGrade.LIGHT) {
             return Optional.empty();
         }
-        return play(CombatCue.WEAPON_VENT, grade == ComponentGrade.CAPITAL ? 1.0 : 0.5, NATURAL_PITCH, config);
+        return play(CombatCue.WEAPON_VENT, grade.atLeast(ComponentGrade.CAPITAL) ? 1.0 : 0.5, heavyPitch(grade),
+                config);
     }
 
     /**
@@ -447,6 +465,8 @@ public final class CombatAudio {
             case LIGHT -> 1.3f;
             case STANDARD -> 1.0f;
             case CAPITAL -> 0.7f;
+            case SUPERCAPITAL -> 0.6f;
+            case STRATEGIC -> 0.52f;
         };
     }
 
@@ -489,9 +509,9 @@ public final class CombatAudio {
         CombatCue cue = switch (grade) {
             case LIGHT -> CombatCue.FLAK_FIRE_LIGHT;
             case STANDARD -> CombatCue.FLAK_FIRE_STANDARD;
-            case CAPITAL -> CombatCue.FLAK_FIRE_CAPITAL;
+            case CAPITAL, SUPERCAPITAL, STRATEGIC -> CombatCue.FLAK_FIRE_CAPITAL;
         };
-        return play(cue, 1.0, flakPitch(seed), config);
+        return play(cue, 1.0, flakPitch(seed) * heavyPitch(grade), config);
     }
 
     /**
@@ -507,9 +527,9 @@ public final class CombatAudio {
         CombatCue cue = switch (grade) {
             case LIGHT -> CombatCue.FLAK_BURST_LIGHT;
             case STANDARD -> CombatCue.FLAK_BURST_STANDARD;
-            case CAPITAL -> CombatCue.FLAK_BURST_CAPITAL;
+            case CAPITAL, SUPERCAPITAL, STRATEGIC -> CombatCue.FLAK_BURST_CAPITAL;
         };
-        return play(cue, 1.0, flakPitch(seed), config);
+        return play(cue, 1.0, flakPitch(seed) * heavyPitch(grade), config);
     }
 
     /**
@@ -525,6 +545,8 @@ public final class CombatAudio {
             case LIGHT -> 1.1f;
             case STANDARD -> 1.0f;
             case CAPITAL -> 0.9f;
+            case SUPERCAPITAL -> 0.8f;
+            case STRATEGIC -> 0.72f;
         };
         return play(CombatCue.FLAK_FLIGHT, 1.0, pitch, config);
     }

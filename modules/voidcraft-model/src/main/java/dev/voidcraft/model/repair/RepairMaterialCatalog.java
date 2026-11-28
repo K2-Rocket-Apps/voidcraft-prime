@@ -38,6 +38,9 @@ public final class RepairMaterialCatalog {
             "structural_rib", "light_strip", "bulkhead_plating", "spall_liner", "ablative_plate", "hull_marking",
             "hull_marking_light");
     private static final Set<String> STANDARD_ARMOUR = Set.of("belt_armor", "reactive_plate");
+    /** ADR-0174: the supercapital and strategic hull materials, rebuilt from one of themselves as capital work. */
+    private static final Set<String> HEAVY_HULL = Set.of("supercapital_hull_plate", "supercapital_armor",
+            "strategic_hull_plate", "strategic_armor");
     private static final Set<String> CONSOLES = Set.of("helm_console", "engineering_console", "tactical_console",
             "science_console", "captain_console", "damage_control_console", "viewscreen_console",
             "operations_console", "computer_station", "automation_console", "defense_console",
@@ -69,7 +72,7 @@ public final class RepairMaterialCatalog {
             return RepairKind.CONSOLE;
         }
         return switch (path) {
-            case "power_conduit" -> RepairKind.CONDUIT;
+            case "power_conduit", "power_conduit_supercapital", "power_conduit_strategic" -> RepairKind.CONDUIT;
             case "emergency_cable" -> RepairKind.EMERGENCY_CABLE;
             case "coolant_conduit" -> RepairKind.COOLANT_PATH;
             default -> RepairKind.HULL_SEAL;
@@ -77,27 +80,41 @@ public final class RepairMaterialCatalog {
     }
 
     /**
-     * The grade rule: LIGHT repairs LIGHT work, STANDARD repairs LIGHT and STANDARD, CAPITAL repairs all three.
+     * The grade rule: LIGHT repairs LIGHT work, STANDARD repairs LIGHT and STANDARD, CAPITAL repairs all three and,
+     * because drones are built only in those three (ADR-0174 D4), supercapital and strategic work as well.
      *
      * @param crew the grade of whoever does the work
      * @param work the grade the recipe needs
      * @return whether the crew may
      */
     public static boolean mayRepair(ComponentGrade crew, ComponentGrade work) {
-        return rank(Objects.requireNonNull(crew, "crew")) >= rank(Objects.requireNonNull(work, "work"));
+        return rank(Objects.requireNonNull(crew, "crew")) >= rank(workGrade(Objects.requireNonNull(work, "work")));
     }
 
     /**
-     * Size order LIGHT 0, STANDARD 1, CAPITAL 2 (not the wire code).
+     * Size order LIGHT 0, STANDARD 1, CAPITAL 2, SUPERCAPITAL 3, STRATEGIC 4 (not the wire code).
      *
      * @param grade the grade
      * @return its rank
      */
     public static int rank(ComponentGrade grade) {
-        return switch (grade) {
-            case LIGHT -> 0;
-            case STANDARD -> 1;
-            case CAPITAL -> 2;
+        return grade.sizeRank() - 1;
+    }
+
+    /**
+     * The grade a task's crew must hold to do work on a component or hull of this class (ADR-0174 D4).
+     *
+     * <p>Repair drones are built only in the original three classes, at the owner's direction, so work on a
+     * supercapital or strategic component is capital work for the crew rule: a capital drone may do it. What
+     * the work costs in materials is still the component's own class's, which is higher.
+     *
+     * @param grade the class of what is repaired
+     * @return the crew grade the work needs
+     */
+    public static ComponentGrade workGrade(ComponentGrade grade) {
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT, STANDARD, CAPITAL -> grade;
+            case SUPERCAPITAL, STRATEGIC -> ComponentGrade.CAPITAL;
         };
     }
 
@@ -118,11 +135,12 @@ public final class RepairMaterialCatalog {
             case HULL_SEAL -> {
                 if (component.isPresent()) {
                     ComponentGrade grade = component.get();
-                    yield base.costing(grade, List.of(
-                            new RepairMaterial(COMPONENT_PARTS, byGrade(grade, 1, 2, 4)),
-                            new RepairMaterial(POWER_CONDUIT, byGrade(grade, 1, 1, 2))));
+                    yield base.costing(workGrade(grade), List.of(
+                            new RepairMaterial(COMPONENT_PARTS, byGrade(grade, 1, 2, 4, 8, 16)),
+                            new RepairMaterial(POWER_CONDUIT, byGrade(grade, 1, 1, 2, 3, 4))));
                 }
-                if (path.equals("capital_hull_plate") || path.equals("capital_armor")) {
+                if (path.equals("capital_hull_plate") || path.equals("capital_armor")
+                        || HEAVY_HULL.contains(path)) {
                     yield base.costing(ComponentGrade.CAPITAL, List.of(new RepairMaterial(replacement, 1)));
                 }
                 if (STANDARD_ARMOUR.contains(path)) {
@@ -135,20 +153,25 @@ public final class RepairMaterialCatalog {
             }
             case COMPONENT -> {
                 ComponentGrade grade = component.orElse(ComponentGrade.STANDARD);
-                yield base.costing(grade, List.of(new RepairMaterial(COMPONENT_PARTS, byGrade(grade, 1, 1, 2))));
+                yield base.costing(workGrade(grade),
+                        List.of(new RepairMaterial(COMPONENT_PARTS, byGrade(grade, 1, 1, 2, 4, 8))));
             }
-            case COOLANT_PATH -> base.costing(component.orElse(ComponentGrade.STANDARD), List.of(base.material()));
+            case COOLANT_PATH -> base.costing(workGrade(component.orElse(ComponentGrade.STANDARD)),
+                    List.of(base.material()));
             case SUPPRESS_HAZARD -> base.costing(ComponentGrade.LIGHT, List.of(base.material()));
             case CONDUIT, CONSOLE, EMERGENCY_CABLE, MAINTAIN_EMERGENCY_CABLE ->
                     base.costing(ComponentGrade.STANDARD, List.of(base.material()));
         };
     }
 
-    private static int byGrade(ComponentGrade grade, int light, int standard, int capital) {
+    private static int byGrade(
+            ComponentGrade grade, int light, int standard, int capital, int supercapital, int strategic) {
         return switch (grade) {
             case LIGHT -> light;
             case STANDARD -> standard;
             case CAPITAL -> capital;
+            case SUPERCAPITAL -> supercapital;
+            case STRATEGIC -> strategic;
         };
     }
 

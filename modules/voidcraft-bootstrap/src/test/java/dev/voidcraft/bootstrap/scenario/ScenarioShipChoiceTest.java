@@ -41,8 +41,8 @@ class ScenarioShipChoiceTest {
         // Tempest next (Issue #337); the fleet defaults to the Endeavour, built in seconds, and offers both
         // capital hulls (FleetCoscoIntegrationTest).
         assertEquals(List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR, CommandShips.ENDEAVOUR_2,
-                CommandShips.ENDEAVOUR_3, CommandShips.STRAKE,
-                CommandShips.BASTION), manager.ships("sandbox"));
+                CommandShips.ENDEAVOUR_3, CommandShips.ENDEAVOUR_4, CommandShips.ENDEAVOUR_5, CommandShips.STRAKE,
+                CommandShips.BASTION, CommandShips.THESSALY, CommandShips.CONCORDANCE), manager.ships("sandbox"));
         assertEquals(List.of(CommandShips.ENDEAVOUR, CommandShips.STRAKE, CommandShips.COSCO, CommandShips.TEMPEST),
                 manager.ships("fleet"));
         assertEquals(List.of(), manager.ships("dogfight"));

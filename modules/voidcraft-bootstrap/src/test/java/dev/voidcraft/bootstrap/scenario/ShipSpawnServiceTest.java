@@ -223,11 +223,15 @@ class ShipSpawnServiceTest {
         marker.put(ShipSpawnService.Kind.ENDEAVOUR, "endeavour-pad");
         marker.put(ShipSpawnService.Kind.ENDEAVOUR_2, "e2--endeavour-pad");
         marker.put(ShipSpawnService.Kind.ENDEAVOUR_3, "e3--endeavour-pad");
+        marker.put(ShipSpawnService.Kind.ENDEAVOUR_4, "e4--endeavour-pad");
+        marker.put(ShipSpawnService.Kind.ENDEAVOUR_5, "e5--endeavour-pad");
         marker.put(ShipSpawnService.Kind.DRONE, "drone-pad");
         marker.put(ShipSpawnService.Kind.STRAKE, "strake-pad");
         marker.put(ShipSpawnService.Kind.HALCYON, "halcyon-pad");
         marker.put(ShipSpawnService.Kind.TEMPEST, "uss-tempest-assemble");
         marker.put(ShipSpawnService.Kind.BASTION, "bastion-pad");
+        marker.put(ShipSpawnService.Kind.THESSALY, "thessaly-pad-0");
+        marker.put(ShipSpawnService.Kind.CONCORDANCE, "concordance-pad-0");
         assertEquals(java.util.EnumSet.allOf(ShipSpawnService.Kind.class), marker.keySet(),
                 "a build marker for every kind the service spawns");
         assertEquals(java.util.Set.copyOf(marker.values()).size(), marker.size(), "the markers tell kinds apart");
@@ -238,7 +242,8 @@ class ShipSpawnServiceTest {
         harness.spawns = spawns;
         harness.step(null);
         assertEquals(
-                List.of("endeavour", "endeavour2", "endeavour3", "drone", "strake", "halcyon", "tempest", "bastion"),
+                List.of("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "drone", "strake", "halcyon",
+                        "tempest", "bastion", "thessaly", "concordance"),
                 spawns.kinds());
         for (ShipSpawnService.Kind kind : ShipSpawnService.Kind.values()) {
             List<String> told = spawns.spawn(kind.id, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
@@ -289,7 +294,8 @@ class ShipSpawnServiceTest {
         DevCommandException unknown = assertThrows(DevCommandException.class,
                 () -> spawns.spawn("enterprise", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER)));
         assertTrue(
-                unknown.getMessage().contains("endeavour, endeavour2, endeavour3, drone, strake, halcyon, tempest"),
+                unknown.getMessage().contains("endeavour, endeavour2, endeavour3, endeavour4, endeavour5, drone, strake,"
+                        + " halcyon, tempest, bastion, thessaly, concordance"),
                 unknown.getMessage());
 
         spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));

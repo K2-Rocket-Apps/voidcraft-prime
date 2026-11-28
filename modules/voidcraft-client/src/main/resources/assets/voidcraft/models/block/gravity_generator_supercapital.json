@@ -1,0 +1,7 @@
+{
+  "parent": "block/cube_column",
+  "textures": {
+    "end": "voidcraft:block/gravity_generator_end_supercapital",
+    "side": "voidcraft:block/gravity_generator_side_supercapital"
+  }
+}

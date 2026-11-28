@@ -128,6 +128,12 @@ public final class SandboxScenario implements ScenarioDefinition {
         if (bastion(run)) {
             return BASTION_ARENA;
         }
+        if (is(run, CommandShips.THESSALY)) {
+            return THESSALY_ARENA;
+        }
+        if (is(run, CommandShips.CONCORDANCE)) {
+            return CONCORDANCE_ARENA;
+        }
         return arena();
     }
 
@@ -141,6 +147,17 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     /** The ground the USS Bastion needs: her 80 x 190 footprint and a margin, 44 high. */
     static final ArenaPlan BASTION_ARENA = new ArenaPlan(-46, 46, -102, 102, 44);
+
+    /** Whether this run commands a given ship. */
+    static boolean is(ScenarioRun run, ShipOption option) {
+        return run.context().request().ship().map(id -> id.equals(option.id())).orElse(false);
+    }
+
+    /** The ground the USS Thessaly needs: her 52 x 184 footprint and a margin, 36 high. */
+    static final ArenaPlan THESSALY_ARENA = new ArenaPlan(-30, 30, -96, 96, 36);
+
+    /** The ground the USS Concordance needs: her 200 x 200 ring and a margin, 44 high. */
+    static final ArenaPlan CONCORDANCE_ARENA = new ArenaPlan(-104, 104, -104, 104, 44);
 
     /** Whether this run commands the USS Bastion. */
     static boolean bastion(ScenarioRun run) {
@@ -156,6 +173,14 @@ public final class SandboxScenario implements ScenarioDefinition {
         return run.context().request().ship().map(id -> id.equals(CommandShips.ENDEAVOUR_3.id())).orElse(false);
     }
 
+    static boolean endeavourFour(ScenarioRun run) {
+        return run.context().request().ship().map(id -> id.equals(CommandShips.ENDEAVOUR_4.id())).orElse(false);
+    }
+
+    static boolean endeavourFive(ScenarioRun run) {
+        return run.context().request().ship().map(id -> id.equals(CommandShips.ENDEAVOUR_5.id())).orElse(false);
+    }
+
     static boolean strake(ScenarioRun run) {
         return run.context().request().ship().map(id -> id.equals(CommandShips.STRAKE.id())).orElse(false);
     }
@@ -168,7 +193,8 @@ public final class SandboxScenario implements ScenarioDefinition {
     @Override
     public List<ShipOption> ships() {
         return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR,
-                CommandShips.ENDEAVOUR_2, CommandShips.ENDEAVOUR_3, CommandShips.STRAKE, CommandShips.BASTION);
+                CommandShips.ENDEAVOUR_2, CommandShips.ENDEAVOUR_3, CommandShips.ENDEAVOUR_4, CommandShips.ENDEAVOUR_5,
+                CommandShips.STRAKE, CommandShips.BASTION, CommandShips.THESSALY, CommandShips.CONCORDANCE);
     }
 
     @Override
@@ -186,8 +212,24 @@ public final class SandboxScenario implements ScenarioDefinition {
         if (endeavourThree(run)) {
             return endeavourThreeScript(run);
         }
+        if (endeavourFour(run)) {
+            return refitScript(run, EndeavourFourHull.SHIP_NAME, SandboxScenario::endeavourFour, "supercapital");
+        }
+        if (endeavourFive(run)) {
+            return refitScript(run, EndeavourFiveHull.SHIP_NAME, SandboxScenario::endeavourFive, "strategic");
+        }
         if (bastion(run)) {
             return bastionScript(run);
+        }
+        if (is(run, CommandShips.THESSALY)) {
+            return originalScript(run, ThessalyHull.SHIP_NAME, SandboxScenario::thessaly,
+                    "a supercapital line-breaker: board through either deck-1 airlock amidships; the bridge is in the"
+                            + " command keel on deck 4, her three reactor plants aft.");
+        }
+        if (is(run, CommandShips.CONCORDANCE)) {
+            return originalScript(run, ConcordanceHull.SHIP_NAME, SandboxScenario::concordance,
+                    "a strategic flagship: board through either ring airlock on deck 1; the flag bridge crowns the"
+                            + " spindle, the battle bridge below it, a reactor plant at each quadrant of the ring.");
         }
         CrewedShip endeavour = new CrewedShip(ENDEAVOUR);
         Keeper keeper = new Keeper();
@@ -362,6 +404,52 @@ public final class SandboxScenario implements ScenarioDefinition {
                 PresetDroneBays.ENDEAVOUR_THREE);
     }
 
+    /**
+     * The sandbox script for a class refit of the Endeavour (ADR-0174): her build, a briefing and the hold, as
+     * Endeavour 3's.
+     */
+    private static List<ScenarioStep> refitScript(ScenarioRun run, String name,
+            java.util.function.Function<CrewedShip, List<ScenarioStep>> build, String grade) {
+        CrewedShip ship = new CrewedShip(name);
+        Keeper keeper = refitKeeper(name);
+        run.monitor(CombatSteps.narrator(ship));
+        run.monitor(keeper::observe);
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey());
+        steps.addAll(build.apply(ship));
+        steps.add(claimsShipOnly(name));
+        steps.add(keeper.find(ship));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is", r -> {
+            r.beat(name + " is yours: the Endeavour with every graded weapon, engine, shield, reactor, sensor,"
+                    + " transporter and system refitted " + grade + ", on a " + grade + " power trunk."
+                    + " Her engineer runs her cores at their coolable line."
+                    + " Board through the starboard airlock; every console is free.");
+        }));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight " + name,
+                HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
+                held -> name + " is yours; /voidcraftdev scenario stop takes her away"));
+        return steps;
+    }
+
+    /** Endeavour 4's own build: the Endeavour's, with the supercapital refit blueprint and a capital drone bay. */
+    static List<ScenarioStep> endeavourFour(CrewedShip ship) {
+        return endeavour(ship, "e4-", 0, 0, BlockFacing.SOUTH, true, EndeavourFourHull.blueprint(), fitted(),
+                PresetDroneBays.ENDEAVOUR_FOUR);
+    }
+
+    /** Endeavour 5's own build: the Endeavour's, with the strategic refit blueprint and a capital drone bay. */
+    static List<ScenarioStep> endeavourFive(CrewedShip ship) {
+        return endeavour(ship, "e5-", 0, 0, BlockFacing.SOUTH, true, EndeavourFiveHull.blueprint(), fitted(),
+                PresetDroneBays.ENDEAVOUR_FIVE);
+    }
+
+    /** A refit's starboard airlock keeper, bound to her ship name. */
+    static Keeper refitKeeper(String name) {
+        return new Keeper(name,
+                List.of(new AirlockSite("starboard airlock", EndeavourHull.AIRLOCK_CONTROLLER, Zone::of)));
+    }
+
     /** Endeavour 3's starboard airlock keeper, bound to her distinct ship name. */
     static Keeper endeavourThreeKeeper() {
         return new Keeper(EndeavourThreeHull.SHIP_NAME,
@@ -477,6 +565,103 @@ public final class SandboxScenario implements ScenarioDefinition {
             boolean released = r.context().stage().holdStill(ship.key(), false);
             r.note(name + " let go" + (released ? "" : " (the engine no longer had her)"));
         }).asStaging());
+        return steps;
+    }
+
+    /** The script for one of ADR-0174's original hulls: build, briefing, hold. */
+    private static List<ScenarioStep> originalScript(ScenarioRun run, String name,
+            java.util.function.Function<CrewedShip, List<ScenarioStep>> build, String briefing) {
+        CrewedShip ship = new CrewedShip(name);
+        Keeper keeper = originalKeeper(name);
+        run.monitor(CombatSteps.narrator(ship));
+        run.monitor(keeper::observe);
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey());
+        steps.addAll(build.apply(ship));
+        steps.add(claimsShipOnly(name));
+        steps.add(keeper.find(ship));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
+                r -> r.beat(name + " is yours, " + briefing + " Every console is free.")));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight " + name,
+                HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
+                held -> name + " is yours; /voidcraftdev scenario stop takes her away"));
+        return steps;
+    }
+
+    /** The keeper that cycles an original hull's two airlocks. */
+    static Keeper originalKeeper(String name) {
+        List<BlockCell> locks = name.equals(ThessalyHull.SHIP_NAME) ? airlocksOf(ThessalyHull.build(),
+                () -> ThessalyHull.airlocks) : airlocksOf(ConcordanceHull.build(), () -> ConcordanceHull.airlocks);
+        return new Keeper(name, List.of(new AirlockSite("port airlock", locks.get(0), Zone::of),
+                new AirlockSite("starboard airlock", locks.get(1), Zone::of)));
+    }
+
+    private static List<BlockCell> airlocksOf(ShipworksBuild built, java.util.function.Supplier<List<BlockCell>> locks) {
+        return locks.get();
+    }
+
+    /** The USS Thessaly's pad, streamed build, magazines and release (ADR-0174). */
+    static List<ScenarioStep> thessaly(CrewedShip ship) {
+        return original(ship, "thessaly", ThessalyHull.build(), ThessalyHull.GRADE,
+                List.of(new int[] {-27, 26, -93, 92}));
+    }
+
+    /** The USS Concordance's three pads (no one pad may cover her ring), streamed build, magazines and release. */
+    static List<ScenarioStep> concordance(CrewedShip ship) {
+        return original(ship, "concordance", ConcordanceHull.build(), ConcordanceHull.GRADE,
+                List.of(new int[] {-100, 99, -100, -35}, new int[] {-100, 99, -34, 31}, new int[] {-100, 99, 32, 99}));
+    }
+
+    /**
+     * One original hull's setup: her pads (each at most 16,384 cells), her streamed build less magazines, the magazine
+     * load once every tube is discovered (as the Bastion's), and her release once whole.
+     */
+    static List<ScenarioStep> original(CrewedShip ship, String label, ShipworksBuild build,
+            dev.voidcraft.model.component.ComponentGrade grade, List<int[]> pads) {
+        String name = ship.name();
+        Blueprint[] split = OriginalHulls.split(build);
+        List<ScenarioStep> steps = new ArrayList<>();
+        int padIndex = 0;
+        for (int[] pad : pads) {
+            steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, label + "-pad-" + padIndex++, r -> {
+                BlockCell at = r.context().requireSite().cell(0, 1, 0);
+                return BlockRegion.between(new BlockCell(at.x() + pad[0], at.y() - 1, at.z() + pad[2]),
+                        new BlockCell(at.x() + pad[1], at.y() - 1, at.z() + pad[3]));
+            }));
+        }
+        steps.addAll(ScenarioBuild.streamedShip(ScenarioLifecycle.SETUP, name,
+                r -> r.context().requireSite().cell(0, 1, 0), (r, s) -> s.plateCentre(),
+                (r, s) -> split[0].asSource(), OriginalHulls.withoutMagazines(build, grade)));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label + "-magazines", "load her torpedo magazines", r -> {
+            ScenarioContext ctx = r.context();
+            ScenarioShip built = ctx.ship(name);
+            var handle = ctx.systems().directory().resolve(built.key());
+            if (!handle.isAvailable()) {
+                throw new ScenarioException(name + " vanished before her magazines were loaded");
+            }
+            var committed = ctx.systems().blocks().commit(new dev.voidcraft.model.block.BlockMutationPlan(
+                    handle.orElseThrow(), new dev.voidcraft.model.block.PlanId(ScenarioBuild.PLAN_ID - ctx.runNumber()),
+                    split[1].mutationsAt(built.hullOrigin())));
+            if (!committed.isAvailable()) {
+                throw new ScenarioException(name + "'s magazines were refused: " + committed.fault().orElseThrow());
+            }
+        }));
+        ScenarioBuild.Fitted fitted = OriginalHulls.fitted(build, grade);
+        steps.add(ScenarioStep.await(ScenarioLifecycle.SETUP, label + "-magazines-discovered",
+                "discovery to author her magazines", 400,
+                r -> ScenarioBuild.missing(r.context(), name, fitted).isEmpty(),
+                r -> name + " is missing " + ScenarioBuild.missing(r.context(), name, fitted)));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label + "-built", "announce the ship",
+                r -> r.beat(name + " built: " + build.ship.size() + " blocks, "
+                        + r.context().systems().registry().recordsOf(ship.ship(r.context()).key()).size()
+                        + " components discovered")));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label + "-let-go", "let her go, whole", r -> {
+            ScenarioShip held = r.context().ship(name);
+            boolean released = r.context().stage().holdStill(held.key(), false);
+            r.note(name + " let go" + (released ? "" : " (the engine no longer had her)"));
+        }).asStaging());
+        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, label + "-cores", ship, 1_024));
         return steps;
     }
 

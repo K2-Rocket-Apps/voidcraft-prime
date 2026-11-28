@@ -37,8 +37,13 @@ class GradedBlocksTest {
                 GradedBlocks.variant(PHASER, ComponentGrade.LIGHT));
         assertEquals(new BlockTypeId("voidcraft", "phaser_array_capital"),
                 GradedBlocks.variant(PHASER, ComponentGrade.CAPITAL));
-        assertEquals(List.of(ComponentGrade.LIGHT, ComponentGrade.STANDARD, ComponentGrade.CAPITAL),
+        assertEquals(List.of(ComponentGrade.LIGHT, ComponentGrade.STANDARD, ComponentGrade.CAPITAL,
+                        ComponentGrade.SUPERCAPITAL, ComponentGrade.STRATEGIC),
                 List.copyOf(GradedBlocks.variantsOf(PHASER, ComponentGrade.all()).keySet()), "size order");
+        assertEquals(new BlockTypeId("voidcraft", "phaser_array_supercapital"),
+                GradedBlocks.variant(PHASER, ComponentGrade.SUPERCAPITAL));
+        assertEquals(new BlockTypeId("voidcraft", "phaser_array_strategic"),
+                GradedBlocks.variant(PHASER, ComponentGrade.STRATEGIC));
         assertEquals(Map.of(ComponentGrade.STANDARD, PHASER, ComponentGrade.CAPITAL,
                         new BlockTypeId("voidcraft", "phaser_array_capital")),
                 GradedBlocks.variantsOf(PHASER, ComponentGrade.standardAndCapital()));

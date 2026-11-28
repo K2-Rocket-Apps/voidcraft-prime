@@ -174,7 +174,9 @@ class ComponentCodecGradeTest {
 
         assertEquals(original, decoded);
         assertEquals(List.of(ComponentGrade.LIGHT, ComponentGrade.LIGHT, ComponentGrade.STANDARD,
-                        ComponentGrade.STANDARD, ComponentGrade.CAPITAL, ComponentGrade.CAPITAL),
+                        ComponentGrade.STANDARD, ComponentGrade.CAPITAL, ComponentGrade.CAPITAL,
+                        ComponentGrade.SUPERCAPITAL, ComponentGrade.SUPERCAPITAL,
+                        ComponentGrade.STRATEGIC, ComponentGrade.STRATEGIC),
                 decoded.records().stream().map(ComponentRecord::grade).toList());
         ComponentRegistry restored = new ComponentRegistry(catalog);
         assertTrue(restored.restoreShip(SHIP, decoded.records()).isAvailable());
@@ -203,7 +205,8 @@ class ComponentCodecGradeTest {
         ComponentRecord standard = goldenRecords().get(0);
         byte[] body = codec.encodeShipBodyForTest(new ComponentShipSnapshot(SHIP, List.of(standard)));
         int index = classByteIndex(body, withGradeBody(codec, standard, ComponentGrade.CAPITAL));
-        for (int code : new int[] {3, 7, 0x7F, 0xFF}) {
+        // ADR-0174 made codes 3 (supercapital) and 4 (strategic) known; 5 is the first no build has written.
+        for (int code : new int[] {5, 7, 0x7F, 0xFF}) {
             byte[] tampered = Arrays.copyOf(body, body.length);
             tampered[index] = (byte) code;
             byte[] framed = ComponentCodec.frame(ComponentCodec.CURRENT_VERSION, tampered);
@@ -211,6 +214,21 @@ class ComponentCodecGradeTest {
                     assertThrows(CorruptComponentDataException.class, () -> codec.decodeShip(framed));
             assertTrue(refused.getMessage().contains("class code " + code), refused.getMessage());
         }
+    }
+
+    @Test
+    @DisplayName("ADR-0174: supercapital and strategic ride as wire codes 3 and 4, never as their ordinals")
+    void newClassesRideTheirWireCodes() {
+        ComponentCodec codec = new ComponentCodec(gradedCatalog());
+        ComponentRecord standard = goldenRecords().get(0);
+        for (ComponentGrade grade : List.of(ComponentGrade.SUPERCAPITAL, ComponentGrade.STRATEGIC)) {
+            byte[] body = withGradeBody(codec, standard, grade);
+            int index = classByteIndex(codec.encodeShipBodyForTest(
+                    new ComponentShipSnapshot(SHIP, List.of(standard))), body);
+            assertEquals(grade.wireCode(), body[index] & 0xFF, grade + "'s class byte");
+        }
+        assertEquals(3, ComponentGrade.SUPERCAPITAL.wireCode());
+        assertEquals(4, ComponentGrade.STRATEGIC.wireCode());
     }
 
     @Test

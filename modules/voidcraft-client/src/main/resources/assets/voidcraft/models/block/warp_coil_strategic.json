@@ -1,0 +1,7 @@
+{
+  "parent": "voidcraft:block/warp_coil_strategic_idle",
+  "textures": {
+    "end": "voidcraft:block/warp_coil_end_idle_strategic",
+    "side": "voidcraft:block/warp_coil_side_idle_strategic"
+  }
+}

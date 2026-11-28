@@ -16,11 +16,13 @@ class DroneMechanismClockTest {
         long charged = DroneMechanismClock.update(parked, 811, false, DroneState.DOCKED_CHARGING,
                 DroneState.DOCKED_IDLE, 0, 0);
         assertEquals(800, charged);
-        for (ComponentGrade grade : ComponentGrade.values()) {
+        // Drones are built in the original three classes only (ADR-0174 D4).
+        for (ComponentGrade grade : ComponentGrade.throughCapital()) {
             int duration = switch (grade) {
                 case LIGHT -> 30;
                 case STANDARD -> 40;
                 case CAPITAL -> 52;
+                case SUPERCAPITAL, STRATEGIC -> throw new AssertionError(grade);
             };
             assertTrue(DroneMechanismClock.shuttingDown(grade, 811 - charged));
             assertTrue(DroneMechanismClock.shuttingDown(grade, 800 + duration - 1 - charged));

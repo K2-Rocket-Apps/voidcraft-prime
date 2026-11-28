@@ -75,7 +75,13 @@ public record SpoofTuning(
      */
     public int launchIntervalTicksFor(ComponentGrade grade) {
         Objects.requireNonNull(grade, "grade");
-        return grade == ComponentGrade.CAPITAL ? Math.max(1, launchIntervalTicks / 2) : launchIntervalTicks;
+        return switch (grade) {
+            case LIGHT, STANDARD -> launchIntervalTicks;
+            case CAPITAL -> Math.max(1, launchIntervalTicks / 2);
+            // ADR-0174: three and four times as often, still held to the same per-emitter and per-observer caps.
+            case SUPERCAPITAL -> Math.max(1, launchIntervalTicks / 3);
+            case STRATEGIC -> Math.max(1, launchIntervalTicks / 4);
+        };
     }
 
     private static void requirePositive(int value, String name) {

@@ -28,6 +28,38 @@ public final class CommandShips {
                     + " reactors, transporter and systems STANDARD throughout");
 
     /**
+     * USS Endeavour 4: the Endeavour hull and layout with every graded system refitted to SUPERCAPITAL (ADR-0174).
+     * See {@link EndeavourFourHull}.
+     */
+    public static final ShipOption ENDEAVOUR_4 = new ShipOption("endeavour4", "Endeavour 4",
+            "the Endeavour, full SUPERCAPITAL refit: same 43 m hull and bridge; 175,000 EU Nullstar, 32,000 EU"
+                    + " shield emitters, 48,000 EU hull fields, supercapital cores, engines, sensors and plate");
+
+    /**
+     * USS Endeavour 5: the Endeavour hull and layout with every graded system refitted to STRATEGIC (ADR-0174).
+     * See {@link EndeavourFiveHull}.
+     */
+    public static final ShipOption ENDEAVOUR_5 = new ShipOption("endeavour5", "Endeavour 5",
+            "the Endeavour, full STRATEGIC refit: same 43 m hull and bridge; 250,000 EU Nullstar and shield"
+                    + " emitters, 200,000 EU hull fields, strategic cores, engines, sensors and plate");
+
+    /**
+     * The USS Thessaly (NCC-2210): an original supercapital line-breaker battlecruiser, twin prow blades either side of
+     * an open spinal channel (ADR-0174). See {@link ThessalyHull} and {@code docs/uss-thessaly.md}.
+     */
+    public static final ShipOption THESSALY = new ShipOption("thessaly", "USS Thessaly",
+            "supercapital line-breaker, 184 m, twin prow blades round an open spinal channel; two spinal mounts,"
+                    + " four 175,000 EU Nullstars, siege torpedoes, three reactor plants; SUPERCAPITAL throughout");
+
+    /**
+     * The USS Concordance (NCC-2401): an original strategic fleet flagship, a ring round a command spindle with six
+     * propulsion pods (ADR-0174). See {@link ConcordanceHull} and {@code docs/uss-concordance.md}.
+     */
+    public static final ShipOption CONCORDANCE = new ShipOption("concordance", "USS Concordance",
+            "strategic fleet flagship, a 200 m ring round a command spindle, six pods; six 250,000 EU Nullstars,"
+                    + " thirty 250,000 EU shield emitters, four reactor plants; STRATEGIC throughout");
+
+    /**
      * The USS Strake: an original ~10k-block STANDARD-class blade escort between the Endeavour and
      * the capital hulls. See {@code docs/uss-strake.md}.
      */

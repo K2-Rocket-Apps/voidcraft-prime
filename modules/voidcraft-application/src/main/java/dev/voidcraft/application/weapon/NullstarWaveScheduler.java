@@ -48,6 +48,11 @@ import java.util.Set;
 @CalledOn(ThreadRole.GAME)
 public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
 
+    /** The largest per-wave break budget any class's tuning carries. */
+    private static final int HIGHEST_BREAKS_PER_TICK = java.util.Arrays.stream(
+                    dev.voidcraft.model.component.ComponentGrade.values())
+            .mapToInt(grade -> NullstarTuning.of(grade).breaksPerTick()).max().orElseThrow();
+
     /** Most bodies one crew sweep may strike. */
     public static final int MAX_BODIES_PER_SWEEP = 16;
     /** Progress events go out every this many wave ticks. */
@@ -191,9 +196,8 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
     private void adapt() {
         double ms = health.averageTickMillis();
         if (ms > NullstarTuning.ADAPTIVE_HALVE_MS) {
-            // Highest base is the capital's; stop once even it sits on the floor.
-            if ((NullstarTuning.of(dev.voidcraft.model.component.ComponentGrade.CAPITAL).breaksPerTick()
-                    >> (adaptiveShift + 1)) >= NullstarTuning.MIN_BREAKS_PER_TICK) {
+            // Stop once even the highest class's base (strategic since ADR-0174) sits on the floor.
+            if ((HIGHEST_BREAKS_PER_TICK >> (adaptiveShift + 1)) >= NullstarTuning.MIN_BREAKS_PER_TICK) {
                 adaptiveShift++;
             }
         } else if (ms < NullstarTuning.ADAPTIVE_RESTORE_MS && adaptiveShift > 0) {

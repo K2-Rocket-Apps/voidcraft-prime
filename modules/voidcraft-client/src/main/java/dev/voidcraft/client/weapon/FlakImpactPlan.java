@@ -114,13 +114,13 @@ public final class FlakImpactPlan {
     }
 
     /** Shield flashes at full quality, per class. */
-    static final int[] PEPPER = {4, 6, 9};
+    static final int[] PEPPER = {4, 6, 9, 12, 15};
     /** How far the pepper spreads from the anchor, metres, per class. */
-    static final double[] SPREAD = {1.2, 2.0, 3.2};
+    static final double[] SPREAD = {1.2, 2.0, 3.2, 4.2, 5.2};
     /** Over how many ticks the pepper fires, per class. */
-    static final int[] SPREAD_TICKS = {3, 4, 6};
+    static final int[] SPREAD_TICKS = {3, 4, 6, 7, 8};
     /** A flash's size, metres, per class. */
-    static final double[] FLASH = {0.45, 0.6, 0.85};
+    static final double[] FLASH = {0.45, 0.6, 0.85, 1.05, 1.25};
     /** How long a pepper flash glows, ticks. */
     public static final int FLASH_TICKS = 8;
 
@@ -152,7 +152,7 @@ public final class FlakImpactPlan {
         Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(quality, "quality");
         double strength = unit(intensity);
-        int g = grade.ordinal();
+        int g = grade.sizeRank() - 1;
         SplittableRandom rng = new SplittableRandom(seed * 0x2545F4914F6CDD1DL + 31L * g + 7L);
         int count = Math.max(2, (int) Math.round(PEPPER[g] * (0.6 + 0.4 * strength) * quality.share()));
         double spread = SPREAD[g] * (0.7 + 0.3 * strength);
@@ -197,7 +197,7 @@ public final class FlakImpactPlan {
         Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(quality, "quality");
         double strength = 0.5 + 0.5 * unit(intensity);
-        int g = grade.ordinal();
+        int g = grade.sizeRank() - 1;
         double scale = 1.0 + 0.45 * g;
         SplittableRandom rng = new SplittableRandom(seed * 0x9E3779B97F4A7C15L + (heavy ? 101L : 202L) + g);
         double share = quality.share() * strength;

@@ -30,9 +30,22 @@ public record ProjectileTuning(PropulsionSpec propulsion, WarheadSpec warhead, G
                 PropulsionSpec.torpedoDefaults(), WarheadSpec.heavyTorpedoDefaults(), GuidanceMode.LOCK_FOLLOWING);
     }
 
+    /** A siege torpedo (ADR-0174): what a supercapital launcher fires. */
+    public static ProjectileTuning siegeTorpedoDefaults() {
+        return new ProjectileTuning(PropulsionSpec.siegeTorpedoDefaults(), WarheadSpec.siegeTorpedoDefaults(),
+                GuidanceMode.LOCK_FOLLOWING);
+    }
+
+    /** A strategic torpedo (ADR-0174): what a strategic launcher fires. */
+    public static ProjectileTuning strategicTorpedoDefaults() {
+        return new ProjectileTuning(PropulsionSpec.strategicTorpedoDefaults(),
+                WarheadSpec.strategicTorpedoDefaults(), GuidanceMode.LOCK_FOLLOWING);
+    }
+
     /**
      * The round a launcher of this class sends for this munition: a capital launcher's torpedo is
-     * the heavy torpedo, and every other combination is the munition's standard round.
+     * the heavy torpedo, a supercapital's the siege torpedo and a strategic's the strategic torpedo
+     * (ADR-0174), and every other combination is the munition's standard round.
      *
      * @param kind the munition being launched
      * @param launcherGrade the launching mount's class
@@ -41,8 +54,21 @@ public record ProjectileTuning(PropulsionSpec propulsion, WarheadSpec warhead, G
     public static ProjectileTuning launchedBy(MunitionKind kind, ComponentGrade launcherGrade) {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(launcherGrade, "launcherGrade");
-        if (kind == MunitionKind.TORPEDO && launcherGrade == ComponentGrade.CAPITAL) {
-            return heavyTorpedoDefaults();
+        if (kind == MunitionKind.TORPEDO) {
+            switch (launcherGrade) {
+                case CAPITAL -> {
+                    return heavyTorpedoDefaults();
+                }
+                case SUPERCAPITAL -> {
+                    return siegeTorpedoDefaults();
+                }
+                case STRATEGIC -> {
+                    return strategicTorpedoDefaults();
+                }
+                case LIGHT, STANDARD -> {
+                    // the munition's standard round, below
+                }
+            }
         }
         return switch (kind) {
             case TORPEDO -> torpedoDefaults();
@@ -70,7 +96,10 @@ public record ProjectileTuning(PropulsionSpec propulsion, WarheadSpec warhead, G
         PropulsionSpec propulsion = switch (grade) {
             case LIGHT -> new PropulsionSpec(3, 1, 6_000, 256);
             case STANDARD -> new PropulsionSpec(2, 1, 4_000, 384);
-            case CAPITAL -> new PropulsionSpec(2, 1, 2_500, 576);
+            case CAPITAL -> new PropulsionSpec(2, 1, 3_000, 480);
+            case SUPERCAPITAL -> new PropulsionSpec(2, 1, 2_700, 528);
+            // The 250,000 round's flight, inherited whole from the capital round it was before ADR-0174.
+            case STRATEGIC -> new PropulsionSpec(2, 1, 2_500, 576);
         };
         int budget = NullstarTuning.of(grade).budget();
         return new ProjectileTuning(

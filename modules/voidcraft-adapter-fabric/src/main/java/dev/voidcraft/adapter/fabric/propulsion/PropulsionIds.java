@@ -24,10 +24,16 @@ public final class PropulsionIds {
     /** Issue #271's class variants: {@code GradedBlocks.variant} of the ids above. */
     public static final ResourceLocation THRUSTER_LIGHT = id("thruster_light");
     public static final ResourceLocation THRUSTER_CAPITAL = id("thruster_capital");
+    public static final ResourceLocation THRUSTER_SUPERCAPITAL = id("thruster_supercapital");
+    public static final ResourceLocation THRUSTER_STRATEGIC = id("thruster_strategic");
     public static final ResourceLocation MAIN_ENGINE_LIGHT = id("main_engine_light");
     public static final ResourceLocation MAIN_ENGINE_CAPITAL = id("main_engine_capital");
+    public static final ResourceLocation MAIN_ENGINE_SUPERCAPITAL = id("main_engine_supercapital");
+    public static final ResourceLocation MAIN_ENGINE_STRATEGIC = id("main_engine_strategic");
     public static final ResourceLocation LIFT_ENGINE_LIGHT = id("lift_engine_light");
     public static final ResourceLocation LIFT_ENGINE_CAPITAL = id("lift_engine_capital");
+    public static final ResourceLocation LIFT_ENGINE_SUPERCAPITAL = id("lift_engine_supercapital");
+    public static final ResourceLocation LIFT_ENGINE_STRATEGIC = id("lift_engine_strategic");
 
     private PropulsionIds() {
     }

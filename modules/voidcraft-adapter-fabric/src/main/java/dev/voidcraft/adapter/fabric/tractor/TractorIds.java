@@ -21,6 +21,10 @@ public final class TractorIds {
     /** The capital tractor emitter, a flagship's. */
     public static final ResourceLocation TRACTOR_EMITTER_CAPITAL =
             new ResourceLocation("voidcraft", "tractor_emitter_capital");
+    public static final ResourceLocation TRACTOR_EMITTER_SUPERCAPITAL =
+            new ResourceLocation("voidcraft", "tractor_emitter_supercapital");
+    public static final ResourceLocation TRACTOR_EMITTER_STRATEGIC =
+            new ResourceLocation("voidcraft", "tractor_emitter_strategic");
 
     private TractorIds() {
     }

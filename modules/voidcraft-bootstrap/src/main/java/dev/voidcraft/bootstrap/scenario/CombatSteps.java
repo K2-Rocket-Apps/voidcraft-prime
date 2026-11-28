@@ -181,9 +181,11 @@ public final class CombatSteps {
      * <p>This is the workaround for #241 — a placed reactor core declares more output than it can
      * cool — done the way Issue #241 says a crew would: from the Engineering console, through
      * {@code reactor.set_target} and {@code reactor.restart}. One key per tick, as a person would.
-     * Only standard cores are capped: a light or capital core is coolable at its whole declared output
-     * (Issue #271), so a ship refitted with one keeps all of it. A ship with no standard core at all
-     * (Endeavour 2) has nothing to cap, and the step is done as soon as her cores are discovered.
+     * Standard cores are capped at {@code watts}: a light or capital core is coolable at its whole declared
+     * output (Issue #271), so a ship refitted with one keeps all of it. A supercapital or strategic core is
+     * coolable only to a continuous line below its rating (ADR-0174), so its engineer caps it at that line, read
+     * from the profile it runs. A ship with only light and capital cores (Endeavour 2) has nothing to cap, and
+     * the step is done as soon as her cores are discovered.
      *
      * @param phase setup or running
      * @param label the step label
@@ -210,7 +212,8 @@ public final class CombatSteps {
                         return StepOutcome.CONTINUE;
                     }
                     List<ComponentRecord> cores = generators.stream()
-                            .filter(core -> core.grade() == ComponentGrade.STANDARD).toList();
+                            .filter(core -> core.grade() == ComponentGrade.STANDARD || core.grade().aboveCapital())
+                            .toList();
                     if (cores.isEmpty()) {
                         // Every core is light or capital, coolable at its whole rating (Issue #271): nothing
                         // to cap. Waiting for a standard core here would only run out the watchdog and roll
@@ -229,13 +232,14 @@ public final class CombatSteps {
                             settled = false;
                             continue;
                         }
-                        if (status.state().targetWatts() != watts) {
+                        int target = core.grade().aboveCapital() ? status.profile().coolableWatts() : watts;
+                        if (status.state().targetWatts() != target) {
                             settled = false;
                             // Pressed again if the last press has had time to land and did not.
                             long last = targeted.getOrDefault(core.key(), Long.MIN_VALUE / 2);
                             if (run.elapsedTicks() - last >= 60) {
                                 targeted.put(core.key(), run.elapsedTicks());
-                                ctx.crew().reactorTarget(side.engineer(), core.key(), watts);
+                                ctx.crew().reactorTarget(side.engineer(), core.key(), target);
                                 return StepOutcome.CONTINUE;
                             }
                         }
@@ -257,8 +261,8 @@ public final class CombatSteps {
                         // what the fight did.
                         side.starvedAtStart.clear();
                         side.starvedAtStart.addAll(read.starved(ship));
-                        run.beat(side + ": engineer set " + cores.size() + " warp cores to " + watts
-                                + " W so none overheats (#241)");
+                        run.beat(side + ": engineer set " + cores.size() + " warp cores to their coolable line ("
+                                + watts + " W a standard core) so none overheats (#241, ADR-0174)");
                         return StepOutcome.DONE;
                     }
                     return StepOutcome.CONTINUE;

@@ -120,8 +120,9 @@ class ReactorTelemetryTest {
             ReactorProfile own = TUNING.profileFor(declaredFor(grade), grade);
             ReactorStatus status = status(grade, ReactorState.initialRunning(declaredFor(grade), own),
                     0, 0, 0, own.coolingRemovalPerTick());
-            assertEquals(own.warningHeat() * 1_000 / own.damageHeat(), status.warningHeatPermille());
-            assertEquals(own.criticalHeat() * 1_000 / own.damageHeat(), status.criticalHeatPermille());
+            // In long: a strategic core's 4,800,000 warning heat times 1,000 does not fit an int (ADR-0174).
+            assertEquals((int) ((long) own.warningHeat() * 1_000 / own.damageHeat()), status.warningHeatPermille());
+            assertEquals((int) ((long) own.criticalHeat() * 1_000 / own.damageHeat()), status.criticalHeatPermille());
             assertTrue(status.warningHeatPermille() < status.criticalHeatPermille());
             assertTrue(status.criticalHeatPermille() < 1_000);
         }

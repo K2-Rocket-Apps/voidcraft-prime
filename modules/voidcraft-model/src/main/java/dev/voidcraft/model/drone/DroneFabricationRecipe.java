@@ -49,6 +49,7 @@ public record DroneFabricationRecipe(ComponentGrade grade, List<RepairMaterial> 
                     new RepairMaterial(COMPONENT_PARTS, 32), new RepairMaterial(CONSOLE_PARTS, 16),
                     new RepairMaterial(POWER_CONDUIT, 16), new RepairMaterial(CAPITAL_HULL_PLATE, 16),
                     new RepairMaterial(CAPITAL_ARMOR, 8), new RepairMaterial(COOLANT_CONDUIT, 8)), ticks);
+            case SUPERCAPITAL, STRATEGIC -> throw DroneGrades.refuse(grade);
         };
     }
 }

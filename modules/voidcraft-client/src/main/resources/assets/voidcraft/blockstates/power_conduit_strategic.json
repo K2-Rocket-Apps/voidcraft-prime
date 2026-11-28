@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "load=0": {
+      "model": "voidcraft:block/power_conduit_strategic"
+    },
+    "load=1": {
+      "model": "voidcraft:block/power_conduit_strategic_load1"
+    },
+    "load=2": {
+      "model": "voidcraft:block/power_conduit_strategic_load2"
+    },
+    "load=3": {
+      "model": "voidcraft:block/power_conduit_strategic_load3"
+    }
+  }
+}
