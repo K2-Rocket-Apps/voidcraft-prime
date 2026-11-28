@@ -432,6 +432,26 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         return journal.usable();
     }
 
+    /** The most ships whose latest crew record is kept for the ship computer; the oldest is forgotten first. */
+    private static final int LATEST_KEPT = 256;
+
+    /** Each ship's latest progress record, as her crew was last told it: what the ship computer reads. */
+    private final Map<Long, PlanetTransition.Progress> latest = java.util.Collections.synchronizedMap(
+            new LinkedHashMap<>(16, 0.75f, false) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<Long, PlanetTransition.Progress> eldest) {
+                    return size() > LATEST_KEPT;
+                }
+            });
+
+    /**
+     * @param ship a ship
+     * @return the latest transition progress her crew was told, empty when none since the server started
+     */
+    public Optional<PlanetTransition.Progress> latestProgress(ShipKey ship) {
+        return Optional.ofNullable(latest.get(ship.value()));
+    }
+
     /** The adapter asks this before it promotes a ship: a ship named by an unresolved transfer stays fenced. */
     public boolean holds(ShipKey ship) {
         return transfer != null && transfer.ship.equals(ship);
@@ -2206,6 +2226,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
      * aboard. Nobody else is told that a transfer exists, where it goes or how far it has got.
      */
     private void publish(ShipKey ship, List<Passenger> roster, PlanetTransition.Progress record) {
+        latest.remove(ship.value());
+        latest.put(ship.value(), record);
         java.util.Set<UUID> sent = new java.util.HashSet<>();
         for (Passenger passenger : roster) {
             if (passenger.kind() != PassengerKind.PLAYER) { continue; }

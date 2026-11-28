@@ -92,7 +92,7 @@ public final class LumenAgent {
 
     /**
      * The most characters of tool names, descriptions and schemas offered to a model in one round. The server's own
-     * catalog of 45 tools is about 14,000 (2026-10-24).
+     * catalog of 45 tools was about 14,000 (2026-10-24), and of 71 tools about 28,900 (2026-11-28).
      */
     public static final int MAX_CATALOG_CHARS = 48_000;
 

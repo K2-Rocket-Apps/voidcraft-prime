@@ -69,6 +69,7 @@ public final class ConsoleTools {
     private static List<ComputerTool> consoles() {
         List<ComputerTool> all = new java.util.ArrayList<>(stations());
         all.addAll(transporter());
+        all.addAll(ConsoleSystemTools.all());
         return List.copyOf(all);
     }
 
@@ -184,7 +185,7 @@ public final class ConsoleTools {
                         + " in service, or the target has gone."));
     }
 
-    private static ConsoleActionTool.Plan withInstallation(ConsoleActionTool.Context c,
+    static ConsoleActionTool.Plan withInstallation(ConsoleActionTool.Context c,
             java.util.function.Function<dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.Installation,
                     ConsoleActionTool.Plan> plan) {
         return dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
@@ -484,7 +485,8 @@ public final class ConsoleTools {
                         + " computer_take_control instead.)", Set.of(CommandDomain.COMMAND),
                         ToolSchema.object()
                                 .choice("console", "whose controls", List.of("helm", "tactical", "engineering",
-                                        "science", "operations", "damage_control"), true)
+                                        "science", "operations", "damage_control", "transporter", "defense",
+                                        "automation"), true)
                                 .bool("take", "true to take, false to hand back", true).build(),
                         c -> submit(StationCommandKinds.COMMAND_CLAIM_CONSOLE, CommandTarget.NONE,
                                 new CommandPayload.ConsoleClaimPayload(console(string(c, "console")),
@@ -493,13 +495,13 @@ public final class ConsoleTools {
 
     // -----------------------------------------------------------------
 
-    private static ComputerTool tool(String name, String description, Set<CommandDomain> domains, JsonValue.Obj schema,
+    static ComputerTool tool(String name, String description, Set<CommandDomain> domains, JsonValue.Obj schema,
             ConsoleActionTool.Planner planner) {
         return new ConsoleActionTool(new LumenToolDescriptor(name, description, LumenToolKind.ACTION, domains, true,
                 schema), planner);
     }
 
-    private static ConsoleActionTool.Plan submit(dev.voidcraft.model.station.StationCommandKind kind,
+    static ConsoleActionTool.Plan submit(dev.voidcraft.model.station.StationCommandKind kind,
             CommandTarget target, CommandPayload payload) {
         return new ConsoleActionTool.Plan.Submit(kind, target, payload);
     }
@@ -510,7 +512,7 @@ public final class ConsoleTools {
                 new CommandPayload.HelmIntentPayload(HelmManeuvers.forButton(buttonId).orElseThrow()));
     }
 
-    private static ConsoleActionTool.Plan refuse(String explanation) {
+    static ConsoleActionTool.Plan refuse(String explanation) {
         return new ConsoleActionTool.Plan.Refuse(explanation);
     }
 
@@ -565,7 +567,7 @@ public final class ConsoleTools {
         return string(c, "selector").equals("torpedoes") ? AimMode.DESIGNATION : AimMode.DESIGNATION_OR_BORESIGHT;
     }
 
-    private static ShieldRegion region(ConsoleActionTool.Context c) {
+    static ShieldRegion region(ConsoleActionTool.Context c) {
         return ShieldRegion.valueOf(string(c, "face").toUpperCase(Locale.ROOT));
     }
 
@@ -598,34 +600,37 @@ public final class ConsoleTools {
             "engineering", StationRoles.ENGINEERING,
             "science", StationRoles.SCIENCE,
             "operations", StationRoles.OPERATIONS,
-            "damage_control", StationRoles.DAMAGE_CONTROL);
+            "damage_control", StationRoles.DAMAGE_CONTROL,
+            "transporter", StationRoles.TRANSPORTER,
+            "defense", StationRoles.DEFENSE,
+            "automation", StationRoles.AUTOMATION);
 
     private static StationRole console(String name) {
         return CONSOLES.get(name);
     }
 
-    private static String string(ConsoleActionTool.Context c, String key) {
+    static String string(ConsoleActionTool.Context c, String key) {
         return c.arguments().string(key).orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
     }
 
-    private static int integer(ConsoleActionTool.Context c, String key) {
+    static int integer(ConsoleActionTool.Context c, String key) {
         return optionalInteger(c, key).orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
     }
 
-    private static Optional<Integer> optionalInteger(ConsoleActionTool.Context c, String key) {
+    static Optional<Integer> optionalInteger(ConsoleActionTool.Context c, String key) {
         return c.arguments().number(key).map(BigDecimal::intValueExact);
     }
 
-    private static long longValue(ConsoleActionTool.Context c, String key) {
+    static long longValue(ConsoleActionTool.Context c, String key) {
         return optionalLong(c, key).orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
     }
 
-    private static OptionalLong optionalLong(ConsoleActionTool.Context c, String key) {
+    static OptionalLong optionalLong(ConsoleActionTool.Context c, String key) {
         Optional<BigDecimal> value = c.arguments().number(key);
         return value.isPresent() ? OptionalLong.of(value.get().longValueExact()) : OptionalLong.empty();
     }
 
-    private static double number(ConsoleActionTool.Context c, String key) {
+    static double number(ConsoleActionTool.Context c, String key) {
         return c.arguments().number(key).map(BigDecimal::doubleValue)
                 .orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
     }

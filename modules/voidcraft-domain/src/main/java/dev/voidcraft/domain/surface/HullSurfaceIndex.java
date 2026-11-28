@@ -118,6 +118,7 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
     private long refusals;
     private long evictions;
     private long queries;
+    private long nextLifetime;
 
     /**
      * @param directory resolves a ship's key to its live handle
@@ -171,7 +172,7 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
                 refusals++;
                 return null;
             }
-            hull = new Hull(ship, now.tick());
+            hull = new Hull(ship, now.tick(), ++nextLifetime);
             hulls.put(ship, hull);
         }
         hull.lastDemand = now.tick();
@@ -484,6 +485,15 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
         return hull == null ? Optional.empty() : Optional.of(hull.status());
     }
 
+    /** An O(1) binding for local consumers, including changes still awaiting a cached section read. */
+    public record ObservedRevision(long lifetime, long structure) { }
+
+    public Optional<ObservedRevision> observedRevision(ShipKey ship) {
+        Hull hull = hulls.get(Objects.requireNonNull(ship, "ship"));
+        return hull == null ? Optional.empty()
+                : Optional.of(new ObservedRevision(hull.lifetime, hull.observedRevision));
+    }
+
     /** @return hulls held now */
     public int held() {
         return hulls.size();
@@ -530,6 +540,7 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
     private static final class Hull {
         final ShipKey key;
         final long heldSince;
+        final long lifetime;
         long lastDemand;
         ShipEpoch epoch;
         ShipHandle handle;
@@ -576,9 +587,10 @@ public final class HullSurfaceIndex implements ShipStructureListener, DamageComm
         long lastRebuildNanos;
         SurfaceBounds bounds;
 
-        Hull(ShipKey key, long now) {
+        Hull(ShipKey key, long now, long lifetime) {
             this.key = key;
             this.heldSince = now;
+            this.lifetime = lifetime;
             this.lastDemand = now;
         }
 
