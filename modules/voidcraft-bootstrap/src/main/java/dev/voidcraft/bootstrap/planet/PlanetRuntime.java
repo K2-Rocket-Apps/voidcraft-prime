@@ -2156,13 +2156,9 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
      * profile's. A body drawn at another half-extent is refused by name, because a ship would land somewhere else.
      */
     private void autobindProfiles(TickStamp tick) {
-        if (profilesTried || !config.autobind()) { return; }
-        for (dev.voidcraft.model.planet.PlanetProfile profile : dev.voidcraft.model.planet.PlanetProfiles.all()) {
-            if (bindings.bindings().stream().noneMatch(b -> b.body().equals(profile.body()))
-                    && geometry.apply(profile.body(), tick.tick()).isEmpty()) {
-                return;
-            }
-        }
+        // After Earth's own attempt, so the space registry is known to be up; then each body once, on its own: one
+        // body without a frame (Luna's parent is not anchored) must not hold the others back.
+        if (profilesTried || !config.autobind() || !autobindTried) { return; }
         profilesTried = true;
         for (dev.voidcraft.model.planet.PlanetProfile profile : dev.voidcraft.model.planet.PlanetProfiles.all()) {
             if (bindings.bindings().stream().anyMatch(b -> b.body().equals(profile.body()))) { continue; }
@@ -2176,7 +2172,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
 
     private List<String> bindProfile(dev.voidcraft.model.planet.PlanetProfile profile, TickStamp tick) {
         PlanetGeometry body = geometry.apply(profile.body(), tick.tick()).orElseThrow(
-                () -> new IllegalStateException(profile.body() + " is not in this world's space registry"));
+                () -> new IllegalStateException(profile.body() + " has no frame in this world's space registry"
+                        + " (its orbit's parent must be anchored)"));
         if (Math.abs(body.radiusMetres() - profile.radiusBlocks()) > 0.5) {
             throw new IllegalStateException(profile.id() + " is drawn with a " + (long) body.radiusMetres()
                     + " m half-extent but generated at " + (long) profile.radiusBlocks() + " m (ADR-0176 D1)");

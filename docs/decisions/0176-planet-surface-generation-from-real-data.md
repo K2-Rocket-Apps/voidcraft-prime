@@ -124,9 +124,10 @@ own clearance check (`VisualClearance`) proves it:
 - **Too far from Earth:** beyond about 199 km, Luna's sweep reaches Venus's orbit (Earth's 1,496 km orbit, Venus's
   1,082 km, Venus's own 146 km reach).
 
-No orbit satisfies both, so the pack keeps today's 1 km Luna and today's orbit. Luna's surface world still generates
-at 1:44 from LOLA data, but autobind refuses Luna by name ("drawn with a 1000 m half-extent but generated at 39542
-m") until the owner chooses one of:
+No orbit satisfies both, so the pack keeps today's 1 km Luna and today's orbit. A second limit applies too: the space
+registry gives a body a frame only when its orbit's parent is anchored (a planet around a star), so no moon can be
+bound by the ADR-0163 transfer today. Luna's surface world still generates at 1:44 from LOLA data, but autobind
+refuses Luna by name until the owner chooses how it is drawn, and the transfer learns to follow a moon's parent:
 
 1. draw Luna smaller in space than on its surface, and map a landing proportionally (a binding gains a surface scale
    distinct from its drawn half-extent);

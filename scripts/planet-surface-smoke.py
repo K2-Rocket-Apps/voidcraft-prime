@@ -118,6 +118,11 @@ def main() -> int:
                 metres, expected = predicted_y(args.terrain, planet, face, s, t)
                 server.ask(f"execute in {dim} run forceload add {x} {z}", r"Marked|already|loaded", 60)
                 began = time.monotonic()
+                for _ in range(240):  # the forced chunk generates asynchronously
+                    loaded = server.ask(f"execute in {dim} if loaded {x} 0 {z}", r"Test (passed|failed)", 10)
+                    if loaded and loaded.group(1) == "passed":
+                        break
+                    time.sleep(0.5)
                 server.send(f"execute in {dim} positioned {x} 0 {z} positioned over world_surface run summon "
                             f"minecraft:marker ~ ~ ~ {{Tags:[\"vcprobe\"]}}")
                 got = server.ask(f"execute in {dim} run data get entity @e[type=minecraft:marker,tag=vcprobe,limit=1]"
