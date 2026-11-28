@@ -36,18 +36,18 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-File counts refreshed on **2026-11-26** for collision diagnostics (#662), based on
-`develop` at `f8cef1320` plus this change, from the tracked tree paths. The commit count names that base.
+File counts refreshed on **2026-11-27** for collision diagnostics (#662), based on
+`develop` at `1360f404e` plus this change, from the tracked tree paths. The commit count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
-| Commits on the `develop` base | **1,532** through `f8cef1320` |
+| Commits on the `develop` base | **1,591** through `1360f404e` |
 | ADR Markdown files in `docs/decisions/` | **178** (ADR-0172 and ADR-0173 added 2026-11-23 on `feat/repair-drone-system`) |
-| Java files under `modules/` | **3,412 production** (`src/main`) and **1,638 test-source** (`src/test`) |
+| Java files under `modules/` | **3,418 production** (`src/main`) and **1,653 test-source** (`src/test`) |
 | Blockstate JSON definitions | **145**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **168**, including collision diagnostics and artificial-gravity F5 |
-| Tracked files under `scripts/` | **180**, including nested files |
+| Top-level directories under `verification/` | **170**, including collision diagnostics and artificial-gravity F5 |
+| Tracked files under `scripts/` | **182**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|
