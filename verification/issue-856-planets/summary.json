@@ -1,0 +1,193 @@
+{
+  "landmarks": [
+    {
+      "planet": "mars",
+      "landmark": "Olympus Mons summit",
+      "lat": 18.65,
+      "lon": 226.2,
+      "face": "POS_X",
+      "x": -308700,
+      "z": 26036,
+      "real_metres": 20013,
+      "predicted_y": 519.5,
+      "surface_y": 521.0,
+      "seconds": 1.25,
+      "ok": true
+    },
+    {
+      "planet": "mars",
+      "landmark": "Hellas floor",
+      "lat": -42.4,
+      "lon": 70.5,
+      "face": "NEG_Y",
+      "x": -385698,
+      "z": 119584,
+      "real_metres": -6030,
+      "predicted_y": -73.2,
+      "surface_y": -72.0,
+      "seconds": 1.25,
+      "ok": true
+    },
+    {
+      "planet": "mars",
+      "landmark": "Valles Marineris, Coprates Chasma",
+      "lat": -13.5,
+      "lon": 299.0,
+      "face": "NEG_Z",
+      "x": 23879,
+      "z": 134962,
+      "real_metres": -5066,
+      "predicted_y": -51.3,
+      "surface_y": -50.0,
+      "seconds": 1.25,
+      "ok": true
+    },
+    {
+      "planet": "mars",
+      "landmark": "Gale crater floor",
+      "lat": -5.1,
+      "lon": 137.0,
+      "face": "POS_Z",
+      "x": -153273,
+      "z": 161235,
+      "real_metres": -4441,
+      "predicted_y": -37.1,
+      "surface_y": -37.0,
+      "seconds": 1.25,
+      "ok": true
+    },
+    {
+      "planet": "mars",
+      "landmark": "North polar cap",
+      "lat": 87.0,
+      "lon": 0.0,
+      "face": "POS_Y",
+      "x": -2799,
+      "z": -2918,
+      "real_metres": -2925,
+      "predicted_y": -2.6,
+      "surface_y": -1.0,
+      "seconds": 1.25,
+      "ok": true
+    },
+    {
+      "planet": "luna",
+      "landmark": "Tycho floor",
+      "lat": -43.31,
+      "lon": 348.64,
+      "face": "POS_X",
+      "x": -150352,
+      "z": -38021,
+      "real_metres": -1415,
+      "predicted_y": 31.8,
+      "surface_y": 31.0,
+      "seconds": 1.25,
+      "ok": true
+    },
+    {
+      "planet": "luna",
+      "landmark": "Copernicus floor",
+      "lat": 9.62,
+      "lon": 339.92,
+      "face": "POS_X",
+      "x": -143842,
+      "z": 7135,
+      "real_metres": -3308,
+      "predicted_y": -11.3,
+      "surface_y": -11.0,
+      "seconds": 1.25,
+      "ok": true
+    },
+    {
+      "planet": "luna",
+      "landmark": "Mare Imbrium",
+      "lat": 33.0,
+      "lon": 344.0,
+      "face": "POS_X",
+      "x": -146958,
+      "z": 26713,
+      "real_metres": -3610,
+      "predicted_y": -18.2,
+      "surface_y": -18.0,
+      "seconds": 1.25,
+      "ok": true
+    },
+    {
+      "planet": "luna",
+      "landmark": "Far-side highlands",
+      "lat": 5.0,
+      "lon": 200.0,
+      "face": "NEG_X",
+      "x": -64756,
+      "z": -3682,
+      "real_metres": 8463,
+      "predicted_y": 256.6,
+      "surface_y": 257.0,
+      "seconds": 1.25,
+      "ok": true
+    }
+  ],
+  "ship": {
+    "ship": "1",
+    "park": "parked ship 1 in voidcraft:space at POS_Z (1077.2, 6885.5) 20000.0 m above sol/mars: WorldPoint[x=-2086630.9322722293, y=24066.848756505748, z=690272.7022837412]",
+    "enter_orbit": "ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/mars); the command bus applies it on the next tick and logs the outcome",
+    "after_orbit": "ship 1 epoch 5 in voidcraft:mars at WorldPoint[x=-159453.91183675407, y=17763.568784451956, z=159815.31306468675]",
+    "set_down": "parked ship 1 in voidcraft:mars at POS_Z (1077.2, 6885.5) -89.1 m above sol/mars: WorldPoint[x=-153272.8, y=-25.099999999999994, z=161235.5]",
+    "samples": [
+      [
+        "voidcraft:mars",
+        -31.63150965058744
+      ],
+      [
+        "voidcraft:mars",
+        -31.634259287703916
+      ],
+      [
+        "voidcraft:mars",
+        -31.634259287692977
+      ],
+      [
+        "voidcraft:mars",
+        -31.634259287701646
+      ],
+      [
+        "voidcraft:mars",
+        -31.63425928768569
+      ],
+      [
+        "voidcraft:mars",
+        -31.63425276026492
+      ],
+      [
+        "voidcraft:mars",
+        -31.634252760263994
+      ],
+      [
+        "voidcraft:mars",
+        -31.63425276025968
+      ],
+      [
+        "voidcraft:mars",
+        -31.634252760262587
+      ],
+      [
+        "voidcraft:mars",
+        -31.634252760263067
+      ],
+      [
+        "voidcraft:mars",
+        -31.63425276026477
+      ],
+      [
+        "voidcraft:mars",
+        -31.634253854963987
+      ]
+    ],
+    "gravity_reply": "[20:05:54] [Server thread/INFO] (Minecraft) gravity: reports=on accepted=0 refused=0 ignored=0 graced=0 releases={}",
+    "ok": true
+  },
+  "binds": [
+    "autobind: mars bound: revision 1, half-extent 77143 m, atmosphere 2314 m, gravity 0.379 g, in voidcraft:mars"
+  ],
+  "luna_refusal": "autobind luna refused: voidcraft:sol/earth/luna has no frame in this world's space registry (its orbit's parent must be anchored)"
+}

@@ -707,8 +707,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                             : lastDiagnostic));
             if (outcome == PlanetTransfer.Outcome.DESTINATION) {
                 tellCrew(done.ship, done.direction == Direction.DESCEND
-                        ? "Captured by Earth: upper orbit, flying relative to the planet"
-                        : "Released from Earth's orbit into space");
+                        ? "Captured by " + bodyName(done.binding) + ": upper orbit, flying relative to the planet"
+                        : "Released from " + bodyName(done.binding) + "'s orbit into space");
             }
         }
         if (watch != null && watch.ship.equals(done.ship) && outcome != PlanetTransfer.Outcome.DESTINATION) {
@@ -720,12 +720,13 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             if (outcome == PlanetTransfer.Outcome.DESTINATION) {
                 if (done.direction == Direction.DESCEND) {
                     watch.region = PlanetRegion.UPPER_ORBIT;
-                    tellCrew(done.ship, "Captured by Earth: upper orbit, flying relative to the planet");
+                    tellCrew(done.ship, "Captured by " + bodyName(done.binding)
+                            + ": upper orbit, flying relative to the planet");
                 } else {
                     // Released with her own (pilot) velocity and none of Earth's carry, Earth's spin sweeps the face
                     // back over a slow hull within seconds. A completed ascent therefore ends the approach rather
                     // than re-capturing her; flying away from a moving body is #41's approach controller.
-                    tellCrew(done.ship, "Released from Earth's orbit into space");
+                    tellCrew(done.ship, "Released from " + bodyName(done.binding) + "'s orbit into space");
                     note("approach of ship " + done.ship.value() + " complete; admit it again to approach");
                     watch = null;
                 }
@@ -2348,6 +2349,13 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     /** @return the words without any {@code body=} word */
     public static String[] withoutBody(String[] words) {
         return java.util.Arrays.stream(words).filter(w -> !w.startsWith("body=")).toArray(String[]::new);
+    }
+
+    /** @return a body's display name from its key: "sol/earth" is Earth, "sol/mars" is Mars */
+    private static String bodyName(PlanetBinding binding) {
+        String path = binding.body().path();
+        String last = path.substring(path.lastIndexOf('/') + 1);
+        return last.isEmpty() ? path : Character.toUpperCase(last.charAt(0)) + last.substring(1);
     }
 
     private PlanetBinding earthBinding() {
