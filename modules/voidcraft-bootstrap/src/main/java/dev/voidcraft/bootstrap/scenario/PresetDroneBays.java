@@ -9,7 +9,10 @@ import dev.voidcraft.model.space.BlockFacing;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The five commissioned installations in blueprint coordinates (ADR-0172, sections 7 and 8). */
+/**
+ * The commissioned installations in blueprint coordinates (ADR-0172, sections 7 and 8), and the supercapital and
+ * strategic Endeavours' (ADR-0174).
+ */
 public enum PresetDroneBays {
     ENDEAVOUR(ComponentGrade.STANDARD, List.of(cell(3, 3, -14)),
             supplies(96, 0, 0, 32, 32, 16, 24, 24, 12), endeavourDock()),
@@ -17,6 +20,12 @@ public enum PresetDroneBays {
             supplies(32, 128, 32, 64, 64, 24, 40, 32, 16), endeavourDock()),
     ENDEAVOUR_THREE(ComponentGrade.STANDARD, List.of(cell(3, 3, -14)),
             supplies(96, 0, 0, 32, 32, 16, 24, 24, 12), endeavourDock()),
+    // ADR-0174: the supercapital and strategic Endeavours carry a capital bay (drones stay three-class, D4), stocked
+    // with the parts their components' higher repair costs call for and their own hull plate and armour.
+    ENDEAVOUR_FOUR(ComponentGrade.CAPITAL, List.of(cell(3, 3, -14)),
+            heavy(supplies(32, 0, 0, 96, 128, 24, 40, 32, 16), "supercapital", 96, 32), endeavourDock()),
+    ENDEAVOUR_FIVE(ComponentGrade.CAPITAL, List.of(cell(3, 3, -14)),
+            heavy(supplies(32, 0, 0, 128, 256, 24, 40, 32, 16), "strategic", 96, 32), endeavourDock()),
     STRAKE(ComponentGrade.STANDARD, List.of(cell(8, 3, -26)),
             supplies(192, 0, 0, 64, 64, 32, 48, 48, 24), List.of(
                     new Berth(cell(11, 3, -27), 6, cell(10, 4, -25)),
@@ -74,6 +83,14 @@ public enum PresetDroneBays {
                 materials.add(new RepairMaterial(new BlockTypeId("voidcraft", ids.get(i)), counts[i]));
             }
         }
+        return List.copyOf(materials);
+    }
+
+    /** A manifest with a heavy hull's own plate and armour added (ADR-0174). */
+    private static List<RepairMaterial> heavy(List<RepairMaterial> base, String grade, int plate, int armour) {
+        List<RepairMaterial> materials = new ArrayList<>(base);
+        materials.add(new RepairMaterial(new BlockTypeId("voidcraft", grade + "_hull_plate"), plate));
+        materials.add(new RepairMaterial(new BlockTypeId("voidcraft", grade + "_armor"), armour));
         return List.copyOf(materials);
     }
 

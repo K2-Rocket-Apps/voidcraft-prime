@@ -217,6 +217,7 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
             case LIGHT -> 25;
             case STANDARD -> 15;
             case CAPITAL -> 8;
+            case SUPERCAPITAL, STRATEGIC -> throw dev.voidcraft.model.drone.DroneGrades.refuse(drone.grade());
         };
         if (drone.state().docked() || drone.state() == DroneState.DOCKING) {
             bearing += Mth.clamp(Mth.wrapDegrees((starboard ? 180 : 0) - bearing), -turn, turn);
@@ -313,6 +314,7 @@ public final class RepairDroneEntity extends Entity implements GeoEntity {
                 case LIGHT -> 1.55f;
                 case STANDARD -> 1.15f;
                 case CAPITAL -> .8f;
+                case SUPERCAPITAL, STRATEGIC -> throw dev.voidcraft.model.drone.DroneGrades.refuse(grade());
             };
             level().playLocalSound(getX(), getY(), getZ(), sound, SoundSource.BLOCKS, .28f, pitch, false);
         }

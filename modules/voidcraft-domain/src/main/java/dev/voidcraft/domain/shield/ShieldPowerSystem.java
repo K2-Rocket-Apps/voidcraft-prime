@@ -305,8 +305,8 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             } else if (demand != null && demandWatts > 0) {
                 worstShed = PowerShedReason.DEGRADED;
             }
-            ShieldQuadrantTick result = ShieldPowerMath.tick(
-                    before, tuning, supportOf(ship.ship(), operational), delivered, demandWatts);
+            ShieldEmitterSupport support = supportOf(ship.ship(), operational);
+            ShieldQuadrantTick result = ShieldPowerMath.tick(before, tuning, support, delivered, demandWatts);
             // Frequency modulation is an independent pure step composed onto the power step's
             // result: it never touches the energy/heat stocks ShieldPowerMath.tick already
             // proves conservation over, and it is folded into the same P5-staged/P8-committed
@@ -330,7 +330,8 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
                     delivered,
                     worstShed,
                     result.alarmLevel(),
-                    result.alarmCause()));
+                    result.alarmCause(),
+                    support.thermalScaled(tuning.collapseHeat())));
         }
         ShieldPowerView view = new ShieldPowerView(ship.ship(), bank.revision(), statuses);
         staged.put(ship.ship(), new Staged(bank.revision(), view, nextStates, intents, events));

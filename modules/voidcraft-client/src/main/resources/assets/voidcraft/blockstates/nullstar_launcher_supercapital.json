@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "voidcraft:block/nullstar_launcher_supercapital" },
+    "facing=east": { "model": "voidcraft:block/nullstar_launcher_supercapital", "y": 90 },
+    "facing=south": { "model": "voidcraft:block/nullstar_launcher_supercapital", "y": 180 },
+    "facing=west": { "model": "voidcraft:block/nullstar_launcher_supercapital", "y": 270 },
+    "facing=up": { "model": "voidcraft:block/nullstar_launcher_supercapital", "x": 270 },
+    "facing=down": { "model": "voidcraft:block/nullstar_launcher_supercapital", "x": 90 }
+  }
+}

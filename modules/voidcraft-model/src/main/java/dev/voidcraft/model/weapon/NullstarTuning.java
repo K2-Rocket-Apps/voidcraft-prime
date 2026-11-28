@@ -94,7 +94,14 @@ public record NullstarTuning(
                     20_000, 5, 1, 24, 3_000, new int[] {4, 6, 8}, 60, 48, 512, 2_048, 60, 40);
             case STANDARD -> new NullstarTuning(
                     60_000, 9, 1, 48, 6_000, new int[] {6, 9, 12}, 100, 96, 1_024, 4_096, 100, 60);
+            // ADR-0174 D6: the capital round is reduced to 100,000. The strategic round is the 250,000 round the
+            // capital launcher fired before, inherited whole (corridor, splash, wave budgets: ADR-0165's measured
+            // round), and the supercapital round sits between the two.
             case CAPITAL -> new NullstarTuning(
+                    100_000, 25, 2, 72, 7_000, new int[] {8, 12, 16}, 130, 160, 2_048, 8_192, 130, 70);
+            case SUPERCAPITAL -> new NullstarTuning(
+                    175_000, 25, 2, 84, 9_000, new int[] {8, 12, 16}, 150, 160, 2_048, 8_192, 150, 75);
+            case STRATEGIC -> new NullstarTuning(
                     250_000, 25, 2, 96, 10_000, new int[] {8, 12, 16}, 160, 160, 2_048, 8_192, 160, 80);
         };
     }

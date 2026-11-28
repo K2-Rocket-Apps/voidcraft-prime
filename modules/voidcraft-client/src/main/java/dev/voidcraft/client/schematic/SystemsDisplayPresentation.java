@@ -665,15 +665,27 @@ public final class SystemsDisplayPresentation {
         worst.sort((a, b) -> Integer.compare(conditionOf(b).rank(), conditionOf(a).rank()));
         for (SystemsComponentRow row : worst.subList(0, Math.min(WEAPON_ROWS, worst.size()))) {
             Condition condition = conditionOf(row);
-            rows.add(new BarRow(ConsoleText.of("voidcraft.systems.weapons.row",
-                    ConsoleText.of(typeKey(projection.typeOf(row))), ConsoleText.of(condition.key())),
-                    row.healthPermille(), condition.state()));
+            rows.add(new BarRow(weaponLabel(projection, row, condition), row.healthPermille(), condition.state()));
         }
         if (worst.size() > WEAPON_ROWS) {
             rows.add(new TextRow(ConsoleText.of("voidcraft.systems.omitted", worst.size() - WEAPON_ROWS),
                     ConsoleState.NORMAL));
         }
         return new Section(ConsoleText.of("voidcraft.systems.section.weapons"), rows);
+    }
+
+    /**
+     * A weapon's row label: its type and condition, and its class when it is not standard (ADR-0174), so a
+     * Captain can tell a strategic Nullstar from a capital one. A standard weapon's label is what it always was.
+     */
+    static ConsoleText weaponLabel(ShipSystemsProjection projection, SystemsComponentRow row, Condition condition) {
+        ConsoleText type = ConsoleText.of(typeKey(projection.typeOf(row)));
+        ConsoleText state = ConsoleText.of(condition.key());
+        if (row.grade() == dev.voidcraft.model.component.ComponentGrade.STANDARD) {
+            return ConsoleText.of("voidcraft.systems.weapons.row", type, state);
+        }
+        return ConsoleText.of("voidcraft.systems.weapons.row_classed",
+                ConsoleText.of(keyOf("voidcraft.component_class", row.grade())), type, state);
     }
 
     private static Section hullSection(ShipSystemsProjection projection) {

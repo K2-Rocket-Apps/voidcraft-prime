@@ -1,0 +1,312 @@
+[
+  {
+    "block": "voidcraft:power_storage_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:power_storage_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:reactor_core_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:reactor_core_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:shield_emitter_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:shield_emitter_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:search_array_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:search_array_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:survey_array_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:survey_array_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:thruster_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:thruster_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:main_engine_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:main_engine_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:lift_engine_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:lift_engine_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:beam_mount_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:beam_mount_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:spinal_mount_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:spinal_mount_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:launcher_mount_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:launcher_mount_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:launcher_magazine_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:launcher_magazine_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:pointdefense_mount_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:pointdefense_mount_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:phaser_array_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:phaser_array_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:nullstar_launcher_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:nullstar_launcher_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:flak_cannon_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:flak_cannon_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:tractor_emitter_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:tractor_emitter_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:gravity_generator_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:gravity_generator_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:warp_coil_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:warp_coil_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:hull_field_emitter_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:hull_field_emitter_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:cloaking_device_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:cloaking_device_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:transporter_core_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:transporter_core_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:pattern_buffer_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:pattern_buffer_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:transporter_inhibitor_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:transporter_inhibitor_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:holo_projector_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:holo_projector_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:life_support_unit_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:life_support_unit_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:jammer_array_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:jammer_array_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:decoy_launcher_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:decoy_launcher_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:power_conduit_supercapital",
+    "mass": 2000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:power_conduit_strategic",
+    "mass": 3000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:supercapital_hull_plate",
+    "mass": 2000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:supercapital_armor",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:strategic_hull_plate",
+    "mass": 3000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:strategic_armor",
+    "mass": 6000.0,
+    "friction": 0.5
+  }
+]

@@ -31,6 +31,8 @@ public final class DefenseRegistrations {
 
     /** The capital hull field emitter. */
     public static final Block HULL_FIELD_EMITTER_CAPITAL_BLOCK = emitter(ComponentGrade.CAPITAL, 4.5f);
+    public static final Block HULL_FIELD_EMITTER_SUPERCAPITAL_BLOCK = emitter(ComponentGrade.SUPERCAPITAL, 4.5f);
+    public static final Block HULL_FIELD_EMITTER_STRATEGIC_BLOCK = emitter(ComponentGrade.STRATEGIC, 4.5f);
 
     /** The standard cloaking device. */
     public static final Block CLOAKING_DEVICE_BLOCK = device(ComponentGrade.STANDARD, 3.0f);
@@ -40,6 +42,8 @@ public final class DefenseRegistrations {
 
     /** The capital cloaking device. */
     public static final Block CLOAKING_DEVICE_CAPITAL_BLOCK = device(ComponentGrade.CAPITAL, 4.5f);
+    public static final Block CLOAKING_DEVICE_SUPERCAPITAL_BLOCK = device(ComponentGrade.SUPERCAPITAL, 4.5f);
+    public static final Block CLOAKING_DEVICE_STRATEGIC_BLOCK = device(ComponentGrade.STRATEGIC, 4.5f);
 
     /** The emergency breach field. */
     public static final Block BREACH_FIELD_BLOCK = new BreachFieldBlock(BlockBehaviour.Properties.of()
@@ -63,18 +67,26 @@ public final class DefenseRegistrations {
         machine(DefenseIds.HULL_FIELD_EMITTER, HULL_FIELD_EMITTER_BLOCK);
         machine(DefenseIds.HULL_FIELD_EMITTER_LIGHT, HULL_FIELD_EMITTER_LIGHT_BLOCK);
         machine(DefenseIds.HULL_FIELD_EMITTER_CAPITAL, HULL_FIELD_EMITTER_CAPITAL_BLOCK);
+        machine(DefenseIds.HULL_FIELD_EMITTER_SUPERCAPITAL, HULL_FIELD_EMITTER_SUPERCAPITAL_BLOCK);
+        machine(DefenseIds.HULL_FIELD_EMITTER_STRATEGIC, HULL_FIELD_EMITTER_STRATEGIC_BLOCK);
         machine(DefenseIds.CLOAKING_DEVICE, CLOAKING_DEVICE_BLOCK);
         machine(DefenseIds.CLOAKING_DEVICE_LIGHT, CLOAKING_DEVICE_LIGHT_BLOCK);
         machine(DefenseIds.CLOAKING_DEVICE_CAPITAL, CLOAKING_DEVICE_CAPITAL_BLOCK);
+        machine(DefenseIds.CLOAKING_DEVICE_SUPERCAPITAL, CLOAKING_DEVICE_SUPERCAPITAL_BLOCK);
+        machine(DefenseIds.CLOAKING_DEVICE_STRATEGIC, CLOAKING_DEVICE_STRATEGIC_BLOCK);
         // No item: a breach field is only ever placed by the field system.
         Registry.register(BuiltInRegistries.BLOCK, DefenseIds.BREACH_FIELD, BREACH_FIELD_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(entries -> {
             entries.accept(HULL_FIELD_EMITTER_LIGHT_BLOCK);
             entries.accept(HULL_FIELD_EMITTER_BLOCK);
             entries.accept(HULL_FIELD_EMITTER_CAPITAL_BLOCK);
+            entries.accept(HULL_FIELD_EMITTER_SUPERCAPITAL_BLOCK);
+            entries.accept(HULL_FIELD_EMITTER_STRATEGIC_BLOCK);
             entries.accept(CLOAKING_DEVICE_LIGHT_BLOCK);
             entries.accept(CLOAKING_DEVICE_BLOCK);
             entries.accept(CLOAKING_DEVICE_CAPITAL_BLOCK);
+            entries.accept(CLOAKING_DEVICE_SUPERCAPITAL_BLOCK);
+            entries.accept(CLOAKING_DEVICE_STRATEGIC_BLOCK);
         });
     }
 

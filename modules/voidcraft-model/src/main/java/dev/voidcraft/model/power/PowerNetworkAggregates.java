@@ -17,6 +17,7 @@ import java.util.Objects;
  * @param conduitCount conducting conduit nodes
  * @param breakerCount conducting breaker nodes
  * @param nodeCount conducting nodes in the network
+ * @param trunkBonusWatts the rating graded trunk cells add above plain conduit (ADR-0174 D7), zero without any
  */
 public record PowerNetworkAggregates(
         PowerNetworkId network,
@@ -25,7 +26,14 @@ public record PowerNetworkAggregates(
         int consumerDemand,
         int conduitCount,
         int breakerCount,
-        int nodeCount) {
+        int nodeCount,
+        int trunkBonusWatts) {
+
+    /** Aggregates of a network with no graded trunk, the shape this record had before ADR-0174. */
+    public PowerNetworkAggregates(PowerNetworkId network, int generationCapacity, int storageCapacity,
+            int consumerDemand, int conduitCount, int breakerCount, int nodeCount) {
+        this(network, generationCapacity, storageCapacity, consumerDemand, conduitCount, breakerCount, nodeCount, 0);
+    }
 
     public PowerNetworkAggregates {
         Objects.requireNonNull(network, "network");
@@ -34,7 +42,8 @@ public record PowerNetworkAggregates(
                 || consumerDemand < 0
                 || conduitCount < 0
                 || breakerCount < 0
-                || nodeCount < 0) {
+                || nodeCount < 0
+                || trunkBonusWatts < 0) {
             throw new IllegalArgumentException("aggregates must not be negative");
         }
     }

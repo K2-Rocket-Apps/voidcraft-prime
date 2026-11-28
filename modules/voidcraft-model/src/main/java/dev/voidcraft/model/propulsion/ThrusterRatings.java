@@ -46,11 +46,15 @@ public final class ThrusterRatings {
                 case LIGHT -> 100_000.0;
                 case STANDARD -> 250_000.0;
                 case CAPITAL -> 4_000_000.0;
+                case SUPERCAPITAL -> 16_000_000.0;
+                case STRATEGIC -> 64_000_000.0;
             };
             case MAIN_ENGINE, LIFT_ENGINE -> switch (grade) {
                 case LIGHT -> 1_000_000.0;
                 case STANDARD -> 2_500_000.0;
                 case CAPITAL -> 40_000_000.0;
+                case SUPERCAPITAL -> 160_000_000.0;
+                case STRATEGIC -> 640_000_000.0;
             };
         };
     }
@@ -71,6 +75,8 @@ public final class ThrusterRatings {
             case LIGHT -> 4;
             case STANDARD -> 8;
             case CAPITAL -> family == Family.MANEUVERING_THRUSTER ? 32 : 64;
+            case SUPERCAPITAL -> family == Family.MANEUVERING_THRUSTER ? 128 : 256;
+            case STRATEGIC -> family == Family.MANEUVERING_THRUSTER ? 512 : 1024;
         };
     }
 }

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
@@ -86,6 +87,11 @@ class CapitalHullInventoryTest {
         hulls.add(of("Endeavour", EndeavourHull.blueprint()));
         hulls.add(of("USS Strake", StrakeHull.blueprint()));
         hulls.add(of(BastionHull.SHIP_NAME, BastionHull.blueprint()));
+        // ADR-0174: the two Endeavour refits and the two original hulls.
+        hulls.add(of(EndeavourFourHull.SHIP_NAME, EndeavourFourHull.blueprint()));
+        hulls.add(of(EndeavourFiveHull.SHIP_NAME, EndeavourFiveHull.blueprint()));
+        hulls.add(of(ThessalyHull.SHIP_NAME, ThessalyHull.blueprint()));
+        hulls.add(of(ConcordanceHull.SHIP_NAME, ConcordanceHull.blueprint()));
         hulls.add(of("target drone", EndeavourHull.targetDrone()));
         hulls.add(of("Tender", TenderHull.blueprint()));
         hulls.add(of("shuttle", ShuttleHull.blueprint()));
@@ -127,6 +133,21 @@ class CapitalHullInventoryTest {
         }
     }
 
+    /** ADR-0174's two original hulls, each designed to sit inside the capital class with room. */
+    private static final Set<String> ORIGINAL_CAPITALS = Set.of(ThessalyHull.SHIP_NAME, ConcordanceHull.SHIP_NAME);
+
+    @Test
+    void adr0174OriginalHullsAreCapitalWithRoom() {
+        for (String name : ORIGINAL_CAPITALS) {
+            Hull hull = inventory().stream().filter(each -> each.name().equals(name)).findFirst().orElseThrow();
+            assertTrue(hull.capital(), name + " is a capital hull: " + hull);
+            boolean byBound = hull.cells() >= CapitalHullBound.CELLS + CapitalHullBound.CELLS / 4;
+            boolean byWorkload = hull.blocks() >= CapitalHullBound.WORKLOAD_BLOCKS
+                    + CapitalHullBound.WORKLOAD_BLOCKS / 4;
+            assertTrue(byBound || byWorkload, name + " clears the class by a quarter or more: " + hull);
+        }
+    }
+
     @Test
     void theCutoffDoesNotMoveAnyHullThatIsNotAnIntendedCapitalOrProbe() {
         List<String> moved = new ArrayList<>();
@@ -140,7 +161,7 @@ class CapitalHullInventoryTest {
         System.out.println("HULLMOVED " + moved);
         for (String name : moved) {
             assertTrue(name.equals(HullProfile.TEMPEST.shipKey()) || name.equals(BastionHull.SHIP_NAME)
-                            || name.startsWith("scale probe "),
+                            || ORIGINAL_CAPITALS.contains(name) || name.startsWith("scale probe "),
                     name + " changed class when the cutoff moved from " + PREVIOUS_CELLS + " to "
                             + CapitalHullBound.CELLS);
         }
@@ -162,7 +183,8 @@ class CapitalHullInventoryTest {
         assertEquals(1_598L, fixture.blocks());
         assertEquals(4_080L, fixture.cells());
         assertFalse(fixture.capital(), "the old tiny scenario retains its existing aerodynamics");
-        assertEquals(List.of(BastionHull.SHIP_NAME), inventory().stream()
+        // The Thessaly (ADR-0174) was designed to the workload criterion: long and dense rather than tall.
+        assertEquals(List.of(BastionHull.SHIP_NAME, ThessalyHull.SHIP_NAME), inventory().stream()
                 .filter(hull -> hull.capital() != hull.capitalByBoundOnly()).map(Hull::name).toList(),
                 "adding workload protection must preserve every other current small hull and probe classification");
     }
@@ -208,7 +230,7 @@ class CapitalHullInventoryTest {
     void theEndeavourAndEverySmallHullKeepValkyrienSkiesAerodynamics() {
         for (Hull hull : inventory()) {
             if (hull.name().startsWith("scale probe ") || hull.name().equals(BastionHull.SHIP_NAME)
-                    || hull.name().equals(HullProfile.COSCO.shipKey())
+                    || ORIGINAL_CAPITALS.contains(hull.name()) || hull.name().equals(HullProfile.COSCO.shipKey())
                     || hull.name().equals(HullProfile.TEMPEST.shipKey())) {
                 continue;
             }

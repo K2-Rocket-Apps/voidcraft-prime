@@ -17,6 +17,10 @@ public final class RepairRegistrations {
     public static final Block HULL_PLATING_BLOCK = block(MapColor.METAL, 5.0f, 12.0f);
     public static final Block POWER_CONDUIT_BLOCK = new PowerConduitBlock(blockProperties(
             MapColor.COLOR_ORANGE, 2.5f, 8.0f).noOcclusion());
+    public static final Block POWER_CONDUIT_SUPERCAPITAL_BLOCK = new PowerConduitBlock(blockProperties(
+            MapColor.COLOR_PURPLE, 4.0f, 12.0f).noOcclusion());
+    public static final Block POWER_CONDUIT_STRATEGIC_BLOCK = new PowerConduitBlock(blockProperties(
+            MapColor.COLOR_CYAN, 5.0f, 16.0f).noOcclusion());
     public static final Block COOLANT_CONDUIT_BLOCK = block(MapColor.COLOR_LIGHT_BLUE, 2.5f, 8.0f, true);
     public static final Block EMERGENCY_CABLE_BLOCK = block(MapColor.COLOR_YELLOW, 1.5f, 4.0f);
 
@@ -45,6 +49,8 @@ public final class RepairRegistrations {
     public static void registerAll() {
         registerBlock(RepairIds.HULL_PLATING, HULL_PLATING_BLOCK);
         registerBlock(RepairIds.POWER_CONDUIT, POWER_CONDUIT_BLOCK);
+        registerBlock(RepairIds.POWER_CONDUIT_SUPERCAPITAL, POWER_CONDUIT_SUPERCAPITAL_BLOCK);
+        registerBlock(RepairIds.POWER_CONDUIT_STRATEGIC, POWER_CONDUIT_STRATEGIC_BLOCK);
         registerBlock(RepairIds.COOLANT_CONDUIT, COOLANT_CONDUIT_BLOCK);
         registerBlock(RepairIds.EMERGENCY_CABLE, EMERGENCY_CABLE_BLOCK);
         Registry.register(BuiltInRegistries.ITEM, RepairIds.COMPONENT_PARTS, COMPONENT_PARTS);

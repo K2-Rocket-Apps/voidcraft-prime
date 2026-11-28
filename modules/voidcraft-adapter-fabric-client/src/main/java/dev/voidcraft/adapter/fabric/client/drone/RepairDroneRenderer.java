@@ -156,6 +156,7 @@ final class RepairDroneRenderer extends GeoEntityRenderer<RepairDroneEntity> {
                 case LIGHT -> 2.1;
                 case STANDARD -> 2.4;
                 case CAPITAL -> 3.05;
+                case SUPERCAPITAL, STRATEGIC -> throw dev.voidcraft.model.drone.DroneGrades.refuse(drone.grade());
             };
             double seated = 1.5 - (platform - skid) / 16;
             double z = drone.grade() == dev.voidcraft.model.component.ComponentGrade.CAPITAL ? 2.25 / 16 : 0;
@@ -190,6 +191,7 @@ final class RepairDroneRenderer extends GeoEntityRenderer<RepairDroneEntity> {
             case LIGHT -> .34;
             case STANDARD -> .45;
             case CAPITAL -> .85;
+            case SUPERCAPITAL, STRATEGIC -> throw dev.voidcraft.model.drone.DroneGrades.refuse(drone.grade());
         };
     }
 }

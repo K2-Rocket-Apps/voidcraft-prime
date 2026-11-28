@@ -51,6 +51,16 @@ public record CloakTuning(
             ComponentGrade.CAPITAL, 4.0e7, 300, 600, 700, 960, 60, 40, 100, 40,
             new HullFieldHeat(5, 6, 500, 800, 1000));
 
+    /** A supercapital device (ADR-0174): holds a cloak against 240 MN of thrust, at 2,000 W. */
+    public static final CloakTuning SUPERCAPITAL = new CloakTuning(
+            ComponentGrade.SUPERCAPITAL, 2.4e8, 1_000, 2_000, 720, 970, 80, 50, 140, 50,
+            new HullFieldHeat(10, 12, 1_000, 1_600, 2_000));
+
+    /** A strategic device (ADR-0174): 1.2 GN stable thrust, 980‰ concealment, at 6,000 W. */
+    public static final CloakTuning STRATEGIC = new CloakTuning(
+            ComponentGrade.STRATEGIC, 1.2e9, 3_000, 6_000, 740, 980, 100, 60, 180, 60,
+            new HullFieldHeat(20, 24, 2_000, 3_200, 4_000));
+
     public CloakTuning {
         Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(heat, "heat");
@@ -80,6 +90,8 @@ public record CloakTuning(
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
             case CAPITAL -> CAPITAL;
+            case SUPERCAPITAL -> SUPERCAPITAL;
+            case STRATEGIC -> STRATEGIC;
         };
     }
 

@@ -44,6 +44,7 @@ enum DroneEnvelope {
             case LIGHT -> limp ? LIGHT_LIMP : LIGHT;
             case STANDARD -> limp ? STANDARD_LIMP : STANDARD;
             case CAPITAL -> limp ? CAPITAL_LIMP : CAPITAL;
+            case SUPERCAPITAL, STRATEGIC -> throw dev.voidcraft.model.drone.DroneGrades.refuse(grade);
         };
     }
 

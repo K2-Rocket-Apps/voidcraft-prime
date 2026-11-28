@@ -66,6 +66,12 @@ public final class FlakTurretMotion {
             30.0, 160, 38.0);
     private static final Spec CAPITAL = new Spec(ComponentGrade.CAPITAL, 3, 5.0, 4.0, 35.0, 3.75, 2, 11, 0.9,
             25.0, 220, 35.0);
+    /** ADR-0174: four barrels on a heavier, slower mount whose 50-degree arc stops them at 40 degrees. */
+    private static final Spec SUPERCAPITAL = new Spec(ComponentGrade.SUPERCAPITAL, 4, 4.0, 3.2, 40.0, 4.25, 3, 13,
+            1.1, 22.0, 260, 33.0);
+    /** ADR-0174: five barrels, the slowest mount, a 45-degree arc. */
+    private static final Spec STRATEGIC = new Spec(ComponentGrade.STRATEGIC, 5, 3.2, 2.6, 45.0, 4.75, 3, 15, 1.3,
+            20.0, 300, 32.0);
 
     private FlakTurretMotion() {
     }
@@ -79,6 +85,8 @@ public final class FlakTurretMotion {
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
             case CAPITAL -> CAPITAL;
+            case SUPERCAPITAL -> SUPERCAPITAL;
+            case STRATEGIC -> STRATEGIC;
         };
     }
 

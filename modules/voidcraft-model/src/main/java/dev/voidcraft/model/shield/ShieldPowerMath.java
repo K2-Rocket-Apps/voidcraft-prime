@@ -133,8 +133,8 @@ public final class ShieldPowerMath {
         int charge = Math.min((int) Math.floor(state.charge()), nominal);
         int over = Math.min(state.overcharge(), allowedOver);
         int need = Math.addExact(nominal - charge, allowedOver - over);
-        int rate = rateFactor == 1.0 ? support.scaled(tuning.perEmitterRechargeWatts())
-                : (int) Math.round(support.scaled(tuning.perEmitterRechargeWatts()) * rateFactor);
+        int rate = rateFactor == 1.0 ? support.rechargeScaled(tuning.perEmitterRechargeWatts())
+                : (int) Math.round(support.rechargeScaled(tuning.perEmitterRechargeWatts()) * rateFactor);
         return Math.min(need, rate);
     }
 
@@ -229,6 +229,11 @@ public final class ShieldPowerMath {
         }
         vented += undeliverable;
 
+        // ADR-0174: thresholds grow with the thermal weight only supercapital and strategic emitters carry.
+        int warningHeat = support.thermalScaled(tuning.warningHeat());
+        int tripHeat = support.thermalScaled(tuning.tripHeat());
+        int collapseHeat = support.thermalScaled(tuning.collapseHeat());
+
         // Heat: recharge work plus the cost of holding a field above its nominal capacity.
         int heatIn = Math.addExact(
                 Math.toIntExact((long) rechargeStored
@@ -236,7 +241,7 @@ public final class ShieldPowerMath {
                 Math.toIntExact((long) over * tuning.overchargeHoldHeatPermille() / 1000));
         int removal = Math.addExact(
                 tuning.passiveHeatRemovalPerTick(),
-                support.scaled(tuning.emitterCoolingPerTick()));
+                support.rechargeScaled(tuning.emitterCoolingPerTick()));
         int heatRemoved = Math.min(Math.addExact(state.heat(), heatIn), removal);
         int heat = state.heat() + heatIn - heatRemoved;
 
@@ -246,7 +251,7 @@ public final class ShieldPowerMath {
             int overPermille = (int) ((long) over * 1000 / nominal);
             stress = Math.addExact(stress,
                     (int) ((long) overPermille * tuning.overchargeStressGainPermille() / 1000));
-            if (heat >= tuning.warningHeat()) {
+            if (heat >= warningHeat) {
                 stress = Math.addExact(stress, tuning.hotOverchargeStressBonus());
             }
         } else {
@@ -259,47 +264,47 @@ public final class ShieldPowerMath {
         boolean trippedThisTick = false;
         boolean recoveredThisTick = false;
         if (!collapsed
-                && (heat >= tuning.collapseHeat() || stress >= tuning.overchargeCollapseStress())) {
+                && (heat >= collapseHeat || stress >= tuning.overchargeCollapseStress())) {
             collapsed = true;
             collapsedThisTick = true;
             collapsedByStress = stress >= tuning.overchargeCollapseStress();
-            recovery = tuning.collapseRecoveryTicks();
+            recovery = support.recoveryScaled(tuning.collapseRecoveryTicks());
             vented += charge + over;
             charge = 0;
             over = 0;
             stress = 0;
         } else if (!collapsed && tuning.autoTripEnabled() && trip == 0
-                && (heat >= tuning.tripHeat() || stress >= tuning.overchargeTripStress())) {
+                && (heat >= tripHeat || stress >= tuning.overchargeTripStress())) {
             trippedThisTick = true;
-            trip = tuning.tripCooldownTicks();
+            trip = support.recoveryScaled(tuning.tripCooldownTicks());
             vented += over;
             over = 0;
             stress = 0;
         }
 
-        if (collapsed && !collapsedThisTick && recovery == 0 && heat < tuning.warningHeat()) {
+        if (collapsed && !collapsedThisTick && recovery == 0 && heat < warningHeat) {
             collapsed = false;
             recoveredThisTick = true;
         }
 
-        boolean damagingTick = heat >= tuning.collapseHeat();
+        boolean damagingTick = heat >= collapseHeat;
         ThermalAlarmLevel level;
         ShieldAlarmCause cause;
-        if (heat >= tuning.collapseHeat()) {
+        if (heat >= collapseHeat) {
             level = ThermalAlarmLevel.DAMAGING;
             cause = ShieldAlarmCause.HEAT;
         } else if (collapsed) {
             level = ThermalAlarmLevel.CRITICAL;
             cause = collapsedByStress ? ShieldAlarmCause.OVERCHARGE_STRESS
-                    : heat >= tuning.warningHeat() ? ShieldAlarmCause.HEAT
+                    : heat >= warningHeat ? ShieldAlarmCause.HEAT
                     : ShieldAlarmCause.NONE;
-        } else if (heat >= tuning.tripHeat()) {
+        } else if (heat >= tripHeat) {
             level = ThermalAlarmLevel.CRITICAL;
             cause = ShieldAlarmCause.HEAT;
         } else if (stress >= tuning.overchargeTripStress()) {
             level = ThermalAlarmLevel.CRITICAL;
             cause = ShieldAlarmCause.OVERCHARGE_STRESS;
-        } else if (heat >= tuning.warningHeat()) {
+        } else if (heat >= warningHeat) {
             level = ThermalAlarmLevel.WARNING;
             cause = ShieldAlarmCause.HEAT;
         } else if (stress > 0) {

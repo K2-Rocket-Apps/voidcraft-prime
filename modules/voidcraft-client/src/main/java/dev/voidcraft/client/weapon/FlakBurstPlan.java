@@ -259,7 +259,8 @@ public final class FlakBurstPlan {
         Shape shape = switch (grade) {
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
-            case CAPITAL -> CAPITAL;
+            // ADR-0174: the two larger classes share the capital look; their tuning's larger burst scales it.
+            case CAPITAL, SUPERCAPITAL, STRATEGIC -> CAPITAL;
         };
         FlakTuning tuning = FlakTuning.of(grade);
         double radius = tuning.burstRadiusCells() * shape.scale();
@@ -291,7 +292,7 @@ public final class FlakBurstPlan {
             double[] u = unit(rng);
             double reach = radius * (0.55 + 0.55 * rng.nextDouble());
             micro.add(new Point(u[0] * reach, u[1] * reach, u[2] * reach, radius * (0.22 + 0.18 * rng.nextDouble()),
-                    2 + rng.nextInt(3 + 3 * grade.ordinal()), 4 + rng.nextInt(3)));
+                    2 + rng.nextInt(3 + 3 * (grade.sizeRank() - 1)), 4 + rng.nextInt(3)));
         }
         List<Direction> rings = new ArrayList<>();
         for (int i = 0; i < shape.rings(); i++) {
@@ -304,14 +305,14 @@ public final class FlakBurstPlan {
             double[] u = unit(rng);
             chips.add(new Mover(u[0], u[1], u[2], radius * (0.04 + 0.05 * rng.nextDouble()), 0.01,
                     (int) Math.round(shape.lifetime() * (0.6 + 0.4 * rng.nextDouble())),
-                    0.06 + 0.04 * grade.ordinal() + 0.06 * rng.nextDouble(), 8.0 + 30.0 * rng.nextDouble()));
+                    0.06 + 0.04 * (grade.sizeRank() - 1) + 0.06 * rng.nextDouble(), 8.0 + 30.0 * rng.nextDouble()));
         }
         List<Mover> embers = new ArrayList<>();
         for (int i = 0, n = count(shape.embers(), share, 3); i < n; i++) {
             double[] u = unit(rng);
             embers.add(new Mover(u[0], u[1], u[2], radius * (0.06 + 0.16 * rng.nextDouble()), 0.07,
                     (int) Math.round(15 + (shape.lifetime() * 0.75 - 15) * rng.nextDouble()),
-                    0.05 + 0.025 * grade.ordinal() + 0.05 * rng.nextDouble(), rng.nextDouble() * Math.PI * 2));
+                    0.05 + 0.025 * (grade.sizeRank() - 1) + 0.05 * rng.nextDouble(), rng.nextDouble() * Math.PI * 2));
         }
         List<Point> puffs = new ArrayList<>();
         for (int i = 0, n = count(shape.puffs(), share, 1); i < n; i++) {

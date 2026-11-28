@@ -80,7 +80,9 @@ public final class NullstarClientNetworking {
         float scale = switch (grade.get()) {
             case LIGHT -> 1.0f;
             case STANDARD -> 2.0f;
-            case CAPITAL -> 4.0f;
+            case CAPITAL -> 3.0f;
+            case SUPERCAPITAL -> 5.0f;
+            case STRATEGIC -> 6.0f;
         };
         if (SoundSetHolder.get() == SoundSet.CLASSIC) {
             // The classic set is what this played before the Nullstar had a cue of its own.

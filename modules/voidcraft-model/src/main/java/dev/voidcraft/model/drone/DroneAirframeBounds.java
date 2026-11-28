@@ -16,6 +16,7 @@ public record DroneAirframeBounds(double radius, double below, double above) {
             case LIGHT -> limp ? LIGHT_LIMP : LIGHT;
             case STANDARD -> limp ? STANDARD_LIMP : STANDARD;
             case CAPITAL -> limp ? CAPITAL_LIMP : CAPITAL;
+            case SUPERCAPITAL, STRATEGIC -> throw DroneGrades.refuse(grade);
         };
     }
 }

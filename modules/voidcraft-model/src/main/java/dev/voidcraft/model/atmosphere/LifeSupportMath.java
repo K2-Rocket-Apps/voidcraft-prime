@@ -123,7 +123,7 @@ public final class LifeSupportMath {
 
     /**
      * How much gas one unit of a class moves, in thousandths of a standard unit: 500 light, 1000
-     * standard, 4000 capital (Issue #271).
+     * standard, 4000 capital (Issue #271), 12000 supercapital and 32000 strategic (ADR-0174).
      *
      * @param grade the unit's class
      * @return the capacity factor
@@ -134,6 +134,8 @@ public final class LifeSupportMath {
             case LIGHT -> 500;
             case STANDARD -> 1000;
             case CAPITAL -> 4000;
+            case SUPERCAPITAL -> 12000;
+            case STRATEGIC -> 32000;
         };
     }
 

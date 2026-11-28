@@ -83,7 +83,7 @@ public final class ShieldPowerProjector {
         int overchargePermille = (int) Math.min(2_000L,
                 (long) status.state().overcharge() * 1_000 / nominal);
         int heatPermille = (int) Math.min(2_000L,
-                (long) status.state().heat() * 1_000 / tuning.collapseHeat());
+                (long) status.state().heat() * 1_000 / status.collapseHeat(tuning.collapseHeat()));
         int stressPermille = (int) Math.min(2_000L,
                 (long) status.state().overchargeStress() * 1_000
                         / tuning.overchargeCollapseStress());

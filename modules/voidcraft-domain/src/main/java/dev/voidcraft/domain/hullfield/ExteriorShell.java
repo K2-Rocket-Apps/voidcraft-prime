@@ -210,6 +210,25 @@ public final class ExteriorShell {
         int y1 = Math.min(extent.max().y(), centre.y() + radiusBlocks);
         int z0 = Math.max(extent.min().z(), centre.z() - radiusBlocks);
         int z1 = Math.min(extent.max().z(), centre.z() + radiusBlocks);
+        long box = x0 > x1 || y0 > y1 || z0 > z1 ? 0L
+                : (long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
+        if (box > exterior.cardinality()) {
+            // ADR-0174: a supercapital or strategic emitter's 96- or 128-block reach can span millions of
+            // cells on a large hull. Walking only the exterior cells gives the same set in the same index
+            // order at a cost bounded by the shell, never by the sphere.
+            for (int index = exterior.nextSetBit(0); index >= 0; index = exterior.nextSetBit(index + 1)) {
+                int z = extent.min().z() + index % sizeZ;
+                int y = extent.min().y() + (index / sizeZ) % sizeY;
+                int x = extent.min().x() + index / (sizeZ * sizeY);
+                long dx = x - centre.x();
+                long dy = y - centre.y();
+                long dz = z - centre.z();
+                if (dx * dx + dy * dy + dz * dz <= r2) {
+                    found.add(new BlockCell(x, y, z));
+                }
+            }
+            return found;
+        }
         for (int x = x0; x <= x1; x++) {
             long dx = x - centre.x();
             for (int y = y0; y <= y1; y++) {

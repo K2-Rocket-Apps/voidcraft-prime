@@ -63,12 +63,22 @@ public final class PowerRegistrations {
             classed(MapColor.COLOR_GREEN, 2.25f, 6.0f, ComponentClassStats.powerStorage(ComponentGrade.LIGHT));
     public static final Block STORAGE_CAPITAL_BLOCK =
             classed(MapColor.COLOR_GREEN, 4.5f, 12.0f, ComponentClassStats.powerStorage(ComponentGrade.CAPITAL));
+    public static final Block STORAGE_SUPERCAPITAL_BLOCK =
+            classed(MapColor.COLOR_GREEN, 4.5f, 12.0f, ComponentClassStats.powerStorage(ComponentGrade.SUPERCAPITAL));
+    public static final Block STORAGE_STRATEGIC_BLOCK =
+            classed(MapColor.COLOR_GREEN, 4.5f, 12.0f, ComponentClassStats.powerStorage(ComponentGrade.STRATEGIC));
     public static final Block REACTOR_CORE_LIGHT_BLOCK = new ReactorCoreBlock(
             powerProperties(MapColor.COLOR_CYAN, 4.5f, 10.5f),
             ComponentClassStats.reactorCore(ComponentGrade.LIGHT));
     public static final Block REACTOR_CORE_CAPITAL_BLOCK = new ReactorCoreBlock(
             powerProperties(MapColor.COLOR_CYAN, 9.0f, 21.0f),
             ComponentClassStats.reactorCore(ComponentGrade.CAPITAL));
+    public static final Block REACTOR_CORE_SUPERCAPITAL_BLOCK = new ReactorCoreBlock(
+            powerProperties(MapColor.COLOR_CYAN, 9.0f, 21.0f),
+            ComponentClassStats.reactorCore(ComponentGrade.SUPERCAPITAL));
+    public static final Block REACTOR_CORE_STRATEGIC_BLOCK = new ReactorCoreBlock(
+            powerProperties(MapColor.COLOR_CYAN, 9.0f, 21.0f),
+            ComponentClassStats.reactorCore(ComponentGrade.STRATEGIC));
 
     private static BlockEntityType<PowerBreakerBlockEntity> breakerBlockEntityType;
 
@@ -84,8 +94,12 @@ public final class PowerRegistrations {
         registerBlock(PowerIds.REACTOR_CORE, REACTOR_CORE_BLOCK);
         registerBlock(PowerIds.STORAGE_LIGHT, STORAGE_LIGHT_BLOCK);
         registerBlock(PowerIds.STORAGE_CAPITAL, STORAGE_CAPITAL_BLOCK);
+        registerBlock(PowerIds.STORAGE_SUPERCAPITAL, STORAGE_SUPERCAPITAL_BLOCK);
+        registerBlock(PowerIds.STORAGE_STRATEGIC, STORAGE_STRATEGIC_BLOCK);
         registerBlock(PowerIds.REACTOR_CORE_LIGHT, REACTOR_CORE_LIGHT_BLOCK);
         registerBlock(PowerIds.REACTOR_CORE_CAPITAL, REACTOR_CORE_CAPITAL_BLOCK);
+        registerBlock(PowerIds.REACTOR_CORE_SUPERCAPITAL, REACTOR_CORE_SUPERCAPITAL_BLOCK);
+        registerBlock(PowerIds.REACTOR_CORE_STRATEGIC, REACTOR_CORE_STRATEGIC_BLOCK);
 
         breakerBlockEntityType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
@@ -103,8 +117,12 @@ public final class PowerRegistrations {
             entries.accept(REACTOR_CORE_BLOCK);
             entries.accept(STORAGE_LIGHT_BLOCK);
             entries.accept(STORAGE_CAPITAL_BLOCK);
+            entries.accept(STORAGE_SUPERCAPITAL_BLOCK);
+            entries.accept(STORAGE_STRATEGIC_BLOCK);
             entries.accept(REACTOR_CORE_LIGHT_BLOCK);
             entries.accept(REACTOR_CORE_CAPITAL_BLOCK);
+            entries.accept(REACTOR_CORE_SUPERCAPITAL_BLOCK);
+            entries.accept(REACTOR_CORE_STRATEGIC_BLOCK);
         });
     }
 

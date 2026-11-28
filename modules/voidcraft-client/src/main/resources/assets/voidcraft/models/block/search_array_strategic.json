@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/shield_emitter_strategic",
+    "front": "voidcraft:block/jammer_array_strategic",
+    "side": "voidcraft:block/shield_emitter_strategic"
+  }
+}

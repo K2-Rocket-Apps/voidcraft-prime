@@ -85,7 +85,24 @@ public record EwarEmitterTuning(
      */
     public EwarEmitterTuning inClass(ComponentGrade grade) {
         Objects.requireNonNull(grade, "grade");
-        return grade == ComponentGrade.STANDARD ? this : withStrength(strengthPermille(grade), powerPermille(grade));
+        return grade == ComponentGrade.STANDARD ? this
+                : withStrength(strengthPermille(grade), powerPermille(grade), rangePermille(grade));
+    }
+
+    /**
+     * An emitter class's reach, in thousandths of the standard emitter's (ADR-0174): the hardware's own
+     * through capital, where a doubled strength is already capped at a full return; twice as far for a
+     * supercapital emitter and three times for a strategic one, which is what their extra draw buys.
+     *
+     * @param grade the class
+     * @return 1000 through capital, 2000 supercapital, 3000 strategic
+     */
+    public static int rangePermille(ComponentGrade grade) {
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT, STANDARD, CAPITAL -> 1000;
+            case SUPERCAPITAL -> 2000;
+            case STRATEGIC -> 3000;
+        };
     }
 
     /**
@@ -93,13 +110,13 @@ public record EwarEmitterTuning(
      * 1000-permille cap.
      *
      * @param grade the class
-     * @return 500 light, 1000 standard, 2000 capital
+     * @return 500 light, 1000 standard, 2000 capital and above
      */
     public static int strengthPermille(ComponentGrade grade) {
         return switch (Objects.requireNonNull(grade, "grade")) {
             case LIGHT -> 500;
             case STANDARD -> 1000;
-            case CAPITAL -> 2000;
+            case CAPITAL, SUPERCAPITAL, STRATEGIC -> 2000;
         };
     }
 
@@ -107,17 +124,22 @@ public record EwarEmitterTuning(
      * An emitter class's draw, in thousandths of the standard emitter's.
      *
      * @param grade the class
-     * @return 1000 light and standard, 3000 capital
+     * @return 1000 light and standard, 3000 capital, 6000 supercapital, 12000 strategic
      */
     public static int powerPermille(ComponentGrade grade) {
-        return Objects.requireNonNull(grade, "grade") == ComponentGrade.CAPITAL ? 3000 : 1000;
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT, STANDARD -> 1000;
+            case CAPITAL -> 3000;
+            case SUPERCAPITAL -> 6000;
+            case STRATEGIC -> 12000;
+        };
     }
 
-    private EwarEmitterTuning withStrength(int strengthPermille, int powerPermille) {
+    private EwarEmitterTuning withStrength(int strengthPermille, int powerPermille, int rangePermille) {
         int base = Math.min(1000, ComponentGrade.scale(baseStrengthPermille, strengthPermille, 0));
         int edge = Math.min(base, ComponentGrade.scale(edgeStrengthPermille, strengthPermille, 0));
         return new EwarEmitterTuning(
-                baseRangeMetres,
+                ComponentGrade.scale(baseRangeMetres, rangePermille, 1),
                 baseArcDegrees,
                 base,
                 edge,

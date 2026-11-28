@@ -87,7 +87,8 @@ class ComponentClassAssetsTest {
             AtmosphereIds.class, EwarIds.class, HullIds.class, GravityIds.class, TractorIds.class,
             dev.voidcraft.adapter.fabric.defense.DefenseIds.class,
             dev.voidcraft.adapter.fabric.transporter.TransporterIds.class,
-            dev.voidcraft.adapter.fabric.warp.WarpIds.class);
+            dev.voidcraft.adapter.fabric.warp.WarpIds.class,
+            dev.voidcraft.adapter.fabric.repair.RepairIds.class);
 
     private static Map<BlockTypeId, Set<ComponentGrade>> families() {
         Map<BlockTypeId, Set<ComponentGrade>> families = new LinkedHashMap<>();
@@ -126,6 +127,8 @@ class ComponentClassAssetsTest {
                 dev.voidcraft.domain.transporter.TransporterTypes.INHIBITOR_GRADES);
         families.put(dev.voidcraft.domain.transporter.TransporterTypes.PROJECTOR_BLOCK,
                 dev.voidcraft.domain.transporter.TransporterTypes.PROJECTOR_GRADES);
+        // ADR-0174 D7: the power trunk, built in standard, supercapital and strategic.
+        families.put(PowerTypes.CONDUIT_BLOCK, PowerTypes.TRUNK_GRADES);
         return families;
     }
 
@@ -149,13 +152,15 @@ class ComponentClassAssetsTest {
                 }
             }
         }
+        // Every class word, read by the one rule (ADR-0174 D3), not by two hard-coded suffixes.
         Set<String> declaredVariants = registered.stream()
-                .filter(path -> path.endsWith("_light") || path.endsWith("_capital"))
+                .filter(path -> ComponentGrade.ofVariantPath(path) != ComponentGrade.STANDARD)
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(52, expectedVariants.size(), "twenty-four families in two classes (the warp coil, ADR-0171, "
-                + "among them); spinal mounts, gravity generators, pattern buffers and projector tables in one");
+        assertEquals(110, expectedVariants.size(), "twenty-four families in four classes (the warp coil, ADR-0171, "
+                + "among them); spinal mounts, gravity generators, pattern buffers and projector tables in three; "
+                + "the power trunk in two (ADR-0174)");
     }
 
     @Test
@@ -208,8 +213,8 @@ class ComponentClassAssetsTest {
         Set<String> registered = registeredPaths();
         try (Stream<Path> files = Files.list(Path.of(root.toURI()))) {
             List<String> orphans = files.map(path -> path.getFileName().toString())
-                    .filter(name -> name.endsWith("_light.json") || name.endsWith("_capital.json"))
                     .map(name -> name.substring(0, name.length() - ".json".length()))
+                    .filter(path -> ComponentGrade.ofVariantPath(path) != ComponentGrade.STANDARD)
                     .filter(path -> !registered.contains(path))
                     .sorted()
                     .toList();

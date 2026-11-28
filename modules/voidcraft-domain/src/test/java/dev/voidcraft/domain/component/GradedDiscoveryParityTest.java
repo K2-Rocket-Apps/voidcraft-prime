@@ -245,8 +245,9 @@ class GradedDiscoveryParityTest {
             }
         }
         // Seventeen families (the tractor emitter joined in ADR-0081), sixteen with a light class (no
-        // light spinal mount), seventeen with a capital one.
-        assertEquals(35, variants, "seventeen families in two classes, spinal mounts in one");
+        // light spinal mount), seventeen with a capital one; ADR-0174 adds a supercapital and a strategic
+        // class to all seventeen (34) and to the power trunk (2).
+        assertEquals(71, variants, "seventeen families in up to four classes, and the trunk in two");
         assertTrue(catalog.find(GradedBlocks.variant(WeaponTypes.SPINAL_MOUNT_BLOCK, ComponentGrade.LIGHT)).isEmpty(),
                 "a light spinal mount block would author a class the spinal type refuses");
     }

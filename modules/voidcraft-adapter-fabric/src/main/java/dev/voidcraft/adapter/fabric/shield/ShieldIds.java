@@ -21,6 +21,8 @@ public final class ShieldIds {
     /** Issue #271's class variants: {@code GradedBlocks.variant} of the id above. */
     public static final ResourceLocation SHIELD_EMITTER_LIGHT = id("shield_emitter_light");
     public static final ResourceLocation SHIELD_EMITTER_CAPITAL = id("shield_emitter_capital");
+    public static final ResourceLocation SHIELD_EMITTER_SUPERCAPITAL = id("shield_emitter_supercapital");
+    public static final ResourceLocation SHIELD_EMITTER_STRATEGIC = id("shield_emitter_strategic");
 
     private ShieldIds() {
     }

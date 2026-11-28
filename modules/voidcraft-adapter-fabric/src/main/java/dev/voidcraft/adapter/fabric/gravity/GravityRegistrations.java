@@ -29,6 +29,10 @@ public final class GravityRegistrations {
     /** The capital generator (ADR-0070): twice the reach for four times the watts. */
     public static final Block GRAVITY_GENERATOR_CAPITAL_BLOCK = new ComponentClassBlock(properties(4.5f, 13.5f),
             ComponentClassStats.gravityGenerator(ComponentGrade.CAPITAL));
+    public static final Block GRAVITY_GENERATOR_SUPERCAPITAL_BLOCK = new ComponentClassBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.gravityGenerator(ComponentGrade.SUPERCAPITAL));
+    public static final Block GRAVITY_GENERATOR_STRATEGIC_BLOCK = new ComponentClassBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.gravityGenerator(ComponentGrade.STRATEGIC));
 
     private GravityRegistrations() {
     }
@@ -37,9 +41,13 @@ public final class GravityRegistrations {
     public static void registerAll() {
         register(GravityIds.GRAVITY_GENERATOR, GRAVITY_GENERATOR_BLOCK);
         register(GravityIds.GRAVITY_GENERATOR_CAPITAL, GRAVITY_GENERATOR_CAPITAL_BLOCK);
+        register(GravityIds.GRAVITY_GENERATOR_SUPERCAPITAL, GRAVITY_GENERATOR_SUPERCAPITAL_BLOCK);
+        register(GravityIds.GRAVITY_GENERATOR_STRATEGIC, GRAVITY_GENERATOR_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(entries -> {
             entries.accept(GRAVITY_GENERATOR_BLOCK);
             entries.accept(GRAVITY_GENERATOR_CAPITAL_BLOCK);
+            entries.accept(GRAVITY_GENERATOR_SUPERCAPITAL_BLOCK);
+            entries.accept(GRAVITY_GENERATOR_STRATEGIC_BLOCK);
         });
     }
 

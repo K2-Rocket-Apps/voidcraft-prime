@@ -83,7 +83,7 @@ public final class TransporterTypes {
     /** The standard table's block; the capital table is its graded variant. */
     public static final BlockTypeId PROJECTOR_BLOCK = new BlockTypeId("voidcraft", "holo_projector");
     /** A table is standard or capital. */
-    public static final Set<ComponentGrade> PROJECTOR_GRADES = ComponentGrade.standardAndCapital();
+    public static final Set<ComponentGrade> PROJECTOR_GRADES = ComponentGrade.standardAndAbove();
     /** The capital table's block. */
     public static final BlockTypeId PROJECTOR_CAPITAL_BLOCK =
             GradedBlocks.variant(PROJECTOR_BLOCK, ComponentGrade.CAPITAL);
@@ -104,7 +104,7 @@ public final class TransporterTypes {
     /** Pads and emitters have one class. */
     public static final Set<ComponentGrade> OPTIC_GRADES = ComponentGrade.standardOnly();
     /** A buffer is standard or capital. */
-    public static final Set<ComponentGrade> BUFFER_GRADES = ComponentGrade.standardAndCapital();
+    public static final Set<ComponentGrade> BUFFER_GRADES = ComponentGrade.standardAndAbove();
 
     /** The light core's block. */
     public static final BlockTypeId CORE_LIGHT_BLOCK = GradedBlocks.variant(CORE_BLOCK, ComponentGrade.LIGHT);

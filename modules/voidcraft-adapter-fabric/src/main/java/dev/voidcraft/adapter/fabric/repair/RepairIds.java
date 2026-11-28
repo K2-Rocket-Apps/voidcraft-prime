@@ -7,6 +7,9 @@ public final class RepairIds {
 
     public static final ResourceLocation HULL_PLATING = id("hull_plating");
     public static final ResourceLocation POWER_CONDUIT = id("power_conduit");
+    /** ADR-0174 D7's heavy power trunks: 512 W and 2,048 W a cell against plain conduit's 32 W. */
+    public static final ResourceLocation POWER_CONDUIT_SUPERCAPITAL = id("power_conduit_supercapital");
+    public static final ResourceLocation POWER_CONDUIT_STRATEGIC = id("power_conduit_strategic");
     public static final ResourceLocation COOLANT_CONDUIT = id("coolant_conduit");
     public static final ResourceLocation EMERGENCY_CABLE = id("emergency_cable");
     public static final ResourceLocation COMPONENT_PARTS = id("component_parts");

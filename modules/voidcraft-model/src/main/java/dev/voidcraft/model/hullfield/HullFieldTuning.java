@@ -64,6 +64,26 @@ public record HullFieldTuning(
             ComponentGrade.CAPITAL, 64, 6_000, 8, 20, 30, 30, 40, 240, 96, 3_000, 48, 120, 16, 650,
             new HullFieldHeat(8, 6, 400, 700, 1000));
 
+    /**
+     * Supercapital emitters (ADR-0174): 48,000 a emitter over a 96-block reach. Its per-cell ceiling of 64 lets
+     * an emitter deliver its whole capacity over 750 covered cells, as a capital emitter does over 750 at 8, so
+     * an Endeavour-sized hull can really hold it. Regeneration is 120 a tick (400 ticks empty to full, where
+     * every original class takes 300), its heat ladder is eight times the capital's, and it seals holes twice
+     * a capital emitter's size.
+     */
+    public static final HullFieldTuning SUPERCAPITAL = new HullFieldTuning(
+            ComponentGrade.SUPERCAPITAL, 96, 48_000, 64, 120, 40, 40, 160, 1_200, 192, 12_000, 120, 100, 24, 780,
+            new HullFieldHeat(24, 30, 3_200, 5_600, 8_000));
+
+    /**
+     * Strategic emitters (ADR-0174): 200,000 a emitter over a 128-block reach, a per-cell ceiling of 320 (625
+     * cells deliver one emitter in full), 400 a tick regeneration (500 ticks empty to full) at a 4,000 W
+     * regeneration draw, and the longest pause after a hit.
+     */
+    public static final HullFieldTuning STRATEGIC = new HullFieldTuning(
+            ComponentGrade.STRATEGIC, 128, 200_000, 320, 400, 60, 60, 600, 4_000, 384, 40_000, 320, 80, 32, 860,
+            new HullFieldHeat(60, 120, 12_800, 22_400, 32_000));
+
     public HullFieldTuning {
         Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(heat, "heat");
@@ -90,13 +110,29 @@ public record HullFieldTuning(
      * The tuning of one class.
      *
      * @param grade the class
-     * @return {@link #LIGHT}, {@link #STANDARD} or {@link #CAPITAL}
+     * @return the class's constant
      */
     public static HullFieldTuning forGrade(ComponentGrade grade) {
         return switch (Objects.requireNonNull(grade, "grade")) {
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
             case CAPITAL -> CAPITAL;
+            case SUPERCAPITAL -> SUPERCAPITAL;
+            case STRATEGIC -> STRATEGIC;
+        };
+    }
+
+    /**
+     * What an absorbed hit's energy is divided by to give the heat it puts on the covering emitters
+     * (ADR-0148 used 20 for every class; ADR-0174 keeps that for the original three).
+     *
+     * @return 20 through capital, 40 supercapital, 80 strategic
+     */
+    public int impactHeatDivisor() {
+        return switch (grade) {
+            case LIGHT, STANDARD, CAPITAL -> 20;
+            case SUPERCAPITAL -> 40;
+            case STRATEGIC -> 80;
         };
     }
 

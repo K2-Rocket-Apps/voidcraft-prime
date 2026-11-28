@@ -25,6 +25,10 @@ public final class PointDefenseRegistrations {
             mount(MapColor.COLOR_YELLOW, 2.25f, 7.0f, ComponentClassStats.pointDefense(ComponentGrade.LIGHT));
     public static final Block MOUNT_CAPITAL_BLOCK =
             mount(MapColor.COLOR_YELLOW, 4.5f, 13.5f, ComponentClassStats.pointDefense(ComponentGrade.CAPITAL));
+    public static final Block MOUNT_SUPERCAPITAL_BLOCK =
+            mount(MapColor.COLOR_YELLOW, 4.5f, 13.5f, ComponentClassStats.pointDefense(ComponentGrade.SUPERCAPITAL));
+    public static final Block MOUNT_STRATEGIC_BLOCK =
+            mount(MapColor.COLOR_YELLOW, 4.5f, 13.5f, ComponentClassStats.pointDefense(ComponentGrade.STRATEGIC));
 
     private PointDefenseRegistrations() {
     }
@@ -36,10 +40,14 @@ public final class PointDefenseRegistrations {
                 new BlockItem(MOUNT_BLOCK, new FabricItemSettings()));
         registerClassVariant(PointDefenseIds.MOUNT_LIGHT, MOUNT_LIGHT_BLOCK);
         registerClassVariant(PointDefenseIds.MOUNT_CAPITAL, MOUNT_CAPITAL_BLOCK);
+        registerClassVariant(PointDefenseIds.MOUNT_SUPERCAPITAL, MOUNT_SUPERCAPITAL_BLOCK);
+        registerClassVariant(PointDefenseIds.MOUNT_STRATEGIC, MOUNT_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(MOUNT_BLOCK);
             entries.accept(MOUNT_LIGHT_BLOCK);
             entries.accept(MOUNT_CAPITAL_BLOCK);
+            entries.accept(MOUNT_SUPERCAPITAL_BLOCK);
+            entries.accept(MOUNT_STRATEGIC_BLOCK);
         });
     }
 

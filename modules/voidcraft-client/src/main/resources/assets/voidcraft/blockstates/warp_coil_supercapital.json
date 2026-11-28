@@ -1,0 +1,364 @@
+{
+  "variants": {
+    "axis=y,charge=0,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle"
+    },
+    "axis=y,charge=1,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle"
+    },
+    "axis=y,charge=2,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle"
+    },
+    "axis=y,charge=3,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle"
+    },
+    "axis=y,charge=4,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle"
+    },
+    "axis=y,charge=0,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_0"
+    },
+    "axis=y,charge=1,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_1"
+    },
+    "axis=y,charge=2,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_2"
+    },
+    "axis=y,charge=3,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_3"
+    },
+    "axis=y,charge=4,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_4"
+    },
+    "axis=y,charge=0,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready"
+    },
+    "axis=y,charge=1,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready"
+    },
+    "axis=y,charge=2,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready"
+    },
+    "axis=y,charge=3,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready"
+    },
+    "axis=y,charge=4,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready"
+    },
+    "axis=y,charge=0,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged"
+    },
+    "axis=y,charge=1,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged"
+    },
+    "axis=y,charge=2,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged"
+    },
+    "axis=y,charge=3,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged"
+    },
+    "axis=y,charge=4,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged"
+    },
+    "axis=y,charge=0,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting"
+    },
+    "axis=y,charge=1,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting"
+    },
+    "axis=y,charge=2,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting"
+    },
+    "axis=y,charge=3,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting"
+    },
+    "axis=y,charge=4,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting"
+    },
+    "axis=y,charge=0,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault"
+    },
+    "axis=y,charge=1,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault"
+    },
+    "axis=y,charge=2,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault"
+    },
+    "axis=y,charge=3,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault"
+    },
+    "axis=y,charge=4,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault"
+    },
+    "axis=z,charge=0,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle",
+      "x": 90
+    },
+    "axis=z,charge=1,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle",
+      "x": 90
+    },
+    "axis=z,charge=2,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle",
+      "x": 90
+    },
+    "axis=z,charge=3,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle",
+      "x": 90
+    },
+    "axis=z,charge=4,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle",
+      "x": 90
+    },
+    "axis=z,charge=0,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_0",
+      "x": 90
+    },
+    "axis=z,charge=1,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_1",
+      "x": 90
+    },
+    "axis=z,charge=2,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_2",
+      "x": 90
+    },
+    "axis=z,charge=3,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_3",
+      "x": 90
+    },
+    "axis=z,charge=4,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_4",
+      "x": 90
+    },
+    "axis=z,charge=0,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready",
+      "x": 90
+    },
+    "axis=z,charge=1,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready",
+      "x": 90
+    },
+    "axis=z,charge=2,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready",
+      "x": 90
+    },
+    "axis=z,charge=3,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready",
+      "x": 90
+    },
+    "axis=z,charge=4,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready",
+      "x": 90
+    },
+    "axis=z,charge=0,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged",
+      "x": 90
+    },
+    "axis=z,charge=1,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged",
+      "x": 90
+    },
+    "axis=z,charge=2,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged",
+      "x": 90
+    },
+    "axis=z,charge=3,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged",
+      "x": 90
+    },
+    "axis=z,charge=4,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged",
+      "x": 90
+    },
+    "axis=z,charge=0,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting",
+      "x": 90
+    },
+    "axis=z,charge=1,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting",
+      "x": 90
+    },
+    "axis=z,charge=2,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting",
+      "x": 90
+    },
+    "axis=z,charge=3,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting",
+      "x": 90
+    },
+    "axis=z,charge=4,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting",
+      "x": 90
+    },
+    "axis=z,charge=0,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault",
+      "x": 90
+    },
+    "axis=z,charge=1,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault",
+      "x": 90
+    },
+    "axis=z,charge=2,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault",
+      "x": 90
+    },
+    "axis=z,charge=3,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault",
+      "x": 90
+    },
+    "axis=z,charge=4,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault",
+      "x": 90
+    },
+    "axis=x,charge=0,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=1,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=2,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=3,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=4,glow=idle": {
+      "model": "voidcraft:block/warp_coil_supercapital_idle",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=0,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_0",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=1,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_1",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=2,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_2",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=3,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_3",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=4,glow=charging": {
+      "model": "voidcraft:block/warp_coil_supercapital_charging_4",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=0,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=1,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=2,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=3,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=4,glow=ready": {
+      "model": "voidcraft:block/warp_coil_supercapital_ready",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=0,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=1,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=2,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=3,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=4,glow=engaged": {
+      "model": "voidcraft:block/warp_coil_supercapital_engaged",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=0,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=1,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=2,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=3,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=4,glow=venting": {
+      "model": "voidcraft:block/warp_coil_supercapital_venting",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=0,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=1,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=2,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=3,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,charge=4,glow=fault": {
+      "model": "voidcraft:block/warp_coil_supercapital_fault",
+      "x": 90,
+      "y": 90
+    }
+  }
+}

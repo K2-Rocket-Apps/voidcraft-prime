@@ -35,7 +35,7 @@ public final class GravityGeneratorTypes {
      * The classes a generator is built in (ADR-0070): standard, and capital for a capital hull.
      * {@code voidcraft:gravity_generator_capital} authors the same component in the capital class.
      */
-    public static final Set<ComponentGrade> GRADES = ComponentGrade.standardAndCapital();
+    public static final Set<ComponentGrade> GRADES = ComponentGrade.standardAndAbove();
 
     /**
      * The standard generator: a field 48 blocks in radius for 10 W. Small enough a draw that the

@@ -56,8 +56,21 @@ class ComponentClassPlacementIntegrationTest {
     void eachClassIsItsOwnLoad() {
         for (ComponentGrade grade : ComponentGrade.values()) {
             Rig rig = new Rig();
+            int expected = switch (grade) {
+                case LIGHT -> 4;
+                case STANDARD -> 8;
+                case CAPITAL -> 32;
+                case SUPERCAPITAL -> 128;
+                case STRATEGIC -> 512;
+            };
             rig.commit(new BlockMutation.SetBlock(GENERATOR, PowerTypes.GENERATOR_BLOCK),
                     new BlockMutation.SetBlock(CONDUIT, PowerTypes.CONDUIT_BLOCK));
+            // ADR-0174: a supercapital or strategic thruster draws more than one 64 W generator makes, so a stack
+            // of them above the first feeds it in full.
+            for (int extra = 1; extra * PowerDiscoveryRules.DEFAULT_GENERATION_CAPACITY < expected; extra++) {
+                BlockCell stacked = new BlockCell(GENERATOR.x(), GENERATOR.y() + extra, GENERATOR.z());
+                rig.commit(new BlockMutation.SetBlock(stacked, PowerTypes.GENERATOR_BLOCK));
+            }
             rig.place(THRUSTER, thruster(grade), BlockFacing.NORTH);
             rig.drainDiscovery();
 
@@ -72,13 +85,8 @@ class ComponentClassPlacementIntegrationTest {
             PowerAllocationView view = rig.allocation.solve(rig.world.handleOf(rig.key), rig.world.tick())
                     .orElseThrow();
             PowerConsumerShare share = view.attached().get(actuator.key());
-            int expected = switch (grade) {
-                case LIGHT -> 4;
-                case STANDARD -> 8;
-                case CAPITAL -> 32;
-            };
             assertEquals(expected, share.demand(), grade + " thruster demand");
-            assertEquals(expected, share.served(), grade + " thruster served by one 64 W generator");
+            assertEquals(expected, share.served(), grade + " thruster served in full");
             assertEquals(1.0, view.attachedFraction(actuator.key()).orElseThrow());
         }
     }

@@ -28,6 +28,10 @@ public final class WarpRegistrations {
     /** The capital coil. */
     public static final Block WARP_COIL_CAPITAL_BLOCK = new WarpCoilBlock(properties(4.5f, 13.5f),
             ComponentClassStats.warpCoil(ComponentGrade.CAPITAL));
+    public static final Block WARP_COIL_SUPERCAPITAL_BLOCK = new WarpCoilBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.warpCoil(ComponentGrade.SUPERCAPITAL));
+    public static final Block WARP_COIL_STRATEGIC_BLOCK = new WarpCoilBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.warpCoil(ComponentGrade.STRATEGIC));
 
     private WarpRegistrations() {
     }
@@ -37,10 +41,14 @@ public final class WarpRegistrations {
         register(WarpIds.WARP_COIL_LIGHT, WARP_COIL_LIGHT_BLOCK);
         register(WarpIds.WARP_COIL, WARP_COIL_BLOCK);
         register(WarpIds.WARP_COIL_CAPITAL, WARP_COIL_CAPITAL_BLOCK);
+        register(WarpIds.WARP_COIL_SUPERCAPITAL, WARP_COIL_SUPERCAPITAL_BLOCK);
+        register(WarpIds.WARP_COIL_STRATEGIC, WARP_COIL_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(entries -> {
             entries.accept(WARP_COIL_LIGHT_BLOCK);
             entries.accept(WARP_COIL_BLOCK);
             entries.accept(WARP_COIL_CAPITAL_BLOCK);
+            entries.accept(WARP_COIL_SUPERCAPITAL_BLOCK);
+            entries.accept(WARP_COIL_STRATEGIC_BLOCK);
         });
     }
 

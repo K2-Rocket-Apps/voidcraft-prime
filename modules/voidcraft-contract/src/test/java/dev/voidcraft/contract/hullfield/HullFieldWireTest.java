@@ -41,12 +41,19 @@ class HullFieldWireTest {
                         120, 32),
                 new HullFieldStateProjection.Emitter(new BlockCell(4095, 129, 4098), ComponentGrade.STANDARD, false,
                         0, 32));
-        Map<BlockCell, Integer> cells = new LinkedHashMap<>();
-        for (int i = 0; i < HullFieldStateProjection.MAX_FIELD_CELLS; i++) {
-            cells.put(new BlockCell(4077, 130 + i / 10, 4080 + i % 10), i % 14);
-        }
+        // ADR-0174: every cap at once — the most fields, one of them at the most cells a field may hold, and the
+        // rest sharing what is left of the whole state's cell budget, so the total is exactly that budget.
         List<HullFieldStateProjection.Field> fields = new ArrayList<>();
+        int budget = HullFieldStateProjection.MAX_TOTAL_FIELD_CELLS;
+        int share = (budget - HullFieldStateProjection.MAX_FIELD_CELLS) / (HullFieldStateProjection.MAX_FIELDS - 1);
         for (int f = 0; f < HullFieldStateProjection.MAX_FIELDS; f++) {
+            int count = f == 0 ? HullFieldStateProjection.MAX_FIELD_CELLS
+                    : f == HullFieldStateProjection.MAX_FIELDS - 1 ? budget : share;
+            budget -= count;
+            Map<BlockCell, Integer> cells = new LinkedHashMap<>();
+            for (int i = 0; i < count; i++) {
+                cells.put(new BlockCell(4077, 130 + i / 10, 4080 + i % 10), i % 14);
+            }
             fields.add(new HullFieldStateProjection.Field(f + 1, 0x1234_5678_9abcL + f, BreachFieldPhase.STABLE,
                     HullFieldBand.STRONG, new BlockCell(4097, 129, 4066), new BlockCell(4077, 130, 4080), 33, 26, 12,
                     cells));

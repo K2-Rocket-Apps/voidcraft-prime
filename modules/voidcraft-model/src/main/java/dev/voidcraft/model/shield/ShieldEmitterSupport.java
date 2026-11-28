@@ -22,8 +22,23 @@ import java.util.Objects;
  * @param weightPermille the sum of every operational emitter's class weight, in thousandths of a
  *     standard emitter
  * @param overchargeCapable whether any operational emitter's class can hold an overcharge
+ * @param rechargeWeightPermille the sum of every operational emitter's recharge and cooling weight (ADR-0174):
+ *     equal to {@code weightPermille} for light, standard and capital emitters, so a region of those alone
+ *     recharges and cools exactly as before; a supercapital or strategic emitter recharges at a fraction of
+ *     its capacity multiple, so its field takes longer to fill
+ * @param thermalWeightPermille the sum of the thermal weight only supercapital and strategic emitters carry:
+ *     a region's heat thresholds are multiplied by {@code 1 + thermalWeightPermille / 1000}, so a large face
+ *     does not trip within ticks of overcharging; zero, and every threshold unchanged, for the original three
+ * @param recoveryPermille how much longer than the tuning's own this region's trip cooldown and collapse
+ *     recovery run, in thousandths: 1000 unless a supercapital (1500) or strategic (2000) emitter is present
  */
-public record ShieldEmitterSupport(int operationalEmitters, long weightPermille, boolean overchargeCapable) {
+public record ShieldEmitterSupport(
+        int operationalEmitters,
+        long weightPermille,
+        boolean overchargeCapable,
+        long rechargeWeightPermille,
+        long thermalWeightPermille,
+        int recoveryPermille) {
 
     /** A region with no operational emitter. */
     public static final ShieldEmitterSupport NONE = new ShieldEmitterSupport(0, 0L, false);
@@ -40,6 +55,14 @@ public record ShieldEmitterSupport(int operationalEmitters, long weightPermille,
      */
     public static final long EXACT_WEIGHT_PERMILLE_BOUND = 4_096_000L;
 
+    /**
+     * The largest summed weight a region may hold (ADR-0174): {@code 2^30} thousandths, so 4,096 strategic
+     * emitters (250,000 each, 1.024 × 10^9) fit, and at the default 1,000 per weight unit nominal capacity stays
+     * below {@code ShieldRegionState}'s {@code 2^30} and nominal plus a 1,500‰ overcharge below
+     * {@code Integer.MAX_VALUE}. Unlike {@link #EXACT_WEIGHT_PERMILLE_BOUND} this one is enforced.
+     */
+    public static final long MAX_WEIGHT_PERMILLE = 1L << 30;
+
     public ShieldEmitterSupport {
         if (operationalEmitters < 0) {
             throw new IllegalArgumentException(
@@ -55,6 +78,31 @@ public record ShieldEmitterSupport(int operationalEmitters, long weightPermille,
         if (operationalEmitters == 0 && overchargeCapable) {
             throw new IllegalArgumentException("a region with no emitter cannot overcharge");
         }
+        if (rechargeWeightPermille < 0L || thermalWeightPermille < 0L) {
+            throw new IllegalArgumentException("recharge and thermal weights must not be negative");
+        }
+        if ((operationalEmitters == 0) != (rechargeWeightPermille == 0L)) {
+            throw new IllegalArgumentException("a region has recharge weight exactly when it has emitters");
+        }
+        if (recoveryPermille < 1000) {
+            throw new IllegalArgumentException("recovery permille must be at least 1000, got " + recoveryPermille);
+        }
+        if (weightPermille > MAX_WEIGHT_PERMILLE) {
+            throw new IllegalArgumentException("a region's emitter weight " + weightPermille
+                    + " exceeds the exactness bound " + MAX_WEIGHT_PERMILLE);
+        }
+    }
+
+    /**
+     * The support of emitters of the original three classes, whose recharge weight is their weight and which
+     * carry no thermal weight: the shape this record had before ADR-0174.
+     *
+     * @param operationalEmitters how many emitters are operational
+     * @param weightPermille their summed class weight
+     * @param overchargeCapable whether any can overcharge
+     */
+    public ShieldEmitterSupport(int operationalEmitters, long weightPermille, boolean overchargeCapable) {
+        this(operationalEmitters, weightPermille, overchargeCapable, weightPermille, 0L, 1000);
     }
 
     /**
@@ -84,18 +132,26 @@ public record ShieldEmitterSupport(int operationalEmitters, long weightPermille,
         Objects.requireNonNull(grades, "grades");
         int count = 0;
         long weight = 0L;
+        long recharge = 0L;
+        long thermal = 0L;
+        int recovery = 1000;
         boolean overcharge = false;
         for (ComponentGrade grade : grades) {
             count++;
             weight = Math.addExact(weight, weightPermille(grade));
+            recharge = Math.addExact(recharge, rechargeWeightPermille(grade));
+            thermal = Math.addExact(thermal, thermalWeightPermille(grade));
+            recovery = Math.max(recovery, recoveryPermille(grade));
             overcharge |= canOvercharge(grade);
         }
-        return count == 0 ? NONE : new ShieldEmitterSupport(count, weight, overcharge);
+        return count == 0 ? NONE : new ShieldEmitterSupport(count, weight, overcharge, recharge, thermal, recovery);
     }
 
     /**
-     * One emitter's weight in its class: 500 light, 1000 standard, 4000 capital. A capital emitter
-     * adds four standard emitters' capacity, recharge rate and cooling; a light one half.
+     * One emitter's capacity weight in its class: 500 light, 1000 standard, 4000 capital, 32,000
+     * supercapital and 250,000 strategic (ADR-0174). At the shipped 1,000 per standard emitter that is
+     * 500 / 1,000 / 4,000 / 32,000 / 250,000 EU of nominal capacity an emitter. A capital emitter adds four
+     * standard emitters' capacity, recharge rate and cooling; a light one half.
      *
      * @param grade the emitter's class
      * @return thousandths of a standard emitter
@@ -106,6 +162,57 @@ public record ShieldEmitterSupport(int operationalEmitters, long weightPermille,
             case LIGHT -> 500;
             case STANDARD -> 1000;
             case CAPITAL -> 4000;
+            case SUPERCAPITAL -> 32_000;
+            case STRATEGIC -> 250_000;
+        };
+    }
+
+    /**
+     * One emitter's recharge and cooling weight (ADR-0174): its capacity weight for the original three
+     * classes; 16,000 supercapital and 75,000 strategic, so a supercapital field takes 500 ticks to fill from
+     * empty and a strategic one about 833, where every original class takes 250.
+     *
+     * @param grade the emitter's class
+     * @return thousandths of a standard emitter's recharge rate
+     */
+    public static int rechargeWeightPermille(ComponentGrade grade) {
+        Objects.requireNonNull(grade, "grade");
+        return switch (grade) {
+            case LIGHT, STANDARD, CAPITAL -> weightPermille(grade);
+            case SUPERCAPITAL -> 16_000;
+            case STRATEGIC -> 75_000;
+        };
+    }
+
+    /**
+     * One emitter's thermal weight (ADR-0174): zero for the original three classes, whose thresholds are
+     * the tuning's own; equal to the recharge weight above capital, so a large face's heat thresholds grow
+     * with the cooling and overcharge heat its emitters bring.
+     *
+     * @param grade the emitter's class
+     * @return thousandths added to the threshold multiplier
+     */
+    public static int thermalWeightPermille(ComponentGrade grade) {
+        Objects.requireNonNull(grade, "grade");
+        return switch (grade) {
+            case LIGHT, STANDARD, CAPITAL -> 0;
+            case SUPERCAPITAL, STRATEGIC -> rechargeWeightPermille(grade);
+        };
+    }
+
+    /**
+     * How long a region with an emitter of this class takes to come back from a trip or a collapse, in
+     * thousandths of the tuning's own time (ADR-0174).
+     *
+     * @param grade the emitter's class
+     * @return 1000 through capital, 1400 supercapital, 1800 strategic
+     */
+    public static int recoveryPermille(ComponentGrade grade) {
+        Objects.requireNonNull(grade, "grade");
+        return switch (grade) {
+            case LIGHT, STANDARD, CAPITAL -> 1000;
+            case SUPERCAPITAL -> 1400;
+            case STRATEGIC -> 1800;
         };
     }
 
@@ -129,5 +236,36 @@ public record ShieldEmitterSupport(int operationalEmitters, long weightPermille,
      */
     int scaled(int perEmitter) {
         return Math.toIntExact(perEmitter * weightPermille / 1000L);
+    }
+
+    /**
+     * {@code perEmitter · rechargeWeight / 1000}: a recharge rate or cooling rate for the region. Identical to
+     * {@link #scaled} for a region of the original three classes.
+     *
+     * @param perEmitter a per-standard-emitter rate
+     * @return the region's rate
+     */
+    int rechargeScaled(int perEmitter) {
+        return Math.toIntExact(perEmitter * rechargeWeightPermille / 1000L);
+    }
+
+    /**
+     * A heat threshold for this region: the tuning's own, times {@code 1 + thermalWeight / 1000}.
+     *
+     * @param threshold the tuning's threshold
+     * @return the region's threshold
+     */
+    public int thermalScaled(int threshold) {
+        return Math.toIntExact(threshold + threshold * thermalWeightPermille / 1000L);
+    }
+
+    /**
+     * A trip cooldown or collapse recovery for this region, in ticks.
+     *
+     * @param ticks the tuning's own
+     * @return the region's
+     */
+    public int recoveryScaled(int ticks) {
+        return Math.toIntExact((long) ticks * recoveryPermille / 1000L);
     }
 }

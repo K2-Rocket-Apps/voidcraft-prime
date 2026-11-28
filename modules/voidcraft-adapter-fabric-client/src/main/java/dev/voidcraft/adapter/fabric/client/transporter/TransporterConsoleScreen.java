@@ -818,7 +818,7 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
                     : row.mode() == dev.voidcraft.model.transporter.InhibitorMode.LOCKDOWN
                             ? HoloChrome.argb(0xFF, AMBER) : HoloChrome.argb(0xFF, GREEN);
             text.draw(graphics, tr("screen.voidcraft.transporter.inhibitor_row", i + 1,
-                    row.grade().name().charAt(0), mode), x, y, w, colour);
+                    classGlyph(row.grade()), mode), x, y, w, colour);
             y += 10;
             String state = row.mode() == dev.voidcraft.model.transporter.InhibitorMode.OFF
                     ? tr("screen.voidcraft.transporter.inhibitor_off")
@@ -1394,5 +1394,16 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    /** One short glyph per class (ADR-0174): S, SC and ST are three classes, not one first letter. */
+    static String classGlyph(dev.voidcraft.model.component.ComponentGrade grade) {
+        return switch (grade) {
+            case LIGHT -> "L";
+            case STANDARD -> "S";
+            case CAPITAL -> "C";
+            case SUPERCAPITAL -> "SC";
+            case STRATEGIC -> "ST";
+        };
     }
 }

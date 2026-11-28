@@ -75,7 +75,9 @@ class CrewCodecTest {
             // way.
             // Issue #781 (ADR-0172) adds DronePayload and the sealed DroneCommand family it carries (DroneId,
             // DroneBayId, DronePolicy), additive in the same way: no old file names any of them.
-            "22f794ecb89306a49ee7a161b38a5307e43dd15e04d21878315be6868c768e8e";
+            // ADR-0174 appends ComponentGrade.SUPERCAPITAL and STRATEGIC (carried by DroneCommand.Fabricate): enum
+            // constants are written by name and no old file names them, so this is additive and only the pin moved.
+            "899b70ca898961838bd0e17b940777d4291634779a4def49a3abd3268ffd02f7";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

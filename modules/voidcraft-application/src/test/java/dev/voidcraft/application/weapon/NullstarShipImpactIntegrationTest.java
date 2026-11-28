@@ -27,6 +27,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+/*
+ * ADR-0174 D6: the 250,000 EU round these cases were written against was the capital round; the owner reduced capital
+ * to 100,000 and gave the same round, unchanged, to the strategic class, so the cases follow the round.
+ */
 /**
  * A Nullstar against ships through the whole production chain: the detonation system, the real damage engine with
  * real shields over the Ship API fake, and the terrain wave scheduler, ticked in the bootstrap's P7/P8 order.
@@ -47,8 +51,8 @@ class NullstarShipImpactIntegrationTest {
         ShipKey ship = h.addBoxHull(48, 21, 80, NullstarShipHarness.HULL_PLATE, HERE, Rotation.IDENTITY);
         h.beginTick();
         ProjectileKey key = new ProjectileKey(1L);
-        h.detonate(key, ComponentGrade.CAPITAL, h.toWorld(ship, PORT_SIDE), h.toWorld(ship, new ModelVector(1.5, 0, 0)),
-                Optional.of(ship));
+        h.detonate(key, ComponentGrade.STRATEGIC, h.toWorld(ship, PORT_SIDE),
+                h.toWorld(ship, new ModelVector(1.5, 0, 0)), Optional.of(ship));
         Run run = run(h, key);
 
         int destroyed = h.destroyed(ship);
@@ -81,7 +85,7 @@ class NullstarShipImpactIntegrationTest {
         WorldPoint contact = h.contact(ship, h.toWorld(ship, new ModelPoint(-200, 7.5, 40.5)),
                 h.toWorld(ship, new ModelPoint(10, 7.5, 40.5)));
         assertTrue(h.world.frameOf(ship).toModel(contact).x() < -10, "the round met the bubble, well off the hull");
-        h.detonate(key, ComponentGrade.CAPITAL, contact, h.toWorld(ship, new ModelVector(1.5, 0, 0)),
+        h.detonate(key, ComponentGrade.STRATEGIC, contact, h.toWorld(ship, new ModelVector(1.5, 0, 0)),
                 Optional.of(ship));
         run(h, key);
 
@@ -98,7 +102,7 @@ class NullstarShipImpactIntegrationTest {
         ShipKey bareShip = bare.addBoxHull(48, 21, 80, NullstarShipHarness.HULL_PLATE, HERE, Rotation.IDENTITY);
         bare.beginTick();
         ProjectileKey bareKey = new ProjectileKey(3L);
-        bare.detonate(bareKey, ComponentGrade.CAPITAL, bare.toWorld(bareShip, PORT_SIDE),
+        bare.detonate(bareKey, ComponentGrade.STRATEGIC, bare.toWorld(bareShip, PORT_SIDE),
                 bare.toWorld(bareShip, new ModelVector(1.5, 0, 0)), Optional.of(bareShip));
         run(bare, bareKey);
 
@@ -109,7 +113,7 @@ class NullstarShipImpactIntegrationTest {
         ProjectileKey key = new ProjectileKey(4L);
         WorldPoint contact = h.contact(ship, h.toWorld(ship, new ModelPoint(-200, 7.5, 40.5)),
                 h.toWorld(ship, new ModelPoint(10, 7.5, 40.5)));
-        h.detonate(key, ComponentGrade.CAPITAL, contact, h.toWorld(ship, new ModelVector(1.5, 0, 0)),
+        h.detonate(key, ComponentGrade.STRATEGIC, contact, h.toWorld(ship, new ModelVector(1.5, 0, 0)),
                 Optional.of(ship));
         run(h, key);
 
@@ -149,7 +153,7 @@ class NullstarShipImpactIntegrationTest {
         h.beginTick();
         ProjectileKey key = new ProjectileKey(6L);
         ModelPoint flank = new ModelPoint(0.0, 12.5, 80.5);
-        h.detonate(key, ComponentGrade.CAPITAL, h.toWorld(ship, flank), h.toWorld(ship, new ModelVector(1.5, 0, 0)),
+        h.detonate(key, ComponentGrade.STRATEGIC, h.toWorld(ship, flank), h.toWorld(ship, new ModelVector(1.5, 0, 0)),
                 Optional.of(ship));
         Run run = run(h, key);
 
@@ -158,9 +162,9 @@ class NullstarShipImpactIntegrationTest {
         int destroyed = h.destroyed(ship);
         assertTrue(destroyed >= 3_000, "destroyed " + destroyed);
         assertTrue(run.maxUnitsPerTick <= MAX_SINGLE_PLAN, "units in one tick " + run.maxUnitsPerTick);
-        assertTrue(run.ticks <= NullstarTuning.of(ComponentGrade.CAPITAL).punchPulses()
-                + NullstarTuning.of(ComponentGrade.CAPITAL).maxSplashPulses()
-                + NullstarTuning.of(ComponentGrade.CAPITAL).maxWaveTicks()
+        assertTrue(run.ticks <= NullstarTuning.of(ComponentGrade.STRATEGIC).punchPulses()
+                + NullstarTuning.of(ComponentGrade.STRATEGIC).maxSplashPulses()
+                + NullstarTuning.of(ComponentGrade.STRATEGIC).maxWaveTicks()
                 + 4 * NullstarTuning.LEDGER_CLOSE_GRACE_TICKS, "ticks " + run.ticks);
         // The punch reached its full depth (96 cells) and the ball sits on the middle of it.
         assertEquals(48, run.splashes.get(0).centre().x(), 1);
@@ -195,7 +199,7 @@ class NullstarShipImpactIntegrationTest {
         ShipKey shipWith = with.world.directory().activeShips().iterator().next().ship();
         for (NullstarShipHarness h : List.of(without, with)) {
             h.beginTick();
-            h.detonate(new ProjectileKey(7L), ComponentGrade.CAPITAL, new WorldPoint(5018.5, 99.9, 5000.5),
+            h.detonate(new ProjectileKey(7L), ComponentGrade.STRATEGIC, new WorldPoint(5018.5, 99.9, 5000.5),
                     new dev.voidcraft.model.space.WorldVector(0, -1.5, 0), Optional.empty());
             run(h, new ProjectileKey(7L));
             assertBooks(h.ledger(new ProjectileKey(7L)).snapshot());
@@ -219,7 +223,7 @@ class NullstarShipImpactIntegrationTest {
         }
         h.beginTick();
         ProjectileKey key = new ProjectileKey(8L);
-        h.detonate(key, ComponentGrade.CAPITAL, new WorldPoint(5000.5, 99.9, 5000.5),
+        h.detonate(key, ComponentGrade.STRATEGIC, new WorldPoint(5000.5, 99.9, 5000.5),
                 new dev.voidcraft.model.space.WorldVector(0, -1.5, 0), Optional.empty());
         run(h, key);
         NullstarLedger.Snapshot s = h.ledger(key).snapshot();
@@ -278,8 +282,8 @@ class NullstarShipImpactIntegrationTest {
         ShipKey ship = h.addBoxHull(48, 21, 80, NullstarShipHarness.HULL_PLATE, HERE, Rotation.IDENTITY);
         h.beginTick();
         ProjectileKey key = new ProjectileKey(9L);
-        h.detonate(key, ComponentGrade.CAPITAL, h.toWorld(ship, PORT_SIDE), h.toWorld(ship, new ModelVector(1.5, 0, 0)),
-                Optional.of(ship));
+        h.detonate(key, ComponentGrade.STRATEGIC, h.toWorld(ship, PORT_SIDE),
+                h.toWorld(ship, new ModelVector(1.5, 0, 0)), Optional.of(ship));
         BlockCell centre = null;
         for (int t = 1; t <= 600 && (h.detonations.activeDetonations() > 0 || h.waves.activeWaves() > 0); t++) {
             if (moves) {

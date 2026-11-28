@@ -24,6 +24,12 @@ public final class HullIds {
     public static final ResourceLocation CAPITAL_ARMOR = id("capital_armor");
     public static final ResourceLocation CAPITAL_HULL_PLATE = id("capital_hull_plate");
 
+    /** ADR-0174's supercapital and strategic hull: heavier armour belts and skin plate above capital's. */
+    public static final ResourceLocation SUPERCAPITAL_ARMOR = id("supercapital_armor");
+    public static final ResourceLocation SUPERCAPITAL_HULL_PLATE = id("supercapital_hull_plate");
+    public static final ResourceLocation STRATEGIC_ARMOR = id("strategic_armor");
+    public static final ResourceLocation STRATEGIC_HULL_PLATE = id("strategic_hull_plate");
+
     /**
      * Issue #271's hull markings: flat paint to lay out lettering in, near-black for the light hull
      * and off-white for dark areas. Pure dressing — {@code hull_plate}'s material, no component.

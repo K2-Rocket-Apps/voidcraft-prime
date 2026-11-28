@@ -44,7 +44,11 @@ import java.util.EnumSet;
 
 class NullstarDetonationSystemTest {
 
-    private static final ComponentGrade CAPITAL = ComponentGrade.CAPITAL;
+    /**
+     * The 250,000 EU round these cases were written against. ADR-0174 D6 reduced the capital round to 100,000 and
+     * gave the 250,000 round, unchanged, to the strategic class, so the cases follow the round.
+     */
+    private static final ComponentGrade CAPITAL = ComponentGrade.STRATEGIC;
     private static final DimensionKey DIM = new DimensionKey("minecraft", "overworld");
     private static final ShipHandle SHIP = new ShipHandle(new ShipKey(7L), ShipEpoch.INITIAL);
     private static final WorldPoint IMPACT = new WorldPoint(10.5, 64.5, 10.5);

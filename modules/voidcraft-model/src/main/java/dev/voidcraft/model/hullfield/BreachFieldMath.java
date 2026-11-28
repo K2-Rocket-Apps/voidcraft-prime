@@ -40,7 +40,13 @@ public final class BreachFieldMath {
     public static final int MAX_SPREAD_TICKS = 14;
 
     /** The most cells one field holds, seal and fill together: what one field's state carries to a client. */
-    public static final int MAX_FIELD_CELLS = 96;
+    public static final int MAX_FIELD_CELLS = 384;
+
+    /**
+     * The ceiling the original three classes keep (ADR-0148): 96 cells. ADR-0174 raises {@link #MAX_FIELD_CELLS}
+     * to 384 for a strategic emitter's 384-cell seal and leaves every light, standard and capital field as it was.
+     */
+    public static final int ORIGINAL_MAX_FIELD_CELLS = 96;
 
     /** How many times its containment a field may hold in cells once its seal is in. */
     public static final int FILL_MULTIPLE = 4;
@@ -193,8 +199,9 @@ public final class BreachFieldMath {
      */
     public static int cellLimit(HullFieldTuning tuning) {
         Objects.requireNonNull(tuning, "tuning");
+        int ceiling = tuning.grade().aboveCapital() ? MAX_FIELD_CELLS : ORIGINAL_MAX_FIELD_CELLS;
         return Math.max(tuning.breachCellsPerCluster(),
-                Math.min(MAX_FIELD_CELLS, FILL_MULTIPLE * tuning.breachCellsPerCluster()));
+                Math.min(ceiling, FILL_MULTIPLE * tuning.breachCellsPerCluster()));
     }
 
     /**

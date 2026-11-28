@@ -41,12 +41,15 @@ class DevInspectionsClassTest {
         List<String> lines = DevInspections.componentsOfType(
                 harness.context(), harness.ship(), ShieldEmitterTypes.EMITTER.toString());
 
-        assertEquals("components of voidcraft:shield/emitter: live=3 shown=3 truncated=false", lines.get(0));
+        assertEquals("components of voidcraft:shield/emitter: live=5 shown=5 truncated=false", lines.get(0));
         String light = line(lines, ComponentGrade.LIGHT);
         String standard = line(lines, ComponentGrade.STANDARD);
         String capital = line(lines, ComponentGrade.CAPITAL);
         assertTrue(light.contains(" voidcraft:shield/emitter class=LIGHT health="), light);
         assertTrue(capital.contains(" voidcraft:shield/emitter class=CAPITAL health="), capital);
+        // ADR-0174: the two larger classes print their names the same way.
+        assertTrue(line(lines, ComponentGrade.SUPERCAPITAL).contains(" class=SUPERCAPITAL health="));
+        assertTrue(line(lines, ComponentGrade.STRATEGIC).contains(" class=STRATEGIC health="));
         assertFalse(standard.contains("class="), standard);
         assertTrue(standard.contains(" voidcraft:shield/emitter health="), standard);
     }

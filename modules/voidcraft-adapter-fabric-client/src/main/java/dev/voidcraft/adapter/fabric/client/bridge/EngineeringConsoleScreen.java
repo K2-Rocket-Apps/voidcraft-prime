@@ -14,6 +14,7 @@ import dev.voidcraft.client.bridge.EngineeringReactorReadout;
 import dev.voidcraft.client.bridge.ConsoleSelectorLayout;
 import dev.voidcraft.adapter.fabric.client.transporter.TransporterStatusClient;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.presentation.EnergyFormat;
 import dev.voidcraft.model.transporter.TransporterShipStatus;
 import java.util.ArrayList;
 import java.util.List;
@@ -415,8 +416,9 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 menu.status(BridgeStationBlockEntity.ENG_IDX_ALARM_CAUSE));
     }
 
+    /** A wattage through the one compact formatter, so a strategic plant's 262,144 W reads 262.1 kW (ADR-0174). */
     private static Component watts(int watts) {
-        return Component.translatable("voidcraft.engineering.watts", watts);
+        return Component.translatable("voidcraft.engineering.watts", EnergyFormat.watts(watts));
     }
 
     private int stateColor(ConsoleState state) {

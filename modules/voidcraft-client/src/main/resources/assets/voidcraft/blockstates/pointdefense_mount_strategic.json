@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "voidcraft:block/pointdefense_mount_strategic" },
+    "facing=east": { "model": "voidcraft:block/pointdefense_mount_strategic", "y": 90 },
+    "facing=south": { "model": "voidcraft:block/pointdefense_mount_strategic", "y": 180 },
+    "facing=west": { "model": "voidcraft:block/pointdefense_mount_strategic", "y": 270 },
+    "facing=up": { "model": "voidcraft:block/pointdefense_mount_strategic", "x": 270 },
+    "facing=down": { "model": "voidcraft:block/pointdefense_mount_strategic", "x": 90 }
+  }
+}

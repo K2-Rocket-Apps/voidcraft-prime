@@ -49,6 +49,10 @@ public final class ShieldRegistrations {
             emitter(MapColor.COLOR_CYAN, 2.25f, 7.0f, ComponentGrade.LIGHT);
     public static final Block SHIELD_EMITTER_CAPITAL_BLOCK =
             emitter(MapColor.COLOR_CYAN, 4.5f, 13.5f, ComponentGrade.CAPITAL);
+    public static final Block SHIELD_EMITTER_SUPERCAPITAL_BLOCK =
+            emitter(MapColor.COLOR_CYAN, 4.5f, 13.5f, ComponentGrade.SUPERCAPITAL);
+    public static final Block SHIELD_EMITTER_STRATEGIC_BLOCK =
+            emitter(MapColor.COLOR_CYAN, 4.5f, 13.5f, ComponentGrade.STRATEGIC);
 
     private ShieldRegistrations() {
     }
@@ -60,10 +64,14 @@ public final class ShieldRegistrations {
                 new BlockItem(SHIELD_EMITTER_BLOCK, new FabricItemSettings()));
         registerClassVariant(ShieldIds.SHIELD_EMITTER_LIGHT, SHIELD_EMITTER_LIGHT_BLOCK);
         registerClassVariant(ShieldIds.SHIELD_EMITTER_CAPITAL, SHIELD_EMITTER_CAPITAL_BLOCK);
+        registerClassVariant(ShieldIds.SHIELD_EMITTER_SUPERCAPITAL, SHIELD_EMITTER_SUPERCAPITAL_BLOCK);
+        registerClassVariant(ShieldIds.SHIELD_EMITTER_STRATEGIC, SHIELD_EMITTER_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(SHIELD_EMITTER_BLOCK);
             entries.accept(SHIELD_EMITTER_LIGHT_BLOCK);
             entries.accept(SHIELD_EMITTER_CAPITAL_BLOCK);
+            entries.accept(SHIELD_EMITTER_SUPERCAPITAL_BLOCK);
+            entries.accept(SHIELD_EMITTER_STRATEGIC_BLOCK);
         });
     }
 

@@ -39,6 +39,8 @@ public final class WarpCoilRatings {
             case LIGHT -> new CoilTuning(50, 12, 0.7);
             case STANDARD -> new CoilTuning(100, 25, 1.0);
             case CAPITAL -> new CoilTuning(400, 100, 1.4);
+            case SUPERCAPITAL -> new CoilTuning(1_600, 400, 1.7);
+            case STRATEGIC -> new CoilTuning(6_400, 1_600, 2.0);
         };
     }
 }

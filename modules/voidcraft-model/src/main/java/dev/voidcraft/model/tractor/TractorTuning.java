@@ -41,6 +41,14 @@ public record TractorTuning(
     public static final TractorTuning CAPITAL =
             new TractorTuning("capital", 12_000_000.0, 160.0, 6_000, TractorBehaviour.DEFAULT);
 
+    /** The supercapital emitter (ADR-0174): 60 MN, 224 m, twenty times the standard draw. */
+    public static final TractorTuning SUPERCAPITAL =
+            new TractorTuning("supercapital", 60_000_000.0, 224.0, 20_000, TractorBehaviour.DEFAULT);
+
+    /** The strategic emitter (ADR-0174): 240 MN, 288 m, sixty times the standard draw. */
+    public static final TractorTuning STRATEGIC =
+            new TractorTuning("strategic", 240_000_000.0, 288.0, 60_000, TractorBehaviour.DEFAULT);
+
     public TractorTuning {
         Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(behaviour, "behaviour");
@@ -70,6 +78,8 @@ public record TractorTuning(
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
             case CAPITAL -> CAPITAL;
+            case SUPERCAPITAL -> SUPERCAPITAL;
+            case STRATEGIC -> STRATEGIC;
         };
     }
 

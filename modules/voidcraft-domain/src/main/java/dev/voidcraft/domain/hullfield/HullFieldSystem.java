@@ -123,7 +123,10 @@ public final class HullFieldSystem
     /** Heat an emitter gains a tick while overcharged (power level 4) and restoring charge. */
     public static final int OVERCHARGE_HEAT_PER_TICK = 3;
 
-    /** Energy a section absorbs for each point of heat it puts into the emitters covering it. */
+    /**
+     * Energy a section absorbs for each point of heat it puts into the emitters covering it, for the original
+     * three classes ({@code HullFieldTuning.impactHeatDivisor}; ADR-0174 raises it above capital).
+     */
     public static final int IMPACT_ENERGY_PER_HEAT = 20;
 
     /** Device load, in thousandths of its rating, above which a cloaking device heats. */
@@ -1437,8 +1440,10 @@ public final class HullFieldSystem
             section.lastHitTick = now;
             List<Emitter> covering = state.emitters.values().stream()
                     .filter(e -> e.online() && e.sectionCells.getOrDefault(region, 0) > 0).toList();
-            int heat = planned.absorbed() / IMPACT_ENERGY_PER_HEAT;
             for (Emitter emitter : covering) {
+                // ADR-0174: each emitter's class sets how much of an absorbed hit becomes its heat; the original
+                // three keep IMPACT_ENERGY_PER_HEAT.
+                int heat = planned.absorbed() / emitter.tuning.impactHeatDivisor();
                 emitter.extraHeat += Math.max(heat > 0 ? 1 : 0, heat / covering.size());
             }
             if (!planned.stealthed()) {

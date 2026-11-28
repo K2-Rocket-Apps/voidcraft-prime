@@ -1,0 +1,15 @@
+PASS client-free dedicated server starts
+INFO idle baseline: whole tick samples=604 p50=2.14 ms p95=7.76 ms max=156.99 ms over50ms=5
+PASS Endeavour 4 builds and registers: ship#1, 375 components, 3.5 s on the wall clock
+INFO Endeavour 4 standing: whole tick samples=601 p50=13.70 ms p95=26.08 ms max=66.84 ms over50ms=2
+PASS Endeavour 4 is listed as a Voidcraft ship
+PASS Endeavour 5 builds and registers: ship#2, 375 components, 1.5 s on the wall clock
+INFO Endeavour 5 standing: whole tick samples=609 p50=10.54 ms p95=20.41 ms max=105.10 ms over50ms=10
+PASS Endeavour 5 is listed as a Voidcraft ship
+PASS USS Thessaly builds and registers: ship#3, 6553 components, 7.5 s on the wall clock
+INFO USS Thessaly standing: whole tick samples=620 p50=18.10 ms p95=42.48 ms max=89.16 ms over50ms=16
+PASS USS Thessaly is listed as a Voidcraft ship
+PASS USS Concordance builds and registers: ship#4, 5947 components, 8.5 s on the wall clock
+INFO USS Concordance standing: whole tick samples=613 p50=12.93 ms p95=27.70 ms max=429.42 ms over50ms=11
+PASS USS Concordance is listed as a Voidcraft ship
+PASS saves and shuts down cleanly

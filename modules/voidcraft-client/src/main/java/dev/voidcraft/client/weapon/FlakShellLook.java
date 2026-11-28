@@ -52,7 +52,8 @@ public record FlakShellLook(ComponentGrade grade, double bodyLength, double body
         return switch (Objects.requireNonNull(grade, "grade")) {
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
-            case CAPITAL -> CAPITAL;
+            // ADR-0174: the two larger classes share the capital look; their tuning's larger burst scales it.
+            case CAPITAL, SUPERCAPITAL, STRATEGIC -> CAPITAL;
         };
     }
 

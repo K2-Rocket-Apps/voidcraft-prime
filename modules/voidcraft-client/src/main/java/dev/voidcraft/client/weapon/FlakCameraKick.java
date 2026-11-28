@@ -15,14 +15,22 @@ import java.util.Objects;
  */
 public final class FlakCameraKick {
 
-    /** The view's pitch kick from one muzzle at point blank, degrees, per class. */
-    static final double[] KICK = {0.35, 0.7, 1.6};
+    /** The view's pitch kick from one muzzle at point blank, degrees, per class, light to strategic. */
+    static final double[] KICK = {0.35, 0.7, 1.6, 2.0, 2.4};
     /** How far a muzzle's kick reaches, metres, per class. */
-    static final double[] KICK_METRES = {10.0, 16.0, 28.0};
+    static final double[] KICK_METRES = {10.0, 16.0, 28.0, 36.0, 44.0};
     /** One burst's shake at point blank, degrees, per class. */
-    static final double[] SHAKE = {0.5, 1.0, 2.2};
+    static final double[] SHAKE = {0.5, 1.0, 2.2, 2.8, 3.4};
     /** How far a burst's shake reaches, metres, per class. */
-    static final double[] SHAKE_METRES = {18.0, 28.0, 48.0};
+    static final double[] SHAKE_METRES = {18.0, 28.0, 48.0, 62.0, 76.0};
+    /**
+     * The per-class arrays' index: size order from light (0) to strategic (4), never the declaration ordinal
+     * (ADR-0174 D1).
+     */
+    static int index(ComponentGrade grade) {
+        return Objects.requireNonNull(grade, "grade").sizeRank() - 1;
+    }
+
     /** A hit on the viewer's own hull shakes this much more than a burst at the same distance. */
     static final double IMPACT_GAIN = 1.4;
 
@@ -49,7 +57,7 @@ public final class FlakCameraKick {
      * @param distance metres from the viewer to its muzzle
      */
     public void fired(ComponentGrade grade, double distance) {
-        int g = Objects.requireNonNull(grade, "grade").ordinal();
+        int g = index(grade);
         kick = Math.min(MAX_KICK_DEGREES, kick + KICK[g] * falloff(distance, KICK_METRES[g]));
     }
 
@@ -62,7 +70,7 @@ public final class FlakCameraKick {
      * @param onOwnShip true when it struck the ship the viewer stands on
      */
     public void burst(ComponentGrade grade, double distance, double strength, boolean onOwnShip) {
-        int g = Objects.requireNonNull(grade, "grade").ordinal();
+        int g = index(grade);
         double unit = Double.isFinite(strength) ? Math.max(0.0, Math.min(1.0, strength)) : 0.0;
         double reach = SHAKE_METRES[g] * (onOwnShip ? 1.5 : 1.0);
         double impulse = SHAKE[g] * unit * falloff(distance, reach) * (onOwnShip ? IMPACT_GAIN : 1.0);

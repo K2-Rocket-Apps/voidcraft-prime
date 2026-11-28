@@ -135,8 +135,7 @@ public final class WeaponFireClientNetworking {
         if (prefix == null || !path.startsWith(prefix)) {
             return Optional.empty();
         }
-        return Optional.of(path.endsWith("_light") ? ComponentGrade.LIGHT
-                : path.endsWith("_capital") ? ComponentGrade.CAPITAL : ComponentGrade.STANDARD);
+        return Optional.of(ComponentGrade.ofVariantPath(path));
     }
 
     private static void announce(

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.space.BlockCell;
@@ -197,6 +198,29 @@ class ShipSystemsCodecTest {
     void nonAsciiTypeRefused() {
         byte[] encoded = codec.encode(ShipSystemsFixtures.frigate());
         encoded[1 + 12 + 1 + 1] = 0x7F;
+        assertThrows(MalformedShipSystemsException.class, () -> codec.decode(encoded));
+    }
+
+    @Test
+    @DisplayName("version 4 carries every component's class by its wire code, and refuses one no build writes")
+    void componentClassCrosses() {
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            SystemsComponentRow row = new SystemsComponentRow(0, ShipSystemsFixtures.at(0, 0, 0), 1_000,
+                    ComponentOperatingState.OPERATIONAL, Optional.empty(), grade);
+            ShipSystemsProjection one = new ShipSystemsProjection(List.of("voidcraft:power/conduit"), List.of(row), 0,
+                    List.of(), SystemsPowerSummary.unavailable(), List.of(), 0, List.of(), 0, List.of(), 0, List.of(),
+                    0);
+            assertEquals(grade, codec.decode(codec.encode(one)).components().get(0).grade(), grade.name());
+        }
+        ShipSystemsProjection one = new ShipSystemsProjection(List.of("voidcraft:power/conduit"),
+                List.of(row(ShipSystemsFixtures.at(0, 0, 0))), 0, List.of(), SystemsPowerSummary.unavailable(),
+                List.of(), 0, List.of(), 0, List.of(), 0, List.of(), 0);
+        byte[] encoded = codec.encode(one);
+        // version 1, origin 12, type count 1, type length 1 + 23 ascii, component count 1, omitted 2,
+        // type 1, cell 6, health 2, state 1, power flag 1 (no feed) -> the class's wire code.
+        int grade = 1 + 12 + 1 + 1 + "voidcraft:power/conduit".length() + 1 + 2 + 1 + 6 + 2 + 1 + 1;
+        assertEquals(ComponentGrade.STANDARD.wireCode(), encoded[grade]);
+        encoded[grade] = (byte) ComponentGrade.values().length;
         assertThrows(MalformedShipSystemsException.class, () -> codec.decode(encoded));
     }
 

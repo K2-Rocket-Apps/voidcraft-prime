@@ -24,7 +24,10 @@ class NullstarRingMathTest {
     void visualSchedulesAreTwoThreeFourSeconds() {
         assertEquals(40, NullstarRingMath.visualTicks(LIGHT));
         assertEquals(60, NullstarRingMath.visualTicks(STANDARD));
-        assertEquals(80, NullstarRingMath.visualTicks(CAPITAL));
+        // ADR-0174 D6: the reduced capital round rings for 3.5 s; the strategic round, the old capital round, 4 s.
+        assertEquals(70, NullstarRingMath.visualTicks(CAPITAL));
+        assertEquals(75, NullstarRingMath.visualTicks(dev.voidcraft.model.component.ComponentGrade.SUPERCAPITAL));
+        assertEquals(80, NullstarRingMath.visualTicks(dev.voidcraft.model.component.ComponentGrade.STRATEGIC));
     }
 
     @Test

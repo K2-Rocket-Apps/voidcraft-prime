@@ -18,8 +18,12 @@ public final class EwarIds {
     /** Issue #271's class variants: {@code GradedBlocks.variant} of the ids above. */
     public static final ResourceLocation JAMMER_ARRAY_LIGHT = id("jammer_array_light");
     public static final ResourceLocation JAMMER_ARRAY_CAPITAL = id("jammer_array_capital");
+    public static final ResourceLocation JAMMER_ARRAY_SUPERCAPITAL = id("jammer_array_supercapital");
+    public static final ResourceLocation JAMMER_ARRAY_STRATEGIC = id("jammer_array_strategic");
     public static final ResourceLocation DECOY_LAUNCHER_LIGHT = id("decoy_launcher_light");
     public static final ResourceLocation DECOY_LAUNCHER_CAPITAL = id("decoy_launcher_capital");
+    public static final ResourceLocation DECOY_LAUNCHER_SUPERCAPITAL = id("decoy_launcher_supercapital");
+    public static final ResourceLocation DECOY_LAUNCHER_STRATEGIC = id("decoy_launcher_strategic");
 
     private EwarIds() {
     }

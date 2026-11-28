@@ -16,6 +16,8 @@ public final class AtmosphereIds {
     /** Issue #271's class variants: {@code GradedBlocks.variant} of {@link #LIFE_SUPPORT_UNIT}. */
     public static final ResourceLocation LIFE_SUPPORT_UNIT_LIGHT = id("life_support_unit_light");
     public static final ResourceLocation LIFE_SUPPORT_UNIT_CAPITAL = id("life_support_unit_capital");
+    public static final ResourceLocation LIFE_SUPPORT_UNIT_SUPERCAPITAL = id("life_support_unit_supercapital");
+    public static final ResourceLocation LIFE_SUPPORT_UNIT_STRATEGIC = id("life_support_unit_strategic");
 
     private AtmosphereIds() {
     }

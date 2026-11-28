@@ -109,6 +109,7 @@ class DroneSurfaceRepairTest {
             case LIGHT -> 1.09;
             case STANDARD -> 2;
             case CAPITAL -> 2.16;
+            case SUPERCAPITAL, STRATEGIC -> throw new AssertionError("drones stay three-class (ADR-0174 D4)");
         } : grade == ComponentGrade.LIGHT ? 1 : 2;
         boolean sawContact = false;
         boolean sawVerified = false;
@@ -154,7 +155,7 @@ class DroneSurfaceRepairTest {
     }
 
     private static Stream<Arguments> approaches() {
-        return Stream.of(ComponentGrade.values()).flatMap(grade ->
+        return ComponentGrade.throughCapital().stream().flatMap(grade ->
                 Stream.of(Arguments.of(grade, false), Arguments.of(grade, true)));
     }
 }

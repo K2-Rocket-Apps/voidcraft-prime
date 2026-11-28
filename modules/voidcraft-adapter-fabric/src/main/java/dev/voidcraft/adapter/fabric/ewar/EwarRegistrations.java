@@ -50,10 +50,18 @@ public final class EwarRegistrations {
             block(MapColor.COLOR_PURPLE, 2.25f, 7.0f, ComponentClassStats.jammer(ComponentGrade.LIGHT));
     public static final Block JAMMER_ARRAY_CAPITAL_BLOCK =
             block(MapColor.COLOR_PURPLE, 4.5f, 13.5f, ComponentClassStats.jammer(ComponentGrade.CAPITAL));
+    public static final Block JAMMER_ARRAY_SUPERCAPITAL_BLOCK =
+            block(MapColor.COLOR_PURPLE, 4.5f, 13.5f, ComponentClassStats.jammer(ComponentGrade.SUPERCAPITAL));
+    public static final Block JAMMER_ARRAY_STRATEGIC_BLOCK =
+            block(MapColor.COLOR_PURPLE, 4.5f, 13.5f, ComponentClassStats.jammer(ComponentGrade.STRATEGIC));
     public static final Block DECOY_LAUNCHER_LIGHT_BLOCK =
             block(MapColor.COLOR_MAGENTA, 2.25f, 7.0f, ComponentClassStats.decoyLauncher(ComponentGrade.LIGHT));
     public static final Block DECOY_LAUNCHER_CAPITAL_BLOCK =
             block(MapColor.COLOR_MAGENTA, 4.5f, 13.5f, ComponentClassStats.decoyLauncher(ComponentGrade.CAPITAL));
+    public static final Block DECOY_LAUNCHER_SUPERCAPITAL_BLOCK =
+            block(MapColor.COLOR_MAGENTA, 4.5f, 13.5f, ComponentClassStats.decoyLauncher(ComponentGrade.SUPERCAPITAL));
+    public static final Block DECOY_LAUNCHER_STRATEGIC_BLOCK =
+            block(MapColor.COLOR_MAGENTA, 4.5f, 13.5f, ComponentClassStats.decoyLauncher(ComponentGrade.STRATEGIC));
 
     private EwarRegistrations() {
     }
@@ -64,15 +72,23 @@ public final class EwarRegistrations {
         registerBlock(EwarIds.DECOY_LAUNCHER, DECOY_LAUNCHER_BLOCK);
         registerBlock(EwarIds.JAMMER_ARRAY_LIGHT, JAMMER_ARRAY_LIGHT_BLOCK);
         registerBlock(EwarIds.JAMMER_ARRAY_CAPITAL, JAMMER_ARRAY_CAPITAL_BLOCK);
+        registerBlock(EwarIds.JAMMER_ARRAY_SUPERCAPITAL, JAMMER_ARRAY_SUPERCAPITAL_BLOCK);
+        registerBlock(EwarIds.JAMMER_ARRAY_STRATEGIC, JAMMER_ARRAY_STRATEGIC_BLOCK);
         registerBlock(EwarIds.DECOY_LAUNCHER_LIGHT, DECOY_LAUNCHER_LIGHT_BLOCK);
         registerBlock(EwarIds.DECOY_LAUNCHER_CAPITAL, DECOY_LAUNCHER_CAPITAL_BLOCK);
+        registerBlock(EwarIds.DECOY_LAUNCHER_SUPERCAPITAL, DECOY_LAUNCHER_SUPERCAPITAL_BLOCK);
+        registerBlock(EwarIds.DECOY_LAUNCHER_STRATEGIC, DECOY_LAUNCHER_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(JAMMER_ARRAY_BLOCK);
             entries.accept(DECOY_LAUNCHER_BLOCK);
             entries.accept(JAMMER_ARRAY_LIGHT_BLOCK);
             entries.accept(JAMMER_ARRAY_CAPITAL_BLOCK);
+            entries.accept(JAMMER_ARRAY_SUPERCAPITAL_BLOCK);
+            entries.accept(JAMMER_ARRAY_STRATEGIC_BLOCK);
             entries.accept(DECOY_LAUNCHER_LIGHT_BLOCK);
             entries.accept(DECOY_LAUNCHER_CAPITAL_BLOCK);
+            entries.accept(DECOY_LAUNCHER_SUPERCAPITAL_BLOCK);
+            entries.accept(DECOY_LAUNCHER_STRATEGIC_BLOCK);
         });
     }
 

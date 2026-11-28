@@ -86,6 +86,21 @@ public final class PowerTypes {
      */
     public static final Set<ComponentGrade> GRADED_BLOCK_GRADES = ComponentGrade.all();
 
+    /**
+     * The classes the power trunk (conduit) is built in (ADR-0174 D7): the plain conduit and the two heavy trunks
+     * a supercapital or strategic plant needs. No light or capital trunk exists; nothing needs one.
+     */
+    public static final Set<ComponentGrade> TRUNK_GRADES = java.util.Collections.unmodifiableSet(
+            java.util.EnumSet.of(ComponentGrade.STANDARD, ComponentGrade.SUPERCAPITAL, ComponentGrade.STRATEGIC));
+
+    /** The supercapital trunk's block, {@code voidcraft:power_conduit_supercapital}. */
+    public static final BlockTypeId CONDUIT_SUPERCAPITAL_BLOCK =
+            dev.voidcraft.domain.component.GradedBlocks.variant(CONDUIT_BLOCK, ComponentGrade.SUPERCAPITAL);
+
+    /** The strategic trunk's block, {@code voidcraft:power_conduit_strategic}. */
+    public static final BlockTypeId CONDUIT_STRATEGIC_BLOCK =
+            dev.voidcraft.domain.component.GradedBlocks.variant(CONDUIT_BLOCK, ComponentGrade.STRATEGIC);
+
     private static final Map<ComponentTypeId, PowerNodeRole> ROLES = Map.of(
             CONDUIT, PowerNodeRole.CONDUIT,
             BREAKER, PowerNodeRole.BREAKER,
@@ -128,6 +143,9 @@ public final class PowerTypes {
         }
         ComponentTypeDescriptor descriptor = ComponentTypeDescriptor.withRequiredExtension(
                 typeId, Set.of(POWER_CONNECTABLE), new PowerLinkExtensionCodec(typeId));
+        if (CONDUIT.equals(typeId)) {
+            return descriptor.withSupportedGrades(TRUNK_GRADES);
+        }
         return GENERATOR.equals(typeId) || STORAGE.equals(typeId)
                 ? descriptor.withSupportedGrades(GRADED_BLOCK_GRADES)
                 : descriptor;

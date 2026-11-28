@@ -51,6 +51,20 @@ public record ReactorProfile(
         int autoHeadroomWatts,
         int healthDamagePerDamagingTick) {
 
+    /**
+     * The output this profile's cooling sheds continuously with coolant present and cooling intact: the most a core
+     * can run at without gaining heat (ADR-0174). A supercapital or strategic core's crew caps it here.
+     *
+     * @return watts, never negative
+     */
+    public int coolableWatts() {
+        if (heatPerHundredWatts <= 0) {
+            return Integer.MAX_VALUE;
+        }
+        long sheddable = Math.max(0L, (long) coolingRemovalPerTick - idleHeatPerTick);
+        return (int) Math.min(Integer.MAX_VALUE, sheddable * 100L / heatPerHundredWatts);
+    }
+
     public ReactorProfile {
         requireNonNegative(rampUpWattsPerTick, "rampUpWattsPerTick");
         requireNonNegative(rampDownWattsPerTick, "rampDownWattsPerTick");

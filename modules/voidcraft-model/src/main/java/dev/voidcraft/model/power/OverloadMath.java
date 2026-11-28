@@ -34,6 +34,20 @@ public final class OverloadMath {
     }
 
     /**
+     * The carrying rating of one published network with graded trunk (ADR-0174 D7): the plain rule plus what its
+     * supercapital and strategic conduit cells add.
+     *
+     * @param aggregates the network's aggregates
+     * @param tuning the balance constants
+     * @return watts the network carries without stress
+     */
+    public static int networkRating(PowerNetworkAggregates aggregates, ReactorTuning tuning) {
+        Objects.requireNonNull(aggregates, "aggregates");
+        return Math.addExact(networkRating(aggregates.conduitCount(), aggregates.breakerCount(), tuning),
+                aggregates.trunkBonusWatts());
+    }
+
+    /**
      * Whether overload applies to a network at all. A network with no conduits and no breakers
      * is direct-wired — there is no trunk to overload (ADR-0017 D5).
      *
