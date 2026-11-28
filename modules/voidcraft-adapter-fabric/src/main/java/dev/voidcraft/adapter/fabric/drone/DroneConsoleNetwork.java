@@ -40,6 +40,16 @@ public final class DroneConsoleNetwork {
         source = reports;
     }
 
+    /**
+     * The report a Drones console on this ship would be sent now, for the ship computer's drone tools.
+     *
+     * @param ship the ship
+     * @return her drone report, when she has a fleet
+     */
+    public static Optional<DroneConsoleReport> report(ShipKey ship) {
+        return source.apply(ship);
+    }
+
     public static void clear() {
         install(ship -> Optional.empty());
     }

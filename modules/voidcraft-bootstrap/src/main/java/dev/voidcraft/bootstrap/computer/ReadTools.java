@@ -117,10 +117,11 @@ final class ReadTools {
                                 "DAMAGE_CONTROL")),
                 tool("systems_overview", "Read the whole-ship systems display the Captain's console shows: components"
                         + " and their condition, shield faces, power summary, reactors, compartments with pressure"
-                        + " and oxygen, breaches and hull damage. Ask for one section at a time on a large ship.",
+                        + " and oxygen, breaches, hull damage and hull defense. Ask for one section at a time on a"
+                        + " large ship.",
                         Set.of(CommandDomain.COMMAND), true, ToolSchema.object()
                                 .choice("section", "which part", List.of("summary", "components", "shields", "power",
-                                        "reactors", "compartments", "breaches", "damage"), false)
+                                        "reactors", "compartments", "breaches", "damage", "defense"), false)
                                 .integer("limit", "most rows to return, default 24", 1, 48, false).build(),
                         this::systems),
                 tool("combat_status", "Read the ship's ENGAGE ALL automation as the Tactical console shows it: phase,"
@@ -350,6 +351,7 @@ final class ReadTools {
             case "breaches" -> body.put("breaches", RecordJson.render(projection.breaches(), limits))
                     .put("omitted", projection.omittedBreaches());
             case "damage" -> body.put("damage", RecordJson.render(projection.damage(), limits));
+            case "defense" -> body.put("defense", RecordJson.render(projection.defense(), limits));
             default -> body
                     .put("power", RecordJson.render(projection.power(), limits))
                     .put("shields", RecordJson.render(projection.shields(), limits))

@@ -281,6 +281,10 @@ class LumenLiveEval {
         for (ComputerTool tool : new ReadTools(new SeatProjections(), ship -> null, ship -> null).all()) {
             all.add(tool.descriptor());
         }
+        for (ComputerTool tool : new SystemReadTools(ship -> java.util.Optional.empty(),
+                ship -> java.util.Optional.empty()).all()) {
+            all.add(tool.descriptor());
+        }
         for (ComputerTool tool : ConsoleTools.all()) {
             all.add(tool.descriptor());
         }
