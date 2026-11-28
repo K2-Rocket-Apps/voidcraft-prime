@@ -82,7 +82,7 @@ All numbers are from `OriginalHullTest`, from the shipped tuning and the five-cl
 | Essential load | 46,336 W: shields recharging, hull fields holding and restoring, every engine and thruster at full, life support, gravity, sensors |
 | Whole combat load | 109,256 W: the essential load plus every weapon charging at once |
 | Plant loss | Losing any one plant leaves 88,512 W against the 46,336 W essential load |
-| Trunk | Supercapital conduit (512 W a cell) laid as a closed ring in every deck with risers, so a cut can be fed the other way round (by design; no test cuts it yet). The router reaches every fitting and then stitches every fragment into one network: `OriginalHullTest` checks it is one, and the engine in `SpawnOriginalCapitalTest` serves all 178 loads (56.9 kW) on one network |
+| Trunk | Supercapital conduit (512 W a cell) laid as mains either side of every corridor with risers at the stairs. The router reaches every fitting and then stitches every fragment into one network: `OriginalHullTest` checks it is one, and the engine in `SpawnOriginalCapitalTest` serves all 178 loads (56.9 kW) on one network. The stitches are single runs, so the trunk is not yet proof against a single cut (#844) |
 | Mass | 537,445 t |
 | Lift / weight | 1.94 |
 | Mains acceleration | 6.3 m/s² |
