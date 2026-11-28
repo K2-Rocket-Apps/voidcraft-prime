@@ -5,6 +5,7 @@ Reads the reports the real client wrote (copied to <out>/reports), the client lo
 <out>/checks.txt and exits non-zero when any assertion failed.
 """
 import json
+import hashlib
 import pathlib
 import re
 import sys
@@ -22,8 +23,8 @@ def kinds(recording, kind):
     return [event for event in recording["events"] if event["kind"] == kind]
 
 
-def collision_zip_valid(path):
-    """Prove the exported ZIP joins an open and final close beside a Helm action."""
+def collision_zip_evidence(path):
+    """Return the joined ZIP evidence, or None when an expected event is missing."""
     try:
         with zipfile.ZipFile(path) as archive:
             recording = json.loads(archive.read("recording.json"))
@@ -49,10 +50,16 @@ def collision_zip_valid(path):
                         and closed.get("server_tick", -1) >= opened.get("server_tick", 0)
                         and helm and "Helm" in steps and identity in steps
                         and "server collision open" in steps and "server collision close" in steps):
-                    return True
+                    return {"episode": identity, "ship_a": fields["ship_a"], "ship_b": fields["ship_b"],
+                            "open_tick": opened["server_tick"], "close_tick": closed["server_tick"],
+                            "zip_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     except (OSError, KeyError, ValueError, zipfile.BadZipFile):
-        return False
-    return False
+        return None
+    return None
+
+
+def collision_zip_valid(path):
+    return collision_zip_evidence(path) is not None
 
 
 def main():
@@ -129,8 +136,10 @@ def main():
               "summary.md puts expected beside observed")
         check("Steps copied to the clipboard" in client_log, "Copy Reproduction Steps reached the clipboard")
         if collision_only:
-            check(bool(zips) and collision_zip_valid(zips[0]),
-                  "the ZIP co-records a real collision and Helm presses (causation is not asserted)")
+            evidence = collision_zip_evidence(zips[0]) if zips else None
+            check(evidence is not None,
+                  "the ZIP co-records a real collision and Helm presses (causation is not asserted)",
+                  json.dumps(evidence, sort_keys=True) if evidence else "missing joined ZIP evidence")
     if collision_only:
         check("Server trace refused" in client_log, "a deopped player is refused the server trace")
         finish(out, checks)

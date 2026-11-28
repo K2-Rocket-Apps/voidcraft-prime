@@ -31,6 +31,12 @@ class CollisionBugReportJudgeTest(unittest.TestCase):
                                                  "server collision close ce-1-1\n")
             write()
             self.assertTrue(judge.collision_zip_valid(path))
+            evidence = judge.collision_zip_evidence(path)
+            self.assertEqual("ce-1-1", evidence["episode"])
+            self.assertEqual("7", evidence["ship_a"])
+            self.assertEqual(10, evidence["open_tick"])
+            self.assertEqual(11, evidence["close_tick"])
+            self.assertEqual(64, len(evidence["zip_sha256"]))
             events[2]["fields"]["episode"] = "ce-1-2"
             write()
             self.assertFalse(judge.collision_zip_valid(path))
