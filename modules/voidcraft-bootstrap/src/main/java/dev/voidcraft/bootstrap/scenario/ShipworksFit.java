@@ -117,7 +117,9 @@ final class ShipworksFit {
         b.equip(v(TransporterTypes.BUFFER_BLOCK, grade), BlockFacing.EAST, x - 4, floor, z + 2, "pattern buffer");
         b.equip(ScenarioHulls.TRANSPORTER_CONSOLE, BlockFacing.SOUTH, x + 3, floor, z - 3, "console (transporter)");
         b.equip(v(TransporterTypes.PROJECTOR_BLOCK, grade), BlockFacing.SOUTH, x + 1, floor, z - 3, "holo projector");
-        b.equip(v(TransporterTypes.INHIBITOR_BLOCK, grade), null, x + 3, floor, z + 3, "transport inhibitor");
+        // Wall-mounted, its front looking into the room it protects: discovery needs a horizontal facing.
+        b.equip(v(TransporterTypes.INHIBITOR_BLOCK, grade), BlockFacing.NORTH, x + 3, floor, z + 3,
+                "transport inhibitor");
     }
 
     /** A hull camera on each of the six faces, at the given mid-points (ADR-0078). */

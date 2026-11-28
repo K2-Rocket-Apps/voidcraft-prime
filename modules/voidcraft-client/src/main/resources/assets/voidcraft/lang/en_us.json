@@ -1312,6 +1312,7 @@
   "voidcraft.systems.weapons.none": "Unarmed",
   "voidcraft.systems.weapons.summary": "%s of %s ready",
   "voidcraft.systems.weapons.row": "%s \u00b7 %s",
+  "voidcraft.systems.weapons.row_classed": "%s %s \u00b7 %s",
   "voidcraft.systems.hull.intact": "Hull intact",
   "voidcraft.systems.hull.damaged": "%s hull blocks hit",
   "voidcraft.systems.hull.nominal": "%s of %s systems nominal",

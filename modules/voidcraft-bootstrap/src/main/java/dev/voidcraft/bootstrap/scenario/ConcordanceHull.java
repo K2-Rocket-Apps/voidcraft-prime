@@ -36,8 +36,9 @@ import java.util.Set;
  *
  * <p>Every graded component aboard is STRATEGIC. Four reactor plants, one at each quadrant of the ring, of which any
  * three carry her essential load; her strategic trunk runs as a closed ring in every deck's floor, round the ring, with
- * risers at every stair, so a cut anywhere leaves everything fed the other way. Her six pods carry her mains and warp
- * coils, so the loss of any one leaves controlled flight. {@code OriginalHullTest} holds each of those.
+ * risers at every stair, so a cut can be fed the other way (no test cuts it yet). Her six pods share her mains and
+ * warp coils, three mains and one coil each, and her twelve lift engines stand on the ring itself, so losing a pod
+ * costs a sixth of her mains and none of her lift. {@code OriginalHullTest} holds her plant and her lift.
  */
 public final class ConcordanceHull {
 

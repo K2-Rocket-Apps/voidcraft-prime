@@ -662,7 +662,18 @@ public final class SandboxScenario implements ScenarioDefinition {
             boolean released = r.context().stage().holdStill(held.key(), false);
             r.note(name + " let go" + (released ? "" : " (the engine no longer had her)"));
         }).asStaging());
+        // A setup engineer caps her cores at their coolable line and stands down, as every sandbox ship's does:
+        // capReactors works through a seated engineer's console, so without one the spawn fails.
+        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, label + "-setup-engineer", ship,
+                EnumSet.of(CombatSteps.Station.ENGINEERING)));
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, label + "-cores", ship, 1_024));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label + "-setup-engineer-leaves",
+                "stand the setup engineer down", r -> {
+                    ScenarioContext ctx = r.context();
+                    ctx.crew().release(ship.engineer(), ctx.now());
+                    ship.engineer = null;
+                    r.beat(name + ": the setup engineer stood down; every console is free");
+                }));
         return steps;
     }
 

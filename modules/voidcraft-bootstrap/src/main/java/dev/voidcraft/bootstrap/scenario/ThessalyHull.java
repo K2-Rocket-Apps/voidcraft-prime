@@ -35,7 +35,7 @@ import java.util.Set;
  *
  * <p>Every graded component aboard is SUPERCAPITAL. Her three reactor plants stand in separate compartments (port and
  * starboard aft on deck 1, centre on deck 2), and any two of them carry her essential load; her trunk is supercapital
- * conduit laid as a closed ring in every deck's floor with risers at every stair, so no single cut islands anything,
+ * conduit laid as a closed ring in every deck's floor with risers at every stair, so a cut can be fed the other way,
  * and every fitting is joined to it by {@link ShipworksBuild#route}. {@code OriginalHullTest} holds her plant against
  * her whole combat load, her lift against her weight, and each plant's loss against her essential load.
  *

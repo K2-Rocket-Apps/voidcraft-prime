@@ -169,9 +169,11 @@ either marking.
 - **`/voidcraftdev lint`.** `launcher.magazine_class_mismatch` and
   `launcher.magazine_class_unmatched` warn at a magazine that cannot feed any launcher aboard.
 
-The Engineering, Science and Tactical consoles do not show a component's class yet. Every one of
-them reads a replicated projection whose wire format would need a new field; that is left to a
-follow-up rather than widened here.
+Since ADR-0174 the systems display's projection carries each component's class (`ShipSystemsCodec`
+version 4 appends its wire code to every component row), and the weapons list names a non-standard
+weapon's class ("Strategic Nullstar launcher · ready"). The Engineering, Science, Tactical and Damage
+Control consoles read other projections and do not show it yet (#844). Large energies and powers
+on consoles and tooltips go through one compact formatter, `EnergyFormat` (16.4 kW, 375 kEU, 1.5 GW).
 
 ## Persistence
 

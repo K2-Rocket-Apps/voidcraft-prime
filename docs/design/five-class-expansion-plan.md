@@ -301,7 +301,7 @@ hold it (R12): section capacity is `min(Σ capacity × share, covered cells × c
   scheduler, detonation) now fire the STRATEGIC round, so their pinned numbers did not move.
 - **Splash reach (R16), deferred.** Every class keeps the 16-cell splash ball, so no new round reaches farther than the
   measured capital round did. Wave nodes (radius-≤16 sub-detonations along the corridor exit, drawn from the same
-  ledger and the same `GLOBAL_BREAKS_PER_TICK`/`GLOBAL_POPS` budgets, SC 3 and ST 5) remain the proposal for the N0
+  ledger and the same `GLOBAL_BREAKS_PER_TICK`/`GLOBAL_POPS` budgets, SC 3 and ST 5) remain the proposal for the N0 (#843)
   research issue, which must first measure the 16-cell ball against the Thessaly and Concordance and hold server p99
   tick ≤ 50 ms on the R710. They are not implemented in this change.
 - **Existing worlds:** a capital Nullstar in flight across the upgrade keeps the budget its ledger locked
