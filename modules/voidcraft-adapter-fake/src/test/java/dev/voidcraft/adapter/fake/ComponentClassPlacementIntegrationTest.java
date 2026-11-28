@@ -68,8 +68,8 @@ class ComponentClassPlacementIntegrationTest {
             // ADR-0174: a supercapital or strategic thruster draws more than one 64 W generator makes, so a stack
             // of them above the first feeds it in full.
             for (int extra = 1; extra * PowerDiscoveryRules.DEFAULT_GENERATION_CAPACITY < expected; extra++) {
-                rig.commit(new BlockMutation.SetBlock(
-                        new BlockCell(GENERATOR.x(), GENERATOR.y() + extra, GENERATOR.z()), PowerTypes.GENERATOR_BLOCK));
+                BlockCell stacked = new BlockCell(GENERATOR.x(), GENERATOR.y() + extra, GENERATOR.z());
+                rig.commit(new BlockMutation.SetBlock(stacked, PowerTypes.GENERATOR_BLOCK));
             }
             rig.place(THRUSTER, thruster(grade), BlockFacing.NORTH);
             rig.drainDiscovery();

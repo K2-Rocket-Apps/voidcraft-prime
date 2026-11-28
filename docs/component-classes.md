@@ -1,9 +1,15 @@
-# Component classes: light, standard and capital
+# Component classes: light, standard, capital, supercapital and strategic
 
 Issue #271 ([ADR-0070](decisions/0070-component-classes-and-capital-armour.md)) builds every ship
 system in up to three size classes. A **light** component is small-hull equipment: less output,
 fewer features, less durable. A **standard** component is exactly what every component was before
 classes existed. A **capital** component has scaled-up output and much more durability.
+
+[ADR-0174](decisions/0174-supercapital-and-strategic-component-classes.md) adds two classes above capital:
+**supercapital** (`_supercapital`) and **strategic** (`_strategic`), for the largest hulls. They are appended after
+capital, so every existing class, wire code and saved component keeps its meaning; their numbers are in
+[Supercapital and strategic](#supercapital-and-strategic) below. Drones, drone bays and drone fabrication stay
+three-class by the owner's decision.
 
 Every block id that predates Issue #271 is standard and behaves byte for byte as it did. A class
 variant is its own block, named by one rule: the standard block's path plus `_light` or `_capital`
@@ -53,6 +59,58 @@ freshly placed.
 Where the table says "as configured", the standard hardware is configured in the domain and the
 class is a factor of it; every other number is absolute.
 
+## Supercapital and strategic
+
+ADR-0174's two classes. Every number is read from the shipped model tuning; the full rationale and the owner's
+required values are in [the five-class plan](design/five-class-expansion-plan.md) §3.
+
+| Family | Supercapital | Strategic |
+|---|---|---|
+| **Every component: health** | 600 | 1,500 |
+| Valkyrien Skies block mass | 4,000 kg (4× default) | 12,000 kg (12× default) |
+| Shield emitter | 32,000 EU nominal, 48,000 overcharged; recharge weight 16 (64 EU/t); thresholds ×17; trip/collapse recovery ×1.4 | 250,000 EU nominal, 375,000 overcharged; recharge weight 75 (300 EU/t); thresholds ×76; recovery ×1.8 |
+| Hull field emitter | 48,000 EU, radius 96, 64 EU a cell, 120 EU/t, breach fields to 192 cells, integrity 12,000, tractor resistance 780‰ | 200,000 EU, radius 128, 320 EU a cell, 400 EU/t, breach fields to 384 cells, integrity 40,000, resistance 860‰ |
+| Beam mount | shot 2,000, capacitor 8,000, 1,400 W, reach 560, cycle 28, arc 6° | shot 6,000, capacitor 24,000, 3,800 W, reach 640, cycle 34, arc 5° |
+| Phaser array | shot 1,400, capacitor 5,600, 1,000 W, reach 560, cycle 30, arc 90°, heat 110 | shot 3,600, capacitor 14,400, 2,400 W, reach 640, cycle 32, arc 90°, heat 160 |
+| Spinal mount | shot 36,000, 3,000 W, reach 960, cycle 180 | shot 96,000, 7,500 W, reach 1,120, cycle 240 |
+| Flak cannon | shell 1,200, burst 6, proximity 4, 7 m/tick, range 400, arc 50°, Barrage | shell 2,000, burst 8, proximity 5, 6 m/tick, range 500, arc 45°, Barrage |
+| Nullstar launcher | 175,000 EU, 1,900 W, cycle 320, reach 528, corridor 84 | 250,000 EU (the pre-ADR-0174 capital round, whole), 2,500 W, cycle 350, reach 576, corridor 96 |
+| Launcher | siege torpedo tube: 8,000 EU, radius 8, 1,800 W | strategic torpedo tube: 20,000 EU, radius 10, 3,200 W |
+| Magazine | 6 siege torpedoes, reload ×0.7 | 4 strategic torpedoes, reload ×0.6 |
+| Point defense | 110° field, 5-tick cycle, cooling 6 | 130° field, 4-tick cycle, cooling 8 |
+| Maneuvering thruster | 16 MN, 128 W | 64 MN, 512 W |
+| Main / lift engine | 160 MN, 256 W | 640 MN, 1,024 W |
+| Reactor core | 16,384 W, coolable at 90% | 65,536 W, coolable at 80% |
+| Power storage | 8,192 watt-ticks | 65,536 watt-ticks |
+| Power conduit | `power_conduit_supercapital`: 512 W a cell | `power_conduit_strategic`: 2,048 W a cell |
+| Search / survey array | 3,600 m / 9,600 m, targets ×3, draw ×4 | 7,200 m / 19,200 m, targets ×4, draw ×10 |
+| Jammer / decoy | reach ×2, draw ×6; decoys three times as often | reach ×3, draw ×12; decoys four times as often |
+| Life support unit | ×12 | ×32 |
+| Gravity generator | 160-block field, 120 W | 256-block field, 320 W |
+| Tractor emitter | 60 MN, 224 m | 240 MN, 288 m |
+| Warp coil | rating 1,600, 400 W, factor 1.7 | rating 6,400, 1,600 W, factor 2.0 |
+
+The capital Nullstar round is **reduced** to 100,000 EU (reach 480, corridor 72) by the same ADR; the 250,000 EU round
+it fired before is now the strategic round, inherited whole.
+
+### What the new classes trade
+
+- **Reactors run hot.** A supercapital or strategic core can be driven past its coolable line, but only as a sprint:
+  above it the core gains heat and must be derated or flushed. `CombatSteps.capReactors` holds the scenario ships at
+  their coolable line.
+- **Shields recharge slower than they grow.** Capacity, recharge and thermal thresholds have separate weights, so a
+  strategic face holds 250 times a standard emitter but takes about 42 s to fill, and a collapse costs it longer.
+- **Mass.** Every supercapital and strategic block is several times heavier than the VS default, so fitting one to a
+  small hull does not make it uncontrollably fast.
+- **A graded trunk.** A ship with SC or ST plants needs graded conduit to carry their output; plain conduit is rated
+  32 W a cell as before.
+
+### Drones
+
+Drones stay light, standard and capital. A supercapital or strategic component counts as capital work for the drone
+rule (`RepairMaterialCatalog.workGrade`), so a capital drone repairs and replaces it, at the component's own higher
+material cost.
+
 ### Notes on the rows
 
 - **Shields.** A region's capacity, recharge and cooling scale by the summed weight of its
@@ -101,8 +159,10 @@ either marking.
   the same model tuning the server runs (`ComponentClassStats`, in common code, so a dedicated
   server loads it without client classes).
 - **The block itself.** A light variant's texture carries a two-pixel blue-grey band across its
-  lower third; a capital variant a three-pixel amber band with dark notches and a darker frame. The
-  bands differ in width as well as colour, so the classes stay distinguishable without colour.
+  lower third; a capital variant a three-pixel amber band with dark notches and a darker frame; a
+  supercapital variant two violet bands with corner chevrons; a strategic variant edge rails, a wide
+  cyan band with a centre diamond and an emissive seam. The marks differ in count, width and shape as
+  well as colour, so the classes stay distinguishable without colour.
 - **`/voidcraftdev inspect component`.** A light or capital component's line carries
   ` class=LIGHT` or ` class=CAPITAL` after its type. A standard one carries nothing, so every line a
   smoke script already matches is unchanged. See [`dev-commands.md`](dev-commands.md).
@@ -116,7 +176,8 @@ follow-up rather than widened here.
 ## Persistence
 
 `ComponentCodec` version 3 writes one class byte per record, after the origin byte, as the stable
-wire code (STANDARD 0, LIGHT 1, CAPITAL 2), not the enum ordinal. Version 1 and 2 files decode every
+wire code (STANDARD 0, LIGHT 1, CAPITAL 2, SUPERCAPITAL 3, STRATEGIC 4), not the enum ordinal; the two
+ADR-0174 codes are appended, so the format stays version 3 and every earlier file reads unchanged. Version 1 and 2 files decode every
 record as STANDARD (`ComponentCodecGradeTest` holds a golden file of each), and a class code no
 build has written is corrupt data rather than a guess. A restored class the catalog does not
 support is refused whole, by name.
@@ -142,7 +203,12 @@ plug in this way when they land. The flak cannon (Issue #716) draws its own text
 
 ```
 python3 scripts/render-component-class-textures.py
+python3 scripts/render-five-class-textures.py
 ```
+
+The second script derives the supercapital and strategic variants (blockstates, models, item models and marked
+textures) of every graded family from the committed standard assets, and draws the four new plate and armour
+textures.
 
 It is deterministic and standard-library only. It derives every class variant's textures,
 blockstates and models from the committed standard assets, and draws the four capital hull and

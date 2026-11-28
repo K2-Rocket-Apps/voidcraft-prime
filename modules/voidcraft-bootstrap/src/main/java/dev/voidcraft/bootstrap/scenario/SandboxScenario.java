@@ -597,7 +597,8 @@ public final class SandboxScenario implements ScenarioDefinition {
                 new AirlockSite("starboard airlock", locks.get(1), Zone::of)));
     }
 
-    private static List<BlockCell> airlocksOf(ShipworksBuild built, java.util.function.Supplier<List<BlockCell>> locks) {
+    private static List<BlockCell> airlocksOf(ShipworksBuild built,
+            java.util.function.Supplier<List<BlockCell>> locks) {
         return locks.get();
     }
 

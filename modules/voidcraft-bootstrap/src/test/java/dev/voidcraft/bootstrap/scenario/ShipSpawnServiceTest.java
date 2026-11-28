@@ -242,8 +242,8 @@ class ShipSpawnServiceTest {
         harness.spawns = spawns;
         harness.step(null);
         assertEquals(
-                List.of("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "drone", "strake", "halcyon",
-                        "tempest", "bastion", "thessaly", "concordance"),
+                List.of("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "drone", "strake",
+                        "halcyon", "tempest", "bastion", "thessaly", "concordance"),
                 spawns.kinds());
         for (ShipSpawnService.Kind kind : ShipSpawnService.Kind.values()) {
             List<String> told = spawns.spawn(kind.id, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
@@ -294,8 +294,8 @@ class ShipSpawnServiceTest {
         DevCommandException unknown = assertThrows(DevCommandException.class,
                 () -> spawns.spawn("enterprise", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER)));
         assertTrue(
-                unknown.getMessage().contains("endeavour, endeavour2, endeavour3, endeavour4, endeavour5, drone, strake,"
-                        + " halcyon, tempest, bastion, thessaly, concordance"),
+                unknown.getMessage().contains("endeavour, endeavour2, endeavour3, endeavour4, endeavour5, drone,"
+                        + " strake, halcyon, tempest, bastion, thessaly, concordance"),
                 unknown.getMessage());
 
         spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));

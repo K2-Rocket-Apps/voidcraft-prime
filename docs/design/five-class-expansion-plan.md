@@ -288,22 +288,22 @@ hold it (R12): section capacity is `min(Σ capacity × share, covered cells × c
 | Charge (W) / time to full | 400 / 50 t | 750 / 80 t | 1,200 / 84 t | 1,900 / 93 t | 2,500 / 100 t |
 | Cooldown (t) | 120 | 200 | 280 | 320 | 350 |
 | Heat per shot / cooling / thresholds | 200 / 4 / 300·500·700 | 250 / 4 / 400·650·900 | 330 / 6 / 450·725·1000 | 370 / 7 / 480·770·1060 | 400 / 8 / 500·800·1100 |
-| Range (cells) / turn (mdeg/t) | 256 / 6,000 | 384 / 4,000 | 576 / 2,500 | 704 / 2,000 | 832 / 1,600 |
-| Punch share / pulses / half-width / depth | 40% / 5 / 1 / 24 | 40% / 9 / 1 / 48 | 40% / 25 / 2 / 72 | 40% / 25 / 2 / 112 | 40% / 25 / 2 / 128 |
-| Splash pool per tick / max radius | 3,000 / 8 | 6,000 / 12 | 7,000 / 16 | 9,000 / 16 + nodes | 10,000 / 16 + nodes |
-| Wave / ring ticks | 60 / 40 | 100 / 60 | 130 / 70 | 200 / 90 | 240 / 100 |
-| Sprite / sound scale / detonation cue range | 4 / 1 / 256 | 7 / 2 / 256 | 10 / 3 / 256 | 14 / 5 / 320 | 18 / 6 / 384 |
+| Range (cells) / turn (mdeg/t) | 256 / 5,000 | 384 / 3,000 | 480 / 2,000 | 528 / 2,000 | 576 / 2,000 |
+| Punch share / pulses / half-width / depth | 40% / 5 / 1 / 24 | 40% / 9 / 1 / 48 | 40% / 25 / 2 / 72 | 40% / 25 / 2 / 84 | 40% / 25 / 2 / 96 |
+| Splash pool per tick / max radius | 3,000 / 8 | 6,000 / 12 | 7,000 / 16 | 9,000 / 16 | 10,000 / 16 |
+| Wave / ring ticks | 60 / 40 | 100 / 60 | 130 / 70 | 150 / 75 | 160 / 80 |
+| Sprite / sound scale | 4 / 1 | 7 / 2 | 10 / 3 | 14 / 5 | 18 / 6 |
 
-- **ST inherits today's capital round** (250,000 EU, its capacitor, charge, cooldown and corridor), with a deeper corridor.
-  **Capital is deliberately reduced** to 100,000. Light and Standard are unchanged.
-- **Splash reach (R16).** The research gate N0 measures today's 16-cell ball against the Bastion and the new hulls. It
-  then implements **wave nodes**: radius-≤16 sub-detonations placed outward along the corridor exit, each with its own
-  `DamageRequest`, drawn from the same ledger and the same `GLOBAL_BREAKS_PER_TICK`/`GLOBAL_POPS` budgets.
-  - Energy conservation is `pool + inFlight + Σbuckets = budget` (`NullstarLedger`), unchanged.
-  - Node count is bounded by class: SC 3, ST 5.
-  - Acceptance is measured, not assumed. Against an unshielded hull of Strategic armour large enough to contain the
-    round, ST must deliver at least 85% of its budget to the hull and SC at least 85% of its own, with server p99 tick
-    ≤ 50 ms on the R710.
+- **ST inherits today's capital round whole** (`IMPLEMENTED`): 250,000 EU with its capacitor, charge, cooldown, heat,
+  576-cell reach, 96-cell corridor, 10,000 splash pool and wave budgets, which ADR-0165 already measured. **Capital is
+  deliberately reduced** to 100,000 with a 480-cell reach and a 72-cell corridor, and SC sits between the two. Light and
+  Standard are unchanged. The Nullstar integration tests that measured the 250,000 round (Strake, ship impact, wave
+  scheduler, detonation) now fire the STRATEGIC round, so their pinned numbers did not move.
+- **Splash reach (R16), deferred.** Every class keeps the 16-cell splash ball, so no new round reaches farther than the
+  measured capital round did. Wave nodes (radius-≤16 sub-detonations along the corridor exit, drawn from the same
+  ledger and the same `GLOBAL_BREAKS_PER_TICK`/`GLOBAL_POPS` budgets, SC 3 and ST 5) remain the proposal for the N0
+  research issue, which must first measure the 16-cell ball against the Thessaly and Concordance and hold server p99
+  tick ≤ 50 ms on the R710. They are not implemented in this change.
 - **Existing worlds:** a capital Nullstar in flight across the upgrade keeps the budget its ledger locked
   (`min(budget, tuning.budget())` is already per round). New launches use 100,000.
 

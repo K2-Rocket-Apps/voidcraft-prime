@@ -105,7 +105,8 @@ class NullstarStrakeIntegrationTest {
             WorldVector velocity = frame.toWorld(out.scaled(-1.5));
             ProjectileKey key = new ProjectileKey(round);
 
-            harness.nullstar.onContact(key, ComponentGrade.STRATEGIC, NullstarTuning.of(ComponentGrade.STRATEGIC).budget(),
+            harness.nullstar.onContact(key, ComponentGrade.STRATEGIC,
+                    NullstarTuning.of(ComponentGrade.STRATEGIC).budget(),
                     FakeShipWorld.OVERWORLD, contact, velocity, Optional.of(handle()),
                     // Her claim refuses an anonymous attacker; the harness fires as HullDefenseIntegrationTest does.
                     Optional.of(dev.voidcraft.model.damage.DamageProvenance.automation(
@@ -136,7 +137,8 @@ class NullstarStrakeIntegrationTest {
     }
 
     @Test
-    @DisplayName("shields down: the 250,000 EU strategic round (ADR-0174 D6: the old capital round) guts a large share of the Strake, every EU on her or booked")
+    @DisplayName("shields down: the 250,000 EU strategic round (ADR-0174 D6: the old capital round) guts a large"
+            + " share of the Strake, every EU on her or booked")
     void shieldsDownTheStrakeIsGutted() {
         Rig rig = new Rig();
         rig.lowerShields();

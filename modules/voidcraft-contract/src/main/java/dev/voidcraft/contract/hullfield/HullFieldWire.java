@@ -50,8 +50,8 @@ public final class HullFieldWire {
     public static final int VERSION = 3;
 
     /**
-     * The most bytes one ship's state may take: 32 field headers, {@link HullFieldStateProjection#MAX_TOTAL_FIELD_CELLS}
-     * cells at 13 bytes and 63 emitters fit with room to spare.
+     * The most bytes one ship's state may take: 32 field headers,
+     * {@link HullFieldStateProjection#MAX_TOTAL_FIELD_CELLS} cells at 13 bytes and 63 emitters fit with room to spare.
      */
     public static final int STATE_BYTES = 32_768;
 

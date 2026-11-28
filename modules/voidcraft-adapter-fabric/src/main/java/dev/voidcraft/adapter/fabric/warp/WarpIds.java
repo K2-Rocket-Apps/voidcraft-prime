@@ -16,7 +16,8 @@ public final class WarpIds {
 
     /** The capital coil (ADR-0070): {@code voidcraft:warp_coil_capital}. */
     public static final ResourceLocation WARP_COIL_CAPITAL = new ResourceLocation("voidcraft", "warp_coil_capital");
-    public static final ResourceLocation WARP_COIL_SUPERCAPITAL = new ResourceLocation("voidcraft", "warp_coil_supercapital");
+    public static final ResourceLocation WARP_COIL_SUPERCAPITAL =
+            new ResourceLocation("voidcraft", "warp_coil_supercapital");
     public static final ResourceLocation WARP_COIL_STRATEGIC = new ResourceLocation("voidcraft", "warp_coil_strategic");
 
     private WarpIds() {

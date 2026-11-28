@@ -28,16 +28,16 @@ import java.util.Set;
 /**
  * The USS Concordance (NCC-2401), a strategic fleet flagship (ADR-0174, {@code docs/uss-concordance.md}).
  *
- * <p>An annular hull: a full ring, 164 m across, round a vertical command spindle that rises above and below it, the two
- * joined by four spokes; six propulsion pods sit on the ring's rim, every sixty degrees, and sensor masts crown the
- * spindle. No other hull in the game is a wheel. She is a mobile fleet command, not a breakthrough ship: the
- * heaviest shields in the game on every face, transporter and tractor reach, the fleet's sensor picture, and Nullstars
- * round the whole ring so nothing approaches her from an unguarded bearing.
+ * <p>An annular hull: a full ring, 164 m across, round a vertical command spindle that rises through it, the two
+ * joined by four spokes; six propulsion pods sit on the ring's rim, every sixty degrees, and a sensor mast rises forty
+ * metres over the spindle's crown. No other hull in the game is a wheel. She is a mobile fleet command, not a
+ * breakthrough ship: the heaviest shields in the game on every face, transporter and tractor reach, the fleet's sensor
+ * picture, and Nullstars round the whole ring so nothing approaches her from an unguarded bearing.
  *
  * <p>Every graded component aboard is STRATEGIC. Four reactor plants, one at each quadrant of the ring, each carry her
  * essential load alone; her strategic trunk runs as a closed ring in every deck's floor, round the ring itself, with
  * risers at every stair, so a cut anywhere leaves everything fed the other way. Her six pods carry her mains and warp
- * coils, so the loss of any one leaves controlled flight. {@code ConcordanceHullTest} holds each of those.
+ * coils, so the loss of any one leaves controlled flight. {@code OriginalHullTest} holds each of those.
  */
 public final class ConcordanceHull {
 
@@ -53,7 +53,11 @@ public final class ConcordanceHull {
     static final int X_MIN = -100;
     static final int X_MAX = 99;
     static final int Y_MIN = 0;
-    static final int Y_MAX = 39;
+    static final int Y_MAX = 83;
+    /** The spindle's crown, below the sensor mast. */
+    static final int SPINDLE_TOP = 40;
+    /** The sensor mast's radius over the spindle's crown. */
+    static final double MAST_R = 2.5;
     static final int Z_MIN = -100;
     static final int Z_MAX = 99;
 
@@ -115,9 +119,13 @@ public final class ConcordanceHull {
             }
             if (r <= SPINDLE_R) {
                 double dome = 6.0 * (r / SPINDLE_R) * (r / SPINDLE_R);
-                if (cy >= dome * 0.5 && cy <= Y_MAX + 1 - dome) {
+                if (cy >= dome * 0.5 && cy <= SPINDLE_TOP - dome) {
                     return true;
                 }
+            }
+            // The sensor mast, rising forty-odd metres over the spindle's crown: her fleet picture is taken from here.
+            if (r <= MAST_R && cy > SPINDLE_TOP - 1 && cy <= Y_MAX + 1) {
+                return true;
             }
             boolean spokeX = Math.abs(cz) <= 4 && r <= RING_R && r >= SPINDLE_R - 2;
             boolean spokeZ = Math.abs(cx) <= 4 && r <= RING_R && r >= SPINDLE_R - 2;
@@ -401,6 +409,7 @@ public final class ConcordanceHull {
             b.mount(v(SensorTypes.SEARCH_ARRAY_BLOCK, GRADE), BlockFacing.UP, p[0], p[1], "search array");
             b.mount(v(SensorTypes.SURVEY_ARRAY_BLOCK, GRADE), BlockFacing.DOWN, p[0], p[1], "survey array");
         }
+        b.mount(v(SensorTypes.SEARCH_ARRAY_BLOCK, GRADE), BlockFacing.UP, 0, 0, "search array (mast)");
         b.mount(v(EwarTypes.JAMMER_ARRAY_BLOCK, GRADE), BlockFacing.UP, 0, 3, "jammer");
         b.mount(v(EwarTypes.JAMMER_ARRAY_BLOCK, GRADE), BlockFacing.DOWN, 0, -4, "jammer");
         rim(b, v(EwarTypes.DECOY_LAUNCHER_BLOCK, GRADE), 100, 20, "decoy launcher");

@@ -560,7 +560,8 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 CrewedShip ship = new CrewedShip(shipName);
                 SandboxScenario.Keeper keeper = SandboxScenario.originalKeeper(shipName);
                 run.monitor(keeper::observe);
-                steps.addAll(kind == Kind.THESSALY ? SandboxScenario.thessaly(ship) : SandboxScenario.concordance(ship));
+                steps.addAll(kind == Kind.THESSALY ? SandboxScenario.thessaly(ship)
+                        : SandboxScenario.concordance(ship));
                 steps.add(ScenarioBuild.keepGroundLoaded());
                 steps.add(keeper.find(ship));
                 yield new Standing(shipName + " is yours; /voidcraftdev ship despawn " + number + " takes her away",

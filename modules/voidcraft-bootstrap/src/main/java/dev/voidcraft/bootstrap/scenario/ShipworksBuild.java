@@ -274,7 +274,8 @@ final class ShipworksBuild {
                             continue;
                         }
                         boolean edge = corridor.besideWalk(x, z);
-                        boolean door = edge && Math.floorMod(corridor.along(x, z), pitch) == pitch / 2 && y <= floor + 2;
+                        boolean door = edge && Math.floorMod(corridor.along(x, z), pitch) == pitch / 2
+                                && y <= floor + 2;
                         boolean transverse = Math.floorMod(corridor.along(x, z), pitch) == 0;
                         if (door) {
                             clear(x, y, z);

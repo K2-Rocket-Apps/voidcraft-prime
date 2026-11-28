@@ -77,8 +77,8 @@ public final class ComponentClassTooltip {
     }
 
     /**
-     * A cool blue for light, gold for capital, light purple for supercapital and dark aqua for strategic, the nearest chat colours to the blue-grey and
-     * amber bands the class textures carry, so a block's tooltip and its faces say the same thing.
+     * A cool blue for light, gold for capital, light purple for supercapital and dark aqua for strategic: the nearest
+     * chat colours to the bands the class textures carry, so a block's tooltip and its faces say the same thing.
      */
     private static ChatFormatting colourOf(ComponentGrade grade) {
         return switch (grade) {

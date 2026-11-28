@@ -78,8 +78,12 @@ class OriginalHullTest {
                 + ship.power().unreached());
         assertTrue(b.ship.size() > 20_000, ship + " is a warship, not a sketch");
         long bound = (long) b.nx * b.ny * b.nz;
-        assertTrue(bound < CapitalHullBound.CELLS, ship + "'s bound " + bound + " stays below the capital cutoff");
-        assertTrue(b.ship.size() < CapitalHullBound.WORKLOAD_BLOCKS, ship + "'s workload stays below the capital cut");
+        // Both are capital hulls (ADR-0082): by bound or by workload, a quarter clear of the cut so battle damage or a
+        // trimmed plate cannot drop either into Valkyrien Skies' unbounded drag-map rebuild.
+        boolean byBound = bound >= CapitalHullBound.CELLS + CapitalHullBound.CELLS / 4;
+        boolean byWorkload = b.ship.size() >= CapitalHullBound.WORKLOAD_BLOCKS + CapitalHullBound.WORKLOAD_BLOCKS / 4;
+        assertTrue(byBound || byWorkload, ship + " is capital with room: bound " + bound + ", workload "
+                + b.ship.size());
     }
 
     @ParameterizedTest

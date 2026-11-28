@@ -75,7 +75,8 @@ public final class WeaponRegistrations {
     public static final Block NULLSTAR_LAUNCHER_CAPITAL_BLOCK =
             mount(MapColor.COLOR_PURPLE, 6.0f, 18.0f, ComponentClassStats.nullstarLauncher(ComponentGrade.CAPITAL));
     public static final Block NULLSTAR_LAUNCHER_SUPERCAPITAL_BLOCK =
-            mount(MapColor.COLOR_PURPLE, 6.0f, 18.0f, ComponentClassStats.nullstarLauncher(ComponentGrade.SUPERCAPITAL));
+            mount(MapColor.COLOR_PURPLE, 6.0f, 18.0f,
+                    ComponentClassStats.nullstarLauncher(ComponentGrade.SUPERCAPITAL));
     public static final Block NULLSTAR_LAUNCHER_STRATEGIC_BLOCK =
             mount(MapColor.COLOR_PURPLE, 6.0f, 18.0f, ComponentClassStats.nullstarLauncher(ComponentGrade.STRATEGIC));
 

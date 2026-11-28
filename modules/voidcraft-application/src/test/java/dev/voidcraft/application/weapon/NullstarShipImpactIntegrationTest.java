@@ -51,8 +51,8 @@ class NullstarShipImpactIntegrationTest {
         ShipKey ship = h.addBoxHull(48, 21, 80, NullstarShipHarness.HULL_PLATE, HERE, Rotation.IDENTITY);
         h.beginTick();
         ProjectileKey key = new ProjectileKey(1L);
-        h.detonate(key, ComponentGrade.STRATEGIC, h.toWorld(ship, PORT_SIDE), h.toWorld(ship, new ModelVector(1.5, 0, 0)),
-                Optional.of(ship));
+        h.detonate(key, ComponentGrade.STRATEGIC, h.toWorld(ship, PORT_SIDE),
+                h.toWorld(ship, new ModelVector(1.5, 0, 0)), Optional.of(ship));
         Run run = run(h, key);
 
         int destroyed = h.destroyed(ship);
@@ -282,8 +282,8 @@ class NullstarShipImpactIntegrationTest {
         ShipKey ship = h.addBoxHull(48, 21, 80, NullstarShipHarness.HULL_PLATE, HERE, Rotation.IDENTITY);
         h.beginTick();
         ProjectileKey key = new ProjectileKey(9L);
-        h.detonate(key, ComponentGrade.STRATEGIC, h.toWorld(ship, PORT_SIDE), h.toWorld(ship, new ModelVector(1.5, 0, 0)),
-                Optional.of(ship));
+        h.detonate(key, ComponentGrade.STRATEGIC, h.toWorld(ship, PORT_SIDE),
+                h.toWorld(ship, new ModelVector(1.5, 0, 0)), Optional.of(ship));
         BlockCell centre = null;
         for (int t = 1; t <= 600 && (h.detonations.activeDetonations() > 0 || h.waves.activeWaves() > 0); t++) {
             if (moves) {

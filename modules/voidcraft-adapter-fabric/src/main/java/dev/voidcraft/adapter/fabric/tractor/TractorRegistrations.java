@@ -46,8 +46,10 @@ public final class TractorRegistrations {
         Registry.register(BuiltInRegistries.BLOCK, TractorIds.TRACTOR_EMITTER_LIGHT, TRACTOR_EMITTER_LIGHT_BLOCK);
         registerItem(TractorIds.TRACTOR_EMITTER_LIGHT, TRACTOR_EMITTER_LIGHT_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, TractorIds.TRACTOR_EMITTER_CAPITAL, TRACTOR_EMITTER_CAPITAL_BLOCK);
-        Registry.register(BuiltInRegistries.BLOCK, TractorIds.TRACTOR_EMITTER_SUPERCAPITAL, TRACTOR_EMITTER_SUPERCAPITAL_BLOCK);
-        Registry.register(BuiltInRegistries.BLOCK, TractorIds.TRACTOR_EMITTER_STRATEGIC, TRACTOR_EMITTER_STRATEGIC_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, TractorIds.TRACTOR_EMITTER_SUPERCAPITAL,
+                TRACTOR_EMITTER_SUPERCAPITAL_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK, TractorIds.TRACTOR_EMITTER_STRATEGIC,
+                TRACTOR_EMITTER_STRATEGIC_BLOCK);
         registerItem(TractorIds.TRACTOR_EMITTER_CAPITAL, TRACTOR_EMITTER_CAPITAL_BLOCK);
         registerItem(TractorIds.TRACTOR_EMITTER_SUPERCAPITAL, TRACTOR_EMITTER_SUPERCAPITAL_BLOCK);
         registerItem(TractorIds.TRACTOR_EMITTER_STRATEGIC, TRACTOR_EMITTER_STRATEGIC_BLOCK);
