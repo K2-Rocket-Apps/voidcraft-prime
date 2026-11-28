@@ -18,7 +18,8 @@ final class LumenManual {
                 + " FLIGHT and NAVIGATION. Tactical: WEAPONS, SHIELDS and TRACTOR. Operations: TRACTOR. Engineering:"
                 + " POWER. Science: SENSORS. Damage Control: DAMAGE_CONTROL (and exterior access for airlocks)."
                 + " Captain: COMMAND (the whole-ship systems display, and console claims). Conn (single-seat ships):"
-                + " every domain. Computer Station: COMMAND and VIEWSCREEN. Every role also works the main viewer."
+                + " every domain. Transporter Operations: TRANSPORTER. Defense: DEFENSE. Automation Console:"
+                + " AUTOMATION. Computer Station: COMMAND and VIEWSCREEN. Every role also works the main viewer."
                 + " Sitting at a console takes its seat and control lease; an exclusive console (Helm, Tactical,"
                 + " Captain, Conn) admits one operator at a time. A command is admitted only for a domain the seat's"
                 + " role holds, with a live lease, while the operator is at the console.");
@@ -92,6 +93,50 @@ final class LumenManual {
                 + " nobody sits at, and gives it back to the first crew member who takes it; the Captain's claim also"
                 + " takes a console from the Computer Station, never the other way round. On a match ship neither may"
                 + " claim.");
+        TOPICS.put("navigation", "The Helm's star map plans routes only from the ship's own charts, from galaxy"
+                + " to system to body to surface; what she has not charted she cannot route to. A destination has a"
+                + " fastest and a safest route, each a list of legs, some needing warp. Confirming a route makes it"
+                + " the ship's one confirmed route; the server plans it again when it is confirmed, so a route the"
+                + " charts no longer support is refused or marked stale. The autopilot and the warp drive fly the"
+                + " confirmed route's legs.");
+        TOPICS.put("warp", "The warp drive flies a confirmed route's warp leg. The Helm arms it (the drive checks"
+                + " her systems and charges the field), Engineering confirms it (on a ship with nobody at Engineering"
+                + " or in the Captain's chair the Helm may confirm), and once the field is full the Helm engages."
+                + " Abort drops out at once from any station; a ship that dropped out can resume down the lane or"
+                + " return along it. Coils heat in transit and the drive cools down after. Hazards along a lane can"
+                + " drop her out early. Every refusal names the one thing that is wrong.");
+        TOPICS.put("planets", "A ship within rendezvous range of a bound planet can ask to enter orbit: she is"
+                + " placed above the surface, at the point beneath her or at a chart point, and comes down by ordinary"
+                + " flight. From upper orbit she can ask to leave and is returned to space. Only hulls within the"
+                + " crossing limit may cross, a transfer is queued and staged, and her crew alone are told its"
+                + " progress. Cancel withdraws a request that has not yet moved her.");
+        TOPICS.put("defense", "Hull field emitters polarize the hull: a polarized section turns part of each hit,"
+                + " more at a higher power level (1 to 4), at a power cost. Breach fields are emergency patches the"
+                + " emitters project over holes. Cloaking devices give camouflage or a cloak. Camouflage drops the"
+                + " shields, halves polarization and makes her hard to see and lock; she can still fire, but each"
+                + " shot gives her away for a moment. The cloak drops the shields, takes polarization off and locks"
+                + " every weapon; nobody outside her can see her and sensors struggle to find her, more so the slower"
+                + " she goes. Flying hard past the devices' rating makes the field unstable and then breaks it, and"
+                + " ordering shields up decloaks her first. A Fleet Battle forbids both. The Defense console sets all"
+                + " of it and the ship's transport inhibitors.");
+        TOPICS.put("transporter", "A transporter moves people standing on a pad to another pad, a ship, a landing"
+                + " site, a station or a beacon. Choose the destination, lock (range and interference make a lock"
+                + " slower and weaker), then energize once the lock is stable and the capacitor full. A raised shield"
+                + " face blocks transport through it unless a transport window is opened on that face; a friendly"
+                + " ship may approve windows by herself. Crew can be recalled by communicator, asked first unless they"
+                + " agreed in advance. Inhibitors, scramblers and hostile shields stop a transport. Involuntary"
+                + " transport needs the Captain's authorization and the server's consent setting, and the ship's"
+                + " computer never starts one.");
+        TOPICS.put("drones", "Repair drones live in drone bays. With automatic dispatch on they launch to open"
+                + " repair tasks by priority, carry material from the bay locker, and come home before their battery"
+                + " runs too low; a drone can also be launched, recalled, paused, resumed or serviced by hand from"
+                + " the Damage Control console's Drones tab. A destroyed drone is fabricated again in its bay from"
+                + " material.");
+        TOPICS.put("automation", "The Automation Console shows every automation aboard and switches three of them:"
+                + " return fire, the course keeper (which flies a course on after its pilot leaves) and the crew's"
+                + " own rules. A rule is WHEN something happens, IF a condition holds, THEN press an existing"
+                + " console command; it acts from a server seat at the ship's own console and gives way to every crew"
+                + " member and other automation. Return fire and custom rules are off in a Fleet Battle.");
         TOPICS.put("viewscreen", "The main viewscreen shows a hull camera: forward, aft, port, starboard, up,"
                 + " down or a chase view, can track a target and zoom. Any bridge role can change it.");
     }

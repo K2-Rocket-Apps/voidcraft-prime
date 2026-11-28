@@ -2775,6 +2775,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 ship -> Optional.ofNullable(lumen).map(computer -> computer.computers()
                                         .statusOf(ship))));
         BridgeStationBridge.installAutomationViews(ship -> automationProjector.view(ship, ships.tick()));
+        // The ship computer names her breakers, doors and airlocks as the Automation Console's picker lists them.
+        dev.voidcraft.adapter.fabric.computer.ComputerViews.installFixtures(ship -> {
+            List<dev.voidcraft.adapter.fabric.computer.ComputerViews.Fixture> fixtures = new java.util.ArrayList<>();
+            for (dev.voidcraft.model.automation.AutomationActionKind kind : List.of(
+                    dev.voidcraft.model.automation.AutomationActionKind.DOOR,
+                    dev.voidcraft.model.automation.AutomationActionKind.AIRLOCK,
+                    dev.voidcraft.model.automation.AutomationActionKind.BREAKER)) {
+                for (dev.voidcraft.model.space.BlockCell cell : automationReadings.cellsOf(ship, kind,
+                        dev.voidcraft.adapter.fabric.computer.ComputerViews.MAX_PER_KIND)) {
+                    automationReadings.componentAt(ship, cell, kind).ifPresent(key -> fixtures.add(
+                            new dev.voidcraft.adapter.fabric.computer.ComputerViews.Fixture(kind, cell,
+                                    key.value())));
+                }
+            }
+            return fixtures;
+        });
         // Issue #42 (ADR-0169 D7): a Helm seat's navigation map, projected from her ship's own charts.
         BridgeStationBridge.installNavMaps((ship, request) -> {
             dev.voidcraft.bootstrap.navigation.NavigationRuntime running = navigation;
@@ -3161,7 +3177,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // delivers a per-observer projection also hands it to the computer's tap.
         dev.voidcraft.bootstrap.computer.LumenRuntime lumenRuntime = dev.voidcraft.bootstrap.computer.LumenRuntime
                 .start(server, lumenConfig, ships, stationGateway, stationProtocol.permissions(), matchSides,
-                        registry, allocation, helm, engageAll, consoleClaims);
+                        registry, allocation, helm, engageAll, consoleClaims,
+                        ship -> Optional.ofNullable(warp).map(drive -> drive.progressOf(ship)),
+                        ship -> Optional.ofNullable(planet).flatMap(planets -> planets.latestProgress(ship)));
         lumen = lumenRuntime;
         bridgeReadouts.useLumen(lumenRuntime.seats());
         // ADR-0141 D5: each ship computer's own seat reads what its consoles would show, to the computer's tap only.
@@ -4601,6 +4619,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // well as below is what stops world two's consoles binding into world one's registry.
             DevCommandBridge.uninstall();
             BridgeStationBridge.uninstall();
+            dev.voidcraft.adapter.fabric.computer.ComputerViews.uninstall();
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
@@ -4895,6 +4914,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // read-only would otherwise throw past this line and leave a dead StationGateway
             // installed as a static for the rest of the JVM's life.
             BridgeStationBridge.uninstall();
+            dev.voidcraft.adapter.fabric.computer.ComputerViews.uninstall();
             PowerBlockBridge.uninstall();
             RepairInteractionBridge.uninstall();
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();

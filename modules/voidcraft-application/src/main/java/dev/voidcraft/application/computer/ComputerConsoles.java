@@ -28,9 +28,14 @@ import java.util.Set;
 @CalledOn(ThreadRole.GAME)
 public final class ComputerConsoles {
 
-    /** The console roles offered, in the order a crew reads them. */
+    /**
+     * The console roles offered, in the order a crew reads them. The Transporter, Defense and Automation consoles
+     * hold domains no bridge console does, so without them the computer could carry out none of their orders from
+     * its own seat.
+     */
     public static final List<StationRole> OFFERED = List.of(StationRoles.HELM, StationRoles.TACTICAL,
-            StationRoles.OPERATIONS, StationRoles.ENGINEERING, StationRoles.SCIENCE, StationRoles.DAMAGE_CONTROL);
+            StationRoles.OPERATIONS, StationRoles.ENGINEERING, StationRoles.SCIENCE, StationRoles.DAMAGE_CONTROL,
+            StationRoles.TRANSPORTER, StationRoles.DEFENSE, StationRoles.AUTOMATION);
 
     /** Who has a console's controls. */
     public enum State {

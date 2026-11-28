@@ -79,6 +79,36 @@ public final class LumenRuntime {
             StationGateway gateway, StationPermissions permissions, MatchSideRegistry matchSides,
             ComponentRegistry components, PowerAllocationSystem allocation, HelmSystem helm,
             EngageAllAutomation engageAll, ConsoleClaims claims) {
+        return start(server, config, ships, gateway, permissions, matchSides, components, allocation, helm, engageAll,
+                claims, ship -> Optional.empty(), ship -> Optional.empty());
+    }
+
+    /**
+     * Starts the ship computer with the views its later read tools answer from.
+     *
+     * @param server the server
+     * @param config the server's Lumen switches
+     * @param ships the Valkyrien Skies adapter
+     * @param gateway the station gateway
+     * @param permissions the role table
+     * @param matchSides which ships a match owns and who crews them
+     * @param components the authoritative component index
+     * @param allocation the authoritative power allocation
+     * @param helm the Helm system, for the autopilot's words
+     * @param engageAll ENGAGE ALL, for the words the Tactical console shows
+     * @param claims the console claims, whose yielding ones end with a ship's computer
+     * @param warp each ship's warp progress, as her crew is told it
+     * @param planet each ship's latest planet transition progress, as her crew was told it
+     * @return the runtime
+     */
+    public static LumenRuntime start(MinecraftServer server, LumenServerConfig config, VsShipAdapter ships,
+            StationGateway gateway, StationPermissions permissions, MatchSideRegistry matchSides,
+            ComponentRegistry components, PowerAllocationSystem allocation, HelmSystem helm,
+            EngageAllAutomation engageAll, ConsoleClaims claims,
+            java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+                    Optional<dev.voidcraft.model.warp.Warp.Progress>> warp,
+            java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+                    Optional<dev.voidcraft.model.planet.PlanetTransition.Progress>> planet) {
         Objects.requireNonNull(config, "config");
         Objects.requireNonNull(claims, "claims");
         ShipComputers computers = new ShipComputers(components, ComputerPowerPort.ofAllocation(allocation),
@@ -120,6 +150,9 @@ public final class LumenRuntime {
             LOG.debug("ship computer seat for ship#{} closed", seat.ship().ship().value());
         });
         for (ComputerTool tool : new ReadTools(runtime.seats, helm::autopilotOf, engageAll::view).all()) {
+            service.register(tool);
+        }
+        for (ComputerTool tool : new SystemReadTools(warp, planet).all()) {
             service.register(tool);
         }
         for (ComputerTool tool : ConsoleTools.all()) {

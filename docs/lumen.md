@@ -117,6 +117,43 @@ is Engineering's `warp.engineering`. Both go through the station pipeline like a
 (no confirmed route, the field not full, Engineering not yet confirmed, going too fast) comes back in the drive's own
 words. The route a warp flies is the one confirmed on the Helm's star map.
 
+### Tools
+
+Every Lumen action is exactly one command a console key already sends (or a short sequence of them, in the order a
+crew member presses them), submitted from the speaker's own console or the ship's computer seat. The station pipeline
+decides it against the seat's role, lease and claims, and any consent the feature needs, exactly as for a key. A read
+shows only what the matching console shows its own seat. Since 2026-11-28 every new console feature is checked for
+Lumen in the same change (AGENTS.md, "Every new feature is checked for Lumen").
+
+The systems added after the first catalog are reached through these tools:
+
+| System | Read | Act |
+|---|---|---|
+| Warp drive (#43) | `ship_system_status system=warp` | `warp_order`, `warp_confirm` |
+| Star map and routes (#42) | `navigation_map` (focus, select, page) | `navigation_set_route` (destination key, fastest or safest, or clear) |
+| Planet orbit (#41) | `ship_system_status system=planet` (the latest progress the crew was told) | `planet_orbit` (enter, leave, cancel; body, optional chart point) |
+| Hull defense (ADR-0148) | `ship_system_status system=defense`, `systems_overview section=defense` | `defense_order` (polarize, level 1-4, stealth) |
+| Repair drones (#803) | `ship_system_status system=drones` | `drone_order` (launch, recall, pause, resume, service one drone by number; recall_all; auto_on, auto_off) |
+| Automation Console (ADR-0147) | `ship_system_status system=automation` | `automation_switch` (return fire, course keeper, custom rules) |
+| Doors, airlocks, breakers | `ship_system_status system=fixtures` (numbered as the Automation Console's picker lists them) | `door_airlock_order`, `breaker_order` |
+| Helm hover | `helm_status` | `helm_hover_mode` (full, fine) |
+| Shields | `shield_status` | `shield_reinforce`, `shield_window_policy` |
+| Transporter power | `transporter_status` | `transporters_power` (Engineering), `transporter_standby` |
+
+`navigation_set_route` asks the star map for the destination's routes from the ship's own charts and confirms the one
+it offers, with the catalog revision and digest it was planned under, so the handler confirms that route or answers
+that it changed. The ship's computer can now take the Transporter, Defense and Automation consoles as well as the six
+bridge consoles (`ComputerConsoles.OFFERED`), and `claim_console` and `computer_take_control` name them.
+
+Left out on purpose, because each stands for a person's own consent or the Captain's judgement: involuntary transport,
+its authorization, releasing the brig, revoking a communicator and acknowledging a vacuum landing. Also not yet
+reached: transporter scans and pattern locks, inhibitor modes, EWAR modes, per-consumer power priority, track lists,
+barrages, answering one window request, and the drone tab's task assignment, fabrication and behaviour weights. Each
+needs a numbering Lumen can be shown first.
+
+The catalog is 71 tools, about 28,900 characters (`LumenCatalogBoundsTest` keeps it within two thirds of the
+client's 48,000-character cut, and within the cut with every tool offered as unavailable).
+
 ### The typed console
 
 A line starting with `/`, and every line when no model is set up, is a tool command, run with no model:

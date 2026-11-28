@@ -1,0 +1,277 @@
+package dev.voidcraft.adapter.fabric.computer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
+import dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork;
+import dev.voidcraft.adapter.fabric.transporter.TransporterConsoles;
+import dev.voidcraft.application.computer.ComputerConsoles;
+import dev.voidcraft.application.computer.ComputerTool;
+import dev.voidcraft.contract.navigation.NavMapView;
+import dev.voidcraft.model.atmosphere.AirlockSide;
+import dev.voidcraft.model.atmosphere.DoorControlCommand;
+import dev.voidcraft.model.automation.AutomationActionKind;
+import dev.voidcraft.model.automation.AutomationEdit;
+import dev.voidcraft.model.automation.AutomationSwitch;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.helm.HoverVertical;
+import dev.voidcraft.model.hullfield.StealthMode;
+import dev.voidcraft.model.json.JsonValue;
+import dev.voidcraft.model.navigation.ChartLevel;
+import dev.voidcraft.model.navigation.DestinationTier;
+import dev.voidcraft.model.navigation.DistanceFrame;
+import dev.voidcraft.model.navigation.KnowledgeState;
+import dev.voidcraft.model.navigation.LegMode;
+import dev.voidcraft.model.navigation.RouteFault;
+import dev.voidcraft.model.navigation.RoutePreference;
+import dev.voidcraft.model.planet.CubeFace;
+import dev.voidcraft.model.planet.PlanetTransition;
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.StationCommandKind;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationRoles;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The ship computer's tools for the systems added after its first catalog: each submits exactly the command its
+ * console key does, in a domain the tool declares, and the keys that stand for a person's consent are not tools.
+ */
+class LumenSystemToolsTest {
+
+    private static final ShipKey SHIP = new ShipKey(3);
+    private static final JsonValue.Obj NONE = JsonValue.object().build();
+
+    @AfterEach
+    void forget() {
+        ComputerViews.uninstall();
+        DroneConsoleNetwork.clear();
+        TransporterConsoles.clear();
+        BridgeStationBridge.uninstall();
+    }
+
+    private static ConsoleActionTool tool(String name) {
+        for (ComputerTool tool : ConsoleTools.all()) {
+            if (tool.descriptor().name().equals(name)) {
+                return (ConsoleActionTool) tool;
+            }
+        }
+        throw new AssertionError("no tool " + name);
+    }
+
+    private static ConsoleActionTool.Plan plan(String name, JsonValue.Obj arguments) {
+        return tool(name).plan(new ConsoleActionTool.Context(null, arguments, SHIP, null));
+    }
+
+    /** One envelope, of this kind, in a domain the tool says it needs: so the computer takes the right console. */
+    private static ConsoleActionTool.Plan.Submit submitted(String name, JsonValue.Obj arguments,
+            StationCommandKind kind) {
+        ConsoleActionTool.Plan plan = plan(name, arguments);
+        ConsoleActionTool.Plan.Submit submit = assertInstanceOf(ConsoleActionTool.Plan.Submit.class, plan,
+                name + " planned " + plan);
+        assertEquals(kind, submit.kind(), name);
+        assertTrue(tool(name).descriptor().anyOf().contains(kind.domain()), name + " does not declare "
+                + kind.domain());
+        return submit;
+    }
+
+    private static String refused(String name, JsonValue.Obj arguments) {
+        return assertInstanceOf(ConsoleActionTool.Plan.Refuse.class, plan(name, arguments), name).explanation();
+    }
+
+    @Test
+    void defenseOrderPressesTheDefenseConsolesKeysInOrder() {
+        assertEquals(new CommandPayload.DefensePolarizationPayload(true), submitted("defense_order",
+                JsonValue.object().put("polarize", true).build(), StationCommandKinds.DEFENSE_SET_POLARIZATION)
+                .payload());
+        assertEquals(new CommandPayload.DefenseStealthPayload(StealthMode.CLOAK), submitted("defense_order",
+                JsonValue.object().put("stealth", "cloak").build(), StationCommandKinds.DEFENSE_SET_STEALTH)
+                .payload());
+        ConsoleActionTool.Plan.Sequence all = assertInstanceOf(ConsoleActionTool.Plan.Sequence.class,
+                plan("defense_order", JsonValue.object().put("polarize", false).put("level", 3)
+                        .put("stealth", "camouflage").build()));
+        assertEquals(List.of(StationCommandKinds.DEFENSE_SET_POLARIZATION_POWER,
+                StationCommandKinds.DEFENSE_SET_POLARIZATION, StationCommandKinds.DEFENSE_SET_STEALTH),
+                all.steps().stream().map(ConsoleActionTool.Plan.Submit::kind).toList());
+        assertEquals(new CommandPayload.DefensePowerPayload(3), all.steps().get(0).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("defense_order", NONE));
+    }
+
+    @Test
+    void helmShieldAutomationAndTransporterKeys() {
+        assertEquals(new CommandPayload.HelmVerticalPayload(Optional.of(HoverVertical.FINE)), submitted(
+                "helm_hover_mode", JsonValue.object().put("mode", "fine").build(),
+                StationCommandKinds.HELM_SET_VERTICAL_MODE).payload());
+        ConsoleActionTool.Plan.Submit reinforce = submitted("shield_reinforce", JsonValue.object()
+                .put("face", "dorsal").put("percent", 40).build(), StationCommandKinds.SHIELD_SET_REINFORCEMENT);
+        assertEquals(new CommandTarget.OnRegion(ShieldRegion.DORSAL), reinforce.target());
+        assertEquals(new CommandPayload.ShieldReinforcementPayload(400), reinforce.payload());
+        assertEquals(new CommandPayload.TransportWindowPolicyPayload(true), submitted("shield_window_policy",
+                JsonValue.object().put("auto_approve", true).build(), StationCommandKinds.SHIELD_SET_WINDOW_POLICY)
+                .payload());
+        assertEquals(new CommandPayload.AutomationEditPayload(new AutomationEdit.SetSwitch(
+                AutomationSwitch.RETURN_FIRE, false)), submitted("automation_switch", JsonValue.object()
+                        .put("automation", "return_fire").put("on", false).build(),
+                        StationCommandKinds.AUTOMATION_REQUEST_EDIT).payload());
+        assertEquals(new CommandPayload.TransportersEnabledPayload(false), submitted("transporters_power",
+                JsonValue.object().put("on", false).build(), StationCommandKinds.TRANSPORTER_SET_ENABLED).payload());
+        TransporterConsoles.install(new LumenTransporterToolsTestSource(5));
+        assertEquals(new CommandPayload.TransporterStandbyPayload(5, true), submitted("transporter_standby",
+                JsonValue.object().put("standby", true).build(), StationCommandKinds.TRANSPORTER_SET_STANDBY)
+                .payload());
+    }
+
+    @Test
+    void planetOrbitNamesEarthByDefaultAndOnlyAnEntryTakesAChartPoint() {
+        assertEquals(new CommandPayload.PlanetTransitionPayload(PlanetTransition.Intent.ENTER_ORBIT,
+                ConsoleSystemTools.EARTH, Optional.empty()), submitted("planet_orbit", JsonValue.object()
+                        .put("action", "enter").build(), StationCommandKinds.NAV_PLANET_TRANSITION).payload());
+        assertEquals(new CommandPayload.PlanetTransitionPayload(PlanetTransition.Intent.ENTER_ORBIT,
+                ConsoleSystemTools.EARTH, Optional.of(new PlanetTransition.Target(CubeFace.POS_Y, 0.25, -0.5))),
+                submitted("planet_orbit", JsonValue.object().put("action", "enter").put("face", "pos_y")
+                        .put("u", 0.25).put("v", -0.5).build(), StationCommandKinds.NAV_PLANET_TRANSITION)
+                        .payload());
+        assertEquals(new CommandPayload.PlanetTransitionPayload(PlanetTransition.Intent.LEAVE_ORBIT,
+                new CelestialKey("voidcraft", "sol/luna"), Optional.empty()), submitted("planet_orbit",
+                        JsonValue.object().put("action", "leave").put("body", "voidcraft:sol/luna").build(),
+                        StationCommandKinds.NAV_PLANET_TRANSITION).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("planet_orbit", JsonValue.object()
+                .put("action", "leave").put("face", "pos_y").put("u", 0).put("v", 0).build()));
+    }
+
+    @Test
+    void aRouteIsConfirmedAsTheStarMapWouldConfirmItAndRefusedInWordsOtherwise() {
+        assertEquals(CommandPayload.RoutePayload.clear(), submitted("navigation_set_route", JsonValue.object()
+                .put("clear", true).build(), StationCommandKinds.NAV_SET_ROUTE).payload());
+        assertTrue(refused("navigation_set_route", JsonValue.object().put("destination", "voidcraft:sol/earth")
+                .build()).contains("not running"));
+        CelestialKey earth = ConsoleSystemTools.EARTH;
+        NavMapView.Place place = new NavMapView.Place(earth, DestinationTier.SYSTEM, "Earth", ChartLevel.CHARTED);
+        NavMapView.Leg leg = new NavMapView.Leg(place, LegMode.SUBLIGHT, DistanceFrame.WORLD_METRES, 1000, 60,
+                false, 0, 0);
+        NavMapView.Selection selection = new NavMapView.Selection(place, List.of(), KnowledgeState.UNKNOWN,
+                Optional.empty(), KnowledgeState.UNKNOWN, Optional.empty(), true, List.of(
+                        new NavMapView.RouteOption(RoutePreference.FASTEST, Optional.empty(), List.of(leg), 60,
+                                OptionalDouble.empty(), false, 4242L),
+                        new NavMapView.RouteOption(RoutePreference.SAFEST, Optional.of(RouteFault.values()[0]),
+                                List.of(), 0, OptionalDouble.empty(), false, 0L)));
+        NavMapView view = new NavMapView(17L, 3L, place, NavMapView.Frame.SPACE, 0, List.of(), List.of(), 0, 1,
+                Optional.empty(), Optional.empty(), List.of(), Optional.of(selection), Optional.empty());
+        List<Optional<CelestialKey>> asked = new java.util.ArrayList<>();
+        BridgeStationBridge.installNavMaps((ship, request) -> {
+            asked.add(request.selection());
+            return view;
+        });
+        assertEquals(new CommandPayload.RoutePayload(Optional.of(earth), RoutePreference.FASTEST, 17L, 4242L),
+                submitted("navigation_set_route", JsonValue.object().put("destination", "voidcraft:sol/earth")
+                        .build(), StationCommandKinds.NAV_SET_ROUTE).payload());
+        assertTrue(refused("navigation_set_route", JsonValue.object().put("destination", "voidcraft:sol/earth")
+                .put("preference", "safest").build()).startsWith("No route to Earth"));
+        assertTrue(refused("navigation_set_route", JsonValue.object().put("destination", "voidcraft:sol/mars")
+                .build()).contains("navigation_map"));
+        assertEquals(List.of(Optional.of(earth), Optional.of(earth), Optional.of(new CelestialKey("voidcraft",
+                "sol/mars"))), asked, "the map is asked for the routes to the named destination");
+    }
+
+    @Test
+    void doorsAirlocksAndBreakersAreNamedByTheAutomationConsolesNumbers() {
+        assertTrue(refused("door_airlock_order", JsonValue.object().put("fixture", "door").put("number", 1)
+                .put("order", "open").build()).contains("ship_system_status fixtures"));
+        ComputerViews.installFixtures(ship -> List.of(
+                new ComputerViews.Fixture(AutomationActionKind.DOOR, new BlockCell(1, 2, 3), 70),
+                new ComputerViews.Fixture(AutomationActionKind.BREAKER, new BlockCell(0, 0, 0), 80),
+                new ComputerViews.Fixture(AutomationActionKind.DOOR, new BlockCell(4, 2, 3), 71),
+                new ComputerViews.Fixture(AutomationActionKind.AIRLOCK, new BlockCell(9, 2, 3), 90)));
+        ConsoleActionTool.Plan.Submit door = submitted("door_airlock_order", JsonValue.object()
+                .put("fixture", "door").put("number", 2).put("order", "automatic").build(),
+                StationCommandKinds.ATMOSPHERE_REQUEST_DOOR);
+        assertEquals(new CommandTarget.OnComponent(new ComponentKey(71)), door.target());
+        assertEquals(new CommandPayload.DoorControlPayload(DoorControlCommand.AUTOMATIC), door.payload());
+        ConsoleActionTool.Plan.Submit airlock = submitted("door_airlock_order", JsonValue.object()
+                .put("fixture", "airlock").put("number", 1).put("order", "exterior").build(),
+                StationCommandKinds.ATMOSPHERE_REQUEST_AIRLOCK);
+        assertEquals(new CommandPayload.AirlockCyclePayload(AirlockSide.EXTERIOR), airlock.payload());
+        ConsoleActionTool.Plan.Submit breaker = submitted("breaker_order", JsonValue.object().put("number", 1)
+                .put("closed", false).build(), StationCommandKinds.POWER_REQUEST_BREAKER);
+        assertEquals(new CommandTarget.OnComponent(new ComponentKey(80)), breaker.target());
+        assertEquals(new CommandPayload.BreakerPayload(false), breaker.payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("door_airlock_order", JsonValue.object()
+                .put("fixture", "door").put("number", 1).put("order", "exterior").build()));
+        assertTrue(refused("door_airlock_order", JsonValue.object().put("fixture", "airlock").put("number", 2)
+                .put("order", "interior").build()).contains("no airlock 2"));
+    }
+
+    @Test
+    void aShipWithNoDronesIsRefusedInWordsAndOneDronesOrderNeedsItsNumber() {
+        assertTrue(refused("drone_order", JsonValue.object().put("order", "recall_all").build())
+                .contains("no repair drones"));
+        assertThrows(IllegalArgumentException.class, () -> plan("drone_order", JsonValue.object()
+                .put("order", "launch").build()));
+    }
+
+    @Test
+    void theComputerCanReachTheNewConsolesAndNoToolStandsInForSomebodysConsent() {
+        assertTrue(ComputerConsoles.OFFERED.containsAll(List.of(StationRoles.TRANSPORTER, StationRoles.DEFENSE,
+                StationRoles.AUTOMATION)));
+        for (String console : List.of("transporter", "defense", "automation")) {
+            assertTrue(ComputerControlTools.CONSOLES.contains(console), console);
+            ComputerControlTools.console(console);
+        }
+        for (ComputerTool tool : ConsoleTools.all()) {
+            String name = tool.descriptor().name();
+            for (String word : List.of("involuntary", "brig", "vacuum", "authorize", "revoke")) {
+                assertFalse(name.contains(word), name + " stands in for a person's consent");
+            }
+        }
+    }
+
+    /** The one transporter installation these tools act on. */
+    private record LumenTransporterToolsTestSource(long core) implements TransporterConsoles.Source {
+
+        @Override
+        public Optional<TransporterConsoles.Installation> installation(ShipKey ship) {
+            return Optional.of(new TransporterConsoles.Installation(core, List.of(10L, 11L)));
+        }
+
+        @Override
+        public dev.voidcraft.model.transporter.TransporterConsoleView view(ShipKey ship, BlockCell console,
+                long tick) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<TransporterConsoles.Press> press(ShipKey ship, BlockCell console, int button) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<dev.voidcraft.model.transporter.TransporterProjectionView> projection(ShipKey ship,
+                BlockCell console, dev.voidcraft.model.transporter.TransporterCameraReport camera, long tick) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<TransporterConsoles.ConsolePlace> consoleWorld(ShipKey ship, BlockCell console) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public dev.voidcraft.model.transporter.TransporterProjectionView forObserver(ShipKey ship,
+                java.util.UUID observer, java.util.UUID operator,
+                dev.voidcraft.model.transporter.TransporterProjectionView full) {
+            throw new UnsupportedOperationException();
+        }
+    }
+}
