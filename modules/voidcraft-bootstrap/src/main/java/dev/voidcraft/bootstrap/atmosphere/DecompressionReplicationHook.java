@@ -85,7 +85,20 @@ public final class DecompressionReplicationHook {
                     stations, ship, players::containsKey));
         }
         coordinator.publish(this::mergedView, frame, new FabricSink());
-        engineIds.keySet().removeIf(ship -> !active.contains(ship));
+        pruneRetiredEngineIds(engineIds, active, coordinator);
+    }
+
+    static void pruneRetiredEngineIds(
+            Map<ShipKey, Long> engineIds,
+            Set<ShipKey> active,
+            DecompressionReplicationCoordinator coordinator) {
+        if (active.containsAll(engineIds.keySet())) {
+            return;
+        }
+        // A retired hull can still have a rejected or byte-budget-deferred erase. Its last
+        // engine id is required to retry that erase for every observer who received state.
+        Set<ShipKey> retained = coordinator.retainedShips();
+        engineIds.keySet().removeIf(ship -> !active.contains(ship) && !retained.contains(ship));
     }
 
     /** Connection teardown invalidates the delivery cursor; the client clears on disconnect too. */

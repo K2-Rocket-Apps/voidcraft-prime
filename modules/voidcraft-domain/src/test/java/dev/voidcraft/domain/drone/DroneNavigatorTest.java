@@ -3,12 +3,19 @@ package dev.voidcraft.domain.drone;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.block.BlockCollisionBox;
+import dev.voidcraft.model.drone.DroneAirframeBounds;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,6 +25,124 @@ class DroneNavigatorTest {
 
     private static final ShipKey SHIP = new ShipKey(7L);
     private static final BlockCell ORIGIN = new BlockCell(0, 0, 0);
+
+    @Test
+    void activeRegionsBelongToImmutableRequestsAndCannotReuseAnUnrestrictedCachedPath() {
+        BlockRegion shaft = BlockRegion.between(new BlockCell(52, 0, -3), new BlockCell(59, 10, 3));
+        for (boolean limp : List.of(false, true)) {
+            DroneRig.Airspace air = new DroneRig.Airspace();
+            DroneNavigator nav = new DroneNavigator(air);
+            BlockCell start = new BlockCell(0, 3, 0), target = new BlockCell(120, 3, 0);
+            var plain = new DroneNavigator.Request(SHIP, start, target, ComponentGrade.CAPITAL, true, limp)
+                    .arrivingAt(new ModelPoint(121, 3.5, 1)).withBlockedCell(new BlockCell(200, 0, 0)).ownedBy(7);
+            var original = assertInstanceOf(DroneNavigator.Plan.Found.class, finish(nav, plain, 1)).path();
+            DroneAirframeBounds body = DroneAirframeBounds.of(ComponentGrade.CAPITAL, limp);
+            assertTrue(DroneTraffic.intersects(plain.position(start), plain.position(target), body, shaft));
+            List<BlockRegion> mutable = new ArrayList<>(List.of(shaft));
+            var restricted = plain.avoiding(mutable).ownedBy(7).withBlockedCell(new BlockCell(200, 0, 0))
+                    .startingAt(start);
+            mutable.clear();
+            assertEquals(List.of(shaft), restricted.reservedRegions());
+            assertEquals(plain.arrival(), restricted.arrival());
+            assertThrows(UnsupportedOperationException.class, () -> restricted.reservedRegions().clear());
+            var detour = assertInstanceOf(DroneNavigator.Plan.Found.class, finish(nav, restricted, 501)).path();
+            for (int i = 0; i < detour.size(); i++) {
+                assertFalse(DroneTraffic.intersects(restricted.position(detour.get(Math.max(0, i - 1))),
+                        restricted.position(detour.get(i)), body, shaft), "every coarse/fine segment clears the body");
+            }
+            assertEquals(plain, restricted.avoiding(List.of()));
+            var restored = assertInstanceOf(DroneNavigator.Plan.Found.class,
+                    finish(nav, restricted.avoiding(List.of()), 1001)).path();
+            assertEquals(original, restored, "a temporary reservation must not become world collision history");
+            assertThrows(IllegalArgumentException.class,
+                    () -> plain.avoiding(Collections.nCopies(DroneNavigator.MAX_RESERVED_REGIONS + 1, shaft)));
+        }
+    }
+
+    @Test
+    void physicalArrivalIsCheckedEvenWhenTheDestinationCellCentreIsClear() {
+        DroneNavigator nav = new DroneNavigator(new DroneRig.Airspace());
+        BlockCell target = new BlockCell(6, 0, 0);
+        BlockRegion ceiling = BlockRegion.between(new BlockCell(4, 2, -3), new BlockCell(10, 2, 3));
+        ModelPoint arrival = new ModelPoint(6.5, 1, .5);
+        DroneAirframeBounds body = DroneAirframeBounds.of(ComponentGrade.CAPITAL, false);
+        assertFalse(DroneTraffic.intersects(target.centreInModel(), target.centreInModel(), body, ceiling));
+        assertTrue(DroneTraffic.intersects(arrival, arrival, body, ceiling));
+        var cellCentre = new DroneNavigator.Request(SHIP, ORIGIN, target, ComponentGrade.CAPITAL, true)
+                .avoiding(List.of(ceiling));
+        assertInstanceOf(DroneNavigator.Plan.Found.class, finish(nav, cellCentre, 1));
+        assertInstanceOf(DroneNavigator.Plan.Unreachable.class, finish(nav, cellCentre.arrivingAt(arrival), 501));
+    }
+
+    @Test
+    void aFractionalEscapeDoesNotRoundBackIntoAShaftAndUnknownDepartureStaysPending() {
+        DroneRig.Airspace air = new DroneRig.Airspace();
+        DroneNavigator nav = new DroneNavigator(air);
+        BlockRegion shaft = BlockRegion.between(new BlockCell(5, 30, -89), new BlockCell(8, 51, -86));
+        ModelPoint escaped = new ModelPoint(6.5, 43.5, -90.74);
+        DroneAirframeBounds body = DroneAirframeBounds.of(ComponentGrade.CAPITAL, false);
+        assertFalse(DroneTraffic.intersects(escaped, escaped, body, shaft));
+        assertTrue(DroneTraffic.intersects(escaped, escaped.containingCell().centreInModel(), body, shaft));
+        var request = new DroneNavigator.Request(SHIP, escaped.containingCell(), new BlockCell(6, 41, -78),
+                ComponentGrade.CAPITAL, true).avoiding(List.of(shaft)).arrivingAt(new ModelPoint(7, 41.5, -77));
+        var first = nav.departureAvoiding(request, escaped, new TickStamp(1));
+        assertTrue(first.isPresent());
+        assertFalse(DroneTraffic.intersects(escaped, first.orElseThrow().centreInModel(), body, shaft));
+        air.unknown.add(escaped.containingCell());
+        air.revision++;
+        assertTrue(nav.departureAvoiding(request, escaped, new TickStamp(2)).isEmpty(),
+                "unobserved geometry is not a blocked return route");
+        air.unknown.clear();
+        air.revision++;
+        assertTrue(nav.departureAvoiding(request, escaped, new TickStamp(3)).isPresent());
+        assertTrue(nav.used(SHIP) <= DroneNavigator.SHIP_NODES_PER_TICK);
+    }
+
+    @Test
+    void aSameCellPhysicalArrivalUsesTheCheckedDetourInsteadOfAnUncheckedDirectConnector() {
+        BlockCell obstruction = new BlockCell(0, 0, 2);
+        BlockCollisionBox thinShape = new BlockCollisionBox(.4375, 0, .5625, .5, 1, .625);
+        DroneAirspace air = (ship, region, now) -> new DroneAirspace.Box() {
+            @Override
+            public long revision() {
+                return 1;
+            }
+
+            @Override
+            public DroneAirspace.Passage passage(BlockCell cell) {
+                return cell.equals(obstruction) ? DroneAirspace.Passage.BLOCKED : DroneAirspace.Passage.OPEN;
+            }
+
+            @Override
+            public List<BlockCollisionBox> collisionShape(BlockCell cell) {
+                return cell.equals(obstruction) ? List.of(thinShape) : List.of();
+            }
+        };
+        DroneNavigator nav = new DroneNavigator(air);
+        ModelPoint pose = new ModelPoint(.1, .5, .9), mouth = new ModelPoint(1, .5, 1);
+        var request = new DroneNavigator.Request(SHIP, ORIGIN, ORIGIN, ComponentGrade.CAPITAL, true)
+                .avoiding(List.of(BlockRegion.between(new BlockCell(-12, -2, -12), new BlockCell(-8, 5, -8))))
+                .arrivingAt(mouth);
+        assertEquals(DroneNavigator.Clearance.CLEAR,
+                nav.sweep(SHIP, pose, ORIGIN.centreInModel(), DroneEnvelope.CAPITAL, new TickStamp(1)));
+        assertEquals(DroneNavigator.Clearance.CLEAR,
+                nav.sweep(SHIP, mouth, mouth, DroneEnvelope.CAPITAL, new TickStamp(2)));
+        assertEquals(DroneNavigator.Clearance.BLOCKED,
+                nav.sweep(SHIP, pose, mouth, DroneEnvelope.CAPITAL, new TickStamp(3)));
+        BlockCell departure = nav.departureAvoiding(request, pose, new TickStamp(4)).orElseThrow();
+        assertEquals(new BlockCell(1, 0, 0), departure);
+        var detourRequest = request.startingAt(departure);
+        var route = assertInstanceOf(DroneNavigator.Plan.Found.class, finish(nav, detourRequest, 5)).path();
+        assertEquals(2, route.size());
+        ModelPoint from = pose;
+        for (BlockCell cell : route) {
+            ModelPoint to = detourRequest.position(cell);
+            assertEquals(DroneNavigator.Clearance.CLEAR,
+                    nav.sweep(SHIP, from, to, DroneEnvelope.CAPITAL, new TickStamp(1001)));
+            from = to;
+        }
+        assertEquals(mouth, from);
+    }
 
     private static DroneNavigator.Plan finish(DroneNavigator navigator, DroneNavigator.Request request, long tick) {
         DroneNavigator.Plan result = null;

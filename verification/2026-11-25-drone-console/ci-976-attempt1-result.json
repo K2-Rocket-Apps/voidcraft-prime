@@ -1,0 +1,237 @@
+{
+  "schema": 1,
+  "recordedAtUtc": "2026-11-25T16:27:50.664062+00:00",
+  "run": 45642450698,
+  "runNumber": 976,
+  "job": 139331021956,
+  "jobConclusion": "FAILURE",
+  "publishedHead": "d735f78a20e0f925d801e8b52ac4bf8940120dbe",
+  "testedMerge": "ca69d6d1e71a67e2079b0e79e7921068277d866e",
+  "testedTree": "4b7d88d6e8614f0c20b21635b0a47a36ef376b1f",
+  "testedTreeExactlyMatchesPublishedHead": true,
+  "mergeParents": [
+    "2bef40a08f85b702aee321a9224ed40d6256f065",
+    "d735f78a20e0f925d801e8b52ac4bf8940120dbe"
+  ],
+  "scope": "Completed GitHub Actions log and printed strict production-server judge summaries. The workload ran from the final checkout. Raw CSV/standalone server logs were not retained because artifact upload hit quota; no independent raw-CSV rejudge is claimed for this CI attempt.",
+  "normalDedicatedBootAndCleanStop": "PASS",
+  "strictBastionMission": {
+    "status": "PASS",
+    "serverExit": 0,
+    "phases": {
+      "overworld": {
+        "status": "PASS",
+        "run": "7d1ddf90-da1e-440c-95e7-c214b98def06",
+        "startTick": 320,
+        "completedThroughTick": 2800,
+        "sixNamedTargetsRestoredWithMatchingReceipts": true,
+        "targetBlock": "voidcraft:ablative_plate",
+        "damageRemnant": "voidcraft:slag",
+        "receiptMaterial": "voidcraft:hull_plating",
+        "completeRepairQueueEmpty": true,
+        "pendingTasks": 0,
+        "maximumSimultaneouslyAway": 6,
+        "finalFleet": {
+          "drones": 6,
+          "docked": 6,
+          "active": 0,
+          "states": [
+            "DOCKED_CHARGING",
+            "DOCKED_CHARGING",
+            "DOCKED_CHARGING",
+            "DOCKED_CHARGING",
+            "DOCKED_IDLE",
+            "DOCKED_IDLE"
+          ],
+          "strictHealthyDockedGatePassed": true
+        },
+        "commitCounterAtStart": 0,
+        "wire": {
+          "samples": 133,
+          "maxEncodedBytes": 1875,
+          "maxTasks": 12,
+          "maxOmittedTasks": 0
+        }
+      },
+      "space": {
+        "status": "PASS",
+        "run": "59cc7488-1ce0-4055-a328-f37ac37f770f",
+        "startTick": 3000,
+        "completedThroughTick": 16420,
+        "sixNamedTargetsRestoredWithMatchingReceipts": true,
+        "targetBlock": "voidcraft:ablative_plate",
+        "damageRemnant": "voidcraft:slag",
+        "receiptMaterial": "voidcraft:hull_plating",
+        "completeRepairQueueEmpty": true,
+        "pendingTasks": 0,
+        "maximumSimultaneouslyAway": 6,
+        "finalFleet": {
+          "drones": 6,
+          "docked": 6,
+          "active": 0,
+          "states": [
+            "DOCKED_IDLE",
+            "DOCKED_CHARGING",
+            "DOCKED_IDLE",
+            "DOCKED_IDLE",
+            "DOCKED_CHARGING",
+            "DOCKED_IDLE"
+          ],
+          "strictHealthyDockedGatePassed": true
+        },
+        "commitCounterAtStart": 12,
+        "wire": {
+          "samples": 680,
+          "maxEncodedBytes": 1961,
+          "maxTasks": 14,
+          "maxOmittedTasks": 0
+        },
+        "vacuumPump": {
+          "observedRowsJudged": 79611,
+          "qualifiedLaunches": 17,
+          "qualifiedBays": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "positiveTransferTicksRange": [
+            1265,
+            1340
+          ],
+          "finalPressurePascalsRange": [
+            4928.8498679932845,
+            4998.050617346191
+          ],
+          "actualInterlockThresholdPascals": 5000,
+          "strictGasConservationAndSingleHoldGatePassed": true
+        }
+      }
+    },
+    "overworldPaidCommitCounterAfterPhase": 12,
+    "finalSpacePaidCommitCount": null,
+    "countLimit": "Space begins with global commit counter12. Its exact final commit count is not printed; no24-commit inference is made."
+  },
+  "laterMatchGate": {
+    "status": "FAIL",
+    "passedAssertions": 37,
+    "totalAssertions": 39,
+    "failures": [
+      "FAIL match 1: every staging tick Voidcraft schedules is under 1,000 ms: 69 ticks, worst 1049.729 ms",
+      "FAIL match 2: every staging tick Voidcraft schedules is under 1,000 ms: 219 ticks, worst 2465.153 ms"
+    ],
+    "serverExit": 0,
+    "bothMatchesCompleteAllSixTransitions": true,
+    "bothDrawByConfigured20SecondLimit": true,
+    "cleanResetsAndNoActiveShips": true,
+    "healthRecordsMatchAccordingToCiJudge": true,
+    "timings": [
+      {
+        "match": 1,
+        "stagingSamples": 69,
+        "wholeMaximumMs": 1049.729,
+        "nonAssemblyMaximumMs": 1049.729,
+        "assemblyMaximumMs": 749.09,
+        "assemblyLabel": "endeavour-a1-assemble"
+      },
+      {
+        "match": 2,
+        "stagingSamples": 219,
+        "wholeMaximumMs": 2465.153,
+        "nonAssemblyMaximumMs": 2465.153,
+        "assemblyMaximumMs": 738.08,
+        "assemblyLabel": "endeavour-b1-assemble"
+      }
+    ],
+    "gate": "Non-assembly whole server tick wall time must be strictly below1000ms. The existing VS plate-assembly exception remains unchanged."
+  },
+  "hullLint": "SKIPPED after match gate failure",
+  "baselineComparison": {
+    "run": 45426793491,
+    "runNumber": 964,
+    "head": "5731603be15affbb00fde6570b54a85e43059b85",
+    "tree": "e72885ea02a7115639d0d40d631e513d6db54834",
+    "sameTreeAsDevelopBeforePr": true,
+    "sameTwoTimingAssertionsFailed": true,
+    "timings": [
+      {
+        "match": 1,
+        "stagingSamples": 108,
+        "wholeMaximumMs": 1815.724,
+        "nonAssemblyMaximumMs": 1815.724,
+        "assemblyMaximumMs": 1219.432,
+        "assemblyLabel": "endeavour-a1-assemble"
+      },
+      {
+        "match": 2,
+        "stagingSamples": 317,
+        "wholeMaximumMs": 1513.336,
+        "nonAssemblyMaximumMs": 1499.41,
+        "assemblyMaximumMs": 1513.336,
+        "assemblyLabel": "endeavour-b1-assemble"
+      }
+    ],
+    "baselineLogSha256": "00d6ddd9c8122c42c1d4476abcd1d9013c01eb03d6e2f19929ae68a28d7f61fa",
+    "sourceIdentity": [
+      {
+        "path": "scripts/match-loop-smoke.sh",
+        "blob": "c406da0e71140b1a1359daa76320b45307357422",
+        "sha256": "05ec7969f1f6831db11d1b8bd1b89caf3dd10fac35b40d3b51eb8f3fb5bbdf55",
+        "unchangedFromDevelop": true
+      },
+      {
+        "path": "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/match/MatchRuntime.java",
+        "blob": "1129675db70eecf437033976970a42ef8dca29d5",
+        "sha256": "090bda27624306d4878aa4c13d107bcb8e1912e84e3bafd89219d530036d1a06",
+        "unchangedFromDevelop": true
+      },
+      {
+        "path": "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/scenario/ScenarioRun.java",
+        "blob": "4474566a5aa6db6d5416dee0d1889a9aff639b6d",
+        "sha256": "acad705eec17ab65428eb6116e81b838df81ae56e860997dda2d61738c7802ed",
+        "unchangedFromDevelop": true
+      },
+      {
+        "path": "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/scenario/ScenarioMetrics.java",
+        "blob": "93ba3207208ef2439a9385968fbca6691e6ad814",
+        "sha256": "e429581f24e48a97fc121fc851faeffe87ee3941374a0b746bd8ed7341f878f5",
+        "unchangedFromDevelop": true
+      }
+    ],
+    "setupWallSecondsBaseline": [
+      23.577244281,
+      27.511455352
+    ],
+    "setupWallSecondsCurrent": [
+      14.453067732,
+      18.680359907
+    ]
+  },
+  "attribution": {
+    "established": "A preexisting whole-tick staging budget failure recurs, while functional match/cleanup checks and the complete strict drone mission pass. The match checker, MatchRuntime, ScenarioRun and ScenarioMetrics sources are byte-identical to develop.",
+    "notEstablished": "The exact slow frames and responsible calls cannot be reconstructed from aggregate console timings. No profiler/per-tick trace survived. These observations do not prove host contention, pure noise, or absence of every possible timing regression.",
+    "boundedRecommendation": "One unchanged failed-job retry after the remaining workflow finishes is justified as a reproducibility check, subject to the independent guard-path review. Preserve this failure and every threshold. If it repeats, stop retrying and obtain per-tick/profile attribution; do not weaken the gate."
+  },
+  "retention": {
+    "artifactUpload": "FAILED: storage quota",
+    "availableRunArtifacts": 0,
+    "rawCsvAvailable": false,
+    "actionsTaken": "No artifact deletion, threshold change, code edit or rerun by this reviewer."
+  },
+  "evidence": {
+    "decodedCompletedJobLog": {
+      "path": "/workspace/scratch/d4fe1033e56f/verification-work/ci976/dedicated/completed-job.log",
+      "sha256": "4acfb80c8f3111d1502337dccc756c06f0923327f17f3814c7237f1fce680f75"
+    },
+    "strictMissionSummaryExtractedFromLog": {
+      "path": "/workspace/scratch/d4fe1033e56f/verification-work/ci976/dedicated/mission-summary-from-log.json",
+      "sha256": "6a813a1a644c28f9a29e0e9a93b71e18afa083aa990223f7a135e24e52e9dbbc"
+    },
+    "currentMatchHealthFromLog": {
+      "path": "/workspace/scratch/d4fe1033e56f/verification-work/ci976/dedicated/current976-match-health-from-log.json",
+      "sha256": "6643f6c594a1398e5beb44e911d937405d670671f03b0f4b680a42b3b7251d92"
+    }
+  }
+}

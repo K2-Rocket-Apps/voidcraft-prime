@@ -49,11 +49,30 @@ Pause, recall, Fleet Battle, lifecycle loss and restored fleet installation canc
 affected planning lifetime. No navigation operation repairs a block or spends escrow.
 
 Loaded missions are checked again before bay release. Energy admission includes
-outbound and verified return flight, work, holding and the actual mechanical recovery
-stroke. Flight continuously checks the swept body from the actual pose to the next
-waypoint. A repair, door edit, actor or new hull obstruction can therefore stop a
-previously validated route before movement. A return is successful only after the
-physical bay controller completes recovery and clamping.
+outbound and verified return flight, work, holding, the actual mechanical recovery
+stroke and a read-only forecast of the pressure cycle. Positive gas transfer toward
+the real interlock target counts as bay progress; elapsed time, available power and
+an outstanding command alone do not. Known return costs remain a mission high-water
+mark; unavailable pressure data retains a recent validated estimate only through
+the bounded topology grace, then requests a conservative recall.
+
+The forecast receives all fitted bays, at most eight, and groups their distinct
+chambers by the current authoritative cabin identity. Its gas-conservation bounds
+price both the highest and lowest cabin pressure that their transfers can expose;
+opposite transfer signs are not netted together. The bound accounts for neighboring
+gas transfers before launch.
+Unknown measured gas stays unavailable, while a clean absent peer or a peer on
+another cabin does not block a healthy bay. This read-only estimate never changes
+the real pump rate, cabin reserve, pressure interlocks or battery reserve.
+
+Ordinary return requests carry the actual physical mouth position, including the
+half-cell offset of an even-width shaft. Checked departure selection, the search
+and its final connector use that same position. A cell-centre route cannot stand
+in for a different physical connector. Flight continuously checks the swept body
+from its actual pose to the next waypoint. A repair, door edit, actor or new hull
+obstruction can therefore stop a previously validated route before movement. A
+return is successful only after the physical bay controller completes recovery
+and clamping.
 
 ## Bounded work and observations
 

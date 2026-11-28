@@ -1,0 +1,44 @@
+{
+  "run": 45663200524,
+  "run_number": 977,
+  "job": 139416319388,
+  "head": "d45b66c47e64b8430ee52fb4e9cbda86c8b1baeb",
+  "checkout_merge": "67891fc7bdafedffbcf762589bf70d84e2e48bd6",
+  "base": "2bef40a08f85b702aee321a9224ed40d6256f065",
+  "conclusion": "success",
+  "log_sha256": "60414eeceaf8173b0316bd2713ef855515ebe36515b6b80758b0fdb1d4fdcbe3",
+  "log_bytes": 3707560,
+  "protected_jar_reported_sha256": "53cd3bbb33ea13829f4c1db9d7d547a0dfca349f87dfadbbde548dccf0823d01",
+  "protected_jar_downloaded": false,
+  "executed": [
+    "Protected jar checker unit tests:8passed",
+    "Gradle protected build/verification:BUILD SUCCESSFUL in3m24s;29actionable tasks,18executed,11cached",
+    "Packaged protected dedicated-server startup and clean shutdown",
+    "Crew schema1/2/3 persistence equivalence and cross-reading; corrupt-input rejection and8-frame ReTrace equivalence",
+    "Vineflower decompiled3409/3409top-level classes",
+    "Plain and protected live ship fixture lifecycle,power/reactor,propulsion/physics,shields/hit and movement;both exited0 with no linkage/crash errors"
+  ],
+  "printed_pass_assertion_counts": {
+    "jar_integrity": 25,
+    "packaged_boot": 25,
+    "persistence_and_retrace": 23,
+    "decompilation": 3,
+    "plain_and_protected_server": 38
+  },
+  "jar_integrity": {
+    "classes_in": 6357,
+    "classes_out": 6357,
+    "resources_byte_identical_except_manifest": 1355,
+    "renamed_classes": 6010,
+    "renamed_methods": 39630,
+    "methods_total": 50495,
+    "failed_assertions": 0
+  },
+  "limits": [
+    "Artifact uploads failed due repository storage quota; final API artifact list is empty.",
+    "Reported JAR hash comes from completed CI stdout; no downloaded JAR was independently hashed.",
+    "FULL_PROTECTED_JAR=false:optional multiplayer/renderers/perf phases were not run.",
+    "This result qualifies old diagnostics head d45b66c4,not newer endpoint/shared-cabin candidates.",
+    "The workflow remains failed from separate dedicated-server staging time assertions;this protected job passed."
+  ]
+}

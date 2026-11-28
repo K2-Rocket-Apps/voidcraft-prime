@@ -32,7 +32,8 @@ final class GraphicsPage implements MenuPage {
             form.row(text("preset"), box -> MenuPage.choice(box, choices, settings.selected().ordinal(), index -> {
                 GraphicsPreset selected = GraphicsPreset.values()[index];
                 GraphicsSettingsHolder.set(selected == GraphicsPreset.CUSTOM
-                        ? GraphicsSettingsHolder.get().asCustom() : GraphicsSettings.forPreset(selected));
+                        ? GraphicsSettingsHolder.get().asCustom() : GraphicsSettings.forPreset(selected)
+                                .withLegacyShieldEffects(GraphicsSettingsHolder.get().legacyShieldEffects()));
                 screen.rebuild();
             }));
             form.help(text("preset.detail." + settings.selected().id()));
@@ -90,6 +91,19 @@ final class GraphicsPage implements MenuPage {
                     value -> currentTargets().withHullSparksPerTick(value));
         });
         form.card(text("effects.card"), () -> {
+            form.row(text("shield.style"), box -> MenuPage.choice(box,
+                    List.of(text("shield.style.plasma"), text("shield.style.legacy")),
+                    settings.legacyShieldEffects() ? 1 : 0, index -> {
+                        GraphicsSettingsHolder.set(GraphicsSettingsHolder.get()
+                                .withLegacyShieldEffects(index == 1));
+                        screen.rebuild();
+                    }));
+            form.help(text("shield.style.help"));
+            form.liveParagraph(2, () -> text(GraphicsSettingsHolder.get().legacyShieldEffects()
+                    ? "shield.style.status.legacy"
+                    : dev.voidcraft.adapter.fabric.client.shield.ShieldPlasmaShaders.loaded()
+                    ? "shield.style.status.plasma" : "shield.style.status.fallback"),
+                    () -> MenuForm.NOTE);
             form.row(text("motes"), box -> MenuPage.toggle(box, settings.profile().motes(), value -> {
                 GraphicsSettingsHolder.set(GraphicsSettingsHolder.get().withMotes(value));
                 screen.rebuild();

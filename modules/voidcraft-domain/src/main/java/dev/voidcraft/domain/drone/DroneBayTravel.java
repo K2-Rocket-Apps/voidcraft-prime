@@ -5,6 +5,7 @@ import dev.voidcraft.model.drone.DroneBaySite;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
+import java.util.List;
 
 /** A reversible mechanical stroke. A tick advances only after power, clearance and both hatch banks agree. */
 public final class DroneBayTravel {
@@ -69,6 +70,20 @@ public final class DroneBayTravel {
         }
         return BlockRegion.between(new BlockCell(dock.x() + left, y, dock.z() + aft),
                 new BlockCell(dock.x() + right, y, dock.z() + fore));
+    }
+
+    /** The complete physical shaft and roof-leaf clearance, shared by mechanisms and fleet traffic. */
+    public static List<BlockRegion> clearanceRegions(DroneBaySite bay) {
+        if (bay.design() == DroneBayDesign.LEGACY) {
+            return List.of();
+        }
+        boolean shaft = bay.design() == DroneBayDesign.BASTION;
+        int width = shaft ? 4 : 3;
+        int upper = bay.mouth().y() - 2;
+        BlockCell dock = bay.dock();
+        BlockRegion corridor = BlockRegion.between(dock.offset(-1, 0, -1),
+                new BlockCell(dock.x() + width - 2, upper + (shaft ? 12 : 10), dock.z() + width - 2));
+        return List.of(corridor, roofPockets(bay.design(), dock, upper + 1));
     }
 
     private static double sin(double degrees) {

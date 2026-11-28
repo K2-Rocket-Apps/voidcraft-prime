@@ -1,0 +1,54 @@
+package dev.voidcraft.evidence.drone.mixin;
+
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation;
+import dev.voidcraft.bootstrap.shipmove.SpaceRelocationPlanner;
+import dev.voidcraft.evidence.drone.WitnessSelection;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Coerce;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Records the real arrived hull box before relocation releases its temporary chunk tickets. */
+@Mixin(value = DevSpaceRelocation.class, remap = false)
+abstract class SpaceArrivalTrace {
+    @Shadow @Final private VsShipAdapter ships;
+    @Unique private BufferedWriter arrivalEvidence;
+
+    @Inject(method = "finish", at = @At("HEAD"))
+    private void arrived(@Coerce Object pending, String outcome, CallbackInfo ci) {
+        WitnessSelection.refresh();
+        var selected = WitnessSelection.active;
+        if (selected == null || !outcome.startsWith("ship " + selected.value() + " arrived in voidcraft:space at ")) {
+            return;
+        }
+        var handle = ships.directory().resolve(selected).value().orElseThrow();
+        var frame = ships.state().frameOf(handle).orElseThrow();
+        var dimension = frame.dimension();
+        if (!dimension.namespace().equals("voidcraft") || !dimension.path().equals("space")) {
+            throw new IllegalStateException("Relocation acknowledged space without an actual space frame");
+        }
+        var bounds = SpaceRelocationPlanner.box(frame, ships.blocks().extentOf(handle).orElseThrow());
+        try {
+            if (arrivalEvidence == null) {
+                arrivalEvidence = Files.newBufferedWriter(Path.of("space-arrival.csv"));
+                arrivalEvidence.write("run,ship,tick,dimension,minX,minZ,maxX,maxZ\n");
+            }
+            arrivalEvidence.write(WitnessSelection.run + "," + selected.value() + "," + ships.tick().tick()
+                    + ",voidcraft:space," + bounds.minX() + "," + bounds.minZ() + ","
+                    + bounds.maxX() + "," + bounds.maxZ() + "\n");
+            arrivalEvidence.flush();
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+}

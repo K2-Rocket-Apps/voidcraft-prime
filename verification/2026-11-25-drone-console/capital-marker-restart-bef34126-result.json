@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "result": "FAIL",
+  "scope": "Fresh-JVM persistence check of a separate intact Bastion fixture, using the exact bef34126 real-server overlay. The successful automatic repair mission is a separate result and remains PASS.",
+  "publishedOverlayHead": "bef3412686d44f367c013241cb1287e40bd400ad",
+  "successfulMissionEvidence": "local-overlay-bef34126-result.json",
+  "whySeparateFixture": "Normal developer-SPAWN cleanup deleted the completed mission test ship before its final world save. A separate runtime spawned an intact Bastion, ran save-off and save-all flush, and copied the acknowledged save before normal teardown. The restart used that preserved snapshot without construction or damage.",
+  "snapshot": {
+    "sourceFilesVerified": 103,
+    "copiedBeforeRestartHashesMatch": true,
+    "vsDataSha256": "9ca367902c10ad88e81579e94f4ba20b34d3be44cf668ce1f0a4f7eb3accb405",
+    "ships": 1,
+    "engineShipId": 9,
+    "logicalShipId": 2,
+    "attachmentKey": "voidcraft:capital_hull",
+    "markerHex": "000000010000000000031a67",
+    "markerBytes": 12,
+    "schema": 1,
+    "knownBlocks": 203367,
+    "markerSha256": "7de4b9563086284d5544303dd35a238667e3171494aaf1b97afe0c914548437e",
+    "independentNbtDecodeMatches": true,
+    "seedServerExit": 0
+  },
+  "restart": {
+    "runtimeIdenticalToSuccessfulMission": true,
+    "javaLaunchCommandIdentical": true,
+    "commands": [
+      "stop"
+    ],
+    "newConstructionOrDamage": false,
+    "result": "FAIL",
+    "observedFallbackProtectionBlocks": 150383,
+    "requiredPersistedProtectionBlocks": 203367,
+    "boundedLegacyCountMaximum": 154095,
+    "healthyCompletion": false,
+    "actualProcessExit": null,
+    "exitStatusNote": "The harness did not record the process exit after its crash-report liveness check interrupted cleanup. Failure is established by the actual server crash report, not an inferred exit code.",
+    "crashReports": 1,
+    "crashDescription": "Exception in server tick loop",
+    "rootFailure": "VS serializes the binary attachment as a JSON base64 string. After reload, its BinaryAttachmentSerializer path casts the resulting Jackson TextNode to BinaryNode before invoking the marker reader. The attachment key is recorded as failed, so rememberCapital.setAttachment subsequently throws IllegalArgumentException.",
+    "exceptionTypes": [
+      "java.lang.ClassCastException: TextNode cannot be cast to BinaryNode",
+      "java.lang.IllegalArgumentException: setAttachment cannot replace a key whose deserialization failed"
+    ],
+    "applicationSite": "dev.voidcraft.adapter.vs.VsShipAdapter.rememberCapital",
+    "guardWitness": "The early guard log reports only the bounded fallback count of 150,383. A generic protection line would be insufficient; retaining the saved 203,367 is required to establish this marker reload."
+  },
+  "verificationScope": "The valid 12-byte marker and snapshot identity were independently verified before restart. No persistence PASS is claimed. The full automatic repair result and its 300 Java / 102 Python source verification remain historical evidence for the same source head.",
+  "evidence": {
+    "rawDirectory": "/workspace/scratch/d4fe1033e56f/verification-work/capital-marker-restart",
+    "inputSha256": {
+      "seed.py": "29ac7f6f679e83b80cadbf28c258c68b295e4b5c3527849cf3499696e7a03d68",
+      "restart.py": "6976fdd2418e5ef8caeb08a22894b18dab114f8b8d6884f916a62f8f84d7e618",
+      "seed/summary.json": "faf82660a0e79017385fa6b9dc0e19b01c6b69633e8e2dd4697e96303a223841",
+      "seed/server.log": "71bd71420b8877bd24d95994389887983a2406e169c807442255f5c702e2f12a",
+      "restart/summary.json": "dffb6a61575ca9d189205f5b19bb090d47df12115f058394cc81f488cbd8401d",
+      "restart/server.log": "fe62efcf706f733c8b95d8fe431d320f095a8f8b1b0484d1803941f6b7f1972a",
+      "marker-before-restart.json": "663007a5b2c2efdd3ebdbdc46aa891b1c1a683711b222a19bd4969bcffbf5a6b",
+      "marker-before-restart.bin": "7de4b9563086284d5544303dd35a238667e3171494aaf1b97afe0c914548437e",
+      "pipeline-before-restart.json": "f042c922674d990253c1f9ff18279b7c8f620a9eb53908b0b83ec5bab525eeda",
+      "independent-snapshot-review.json": "e2db2864d16efb1b6d5e36bcf5c4e82ad01fba85f5e785abb2f0974418f35b18",
+      "world-snapshot/data/vs_ship_data.dat": "9ca367902c10ad88e81579e94f4ba20b34d3be44cf668ce1f0a4f7eb3accb405",
+      "restart/run/crash-reports/crash-2026-11-25_08.06.10-server.txt": "66e0386787400a2e82bb5bbf3f5f308ef3fe6266bf4d7faf86d2205ca8dffc83"
+    }
+  }
+}

@@ -1,0 +1,191 @@
+{
+  "scope": "Read-only source review and pre-change arithmetic; candidate tests/model runs are deliberately postpublication.",
+  "beforeArithmetic": {
+    "scope": "Arithmetic applied to frozen pre-change rows, not a candidate controller/model execution.",
+    "input": "/workspace/scratch/d4fe1033e56f/verification-work/partial-charge-probe/run-v3/natural-admission/fleet.csv",
+    "inputSha256": "2974e29e0ed79aa5e1f356501d9b2ff9dfbb2b8332220841218d072095f3b7ee",
+    "parentBaselineComparison": "partial-charge-probe/endpoint-only-7e91d271/comparison.json",
+    "admissionTick": 485,
+    "bay": 2,
+    "batteryUnits": 6006000,
+    "cabinPa": 102203.676140451,
+    "cabinVolume": 1509,
+    "chamberVolumes": [
+      64,
+      64,
+      64,
+      64,
+      64,
+      64
+    ],
+    "chamberPressuresPa": [
+      101325.0,
+      101325.0,
+      101325.0,
+      101325.0,
+      90204.432231121,
+      91728.03189482
+    ],
+    "currentSingleProspectiveCabinPa": 106501.09164740925,
+    "currentSingleTicks": 1333,
+    "sharedConservationUpperPa": 127109.49304175003,
+    "sharedConservationTicks": 1604,
+    "laterTick": 2014,
+    "laterState": "EMERGENCY_RECALL",
+    "laterCabinPa": 125846.411536375,
+    "laterObservedForecast": "OptionalInt[1588]",
+    "laterBatteryUnits": 6004200,
+    "additionalForecastTicks": 271,
+    "additionalChargeFraction": 0.04516666666666667,
+    "unchangedConstraints": [
+      "finite battery",
+      "1800units/tick drain",
+      "6000units/tick real charge",
+      "25%reserve",
+      "18000post-damage ticks",
+      "physical pressure and material gates"
+    ],
+    "limit": "This proves the old admission omitted already-measured peer gas; the post-publication controlled comparison must establish lifecycle improvement. It does not identify CI976 lost telemetry cause."
+  },
+  "independentSourceReview": {
+    "parent": "7e91d271e8e90d3e9b608b68abeec09efdb9f5aa",
+    "scope": "Independent source and frozen-input review only; no candidate compilation or post-fix execution before publication.",
+    "verdict": "NO_SOURCE_REVIEW_BLOCKER",
+    "owned_files": [
+      {
+        "path": "modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/drone/DroneBayDoorPort.java",
+        "sha256": "56ddbb4a287815abba2d7111d3cbf02446c027a25c21d25fea2e52634281872b",
+        "gitBlobSha1": "7b97c17d07585643b1c91273c3a631448fae52b0"
+      },
+      {
+        "path": "modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/drone/RepairDroneSystem.java",
+        "sha256": "b7af21358c2b94c3ab2ae0e45fda3f416a44e481108826f80f030ab0b7bab39e",
+        "gitBlobSha1": "7cbc03a548c527ec50812492631ef962790b7bfd"
+      },
+      {
+        "path": "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/drone/PhysicalDroneBays.java",
+        "sha256": "2a0b35eb1ceb795162bdee922526b016d3702291c0ed9fccb2ef8148e59e5c13",
+        "gitBlobSha1": "b67dbcdd19b2e73ef5ae1314b3bc288764fad18a"
+      },
+      {
+        "path": "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/drone/DroneBayPump.java",
+        "sha256": "f77b5682bae7f717ef7a9e8ed3e13b59cbed3c9c579dd669d105e7b7244a6812",
+        "gitBlobSha1": "cf2ea1cb88c79f7af71a4949e4b5b8b389a04fe9"
+      },
+      {
+        "path": "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/drone/DroneBayRecoveryForecast.java",
+        "sha256": "6f6aba97a5a4053eb4137158b57ecc203f21c8093ec5fdb5606e9f97872adac9",
+        "gitBlobSha1": "3e0c1b43480a517e2ae4910805a3ec38b3832c17"
+      },
+      {
+        "path": "modules/voidcraft-bootstrap/src/test/java/dev/voidcraft/bootstrap/drone/DroneBayPumpTest.java",
+        "sha256": "93aa0163e73f5872e47b0a5473819339c2e321a489107849b67d4d67d229a479",
+        "gitBlobSha1": "44ed020bf4ac43aa974482b08cd8aedce301e83c"
+      },
+      {
+        "path": "modules/voidcraft-bootstrap/src/test/java/dev/voidcraft/bootstrap/drone/DroneBayRecoveryForecastTest.java",
+        "sha256": "66be2081fba3c3e54f1b524b393448418ca1e1ed69e82dbf7afffcdd2ec1fd6d",
+        "gitBlobSha1": "9408ab283549e1b3dc6daa6cc2a57ad568ae1ece"
+      },
+      {
+        "path": "modules/voidcraft-domain/src/test/java/dev/voidcraft/domain/drone/DroneFleetForecastTest.java",
+        "sha256": "c0e8192c05157a08186bb56da50f3c3917eeb14029d3b8aae77ea4a2d7e17bbe",
+        "gitBlobSha1": "9a777e3f03b52b7b01fadbbe5dd97d941939d550"
+      }
+    ],
+    "endpoint_lifecycle_test": {
+      "path": "modules/voidcraft-domain/src/test/java/dev/voidcraft/domain/drone/DroneOrdinaryReturnEndpointTest.java",
+      "sha256": "c62ed0b2f8d7fb15eb582bfc3e2848870f732d97e3b465e26a98566abedc6026",
+      "expected_final_reviewed_sha256": "c62ed0b2f8d7fb15eb582bfc3e2848870f732d97e3b465e26a98566abedc6026"
+    },
+    "scratch_model": {
+      "revision": 4,
+      "source_sha256": {
+        "dev/voidcraft/bootstrap/drone/PressureProbeBridge.java": "b5ae7c0f6456f3ad5769da60313544a3d8c2d92a445b1db213904229bd8ed0af",
+        "dev/voidcraft/domain/drone/PartialChargePressureProbe.java": "379b85a63fdc0a01f4104f5788db2d8deb80e36d1282566ca21e931e03d0611b"
+      },
+      "delta": "Only forecast API/context, real grouping helper bridge, explicit FITTED/SINGLE_BAY_COUNTERFACTUAL mode, and matching forecast read in CSV. Physics, gas ledger, recipes, charging/drain, bay travel/start spacing, warmup, gates and deadline unchanged."
+    },
+    "findings": [
+      "Complete fitted context is bounded to eight current sites, including after reload and before movement. Legacy port implementations retain their two-argument contract.",
+      "One clean authoritative topology view groups distinct chamber IDs by the target cabin. Missing unrelated or absent clean peer space cannot veto a healthy bay; known same-cabin compartment with missing gas remains unavailable.",
+      "Breached peer gas is included because open connectors can transfer retained gas. The existing measured-zero breached-cabin allowance remains, without granting positive-cost breached pumping.",
+      "Separate positive and negative cabin-pressure extrema prevent cancellation across transfer order. Invalid inputs are unavailable and large finite budgets saturate; no reserve or actual pump permissions change.",
+      "RDS diff consists only of fitted forecast forwarding and reviewed physical-endpoint hunks. Mission high-water, unavailable-data grace, battery/drain/reserve and movement/failure policies remain.",
+      "Airborne prospective return keeps restored-target exclusion and plans the actual bay mouth. Docked admission and departure validation select a checked physical connector; unknown/deferred selection follows bounded existing waiting.",
+      "Physical connector energy is explicitly priced in both directions, including turn/ramp allowance. Same-final-controller single-bay counterfactual is required to distinguish this estimate change from shared-cabin forecasting.",
+      "Docked fixture starts stroke zero and requires 208 actual launch plus 208 recovery steps; ordinary returning fixtures start at 208. Collision, material, health and physical-dock checks remain."
+    ],
+    "limits": [
+      "No current-CI catastrophic-state cause is inferred from these independent deterministic defects.",
+      "Final selected tests and the approved six controlled runs await publication.",
+      "The scratch model is a controlled pressure/traffic port, not a Minecraft mission."
+    ]
+  },
+  "modelExecutionPlan": {
+    "prerequisite": "Root publishes reviewed frozen sources; verifier supplies exact-published compiled classes/classpath/source seal.",
+    "focusedClasses": [
+      "dev.voidcraft.bootstrap.drone.DroneBayPumpTest",
+      "dev.voidcraft.bootstrap.drone.DroneBayRecoveryForecastTest",
+      "dev.voidcraft.domain.drone.DroneFleetForecastTest",
+      "dev.voidcraft.domain.drone.DroneFleetLifeTest",
+      "dev.voidcraft.domain.drone.DroneOrdinaryReturnEndpointTest",
+      "dev.voidcraft.domain.drone.DroneBayTrafficTest"
+    ],
+    "compileModel": [
+      "java",
+      "com.sun.tools.javac.Main",
+      "--release",
+      "17",
+      "-proc:none",
+      "-cp",
+      "<sealed-classes>:<sealed-classpath>",
+      "-d",
+      "<fresh-model-classes>",
+      "@<the-two-frozen-v4-sources>"
+    ],
+    "mainClass": "dev.voidcraft.domain.drone.PartialChargePressureProbe",
+    "cases": [
+      {
+        "mode": "SINGLE_BAY_COUNTERFACTUAL",
+        "case": "natural-admission",
+        "scope": "same final controller, one-bay price causal control"
+      },
+      {
+        "mode": "FITTED",
+        "case": "full-control"
+      },
+      {
+        "mode": "FITTED",
+        "case": "local-observed-rounded"
+      },
+      {
+        "mode": "FITTED",
+        "case": "four-partial"
+      },
+      {
+        "mode": "FITTED",
+        "case": "natural-admission"
+      },
+      {
+        "mode": "FITTED",
+        "case": "staggered-damage"
+      }
+    ],
+    "argumentTemplate": [
+      "<fresh-output-root>",
+      "<case>",
+      "<mode>"
+    ],
+    "perCaseLimits": {
+      "warmupTicks": 160,
+      "maximumPostDamageTicks": 18000
+    },
+    "stopRule": "Stop on any safety/resource violation; preserve every timeout at its original limit and review before further runs. No deadline extension or profile retry.",
+    "noRuntimeExecutedYet": true
+  },
+  "modelSourceSha256": {
+    "dev/voidcraft/bootstrap/drone/PressureProbeBridge.java": "b5ae7c0f6456f3ad5769da60313544a3d8c2d92a445b1db213904229bd8ed0af",
+    "dev/voidcraft/domain/drone/PartialChargePressureProbe.java": "379b85a63fdc0a01f4104f5788db2d8deb80e36d1282566ca21e931e03d0611b"
+  }
+}

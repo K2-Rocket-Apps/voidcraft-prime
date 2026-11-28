@@ -1,0 +1,82 @@
+{
+  "scope": "One diagnostic source-overlay reproduction after CI976 attempt2 loss. PASS here does not resolve or identify that CI loss.",
+  "head": "d735f78a20e0f925d801e8b52ac4bf8940120dbe",
+  "status": "PASS",
+  "serverExit": 0,
+  "phases": {
+    "overworld": {
+      "status": "PASS",
+      "startTick": 260,
+      "lastTick": 2940,
+      "maxAway": 6,
+      "pendingTasks": 0,
+      "restoredTargets": [
+        "dorsal-0",
+        "dorsal-1",
+        "dorsal-2",
+        "dorsal-3",
+        "dorsal-4",
+        "dorsal-5"
+      ],
+      "paidRepairs": 12,
+      "minBatteryPercent": 71,
+      "minHealth": 250,
+      "wire": {
+        "samples": 143,
+        "maxEncodedBytes": 1379,
+        "maxTasks": 12,
+        "maxOmittedTasks": 0
+      },
+      "noCatastrophicRows": true
+    },
+    "space": {
+      "status": "PASS",
+      "startTick": 3140,
+      "lastTick": 19320,
+      "maxAway": 6,
+      "pendingTasks": 0,
+      "restoredTargets": [
+        "dorsal-0",
+        "dorsal-1",
+        "dorsal-2",
+        "dorsal-3",
+        "dorsal-4",
+        "dorsal-5"
+      ],
+      "paidRepairs": 12,
+      "minBatteryPercent": 27,
+      "minHealth": 250,
+      "wire": {
+        "samples": 818,
+        "maxEncodedBytes": 1875,
+        "maxTasks": 14,
+        "maxOmittedTasks": 0
+      },
+      "noCatastrophicRows": true,
+      "vacuumLaunches": 21,
+      "positivePumpTickRange": [
+        1192,
+        1367
+      ]
+    }
+  },
+  "fatalOrBacklog": false,
+  "crashReports": [],
+  "evidenceSha256": {
+    "summary.json": "0577a82dd1b90beedc935410be6a42dabd852d57b465201e7125a0a801ddcec2",
+    "server.log": "ba58b3f4eb63c3aac3118cac51f6b93b67c16d0493dfefa00d40fd4d0e76b9de",
+    "provenance.json": "a8eefde94b29494f85d516a3a745cd1a2ba593c5ce272ea81a6a724555d26853",
+    "launch.json": "073842ba5b69ba2de51ac10bc5f9674c31e3b85e420656be68aae96eab14147f",
+    "run/bay-pump.csv": "6af76ebb1111a550f4cb06686791cb2a756d4657cb0b35870e9c24f126635391",
+    "run/decompression-wire.csv": "757fb0ef057ab1bf3eaadd764b45a500d103059560a40d589e8e2a7142bf49d4",
+    "run/drone-navigation.csv": "26951879dd94f534dd0981e84fc0a0283e4fbff87fe0ac654baf4c84f716a7c3",
+    "run/fleet-ticks.csv": "e56a41d48d7e1bdc3f4289659cb7e98a58cd403556f65b92dff721816a40b022",
+    "run/panels.csv": "2c7f1c56f16597313440e2668f1988788ccc6da54c1f46b784735f01037c9ba4",
+    "run/repair-consumption.csv": "a6d75df00db2d3ae35a71363af935f220f8b3f2f54c6fb609aa453d4f3f05b5f",
+    "run/space-arrival.csv": "c8bcf5eaa3ee5fd755ce8bdd6e009b06fff4a013916b17e53995552eb61dff36",
+    "run/exercise-space.json": "6faff0787ba687dfecbef04b13837bf82fd23cb546920bf782138e31fe2ff86f",
+    "run/exercise.json": "bc7639149dbca69995c79b01114bde6eae48576b932d162c03c6bc53da6c0eff",
+    "judges/exercise.py": "03543e25c49ef1f0450326c1dfbfd168744c53f8010aed2fbb31cf21fdfce224",
+    "judges/repair-drone-smoke.py": "9a31320fe467fbac4c706ee18cc9485541dcbed03642a949e3be64491a70fbec"
+  }
+}

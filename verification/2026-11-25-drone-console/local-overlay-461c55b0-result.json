@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "result": "FAIL",
+  "scope": "Real Minecraft 1.20.1 / Fabric / Valkyrien Skies 2.4.11 dedicated-server experiment using a local compiled-class overlay; not packaged CI qualification.",
+  "publishedOverlayHead": "461c55b0ed0e58c7e24ce92c7575ad55ec2055a6",
+  "parent": {
+    "workflowRun": 45591055285,
+    "mergeCommit": "a53b4943afcdc298fec04af120ea98b68e359405",
+    "artifactId": 15013218749,
+    "artifactName": "voidcraft-prime-jar",
+    "artifactZipSha256": "5e3e4fe0b2714c9b1412b1b75249da1e343b8544bb45e77d1e6fe45ed4cbdfe8",
+    "packagedJarSha256": "e28691b822ef45ec66cd1561dddfc2eed55c2ec5ff5ec94037d57fe61a81cc13"
+  },
+  "provenance": {
+    "verifiedProductionSources": 97,
+    "verifiedCompiledClasses": 275,
+    "unchangedParentEntries": 7918,
+    "runtimeOverlayJarSha256": "3839b5633d8f7f6a7e8cdf5f0c668f945d787e41953009a05f6c9f5e159fe8c8",
+    "method": "Source and class payloads matched the published Java17 seal. Relative to the failed f55857b5 experiment, only DroneNavigator, RepairDroneSystem and their nested class payloads changed. The mission runner, judges, Java launch command and other runtime dependencies were unchanged; observer payloads were byte-identical."
+  },
+  "overworld": {
+    "result": "FAIL",
+    "startTick": 280,
+    "firstAdriftTick": 6925,
+    "firstFailedDroneNavigationSampleTick": 6940,
+    "failureObservedThroughTick": 6960,
+    "failedDrone": 21,
+    "failedBay": 5,
+    "failedState": "DISABLED_ADRIFT",
+    "failedHealth": 250,
+    "firstDisplayedZeroFleetBatteryTick": 6866,
+    "namedTargetsRestored": 6,
+    "paidRepairTasks": 11,
+    "consumed": {
+      "voidcraft:hull_plating": 11
+    },
+    "pendingRepairTasks": 1,
+    "mechanicalLaunches": 14,
+    "mechanicalRecoveries": 11,
+    "physicallyDockedAtLastObservation": 3,
+    "maxSimultaneouslyAway": 6,
+    "wire": {
+      "samples": 343,
+      "maxEncodedBytes": 1875,
+      "maxTasks": 12,
+      "maxOmittedTasks": 0
+    }
+  },
+  "vacuum": {
+    "result": "NOT_RUN",
+    "reason": "The required Overworld healthy-return and complete-queue gates failed before relocation."
+  },
+  "fixedTrafficParticipants": {
+    "21": {
+      "firstFixedPoseSampleTick": 1900,
+      "lastSampleTick": 6960,
+      "localPose": [
+        -28669964.28,
+        169.5,
+        12289970.5
+      ],
+      "batteryAtFirstFixedSamplePercent": 83,
+      "finalState": "DISABLED_ADRIFT",
+      "finalBatteryPercent": 0,
+      "finalHealth": 250,
+      "finalNavigation": "WAITING_TRAFFIC",
+      "replansAtFirstAndLastFixedSamples": [
+        0,
+        0
+      ]
+    },
+    "22": {
+      "firstFixedPoseSampleTick": 1900,
+      "lastSampleTick": 6960,
+      "localPose": [
+        -28669960.919999935,
+        169.5,
+        12289969.5
+      ],
+      "batteryAtFirstFixedSamplePercent": 84,
+      "finalState": "RESUPPLY_RETURN",
+      "finalBatteryPercent": 0,
+      "finalHealth": 250,
+      "finalNavigation": "WAITING_TRAFFIC",
+      "replansAtFirstAndLastFixedSamples": [
+        0,
+        0
+      ]
+    }
+  },
+  "trafficTimeline": [
+    {
+      "tick": 1840,
+      "event": "Drone 22 is returning and waiting for traffic near the bay row. It subsequently selects a westward yield waypoint and moves toward it."
+    },
+    {
+      "tick": 1880,
+      "event": "Drone 21 returns east after a paid repair while drone 22 continues west toward its earlier yield waypoint."
+    },
+    {
+      "tick": 1900,
+      "event": "Both drones are observed stationary at the mutually blocking poses retained for the rest of the run. Their obstruction coordinates identify each other; battery is 83% and 84%, respectively."
+    },
+    {
+      "tick": 2500,
+      "event": "Both report NAVIGATION_TIMEOUT. Subsequent repeated timeout/retry periods preserve the same poses and route/yield endpoints rather than selecting a new safe yielding move."
+    },
+    {
+      "tick": 6866,
+      "event": "The per-tick fleet first displays rounded 0% minimum battery. This display is not exact charge exhaustion."
+    },
+    {
+      "tick": 6925,
+      "event": "The per-tick fleet first records ADRIFT. The navigation sample at tick 6940 identifies drone 21 DISABLED_ADRIFT with health 250."
+    }
+  ],
+  "interpretation": {
+    "cause": "Source-backed inference: an ordinary free-flight yield waypoint is selected while clear, then becomes blocked by another returning drone. With a non-null yieldGoal, reserveMovement cannot select another yield direction; repeated homebound wait timeouts retain that stale waypoint. The two drones therefore remain mutually blocked until drone 21 exhausts charge. This is a free-flight yielding failure, separate from the earlier active-bay pressure holds and VS drag watchdog.",
+    "gateOutcome": "The unchanged healthy-return gate rejects the mission. All six named targets being restored does not satisfy the complete repair queue: one repair task remains unsettled.",
+    "limits": "Only one actual ADRIFT transition is retained. Drone 22 is still RESUPPLY_RETURN with a rounded 0% display at the final observation; this is not evidence of a second observed loss. The vacuum phase and the new bay-bypass behavior are not qualified by this failed run."
+  },
+  "server": {
+    "exitCode": 0,
+    "cleanShutdownObserved": true,
+    "watchdogOrPhysicsBacklogLines": 0,
+    "crashReports": 0,
+    "timedOut": false
+  },
+  "rawEvidence": {
+    "directory": "/workspace/scratch/d4fe1033e56f/verification-work/local-overlay-bay-bypass",
+    "independentReportSha256": "903eb4c517f1928b90f3a5f83367efaa11a2da5f3bf0de3ab860fa6f57546b1f",
+    "serverLogSha256": "1eb5b271eea711753679a7499e3e55fa1fac67ea0e763f0d2fccf54ca841db9e",
+    "csvAndLogHashes": "independent-rejudge.json/inputSha256",
+    "provenance": "independent-provenance.json; parent artifact independently verified in ../local-overlay/independent-parent-artifact.json"
+  }
+}

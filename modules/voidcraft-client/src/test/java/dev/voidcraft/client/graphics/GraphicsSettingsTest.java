@@ -222,4 +222,36 @@ class GraphicsSettingsTest {
         Files.writeString(file, "{\"schemaVersion\":999}");
         assertEquals(GraphicsSettings.defaults(), GraphicsSettings.load(file));
     }
+    @Test
+    void plasmaIsDefaultAndLegacyToggleSurvivesSavePresetAndCustomEdits(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("graphics.json");
+        GraphicsSettings original = GraphicsSettings.forPreset(GraphicsPreset.HIGH);
+        assertFalse(original.legacyShieldEffects(), "new visuals are on by default");
+        GraphicsSettings legacy = original.withLegacyShieldEffects(true);
+        assertEquals(GraphicsPreset.HIGH, legacy.selected(), "a visual style is not a quality preset");
+        GraphicsSettings edited = legacy.withSunlight(false).withViewscreenCap(768, 432);
+        assertTrue(edited.legacyShieldEffects(), "other graphics controls must not reset the shield style");
+        edited.save(file);
+        assertEquals(edited, GraphicsSettings.load(file));
+        assertFalse(edited.withLegacyShieldEffects(false).legacyShieldEffects());
+        assertTrue(edited.withLegacyShieldEffects(false).withLegacyShieldEffects(true).legacyShieldEffects());
+    }
+
+    @Test
+    void existingVersionOneFilesMigrateToPlasmaWithoutLosingProfile(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("graphics.json");
+        GraphicsSettings old = GraphicsSettings.forPreset(GraphicsPreset.LOW).withMotes(false);
+        old.save(file);
+        com.google.gson.JsonObject former = com.google.gson.JsonParser
+                .parseString(Files.readString(file)).getAsJsonObject();
+        former.remove("legacyShieldEffects");
+        Files.writeString(file, former.toString());
+        GraphicsSettings loaded = GraphicsSettings.load(file);
+        assertEquals(old.profile(), loaded.profile());
+        assertFalse(loaded.legacyShieldEffects());
+        former.addProperty("legacyShieldEffects", "no");
+        Files.writeString(file, former.toString());
+        assertEquals(GraphicsSettings.defaults(), GraphicsSettings.load(file));
+    }
+
 }

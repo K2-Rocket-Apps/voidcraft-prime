@@ -1,0 +1,102 @@
+{
+  "scope": "One unchanged frozen model-v3 low-charge case on published endpoint-only7e91 production; old single-bay pressure forecast. Not a Minecraft result.",
+  "head": "7e91d271e8e90d3e9b608b68abeec09efdb9f5aa",
+  "productionClassCount": 274,
+  "productionSealSha256": "399b4b7ede21c715708ee80d5a718811e9e2428fe8de84f171123823594317bb",
+  "elapsedSeconds": 13.211576223373413,
+  "javaExit": 0,
+  "results": [
+    {
+      "name": "natural-admission",
+      "scope": "synthetic low profile; real charging/admission chooses departure charge",
+      "initialPercent": [
+        30,
+        30,
+        30,
+        30,
+        100,
+        100
+      ],
+      "warmupTicks": 160,
+      "maximumPostDamageTicks": 18000,
+      "damagePairSpacing": 0,
+      "batteryCapacityUnits": 10800000,
+      "flightDrainPerTick": 1800,
+      "chargePerTick": 6000,
+      "repairRecipeTicks": 3,
+      "repairRecipeMaterials": "[RepairMaterial[type=voidcraft:hull_plating, count=1]]",
+      "outcome": "TIMEOUT",
+      "reason": "not all repairs, queue, healthy exact docks and fault gates settled by the original limit",
+      "lastTick": 18160,
+      "maximumAway": 6,
+      "minimumBatteryPercent": 27,
+      "launches": 30,
+      "repairsCompleted": 2,
+      "restoredCells": 2,
+      "pendingTasks": 10,
+      "physicalRecoveries": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "cargoItems": 491,
+      "lockerItems": 14,
+      "itemsResupplied": 21,
+      "initialMoles": 78694.27575555265,
+      "finalMoles": 75343.07746526705,
+      "ventedMoles": 3351.1982902854693,
+      "maxConservationErrorMoles": 2.9103830456733704e-10,
+      "positivePumpSteps": 73481,
+      "finalCabinPa": 98096.87980373732,
+      "elapsedSeconds": 13.010469951
+    }
+  ],
+  "comparison": {
+    "scope": "One unchanged v3 stress case on published endpoint-only7e91 classes, compared to originald45; no shared-pressure correction yet.",
+    "outcome": "TIMEOUT",
+    "coreResultIdentical": true,
+    "csvComparisons": [
+      {
+        "name": "fleet.csv",
+        "originalD45Sha256": "2974e29e0ed79aa5e1f356501d9b2ff9dfbb2b8332220841218d072095f3b7ee",
+        "endpoint7e91Sha256": "2974e29e0ed79aa5e1f356501d9b2ff9dfbb2b8332220841218d072095f3b7ee",
+        "identical": true
+      },
+      {
+        "name": "state-events.csv",
+        "originalD45Sha256": "a3d0117e64a072635b6b029a7e338977c1d79322ca41161f7738f6dc5f7a19ef",
+        "endpoint7e91Sha256": "a3d0117e64a072635b6b029a7e338977c1d79322ca41161f7738f6dc5f7a19ef",
+        "identical": true
+      },
+      {
+        "name": "pump.csv",
+        "originalD45Sha256": "a1c39f688b429a4b6e9341bbe5aceba036537f1ebba1744f43bfe7a68bbb74e9",
+        "endpoint7e91Sha256": "a1c39f688b429a4b6e9341bbe5aceba036537f1ebba1744f43bfe7a68bbb74e9",
+        "identical": true
+      },
+      {
+        "name": "gas.csv",
+        "originalD45Sha256": "c9d78bd969f50af51ced2590220cca6be1ad14df9fb98846ca0e295018437a21",
+        "endpoint7e91Sha256": "c9d78bd969f50af51ced2590220cca6be1ad14df9fb98846ca0e295018437a21",
+        "identical": true
+      }
+    ],
+    "deadline": 18160,
+    "paidRepairs": 2,
+    "pendingTasks": 10,
+    "acceptedLaunches": 30,
+    "minBatteryPercent": 27,
+    "interpretation": "The proven ordinary-homeward endpoint correction alone does not remove the admission cycling. Original model, limits, material/gas gates and one-bay forecast are unchanged."
+  },
+  "frozenModelManifestSha256": "80541fcfedb2c17000e6549290e1777c85452d4bf702562214ad99695421f037",
+  "evidenceSha256": {
+    "result.json": "6542d7586b4d7515cdce937bce6d837917c9a9ed7614f7f41085d4a955ae4234",
+    "comparison.json": "bca5dcb44863aa1efdb60e173ee228c84f3c3ad1ed9eeb1699f379ee038a8bc6",
+    "command.json": "feec05803edf328ab20f089ddad011eb9fed59f05f510185ac3ddc135301c124",
+    "stdout.txt": "603a52cff5291f9fd0e5041e94f28a9323efdfeb183e724f1847ccf80617fca0",
+    "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}
