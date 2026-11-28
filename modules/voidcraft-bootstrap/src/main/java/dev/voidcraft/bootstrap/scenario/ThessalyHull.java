@@ -35,9 +35,10 @@ import java.util.Set;
  *
  * <p>Every graded component aboard is SUPERCAPITAL. Her three reactor plants stand in separate compartments (port and
  * starboard aft on deck 1, centre on deck 2), and any two of them carry her essential load; her trunk is supercapital
- * conduit laid as a closed ring in every deck's floor with risers at every stair, so a cut can be fed the other way,
- * and every fitting is joined to it by {@link ShipworksBuild#route}. {@code OriginalHullTest} holds her plant against
- * her whole combat load, her lift against her weight, and each plant's loss against her essential load.
+ * conduit laid as mains either side of every corridor with risers at the stairs, every fitting joined to it and every
+ * fragment stitched into one network by {@link ShipworksBuild#route}. The stitches are single runs, so her trunk is
+ * not yet proof against a single cut (#844). {@code OriginalHullTest} holds her plant against her whole combat load,
+ * her lift against her weight, each plant's loss against her essential load, and her grid as one network.
  *
  * <p>She is 240 m long, 64 m in beam and five decks deep, and dense rather than tall: about 235,000 blocks in a
  * 645,000-cell bound, so she is a capital hull by workload (ADR-0082), a quarter clear of the cut.

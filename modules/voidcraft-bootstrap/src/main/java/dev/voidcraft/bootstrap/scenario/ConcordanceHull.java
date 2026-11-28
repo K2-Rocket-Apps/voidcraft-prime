@@ -35,8 +35,9 @@ import java.util.Set;
  * picture, and Nullstars round the whole ring so nothing approaches her from an unguarded bearing.
  *
  * <p>Every graded component aboard is STRATEGIC. Four reactor plants, one at each quadrant of the ring, of which any
- * three carry her essential load; her strategic trunk runs as a closed ring in every deck's floor, round the ring, with
- * risers at every stair, so a cut can be fed the other way (no test cuts it yet). Her six pods share her mains and
+ * three carry her essential load; her strategic trunk runs round the ring in every deck's floor with risers at every
+ * stair, stitched into one network by the router; the stitches are single runs, so it is not yet proof against a
+ * single cut (#844). Her six pods share her mains and
  * warp coils, three mains and one coil each, and her twelve lift engines stand on the ring itself, so losing a pod
  * costs a sixth of her mains and none of her lift. {@code OriginalHullTest} holds her plant and her lift.
  */

@@ -20,11 +20,12 @@ import java.util.function.IntFunction;
  * (1 is the skin), lays armour by depth, decks the interior, partitions each deck into compartments off a corridor,
  * cuts stair flights between decks, and takes fittings: surface mounts found by walking in from outside along the
  * mount's own facing (so every weapon, engine, thruster and sensor faces open space), and interior equipment set on a
- * deck. Power is real conduit of the hull's own trunk class (ADR-0174 D7): {@link #ringMains} lays a closed loop in
- * every deck's floor beside its corridor and risers between decks, so no single conduit cut islands anything, and
- * {@link #route} then joins every powered fitting to that grid by a cheapest path through structure (Dial's algorithm,
- * as {@code BastionPower}), never through a walkway, a fitting or a window. Nothing is a fixture: production discovery
- * authors every component from these blocks.
+ * deck. Power is real conduit of the hull's own trunk class (ADR-0174 D7): {@link #ringMains} lays mains in every
+ * deck's floor beside its corridor and risers between decks, and {@link #route} joins every powered fitting to that
+ * grid by a cheapest path through structure (Dial's algorithm, as {@code BastionPower}), never through a walkway, a
+ * fitting or a window, then stitches every fragment into one network. The stitches are single runs, so a grid is not
+ * yet proof against a single cut (#844). Nothing is a fixture: production discovery authors every component from
+ * these blocks.
  *
  * <p>Coordinates are relative to the assembler plate's centre: {@code +Z} the bow, {@code +X} port, {@code +Y} up
  * (ADR-0062). {@link BlockFacing#SOUTH} is the bow, {@link BlockFacing#EAST} port.

@@ -82,7 +82,7 @@ All numbers are from `OriginalHullTest`, from the shipped tuning and the five-cl
 | Whole combat load | 350,292 W |
 | Plant loss | Losing any one plant leaves 472,248 W against the 167,712 W essential load |
 | Pod loss | A pod carries three of her 18 mains and one of six coils; her lift engines are on the ring, so a pod's loss costs none of her lift |
-| Trunk | Strategic conduit (2,048 W a cell) laid as a closed ring on every deck and round the ring itself, with risers at every stair. The router reaches every fitting and stitches every fragment into one network: `OriginalHullTest` checks it is one, and the engine in `SpawnOriginalCapitalTest` serves all 189 loads (185.7 kW). No test cuts it yet |
+| Trunk | Strategic conduit (2,048 W a cell) laid round the ring on every deck, with risers at every stair. The router reaches every fitting and stitches every fragment into one network: `OriginalHullTest` checks it is one, and the engine in `SpawnOriginalCapitalTest` serves all 189 loads (185.7 kW). The stitches are single runs, so the trunk is not yet proof against a single cut (#844) |
 | Mass | 470,895 t |
 | Lift / weight | 1.66 |
 | Mains acceleration | 24.5 m/s² |
