@@ -11,7 +11,14 @@ server_log="${out_dir}/server.log"
 client_log="${out_dir}/client.log"
 video="${out_dir}/player-usability.mp4"
 state_file=""
-session_dir="$(mktemp -d "${TMPDIR:-/tmp}/voidcraft-assembly-815.XXXXXXXX")"
+session_dir="$(mktemp -d "${TMPDIR:-/tmp}/voidcraft-assembly-815.XXXXXXXX")" || {
+    echo "could not create the isolated assembly test directory" >&2
+    exit 2
+}
+case "${session_dir}" in
+    /*/voidcraft-assembly-815.*) [ -d "${session_dir}" ] || exit 2 ;;
+    *) echo "invalid assembly test directory" >&2; exit 2 ;;
+esac
 run_dir="${session_dir}/server"
 client_dir="${session_dir}/client"
 control_file="${client_dir}/driver-control.txt"
