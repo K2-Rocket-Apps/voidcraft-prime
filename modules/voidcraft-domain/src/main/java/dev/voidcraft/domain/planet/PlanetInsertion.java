@@ -33,10 +33,16 @@ public final class PlanetInsertion {
         return INSERTION_HEIGHT * binding.radiusMetres() / PlanetApproach.EARTH_RADIUS;
     }
 
-    /** How far above a body's face (Chebyshev height) a hull may ask to be inserted: at least 100 km, else 2R. */
+    /**
+     * How far above a body's face (Chebyshev height, in the binding's surface metres) a hull may ask to be inserted:
+     * at least 100 km, else 2R, measured in space. A body drawn smaller in space than on its surface (ADR-0176 D5a,
+     * Luna) keeps the same reach in space, so the range in surface metres is that divided by its space scale;
+     * otherwise a 1 km Moon moving at orbital speed leaves a parked ship's range within seconds.
+     */
     public static double rendezvousHeight(PlanetBinding binding) {
         Objects.requireNonNull(binding, "binding");
-        return Math.max(MIN_RENDEZVOUS_HEIGHT, 2 * binding.radiusMetres());
+        double scale = PlanetTransforms.spaceScale(binding);
+        return Math.max(MIN_RENDEZVOUS_HEIGHT, 2 * binding.radiusMetres() * scale) / scale;
     }
 
     /** A body-relative point's height above the nominal cube face. */
