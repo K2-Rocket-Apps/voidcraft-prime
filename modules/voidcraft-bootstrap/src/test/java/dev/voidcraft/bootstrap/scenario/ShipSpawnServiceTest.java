@@ -230,6 +230,7 @@ class ShipSpawnServiceTest {
         marker.put(ShipSpawnService.Kind.HALCYON, "halcyon-pad");
         marker.put(ShipSpawnService.Kind.TEMPEST, "uss-tempest-assemble");
         marker.put(ShipSpawnService.Kind.BASTION, "bastion-pad");
+        marker.put(ShipSpawnService.Kind.HORIZON, "horizon-pad");
         marker.put(ShipSpawnService.Kind.THESSALY, "thessaly-pad-0");
         marker.put(ShipSpawnService.Kind.CONCORDANCE, "concordance-pad-0");
         assertEquals(java.util.EnumSet.allOf(ShipSpawnService.Kind.class), marker.keySet(),
@@ -243,7 +244,7 @@ class ShipSpawnServiceTest {
         harness.step(null);
         assertEquals(
                 List.of("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "drone", "strake",
-                        "halcyon", "tempest", "bastion", "thessaly", "concordance"),
+                        "halcyon", "tempest", "bastion", "horizon", "thessaly", "concordance"),
                 spawns.kinds());
         for (ShipSpawnService.Kind kind : ShipSpawnService.Kind.values()) {
             List<String> told = spawns.spawn(kind.id, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
@@ -295,7 +296,7 @@ class ShipSpawnServiceTest {
                 () -> spawns.spawn("enterprise", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER)));
         assertTrue(
                 unknown.getMessage().contains("endeavour, endeavour2, endeavour3, endeavour4, endeavour5, drone,"
-                        + " strake, halcyon, tempest, bastion, thessaly, concordance"),
+                        + " strake, halcyon, tempest, bastion, horizon, thessaly, concordance"),
                 unknown.getMessage());
 
         spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));

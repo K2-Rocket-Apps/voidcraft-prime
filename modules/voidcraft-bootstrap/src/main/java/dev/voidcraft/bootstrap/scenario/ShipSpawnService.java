@@ -94,6 +94,8 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         TEMPEST("tempest", HullProfile.TEMPEST.shipKey(), CoscoSandbox.hullArena(HullProfile.TEMPEST)),
         /** The USS Bastion: the capital assault warship, streamed in a section at a time as the Tempest is. */
         BASTION("bastion", BastionHull.SHIP_NAME, SandboxScenario.BASTION_ARENA),
+        /** The four-deck STANDARD multipurpose cruiser. */
+        HORIZON("horizon", HorizonHull.SHIP_NAME, new ArenaPlan(-25, 25, -48, 45, 30)),
         /** The USS Thessaly: ADR-0174's original supercapital line-breaker. */
         THESSALY("thessaly", ThessalyHull.SHIP_NAME, SandboxScenario.THESSALY_ARENA),
         /** The USS Concordance: ADR-0174's original strategic flagship. */
@@ -515,6 +517,16 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 steps.add(keeper.find(strake));
                 yield new Standing("the Strake is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
+            }
+            case HORIZON -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip horizon = new CrewedShip(HorizonHull.SHIP_NAME);
+                SandboxScenario.Keeper keeper = SandboxScenario.horizonKeeper();
+                run.monitor(keeper::observe);
+                steps.addAll(SandboxScenario.horizonBuild());
+                steps.add(keeper.find(horizon));
+                yield new Standing("the Horizon is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Board through her starboard airlock; every console is free.", "her");
             }
             case DRONE -> {
                 steps.add(ScenarioBuild.survey(RINGS));

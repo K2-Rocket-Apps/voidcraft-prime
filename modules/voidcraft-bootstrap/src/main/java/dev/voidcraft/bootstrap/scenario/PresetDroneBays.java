@@ -31,7 +31,11 @@ public enum PresetDroneBays {
                     new Berth(cell(11, 3, -27), 6, cell(10, 4, -25)),
                     new Berth(cell(-11, 3, -27), 6, cell(-10, 4, -30)))),
     BASTION(ComponentGrade.CAPITAL, List.of(cell(1, 30, -91), cell(-1, 30, -91)),
-            supplies(512, 384, 128, 192, 256, 96, 128, 128, 64), bastionDocks());
+            supplies(512, 384, 128, 192, 256, 96, 128, 128, 64), bastionDocks()),
+    HORIZON(ComponentGrade.STANDARD, List.of(cell(7, 17, -25), cell(-7, 17, -25)),
+            supplies(192, 0, 0, 64, 64, 32, 48, 48, 24), List.of(
+                    new Berth(cell(10, 18, -28), 21, cell(7, 17, -28)),
+                    new Berth(cell(-10, 18, -28), 21, cell(-7, 17, -28))));
 
     static final BlockTypeId FEED = new BlockTypeId("voidcraft", "drone_bay_feed");
     static final BlockTypeId CONTROLLER = new BlockTypeId("voidcraft", "drone_bay_controller");
@@ -101,6 +105,25 @@ public enum PresetDroneBays {
                 hull.fill(cell(12, 30, -91), cell(12, 33, -74), AtmosphereTypes.BULKHEAD_PLATING);
                 hull.fill(cell(-10, 30, -73), cell(12, 33, -73), AtmosphereTypes.BULKHEAD_PLATING);
                 hull.fill(cell(-1, 30, -73), cell(1, 32, -73), AtmosphereTypes.PRESSURE_DOOR);
+            }
+            case HORIZON -> {
+                for (int side : List.of(-1, 1)) {
+                    for (int x = 8; x <= 12; x++) {
+                        for (int y = 17; y <= 20; y++) {
+                            hull.set(cell(side * x, y, -30), AtmosphereTypes.BULKHEAD_PLATING);
+                            hull.set(cell(side * x, y, -26), AtmosphereTypes.BULKHEAD_PLATING);
+                        }
+                    }
+                    for (int z = -29; z <= -27; z++) {
+                        for (int y = 17; y <= 20; y++) {
+                            hull.set(cell(side * 8, y, z), AtmosphereTypes.BULKHEAD_PLATING);
+                            hull.set(cell(side * 12, y, z), AtmosphereTypes.BULKHEAD_PLATING);
+                        }
+                    }
+                    for (int y = 17; y <= 18; y++) {
+                        hull.set(cell(side * 8, y, -28), AtmosphereTypes.PRESSURE_DOOR);
+                    }
+                }
             }
             case STRAKE -> {
                 for (int side : List.of(1, -1)) {

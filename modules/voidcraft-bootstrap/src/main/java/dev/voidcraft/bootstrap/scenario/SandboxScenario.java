@@ -128,6 +128,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         if (bastion(run)) {
             return BASTION_ARENA;
         }
+        if (horizon(run)) {
+            return new ArenaPlan(-28, 28, -52, 50, 32);
+        }
         if (is(run, CommandShips.THESSALY)) {
             return THESSALY_ARENA;
         }
@@ -181,6 +184,10 @@ public final class SandboxScenario implements ScenarioDefinition {
         return run.context().request().ship().map(id -> id.equals(CommandShips.ENDEAVOUR_5.id())).orElse(false);
     }
 
+    static boolean horizon(ScenarioRun run) {
+        return run.context().request().ship().map(id -> id.equals(CommandShips.HORIZON.id())).orElse(false);
+    }
+
     static boolean strake(ScenarioRun run) {
         return run.context().request().ship().map(id -> id.equals(CommandShips.STRAKE.id())).orElse(false);
     }
@@ -194,7 +201,8 @@ public final class SandboxScenario implements ScenarioDefinition {
     public List<ShipOption> ships() {
         return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR,
                 CommandShips.ENDEAVOUR_2, CommandShips.ENDEAVOUR_3, CommandShips.ENDEAVOUR_4, CommandShips.ENDEAVOUR_5,
-                CommandShips.STRAKE, CommandShips.BASTION, CommandShips.THESSALY, CommandShips.CONCORDANCE);
+                CommandShips.STRAKE, CommandShips.BASTION, CommandShips.HORIZON, CommandShips.THESSALY,
+                CommandShips.CONCORDANCE);
     }
 
     @Override
@@ -221,10 +229,13 @@ public final class SandboxScenario implements ScenarioDefinition {
         if (bastion(run)) {
             return bastionScript(run);
         }
+        if (horizon(run)) {
+            return horizonScript(run);
+        }
         if (is(run, CommandShips.THESSALY)) {
             return originalScript(run, ThessalyHull.SHIP_NAME, SandboxScenario::thessaly,
                     "a supercapital line-breaker: board through either deck-1 airlock amidships; the bridge is in the"
-                            + " command keel on deck 4, her three reactor plants aft.");
+                            + " command keel on deck 5, her three reactor plants aft.");
         }
         if (is(run, CommandShips.CONCORDANCE)) {
             return originalScript(run, ConcordanceHull.SHIP_NAME, SandboxScenario::concordance,
@@ -454,6 +465,59 @@ public final class SandboxScenario implements ScenarioDefinition {
     static Keeper endeavourThreeKeeper() {
         return new Keeper(EndeavourThreeHull.SHIP_NAME,
                 List.of(new AirlockSite("starboard airlock", EndeavourHull.AIRLOCK_CONTROLLER, Zone::of)));
+    }
+
+    private static List<ScenarioStep> horizonScript(ScenarioRun run) {
+        CrewedShip horizon = new CrewedShip(HorizonHull.SHIP_NAME);
+        Keeper keeper = horizonKeeper();
+        run.monitor(CombatSteps.narrator(horizon));
+        run.monitor(keeper::observe);
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey());
+        steps.addAll(horizonBuild());
+        steps.add(claimsShipOnly(HorizonHull.SHIP_NAME));
+        steps.add(keeper.find(horizon));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "describe the Horizon", r ->
+                r.beat("USS Horizon is yours: four decks, STANDARD systems. Board through the starboard airlock;"
+                        + " the bridge is on the upper deck and engineering is on the lowest.")));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight the Horizon",
+                HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
+                held -> "the Horizon is yours; /voidcraftdev scenario stop takes her away"));
+        return steps;
+    }
+
+    static Keeper horizonKeeper() {
+        return new Keeper(HorizonHull.SHIP_NAME, List.of(
+                new AirlockSite("starboard airlock", HorizonHull.AIRLOCK, HorizonHull::airlockZone)));
+    }
+
+    static List<ScenarioStep> horizonBuild() {
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "horizon-pad", r -> {
+            BlockCell at = r.context().requireSite().cell(0, 1, 0);
+            return BlockRegion.between(new BlockCell(at.x() - 24, at.y() - 1, at.z() - 47),
+                    new BlockCell(at.x() + 24, at.y() - 1, at.z() + 44));
+        }));
+        steps.addAll(ScenarioBuild.streamedShip(ScenarioLifecycle.SETUP, HorizonHull.SHIP_NAME,
+                r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(),
+                (r, ship) -> HorizonHull.blueprint().asSource(), HorizonHull.fitted()));
+        steps.add(PresetDroneCommissioner.step("horizon-drone-bays", HorizonHull.SHIP_NAME,
+                PresetDroneBays.HORIZON));
+        CrewedShip horizon = new CrewedShip(HorizonHull.SHIP_NAME);
+        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "horizon-setup-engineer", horizon,
+                EnumSet.of(CombatSteps.Station.ENGINEERING, CombatSteps.Station.HELM)));
+        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "horizon-cap-cores", horizon,
+                CORE_CAP_WATTS));
+        steps.add(fullPowerVertical("horizon-vertical", horizon));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "horizon-crew-leaves",
+                "release the setup stations", r -> {
+                    r.context().crew().release(horizon.engineer(), r.context().now());
+                    horizon.engineer = null;
+                    r.context().crew().release(horizon.pilot(), r.context().now());
+                    horizon.pilot = null;
+                }));
+        return steps;
     }
 
     private static List<ScenarioStep> strakeScript(ScenarioRun run) {

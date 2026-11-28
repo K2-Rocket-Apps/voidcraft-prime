@@ -19,7 +19,8 @@ physical repair task. The bridge reports those real failures to the crew.
 > the Windows real-client harness has run, but human voice use is not yet qualified.
 > **Phase 13 has a production, staged orbit/surface handoff (#39, #41): a pilot asks to enter or
 > leave Earth's orbit from the Helm, not seamless orbit/surface flight.** Collision contact witnesses
-> and configuration are implemented, but collision **damage remains gated off**. Planet visuals (#40) are in;
+> and configuration are implemented, with operator inspection, counters and Bug Recorder episode traces; collision
+> **damage remains gated off**. Planet visuals (#40) are in;
 > NPC crew and enemy AI are still unfinished. The Helm's star map plans
 > knowledge-gated routes across the destination hierarchy (#42), and the warp drive (#43) flies their warp legs. The
 > `VISION.md` checkboxes are the authority; this README describes **merged `develop` only**,
@@ -35,22 +36,22 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-File counts refreshed on **2026-11-26** for local artificial-gravity F5 (#742), based on
-`develop` at `2bef40a08` plus this change, from the complete local tree paths. The commit count names that base.
+File counts refreshed on **2026-11-27** for collision diagnostics (#662), based on
+`develop` at `1360f404e` plus this change, from the tracked tree paths. The commit count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
-| Commits on the `develop` base | **1,525** through `2bef40a08` |
+| Commits on the `develop` base | **1,591** through `1360f404e` |
 | ADR Markdown files in `docs/decisions/` | **178** (ADR-0172 and ADR-0173 added 2026-11-23 on `feat/repair-drone-system`) |
-| Java files under `modules/` | **3,409 production** (`src/main`) and **1,631 test-source** (`src/test`) |
+| Java files under `modules/` | **3,418 production** (`src/main`) and **1,653 test-source** (`src/test`) |
 | Blockstate JSON definitions | **145**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **167**, including artificial-gravity F5 verification |
-| Tracked files under `scripts/` | **178**, including nested files |
+| Top-level directories under `verification/` | **170**, including collision diagnostics and artificial-gravity F5 |
+| Tracked files under `scripts/` | **182**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|
-| Collision discovery, witnessed contact, and configuration | Implemented **without crash damage**: bounded immutable physics steps feed a server-side swept occupied-cell contact finder and response verifier (including delayed Classic reactions). The developer range records contact and explicit uncertainty/refusals. `CollisionConfig` and the energy-conversion contract are present, and `ContactMath` computes a patch's contact kinematics, ideal impulse and joule ledger. Since #647 every validated witness feeds a durable contact episode book: one impact pulse per real crash however often the engine repeats the contact, separation only on measured evidence, an integer joule ledger that always balances, restart-safe shards under `<world>/voidcraft/collision/`, and the reserve/acknowledge contract the two-ship coordinator will use. All nine collision gameplay gates default off, so every pulse's joules are released unspent and no impact-driven damage is active | [Collision reference](docs/collisions.md), [live witness verification](verification/collision-witness/README.md); #645 (PR #730), #646, #647, #660 (PR #720), ADR-0166, ADR-0169; `scripts/collision-range-smoke.sh a4-ground a4-ships` |
+| Collision discovery, witnessed contact, and configuration | Implemented **without crash damage**: bounded immutable physics steps feed a server-side swept occupied-cell contact finder and response verifier (including delayed Classic reactions). `CollisionConfig`, the energy-conversion contract and `ContactMath` supply the settings and patch kinematics. The durable contact episode book admits one pulse per crash and reconciles its joule ledger. Operators can inspect retained witnesses and episodes, read collision counters and tick costs, and join episode lifecycle events to a Bug Recorder export (#662). All nine collision gameplay gates default off, so work is released unspent and no impact-driven damage is active | [Collision reference](docs/collisions.md), [Reading a collision](docs/dev-commands.md#reading-a-collision), [live witness verification](verification/collision-witness/README.md); #645, #646, #647, #660, #662; `scripts/collision-range-smoke.sh a4-ground a4-ships` |
 | Hull surface index for contact sampling | Implemented on demanded hulls, including Cosco: per-section occupied/exterior cells, explicit `UNKNOWN`/`STALE` results, and incremental invalidation on changes/damage. The merged #645 collision witness discovery now consumes this surface data; downstream crash-damage planning is not built | ADR-0164, #661 (PR #721), #645 (PR #730); `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`) |
 | Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player. A thrust command the game thread stops replacing (a stalled server) switches to weight support and bounded spin braking after 15 physics steps, and the Helm flies on the body's latest pose and velocity even while her actuator set changes every tick (#599) | ADR-0006/0007/0008, ADR-0145, ADR-0146, ADR-0167; `scripts/dev-ship-spawn-smoke.sh`, `scripts/ship-launch-repro.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
@@ -452,9 +453,9 @@ Beyond unit tests, this repository verifies claims it cannot settle in JUnit:
   `scripts/solo-shuttle-smoke.sh` (the single-seat Halcyon, one client), `scripts/space-content-smoke.sh` and
   `scripts/space-realization-smoke.sh` (one client each), `scripts/space-discovery-smoke.sh` (two clients), and
   `scripts/vessel-spawn-smoke.sh`.
-- **Live acceptance in CI** — internal pull requests and manual dispatch additionally run Issue #267's
-  two-ship, block-built TNT shield-boundary acceptance with a real client, retaining its server, client, visual,
-  and accounting evidence.
+- **Live acceptance in CI** — internal pull requests and manual dispatch also run Issue #267's two-ship TNT
+  shield-boundary acceptance, plus #662's ground-contact inspection and Bug Recorder ZIP checks. The latter
+  co-records Helm presses and a separate crash fixture; it does not claim the presses caused that crash.
 - **Client-side visual harnesses** — 146 directories under `verification/` hold capture scripts, machine-written
   state records, and mostly a `.java.txt` harness copied in for the run. They photograph or film what a test
   cannot judge: shield bubbles, beam and tractor VFX, the Tactical console across six states, the tactical plot

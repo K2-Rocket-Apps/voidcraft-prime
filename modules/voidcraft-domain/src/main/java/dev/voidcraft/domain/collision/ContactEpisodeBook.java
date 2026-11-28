@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.function.Consumer;
 
 /**
  * The server's contact episodes and their joule ledgers (Issue #647, A4; ADR-0169). Game thread only: every method
@@ -80,6 +81,12 @@ public final class ContactEpisodeBook {
     public static final int MAX_OUTSTANDING_SLICES = 4;
     /** Terminal episodes kept for the inspector and for duplicate acknowledgments. */
     public static final int MAX_RECENT = 64;
+    /** Closed episodes retained for each of the most recently encountered ships. */
+    public static final int MAX_RECENT_PER_SHIP = 16;
+    /** Upper bound on ship histories held in memory. */
+    public static final int MAX_HISTORY_SHIPS = 256;
+    /** Ships for which the latest witness decision is retained. */
+    public static final int MAX_WITNESS_SHIPS = 1_024;
     /** Pair floors kept so that a late fact of a closed episode cannot open another. */
     public static final int MAX_FLOORS = 4_096;
     /** The most events the trace keeps. */
@@ -93,7 +100,7 @@ public final class ContactEpisodeBook {
         REFUSED_SHIP_CAP, REFUSED_SERVER_CAP, REFUSED_FENCED, RESERVED, RESERVE_REFUSED, COMMITTED, ROLLED_BACK,
         REFUSED_COMMIT, DEFERRED, RESUMED, SEPARATED, CLOSED, CANCELLED, EXPIRED, DUPLICATE_FACT, STALE_EPOCH,
         DUPLICATE_ACK, ACK_REJECTED, REHYDRATED, RECONCILED_COMMITTED, RECONCILED_ROLLED_BACK, RECONCILED_UNSEEN,
-        RECONCILE_REJECTED, REHYDRATE_SKIPPED
+        RECONCILE_REJECTED, REHYDRATE_SKIPPED, RETIRED, LEDGER_MISMATCH
     }
 
     /** One line of the backpressure trace. */
@@ -104,6 +111,13 @@ public final class ContactEpisodeBook {
             Objects.requireNonNull(detail, "detail");
         }
     }
+
+    /** The original evidence and selected solution, retained without recalculating contact physics. */
+    public record Diagnostic(CollisionWitness witness, Optional<ContactTrace> trace,
+            Optional<ContactSolution.Refused> refusal, int totalPatches) { }
+
+    /** A transition carries the stable identity even when no episode snapshot has been published yet. */
+    public record TransitionNotice(EpisodeId episode, EpisodeRecord.Transition transition) { }
 
     /** A reserved slice's reference: the cause a damage request carries ({@code collision:<id>:<slice>}). */
     public record SliceRef(EpisodeId episode, long slice) {
@@ -229,6 +243,12 @@ public final class ContactEpisodeBook {
     private final Map<PairKey, Live> live = new HashMap<>();
     private final LinkedHashMap<PairKey, Mark> floors = new LinkedHashMap<>();
     private final Deque<EpisodeRecord> recent = new ArrayDeque<>();
+    private final Map<EpisodeId, Diagnostic> diagnostics = new HashMap<>();
+    private record RecentDiagnostic(EpisodeRecord episode, Diagnostic diagnostic) { }
+    private final LinkedHashMap<ShipKey, Deque<RecentDiagnostic>> recentByShip = new LinkedHashMap<>();
+    private final LinkedHashMap<ShipKey, CollisionWitnessTracker.Result> latestWitness = new LinkedHashMap<>();
+    private Consumer<Event> eventObserver = event -> { };
+    private Consumer<TransitionNotice> transitionObserver = notice -> { };
     private final Deque<Event> events = new ArrayDeque<>();
     private final Map<EventKind, Long> counts = new EnumMap<>(EventKind.class);
     private final Set<ShipKey> fenced;
@@ -389,6 +409,8 @@ public final class ContactEpisodeBook {
         tick = now;
         TreeMap<Long, List<Fact>> facts = new TreeMap<>();
         for (CollisionWitnessTracker.Result result : report.results()) {
+            rememberWitness(result.bodyA().ship(), result);
+            result.shipB().ifPresent(ship -> rememberWitness(ship.ship(), result));
             fact(result).ifPresent(fact -> facts.computeIfAbsent(fact.callback, key -> new ArrayList<>()).add(fact));
         }
         TreeMap<Long, Map<ShipKey, CollisionWitnessTracker.Pose>> poses = new TreeMap<>();
@@ -521,24 +543,37 @@ public final class ContactEpisodeBook {
         List<EpisodeRecord.Patch> patches = new ArrayList<>();
         long best = -1;
         ContactTrace.Basis basis = ContactTrace.Basis.NOT_CLOSING;
+        CollisionWitness selected = opening;
+        ContactSolution selectedSolution = null;
         for (CollisionWitness witness : impacts) {
             if (patches.size() < EpisodeRecord.MAX_PATCHES) {
                 patches.add(patch(witness));
             }
             ContactSolution solution = ContactMath.solve(witness, RESTITUTION);
+            if (selectedSolution == null) {
+                selectedSolution = solution;
+            }
             if (solution instanceof ContactSolution.Solved solved
                     && solved.trace().ledger().authorizedJoules().value() > best) {
                 best = solved.trace().ledger().authorizedJoules().value();
                 basis = solved.trace().ledger().basis();
+                selected = witness;
+                selectedSolution = solution;
             }
         }
         EpisodeId id = new EpisodeId(opening.dimension(), pair.a, pair.b, generation, nextOrdinal++,
                 at.callback(), opening.bodyA().cell());
         Live opened = new Live(id, head.a, head.b, patches, at, tick);
+        diagnostics.put(id, new Diagnostic(selected,
+                selectedSolution instanceof ContactSolution.Solved solved ? Optional.of(solved.trace())
+                        : Optional.empty(),
+                selectedSolution instanceof ContactSolution.Refused refused ? Optional.of(refused) : Optional.empty(),
+                impacts.size()));
         opened.epochGeneration = generation;
         episodes.put(id, opened);
         live.put(pair, opened);
         dirty.add(id.a());
+        notifyTransition(id, opened.history.getLast());
         event(EventKind.OPENED, id, 0, impacts.size() + " patch(es)");
         if (best < 0) {
             opened.armed = false;
@@ -594,6 +629,7 @@ public final class ContactEpisodeBook {
         long ceiling = config.caps().maxJoulesPerEpisode();
         WorkLedger admitted = episode.ledger.admit(joules, ceiling).orElse(null);
         if (admitted == null) {
+            event(EventKind.LEDGER_MISMATCH, episode.id, joules, "admission arithmetic refused");
             event(EventKind.MATH_REFUSED, episode.id, joules, "the ledger refused the arithmetic");
             episode.armed = false;
             return;
@@ -799,6 +835,10 @@ public final class ContactEpisodeBook {
                 case REFUSED -> EventKind.REFUSED_COMMIT;
             };
         }, episode == null ? null : episode.id, receipt.consumedA() + receipt.consumedB(), ack.detail());
+        if (episode != null && ack.outcome() == Ack.Outcome.APPLIED) {
+            finishIfDone(episode, EpisodeReason.COMMITTED, Mark.NONE);
+            ack = new Ack(ack.outcome(), ack.detail(), episode.version);
+        }
         publish();
         return ack;
     }
@@ -809,10 +849,12 @@ public final class ContactEpisodeBook {
                 ? slice.reserved() - consumed : receipt.refused();
         if (receipt.consumedA() > slice.toA() || receipt.consumedB() > slice.toB()
                 || refused > slice.reserved() - consumed) {
+            event(EventKind.LEDGER_MISMATCH, episode.id, consumed, "receipt exceeds its reservation");
             return new Ack(Ack.Outcome.REJECTED, "receipt exceeds its reservation", episode.version);
         }
         WorkLedger next = episode.ledger.settle(slice.reserved(), consumed, refused).orElse(null);
         if (next == null) {
+            event(EventKind.LEDGER_MISMATCH, episode.id, consumed, "ledger refused the settlement");
             return new Ack(Ack.Outcome.REJECTED, "the ledger refused the settlement", episode.version);
         }
         episode.ledger = next;
@@ -842,7 +884,6 @@ public final class ContactEpisodeBook {
         } else if (episode.state == EpisodeState.DEFERRED) {
             episode.held = settledTarget(episode, receipt.outcome());
         }
-        finishIfDone(episode, override != null ? override : EpisodeReason.COMMITTED, Mark.NONE);
         durable(episode);
         return new Ack(Ack.Outcome.APPLIED, receipt.outcome().name().toLowerCase(java.util.Locale.ROOT),
                 episode.version);
@@ -984,6 +1025,58 @@ public final class ContactEpisodeBook {
         return snapshot;
     }
 
+    /** @return retained opening evidence, or empty for an evicted or rehydrated episode */
+    public Optional<Diagnostic> diagnostic(EpisodeId id) {
+        Diagnostic diagnostic = diagnostics.get(id);
+        if (diagnostic != null) {
+            return Optional.of(diagnostic);
+        }
+        Optional<Diagnostic> fromA = diagnosticIn(recentByShip.get(id.a()), id);
+        return fromA.isPresent() || id.b().isEmpty() ? fromA : diagnosticIn(recentByShip.get(id.b().get()), id);
+    }
+
+    private static Optional<Diagnostic> diagnosticIn(Deque<RecentDiagnostic> history, EpisodeId id) {
+        if (history != null) {
+            for (RecentDiagnostic item : history) {
+                if (item.episode().id().equals(id)) {
+                    return Optional.ofNullable(item.diagnostic());
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The bounded closed-episode history of a ship, oldest first. */
+    public List<EpisodeRecord> recentOf(ShipKey ship) {
+        Deque<RecentDiagnostic> history = recentByShip.get(ship);
+        if (history == null) {
+            return List.of();
+        }
+        return history.stream().map(RecentDiagnostic::episode).toList();
+    }
+
+    /** The latest discovery decision for this ship, including refusals that opened no episode. */
+    public Optional<CollisionWitnessTracker.Result> latestWitness(ShipKey ship) {
+        return Optional.ofNullable(latestWitness.get(ship));
+    }
+
+    private void rememberWitness(ShipKey ship, CollisionWitnessTracker.Result result) {
+        if (!latestWitness.containsKey(ship) && latestWitness.size() == MAX_WITNESS_SHIPS) {
+            latestWitness.remove(latestWitness.keySet().iterator().next());
+        }
+        latestWitness.put(ship, result);
+    }
+
+    /** Register a server-thread observer. It observes decisions and must never affect them. */
+    public void useEventObserver(Consumer<Event> observer) {
+        eventObserver = Objects.requireNonNull(observer, "observer");
+    }
+
+    /** Register an observer for actual state transitions, not physics steps. */
+    public void useTransitionObserver(Consumer<TransitionNotice> observer) {
+        transitionObserver = Objects.requireNonNull(observer, "observer");
+    }
+
     /** @return this boot's generation */
     public long generation() {
         return generation;
@@ -1053,11 +1146,31 @@ public final class ContactEpisodeBook {
     private void retireIfFinished(Live episode) {
         if (episode.state.terminal() && episode.ledger.reserved() == 0 && episodes.remove(episode.id) != null) {
             live.remove(new PairKey(episode.id.a(), episode.id.b()), episode);
-            recent.addLast(episode.record());
+            EpisodeRecord record = episode.record();
+            RecentDiagnostic item = new RecentDiagnostic(record, diagnostics.get(episode.id));
+            remember(episode.id.a(), item);
+            episode.id.b().ifPresent(ship -> remember(ship, item));
+            recent.addLast(record);
             while (recent.size() > MAX_RECENT) {
-                recent.removeFirst();
+                diagnostics.remove(recent.removeFirst().id());
             }
             dirty.add(episode.id.a());
+            event(EventKind.RETIRED, episode.id, episode.ledger.consumed(), episode.state.name());
+        }
+    }
+
+    private void remember(ShipKey ship, RecentDiagnostic item) {
+        Deque<RecentDiagnostic> history = recentByShip.remove(ship);
+        if (history == null) {
+            if (recentByShip.size() == MAX_HISTORY_SHIPS) {
+                recentByShip.remove(recentByShip.keySet().iterator().next());
+            }
+            history = new ArrayDeque<>();
+        }
+        recentByShip.put(ship, history);
+        history.addLast(item);
+        while (history.size() > MAX_RECENT_PER_SHIP) {
+            history.removeFirst();
         }
     }
 
@@ -1100,12 +1213,23 @@ public final class ContactEpisodeBook {
             episode.held = to;
         }
         episode.sequence++;
-        episode.history.addLast(new EpisodeRecord.Transition(episode.sequence, from, to, reason, tick, at));
+        EpisodeRecord.Transition transition = new EpisodeRecord.Transition(
+                episode.sequence, from, to, reason, tick, at);
+        episode.history.addLast(transition);
         while (episode.history.size() > EpisodeRecord.MAX_HISTORY) {
             episode.history.removeFirst();
         }
         dirty.add(episode.id.a());
         episode.touch();
+        notifyTransition(episode.id, transition);
+    }
+
+    private void notifyTransition(EpisodeId id, EpisodeRecord.Transition transition) {
+        try {
+            transitionObserver.accept(new TransitionNotice(id, transition));
+        } catch (RuntimeException ignored) {
+            // Diagnostics never decide the transaction.
+        }
     }
 
     private void floor(PairKey pair, Mark mark) {
@@ -1183,9 +1307,15 @@ public final class ContactEpisodeBook {
     private void event(EventKind kind, EpisodeId id, long joules, String detail) {
         stateVersion++;
         counts.merge(kind, 1L, Long::sum);
-        events.addLast(new Event(tick, kind, Optional.ofNullable(id), joules, detail));
+        Event event = new Event(tick, kind, Optional.ofNullable(id), joules, detail);
+        events.addLast(event);
         while (events.size() > MAX_EVENTS) {
             events.removeFirst();
+        }
+        try {
+            eventObserver.accept(event);
+        } catch (RuntimeException ignored) {
+            // An observer cannot break the authoritative collision transaction.
         }
     }
 

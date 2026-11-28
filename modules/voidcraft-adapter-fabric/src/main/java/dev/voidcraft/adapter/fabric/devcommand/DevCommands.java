@@ -25,6 +25,7 @@ import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
@@ -173,7 +174,12 @@ public final class DevCommands {
                         .executes(ctx -> runReporting(ctx, () ->
                                 String.join("\n", requireGateway().collisionEpisodes(false))))
                         .then(Commands.literal("trace").executes(ctx -> runReporting(ctx, () ->
-                                String.join("\n", requireGateway().collisionEpisodes(true))))));
+                                String.join("\n", requireGateway().collisionEpisodes(true))))))
+                .then(Commands.literal("stats")
+                        .executes(ctx -> runReporting(ctx, () ->
+                                String.join("\n", requireGateway().collisionStats(false))))
+                        .then(Commands.literal("reset").executes(ctx -> runReporting(ctx, () ->
+                                String.join("\n", requireGateway().collisionStats(true))))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> collisionCommands() {
@@ -468,7 +474,33 @@ public final class DevCommands {
                 .then(inspectNode("automation"))
                 .then(inspectNode("defense"))
                 .then(inspectNode("surface"))
+                .then(inspectCollisionNode())
                 .then(inspectNode("transporter"));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> inspectCollisionNode() {
+        return Commands.literal("collision").then(Commands.argument("ship", StringArgumentType.word())
+                .executes(ctx -> collisionInspection(ctx, Optional.empty()))
+                .then(Commands.argument("episode", StringArgumentType.word()).executes(ctx ->
+                        collisionInspection(ctx, Optional.of(StringArgumentType.getString(ctx, "episode"))))));
+    }
+
+    private static int collisionInspection(CommandContext<CommandSourceStack> ctx, Optional<String> episode) {
+        return runReporting(ctx, () -> {
+            DevCommandGateway gateway = requireGateway();
+            String token = StringArgumentType.getString(ctx, "ship");
+            ShipKey ship;
+            if (token.equals("here")) {
+                ship = resolveHere(ctx, gateway).ship();
+            } else {
+                try {
+                    ship = new ShipKey(Long.parseLong(token));
+                } catch (IllegalArgumentException invalid) {
+                    throw new DevCommandGatewayException("invalid ship key '" + token + "'");
+                }
+            }
+            return String.join("\n", gateway.inspectCollision(ship, episode));
+        });
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> lintCommands() {
