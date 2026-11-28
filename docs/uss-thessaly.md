@@ -99,6 +99,10 @@ saved and shut down cleanly. Voidcraft's whole tick over the 30 s she stood: p50
 p50 2.1 ms, p95 7.8 ms). These are numbers from a shared cloud container, not the R710; F5 #690's harness owns the
 gate.
 
+In a real client (Xvfb, software rendering) the Issue #494 hull witness found server and client agree exactly:
+234,695 blocks, 104 active columns, the same SHA-256 over every block's state, and photographed her
+([`verification/adr-0174-five-class/real-client/`](../verification/adr-0174-five-class/real-client/README.md)).
+
 ## Deviations from the plan
 
 - **Size.** The plan proposed about 180 m, below the capital cut. A hull of that size falls in the gap that

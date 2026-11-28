@@ -41,7 +41,8 @@ def main():
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--unpatched", action="store_true",
                         help="negative control: disable only the mapper hook in generated outputs (Strake only)")
-    parser.add_argument("--ships", nargs="+", choices=["strake", "tempest", "cosco", "endeavour"],
+    parser.add_argument("--ships", nargs="+", choices=["strake", "tempest", "cosco", "endeavour", "endeavour4",
+                                                       "endeavour5", "thessaly", "concordance"],
                         default=["strake", "tempest", "cosco", "endeavour"])
     parser.add_argument("--out", type=Path, default=ROOT / "build/reports/large-hull-visibility")
     parser.add_argument("--java", default=shutil.which("java"))

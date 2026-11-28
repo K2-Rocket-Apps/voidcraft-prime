@@ -1,0 +1,29 @@
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS installed ship=thessaly reload=false remesh=false
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS GPU Mesa / llvmpipe (LLVM 20.1.2, 256 bits)
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doDaylightCycle is now set to: false
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doWeatherCycle is now set to: false
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Gamerule doMobSpawning is now set to: false
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Set the time to 6000
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Spawning the USS Thessaly as spawned ship 1: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] Arena: x=0 y=-59 z=127 (61 x 193 blocks, pads at y=-60; 52 chunks kept loaded)
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] USS Thessaly built: 234634 blocks in 70 plans over 12 ticks; commit ms per plan p50 30.4, p95 102.7, max 182.1; 0 residency waits
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] USS Thessaly built: 234646 blocks, 6553 components discovered
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] USS Thessaly: crew at engineering
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] USS Thessaly: engineer set 9 warp cores to their coolable line (1024 W a standard core, a supercapital or strategic core its own line) so none overheats (#241, ADR-0174)
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] USS Thessaly: the setup engineer stood down; every console is free
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] Arena: 84 of its 52 chunks kept loaded, under the pads and pylons the ships stand on; the rest loads as you go near it
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] USS Thessaly spawned as ship#1 at cell(0, -59, 127): 6553 components discovered. Her airlocks cycle as you walk up to them; every console is free. /voidcraftdev ship despawn 1 takes her away.
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat [SPAWN] Crews at stations. Phase: RUNNING
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS authoritative target thessaly id=4 bounds=(-28669982 128 12289927) < (-28669922 170 12290167)
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Set own game mode to Spectator Mode
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS PASS thessaly serverBlocks=234695 clientBlocks=234695 serverActive=104 clientActive=104 missing=[]
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHA256 server=36195baba15c0b3b5a6facdd37fe0c46e2c9a9cbb1b8ff952c587220e8c98e50 client=36195baba15c0b3b5a6facdd37fe0c46e2c9a9cbb1b8ff952c587220e8c98e50
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to -132.000000, 38.800000, 141.400000
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT thessaly-starboard-high
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to 132.000000, 38.800000, 141.400000
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT thessaly-port-high
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to -100.800000, 22.000000, 295.000000
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT thessaly-bow-quarter
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS chat Teleported HullWitness to 4.800000, 178.000000, 127.000000
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS SHOT thessaly-dorsal
+[Render thread/INFO] (voidcraft/large-hull-witness) HULLWITNESS DONE thessaly
