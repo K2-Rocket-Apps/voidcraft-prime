@@ -376,6 +376,10 @@ jobs:
         shell: bash
         run: ./scripts/client-smoke.sh
 
+      - name: Exercise Ship Assembly Core on a dedicated server
+        shell: bash
+        run: bash ./scripts/ship-assembly-live.sh
+
       - name: Capture cutaway, creative tab, and dense-hull frame times
         shell: bash
         run: bash ./verification/issue-134-layered-hull/capture.sh
@@ -393,6 +397,7 @@ jobs:
           path: |
             build/reports/hull-preview/**
             build/reports/repair-assets/**
+            build/reports/issue-815-assembly/**
             build/reports/runtime/**
           retention-days: 14
           if-no-files-found: warn

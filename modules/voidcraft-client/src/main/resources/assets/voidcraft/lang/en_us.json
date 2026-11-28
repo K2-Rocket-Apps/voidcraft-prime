@@ -1,4 +1,5 @@
 {
+  "block.voidcraft.ship_assembly_core": "Ship Assembly Core",
   "block.voidcraft.drone_bay_feed": "Repair Bay Power Feed",
   "block.voidcraft.drone_bay_leaf": "Repair Bay Hatch Leaf",
   "voidcraft.tactical.banks.nullstar_auto.on": "AUTO NULL: ON",
