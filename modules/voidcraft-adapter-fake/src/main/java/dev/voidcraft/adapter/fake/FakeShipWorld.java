@@ -126,6 +126,7 @@ public final class FakeShipWorld {
     private boolean sectionReads;
     private final List<ShipLifecycleListener> lifecycleListeners = new ArrayList<>();
     private final List<ShipStructureListener> structureListeners = new ArrayList<>();
+    private java.util.function.BiConsumer<ShipKey, BlockCell> blockReplaced = (ship, cell) -> { };
 
     private final Directory directory = new Directory();
     private final State state = new State();
@@ -692,7 +693,8 @@ public final class FakeShipWorld {
     public void authorBlockChange(ShipKey key, BlockMutation mutation) {
         Objects.requireNonNull(mutation, "mutation");
         FakeShip ship = require(key);
-        boolean occupied = ship.blocks().containsKey(mutation.cell());
+        BlockTypeId previous = ship.blocks().get(mutation.cell());
+        boolean occupied = previous != null;
         StructureChangeKind kind;
         if (mutation instanceof BlockMutation.RemoveBlock) {
             if (!occupied) {
@@ -718,6 +720,7 @@ public final class FakeShipWorld {
         } else {
             throw new IllegalArgumentException("unknown fake block mutation " + mutation.getClass());
         }
+        reportReplacement(ship, mutation.cell(), previous);
         ShipStructureChange change = new ShipStructureChange(
                 ship.handle(), BlockRegion.of(mutation.cell()), kind, tick, Optional.empty());
         for (ShipStructureListener listener : List.copyOf(structureListeners)) {
@@ -749,17 +752,28 @@ public final class FakeShipWorld {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(facing, "facing");
         FakeShip ship = require(key);
-        boolean occupied = ship.blocks().containsKey(cell);
-        ship.blocks().put(cell, type);
+        BlockTypeId previous = ship.blocks().put(cell, type);
         ship.facings().put(cell, facing);
+        reportReplacement(ship, cell, previous);
         ShipStructureChange change = new ShipStructureChange(
                 ship.handle(),
                 BlockRegion.of(cell),
-                occupied ? StructureChangeKind.BLOCKS_REPLACED : StructureChangeKind.BLOCKS_ADDED,
+                previous != null ? StructureChangeKind.BLOCKS_REPLACED : StructureChangeKind.BLOCKS_ADDED,
                 tick,
                 Optional.empty());
         for (ShipStructureListener listener : List.copyOf(structureListeners)) {
             listener.onStructureChanged(change);
+        }
+    }
+
+    /** Sets the exact replacement observer used by a server composition. */
+    public void onBlockReplacement(java.util.function.BiConsumer<ShipKey, BlockCell> listener) {
+        blockReplaced = Objects.requireNonNull(listener, "listener");
+    }
+
+    private void reportReplacement(FakeShip ship, BlockCell cell, BlockTypeId previous) {
+        if (!Objects.equals(previous, ship.blocks().get(cell))) {
+            blockReplaced.accept(ship.handle().ship(), cell);
         }
     }
 
@@ -1591,8 +1605,6 @@ public final class FakeShipWorld {
                         listener.onStructureChanged(change);
                     }
                 }
-                return ShipResult.of(
-                        new CommittedPlan(plan.plan(), ship.handle(), tick, plan.mutations().size()));
             } catch (RuntimeException failed) {
                 before.forEach((cell, type) -> {
                     if (type.isPresent()) {
@@ -1617,6 +1629,10 @@ public final class FakeShipWorld {
                 });
                 throw failed;
             }
+            if (notifyStructure) {
+                before.forEach((cell, type) -> reportReplacement(ship, cell, type.orElse(null)));
+            }
+            return ShipResult.of(new CommittedPlan(plan.plan(), ship.handle(), tick, plan.mutations().size()));
         }
 
         @Override

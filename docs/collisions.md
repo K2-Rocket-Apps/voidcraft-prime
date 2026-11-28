@@ -1,5 +1,8 @@
 # Collisions
 
+The collision material and retained-wear contract is specified in
+[ADR-0175](decisions/0175-mechanical-hull-materials.md), including the versioned calibration table.
+
 This is the living reference for the collision and destruction work (epic #643, master plan
 [`docs/design/collision-destruction-master-plan.md`](design/collision-destruction-master-plan.md), owner decisions
 [`docs/design/collision-owner-decisions.md`](design/collision-owner-decisions.md), ADR-0161). It starts with what

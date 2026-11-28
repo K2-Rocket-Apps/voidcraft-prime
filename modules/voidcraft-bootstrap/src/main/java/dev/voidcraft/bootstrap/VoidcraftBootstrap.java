@@ -1185,6 +1185,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         shieldPower.useDistribution(helm);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
         DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
+        ships.onBlockReplacement(damageState::replaced);
         // ADR-0067 D6: a ship no claim names can be fought unless the operator says otherwise
         // (-Dvoidcraft.damage.unclaimed=protected). A claim always decides for the ship it names.
         // Issue #314, ADR-0123: the side of every match ship and who crews each, written only by the match runtime.

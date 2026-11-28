@@ -89,6 +89,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -382,12 +383,21 @@ public final class VsShipAdapter {
         return record != null && record.handle().equals(ship) ? record.dimension() : null;
     }
 
+    boolean ownsCollisionCell(ShipHandle ship, ServerLevel level, BlockPos pos) {
+        if (blockReadRefusalFor(ship).isPresent()) {
+            return false;
+        }
+        Ship owner = ValkyrienSkies.api().getShipManagingBlock(level, pos);
+        return owner != null && owner.getId() == byKey.get(ship.ship()).engineId();
+    }
+
     /** How many times the physics callback has fired; the range's common physics step (#659, #644). */
     public long physicsStep() {
         return physicsFirings.get();
     }
 
     private final Map<ShipKey, BlockRegion> authoredRegions = new LinkedHashMap<>();
+    private BiConsumer<ShipKey, BlockCell> blockReplaced = (ship, cell) -> { };
     private final AtomicReference<List<PhysicsShipView>> physicsViews =
             new AtomicReference<>(List.of());
     private final ConcurrentHashMap<Long, PhysicsForceSnapshot> physicsSnapshots =
@@ -846,8 +856,13 @@ public final class VsShipAdapter {
         indexPublicationGate = Objects.requireNonNull(gate, "gate");
     }
 
+    /** Receives exact block replacements, including successful ordinary Ship API repair plans. */
+    public void onBlockReplacement(BiConsumer<ShipKey, BlockCell> listener) {
+        blockReplaced = Objects.requireNonNull(listener, "listener");
+    }
+
     /** Platform hook for any successful server-authored block state mutation. */
-    public static void observeAuthoredBlockChange(ServerLevel level, BlockPos position) {
+    public static void observeAuthoredBlockChange(ServerLevel level, BlockPos position, boolean replacedType) {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(position, "position");
         if (!level.getServer().isSameThread()) {
@@ -855,7 +870,7 @@ public final class VsShipAdapter {
         }
         VsShipAdapter adapter = ACTIVE_BY_SERVER.get(level.getServer());
         if (adapter != null) {
-            adapter.queueAuthoredCell(level, position);
+            adapter.queueAuthoredCell(level, position, replacedType);
         }
     }
 
@@ -2506,7 +2521,7 @@ public final class VsShipAdapter {
         return Optional.empty();
     }
 
-    private void queueAuthoredCell(ServerLevel level, BlockPos position) {
+    private void queueAuthoredCell(ServerLevel level, BlockPos position, boolean replacedType) {
         Ship managed = ValkyrienSkies.api().getShipManagingBlock(level, position);
         if (managed == null) {
             return;
@@ -2515,13 +2530,15 @@ public final class VsShipAdapter {
         // The transfer census fingerprints actual states, including system projections and edits while fenced.
         if (record != null) { record.transferCellChanged(); }
         capitalDragFor(managed.getId()).workload().changed();
-        if (PROJECTED_STATE_MUTATION_DEPTH.get() > 0) { return; }
-        if (record == null || (record.state() != ShipLifecycleState.ACTIVE
-                && record.state() != ShipLifecycleState.DISCOVERED)) {
+        if (record == null || PROJECTED_STATE_MUTATION_DEPTH.get() > 0) { return; }
+        BlockCell cell = new BlockCell(position.getX(), position.getY(), position.getZ());
+        if (replacedType) {
+            blockReplaced.accept(record.key(), cell);
+        }
+        if (record.state() != ShipLifecycleState.ACTIVE && record.state() != ShipLifecycleState.DISCOVERED) {
             return;
         }
-        BlockRegion cell = BlockRegion.of(new BlockCell(position.getX(), position.getY(), position.getZ()));
-        authoredRegions.merge(record.key(), cell, VsShipAdapter::union);
+        authoredRegions.merge(record.key(), BlockRegion.of(cell), VsShipAdapter::union);
     }
 
     private final class TransferHost implements VsShipTransfer.Host {
@@ -3362,9 +3379,6 @@ public final class VsShipAdapter {
                         listener.onStructureChanged(change);
                     }
                 }
-                return ShipResult.of(
-                        new CommittedPlan(
-                                plan.plan(), record.handle(), tick, plan.mutations().size()));
             } catch (RuntimeException failed) {
                 ShipApiContractViolation rollbackFailure = null;
                 for (Map.Entry<BlockPos, BlockState> entry : before.entrySet()) {
@@ -3388,6 +3402,16 @@ public final class VsShipAdapter {
                 }
                 throw failed;
             }
+            // Silent transactions (DamageEngine) own the integrity changes and their undo. Only a successful
+            // ordinary commit can invalidate wear here, after block preflight and the rollback window.
+            if (notifyStructure) {
+                before.forEach((pos, original) -> {
+                    if (original.getBlock() != level.getBlockState(pos).getBlock()) {
+                        blockReplaced.accept(record.key(), new BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+                    }
+                });
+            }
+            return ShipResult.of(new CommittedPlan(plan.plan(), record.handle(), tick, plan.mutations().size()));
         }
 
         @Override

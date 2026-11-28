@@ -727,7 +727,8 @@ public final class DamagePipeline {
         List<ComponentStrike> found = List.of();
         for (DamageOccupant occupant : hull.occupantsAt(cell)) {
             ComponentHealth before = pendingHealth.getOrDefault(occupant.key(), occupant.health());
-            ComponentHealth after = nextHealth(before, strike);
+            ComponentHealth after = ComponentStrike.healthAfterCellDamage(
+                    before, strike.integrityRemoved(), strike.destroyed());
             if (after.current() == before.current()) {
                 continue;
             }
@@ -977,14 +978,6 @@ public final class DamagePipeline {
             return new BlockMutation.RemoveBlock(cell);
         }
         return new BlockMutation.SetBlock(cell, remnant);
-    }
-
-    private static ComponentHealth nextHealth(ComponentHealth before, CellStrike strike) {
-        if (strike.destroyed()) {
-            return before.withCurrent(0);
-        }
-        int next = Math.max(0, before.current() - strike.integrityRemoved());
-        return before.withCurrent(next);
     }
 
     private static ModelVector toModel(ShipFrame frame, WorldVector incoming) {
