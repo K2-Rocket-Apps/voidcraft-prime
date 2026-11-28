@@ -295,6 +295,58 @@ class OriginalHullTest {
     }
 
     /**
+     * Her grid is one power network as the engine joins it: face-adjacent trunk cells, reactor cores and storage banks
+     * are nodes of one network, and every powered fitting has such a node beside it, so nothing aboard is fed by a
+     * fragment with no plant on it. The in-process spawn found the router's first grids in hundreds of fragments with
+     * nearly every load shed; {@code SpawnOriginalCapitalTest} reads the engine's own allocation for the same thing.
+     */
+    @ParameterizedTest
+    @MethodSource("ships")
+    void herGridIsOneNetworkAndFeedsEveryFitting(Ship ship) {
+        ShipworksBuild b = ship.build();
+        BlockTypeId trunk = GradedBlocks.variant(PowerTypes.CONDUIT_BLOCK, ship.grade());
+        java.util.Set<BlockCell> nodes = new java.util.HashSet<>();
+        b.ship.blocks().forEach((cell, placement) -> {
+            if (placement.type().equals(trunk)) {
+                nodes.add(cell);
+            }
+        });
+        b.plants.values().forEach(nodes::addAll);
+        b.fitted.forEach((cell, what) -> {
+            if (what.startsWith("storage")) {
+                nodes.add(cell);
+            }
+        });
+        BlockCell start = b.plants.values().iterator().next().get(0);
+        java.util.Set<BlockCell> reached = new java.util.HashSet<>();
+        java.util.ArrayDeque<BlockCell> queue = new java.util.ArrayDeque<>(List.of(start));
+        reached.add(start);
+        while (!queue.isEmpty()) {
+            BlockCell c = queue.poll();
+            for (int[] f : ShipworksBuild.FACES) {
+                BlockCell next = new BlockCell(c.x() + f[0], c.y() + f[1], c.z() + f[2]);
+                if (nodes.contains(next) && reached.add(next)) {
+                    queue.add(next);
+                }
+            }
+        }
+        System.out.printf("ORIGINALNETWORK %s nodes=%d reached=%d%n", ship, nodes.size(), reached.size());
+        List<BlockCell> stray = nodes.stream().filter(c -> !reached.contains(c)).limit(10).toList();
+        assertTrue(stray.isEmpty(), ship + "'s grid is in more than one network; e.g. " + stray);
+        List<String> unfed = new ArrayList<>();
+        for (BlockCell fitting : b.powered) {
+            boolean fed = nodes.contains(fitting);
+            for (int[] f : ShipworksBuild.FACES) {
+                fed |= reached.contains(new BlockCell(fitting.x() + f[0], fitting.y() + f[1], fitting.z() + f[2]));
+            }
+            if (!fed) {
+                unfed.add(b.fitted.get(fitting) + " at " + fitting);
+            }
+        }
+        assertTrue(unfed.isEmpty(), ship + " has fittings beside no node of her network: " + unfed);
+    }
+
+    /**
      * Her component manifest, family by family (each family named by its standard block), as her doc in
      * {@code docs/uss-thessaly.md} or {@code docs/uss-concordance.md} records it, so the doc and the generator
      * cannot drift apart.
@@ -332,7 +384,7 @@ class OriginalHullTest {
                     Map.entry("launcher_magazine", 12L), Map.entry("launcher_mount", 6L),
                     Map.entry("life_support_unit", 8L), Map.entry("lift_engine", 64L), Map.entry("main_engine", 21L),
                     Map.entry("nullstar_launcher", 4L), Map.entry("pattern_buffer", 2L), Map.entry("phaser_array", 18L),
-                    Map.entry("pointdefense_mount", 12L), Map.entry("power_conduit", 6257L),
+                    Map.entry("pointdefense_mount", 12L), Map.entry("power_conduit", 6736L),
                     Map.entry("power_storage", 9L), Map.entry("pressure_door", 8L), Map.entry("reactor_core", 9L),
                     Map.entry("search_array", 2L), Map.entry("shield_emitter", 18L), Map.entry("spinal_mount", 2L),
                     Map.entry("survey_array", 2L), Map.entry("thruster", 40L), Map.entry("tractor_emitter", 2L),
@@ -347,7 +399,7 @@ class OriginalHullTest {
                     Map.entry("launcher_magazine", 12L), Map.entry("launcher_mount", 6L),
                     Map.entry("life_support_unit", 12L), Map.entry("lift_engine", 12L), Map.entry("main_engine", 18L),
                     Map.entry("nullstar_launcher", 6L), Map.entry("pattern_buffer", 4L), Map.entry("phaser_array", 24L),
-                    Map.entry("pointdefense_mount", 24L), Map.entry("power_conduit", 5595L),
+                    Map.entry("pointdefense_mount", 24L), Map.entry("power_conduit", 9263L),
                     Map.entry("power_storage", 12L), Map.entry("pressure_door", 8L), Map.entry("reactor_core", 12L),
                     Map.entry("search_array", 4L), Map.entry("shield_emitter", 30L), Map.entry("spinal_mount", 1L),
                     Map.entry("survey_array", 3L), Map.entry("thruster", 68L), Map.entry("tractor_emitter", 4L),

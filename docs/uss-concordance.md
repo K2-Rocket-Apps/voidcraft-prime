@@ -21,7 +21,7 @@ degrees, and a sensor mast rises from the spindle's crown.
 | Ring | 140 m centreline diameter, 23 m wide, 163 m across its outer face |
 | Across the pods / height | 200 m / 84 m to the mast head (the spindle's crown is at 40 m) |
 | Decks | 6 (floors at y 6, 11, 16, 21, 26, 31; deckhead 36) |
-| Blocks | 147,277 |
+| Blocks | 147,283 |
 | Bound | 200 × 84 × 200 = 3,360,000 cells |
 | Size class | Capital (ADR-0082) by bound: 3.36 million cells against the 2-million-cell cutoff |
 | Shell | Two layers: strategic hull plate over strategic armour |
@@ -58,7 +58,7 @@ Measured from the built blueprint and pinned by `OriginalHullTest.herManifestIsT
 | Computer cores | 2 |
 | Hull cameras | 6 |
 | Airlocks | 2 |
-| Strategic power conduit | 5,595 cells |
+| Strategic power conduit | 9,263 cells |
 
 Plus two bridges' stations (the flag bridge on deck 5 and the battle bridge on deck 4, both in the spindle), an
 Engineering console in each plant and a Transporter Operations console in each transporter room.
@@ -82,10 +82,10 @@ All numbers are from `OriginalHullTest`, from the shipped tuning and the five-cl
 | Whole combat load | 350,292 W |
 | Plant loss | Losing any one plant leaves 472,248 W against the 167,712 W essential load |
 | Pod loss | A pod carries three of her 18 mains and one of six coils; her lift engines are on the ring, so a pod's loss costs none of her lift |
-| Trunk | Strategic conduit (2,048 W a cell) laid as a closed ring on every deck and round the ring itself, with risers at every stair; the router reaches every fitting. No test cuts it yet |
-| Mass | 465,508 t |
-| Lift / weight | 1.68 |
-| Mains acceleration | 24.7 m/s² |
+| Trunk | Strategic conduit (2,048 W a cell) laid as a closed ring on every deck and round the ring itself, with risers at every stair. The router reaches every fitting and stitches every fragment into one network: `OriginalHullTest` checks it is one, and the engine in `SpawnOriginalCapitalTest` serves all 189 loads (185.7 kW). No test cuts it yet |
+| Mass | 470,895 t |
+| Lift / weight | 1.66 |
+| Mains acceleration | 24.5 m/s² |
 
 ## Live verification
 
@@ -97,7 +97,8 @@ p50 2.1 ms, p95 7.8 ms). These are numbers from a shared cloud container, not th
 gate.
 
 In a real client (Xvfb, software rendering) the Issue #494 hull witness found server and client agree exactly:
-147,277 blocks, 148 active columns, the same SHA-256 over every block's state, and photographed her
+147,277 blocks, 148 active columns, the same SHA-256 over every block's state, and photographed her (that run predates
+the grid fix below, which laid six more conduit cells; the witness now expects 147,283)
 ([`verification/adr-0174-five-class/real-client/`](../verification/adr-0174-five-class/real-client/README.md)).
 
 ## Deviations from the plan

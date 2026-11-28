@@ -77,6 +77,8 @@ final class ShipworksBuild {
     final Map<BlockCell, String> rooms = new LinkedHashMap<>();
     /** Every generator, by the plant it belongs to (for the single-point-of-failure tests). */
     final Map<String, List<BlockCell>> plants = new LinkedHashMap<>();
+    /** The ring-main cells {@link #ringMains} laid, as distinct from the feeders {@link #route} adds to them. */
+    final java.util.Set<BlockCell> mains = new java.util.HashSet<>();
     int[] floors = new int[0];
     int deckhead;
 
@@ -536,9 +538,10 @@ final class ShipworksBuild {
     }
 
     /**
-     * Ring mains: on every deck, the floor cells either side of the corridor become trunk, joined across at both ends
-     * into one closed loop, with a riser between decks at every stair flight's foot and head. A cut anywhere leaves
-     * every cell still connected the other way round.
+     * Ring mains: on every deck, the floor cells either side of the corridor become trunk, with a riser between decks
+     * at every stair flight's foot and head. Where a corridor turns back inside the hull its two sides meet; where it
+     * runs out through the hull they do not, so the mains alone can be fragments. {@link #route} stitches every
+     * fragment into one network afterwards.
      */
     int ringMains(BlockTypeId trunk, CorridorPlan corridor, List<int[]> risers) {
         int laid = 0;
@@ -548,6 +551,7 @@ final class ShipworksBuild {
                     if (corridor.besideWalk(x, z) && interior(x, floor, z) && DECK.equals(at(x, floor, z))
                             && free(new BlockCell(x, floor, z))) {
                         set(x, floor, z, trunk);
+                        mains.add(new BlockCell(x, floor, z));
                         laid++;
                     }
                 }
@@ -558,6 +562,7 @@ final class ShipworksBuild {
                 BlockCell cell = new BlockCell(riser[0], y, riser[1]);
                 if (interior(riser[0], y, riser[1]) && free(cell) && !clearAt(riser[0], y, riser[1])) {
                     set(riser[0], y, riser[1], trunk);
+                    mains.add(cell);
                     laid++;
                 }
             }
@@ -698,7 +703,226 @@ final class ShipworksBuild {
                 conduits += lay(trunk, i, state, grid);
             }
         }
+        conduits += stitch(trunk, state, grid);
         return new Report(conduits, List.copyOf(unreached));
+    }
+
+    /**
+     * Joins the grid into one network as the power engine sees it: face-adjacent trunk cells, reactor cores and
+     * storage banks are one network, and a load is fed by the network of a node beside it. The ring mains and the
+     * routed feeders can leave fragments (a plant's seed conduit, a deck's main where its corridor runs out through
+     * the hull), so a load beside a fragment with no plant on it would be shed. One Prim-style pass grows outward from
+     * the fragment holding the most cores through the same routable cells {@link #route} uses, and every time it
+     * reaches another fragment lays the cheapest path to it and adopts it: linear in the hull, one search in all.
+     *
+     * @return conduit cells laid
+     */
+    private int stitch(BlockTypeId trunk, byte[] state, boolean[] grid) {
+        int n = nx * ny * nz;
+        boolean[] node = grid.clone();
+        // Every trunk block is a node, including one the router never saw (a main laid in a cell kept clear later).
+        for (int x = x0; x < x0 + nx; x++) {
+            for (int y = y0; y < y0 + ny; y++) {
+                for (int z = z0; z < z0 + nz; z++) {
+                    if (trunk.equals(at(x, y, z))) {
+                        node[index(x, y, z)] = true;
+                    }
+                }
+            }
+        }
+        java.util.Set<Integer> cores = new java.util.HashSet<>();
+        for (List<BlockCell> plant : plants.values()) {
+            for (BlockCell core : plant) {
+                if (inGrid(core.x(), core.y(), core.z())) {
+                    node[index(core.x(), core.y(), core.z())] = true;
+                    cores.add(index(core.x(), core.y(), core.z()));
+                }
+            }
+        }
+        for (Map.Entry<BlockCell, String> fitting : fitted.entrySet()) {
+            BlockCell c = fitting.getKey();
+            if (fitting.getValue().startsWith("storage") && inGrid(c.x(), c.y(), c.z())) {
+                node[index(c.x(), c.y(), c.z())] = true;
+            }
+        }
+        // Label the fragments.
+        int[] label = new int[n];
+        java.util.Arrays.fill(label, -1);
+        List<List<Integer>> members = new ArrayList<>();
+        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+        for (int i = 0; i < n; i++) {
+            if (!node[i] || label[i] >= 0) {
+                continue;
+            }
+            int id = members.size();
+            List<Integer> cells = new ArrayList<>();
+            label[i] = id;
+            queue.add(i);
+            while (!queue.isEmpty()) {
+                int c = queue.poll();
+                cells.add(c);
+                forEachFace(c, j -> {
+                    if (node[j] && label[j] < 0) {
+                        label[j] = id;
+                        queue.add(j);
+                    }
+                });
+            }
+            members.add(cells);
+        }
+        if (members.size() <= 1) {
+            return 0;
+        }
+        int main = 0;
+        int best = -1;
+        for (int id = 0; id < members.size(); id++) {
+            int held = 0;
+            for (int c : members.get(id)) {
+                if (cores.contains(c)) {
+                    held++;
+                }
+            }
+            int score = held * 1_000_000 + members.get(id).size();
+            if (score > best) {
+                best = score;
+                main = id;
+            }
+        }
+        boolean[] joined = new boolean[members.size()];
+        joined[main] = true;
+        int remaining = members.size() - 1;
+        int[] dist = new int[n];
+        int[] prev = new int[n];
+        java.util.Arrays.fill(dist, Integer.MAX_VALUE);
+        final int ring = 4;
+        @SuppressWarnings("unchecked")
+        List<Integer>[] buckets = new List[ring];
+        for (int b = 0; b < ring; b++) {
+            buckets[b] = new ArrayList<>();
+        }
+        int[] current = {0};
+        java.util.function.IntConsumer seed = c -> forEachFace(c, j -> {
+            if ((state[j] == 1 || state[j] == 2) && !node[j]) {
+                int nd = current[0] + (state[j] == 1 ? 1 : 3);
+                if (nd < dist[j]) {
+                    dist[j] = nd;
+                    prev[j] = -1;
+                    buckets[nd % ring].add(j);
+                }
+            }
+        });
+        members.get(main).forEach(seed::accept);
+        int laid = 0;
+        int empty = 0;
+        while (remaining > 0 && empty < ring) {
+            List<Integer> bucket = buckets[current[0] % ring];
+            if (bucket.isEmpty()) {
+                empty++;
+                current[0]++;
+                continue;
+            }
+            empty = 0;
+            buckets[current[0] % ring] = new ArrayList<>();
+            for (int i : bucket) {
+                if (dist[i] != current[0] || node[i]) {
+                    continue;
+                }
+                int[] reached = {-1};
+                forEachFace(i, j -> {
+                    if (reached[0] < 0 && node[j] && !joined[label[j]]) {
+                        reached[0] = label[j];
+                    }
+                });
+                if (reached[0] >= 0) {
+                    // Lay the path back to the grown network, then adopt the fragment it reached.
+                    for (int c = i; c >= 0; c = prev[c]) {
+                        laid += lay(trunk, c, state, grid);
+                        node[c] = true;
+                        label[c] = main;
+                        seed.accept(c);
+                    }
+                    joined[reached[0]] = true;
+                    remaining--;
+                    for (int c : members.get(reached[0])) {
+                        label[c] = main;
+                        seed.accept(c);
+                    }
+                    if (remaining == 0) {
+                        break;
+                    }
+                    continue;
+                }
+                forEachFace(i, j -> {
+                    if ((state[j] == 1 || state[j] == 2) && !node[j]) {
+                        int nd = current[0] + (state[j] == 1 ? 1 : 3);
+                        if (nd < dist[j]) {
+                            dist[j] = nd;
+                            prev[j] = i;
+                            buckets[nd % ring].add(j);
+                        }
+                    }
+                });
+            }
+            current[0]++;
+        }
+        // A fragment no routable cell reaches (a main boxed in by stairs and kept-clear space) and that feeds nothing
+        // is plating, not a network: it goes back to deck. One that holds a core or storage, or touches a fitting,
+        // stays, so the network test still names it.
+        java.util.Set<Integer> loads = new java.util.HashSet<>();
+        for (BlockCell fitting : powered) {
+            if (inGrid(fitting.x(), fitting.y(), fitting.z())) {
+                loads.add(index(fitting.x(), fitting.y(), fitting.z()));
+            }
+        }
+        java.util.Set<Integer> floorYs = new java.util.HashSet<>();
+        for (int floor : floors) {
+            floorYs.add(floor);
+        }
+        for (int id = 0; id < members.size(); id++) {
+            if (joined[id]) {
+                continue;
+            }
+            boolean feeds = false;
+            for (int c : members.get(id)) {
+                boolean[] touching = {cores.contains(c) || !trunk.equals(at(c / (ny * nz) + x0, (c / nz) % ny + y0,
+                        c % nz + z0))};
+                forEachFace(c, j -> touching[0] |= loads.contains(j));
+                feeds |= touching[0];
+            }
+            if (feeds) {
+                continue;
+            }
+            for (int c : members.get(id)) {
+                int x = c / (ny * nz) + x0;
+                int y = (c / nz) % ny + y0;
+                int z = c % nz + z0;
+                BlockCell cell = new BlockCell(x, y, z);
+                mains.remove(cell);
+                if (floorYs.contains(y)) {
+                    set(x, y, z, DECK);
+                } else {
+                    ship.clear(cell);
+                }
+                grid[c] = false;
+                state[c] = 1;
+                laid--;
+            }
+        }
+        return laid;
+    }
+
+    private void forEachFace(int i, java.util.function.IntConsumer action) {
+        int x = i / (ny * nz) + x0;
+        int y = (i / nz) % ny + y0;
+        int z = i % nz + z0;
+        for (int[] f : FACES) {
+            int ax = x + f[0];
+            int ay = y + f[1];
+            int az = z + f[2];
+            if (inGrid(ax, ay, az)) {
+                action.accept(index(ax, ay, az));
+            }
+        }
     }
 
     private int lay(BlockTypeId trunk, int i, byte[] state, boolean[] grid) {
