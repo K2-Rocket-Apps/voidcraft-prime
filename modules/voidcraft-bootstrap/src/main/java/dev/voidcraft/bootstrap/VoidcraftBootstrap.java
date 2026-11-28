@@ -675,6 +675,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.space.SpaceBeds.register();
         dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.assembly.AssemblyRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu.registerAll();
         dev.voidcraft.adapter.fabric.devcommand.ScenarioCastMenu.registerAll();
         dev.voidcraft.adapter.fabric.devcommand.DevSettingsMenu.registerAll();

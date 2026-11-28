@@ -136,6 +136,7 @@ final class ClientAssetCompletenessTest {
     private static final int TICKS_PER_SECOND = 20;
 
     private static final Class<?>[] ID_CLASSES = {
+        dev.voidcraft.adapter.fabric.assembly.AssemblyIds.class,
         RepairIds.class,
         BridgeIds.class,
         EwarIds.class,
@@ -161,6 +162,7 @@ final class ClientAssetCompletenessTest {
         dev.voidcraft.adapter.fabric.drone.RepairDroneIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
+        dev.voidcraft.adapter.fabric.assembly.AssemblyRegistrations.class,
         RepairRegistrations.class,
         BridgeRegistrations.class,
         EwarRegistrations.class,

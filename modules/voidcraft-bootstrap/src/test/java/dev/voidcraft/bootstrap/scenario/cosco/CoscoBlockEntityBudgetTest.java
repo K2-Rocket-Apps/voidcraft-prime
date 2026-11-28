@@ -104,6 +104,7 @@ class CoscoBlockEntityBudgetTest {
             Map.entry("voidcraft:power_breaker", 256L));
 
     private static final Class<?>[] ID_CLASSES = {
+        dev.voidcraft.adapter.fabric.assembly.AssemblyIds.class,
         RepairIds.class, BridgeIds.class, EwarIds.class, PropulsionIds.class, ShieldIds.class, SensorIds.class,
         PowerIds.class, AtmosphereIds.class, WeaponIds.class, LauncherIds.class, HullIds.class,
         PointDefenseIds.class, HangarIds.class, TractorIds.class, TurboliftIds.class, GravityIds.class,

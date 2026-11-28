@@ -36,18 +36,18 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-File counts refreshed on **2026-11-27** for collision diagnostics (#662), based on
-`develop` at `1360f404e` plus this change, from the tracked tree paths. The commit count names that base.
+File counts refreshed on **2026-11-27** for the Ship Assembly Core (#815), based on
+`develop` at `80cd54d2d` plus this change, from the tracked tree paths. The commit count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
-| Commits on the `develop` base | **1,591** through `1360f404e` |
+| Commits on the `develop` base | **1,599** through `80cd54d2d` |
 | ADR Markdown files in `docs/decisions/` | **178** (ADR-0172 and ADR-0173 added 2026-11-23 on `feat/repair-drone-system`) |
-| Java files under `modules/` | **3,418 production** (`src/main`) and **1,653 test-source** (`src/test`) |
-| Blockstate JSON definitions | **145**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **170**, including collision diagnostics and artificial-gravity F5 |
-| Tracked files under `scripts/` | **182**, including nested files |
+| Java files under `modules/` | **3,432 production** (`src/main`) and **1,658 test-source** (`src/test`) |
+| Blockstate JSON definitions | **146**; `ClientAssetCompletenessTest` checks registered assets |
+| Top-level directories under `verification/` | **171**, including collision and assembly-core verification |
+| Tracked files under `scripts/` | **183**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|
@@ -87,6 +87,7 @@ Annotation-based test-class and payload-channel counts are omitted rather than r
 | Ship automation: ENGAGE ALL, PURSUE & DESTROY, return fire, autopilot, kept Helm courses | Implemented through the production station pipeline; not AI | ADR-0077/0087/0091/0093/0096/0098/0100/0106 |
 | Automation Console: every automation's state, per-ship Return Fire and course-keeper switches, crew-made WHEN/IF/THEN rules | Implemented. Rules use a closed vocabulary of existing station commands, pressed from the ship's own consoles and never over a crew member; saved per ship. Return Fire and custom rules are off in a Fleet Battle. Fitted on the Endeavour and the Strake. Not yet run in a real client | ADR-0147; [`docs/automation-console.md`](docs/automation-console.md); `scripts/automation-console-smoke.sh` |
 | Survival ship ownership and crew | A player who assembles a ship owns it. A level-4 operator can commission an unclaimed ship that is not a scenario or match ship. `/shipcrew` invites, roles, and transfers. An owned ship enforces those permissions. Fleet Battle does not read the record. The Captain console's Crew tab and the Voidcraft menu's Crew invitations page call that same service. The security smoke's saved logs were rejudged 15/15; the script process itself exited 1 before that judge was on disk. `scripts/survival-crew-gui-smoke.sh` checks the crew page and the inbox | ADR-0160; [`docs/survival-ownership.md`](docs/survival-ownership.md) |
+| Ship Assembly Core | A craftable utility opens a server-owned assembly summary. Structure scanning, preview and assembly are not yet available; Confirm is disabled | [`docs/ship-assembly.md`](docs/ship-assembly.md) |
 | Ship computer (Lumen): computer core and station, a server-checked tool catalog, whole-ship control by yielding console claims, a client-side agent with local or cloud models, voice by push-to-talk or an optional local wake word ("Lumen, raise shields") | Implemented. Every ship her own computer and conversation (ADR-0141): every action is a station command from the speaker's console or the ship's own computer seat, which gives way to any crew member and keeps her orders running after the speaker leaves; nothing runs a model on the server. Exercised in a real client on Windows (`verification/lumen-live/`); no person has spoken to it yet | ADR-0136/0137/0139/0141; [`docs/lumen.md`](docs/lumen.md); `./gradlew lumenLiveEval`, `python verification/lumen-live/run.py` |
 | Shared crew work board | Implemented as the one task board that crew, automation and enemy command will share. NPC bodies and pathfinding (#45) are not built | ADR-0112; `scripts/crew-work-smoke.sh` |
 | Streamed capital hulls: USS Cosco (1,180,244 blocks) and USS Tempest (243,709 blocks) | Implemented; measured tick and frame cost, before and after | ADR-0069/0082/0085/0089/0110; `docs/uss-cosco.md`, `docs/uss-tempest.md` |
