@@ -191,8 +191,12 @@ public final class LargeHullWitness implements ClientModInitializer {
                             && authoritative.active().equals(clientCensus.active()) && missing.isEmpty()
                             && authoritative.blocks() == expectedBlocks();
                     if (!pass && retries++ < 20) {
+                        // Retake both sides together: a powered ship's conduits change their presentation-only load
+                        // band as the server commits it, so a fresh client census against the first server census
+                        // would compare two moments, not two copies (ADR-0174's live runs found exactly that).
                         extent = new AABBi(ValkyrienSkies.getShipById(mc.level, id).getShipAABB());
-                        clientCensus = census(mc.level, id, extent);
+                        clientCensus = null;
+                        SERVER.set(null);
                         delay = 20;
                         return;
                     }

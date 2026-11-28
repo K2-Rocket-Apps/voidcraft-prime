@@ -49,3 +49,19 @@ One photo per ship is kept here; the other three angles stay in the build output
   the differing cells whenever the digests disagree.
 - **Concordance length filter.** The witness picks its ship by her Z length. Her bound is 200 cells, but her blocks
   span about 188, so the filter for her is 150.
+
+## After the grid fix (#847)
+
+The grid fix laid six more conduit cells in the Concordance and powered both ships, so their conduits now carry a
+lit load band. A rerun of both ([`after-grid-fix-report.txt`](after-grid-fix-report.txt)) passed:
+
+| Ship | Blocks (server = client) | Active columns | SHA-256 (server = client) |
+|---|---|---|---|
+| USS Concordance | 147,283 | 148 | `852bd98a…` |
+| USS Thessaly | 234,695 | 104 | `3fb1ad39…` |
+
+The run before that pass failed the Concordance's digest on 1,586 cells. Every one of them was a conduit's
+presentation-only `load` band: the server's census read `load=0` and the client's read `load=1`. The server writes
+that band once it commits the load. The witness's retries had refreshed only the client's census and compared it
+against the first server census, so they compared two moments, not two copies. A retry now retakes both sides
+together. This is the likely cause of Endeavour 4's one-off mismatch above too.

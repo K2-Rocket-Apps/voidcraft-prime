@@ -89,12 +89,18 @@ All numbers are from `OriginalHullTest`, from the shipped tuning and the five-cl
 
 ## Live verification
 
-`scripts/five-class-dedicated-smoke.py` on a client-free dedicated server (2026-11-28, this container; the report is
+First, before the grid fix, while nearly all her loads were shed: `scripts/five-class-dedicated-smoke.py` on a
+client-free dedicated server (2026-11-28, this container; the report is
 [`verification/adr-0174-five-class/dedicated-server-smoke.txt`](../verification/adr-0174-five-class/dedicated-server-smoke.txt)):
 she was built and registered with 5,947 components in 8.5 s of wall-clock time, listed by `ship list`, despawned, and the server
 saved and shut down cleanly. Voidcraft's whole tick over the 30 s she stood: p50 12.9 ms, p95 27.7 ms, max 429.4 ms, 11 ticks over 50 ms (idle baseline in the same JVM:
 p50 2.1 ms, p95 7.8 ms). These are numbers from a shared cloud container, not the R710; F5 #690's harness owns the
 gate.
+
+After the grid fix (#847) she is powered, and the same smoke was run again
+([`dedicated-server-smoke-after-grid-fix.txt`](../verification/adr-0174-five-class/dedicated-server-smoke-after-grid-fix.txt)):
+built and registered with 9,615 components in 7.0 s; whole tick while she stood p50 13.3 ms, p95 40.9 ms, max 194 ms,
+18 of 631 ticks over 50 ms.
 
 In a real client (Xvfb, software rendering) the Issue #494 hull witness found server and client agree exactly:
 147,277 blocks, 148 active columns, the same SHA-256 over every block's state, and photographed her (that run predates
