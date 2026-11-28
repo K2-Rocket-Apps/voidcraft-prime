@@ -653,6 +653,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.planet.PlanetRegistrations.registerAll();
+        dev.voidcraft.bootstrap.planet.PlanetTerrainSources.registerAll();
         // ADR-0171: the warp coils, the ship's warp drive.
         dev.voidcraft.adapter.fabric.warp.WarpRegistrations.registerAll();
         // ADR-0172/0173: the repair drone feature's blocks (Stage 2: the GeckoLib PoC stand).

@@ -4,6 +4,7 @@ import dev.voidcraft.model.planet.CubeFace;
 import dev.voidcraft.model.planet.PlanetAddress;
 import dev.voidcraft.model.planet.PlanetBinding;
 import dev.voidcraft.model.planet.PlanetProfile;
+import dev.voidcraft.model.planet.SurfaceSource;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,19 +17,22 @@ import java.util.Optional;
  * (+Y) chart at the origin. Real height is the height field's bicubic sample; procedural detail is added on top
  * ({@link Detail}), bounded so it never moves a landmark.
  */
-public final class PlanetTerrain {
-
-    /** One generated column: its chart, the top solid block's Y, and its material class. */
-    public record Column(CubeFace face, double s, double t, int surfaceY, int material, double realMetres) { }
+public final class PlanetTerrain implements SurfaceSource {
 
     private final PlanetProfile profile;
     private final HeightField field;
     private final PlanetBinding layout;
     private final Detail detail;
+    private final String description;
 
     public PlanetTerrain(PlanetProfile profile, HeightField field) {
+        this(profile, field, "procedural only");
+    }
+
+    public PlanetTerrain(PlanetProfile profile, HeightField field, String description) {
         this.profile = Objects.requireNonNull(profile, "profile");
         this.field = Objects.requireNonNull(field, "field");
+        this.description = Objects.requireNonNull(description, "description");
         this.layout = layoutOf(profile);
         this.detail = Detail.of(profile);
     }
@@ -47,7 +51,12 @@ public final class PlanetTerrain {
         return layout;
     }
 
-    /** @return the column at a block position, or empty in a gutter or outside the atlas */
+    @Override
+    public String describe() {
+        return description;
+    }
+
+    @Override
     public Optional<Column> column(int x, int z) {
         Optional<PlanetAddress> address = layout.addressAt(profile.surface(), new WorldPoint(x + 0.5, 0, z + 0.5));
         if (address.isEmpty()) {

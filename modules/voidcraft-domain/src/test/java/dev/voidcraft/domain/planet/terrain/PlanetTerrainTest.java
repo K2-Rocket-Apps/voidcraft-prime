@@ -38,7 +38,7 @@ class PlanetTerrainTest {
         int above = 0;
         for (int x = 0; x < 400; x += 7) {
             for (int z = 0; z < 400; z += 7) {
-                PlanetTerrain.Column c = mars.column(x, z).orElseThrow();
+                dev.voidcraft.model.planet.SurfaceSource.Column c = mars.column(x, z).orElseThrow();
                 assertEquals(2000, c.realMetres(), 1e-9, "bicubic of a constant is the constant");
                 double offset = c.surfaceY() - expected;
                 assertTrue(offset > -20 && offset < 6, "detail stays within craters and roughness: " + offset);

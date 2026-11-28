@@ -2,9 +2,9 @@ package dev.voidcraft.adapter.fabric.planet;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import dev.voidcraft.domain.planet.terrain.PlanetTerrain;
 import dev.voidcraft.model.planet.PlanetProfile;
 import dev.voidcraft.model.planet.PlanetProfiles;
+import dev.voidcraft.model.planet.SurfaceSource;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -28,8 +28,9 @@ import net.minecraft.world.level.levelgen.blending.Blender;
 
 /**
  * {@code voidcraft:planet}: ADR-0176 D4's data-driven surface generator. The dimension's JSON names a biome source
- * and a planet profile id; every column comes from {@link PlanetTerrain}, which is pure, so the same chunk is the same
- * on every server with the same terrain set. Gutters between face charts and everything outside the atlas stay air.
+ * and a planet profile id; every column comes from the profile's {@link SurfaceSource}, which is pure, so the same
+ * chunk is the same on every server with the same terrain set (the composition root supplies it through
+ * {@link PlanetSurfaces}). Gutters between face charts and everything outside the atlas stay air.
  *
  * <p>Nothing here decides height or material: it only turns a column's top Y and material class into block layers
  * ({@link PlanetLayers}).
@@ -55,8 +56,8 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         return profile;
     }
 
-    private PlanetTerrain terrain() {
-        return PlanetTerrainSources.terrain(profile);
+    private SurfaceSource terrain() {
+        return PlanetSurfaces.of(profile);
     }
 
     @Override
@@ -71,7 +72,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     }
 
     private ChunkAccess fill(ChunkAccess chunk) {
-        PlanetTerrain terrain = terrain();
+        SurfaceSource terrain = terrain();
         Heightmap ocean = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.OCEAN_FLOOR_WG);
         Heightmap surface = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE_WG);
         int baseX = chunk.getPos().getMinBlockX();
@@ -84,11 +85,11 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
         try {
             for (int lx = 0; lx < 16; lx++) {
                 for (int lz = 0; lz < 16; lz++) {
-                    Optional<PlanetTerrain.Column> found = terrain.column(baseX + lx, baseZ + lz);
+                    Optional<SurfaceSource.Column> found = terrain.column(baseX + lx, baseZ + lz);
                     if (found.isEmpty()) {
                         continue;
                     }
-                    PlanetTerrain.Column column = found.orElseThrow();
+                    SurfaceSource.Column column = found.orElseThrow();
                     int top = Math.min(column.surfaceY(), chunk.getMaxBuildHeight() - 1);
                     for (int y = minY; y <= top; y++) {
                         BlockState state = y == minY ? Blocks.BEDROCK.defaultBlockState()
@@ -118,11 +119,11 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor level, RandomState random) {
         int min = level.getMinBuildHeight();
         BlockState[] states = new BlockState[level.getHeight()];
-        Optional<PlanetTerrain.Column> found = terrain().column(x, z);
+        Optional<SurfaceSource.Column> found = terrain().column(x, z);
         for (int i = 0; i < states.length; i++) {
             int y = min + i;
             if (found.isPresent() && y <= found.orElseThrow().surfaceY()) {
-                PlanetTerrain.Column c = found.orElseThrow();
+                SurfaceSource.Column c = found.orElseThrow();
                 states[i] = y == min ? Blocks.BEDROCK.defaultBlockState()
                         : layers.at(c.material(), c.surfaceY() - y, y);
             } else {
@@ -136,7 +137,7 @@ public final class PlanetChunkGenerator extends ChunkGenerator {
     public void addDebugScreenInfo(List<String> lines, RandomState random, BlockPos pos) {
         terrain().column(pos.getX(), pos.getZ()).ifPresentOrElse(c -> lines.add(String.format(
                 "Planet %s: %s s=%.4f t=%.4f, real height %.0f m, material %d (%s)", profile.id(), c.face(), c.s(),
-                c.t(), c.realMetres(), c.material(), PlanetTerrainSources.describe(profile))),
+                c.t(), c.realMetres(), c.material(), terrain().describe())),
                 () -> lines.add("Planet " + profile.id() + ": between face charts"));
     }
 

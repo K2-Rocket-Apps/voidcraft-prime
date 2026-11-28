@@ -2296,7 +2296,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 case "compat" -> compat(words);
                 default -> List.of("usage: planet bind-earth | bind <luna|mars>"
                         + " | park <ship> <face> <u> <v> <height> [body=<earth|luna|mars>] | approach <ship>"
-                        + " | board <ship> <player> <dx> <dy> <dz> | request <ship> enter-orbit [<face> <u> <v>] [body=<earth|luna|mars>]"
+                        + " | board <ship> <player> <dx> <dy> <dz>"
+                        + " | request <ship> enter-orbit [<face> <u> <v>] [body=<earth|luna|mars>]"
                         + " | request <ship> leave-orbit | request <ship> cancel | compat <ship> | where <ship>"
                         + " | status | cancel");
             };
