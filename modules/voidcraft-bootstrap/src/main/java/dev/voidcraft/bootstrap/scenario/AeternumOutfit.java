@@ -18,6 +18,10 @@ import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.shield.ShieldClassifier;
+import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -62,7 +66,6 @@ final class AeternumOutfit {
                 List<Site> bow = pool.stream().filter(s -> s.face() == BlockFacing.SOUTH).toList();
                 mount(b, bow, WeaponTypes.SPINAL_MOUNT_BLOCK, "spinal mount", true, 0, 1);
             }
-            internal(b, bus, ShieldEmitterTypes.EMITTER_BLOCK, 12, "shield emitter");
             internal(b, bus, HullFieldTypes.EMITTER_BLOCK, 8, "hull polarization");
             internal(b, bus, AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, 9, "life support");
             internal(b, bus, GravityGeneratorTypes.GENERATOR_BLOCK, 4, "gravity generator");
@@ -82,6 +85,7 @@ final class AeternumOutfit {
             List<Site> aft = pool.stream().filter(s -> s.face() == BlockFacing.NORTH).toList();
             mounts(b, aft, ThrusterTypes.MAIN_ENGINE_BLOCK, 4, "main engine", false);
         }
+        shields(b, sites);
         // Mount physical exterior cameras on the same powered surfaces as other sensors.
         for (AeternumFrame.Bus bus : AeternumFrame.Bus.values()) {
             List<Site> candidates = sites.get(bus).stream().filter(s -> b.free(s.cell())).toList();
@@ -99,6 +103,73 @@ final class AeternumOutfit {
             List<Site> bottom = sites.get(bus).stream().filter(s -> s.face() == BlockFacing.DOWN).toList();
             mounts(b, bottom, ThrusterTypes.LIFT_ENGINE_BLOCK, liftsPerBus, "lift engine", false);
         }
+    }
+
+    /** Use the same six-face position classifier that the production shield bank uses. */
+    static ShieldFieldGeometry shieldGeometry(ShipworksBuild b) {
+        int minX = Integer.MAX_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (BlockCell cell : b.ship.blocks().keySet()) {
+            minX = Math.min(minX, cell.x());
+            minY = Math.min(minY, cell.y());
+            minZ = Math.min(minZ, cell.z());
+            maxX = Math.max(maxX, cell.x());
+            maxY = Math.max(maxY, cell.y());
+            maxZ = Math.max(maxZ, cell.z());
+        }
+        return ShieldFieldGeometry.fittedTo(BlockRegion.between(new BlockCell(minX, minY, minZ),
+                new BlockCell(maxX, maxY, maxZ)), ShieldFieldGeometry.standard());
+    }
+
+    private static void shields(ShipworksBuild b, Map<AeternumFrame.Bus, List<Site>> sites) {
+        var geometry = shieldGeometry(b);
+        Map<AeternumFrame.Bus, Integer> busCounts = new EnumMap<>(AeternumFrame.Bus.class);
+        for (var bus : AeternumFrame.Bus.values()) {
+            busCounts.put(bus, 0);
+        }
+        for (ShieldRegion face : ShieldRegion.values()) {
+            List<BlockCell> candidates = sites.values().stream().flatMap(List::stream).map(Site::cell)
+                    .distinct().filter(b::free)
+                    .filter(cell -> ShieldClassifier.classifyLocalPoint(geometry, cell.centreInModel())
+                            .orElseThrow() == face).toList();
+            List<BlockCell> installed = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                BlockCell best = null;
+                double score = Double.NEGATIVE_INFINITY;
+                for (BlockCell cell : candidates) {
+                    if (!b.free(cell)) {
+                        continue;
+                    }
+                    int existing = busCounts.get(AeternumPowerGrid.owner(cell));
+                    double spacing = installed.stream().mapToDouble(p -> distanceSquared(p, cell))
+                            .min().orElse(0);
+                    // Prefer geographical separation, but balance buses where the actual hull permits.
+                    double next = spacing - 250.0 * existing;
+                    if (next > score) {
+                        best = cell;
+                        score = next;
+                    }
+                }
+                if (best == null) {
+                    throw new IllegalStateException("No physical shield site for " + face);
+                }
+                b.fit(best, v(ShieldEmitterTypes.EMITTER_BLOCK, AeternumFrame.GRADE), null,
+                        "shield emitter " + face, true);
+                installed.add(best);
+                busCounts.merge(AeternumPowerGrid.owner(best), 1, Integer::sum);
+            }
+        }
+    }
+
+    private static double distanceSquared(BlockCell a, BlockCell b) {
+        double dx = a.x() - b.x();
+        double dy = a.y() - b.y();
+        double dz = a.z() - b.z();
+        return dx * dx + dy * dy + dz * dz;
     }
 
     private static Map<AeternumFrame.Bus, List<Site>> sites(ShipworksBuild b) {

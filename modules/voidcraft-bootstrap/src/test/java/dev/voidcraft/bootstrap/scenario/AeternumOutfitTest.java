@@ -10,6 +10,25 @@ import org.junit.jupiter.api.Test;
 class AeternumOutfitTest {
 
     @Test
+    void everyShieldFaceHasEightPhysicalStrategicEmitters() {
+        var b = AeternumHull.build().hull();
+        var geometry = AeternumOutfit.shieldGeometry(b);
+        var counts = new java.util.EnumMap<dev.voidcraft.model.shield.ShieldRegion, Integer>(
+                dev.voidcraft.model.shield.ShieldRegion.class);
+        var type = v(dev.voidcraft.domain.shield.ShieldEmitterTypes.EMITTER_BLOCK, AeternumFrame.GRADE);
+        b.ship.blocks().forEach((cell, placement) -> {
+            if (placement.type().equals(type)) {
+                var region = dev.voidcraft.model.shield.ShieldClassifier.classifyLocalPoint(
+                        geometry, cell.centreInModel()).orElseThrow();
+                counts.merge(region, 1, Integer::sum);
+            }
+        });
+        for (var region : dev.voidcraft.model.shield.ShieldRegion.values()) {
+            assertEquals(8, counts.getOrDefault(region, 0).intValue(), region.toString());
+        }
+    }
+
+    @Test
     void carriesEverySpecifiedCombatComponent() {
         ShipworksBuild b = AeternumHull.build().hull();
         AeternumOutfit.COMBAT.forEach((type, count) ->
