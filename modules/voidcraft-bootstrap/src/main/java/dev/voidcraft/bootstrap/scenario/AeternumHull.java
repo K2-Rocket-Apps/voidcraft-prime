@@ -23,6 +23,7 @@ final class AeternumHull {
     static Build assemble() {
         ShipworksBuild b = AeternumFrame.build();
         AeternumServices.install(b);
+        AeternumPressureZones.install(b);
         AeternumOutfit.install(b);
         AeternumPowerGrid.Result power = AeternumPowerGrid.install(b);
         if (b.ship.size() < AeternumFrame.MIN_BLOCKS || b.ship.size() > AeternumFrame.MAX_BLOCKS) {
