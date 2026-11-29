@@ -92,11 +92,12 @@ final class AeternumOutfit {
                         camera.face(), "hull camera", true);
             }
         }
+        int liftsPerBus = AeternumMass.liftsPerBus(b);
         // Lift is placed on the underside of both wing buses and the ventral central bus.
         // Dorsal C cannot claim ventral mounts without a separately routed feeder.
         for (AeternumFrame.Bus bus : List.of(AeternumFrame.Bus.A, AeternumFrame.Bus.B, AeternumFrame.Bus.D)) {
             List<Site> bottom = sites.get(bus).stream().filter(s -> s.face() == BlockFacing.DOWN).toList();
-            mounts(b, bottom, ThrusterTypes.LIFT_ENGINE_BLOCK, 8, "lift engine", false);
+            mounts(b, bottom, ThrusterTypes.LIFT_ENGINE_BLOCK, liftsPerBus, "lift engine", false);
         }
     }
 

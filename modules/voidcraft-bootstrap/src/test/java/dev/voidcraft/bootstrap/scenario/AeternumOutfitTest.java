@@ -11,11 +11,18 @@ class AeternumOutfitTest {
 
     @Test
     void carriesEverySpecifiedCombatComponent() {
-        ShipworksBuild b = AeternumFrame.build();
-        AeternumOutfit.install(b);
+        ShipworksBuild b = AeternumHull.build().hull();
         AeternumOutfit.COMBAT.forEach((type, count) ->
                 assertEquals(count.longValue(), b.count(v(type, AeternumFrame.GRADE)), type.toString()));
         assertEquals(24L, b.count(v(LauncherTypes.MAGAZINE_BLOCK, AeternumFrame.GRADE)));
+        assertTrue(b.ship.size() >= AeternumFrame.MIN_BLOCKS);
         assertTrue(b.ship.size() <= AeternumFrame.MAX_BLOCKS);
+        long lifts = b.count(v(dev.voidcraft.domain.propulsion.ThrusterTypes.LIFT_ENGINE_BLOCK,
+                AeternumFrame.GRADE));
+        double mass = AeternumMass.kilograms(b);
+        double acceleration = lifts * AeternumMass.thrust() / mass / AeternumMass.GRAVITY;
+        System.out.printf("Aeternum blocks=%d estimated mass=%.0f kg lift=%.3f g%n",
+                b.ship.size(), mass, acceleration);
+        assertTrue(acceleration >= AeternumMass.TARGET_G, "insufficient installed lift: " + acceleration);
     }
 }

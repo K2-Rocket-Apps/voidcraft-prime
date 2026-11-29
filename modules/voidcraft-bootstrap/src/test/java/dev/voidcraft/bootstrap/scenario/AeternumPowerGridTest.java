@@ -19,8 +19,9 @@ class AeternumPowerGridTest {
 
     @Test
     void physicallyOpenTiesLeaveFourIndependentGeneratedNetworks() {
-        ShipworksBuild b = AeternumFrame.build();
-        AeternumPowerGrid.Result grid = AeternumPowerGrid.install(b);
+        var assembled = AeternumHull.build();
+        ShipworksBuild b = assembled.hull();
+        AeternumPowerGrid.Result grid = assembled.power();
         assertTrue(grid.unassigned().isEmpty(), "unassigned fittings: " + grid.unassigned());
         for (var entry : grid.networks().entrySet()) {
             assertTrue(entry.getValue().unreached().isEmpty(),
