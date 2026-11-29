@@ -301,6 +301,12 @@ jobs:
         shell: bash
         run: ./scripts/dedicated-server-smoke.sh
 
+      - name: Commission USS Aeternum on the real dedicated server
+        shell: bash
+        run: |
+          python3 scripts/five-class-dedicated-smoke.py --prepare --ships aeternum \
+            --out build/reports/runtime/aeternum-dedicated
+
       - name: Verify the USS Horizon on the real dedicated server
         shell: bash
         run: bash ./scripts/horizon-live-smoke.sh

@@ -49,7 +49,8 @@ def quote(value):
 
 def prepare():
     """Exports the pinned Loom launch exactly as scripts/large-hull-visibility-smoke.py --prepare does."""
-    spec = importlib.util.spec_from_file_location("large_hull_visibility", ROOT / "scripts/large-hull-visibility-smoke.py")
+    spec = importlib.util.spec_from_file_location(
+        "large_hull_visibility", ROOT / "scripts/large-hull-visibility-smoke.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     with tempfile.TemporaryDirectory(prefix="voidcraft-five-class-") as temporary:
