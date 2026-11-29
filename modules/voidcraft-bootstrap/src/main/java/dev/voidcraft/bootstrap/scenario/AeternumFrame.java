@@ -77,6 +77,10 @@ final class AeternumFrame {
         return samples;
     }
 
+    static int wingCentre(int z) {
+        return (int) Math.round(WING_C[z + 120]);
+    }
+
     /** Two open wing channels, forward swept joins, aft cross-member, and tapered dorsal/ventral hull. */
     static final ShipworksBuild.Shape SHAPE = new ShipworksBuild.Shape() {
         @Override
