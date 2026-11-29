@@ -42,7 +42,7 @@ def main():
     parser.add_argument("--unpatched", action="store_true",
                         help="negative control: disable only the mapper hook in generated outputs (Strake only)")
     parser.add_argument("--ships", nargs="+", choices=["strake", "tempest", "cosco", "endeavour", "endeavour4",
-                                                       "endeavour5", "thessaly", "concordance"],
+                                                       "endeavour5", "thessaly", "concordance", "aeternum"],
                         default=["strake", "tempest", "cosco", "endeavour"])
     parser.add_argument("--out", type=Path, default=ROOT / "build/reports/large-hull-visibility")
     parser.add_argument("--java", default=shutil.which("java"))
@@ -154,7 +154,10 @@ def main():
                     check(ship + " exact block and active-column comparison", "HULLWITNESS PASS " + ship in contents)
                     check(ship + " no witness failure", "HULLWITNESS FAIL" not in contents)
                 check(ship + " capture completed", "HULLWITNESS DONE " + ship in contents)
-                for angle in ("starboard-high", "port-high", "bow-quarter", "dorsal"):
+                angles = ("starboard-high", "port-high", "bow-quarter", "dorsal")
+                if ship == "aeternum":
+                    angles += ("ventral", "bow", "stern")
+                for angle in angles:
                     picture = directory / "screenshots" / (ship + "-" + angle + ".png")
                     check(ship + " " + angle + " Minecraft framebuffer", picture.is_file() and picture.stat().st_size > 1000)
                 (directory / "witness.txt").write_text("\n".join(line for line in contents.splitlines()

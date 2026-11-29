@@ -27,6 +27,7 @@ From a checkout, using the repository's pinned Java 17 and Gradle wrapper:
 ```bash
 ./gradlew build --no-daemon --console=plain
 python3 scripts/five-class-dedicated-smoke.py --prepare --ships aeternum
+xvfb-run -a python3 scripts/large-hull-visibility-smoke.py --prepare --ships aeternum
 python3 scripts/five-class-dedicated-smoke.py --prepare \
   --ships aeternum concordance tempest cosco --out build/reports/aeternum-comparison
 ```
@@ -36,7 +37,8 @@ estimated lift using the block mass table, emergency breaker recovery and manual
 and a production allocation sweep over all 12 individual and 66 paired reactor plant casualties.
 The casualty sweep disables reactor components; it is not an in-world explosion or hull-severing
 test. The dedicated-server smoke records build time and idle server tick time, not combat
-performance or client frame rate.
+performance or client frame rate. The client witness compares server and client block digests,
+active shipyard columns and counts, and captures seven exterior views from actual framebuffers.
 
 ## Remaining acceptance evidence
 
