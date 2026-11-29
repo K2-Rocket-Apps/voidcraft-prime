@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * Original ten-deck arrowhead and swept-wing structure for USS Aeternum (issue #976).
- * This structural and engineering fit-out pass is not yet registered as a playable ship.
+ * The structural and engineering pass is followed by the combat and service-deck fit-out.
  */
 final class AeternumFrame {
 
@@ -114,7 +114,9 @@ final class AeternumFrame {
                     return true;
                 }
             }
-            return Math.abs(cz + 78.0) <= 6.0 && cx <= 70.0 && Math.abs(cy - 31.0) <= 7.0;
+            boolean hangar = cx >= 55.0 && cx <= 82.0 && cz >= -62.0 && cz <= -48.0
+                    && cy >= 26.0 && cy <= 35.0;
+            return hangar || Math.abs(cz + 78.0) <= 6.0 && cx <= 70.0 && Math.abs(cy - 31.0) <= 7.0;
         }
     };
 
@@ -148,12 +150,13 @@ final class AeternumFrame {
             }
         }
         ShipworksFit.bridge(b, "main bridge", 42, -6, 6, 25, 39);
-        ShipworksFit.bridge(b, "battle bridge", 32, -18, -10, 10, 24);
+        ShipworksFit.bridge(b, "battle bridge", 32, -16, -9, -14, 0);
         ShipworksFit.bridge(b, "emergency bridge", 17, -6, 6, -62, -48);
         for (Plant plant : PLANTS) {
             plant(b, plant);
         }
         fit(b, ComputerCoreTypes.CORE_BLOCK, null, new BlockCell(3, 43, 43), "forward computer core");
+        AeternumServices.interior(b);
         fit(b, ComputerCoreTypes.CORE_BLOCK, null, new BlockCell(-65, 33, -40), "starboard computer core");
         fit(b, ComputerCoreTypes.CORE_BLOCK, null, new BlockCell(64, 33, -40), "port computer core");
         fit(b, ComputerCoreTypes.CORE_BLOCK, null, new BlockCell(3, 18, -68), "emergency computer core");

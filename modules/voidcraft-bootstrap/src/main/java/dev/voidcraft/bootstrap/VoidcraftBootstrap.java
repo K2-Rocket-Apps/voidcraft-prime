@@ -3845,7 +3845,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             scenarioManager = scenarios;
             // /voidcraftdev ship spawn: a whole ship built beside the player, apart from any scenario.
             dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns =
-                    new dev.voidcraft.bootstrap.scenario.ShipSpawnService(scenarioSystems, scenarioStage);
+                    new dev.voidcraft.bootstrap.scenario.ShipSpawnService(scenarioSystems, scenarioStage, hangars);
             spawnService = spawns;
             // ADR-0120 D7, ADR-0122: one battlefield per server. A match and a developer scenario or spawn never stand
             // side by side, whichever was started first.

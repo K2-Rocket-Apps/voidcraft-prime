@@ -59,6 +59,11 @@ public final class CommandShips {
             "strategic fleet flagship, a 200 m ring round a command spindle, six pods; six 250,000 EU Nullstars,"
                     + " thirty 250,000 EU shield emitters, four reactor plants; STRATEGIC throughout");
 
+    /** Original Strategic command dreadnought (issue #976). */
+    public static final ShipOption AETERNUM = new ShipOption("aeternum", "USS Aeternum",
+            "strategic dreadnought, 240 m arrowhead with crescent wings; ten decks, four electrical buses,"
+                    + " twelve plants, three bridges and eight Nullstar launchers");
+
     /**
      * The USS Strake: an original ~10k-block STANDARD-class blade escort between the Endeavour and
      * the capital hulls. See {@code docs/uss-strake.md}.
