@@ -178,7 +178,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     public Optional<int[]> engineeringStatus(ShipKey ship) {
         Optional<ReactorThermalView> last = reactors.last(ship);
         if (last.isEmpty() || last.get().reactors().isEmpty()) {
-            return Optional.empty();
+            return emergencyOnly(ship);
         }
         ReactorThermalView view = last.get();
         return Optional.of(engineeringStatusOf(ship, view, view.reactors().values().iterator().next()));
@@ -188,13 +188,14 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     public Optional<int[]> engineeringStatus(ShipKey ship, long reactor) {
         Optional<ReactorThermalView> last = reactors.last(ship);
         if (last.isEmpty()) {
-            return Optional.empty();
+            return emergencyOnly(ship);
         }
         ReactorThermalView view = last.get();
         return view.reactors().entrySet().stream()
                 .filter(entry -> entry.getKey().value() == reactor)
                 .findFirst()
-                .map(entry -> engineeringStatusOf(ship, view, entry.getValue()));
+                .map(entry -> engineeringStatusOf(ship, view, entry.getValue()))
+                .or(() -> emergencyOnly(ship));
     }
 
     /**
@@ -253,6 +254,21 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         out[BridgeStationBlockEntity.ENG_IDX_HEAT_WARNING_PERMILLE] = word(status.warningHeatPermille());
         out[BridgeStationBlockEntity.ENG_IDX_HEAT_CRITICAL_PERMILLE] = word(status.criticalHeatPermille());
         out[BridgeStationBlockEntity.ENG_IDX_ALARM_CAUSE] = status.alarmCause().ordinal();
+        putEmergency(ship, out);
+        return out;
+    }
+
+    private Optional<int[]> emergencyOnly(ShipKey ship) {
+        if (emergencyPower == null || emergencyPower.status(ship).equals(
+                dev.voidcraft.model.power.EmergencyPowerStatus.OFF)) {
+            return Optional.empty();
+        }
+        int[] out = new int[BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE];
+        putEmergency(ship, out);
+        return Optional.of(out);
+    }
+
+    private void putEmergency(ShipKey ship, int[] out) {
         if (emergencyPower != null) {
             var emergency = emergencyPower.status(ship);
             out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_MODE] = emergency.mode().ordinal();
@@ -264,7 +280,6 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_NETWORKS] = word(emergency.networks());
             out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CANDIDATES] = word(emergency.candidates());
         }
-        return out;
     }
 
     private dev.voidcraft.domain.power.EmergencyPowerController emergencyPower;

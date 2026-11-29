@@ -88,6 +88,16 @@ final class AeternumServices {
         b.airlock(-1, 27, -1, -12);
         PresetDroneBays.AETERNUM.install(b.ship);
         for (var berth : PresetDroneBays.AETERNUM.berths) {
+            // Keep the actual launch and recovery shaft free of automatic conduit routing.
+            for (int x = -1; x <= 1; x++) {
+                for (int z = -1; z <= 1; z++) {
+                    for (int y = berth.dock().y(); y <= 64; y++) {
+                        if (y != berth.hatchY()) {
+                            b.clear(berth.dock().x() + x, y, berth.dock().z() + z);
+                        }
+                    }
+                }
+            }
             b.fitted.put(berth.consumer(), "repair bay power feed");
             b.powered.add(berth.consumer());
             b.fitted.put(berth.dock().offset(0, -1, 0), "repair bay controller");

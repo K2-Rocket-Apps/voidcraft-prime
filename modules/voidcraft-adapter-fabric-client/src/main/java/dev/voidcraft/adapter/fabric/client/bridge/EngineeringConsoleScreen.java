@@ -231,7 +231,8 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     private void emergencyReadout(GuiGraphics graphics) {
         var modes = dev.voidcraft.model.power.EmergencyPowerMode.values();
         var phases = dev.voidcraft.model.power.EmergencyPowerStatus.Phase.values();
-        int mode = Math.max(0, Math.min(modes.length - 1, menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_MODE)));
+        int mode = Math.max(0, Math.min(modes.length - 1,
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_MODE)));
         int phase = Math.max(0, Math.min(phases.length - 1,
                 menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_PHASE)));
         int y = topPos + layout.height() + 2;
@@ -239,7 +240,8 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 "voidcraft.engineering.emergency.status", modes[mode].name(), phases[phase].name()),
                 leftPos + 8, y, HEADING_COLOR);
         ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, Component.translatable(
-                "voidcraft.engineering.emergency.counts", menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_STARVED),
+                "voidcraft.engineering.emergency.counts",
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_STARVED),
                 menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_NETWORKS),
                 menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CLOSED),
                 menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OVERRIDES)), leftPos + 8, y + 11);
@@ -273,6 +275,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
 
         ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
         drawSelection(graphics, present);
+        emergencyReadout(graphics);
         if (!present) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
                     Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,
@@ -280,7 +283,6 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
             return;
         }
 
-        emergencyReadout(graphics);
         EngineeringReactorReadout reading = reading();
         int shipAlert = menu.status(BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT);
         boolean overloaded = menu.status(BridgeStationBlockEntity.ENG_IDX_NETWORK_OVERLOADED) != 0;

@@ -135,13 +135,18 @@ public final class EmergencyPowerController {
                 s.pending = null;
                 s.phase = Phase.STALE;
             }
+            s.validatedTick = s.pending == null ? -1 : now;
             return;
         }
         if (now < s.next || worker != null) {
             return;
         }
         s.next = now + RETRY_TICKS;
-        s.starved = deficits(baseline);
+        int starved = deficits(baseline);
+        if (starved != s.starved) {
+            s.attempts = 0;
+        }
+        s.starved = starved;
         s.networks = view.aggregates().size();
         if (s.starved == 0) {
             if (s.stableSince < 0) {
@@ -156,7 +161,11 @@ public final class EmergencyPowerController {
         }
         if (s.attempts >= MAX_ATTEMPTS) {
             s.phase = Phase.BUDGET_LIMIT;
-            return;
+            // Rare retry for repaired generation or changing demand without a topology event.
+            if (now < s.retryAfter) {
+                return;
+            }
+            s.attempts = 0;
         }
         var graph = topology.graph(handle.ship());
         if (graph.isEmpty() || graph.orElseThrow().version() != view.topologyVersion()) {
@@ -168,6 +177,7 @@ public final class EmergencyPowerController {
             return;
         }
         s.attempts++;
+        s.retryAfter = now + 600;
         Input input = new Input(handle, s.revision, view, baseline, graph.orElseThrow().snapshot(),
                 Map.copyOf(stored), Map.copyOf(ranks), Map.copyOf(extra), List.copyOf(attached),
                 Map.copyOf(ceilings), Set.copyOf(s.manual), Set.copyOf(s.autoClosed), s.starved == 0);
@@ -213,10 +223,13 @@ public final class EmergencyPowerController {
         s.pending = null;
         var published = topology.published(handle.ship());
         PowerNodeId breaker = pending.answer().breaker();
-        if (!pending.input().handle().equals(handle) || pending.input().revision() != s.revision
+        if (s.validatedTick != tick.tick() || !pending.input().handle().equals(handle)
+                || pending.input().revision() != s.revision
                 || s.manual.contains(breaker) || published.isEmpty()
                 || published.orElseThrow().dirty() || !published.orElseThrow().ownershipValid()
-                || published.orElseThrow().topologyVersion() != pending.input().view().topologyVersion()) {
+                || published.orElseThrow().topologyVersion() != pending.input().view().topologyVersion()
+                || topology.graph(handle.ship()).map(PowerGraph::version).orElse(-1L)
+                != pending.input().view().topologyVersion()) {
             s.phase = Phase.STALE;
             return;
         }
@@ -433,6 +446,8 @@ public final class EmergencyPowerController {
         private long version = -1;
         private long next;
         private long stableSince = -1;
+        private long validatedTick = -1;
+        private long retryAfter;
         private int attempts;
         private int operations;
         private int starved;

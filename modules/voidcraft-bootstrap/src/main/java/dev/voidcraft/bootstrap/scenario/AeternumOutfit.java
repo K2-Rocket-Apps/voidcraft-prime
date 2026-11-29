@@ -82,6 +82,16 @@ final class AeternumOutfit {
             List<Site> aft = pool.stream().filter(s -> s.face() == BlockFacing.NORTH).toList();
             mounts(b, aft, ThrusterTypes.MAIN_ENGINE_BLOCK, 4, "main engine", false);
         }
+        // Mount physical exterior cameras on the same powered surfaces as other sensors.
+        for (AeternumFrame.Bus bus : AeternumFrame.Bus.values()) {
+            List<Site> candidates = sites.get(bus).stream().filter(s -> b.free(s.cell())).toList();
+            for (int i = 0; i < 3; i++) {
+                List<Site> remaining = candidates.stream().filter(s -> b.free(s.cell())).toList();
+                Site camera = remaining.get(i * remaining.size() / 3);
+                b.fit(camera.cell(), dev.voidcraft.domain.viewscreen.HullCameraTypes.HULL_CAMERA_BLOCK,
+                        camera.face(), "hull camera", true);
+            }
+        }
         // Lift is placed on the underside of both wing buses and the ventral central bus.
         // Dorsal C cannot claim ventral mounts without a separately routed feeder.
         for (AeternumFrame.Bus bus : List.of(AeternumFrame.Bus.A, AeternumFrame.Bus.B, AeternumFrame.Bus.D)) {
@@ -106,7 +116,10 @@ final class AeternumOutfit {
                         BlockCell back = new BlockCell(cell.x() - face.stepX(), cell.y() - face.stepY(),
                                 cell.z() - face.stepZ());
                         AeternumFrame.Bus bus = AeternumPowerGrid.owner(cell);
-                        if (bus != null && bus == AeternumPowerGrid.owner(back)
+                        if (bus != null && !b.clearAt(cell.x(), cell.y(), cell.z())
+                                && b.at(cell.x(), cell.y(), cell.z()) != null
+                                && !b.clearAt(back.x(), back.y(), back.z())
+                                && bus == AeternumPowerGrid.owner(back)
                                 && b.depth(back.x(), back.y(), back.z()) >= 2 && b.free(back)) {
                             byBus.get(bus).add(new Site(cell, face));
                         }
