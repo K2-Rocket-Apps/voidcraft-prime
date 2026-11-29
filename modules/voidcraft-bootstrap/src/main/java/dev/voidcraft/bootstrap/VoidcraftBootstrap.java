@@ -2884,6 +2884,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     ship -> matchSides.sideOf(ship).isPresent()
                             ? Optional.of("she is fighting a match") : Optional.empty(),
                     dev.voidcraft.adapter.fabric.planet.PlanetTransitionPacket::send));
+            // ADR-0170 A6: /helm orbit asks for the body the ship is on or nearest to, not always Earth.
+            dev.voidcraft.adapter.fabric.bridge.HelmChatCommands.useBodyResolver(composedPlanets::bodyFor);
             // ADR-0170 Amendment 1: an arrived hull is held still until her field holds every player she carries.
             composedPlanets.useCrewCarriage((player, ship) -> {
                 dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;

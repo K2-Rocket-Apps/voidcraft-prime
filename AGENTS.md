@@ -117,6 +117,19 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - Profile before claiming a performance improvement. Include fixture, hardware/runtime context, before/after measurements, percentiles, allocation/network data where relevant, and the profiler or harness used.
 - For asynchronous work, prove that snapshots are immutable or safely owned, budgets are bounded, cancellation/staleness is handled, and world mutation returns to the authoritative server thread.
 - Validate client-only and dedicated-server paths separately whenever rendering, networking, classloading, native libraries, or environment detection is involved.
+- **Owner's rule (2026-11-29): anything that touches the operating system must be double- and triple-checked to work
+  on both Windows and Linux.** That covers files and directories (fsync, directory channels, atomic moves, locks,
+  path case, separators, reserved names), processes, native libraries, sockets and environment detection. The owner
+  plays on Windows; every live rig here runs on Linux. ADR-0170 A6 is why: `DurablePlanetFile` forced a directory
+  with `FileChannel.open(dir, READ)`, which Windows refuses, so on Windows Earth, Luna and Mars never bound and no
+  ship ever crossed, while every Linux test and live run passed. For such a change:
+  - write Java tests that exercise the Windows behaviour (inject the exception Windows throws, e.g.
+    `AccessDeniedException` from opening a directory) and the Linux behaviour, as `DurablePlanetFileWindowsTest` does;
+  - run the whole test suite (`./gradlew build`), not only the new tests;
+  - follow the existing cross-platform pattern rather than inventing one (every other store already tolerates the
+    missing directory force on Windows);
+  - say plainly in the pull request which platforms were actually run, and ask the owner for a Windows run when
+    none was.
 - Reuse the `voidcraft-prime-shared-runner` concurrency group on self-hosted workflows until `docs/RUNNERS.md` records an approved capacity change. Do not run untrusted fork code on the persistent runner pool.
 
 ## Documentation and project state

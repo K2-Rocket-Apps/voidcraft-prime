@@ -2015,6 +2015,43 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 hooks.policy().apply(ship), location, crew, compatibility.blockers(ship), desk.size());
     }
 
+    /**
+     * The bound body a Helm's {@code /helm orbit} means (ADR-0170 A6): the one whose surface world she is in, else, in
+     * space, the one whose drawn face she is nearest, preferring a body whose rendezvous range she is in. The command
+     * named Earth whatever the ship's position, so a pilot at the Moon or Mars was refused OUT_OF_RANGE, or
+     * WRONG_DIMENSION on leaving. Heights are compared as drawn in space: Luna is drawn smaller than her surface and
+     * close to Earth's face, so her chart height (30 km, live) exceeded Earth's (about 8 km) where she was plainly the
+     * nearer. Empty when no bound body can be read.
+     *
+     * @param ship the ship whose Helm asks
+     * @return the body to ask for
+     */
+    public Optional<dev.voidcraft.model.celestial.CelestialKey> bodyFor(ShipKey ship) {
+        Optional<ShipFrame> frame = ships.directory().resolve(ship).value()
+                .flatMap(h -> ships.state().frameOf(h).value());
+        if (frame.isEmpty()) { return Optional.empty(); }
+        DimensionKey dimension = frame.orElseThrow().dimension();
+        Optional<dev.voidcraft.model.celestial.CelestialKey> nearest = Optional.empty();
+        boolean nearestInRange = false;
+        double best = Double.POSITIVE_INFINITY;
+        for (PlanetBinding binding : bindings.bindings()) {
+            if (binding.surface().equals(dimension)) { return Optional.of(binding.body()); }
+            Optional<PlanetGeometry> body = geometry.apply(binding.body(), now.tick());
+            if (body.isEmpty() || !dimension.equals(body.orElseThrow().frame().dimension())) { continue; }
+            double chart = PlanetInsertion.heightOf(binding, PlanetTransforms.bodyPoint(binding,
+                    body.orElseThrow().frame(), frame.orElseThrow().worldAnchor()));
+            if (!Double.isFinite(chart)) { continue; }
+            boolean inRange = chart <= PlanetInsertion.rendezvousHeight(binding);
+            double drawn = chart * PlanetTransforms.spaceScale(binding);
+            if (inRange && !nearestInRange || inRange == nearestInRange && drawn < best) {
+                best = drawn;
+                nearestInRange = inRange;
+                nearest = Optional.of(binding.body());
+            }
+        }
+        return nearest;
+    }
+
     private PlanetTransitionValidator.Location locate(ShipKey ship, PlanetBinding binding,
             Optional<PlanetGeometry> body, ShipFrame frame) {
         if (frame.dimension().equals(binding.surface())) {
@@ -2158,6 +2195,21 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
     }
 
+    /**
+     * A refusal with what caused it. The owner's Windows log said only "durability unavailable": the file system's own
+     * exception, which named the directory Windows would not open, was dropped (ADR-0170 A6).
+     */
+    static String withCause(Throwable refused) {
+        StringBuilder line = new StringBuilder(String.valueOf(refused.getMessage()));
+        java.util.Set<Throwable> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        seen.add(refused);
+        for (Throwable cause = refused.getCause(); cause != null && seen.add(cause); cause = cause.getCause()) {
+            line.append(" (caused by ").append(cause.getClass().getSimpleName()).append(": ")
+                    .append(cause.getMessage()).append(')');
+        }
+        return line.toString();
+    }
+
     /** Binds Earth once, when its frame is first known and no binding exists, if the operator allows it. */
     private void autobind(TickStamp tick) {
         if (autobindTried || !config.autobind()) { return; }
@@ -2167,7 +2219,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         try {
             bindEarth(tick).forEach(line -> note("autobind: " + line));
         } catch (RuntimeException refused) {
-            note("autobind refused: " + refused.getMessage());
+            note("autobind refused: " + withCause(refused));
         }
     }
 
@@ -2186,7 +2238,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             try {
                 bindProfile(profile, tick).forEach(line -> note("autobind: " + line));
             } catch (RuntimeException refused) {
-                note("autobind " + profile.id() + " refused: " + refused.getMessage());
+                note("autobind " + profile.id() + " refused: " + withCause(refused));
             }
         }
     }

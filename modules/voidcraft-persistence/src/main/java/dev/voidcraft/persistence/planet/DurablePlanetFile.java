@@ -19,7 +19,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Shared strict file boundary for bindings and the journal. Never suppress an unavailable directory force. */
+/**
+ * Shared strict file boundary for bindings and the journal. Never suppress an unavailable directory force on a platform
+ * that has one. Windows has none: Java cannot open a directory as a channel there, and NTFS journals the rename itself
+ * (ADR-0170 A6). Treating that as a failure left Earth unbound in every Windows world, so no crossing was ever
+ * admitted.
+ */
 final class DurablePlanetFile {
     private final Path file;
     private final NioOperations operations;
@@ -76,6 +81,22 @@ final class DurablePlanetFile {
 
     /** Injectable failure points, not alternative durability policy. Production uses these exact NIO operations. */
     static class NioOperations {
+        private final boolean directoryForce;
+
+        NioOperations() {
+            this(directoryForceAvailable(System.getProperty("os.name", "")));
+        }
+
+        /** @param directoryForce whether this platform can force a directory; when not, the rename is durable alone */
+        NioOperations(boolean directoryForce) {
+            this.directoryForce = directoryForce;
+        }
+
+        /** Windows cannot open a directory as a channel; every other platform the game runs on can, and must. */
+        static boolean directoryForceAvailable(String osName) {
+            return !osName.toLowerCase(java.util.Locale.ROOT).startsWith("windows");
+        }
+
         public Optional<Bytes> read(Path file, int limit) throws IOException {
             BasicFileAttributes attrs;
             try {
@@ -107,9 +128,14 @@ final class DurablePlanetFile {
         }
 
         public void syncDirectory(Path directory) throws IOException {
-            try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ)) {
+            if (!directoryForce) { return; }
+            try (FileChannel channel = openDirectory(directory)) {
                 channel.force(true);
             }
+        }
+
+        FileChannel openDirectory(Path directory) throws IOException {
+            return FileChannel.open(directory, StandardOpenOption.READ);
         }
     }
 }
