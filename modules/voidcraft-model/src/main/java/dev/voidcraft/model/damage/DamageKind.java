@@ -17,7 +17,10 @@ public enum DamageKind {
     BLAST,
 
     /** A ball proposed by a destroyed volatile material. Proposes no further blast. */
-    SECONDARY_BLAST;
+    SECONDARY_BLAST,
+
+    /** An ordered server-planned patch of explicitly named cells. */
+    CONTACT;
 
     /**
      * Whether this kind enumerates a ball rather than walking a ray.
@@ -25,7 +28,10 @@ public enum DamageKind {
      * @return true for {@link #BLAST} and {@link #SECONDARY_BLAST}
      */
     public boolean enumeratesVolume() {
-        return this == BLAST || this == SECONDARY_BLAST;
+        return switch (this) {
+            case BLAST, SECONDARY_BLAST -> true;
+            case RAY, CONTACT -> false;
+        };
     }
 
     /**
@@ -34,6 +40,9 @@ public enum DamageKind {
      * @return false only for {@link #SECONDARY_BLAST}
      */
     public boolean mayProposeSecondary() {
-        return this != SECONDARY_BLAST;
+        return switch (this) {
+            case RAY, BLAST, CONTACT -> true;
+            case SECONDARY_BLAST -> false;
+        };
     }
 }

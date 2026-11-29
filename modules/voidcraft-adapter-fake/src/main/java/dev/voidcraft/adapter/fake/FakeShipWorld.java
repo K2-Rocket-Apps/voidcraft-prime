@@ -93,6 +93,8 @@ import java.util.Set;
 @CalledOn(ThreadRole.GAME)
 public final class FakeShipWorld {
 
+    private final Set<ShipKey> refusedSilentCommits = new java.util.HashSet<>();
+
     public static final DimensionKey OVERWORLD = new DimensionKey("minecraft", "overworld");
     public static final DimensionKey DEEP_SPACE = new DimensionKey("voidcraft", "deep_space");
     public static final BlockTypeId STONE = new BlockTypeId("minecraft", "stone");
@@ -483,6 +485,11 @@ public final class FakeShipWorld {
     /** Makes block reads report {@code REGION_NOT_RESIDENT}, as a chunk that is not loaded would. */
     public void markRegionNotResident(ShipKey key, boolean notResident) {
         require(key).regionResident(!notResident);
+    }
+
+    /** Injects a late adapter refusal for the next notification-suppressed block transaction. */
+    public void refuseNextSilentCommit(ShipKey ship) {
+        refusedSilentCommits.add(ship);
     }
 
     public void setVelocities(ShipKey key, WorldVector linear, WorldVector angular) {
@@ -1547,6 +1554,9 @@ public final class FakeShipWorld {
         @Override
         public ShipResult<CommittedPlan> commitWithoutStructureNotification(
                 BlockMutationPlan plan) {
+            if (refusedSilentCommits.remove(plan.ship().ship())) {
+                return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, plan.ship()));
+            }
             return commit(plan, false);
         }
 

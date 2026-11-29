@@ -8,6 +8,7 @@ import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.PlanId;
+import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -15,6 +16,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.ComponentStrike;
 import dev.voidcraft.model.damage.DamageFault;
 import dev.voidcraft.model.damage.DamageFaultCode;
+import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOccupant;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.DamageResult;
@@ -159,23 +161,6 @@ public final class LiveDamageHull extends DamageHull {
             }
             sampledTypes.put(change.cell(), live);
         }
-        // The whole sample, not just its type. A rollback has to put the block back the way it
-        // was, and since Issue #130 "the way it was" includes the facing: restoring a thruster
-        // without it aims the actuator north whatever the player had bolted on, and the allocator
-        // then fires it. See BlockMutation.SetBlock.
-        Map<BlockCell, BlockSample> beforeBlocks = new LinkedHashMap<>();
-        for (BlockMutation mutation : plan.mutations()) {
-            BlockSample sampled = sampledTypes.get(mutation.cell());
-            if (sampled == null) {
-                DamageResult<BlockSample> result = sample(mutation.cell());
-                if (!result.isAvailable()) {
-                    throw new CommitRefused(result.fault().orElseThrow());
-                }
-                sampled = result.orElseThrow();
-            }
-            beforeBlocks.put(mutation.cell(), sampled);
-        }
-
         List<ComponentRecord> beforeComponents = new ArrayList<>(plan.componentStrikes().size());
         for (ComponentStrike strike : plan.componentStrikes()) {
             var found = components.get(strike.key(), handle().ship());
@@ -192,18 +177,33 @@ public final class LiveDamageHull extends DamageHull {
             beforeComponents.add(record);
         }
 
+        if (plan.kind() == DamageKind.CONTACT) {
+            return applyContact(plan, tick, beforeComponents);
+        }
+
+        List<BlockMutation> inverseBlocks = new ArrayList<>(plan.mutations().size());
+        for (BlockMutation mutation : plan.mutations()) {
+            BlockSample sampled = sampledTypes.get(mutation.cell());
+            if (sampled == null) {
+                DamageResult<BlockSample> result = sample(mutation.cell());
+                if (!result.isAvailable()) {
+                    throw new CommitRefused(result.fault().orElseThrow());
+                }
+                sampled = result.orElseThrow();
+            }
+            BlockCell cell = mutation.cell();
+            if (sampled.type().equals(BlockTypeId.AIR)) {
+                inverseBlocks.add(new BlockMutation.RemoveBlock(cell));
+            } else {
+                inverseBlocks.add(new BlockMutation.SetBlock(cell, sampled.type(), sampled.facing()));
+            }
+        }
+
         PlanId forwardId = nextPlanId();
         boolean blocksCommitted = false;
         List<ComponentRecord> changed = new ArrayList<>(beforeComponents.size());
         try {
-            if (!plan.mutations().isEmpty()) {
-                var committed = blocks.commitWithoutStructureNotification(new BlockMutationPlan(
-                        handle(), forwardId, plan.mutations()));
-                if (!committed.isAvailable()) {
-                    throw new CommitRefused(map(committed.fault().orElseThrow()));
-                }
-                blocksCommitted = true;
-            }
+            blocksCommitted = commitBlocks(plan, forwardId);
             for (int i = 0; i < plan.componentStrikes().size(); i++) {
                 ComponentStrike strike = plan.componentStrikes().get(i);
                 ComponentRecord before = beforeComponents.get(i);
@@ -223,11 +223,7 @@ public final class LiveDamageHull extends DamageHull {
                 }
                 changed.add(updated.orElseThrow());
             }
-            return new LiveUndo(
-                    beforeBlocks.entrySet().stream()
-                            .map(entry -> Map.entry(entry.getKey(), entry.getValue()))
-                            .toList(),
-                    List.copyOf(beforeComponents));
+            return new LiveUndo(inverseBlocks, List.copyOf(beforeComponents), List.of());
         } catch (RuntimeException failed) {
             RuntimeException rollbackFailure = null;
             try {
@@ -237,7 +233,7 @@ public final class LiveDamageHull extends DamageHull {
             }
             try {
                 if (blocksCommitted) {
-                    restoreBlocks(beforeBlocks);
+                    restoreBlocks(inverseBlocks);
                 }
             } catch (RuntimeException blockFailure) {
                 if (rollbackFailure == null) {
@@ -254,8 +250,42 @@ public final class LiveDamageHull extends DamageHull {
         }
     }
 
-    /** Restores a plan whose later causal publication failed. */
+    private LiveUndo applyContact(DamagePlan plan, TickStamp tick, List<ComponentRecord> beforeComponents) {
+        PlanId blockPlanId = nextPlanId();
+        var batch = components.applyDamageBatch(beforeComponents, plan.componentStrikes(), tick);
+        if (batch.isEmpty()) {
+            throw new CommitRefused(DamageFault.of(
+                    DamageFaultCode.BUDGET_DEFERRED, handle(), "CONTACT_COMPONENT_CHANGED"));
+        }
+        var applied = new LiveUndo(List.of(), List.of(), batch.orElseThrow());
+        try {
+            commitBlocks(plan, blockPlanId);
+        } catch (RuntimeException failed) {
+            components.rollbackDamageBatch(applied.contactEvents());
+            throw failed;
+        }
+        return applied;
+    }
+
+    private boolean commitBlocks(DamagePlan plan, PlanId id) {
+        if (plan.mutations().isEmpty()) {
+            return false;
+        }
+        var committed = blocks.commitWithoutStructureNotification(
+                new BlockMutationPlan(handle(), id, plan.mutations()));
+        if (!committed.isAvailable()) {
+            throw new CommitRefused(map(committed.fault().orElseThrow()));
+        }
+        return true;
+    }
+
+    int publish(LiveUndo undo) {
+        return components.publishDamageBatch(undo.contactEvents());
+    }
+
+    /** Restores a plan that failed before publication. */
     void rollback(LiveUndo undo, TickStamp tick) {
+        components.rollbackDamageBatch(undo.contactEvents());
         List<ComponentRecord> live = new ArrayList<>();
         for (ComponentRecord before : undo.components()) {
             var found = components.get(before.key(), before.ship());
@@ -265,8 +295,6 @@ public final class LiveDamageHull extends DamageHull {
             }
             live.add(found.orElseThrow());
         }
-        Map<BlockCell, BlockSample> before = new LinkedHashMap<>();
-        undo.blocks().forEach(entry -> before.put(entry.getKey(), entry.getValue()));
         RuntimeException rollbackFailure = null;
         try {
             rollbackComponents(undo.components(), live, tick);
@@ -274,7 +302,7 @@ public final class LiveDamageHull extends DamageHull {
             rollbackFailure = componentFailure;
         }
         try {
-            restoreBlocks(before);
+            restoreBlocks(undo.blocks());
         } catch (RuntimeException blockFailure) {
             if (rollbackFailure == null) {
                 rollbackFailure = blockFailure;
@@ -310,16 +338,9 @@ public final class LiveDamageHull extends DamageHull {
         }
     }
 
-    private void restoreBlocks(Map<BlockCell, BlockSample> before) {
-        if (before.isEmpty()) {
+    private void restoreBlocks(List<BlockMutation> inverse) {
+        if (inverse.isEmpty()) {
             return;
-        }
-        List<BlockMutation> inverse = new ArrayList<>(before.size());
-        for (Map.Entry<BlockCell, BlockSample> entry : before.entrySet()) {
-            BlockSample was = entry.getValue();
-            inverse.add(was.type().equals(BlockTypeId.AIR)
-                    ? new BlockMutation.RemoveBlock(entry.getKey())
-                    : new BlockMutation.SetBlock(entry.getKey(), was.type(), was.facing()));
         }
         var restored = blocks.commitWithoutStructureNotification(
                 new BlockMutationPlan(handle(), nextPlanId(), inverse));
@@ -362,19 +383,16 @@ public final class LiveDamageHull extends DamageHull {
         return DamageFault.of(code, handle());
     }
 
-    /**
-     * What a committed live plan has to put back if a later stage fails.
-     *
-     * <p>The blocks are whole {@link BlockSample}s rather than types, because since Issue #130
-     * putting a block back means putting it back <i>pointing the way it was</i>.
-     */
+    /** Inverse block mutations and unpublished component changes for the owning transaction. */
     record LiveUndo(
-            List<Map.Entry<BlockCell, BlockSample>> blocks,
-            List<ComponentRecord> components) {
+            List<BlockMutation> blocks,
+            List<ComponentRecord> components,
+            List<ComponentEvent.Updated> contactEvents) {
 
         LiveUndo {
             blocks = List.copyOf(blocks);
             components = List.copyOf(components);
+            contactEvents = List.copyOf(contactEvents);
         }
     }
 

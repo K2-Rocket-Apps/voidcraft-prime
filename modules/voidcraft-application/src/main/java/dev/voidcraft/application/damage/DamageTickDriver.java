@@ -1,5 +1,6 @@
 package dev.voidcraft.application.damage;
 
+import dev.voidcraft.domain.damage.ContactDamageRequest;
 import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.model.thread.CalledIn;
@@ -7,7 +8,9 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.damage.DamageCommit;
 import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.QueuedDamage;
@@ -63,6 +66,17 @@ public final class DamageTickDriver {
         return engine.submit(
                 Objects.requireNonNull(origin, "origin"),
                 Objects.requireNonNull(request, "request"));
+    }
+
+    /** Authoritative collision ingress for the caller-owned P7/P8 slice. */
+    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
+    public DamageResult<DamagePlan> admitContact(ContactDamageRequest request) {
+        return engine.admitContact(DamageOrigin.SERVER, request);
+    }
+
+    @CalledIn(TickPhase.P8_COMMIT)
+    public DamageResult<DamageCommit> commitContact(DamagePlan plan) {
+        return engine.commitContact(DamageOrigin.SERVER, plan);
     }
 
     @CalledIn({TickPhase.P2_APPLY_STRUCTURE_EVENTS, TickPhase.P6_SOLVE_SYSTEMS})

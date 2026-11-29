@@ -11,6 +11,8 @@ import dev.voidcraft.contract.bugreport.BugTraceEvent;
 import dev.voidcraft.diagnostics.bugreport.ServerBugTrace;
 import dev.voidcraft.diagnostics.bugreport.CollisionBugTrace;
 import dev.voidcraft.domain.collision.ContactEpisodeBook;
+import dev.voidcraft.domain.damage.ContactDamageRequest;
+import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.SessionKey;
@@ -156,16 +158,22 @@ public final class BugRecorderService {
         if (!trace.anyRecording()) {
             return;
         }
-        var mapped = CollisionBugTrace.event(event, now());
-        if (mapped.isEmpty()) {
-            return;
+        CollisionBugTrace.event(event, now()).ifPresent(this::recordAuthorizedCollision);
+    }
+
+    public void contactDamage(DamagePlan plan, ContactDamageRequest request) {
+        if (trace.anyRecording()) {
+            recordAuthorizedCollision(CollisionBugTrace.damage(plan, request, now()));
         }
+    }
+
+    private void recordAuthorizedCollision(BugTraceEvent event) {
         for (UUID id : trace.recordingPlayers()) {
             ServerPlayer player = server.getPlayerList().getPlayer(id);
             if (player == null) {
                 trace.forget(id);
             } else if (trace.reauthorize(id, authorized(server, player))) {
-                trace.record(id, mapped.get());
+                trace.record(id, event);
             }
         }
     }

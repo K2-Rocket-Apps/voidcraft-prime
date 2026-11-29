@@ -302,6 +302,11 @@ Until an authoritative claim/protection provider is registered, the live
 bootstrap refuses every hit as `PROTECTION_UNCONFIGURED`; an absent provider is
 never interpreted as permission.
 
+Issue #663 adds [ADR-0177](decisions/0177-contact-damage-ingress.md). Server collision phases can offer an ordered
+B2 contact slice to the same damage pipeline. CONTACT uses its own request contract and shares admission,
+atomic block and component commit, integrity and topology fan-out. The caller owns defensive interactions and
+episode settlement. The claim runtime denies collision damage pending a collision policy.
+
 P10 persistence capture is incremental: at most 256 immutable sorted records
 are copied on the game thread, generation change restarts a partial capture,
 and one serialized worker writes atomic per-ship files. Only an exact completed

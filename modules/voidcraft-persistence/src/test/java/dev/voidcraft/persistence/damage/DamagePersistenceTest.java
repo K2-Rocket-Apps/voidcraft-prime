@@ -72,6 +72,42 @@ class DamagePersistenceTest {
     }
 
     @Test
+    void collidingBodySurvivesRestartOnAQueuedReactiveSecondary() {
+        var codec = new DamageCodec();
+        var dimension = new dev.voidcraft.model.space.DimensionKey("minecraft", "overworld");
+        var other = new ShipHandle(new ShipKey(676), new ShipEpoch(2));
+        var cell = new BlockCell(0, 0, 0);
+        for (var source : List.of(dev.voidcraft.model.damage.ContactSource.ship(dimension, other),
+                dev.voidcraft.model.damage.ContactSource.terrain(dimension, cell))) {
+            var provenance = dev.voidcraft.model.damage.DamageProvenance.collision(source);
+            var blast = new DamageRequest(HANDLE, 1, WorldPoint.ORIGIN, WorldPoint.ORIGIN, Optional.empty(), 40, 10,
+                    DamageKind.SECONDARY_BLAST, DamageIngress.INTERNAL_SECONDARY, 1, 0,
+                    "collision:ce-1-1:1/secondary", 1, Optional.of(provenance));
+            var queued = new QueuedDamage(1, blast, ModelPoint.ORIGIN, ModelPoint.ORIGIN,
+                    Optional.empty(), Optional.of(cell), 2, 0);
+            var snapshot = new DamageStateSnapshot(DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1, 2, 2, 0, 0,
+                    List.of(), List.of(queued));
+            byte[] current = codec.encode(snapshot);
+            assertEquals(7, java.nio.ByteBuffer.wrap(current).getInt(Long.BYTES));
+            assertEquals(snapshot, codec.decode(current));
+            assertThrows(UnsupportedDamageSchemaException.class, () -> readWithVersionSixGate(current));
+
+            // Reframing with an older schema must not drop an unknown source and authorize the blast.
+            byte[] body = java.util.Arrays.copyOfRange(current, Long.BYTES + Integer.BYTES, current.length);
+            assertThrows(CorruptDamageDataException.class, () -> codec.decode(DamageCodec.frame(6, body)));
+        }
+    }
+
+    private static DamageStateSnapshot readWithVersionSixGate(byte[] bytes) {
+        // The previous reader rejected unsupported versions before reading any queue entries.
+        int version = java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES);
+        if (version < 1 || version > 6) {
+            throw new UnsupportedDamageSchemaException("unsupported damage schema " + version);
+        }
+        return new DamageCodec().decode(bytes);
+    }
+
+    @Test
     void queuedBlastRetainsItsSeparateDetonationCentreAcrossRestart() {
         WorldPoint impact = new WorldPoint(12, 20, 30);
         WorldPoint origin = new WorldPoint(0, 20, 30);

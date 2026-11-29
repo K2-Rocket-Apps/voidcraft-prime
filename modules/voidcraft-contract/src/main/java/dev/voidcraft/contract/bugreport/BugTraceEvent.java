@@ -19,6 +19,9 @@ import java.util.Objects;
  */
 public record BugTraceEvent(String kind, long serverTick, long actionId, Map<String, String> fields) {
 
+    /** A committed server-side damage patch described for an authorized recording. */
+    public static final String CONTACT_DAMAGE = "server.collision_contact_damage";
+
     /** Longest kind. */
     public static final int MAX_KIND = 48;
     /** Most fields in one event. */

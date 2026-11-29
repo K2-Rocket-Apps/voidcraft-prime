@@ -1,6 +1,11 @@
 package dev.voidcraft.domain.collision;
 
+import static dev.voidcraft.domain.collision.ContactCrushPlanner.fault;
+import static dev.voidcraft.domain.collision.ContactCrushPlanner.strikes;
+
 import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;
+import dev.voidcraft.domain.damage.MechanicalCellDamage;
+import dev.voidcraft.domain.damage.MechanicalMaterialCatalog.Deformable;
 import dev.voidcraft.domain.collision.ContactCrushView.Revision;
 import dev.voidcraft.domain.collision.ContactEpisodeBook.SliceRef;
 import dev.voidcraft.model.block.BlockMutation;
@@ -12,6 +17,7 @@ import dev.voidcraft.model.damage.BlockIntegrityChange;
 import dev.voidcraft.model.damage.ComponentStrike;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
 
@@ -48,6 +54,44 @@ public final class ContactDamagePlan {
         public Change {
             components = List.copyOf(components);
         }
+    }
+
+    public record Refusal(Stop stop, Optional<BlockCell> cell) { }
+
+    /** Rechecks only changed cells against authoritative material, integrity and component state. */
+    public Optional<Refusal> revalidate(ContactCrushView view, MechanicalCellDamage mechanical, TickStamp tick) {
+        var target = patch().target();
+        var current = view.revision(target);
+        if (!current.isAvailable()) {
+            return Optional.of(new Refusal(fault(current.fault().orElseThrow().code()), Optional.empty()));
+        }
+        if (!current.orElseThrow().equals(revision())) {
+            return Optional.of(new Refusal(Stop.STALE_REVISION, Optional.empty()));
+        }
+        for (Change change : changes()) {
+            BlockCell cell = change.integrity().cell();
+            var sampled = view.sample(target, revision(), cell, tick);
+            if (!sampled.isAvailable()) {
+                return Optional.of(new Refusal(fault(sampled.fault().orElseThrow().code()), Optional.of(cell)));
+            }
+            var data = sampled.orElseThrow();
+            if (data.protectedCell()) {
+                return Optional.of(new Refusal(Stop.PROTECTED, Optional.of(cell)));
+            }
+            if (!data.surface().occupied() || !data.material().equals(change.expected())) {
+                return Optional.of(new Refusal(Stop.CHANGED_PROFILE, Optional.of(cell)));
+            }
+            var prediction = mechanical.plan(target.ship(), cell, data.material(), false, change.load(),
+                    change.work());
+            if (!prediction.contact().equals(new Deformable(change.profile()))
+                    || !prediction.integrityChange().equals(Optional.of(change.integrity()))
+                    || !prediction.mutation().equals(change.block())
+                    || !prediction.consumed().equals(change.work())
+                    || !strikes(data, change.integrity()).equals(change.components())) {
+                return Optional.of(new Refusal(Stop.CHANGED_PROFILE, Optional.of(cell)));
+            }
+        }
+        return Optional.empty();
     }
 
     private final SliceRef slice;

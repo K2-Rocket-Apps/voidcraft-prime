@@ -40,5 +40,8 @@ public enum CausalKind {
      * <p>Journaled per transition, never per tick of a held link: a tow that lasts a minute is two
      * entries, its latch and its end, and the end carries the fault that caused it.
      */
-    TRACTOR_LINK
+    TRACTOR_LINK,
+
+    /** Committed server-planned collision damage. */
+    CONTACT_DAMAGE
 }

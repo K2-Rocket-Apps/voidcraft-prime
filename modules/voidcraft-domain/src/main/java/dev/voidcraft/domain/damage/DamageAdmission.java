@@ -3,6 +3,7 @@ package dev.voidcraft.domain.damage;
 import dev.voidcraft.model.damage.DamageBudget;
 import dev.voidcraft.model.damage.DamageFault;
 import dev.voidcraft.model.damage.DamageFaultCode;
+import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.DamageQueueMetrics;
 import dev.voidcraft.model.damage.DamageResult;
@@ -107,6 +108,12 @@ public final class DamageAdmission {
             throw new IllegalStateException(
                     "plan of " + plan.mutationUnits() + " units exceeds the tier maximum "
                             + budget.maxSinglePlan());
+        }
+        if (admitted == 0 && plan.kind() == DamageKind.CONTACT && !server.fits(plan.mutationUnits())) {
+            serverDeferred++;
+            server.countDeferred();
+            return DamageResult.unavailable(
+                    DamageFault.of(DamageFaultCode.SERVER_BUDGET_DEFERRED, plan.ship()));
         }
         if (admitted == 0) {
             accept(plan);
