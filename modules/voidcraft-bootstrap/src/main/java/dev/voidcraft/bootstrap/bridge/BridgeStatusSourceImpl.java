@@ -253,7 +253,24 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         out[BridgeStationBlockEntity.ENG_IDX_HEAT_WARNING_PERMILLE] = word(status.warningHeatPermille());
         out[BridgeStationBlockEntity.ENG_IDX_HEAT_CRITICAL_PERMILLE] = word(status.criticalHeatPermille());
         out[BridgeStationBlockEntity.ENG_IDX_ALARM_CAUSE] = status.alarmCause().ordinal();
+        if (emergencyPower != null) {
+            var emergency = emergencyPower.status(ship);
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_MODE] = emergency.mode().ordinal();
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_PHASE] = emergency.phase().ordinal();
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OPERATIONS] = word(emergency.operations());
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_STARVED] = word(emergency.starved());
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CLOSED] = word(emergency.autoClosed());
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OVERRIDES] = word(emergency.manualOverrides());
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_NETWORKS] = word(emergency.networks());
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CANDIDATES] = word(emergency.candidates());
+        }
         return out;
+    }
+
+    private dev.voidcraft.domain.power.EmergencyPowerController emergencyPower;
+
+    public void attachEmergencyPower(dev.voidcraft.domain.power.EmergencyPowerController controller) {
+        emergencyPower = java.util.Objects.requireNonNull(controller, "controller");
     }
 
     /** A status word is one menu slot, which vanilla carries as a signed short on a dedicated server. */

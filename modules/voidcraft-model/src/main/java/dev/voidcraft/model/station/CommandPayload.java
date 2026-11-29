@@ -55,6 +55,12 @@ public sealed interface CommandPayload {
      *
      * @param closed true to close the breaker
      */
+    record EmergencyPowerModePayload(dev.voidcraft.model.power.EmergencyPowerMode mode) implements CommandPayload {
+        public EmergencyPowerModePayload {
+            Objects.requireNonNull(mode, "mode");
+        }
+    }
+
     record BreakerPayload(boolean closed) implements CommandPayload {
     }
 

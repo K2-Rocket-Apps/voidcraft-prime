@@ -734,7 +734,8 @@ public final class SandboxScenario implements ScenarioDefinition {
             release++;
         }
         steps.add(release++, AeternumCommissioning.openTies(ship.name()));
-        steps.add(release++, PresetDroneCommissioner.step("aeternum-drone-bays", ship.name(), PresetDroneBays.AETERNUM));
+        steps.add(release++, PresetDroneCommissioner.step("aeternum-drone-bays", ship.name(),
+                PresetDroneBays.AETERNUM));
         if (hangars != null) {
             steps.add(release, AeternumCommissioning.hangars(ship.name(), hangars));
         }

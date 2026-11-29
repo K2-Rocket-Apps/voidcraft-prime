@@ -31,6 +31,10 @@ public final class StationCommandKinds {
     public static final StationCommandKind POWER_REQUEST_BREAKER = new StationCommandKind(
             "voidcraft", "power.request_breaker", CommandDomain.POWER, CommandDisposition.ACTION);
 
+    /** Engineering's optional automatic emergency restoration policy. */
+    public static final StationCommandKind POWER_SET_EMERGENCY_MODE = new StationCommandKind(
+            "voidcraft", "power.set_emergency_mode", CommandDomain.POWER, CommandDisposition.DESIRED_STATE);
+
     /** A pressure or blast door request from a Damage Control station. */
     public static final StationCommandKind ATMOSPHERE_REQUEST_DOOR = new StationCommandKind(
             "voidcraft", "atmosphere.request_door", CommandDomain.DAMAGE_CONTROL,
@@ -618,6 +622,7 @@ public final class StationCommandKinds {
                 HELM_SET_INTENT,
                 POWER_SET_PRIORITY,
                 POWER_REQUEST_BREAKER,
+                POWER_SET_EMERGENCY_MODE,
                 ATMOSPHERE_REQUEST_DOOR,
                 ATMOSPHERE_REQUEST_AIRLOCK,
                 ATMOSPHERE_REQUEST_OVERRIDE,

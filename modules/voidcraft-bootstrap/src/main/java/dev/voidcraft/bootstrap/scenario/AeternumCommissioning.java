@@ -70,6 +70,11 @@ final class AeternumCommissioning {
                     if (generated != 4) {
                         return StepOutcome.fail("expected four separate generated buses, got " + generated);
                     }
+                    var handle = ship.handle(ctx.systems().directory());
+                    if (handle.isEmpty() || !ctx.systems().power().configureEmergency(handle.orElseThrow(),
+                            dev.voidcraft.model.power.EmergencyPowerMode.AUTO)) {
+                        return StepOutcome.fail("could not commission emergency power controller");
+                    }
                     ctx.crew().release(engineer[0], ctx.now());
                     run.beat(name + ": " + ties.size() + " physical ties open; four generated power networks");
                     return StepOutcome.DONE;

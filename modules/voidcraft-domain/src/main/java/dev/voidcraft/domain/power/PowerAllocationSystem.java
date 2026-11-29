@@ -173,6 +173,9 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship.ship(), Map.of());
         ActuatorLoads actuators = actuatorLoads(ship.ship());
         List<PowerAttachedLoad> attached = attachedLoads(ship.ship(), actuators);
+        if (topology.emergency().mode(ship.ship()) == dev.voidcraft.model.power.EmergencyPowerMode.COMBAT) {
+            attached = combatPriorities(ship.ship(), attached);
+        }
         transients.remove(ship.ship());
         Map<PowerNodeId, Integer> previousStored =
                 stored.getOrDefault(ship.ship(), Map.of());
@@ -181,14 +184,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             index = PowerAllocator.index(published);
             indexes.put(ship.ship(), index);
         }
+        Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship.ship(), Map.of());
+        Map<PowerNodeId, Integer> ceilings = governor.map(g -> g.generationCeilings(ship.ship())).orElse(Map.of());
         PowerAllocationView view = PowerAllocator.allocate(
-                published,
-                index,
-                previousStored,
-                priorities.getOrDefault(ship.ship(), Map.of()),
-                extra,
-                attached,
-                governor.map(g -> g.generationCeilings(ship.ship())).orElse(Map.of()));
+                published, index, previousStored, ranks, extra, attached, ceilings);
+        topology.emergency().observe(ship, tick, published, view, previousStored, ranks, extra, attached, ceilings);
         stored.put(ship.ship(), new LinkedHashMap<>(view.storedEnergy()));
         last.put(ship.ship(), view);
         if (!view.storedEnergy().equals(previousStored)) {
@@ -443,6 +443,26 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             }
         }
         return new ActuatorLoads(drawing, unpowerable);
+    }
+
+    /** Combat policy raises tactical sensing and defensive loads, never life support or a manual rank. */
+    private List<PowerAttachedLoad> combatPriorities(ShipKey ship, List<PowerAttachedLoad> loads) {
+        Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship, Map.of());
+        List<PowerAttachedLoad> result = new ArrayList<>(loads.size());
+        for (PowerAttachedLoad load : loads) {
+            var record = components.get(load.key(), ship);
+            boolean raise = false;
+            if (record.isAvailable() && !ranks.containsKey(PowerNodeId.ofComponent(load.key()))
+                    && load.priority() == PowerPriority.NORMAL) {
+                var type = record.orElseThrow().typeId();
+                raise = type.equals(ShieldEmitterTypes.EMITTER) || SensorTypes.tuningOf(type).isPresent()
+                        || dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(type)
+                        || EwarTypes.tuningOf(type).isPresent();
+            }
+            result.add(raise ? new PowerAttachedLoad(load.key(), load.cell(), load.demandWatts(), PowerPriority.HIGH)
+                    : load);
+        }
+        return result;
     }
 
     private List<PowerAttachedLoad> attachedLoads(ShipKey ship, ActuatorLoads actuators) {

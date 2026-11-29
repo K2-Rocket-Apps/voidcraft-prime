@@ -77,7 +77,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class BridgeStationBlockEntity extends BlockEntity implements MenuProvider {
 
     /** Engineering's status array size. */
-    public static final int ENGINEERING_STATUS_SIZE = 22;
+    public static final int ENGINEERING_STATUS_SIZE = 30;
     /** Science's status array size: which array it commands and whether it commands them all. */
     public static final int SCIENCE_STATUS_SIZE = 4;
     /**
@@ -151,6 +151,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int ENG_IDX_HEAT_CRITICAL_PERMILLE = 20;
     /** The {@code ReactorAlarmCause} ordinal behind the alarm. */
     public static final int ENG_IDX_ALARM_CAUSE = 21;
+    public static final int ENG_IDX_EMERGENCY_MODE = 22;
+    public static final int ENG_IDX_EMERGENCY_PHASE = 23;
+    public static final int ENG_IDX_EMERGENCY_OPERATIONS = 24;
+    public static final int ENG_IDX_EMERGENCY_STARVED = 25;
+    public static final int ENG_IDX_EMERGENCY_CLOSED = 26;
+    public static final int ENG_IDX_EMERGENCY_OVERRIDES = 27;
+    public static final int ENG_IDX_EMERGENCY_NETWORKS = 28;
+    public static final int ENG_IDX_EMERGENCY_CANDIDATES = 29;
 
     /** Which sensor array the Science console commands, 1-based, 0 with none. */
     public static final int SCI_IDX_SELECTED = 1;
@@ -325,6 +333,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * every one back ON ({@code voidcraft:transporter.set_enabled}, POWER domain).
      */
     public static final int BUTTON_ENGINEERING_TRANSPORTERS = 8;
+    public static final int BUTTON_ENGINEERING_EMERGENCY_BASE = 90;
     /**
      * The Captain's console: authorize involuntary transport for 60 s (ADR-0156 D5). Below the main viewer's ids, as
      * every role's id is, and within a signed byte, which is all vanilla's button packet carries.
@@ -1466,6 +1475,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 handleShieldAllocationButton(gateway, session, handle, buttonId, now);
         if (allocation.isPresent()) {
             return allocation;
+        }
+        int emergencyMode = buttonId - BUTTON_ENGINEERING_EMERGENCY_BASE;
+        var emergencyModes = dev.voidcraft.model.power.EmergencyPowerMode.values();
+        if (emergencyMode >= 0 && emergencyMode < emergencyModes.length) {
+            return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
+                    StationCommandKinds.POWER_SET_EMERGENCY_MODE, handle, host.station().orElseThrow(),
+                    new CommandTarget.OnShip(handle.ship()),
+                    new CommandPayload.EmergencyPowerModePayload(emergencyModes[emergencyMode])), now));
         }
         if (buttonId == BUTTON_ENGINEERING_TRANSPORTERS) {
             // Any installation not in standby: stand them all by; all in standby: bring them all back.
