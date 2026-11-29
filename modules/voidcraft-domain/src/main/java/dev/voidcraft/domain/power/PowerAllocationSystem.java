@@ -205,6 +205,10 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
      * @param ship the ship
      * @return empty when the ship has never been solved this process
      */
+    public dev.voidcraft.model.power.EmergencyPowerStatus emergencyStatus(ShipKey ship) {
+        return topology.emergency().status(ship);
+    }
+
     public Optional<PowerAllocationView> last(ShipKey ship) {
         return Optional.ofNullable(last.get(Objects.requireNonNull(ship, "ship")));
     }

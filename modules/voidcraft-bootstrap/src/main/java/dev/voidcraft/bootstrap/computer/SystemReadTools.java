@@ -48,6 +48,7 @@ final class SystemReadTools {
 
     private final Function<ShipKey, Optional<Warp.Progress>> warp;
     private final Function<ShipKey, Optional<PlanetTransition.Progress>> planet;
+    private final Function<ShipKey, dev.voidcraft.model.power.EmergencyPowerStatus> emergency;
 
     /**
      * @param warp each ship's warp progress, as her crew is told it
@@ -55,6 +56,13 @@ final class SystemReadTools {
      */
     SystemReadTools(Function<ShipKey, Optional<Warp.Progress>> warp,
             Function<ShipKey, Optional<PlanetTransition.Progress>> planet) {
+        this(warp, planet, ship -> dev.voidcraft.model.power.EmergencyPowerStatus.OFF);
+    }
+
+    SystemReadTools(Function<ShipKey, Optional<Warp.Progress>> warp,
+            Function<ShipKey, Optional<PlanetTransition.Progress>> planet,
+            Function<ShipKey, dev.voidcraft.model.power.EmergencyPowerStatus> emergency) {
+        this.emergency = Objects.requireNonNull(emergency, "emergency");
         this.warp = Objects.requireNonNull(warp, "warp");
         this.planet = Objects.requireNonNull(planet, "planet");
     }
@@ -68,6 +76,10 @@ final class SystemReadTools {
                         + " the crew's rules, journal. fixtures: doors, airlocks and breakers by number.",
                         Set.of(), true, ToolSchema.object().choice("system", "which", SYSTEMS, true).build(),
                         this::status),
+                tool("emergency_power_status", "Read the Engineering emergency controller: mode, recovery phase,"
+                        + " operations, automatic ties, manual overrides, starved equipment and network count."
+                        + " This is read-only and cannot operate breakers.", Set.of(CommandDomain.POWER), true,
+                        ToolSchema.none(), (caller, args) -> emergencyStatus(caller)),
                 tool("navigation_map", "Read the star map from the ship's own charts: where she is, the places under"
                         + " a focus (key, tier, charted level), a selected place's fastest and safest routes, and her"
                         + " confirmed route.", Set.of(CommandDomain.NAVIGATION), true, ToolSchema.object()
@@ -99,6 +111,15 @@ final class SystemReadTools {
             case "drones" -> "This ship has no repair drones.";
             default -> "The ship's automation is not running.";
         }).build()));
+    }
+
+    private LumenToolResult emergencyStatus(LumenCaller caller) {
+        var status = emergency.apply(ship(caller));
+        return LumenToolResult.ok(JsonValue.object().put("mode", words(status.mode()))
+                .put("phase", words(status.phase())).put("operations", status.operations())
+                .put("autoClosed", status.autoClosed()).put("manualOverrides", status.manualOverrides())
+                .put("starvedEquipment", status.starved()).put("networks", status.networks())
+                .put("candidates", status.candidates()).build());
     }
 
     private static JsonValue.Obj warpBody(Warp.Progress p) {
