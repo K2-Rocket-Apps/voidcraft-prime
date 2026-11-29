@@ -35,7 +35,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SHIPS = [("endeavour4", "Endeavour 4"), ("endeavour5", "Endeavour 5"),
-         ("thessaly", "USS Thessaly"), ("concordance", "USS Concordance")]
+         ("thessaly", "USS Thessaly"), ("concordance", "USS Concordance"),
+         ("aeternum", "USS Aeternum"), ("cosco", "USS Cosco"), ("tempest", "USS Tempest")]
 WHOLE_TICK = re.compile(r"server whole tick: samples=(\d+) p50Ms=([0-9.]+) p95Ms=([0-9.]+) maxMs=([0-9.]+)"
                         r" over50Ms=(\d+)")
 FATAL = ("Mixin apply failed", "Exception in server tick loop", "Encountered an unexpected exception",
@@ -66,7 +67,7 @@ def main():
     parser.add_argument("--java", default=shutil.which("java"))
     parser.add_argument("--heap", default="8G")
     parser.add_argument("--settle", type=int, default=30, help="seconds each ship stands before her window is read")
-    parser.add_argument("--ships", nargs="+", choices=[kind for kind, _ in SHIPS], default=[k for k, _ in SHIPS])
+    parser.add_argument("--ships", nargs="+", choices=[kind for kind, _ in SHIPS], default=[k for k, _ in SHIPS[:4]])
     args = parser.parse_args()
     out = args.out.resolve()
     if out.exists():
