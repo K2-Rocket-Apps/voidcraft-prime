@@ -44,12 +44,12 @@ final class AeternumFrame {
     }
 
     static final List<Plant> PLANTS = List.of(
-            new Plant("01 port aft engineering", Bus.A, -70, 27, -80),
-            new Plant("02 port wing engineering", Bus.A, -64, 27, -40),
-            new Plant("03 port forward engineering", Bus.A, -54, 27, -5),
-            new Plant("04 starboard aft engineering", Bus.B, 69, 27, -80),
-            new Plant("05 starboard wing engineering", Bus.B, 63, 27, -40),
-            new Plant("06 starboard forward engineering", Bus.B, 54, 27, -5),
+            new Plant("01 starboard aft engineering", Bus.B, -70, 27, -80),
+            new Plant("02 starboard wing engineering", Bus.B, -64, 27, -40),
+            new Plant("03 starboard forward engineering", Bus.B, -54, 27, -5),
+            new Plant("04 port aft engineering", Bus.A, 69, 27, -80),
+            new Plant("05 port wing engineering", Bus.A, 63, 27, -40),
+            new Plant("06 port forward engineering", Bus.A, 54, 27, -5),
             new Plant("07 forward central engineering", Bus.C, 0, 37, 55),
             new Plant("08 midship primary engineering", Bus.C, 0, 42, -20),
             new Plant("09 aft central engineering", Bus.C, 0, 37, -65),
@@ -154,8 +154,8 @@ final class AeternumFrame {
             plant(b, plant);
         }
         fit(b, ComputerCoreTypes.CORE_BLOCK, null, new BlockCell(3, 43, 43), "forward computer core");
-        fit(b, ComputerCoreTypes.CORE_BLOCK, null, new BlockCell(-65, 33, -40), "port computer core");
-        fit(b, ComputerCoreTypes.CORE_BLOCK, null, new BlockCell(64, 33, -40), "starboard computer core");
+        fit(b, ComputerCoreTypes.CORE_BLOCK, null, new BlockCell(-65, 33, -40), "starboard computer core");
+        fit(b, ComputerCoreTypes.CORE_BLOCK, null, new BlockCell(64, 33, -40), "port computer core");
         fit(b, ComputerCoreTypes.CORE_BLOCK, null, new BlockCell(3, 18, -68), "emergency computer core");
         ShipworksFit.transporterRoom(b, GRADE, 22, 0, -40);
         ShipworksFit.transporterRoom(b, GRADE, 22, 0, 25);

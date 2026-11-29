@@ -58,17 +58,17 @@ final class AeternumPowerGrid {
     static AeternumFrame.Bus owner(BlockCell cell) {
         int x = cell.x();
         if (x <= -9) {
-            return AeternumFrame.Bus.A;
+            return AeternumFrame.Bus.B;
         }
         if (x >= 9) {
-            return AeternumFrame.Bus.B;
+            return AeternumFrame.Bus.A;
         }
         for (Lane lane : LANES) {
             int dy = Math.abs(cell.y() - lane.y());
             int dz = Math.abs(cell.z() - lane.z());
             if (dy <= 1 && dz <= 1) {
                 if (dy == 0 && dz == 0 && x != 0) {
-                    return x < 0 ? AeternumFrame.Bus.A : AeternumFrame.Bus.B;
+                    return x < 0 ? AeternumFrame.Bus.B : AeternumFrame.Bus.A;
                 }
                 return null;
             }
@@ -90,7 +90,7 @@ final class AeternumPowerGrid {
             }
         }
         for (int side : new int[] {-1, 1}) {
-            AeternumFrame.Bus wing = side < 0 ? AeternumFrame.Bus.A : AeternumFrame.Bus.B;
+            AeternumFrame.Bus wing = side < 0 ? AeternumFrame.Bus.B : AeternumFrame.Bus.A;
             for (AeternumFrame.Bus central : List.of(AeternumFrame.Bus.C, AeternumFrame.Bus.D)) {
                 List<BlockCell> candidates = new ArrayList<>();
                 for (int z = -100; z <= 100; z += 5) {
