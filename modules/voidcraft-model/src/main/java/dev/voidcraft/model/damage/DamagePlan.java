@@ -12,11 +12,11 @@ import java.util.Optional;
  * Bounded P7 damage plan. Mutation units are block mutations plus component health
  * changes. The plan is versioned and never contains a VS ship identity.
  *
- * @param schemaVersion plan schema (2)
+ * @param schemaVersion plan schema (3)
  * @param ship the incarnation the plan was resolved against
- * @param hitId stable hit identity, equal to the hit sequence in schema 2
+ * @param hitId stable hit identity, equal to the hit sequence in the current schema
  * @param sequence per-ship hit sequence
- * @param kind ray, blast, or an already-derived secondary blast
+ * @param kind ray, blast, secondary blast, or contact
  * @param causeRef the hit's provenance token, carried through to the causal record
  * @param mutations block mutations to apply atomically in P8
  * @param componentStrikes component health changes to apply atomically in P8
@@ -45,9 +45,12 @@ public record DamagePlan(
         List<SecondaryProposal> secondaryProposals,
         boolean truncated) {
 
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
 
     public DamagePlan {
+        if (schemaVersion == 2 && kind != DamageKind.CONTACT) {
+            schemaVersion = SCHEMA_VERSION;
+        }
         if (schemaVersion != SCHEMA_VERSION) {
             throw new IllegalArgumentException("unsupported damage plan schema " + schemaVersion);
         }
@@ -96,7 +99,7 @@ public record DamagePlan(
             List<SecondaryProposal> secondaryProposals,
             boolean truncated) {
         this(
-                SCHEMA_VERSION,
+                legacySchema(kind),
                 ship,
                 hitId,
                 sequence,
@@ -111,6 +114,13 @@ public record DamagePlan(
                 dirtyCells,
                 secondaryProposals,
                 truncated);
+    }
+
+    private static int legacySchema(DamageKind kind) {
+        if (kind == DamageKind.CONTACT) {
+            throw new IllegalArgumentException("CONTACT requires the current damage plan schema");
+        }
+        return SCHEMA_VERSION;
     }
 
     /** Schema-2 constructor retained for callers that do not need diagnostic material names. */

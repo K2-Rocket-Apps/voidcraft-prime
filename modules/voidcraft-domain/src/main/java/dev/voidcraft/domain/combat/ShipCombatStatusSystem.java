@@ -3,6 +3,8 @@ package dev.voidcraft.domain.combat;
 import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.condition.ComponentConditionLedger;
+import dev.voidcraft.domain.damage.ContactDamageRequest;
+import dev.voidcraft.domain.damage.DamageCommitObserver;
 import dev.voidcraft.domain.damage.DamageOutcomeObserver;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerLinkExtension;
@@ -27,6 +29,7 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.condition.SystemFamily;
 import dev.voidcraft.model.damage.ComponentStrike;
+import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.launcher.LauncherExtension;
@@ -44,6 +47,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.weapon.WeaponExtension;
 import dev.voidcraft.model.weapon.WeaponTuning;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -87,7 +91,8 @@ import java.util.function.Function;
  */
 @CalledOn(ThreadRole.GAME)
 public final class ShipCombatStatusSystem
-        implements ComponentListener, ShipLifecycleListener, ShipStructureListener, DamageOutcomeObserver {
+        implements ComponentListener, ShipLifecycleListener, ShipStructureListener, DamageOutcomeObserver,
+        DamageCommitObserver {
 
     /** How long a loss of power alone must hold before it mission-kills: one second. */
     public static final int POWER_GRACE_TICKS = 20;
@@ -338,20 +343,36 @@ public final class ShipCombatStatusSystem
         if (!outcome.committed()) {
             return;
         }
-        DamagePlan plan = outcome.plan().orElseThrow();
+        recordCommittedStrike(outcome.plan().orElseThrow(),
+                outcome.queued().request().provenance().flatMap(DamageProvenance::sourceShip), outcome.tick());
+    }
+
+    @Override
+    public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
+        // Weapon attribution arrives with the original request through onDamageOutcome.
+    }
+
+    @Override
+    public void onContactDamageCommitted(DamagePlan plan, TickStamp tick, ContactDamageRequest request) {
+        recordCommittedStrike(plan, request.provenance().sourceShip(), tick);
+    }
+
+    private void recordCommittedStrike(DamagePlan plan, Optional<ShipKey> source, TickStamp tick) {
         ShipKey ship = plan.ship().ship();
         Ship state = ships.get(ship);
         if (state == null) {
             return;
         }
-        StrikeProvenance provenance = StrikeProvenance.of(
-                outcome.queued().request().provenance().flatMap(DamageProvenance::sourceShip),
-                plan.causeRef(), outcome.tick().tick());
+        StrikeProvenance provenance = StrikeProvenance.of(source, plan.causeRef(), tick.tick());
         if (plan.mutations().stream().anyMatch(mutation -> mutation instanceof BlockMutation.RemoveBlock
                 || mutation instanceof BlockMutation.SetBlock set && set.type().equals(
                         dev.voidcraft.model.block.BlockTypeId.AIR))) {
             // Environmental and friendly evidence supersede old hostile evidence as well.
             state.structuralStrike = provenance;
+            if (plan.kind() == DamageKind.CONTACT) {
+                // The notification-suppressed block batch does not emit onStructureChanged.
+                state.structureDirty = true;
+            }
         }
         for (ComponentStrike strike : plan.componentStrikes()) {
             state.struck.put(strike.key(), provenance);

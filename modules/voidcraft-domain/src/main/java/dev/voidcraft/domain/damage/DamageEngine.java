@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.damage;
 
+import dev.voidcraft.domain.collision.ContactCrushView;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.BoundedInvalidationQueue;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -20,6 +21,7 @@ import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.EnergyAccount;
 import dev.voidcraft.model.damage.BodyInterception;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.PersonnelCauses;
 import dev.voidcraft.model.damage.PersonnelEffect;
@@ -40,6 +42,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
@@ -95,6 +98,9 @@ public final class DamageEngine implements ShipLifecycleListener {
     private final List<DamageOutcomeObserver> outcomeObservers = new ArrayList<>();
     private final Map<ShipKey, dev.voidcraft.model.space.BlockRegion> invalidationReservations =
             new LinkedHashMap<>();
+    private final Map<ShipKey, PendingContact> pendingContacts = new LinkedHashMap<>();
+    private final Map<ShipKey, BlockRegion> contactReservations = new LinkedHashMap<>();
+    private Optional<ContactInputs> contactInputs = Optional.empty();
     private TickStamp tick = new TickStamp(0L);
     private long nextBlockPlanId = 1L;
     private long damagePublicationFailures;
@@ -258,6 +264,115 @@ public final class DamageEngine implements ShipLifecycleListener {
         return damageConfig;
     }
 
+    /** Installs authoritative resident material/revision reads. The collision producer owns planning. */
+    public void useContactView(ContactCrushView view, MechanicalMaterialCatalog mechanical) {
+        contactInputs = Optional.of(new ContactInputs(Objects.requireNonNull(view, "view"),
+                new MechanicalCellDamage(mechanical, materials, state)));
+    }
+
+    /** Stages one server-authored P7 slice. Deferrals leave the offer with the collision caller. */
+    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
+    public DamageResult<DamagePlan> admitContact(DamageOrigin origin, ContactDamageRequest request) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(request, "request");
+        ShipHandle ship = request.ship();
+        if (origin != DamageOrigin.SERVER) {
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        var live = directory.resolve(ship.ship());
+        if (!live.isAvailable()) {
+            var code = live.fault().orElseThrow().code();
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.SHIP_NOT_LOADED, ship, code.name()));
+        }
+        if (!live.orElseThrow().equals(ship)) {
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.EPOCH_SUPERSEDED, ship));
+        }
+        DamagePipeline pipeline = pipelines.get(ship.ship());
+        if (pipeline == null || contactInputs.isEmpty()) {
+            return DamageResult.unavailable(DamageFault.of(
+                    DamageFaultCode.BUDGET_DEFERRED, ship, "CONTACT_VIEW_UNAVAILABLE"));
+        }
+        if (!frames.containsKey(ship.ship())) {
+            return DamageResult.unavailable(DamageFault.of(
+                    DamageFaultCode.INVALID_HIT, ship, "CONTACT_FRAME_UNAVAILABLE"));
+        }
+        if (interactionsThisTick >= state.config().maxInteractionsPerTick()) {
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.SERVER_BUDGET_DEFERRED, ship));
+        }
+        interactionsThisTick++;
+        var inputs = contactInputs.orElseThrow();
+        var admitted = pipeline.resolveContact(request, inputs.view(), inputs.mechanical(), tick);
+        if (!admitted.isAvailable()) {
+            return admitted;
+        }
+        DamagePlan plan = admitted.orElseThrow();
+        BlockRegion region = plan.dirtyRegion().orElseThrow();
+        if (!canReserveDamageRegion(ship.ship(), region)) {
+            pipeline.abandon(plan);
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.TOPOLOGY_DEFERRED, ship));
+        }
+        contactReservations.put(ship.ship(), region);
+        pendingContacts.put(ship.ship(), new PendingContact(plan, request));
+        return admitted;
+    }
+
+    /** Commits the exact admitted P7 plan and returns the proof the episode caller can settle. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public DamageResult<DamageCommit> commitContact(DamageOrigin origin, DamagePlan plan) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(plan, "plan");
+        ShipHandle ship = plan.ship();
+        if (origin != DamageOrigin.SERVER) {
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.UNAUTHORIZED_ORIGIN, ship));
+        }
+        if (plan.kind() != DamageKind.CONTACT) {
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, ship, "EXPECTED_CONTACT"));
+        }
+        ShipKey key = ship.ship();
+        PendingContact pending = pendingContacts.get(key);
+        DamagePipeline pipeline = pipelines.get(key);
+        if (pending == null || pending.plan() != plan || pipeline == null) {
+            return DamageResult.unavailable(DamageFault.of(
+                    DamageFaultCode.BUDGET_DEFERRED, ship, "CONTACT_NOT_ADMITTED"));
+        }
+        BlockRegion region = contactReservations.remove(key);
+        pendingContacts.remove(key);
+        if (!canReserveDamageRegion(key, region)) {
+            pipeline.abandon(plan);
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.TOPOLOGY_DEFERRED, ship));
+        }
+        BoundFrame bound = frames.get(key);
+        if (bound == null) {
+            pipeline.abandon(plan);
+            return DamageResult.unavailable(DamageFault.of(
+                    DamageFaultCode.INVALID_HIT, ship, "CONTACT_FRAME_UNAVAILABLE"));
+        }
+        long feedbackBefore = pipeline.publicationFailures();
+        var committed = pipeline.commitContact(plan, tick, invalidations);
+        if (!committed.isAvailable()) {
+            return committed;
+        }
+        int secondaries = enqueueSecondaries(
+                bound, Optional.of(pending.request().provenance()), committed.orElseThrow());
+        long feedback = pipeline.publicationFailures() - feedbackBefore;
+        damagePublicationFailures = saturatingAdd(damagePublicationFailures, feedback);
+        traceContact(plan, pending.request(), secondaries, feedback > 0);
+        notifyCommitObservers(plan, pending.request());
+        return committed;
+    }
+
+    private boolean canReserveDamageRegion(ShipKey ship, BlockRegion region) {
+        if (contactReservations.isEmpty()) {
+            return invalidations.canReserveRegion(ship, region, invalidationReservations);
+        }
+        Map<ShipKey, BlockRegion> reservations = new LinkedHashMap<>(invalidationReservations);
+        reservations.putAll(contactReservations);
+        return invalidations.canReserveRegion(ship, region, reservations);
+    }
+
+    private record ContactInputs(ContactCrushView view, MechanicalCellDamage mechanical) { }
+    private record PendingContact(DamagePlan plan, ContactDamageRequest request) { }
+
     /**
      * Queues one production request. The CLIENT gate runs before frame, queue, ship, or hull reads.
      */
@@ -324,6 +439,8 @@ public final class DamageEngine implements ShipLifecycleListener {
         tick = Objects.requireNonNull(now, "now");
         resolved.clear();
         invalidationReservations.clear();
+        pendingContacts.clear();
+        contactReservations.clear();
         interactionsThisTick = 0;
         attemptedHeadsThisTick.clear();
         serverBudget.beginTick(now);
@@ -418,6 +535,9 @@ public final class DamageEngine implements ShipLifecycleListener {
             }
             examined = index + 1;
             ShipKey ship = ordered.get((start + index) % ordered.size());
+            if (pendingContacts.containsKey(ship)) {
+                continue;
+            }
             Optional<QueuedDamage> next = state.nextEligible(ship, tick);
             if (next.isEmpty()) {
                 continue;
@@ -442,8 +562,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                 Optional<dev.voidcraft.model.space.BlockRegion> dirty =
                         admitted.plan().dirtyRegion();
                 if (dirty.isPresent()
-                        && !invalidations.canReserveRegion(
-                                ship, dirty.orElseThrow(), invalidationReservations)) {
+                        && !canReserveDamageRegion(ship, dirty.orElseThrow())) {
                     pipelines.get(ship).abandon(admitted.plan());
                     traceTopologyDeferral(admitted);
                 } else {
@@ -609,7 +728,8 @@ public final class DamageEngine implements ShipLifecycleListener {
                     .map(invalidations::offerRegion)
                     .orElse(BoundedInvalidationQueue.OfferResult.ADDED);
             state.committed(ship, value.queued().id());
-            int queuedSecondaries = enqueueSecondaries(value, committed.orElseThrow());
+            int queuedSecondaries = enqueueSecondaries(
+                    value.bound(), value.queued().request().provenance(), committed.orElseThrow());
             traceCommit(
                     value,
                     committed.orElseThrow(),
@@ -625,7 +745,7 @@ public final class DamageEngine implements ShipLifecycleListener {
             notifyOutcome(new DamageOutcomeObserver.DamageOutcome(
                     value.queued(), Optional.of(value.plan()),
                     value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick));
-            notifyCommitObservers(value.plan());
+            notifyCommitObservers(value.plan(), null);
         }
     }
 
@@ -637,13 +757,19 @@ public final class DamageEngine implements ShipLifecycleListener {
      * with {@code resolved} half-drained, so failures are collected and rethrown once the whole
      * set has been notified.
      */
-    private void notifyCommitObservers(dev.voidcraft.model.damage.DamagePlan plan) {
+    private void notifyCommitObservers(DamagePlan plan, ContactDamageRequest contact) {
         RuntimeException failure = null;
         for (DamageCommitObserver observer : commitObservers) {
             try {
-                observer.onDamageCommitted(plan, tick);
+                if (contact == null) {
+                    observer.onDamageCommitted(plan, tick);
+                } else {
+                    observer.onContactDamageCommitted(plan, tick, contact);
+                }
             } catch (RuntimeException thrown) {
-                if (failure == null) {
+                if (contact != null) {
+                    damagePublicationFailures = saturatingAdd(damagePublicationFailures, 1L);
+                } else if (failure == null) {
                     failure = thrown;
                 } else {
                     failure.addSuppressed(thrown);
@@ -743,6 +869,8 @@ public final class DamageEngine implements ShipLifecycleListener {
             ShipKey ship = transition.after().ship();
             pipelines.remove(ship);
             frames.remove(ship);
+            pendingContacts.remove(ship);
+            contactReservations.remove(ship);
             resolved.removeIf(value -> value.queued().request().ship().ship().equals(ship));
         }
         if (transition.to() == ShipLifecycleState.RETIRED) {
@@ -971,7 +1099,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         }
     }
 
-    private int enqueueSecondaries(Resolved value, DamageCommit committed) {
+    private int enqueueSecondaries(BoundFrame bound, Optional<DamageProvenance> provenance, DamageCommit committed) {
         int queued = 0;
         int ordinal = 0;
         for (SecondaryProposal proposal : committed.plan().secondaryProposals()) {
@@ -981,10 +1109,10 @@ public final class DamageEngine implements ShipLifecycleListener {
                     proposal.cell().y() + 0.5,
                     proposal.cell().z() + 0.5);
             DamageRequest request = new DamageRequest(
-                    value.bound().ship(),
-                    value.bound().version(),
-                    value.bound().frame().toWorld(local),
-                    value.bound().frame().toWorld(local),
+                    bound.ship(),
+                    bound.version(),
+                    bound.frame().toWorld(local),
+                    bound.frame().toWorld(local),
                     Optional.empty(),
                     proposal.blast().energy(),
                     dev.voidcraft.model.shield.ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
@@ -994,7 +1122,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                     0,
                     secondaryCause(proposal.causeRef(), committed.plan().sequence(), ordinal),
                     Math.max(1L, committed.plan().sequence()),
-                    value.queued().request().provenance());
+                    provenance);
             DamageResult<QueuedDamage> offered = state.enqueueSecondary(
                     request,
                     local,
@@ -1007,6 +1135,33 @@ public final class DamageEngine implements ShipLifecycleListener {
             }
         }
         return queued;
+    }
+
+    private void traceContact(DamagePlan plan, ContactDamageRequest request, int secondaries,
+            boolean feedbackDegraded) {
+        int eu = plan.energy().incoming();
+        List<DamageStageReport> stages = List.of(
+                report(DamageStage.WEAPON_PROJECTILE, DamageStageStatus.RESOLVED, eu, eu, "CONTACT patch"),
+                report(DamageStage.SHIELD_RESOLUTION, DamageStageStatus.SKIPPED, eu, eu,
+                        "shield=" + request.shield() + ":hullField=" + request.hullField()),
+                report(DamageStage.BYPASS, DamageStageStatus.SKIPPED, eu, eu, "caller supplied residual"),
+                report(DamageStage.MATERIAL_ARMOR, DamageStageStatus.SKIPPED, eu, eu, "mechanical plan"),
+                report(DamageStage.PENETRATION, DamageStageStatus.SKIPPED, eu, eu, "ordered contact cells"),
+                report(DamageStage.BLOCK_COMPONENT, DamageStageStatus.COMMITTED, eu, 0,
+                        "blocks=" + plan.integrityChanges().size() + ":components=" + plan.componentStrikes().size()),
+                report(DamageStage.SECONDARY_EXPLOSION,
+                        plan.secondaryProposals().isEmpty() ? DamageStageStatus.SKIPPED
+                                : secondaries == plan.secondaryProposals().size()
+                                        ? DamageStageStatus.RESOLVED : DamageStageStatus.REFUSED,
+                        0, 0, "queued=" + secondaries + ":proposed=" + plan.secondaryProposals().size()),
+                report(DamageStage.MUTATION_COMMIT, DamageStageStatus.COMMITTED, 0, 0,
+                        "units=" + plan.mutationUnits()),
+                report(DamageStage.TOPOLOGY_INVALIDATION, DamageStageStatus.COMMITTED, 0, 0,
+                        "exact contact region enqueued"),
+                report(DamageStage.CAUSAL_FEEDBACK, feedbackDegraded ? DamageStageStatus.DEFERRED
+                        : journal.isPresent() ? DamageStageStatus.COMMITTED : DamageStageStatus.SKIPPED,
+                        0, 0, "cause=" + boundedCause(plan.causeRef())));
+        appendTrace(new DamageTrace(plan.ship().ship(), plan.hitId(), plan.sequence(), tick, stages, Optional.empty()));
     }
 
     private void traceCommit(

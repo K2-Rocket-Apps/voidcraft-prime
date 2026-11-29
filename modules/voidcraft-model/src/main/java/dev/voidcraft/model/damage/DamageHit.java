@@ -52,6 +52,9 @@ public record DamageHit(
         Optional<BlastShell> blastShell) {
 
     public DamageHit {
+        if (kind == DamageKind.CONTACT) {
+            throw new IllegalArgumentException("CONTACT requires the server contact-plan ingress");
+        }
         bodies = List.copyOf(Objects.requireNonNull(bodies, "bodies"));
         if (Objects.requireNonNull(kind, "kind").enumeratesVolume() && !bodies.isEmpty()) {
             throw new IllegalArgumentException("a blast carries no bodies on a walk");
@@ -62,6 +65,9 @@ public record DamageHit(
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(causeRef, "causeRef");
         Objects.requireNonNull(provenance, "provenance");
+        if (provenance.flatMap(DamageProvenance::contact).isPresent() && kind != DamageKind.SECONDARY_BLAST) {
+            throw new IllegalArgumentException("only a secondary hit can carry collision provenance");
+        }
         if (frameVersion <= 0L) {
             throw new IllegalArgumentException("frame version must be positive, got " + frameVersion);
         }

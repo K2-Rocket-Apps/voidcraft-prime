@@ -2,9 +2,11 @@ package dev.voidcraft.application.damage;
 
 import dev.voidcraft.domain.match.MatchSides;
 import dev.voidcraft.domain.match.SideId;
+import dev.voidcraft.model.damage.DamageHit;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.damage.ProtectionVerdict;
+import dev.voidcraft.model.ship.ShipHandle;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -89,30 +91,38 @@ public final class DamageProtectionPolicies {
         Objects.requireNonNull(scoped, "scoped");
         Objects.requireNonNull(unclaimed, "unclaimed");
         Objects.requireNonNull(sides, "sides");
-        return hit -> {
-            var snapshot = claims.snapshot();
-            var claim = snapshot.configured() ? snapshot.claims().get(hit.ship().ship()) : null;
-            if (claim == null) {
-                Optional<SideId> victimSide = sides.sideOf(hit.ship().ship());
-                if (victimSide.isPresent()) {
-                    return bySide(victimSide.orElseThrow(), hit.provenance(), sides);
+        return new ProtectionPolicy() {
+            @Override
+            public ProtectionVerdict evaluate(DamageHit hit) {
+                var snapshot = claims.snapshot();
+                var claim = snapshot.configured() ? snapshot.claims().get(hit.ship().ship()) : null;
+                if (claim == null) {
+                    Optional<SideId> victimSide = sides.sideOf(hit.ship().ship());
+                    if (victimSide.isPresent()) {
+                        return bySide(victimSide.orElseThrow(), hit.provenance(), sides);
+                    }
+                    claim = scoped.claimOf(hit.ship().ship()).orElse(null);
+                    if (claim == null && !snapshot.configured() && unclaimed == UnclaimedShips.PROTECTED) {
+                        return ProtectionVerdict.deny(UNCONFIGURED_REASON);
+                    }
                 }
-                claim = scoped.claimOf(hit.ship().ship()).orElse(null);
-                if (claim == null && !snapshot.configured() && unclaimed == UnclaimedShips.PROTECTED) {
-                    return ProtectionVerdict.deny(UNCONFIGURED_REASON);
+                if (hit.provenance().isEmpty()) {
+                    return ProtectionVerdict.deny(UNKNOWN_ATTACKER_REASON);
                 }
-            }
-            if (hit.provenance().isEmpty()) {
-                return ProtectionVerdict.deny(UNKNOWN_ATTACKER_REASON);
-            }
-            if (claim == null) {
-                return unclaimed == UnclaimedShips.OPEN
+                if (claim == null) {
+                    return unclaimed == UnclaimedShips.OPEN
+                            ? ProtectionVerdict.ALLOW
+                            : ProtectionVerdict.deny(UNKNOWN_CLAIM_REASON);
+                }
+                return claim.entitles(hit.provenance().orElseThrow().actor())
                         ? ProtectionVerdict.ALLOW
-                        : ProtectionVerdict.deny(UNKNOWN_CLAIM_REASON);
+                        : ProtectionVerdict.deny(CLAIM_DENIED_REASON);
             }
-            return claim.entitles(hit.provenance().orElseThrow().actor())
-                    ? ProtectionVerdict.ALLOW
-                    : ProtectionVerdict.deny(CLAIM_DENIED_REASON);
+
+            @Override
+            public ProtectionVerdict evaluateContact(ShipHandle target, DamageProvenance provenance) {
+                return claims.evaluateContact(target, provenance);
+            }
         };
     }
 

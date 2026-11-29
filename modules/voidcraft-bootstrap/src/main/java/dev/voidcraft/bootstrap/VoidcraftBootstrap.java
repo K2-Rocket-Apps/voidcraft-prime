@@ -124,7 +124,11 @@ import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.IncrementalComponentDiscovery;
+import dev.voidcraft.domain.collision.ContactCrushView;
+import dev.voidcraft.domain.damage.ContactDamageRequest;
+import dev.voidcraft.domain.damage.DamageCommitObserver;
 import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
 import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.helm.HelmCommands;
@@ -186,6 +190,7 @@ import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageTier;
 import dev.voidcraft.model.damage.HullImpactFeedbackTuning;
@@ -1287,9 +1292,28 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.blocks().addStructureListener(surfaceIndex);
         damage.addCommitObserver(surfaceIndex);
         hullSurfaces = surfaceIndex;
+        var collisionGeometry = new dev.voidcraft.adapter.vs.VsCollisionGeometry(ships);
         collisionWitnesses = new dev.voidcraft.domain.collision.CollisionWitnessTracker(
                 ships.collisionWitnessSteps(), surfaceIndex, ships.directory(), ships.state(), ships.blocks(),
-                new dev.voidcraft.adapter.vs.VsCollisionGeometry(ships), propulsion::generationOf);
+                collisionGeometry, propulsion::generationOf);
+        // The engine passes the target and witnessed counterpart to the collision claim policy
+        // before sampling. The resident view adds structural and material validation.
+        damage.useContactView(ContactCrushView.resident(ships.directory(), surfaceIndex, collisionGeometry, registry,
+                (ship, cell) -> true), new MechanicalMaterialCatalog(discoveryCatalog));
+        damage.addCommitObserver(new DamageCommitObserver() {
+            @Override
+            public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
+                // The Bug Recorder's existing weapon trace follows fire results.
+            }
+
+            @Override
+            public void onContactDamageCommitted(DamagePlan plan, TickStamp tick, ContactDamageRequest request) {
+                var recorder = bugRecorder;
+                if (recorder != null) {
+                    recorder.contactDamage(plan, request);
+                }
+            }
+        });
         // Issue #647, A4: the contact episode book, read back from <world>/voidcraft/collision/ and reconciled before
         // the first tick. A dead match's ships (the crash sweep removes them) end their episodes now.
         java.util.Set<ShipKey> sweptForEpisodes = new java.util.HashSet<>();
@@ -2041,6 +2065,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(combatStatus);
         ships.blocks().addStructureListener(combatStatus);
         damage.addOutcomeObserver(combatStatus);
+        damage.addCommitObserver(combatStatus);
         SensorSuiteIndex sensorSuites =
                 new SensorSuiteIndex(registry, SensorPowerPort.ofAllocation(allocation));
         // One view, three readers: the sweep, the electronic-warfare solve, and the decoy

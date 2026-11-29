@@ -1,6 +1,7 @@
 package dev.voidcraft.persistence.damage;
 
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.damage.ContactSource;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageIntegrityEntry;
 import dev.voidcraft.model.damage.DamageKind;
@@ -14,6 +15,7 @@ import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
@@ -32,7 +34,7 @@ import java.util.zip.CRC32;
 /** Checksummed, bounded schema for partial integrity and queued authoritative interactions. */
 public final class DamageCodec {
 
-    static final int CURRENT_VERSION = 6;
+    static final int CURRENT_VERSION = 7;
     static final int MAX_INTEGRITY_ENTRIES = DamageStateSnapshot.MAX_INTEGRITY_ENTRIES;
     static final int MAX_QUEUE_ENTRIES = 4_096;
     static final int MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -43,13 +45,16 @@ public final class DamageCodec {
                 || snapshot.queued().size() > MAX_QUEUE_ENTRIES) {
             throw new IllegalArgumentException("damage snapshot exceeds persistence bounds");
         }
+        int version = snapshot.queued().stream()
+                .anyMatch(queued -> queued.request().provenance().flatMap(DamageProvenance::contact).isPresent())
+                        ? CURRENT_VERSION : 6;
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(body)) {
-            writeSnapshot(out, snapshot);
+            writeSnapshot(out, snapshot, version);
         } catch (IOException impossible) {
             throw new AssertionError("writing in memory cannot fail", impossible);
         }
-        byte[] encoded = frame(CURRENT_VERSION, body.toByteArray());
+        byte[] encoded = frame(version, body.toByteArray());
         if (encoded.length > MAX_FILE_BYTES) {
             throw new IllegalArgumentException("encoded damage snapshot exceeds the file bound");
         }
@@ -63,6 +68,7 @@ public final class DamageCodec {
                 && decoded.version() != 3
                 && decoded.version() != 4
                 && decoded.version() != 5
+                && decoded.version() != 6
                 && decoded.version() != CURRENT_VERSION) {
             throw new UnsupportedDamageSchemaException(
                     "unsupported damage schema " + decoded.version());
@@ -104,7 +110,7 @@ public final class DamageCodec {
         return framed.toByteArray();
     }
 
-    private static void writeSnapshot(DataOutputStream out, DamageStateSnapshot snapshot)
+    private static void writeSnapshot(DataOutputStream out, DamageStateSnapshot snapshot, int version)
             throws IOException {
         out.writeLong(snapshot.ship().value());
         out.writeLong(snapshot.generation());
@@ -121,7 +127,7 @@ public final class DamageCodec {
         }
         out.writeInt(snapshot.queued().size());
         for (QueuedDamage queued : snapshot.queued()) {
-            writeQueued(out, queued);
+            writeQueued(out, queued, version);
         }
     }
 
@@ -157,9 +163,9 @@ public final class DamageCodec {
                 queue);
     }
 
-    private static void writeQueued(DataOutputStream out, QueuedDamage queued) throws IOException {
+    private static void writeQueued(DataOutputStream out, QueuedDamage queued, int version) throws IOException {
         out.writeLong(queued.id());
-        writeRequest(out, queued.request());
+        writeRequest(out, queued.request(), version);
         writeModelPoint(out, queued.localImpact());
         writeModelPoint(out, queued.localOrigin());
         writeOptionalModelVector(out, queued.localIncoming());
@@ -199,7 +205,7 @@ public final class DamageCodec {
                 localBlastCentre);
     }
 
-    private static void writeRequest(DataOutputStream out, DamageRequest request)
+    private static void writeRequest(DataOutputStream out, DamageRequest request, int version)
             throws IOException {
         out.writeLong(request.ship().ship().value());
         out.writeLong(request.ship().epoch().value());
@@ -235,6 +241,12 @@ public final class DamageCodec {
                 out.writeLong(session.session());
                 out.writeLong(session.incarnation());
             }
+            if (version >= 7) {
+                out.writeBoolean(provenance.contact().isPresent());
+                if (provenance.contact().isPresent()) {
+                    writeContact(out, provenance.contact().orElseThrow());
+                }
+            }
         }
         out.writeBoolean(request.blastCentre().isPresent());
         if (request.blastCentre().isPresent()) {
@@ -259,6 +271,9 @@ public final class DamageCodec {
         int energy = in.readInt();
         int frequency = in.readInt();
         DamageKind kind = ordinal(DamageKind.values(), in.readInt(), "damage kind");
+        if (kind == DamageKind.CONTACT) {
+            throw new CorruptDamageDataException("CONTACT plans cannot be restored as queued weapon requests");
+        }
         int ingressOrdinal = in.readInt();
         DamageIngress ingress = version < 3 && ingressOrdinal == 0
                 ? DamageIngress.LEGACY_EXTERNAL
@@ -276,7 +291,9 @@ public final class DamageCodec {
             Optional<SessionKey> station = in.readBoolean()
                     ? Optional.of(new SessionKey(in.readLong(), in.readLong()))
                     : Optional.empty();
-            provenance = Optional.of(new DamageProvenance(actor, sourceShip, station));
+            Optional<ContactSource> contact = version >= 7 && in.readBoolean()
+                    ? Optional.of(readContact(in)) : Optional.empty();
+            provenance = Optional.of(new DamageProvenance(actor, sourceShip, station, contact));
         }
         Optional<WorldPoint> blastCentre = version >= 5 && in.readBoolean()
                 ? Optional.of(readWorldPoint(in)) : Optional.empty();
@@ -300,6 +317,28 @@ public final class DamageCodec {
                 provenance,
                 blastCentre,
                 blastShell);
+    }
+
+    private static void writeContact(DataOutputStream out, ContactSource source) throws IOException {
+        out.writeUTF(source.dimension().namespace());
+        out.writeUTF(source.dimension().path());
+        out.writeBoolean(source.otherShip().isPresent());
+        if (source.otherShip().isPresent()) {
+            ShipHandle other = source.otherShip().orElseThrow();
+            out.writeLong(other.ship().value());
+            out.writeLong(other.epoch().value());
+        } else {
+            writeCell(out, source.terrainCell().orElseThrow());
+        }
+    }
+
+    private static ContactSource readContact(DataInputStream in) throws IOException {
+        var dimension = new DimensionKey(in.readUTF(), in.readUTF());
+        if (in.readBoolean()) {
+            var handle = new ShipHandle(new ShipKey(in.readLong()), new ShipEpoch(in.readLong()));
+            return ContactSource.ship(dimension, handle);
+        }
+        return ContactSource.terrain(dimension, readCell(in));
     }
 
     private static void writeBlockType(DataOutputStream out, BlockTypeId type) throws IOException {

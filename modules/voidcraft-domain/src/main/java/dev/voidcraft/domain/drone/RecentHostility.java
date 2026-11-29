@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.drone;
 
 import dev.voidcraft.domain.damage.DamageCommitObserver;
+import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
@@ -29,6 +30,9 @@ public final class RecentHostility implements DroneThreatPort, DamageCommitObser
 
     @Override
     public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
+        if (plan.kind() == DamageKind.CONTACT) {
+            return;
+        }
         lastHullHit.merge(plan.ship().ship(), tick.tick(), Math::max);
     }
 

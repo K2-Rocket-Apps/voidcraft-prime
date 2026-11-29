@@ -35,4 +35,9 @@ public interface DamageCommitObserver {
      * @param tick the tick the plan committed in
      */
     void onDamageCommitted(DamagePlan plan, TickStamp tick);
+
+    /** Receives committed CONTACT changes. Provenance-aware observers can also read the original input. */
+    default void onContactDamageCommitted(DamagePlan plan, TickStamp tick, ContactDamageRequest request) {
+        onDamageCommitted(plan, tick);
+    }
 }

@@ -215,38 +215,7 @@ public final class ContactCrushPlanner {
 
     /** B5 preflight before the atomic commit, under the same fixed game-thread view as damage admission. */
     public Optional<Stop> revalidate(ContactDamagePlan plan, TickStamp tick) {
-        var target = plan.patch().target();
-        var current = view.revision(target);
-        if (!current.isAvailable()) {
-            return Optional.of(fault(current.fault().orElseThrow().code()));
-        }
-        if (!current.orElseThrow().equals(plan.revision())) {
-            return Optional.of(Stop.STALE_REVISION);
-        }
-        for (Change change : plan.changes()) {
-            BlockCell cell = change.integrity().cell();
-            var sampled = view.sample(target, plan.revision(), cell, tick);
-            if (!sampled.isAvailable()) {
-                return Optional.of(fault(sampled.fault().orElseThrow().code()));
-            }
-            var data = sampled.orElseThrow();
-            if (data.protectedCell()) {
-                return Optional.of(Stop.PROTECTED);
-            }
-            if (!data.surface().occupied() || !data.material().equals(change.expected())) {
-                return Optional.of(Stop.CHANGED_PROFILE);
-            }
-            var prediction = mechanical.plan(target.ship(), cell, data.material(), false, change.load(),
-                    change.work());
-            if (!prediction.contact().equals(new Deformable(change.profile()))
-                    || !prediction.integrityChange().equals(Optional.of(change.integrity()))
-                    || !prediction.mutation().equals(change.block())
-                    || !prediction.consumed().equals(change.work())
-                    || !strikes(data, change.integrity()).equals(change.components())) {
-                return Optional.of(Stop.CHANGED_PROFILE);
-            }
-        }
-        return Optional.empty();
+        return plan.revalidate(view, mechanical, tick).map(ContactDamagePlan.Refusal::stop);
     }
 
     private final class Resolve {
@@ -392,7 +361,7 @@ public final class ContactCrushPlanner {
         }
     }
 
-    private static List<ComponentStrike> strikes(ContactCrushView.Cell cell, BlockIntegrityChange integrity) {
+    static List<ComponentStrike> strikes(ContactCrushView.Cell cell, BlockIntegrityChange integrity) {
         List<ComponentStrike> strikes = new ArrayList<>();
         for (var occupant : cell.occupants()) {
             var after = MechanicalCellDamage.occupantAfter(occupant.health(), integrity);
@@ -441,7 +410,7 @@ public final class ContactCrushPlanner {
                 before.exits, before.stops);
     }
 
-    private static Stop fault(FaultCode code) {
+    static Stop fault(FaultCode code) {
         return code == FaultCode.EPOCH_SUPERSEDED ? Stop.WRONG_INCARNATION : Stop.NONRESIDENT;
     }
 }

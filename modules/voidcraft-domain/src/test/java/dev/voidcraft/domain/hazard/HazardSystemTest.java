@@ -57,6 +57,20 @@ class HazardSystemTest {
     }
 
     @Test
+    void contactDoesNotUseWeaponIgnitionOrCountAsIncomingFire() {
+        HazardSystem hazards = active(new HazardTuning(4, 2, 0.1));
+        var hostility = new dev.voidcraft.domain.drone.RecentHostility(ship -> Optional.empty());
+        var patch = plan(DamageKind.CONTACT, List.of(new BlockCell(3, 4, 5)));
+        var now = new TickStamp(3);
+        hazards.onDamageCommitted(patch, now);
+        hostility.onDamageCommitted(patch, now);
+        hazards.solve(SHIP, now);
+
+        assertTrue(hazards.last(SHIP).orElseThrow().hazards().isEmpty());
+        assertFalse(hostility.hostileEvidence(SHIP, now));
+    }
+
+    @Test
     @DisplayName("repeated ignition is capped and inactive ships retain but cannot gain fire")
     void repeatedIgnitionCapsAndLifecycleFenceClears() {
         HazardSystem hazards = active(new HazardTuning(1, 8, 0.1));

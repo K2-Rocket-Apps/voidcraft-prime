@@ -1,8 +1,11 @@
 package dev.voidcraft.application.damage;
 
 import dev.voidcraft.domain.match.MatchSides;
+import dev.voidcraft.model.damage.DamageHit;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.ProtectionPolicy;
 import dev.voidcraft.model.damage.ProtectionVerdict;
+import dev.voidcraft.model.ship.ShipHandle;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -61,9 +64,21 @@ public final class DamageProtectionRuntime {
         ProtectionPolicy configured = DamageProtectionPolicies.configured(claims, scoped, unclaimed, sides);
         // Issue #314: a file that never parsed names no ship, so it cannot speak for a match ship either; her side
         // still decides, and an operator's typo does not turn every match into one nobody can damage.
-        this.policy = hit -> invalidFile && !sides.owns(hit.ship().ship())
-                ? ProtectionVerdict.deny(INVALID_FILE_REASON)
-                : configured.evaluate(hit);
+        this.policy = new ProtectionPolicy() {
+            @Override
+            public ProtectionVerdict evaluate(DamageHit hit) {
+                return invalidFile && !sides.owns(hit.ship().ship())
+                        ? ProtectionVerdict.deny(INVALID_FILE_REASON)
+                        : configured.evaluate(hit);
+            }
+
+            @Override
+            public ProtectionVerdict evaluateContact(ShipHandle target, DamageProvenance provenance) {
+                return invalidFile
+                        ? ProtectionVerdict.deny(INVALID_FILE_REASON)
+                        : configured.evaluateContact(target, provenance);
+            }
+        };
     }
 
     /** @return what a ship no claim names answers */

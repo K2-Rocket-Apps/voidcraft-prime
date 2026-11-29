@@ -10,6 +10,14 @@ Issue #660 (A7) built: the configuration and the one joule-to-EU boundary every 
 Later issues extend it with their own sections. Nothing here deals damage: **with the default settings no collision
 changes gameplay.**
 
+## CONTACT damage ingress (Issue #663)
+
+[ADR-0177](decisions/0177-contact-damage-ingress.md) defines the server path from a B2 crush slice into the damage
+engine. The caller offers the plan, current frame and per-layer defense dispositions in P7, commits the exact
+admission in P8 and settles the episode from that receipt. A stale cell, exhausted budget, nonresident section
+or protection denial leaves the whole patch pending with the caller. The live collision claim authority
+remains closed pending C3. B4 and C2 own the terrain and ship collision producers.
+
 ## Configuration (`CollisionConfig`, Issue #660)
 
 `CollisionConfig` (module `voidcraft-model`, package `dev.voidcraft.model.collision`) is one immutable, validated

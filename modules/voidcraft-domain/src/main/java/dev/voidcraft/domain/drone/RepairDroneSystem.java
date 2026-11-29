@@ -2363,6 +2363,9 @@ public final class RepairDroneSystem
     /** Damages drones caught near a committed hull hit (bounded: the plan's cells times at most eight drones). */
     @Override
     public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
+        if (plan.kind() == DamageKind.CONTACT) {
+            return;
+        }
         Fleet fleet = fleets.get(plan.ship().ship());
         if (fleet == null || plan.dirtyCells().isEmpty() || tuning.blastDamagePerCell() == 0) {
             return;

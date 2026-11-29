@@ -96,6 +96,37 @@ class ContactCrushPlannerTest {
     }
 
     @Test
+    void patchBindsTheCounterpartIncarnationOnEitherSide() {
+        var a = EpisodeFixtures.ship(1);
+        var b = EpisodeFixtures.ship(2);
+        var witness = EpisodeFixtures.shipOnShip(a, b, 2, 30, 64, ORIGIN);
+        var bodyB = (CollisionWitness.Body) witness.bodyB();
+        var mark = new EpisodeRecord.Mark(1, 3);
+        var id = new EpisodeId(witness.dimension(), a.ship(), Optional.of(b.ship()), 1, 1, 3, ORIGIN);
+        var anchor = new EpisodeRecord.Patch(ORIGIN, witness.bodyA().point(), bodyB.cell(), Optional.of(bodyB.point()),
+                witness.point(), witness.normal());
+        var entry = new EpisodeRecord.Entry(EpisodeRecord.EntryType.IMPACT, 1, mark, PLATE_J, 0,
+                ContactTrace.Basis.IDEAL_ONLY, 1);
+        var ledger = WorkLedger.EMPTY.admit(PLATE_J, Long.MAX_VALUE).orElseThrow();
+        var column = new Column(ORIGIN, witness.point(), 1, 1, .5);
+        for (boolean stale : List.of(false, true)) {
+            var boundB = stale ? EpisodeFixtures.ship(2, 2) : b;
+            var episode = new EpisodeRecord(id, a, Optional.of(boundB), EpisodeState.VALIDATED, EpisodeState.VALIDATED,
+                    List.of(anchor), mark, mark, mark, 0, false, false, 1, 0, List.of(entry), List.of(), 1,
+                    ledger, 1, List.of(), 1, 1, -1);
+            for (ShipHandle target : List.of(a, b)) {
+                if (stale) {
+                    assertThrows(IllegalArgumentException.class,
+                            () -> ContactPatch.capture(episode, 0, target, witness, PRESSURE, List.of(column)));
+                } else {
+                    var patch = ContactPatch.capture(episode, 0, target, witness, PRESSURE, List.of(column));
+                    assertEquals(Optional.of(target.equals(a) ? b : a), patch.source().otherShip());
+                }
+            }
+        }
+    }
+
+    @Test
     void normalPressureAndPermanentWorkAreIndependentOfWeaponEnergy() {
         Rig fresh = new Rig(PLATE_J / 2, 1);
         var cols = flat(fresh, 1, 1);

@@ -4,6 +4,7 @@ import dev.voidcraft.model.block.StructureChangeKind;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.damage.ContactSource;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.PartitionVerdict;
@@ -378,6 +379,9 @@ public sealed interface CausalOutcome {
             Optional<DamageProvenance> provenance)
             implements CausalOutcome {
         public WeaponHit {
+            if (kind == DamageKind.CONTACT) {
+                throw new IllegalArgumentException("CONTACT has its own causal outcome");
+            }
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(provenance, "provenance");
             if (hitId <= 0L || sequence <= 0L) {
@@ -394,6 +398,19 @@ public sealed interface CausalOutcome {
 
         public WeaponHit(long hitId, long sequence, int incoming, int residual, DamageKind kind) {
             this(hitId, sequence, incoming, residual, kind, Optional.empty());
+        }
+    }
+
+    /** Ordered contact patch committed with the caller's defensive-layer dispositions. */
+    record ContactDamage(long hitId, int incoming, String shield, String hullField, ContactSource source)
+            implements CausalOutcome {
+        public ContactDamage {
+            if (hitId <= 0 || incoming < 0) {
+                throw new IllegalArgumentException("invalid contact damage account");
+            }
+            Objects.requireNonNull(shield, "shield");
+            Objects.requireNonNull(hullField, "hullField");
+            Objects.requireNonNull(source, "source");
         }
     }
 

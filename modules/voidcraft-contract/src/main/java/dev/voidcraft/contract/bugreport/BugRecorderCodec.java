@@ -20,8 +20,9 @@ import java.util.Objects;
  */
 public final class BugRecorderCodec {
 
-    /** Wire version of both formats. */
+    /** Wire version of controls and batches carrying only legacy events. */
     public static final int VERSION = 1;
+    private static final int CONTACT_BATCH_VERSION = 2;
     /** Largest control packet. */
     public static final int MAX_CONTROL_BYTES = 1024;
     /** Largest trace batch. */
@@ -108,7 +109,8 @@ public final class BugRecorderCodec {
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.writeByte(VERSION);
+            boolean hasContact = events.stream().anyMatch(event -> event.kind().equals(BugTraceEvent.CONTACT_DAMAGE));
+            out.writeByte(hasContact ? CONTACT_BATCH_VERSION : VERSION);
             out.writeShort(events.size());
             for (BugTraceEvent event : events) {
                 writeEvent(out, event);
@@ -141,7 +143,10 @@ public final class BugRecorderCodec {
             throw new IllegalArgumentException("batch of " + bytes.length + " bytes is too large");
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            requireVersion(in.readUnsignedByte());
+            int version = in.readUnsignedByte();
+            if (version != CONTACT_BATCH_VERSION) {
+                requireVersion(version);
+            }
             int count = in.readUnsignedShort();
             if (count > MAX_BATCH_EVENTS) {
                 throw new IllegalArgumentException("batch of " + count + " events is too large");
@@ -149,6 +154,9 @@ public final class BugRecorderCodec {
             List<BugTraceEvent> events = new ArrayList<>(count);
             for (int index = 0; index < count; index++) {
                 String kind = readText(in, BugTraceEvent.MAX_KIND);
+                if (version < CONTACT_BATCH_VERSION && kind.equals(BugTraceEvent.CONTACT_DAMAGE)) {
+                    throw new IllegalArgumentException("CONTACT damage requires bug recorder batch version 2");
+                }
                 long tick = in.readLong();
                 long action = in.readLong();
                 int fields = in.readUnsignedByte();

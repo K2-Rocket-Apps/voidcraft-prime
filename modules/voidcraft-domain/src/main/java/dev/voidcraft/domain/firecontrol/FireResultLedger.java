@@ -693,6 +693,9 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
     @Override
     public void onDamageOutcome(DamageOutcome outcome) {
         DamageRequest request = outcome.queued().request();
+        if (request.provenance().flatMap(dev.voidcraft.model.damage.DamageProvenance::contact).isPresent()) {
+            return;
+        }
         Entry entry = awaitingDamage.remove(new DamageKey(request.ship().ship(), request.sequence()));
         if (entry == null) {
             return;

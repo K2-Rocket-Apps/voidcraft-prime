@@ -1,5 +1,9 @@
 package dev.voidcraft.application.damage;
 
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.damage.ProtectionVerdict;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.Map;
 import java.util.Objects;
@@ -22,6 +26,20 @@ public final class DamageClaimRegistry {
     public Snapshot snapshot() {
         State current = state;
         return new Snapshot(current.configured(), current.claims());
+    }
+
+    /** Existing actor grants confer weapon authority. Collision grants require the C3 policy. */
+    public ProtectionVerdict evaluateContact(ShipHandle target, DamageProvenance provenance) {
+        Objects.requireNonNull(target, "target");
+        var source = provenance.contact();
+        if (source.isEmpty() || source.orElseThrow().otherShip().map(ShipHandle::ship)
+                .filter(target.ship()::equals).isPresent()) {
+            return ProtectionVerdict.deny("COLLISION_SOURCE_INVALID");
+        }
+        if (claimOf(target.ship()).isPresent()) {
+            return ProtectionVerdict.deny("COLLISION_CLAIM_PROTECTED");
+        }
+        return ProtectionVerdict.deny(ProtectionPolicy.COLLISION_POLICY_UNCONFIGURED);
     }
 
     public void replace(Map<ShipKey, DamageClaim> next) {

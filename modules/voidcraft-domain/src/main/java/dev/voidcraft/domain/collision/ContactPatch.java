@@ -5,6 +5,7 @@ import dev.voidcraft.model.collision.CollisionCaps;
 import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.collision.EpisodeId;
 import dev.voidcraft.model.collision.EpisodeRecord;
+import dev.voidcraft.model.damage.ContactSource;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
@@ -79,6 +80,7 @@ public final class ContactPatch {
     private final EpisodeId episode;
     private final int ordinal;
     private final ShipHandle target;
+    private final ContactSource source;
     private final ShipFrame frame;
     private final long frameVersion;
     private final long witnessCallback;
@@ -112,10 +114,10 @@ public final class ContactPatch {
         this.target = Objects.requireNonNull(target);
         CollisionWitness.Body a = witness.bodyA();
         CollisionWitness.Body b = witness.bodyB() instanceof CollisionWitness.Body body ? body : null;
-        var other = Optional.ofNullable(b).map(body -> body.before().kinematics().ship().ship());
+        var other = Optional.ofNullable(b).map(body -> body.before().kinematics().ship());
         if (!episode.dimension().equals(witness.dimension())
-                || !episode.a().equals(a.before().kinematics().ship().ship())
-                || !episode.b().equals(other) || ordinal < 0 || ordinal >= admitted.patches().size()
+                || !admitted.a().equals(a.before().kinematics().ship())
+                || !admitted.b().equals(other) || ordinal < 0 || ordinal >= admitted.patches().size()
                 || episode.firstCallback() != a.after().callback()
                 || !(pressurePa >= 0 && pressurePa <= Double.MAX_VALUE / 2)
                 || columns.isEmpty() || columns.size() > maxCells) {
@@ -132,6 +134,9 @@ public final class ContactPatch {
         if (body == null || !target.equals(body.before().kinematics().ship())) {
             throw new IllegalArgumentException("witness does not name the target incarnation");
         }
+        CollisionWitness.Body otherBody = targetIsA ? b : a;
+        this.source = otherBody == null ? ContactSource.terrain(witness.dimension(), otherCell)
+                : ContactSource.ship(witness.dimension(), otherBody.before().kinematics().ship());
         this.ordinal = ordinal;
         this.frame = body.contactFrame();
         this.frameVersion = body.before().frameVersion();
@@ -225,6 +230,7 @@ public final class ContactPatch {
     public EpisodeId episode() { return episode; }
     public int ordinal() { return ordinal; }
     public ShipHandle target() { return target; }
+    public ContactSource source() { return source; }
     public ShipFrame frame() { return frame; }
     public long frameVersion() { return frameVersion; }
     public long witnessCallback() { return witnessCallback; }

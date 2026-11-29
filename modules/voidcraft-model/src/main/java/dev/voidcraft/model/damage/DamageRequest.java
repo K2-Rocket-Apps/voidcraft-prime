@@ -44,6 +44,9 @@ public record DamageRequest(
         Optional<BlastShell> blastShell) {
 
     public DamageRequest {
+        if (kind == DamageKind.CONTACT) {
+            throw new IllegalArgumentException("CONTACT requires the server contact-plan ingress");
+        }
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(impact, "impact");
         Objects.requireNonNull(origin, "origin");
@@ -53,6 +56,10 @@ public record DamageRequest(
         Objects.requireNonNull(causeRef, "causeRef");
         Objects.requireNonNull(provenance, "provenance");
         Objects.requireNonNull(blastCentre, "blastCentre");
+        if (provenance.flatMap(DamageProvenance::contact).isPresent()
+                && ingress != DamageIngress.INTERNAL_SECONDARY) {
+            throw new IllegalArgumentException("only an internal secondary can carry collision provenance");
+        }
         if (!kind.enumeratesVolume() && blastCentre.isPresent()) {
             throw new IllegalArgumentException("only a blast may declare a separate blast centre");
         }

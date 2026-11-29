@@ -16,6 +16,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.component.ComponentRevision;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.damage.ComponentStrike;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.thread.CalledIn;
@@ -407,6 +408,67 @@ public final class ComponentRegistry {
         markDirty(ship);
         publishCommitted(event);
         return ComponentResult.of(after);
+    }
+
+    /** Applies all CONTACT health changes silently. Publication belongs to the owning transaction. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public Optional<List<ComponentEvent.Updated>> applyDamageBatch(
+            List<ComponentRecord> expected, List<ComponentStrike> strikes, TickStamp tick) {
+        List<ComponentEvent.Updated> events = new ArrayList<>(strikes.size());
+        Set<ComponentKey> seen = new LinkedHashSet<>();
+        for (int i = 0; i < strikes.size(); i++) {
+            ComponentRecord before = expected.get(i);
+            ComponentStrike strike = strikes.get(i);
+            if (!seen.add(before.key()) || !before.equals(byId.get(before.key()))
+                    || before.revision().value() == Long.MAX_VALUE
+                    || !before.key().equals(strike.key()) || !before.health().equals(strike.healthBefore())
+                    || !before.placement().cell().equals(strike.cell())) {
+                return Optional.empty();
+            }
+            ComponentHealth health = strike.healthAfter();
+            ComponentOperatingState operating = before.operatingState();
+            if (!health.isIntact()) {
+                operating = ComponentOperatingState.DESTROYED;
+            } else if (health.current() < before.health().current()
+                    && operating == ComponentOperatingState.OPERATIONAL) {
+                operating = ComponentOperatingState.DEGRADED;
+            }
+            var after = new ComponentRecord(before.key(), before.ship(), before.typeId(), before.origin(),
+                    before.placement(), health, operating, before.revision().next(), before.extension(), tick,
+                    ComponentCause.DAMAGE, before.grade());
+            events.add(new ComponentEvent.Updated(before, after, tick, ComponentCause.DAMAGE));
+        }
+        List<ComponentEvent.Updated> batch = List.copyOf(events);
+        batch.forEach(event -> byId.put(event.after().key(), event.after()));
+        return Optional.of(batch);
+    }
+
+    /** Restores a batch that has never been published. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void rollbackDamageBatch(List<ComponentEvent.Updated> events) {
+        events.forEach(event -> byId.put(event.before().key(), event.before()));
+    }
+
+    /** The transaction is durable in memory. Listener failures are feedback degradation only. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public int publishDamageBatch(List<ComponentEvent.Updated> events) {
+        if (events.isEmpty()) {
+            return 0;
+        }
+        markDirty(events.get(0).after().ship());
+        List<ComponentListener> observers = new ArrayList<>(listeners);
+        observers.addAll(commitListeners);
+        int failures = 0;
+        for (ComponentEvent.Updated event : events) {
+            for (ComponentListener observer : observers) {
+                try {
+                    observer.onComponentEvent(event);
+                } catch (RuntimeException failed) {
+                    failures++;
+                }
+            }
+        }
+        return failures;
     }
 
     /**

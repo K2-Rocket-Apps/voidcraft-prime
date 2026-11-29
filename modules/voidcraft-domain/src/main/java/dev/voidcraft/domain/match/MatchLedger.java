@@ -140,6 +140,9 @@ public final class MatchLedger implements DamageOutcomeObserver, WeaponShotObser
         if (!live || !outcome.committed()) {
             return;
         }
+        if (outcome.queued().request().provenance().flatMap(DamageProvenance::contact).isPresent()) {
+            return;
+        }
         var plan = outcome.plan().orElseThrow();
         Hull target = ships.get(plan.ship().ship());
         if (target == null) {

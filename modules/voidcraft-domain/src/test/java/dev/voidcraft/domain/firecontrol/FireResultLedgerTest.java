@@ -5,13 +5,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.damage.DamageOutcomeObserver.DamageOutcome;
 import dev.voidcraft.domain.projectile.ProjectileImpactEvent;
 import dev.voidcraft.domain.projectile.ProjectileRegistryResult;
 import dev.voidcraft.domain.projectile.ProjectileWorldDudEvent;
 import dev.voidcraft.domain.station.BankFireObserver;
 import dev.voidcraft.domain.weapon.WeaponShotObserver;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.damage.ContactSource;
+import dev.voidcraft.model.damage.DamageFaultCode;
+import dev.voidcraft.model.damage.DamageIngress;
+import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.damage.DamageRequest;
+import dev.voidcraft.model.damage.DamageResult;
+import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.firecontrol.BankFamily;
@@ -25,12 +33,15 @@ import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.projectile.ProjectileKey;
 import dev.voidcraft.model.projectile.ProjectilePhase;
 import dev.voidcraft.model.projectile.ProjectileState;
 import dev.voidcraft.model.projectile.ProjectileTuning;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -240,6 +251,40 @@ class FireResultLedgerTest {
                 true));
         assertEquals(FireOutcome.HIT_WORLD_BLOCK, ledger.resultsOf(SEAT).get(1).outcome());
         assertEquals(0, ledger.pending());
+    }
+
+    @Test
+    void collisionSecondaryCannotConsumeAGunnerResultWithTheSameTargetSequence() {
+        var target = new ShipHandle(new ShipKey(4), ShipEpoch.INITIAL);
+        var point = WorldPoint.ORIGIN;
+        var position = ModelPoint.ORIGIN;
+        var gunner = Optional.of(DamageProvenance.station(new ActorKey(1), SHIP, SEAT));
+        var beam = new DamageRequest(target, 1, point, point, Optional.empty(), 10, 10, DamageKind.RAY,
+                DamageIngress.PRIMARY, 0, 1, "weapon:shot", 1, gunner);
+        var shot = new QueuedDamage(1, beam, position, position, Optional.empty(), Optional.empty(), 100, 0);
+        ledger.onShotResolved(new WeaponShotObserver.Shot(SHIP, new ComponentKey(9), 1, gunner,
+                WeaponShotObserver.End.FOREIGN_HULL, Optional.of(target.ship()), Optional.of(DamageResult.of(shot)),
+                Optional.empty(), Optional.empty(), 128, NOW));
+        assertEquals(FireOutcome.FIRED, ledger.resultsOf(SEAT).get(0).outcome());
+
+        var source = ContactSource.terrain(new DimensionKey("minecraft", "overworld"), position.containingCell());
+        var reactive = new DamageRequest(target, 1, point, point, Optional.empty(), 40, 10, DamageKind.SECONDARY_BLAST,
+                DamageIngress.INTERNAL_SECONDARY, 1, 0, "collision:ce-1-1:1:secondary", 1,
+                Optional.of(DamageProvenance.collision(source)));
+        var secondary = new QueuedDamage(2, reactive, position, position, Optional.empty(),
+                Optional.of(position.containingCell()), 100, 0);
+        ledger.onDamageOutcome(refusedDamage(secondary));
+        assertEquals(1, ledger.pending());
+        assertEquals(FireOutcome.FIRED, ledger.resultsOf(SEAT).get(0).outcome());
+
+        ledger.onDamageOutcome(refusedDamage(shot));
+        assertEquals(0, ledger.pending());
+        assertEquals(FireOutcome.NOT_AUTHORISED, ledger.resultsOf(SEAT).get(0).outcome());
+    }
+
+    private static DamageOutcome refusedDamage(QueuedDamage queued) {
+        return new DamageOutcome(queued, Optional.empty(), Optional.empty(), Optional.of(DamageFaultCode.PROTECTED),
+                NOW);
     }
 
     private static WeaponShotObserver.Shot shotFrom(long mount, long sequence, WeaponShotObserver.End end) {
