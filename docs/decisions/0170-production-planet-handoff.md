@@ -278,3 +278,37 @@ its crew count and its crew-only progress also count every player her own field 
 and record the field's feet for him rather than a world position read back through her newer transform. A player
 her field still holds in its grace after his own client let go is rostered at those feet and carried: the server's
 hold is the authority, as it is for every other crew check.
+
+### A6. Planet files on Windows: no directory force (the owner's 2026-11-28 report)
+
+On Windows no ship ever crossed, in either direction, to Earth, Luna or Mars. The owner's log showed why at every boot:
+`PLANET autobind refused: planet binding durability unavailable; admission disabled`, then Luna and Mars refused
+`planet binding durability is unresolved`. `DurablePlanetFile` (bindings and the journal) forced each directory it
+created or renamed into with `FileChannel.open(directory, READ)`, and Java cannot open a directory as a channel on
+Windows (`AccessDeniedException`). A fresh world's first binding write creates `voidcraft/planets/`, so it failed
+before writing anything; the store then refused every later binding, and with no binding nothing is admitted. Every
+live run of #39 and #41 was on Linux, where the force works, so none saw it.
+
+On Windows the directory force is skipped: NTFS journals the rename itself, and every other Voidcraft store
+(`MatchRecordStore`, `FileVesselLedgerStore`, `FileContactEpisodeStore`) already did the same. Everywhere else it stays
+strict: an unavailable directory force still refuses the write, as before. The choice is by `os.name`, not by catching
+the failure, so a POSIX failure is never mistaken for a platform without one. An autobind refusal now names its cause
+(`PlanetRuntime.withCause`). `DurablePlanetFileWindowsTest` injects Windows' exception: a fresh world binds Earth,
+Luna and Mars and keeps them across a restart, the journal writes, and the strict refusal elsewhere is unchanged.
+AGENTS.md now requires a Windows and a Linux check for anything that touches the operating system.
+
+With the bindings fixed, the Moon and Mars were still out of reach from a Helm: `/helm orbit enter` (and the star
+map's GO, which types it) named Earth whatever the ship's position, so near Luna or Mars it was refused
+`OUT_OF_RANGE`, and `/helm orbit leave` on their surface worlds `WRONG_DIMENSION`. The command now asks for the body
+`PlanetRuntime.bodyFor` names: the one whose surface world she is in, else in space the one whose drawn face is
+nearest, preferring a body whose rendezvous range she is in. Heights are compared as drawn (chart height times
+`PlanetTransforms.spaceScale`), not as charted: the first live run chose Earth for a hull parked 30 km (chart) above
+Luna, because Luna is drawn at 1 km beside Earth and Earth's chart height there was about 8 km. A confirmed warp route
+already asked for the right body (`WarpPlanetEntry`) and is unchanged.
+
+Live, on Linux with Windows' directory refusal injected (the real client, an integrated server, the Endeavour flown
+from her Helm's flight view): before the fix, the owner's three log lines and a hull that climbed to 239,790 m without
+crossing; after it, Earth, Luna and Mars bound, the ascent released her into space with her pilot aboard, and the
+pilot's `/helm orbit enter` brought her back into the Overworld. Without the injection, parked 30 km above Luna and
+then above Mars, the same `/helm orbit enter` inserted her into `voidcraft:luna` and `voidcraft:mars`. No run was on
+Windows itself.

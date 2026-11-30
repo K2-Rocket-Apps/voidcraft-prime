@@ -71,9 +71,23 @@ public final class HelmChatCommands {
                 .then(warp());
     }
 
-    /** Earth, the one bound body today; the payload names a body so a later binding needs no new command. */
+    /** The body asked for when the server cannot say which one the ship is at. */
     private static final dev.voidcraft.model.celestial.CelestialKey EARTH =
             new dev.voidcraft.model.celestial.CelestialKey("voidcraft", "sol/earth");
+
+    /** Which bound body a ship's Helm means: the composition root installs the planet runtime's answer. */
+    private static volatile java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            Optional<dev.voidcraft.model.celestial.CelestialKey>> bodyResolver = ship -> Optional.empty();
+
+    /**
+     * Installs how {@code /helm orbit} picks its body (ADR-0170 A6): the one the ship is on or nearest to.
+     *
+     * @param resolver the planet runtime's answer for a ship
+     */
+    public static void useBodyResolver(java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            Optional<dev.voidcraft.model.celestial.CelestialKey>> resolver) {
+        bodyResolver = java.util.Objects.requireNonNull(resolver, "resolver");
+    }
 
     /**
      * {@code /helm orbit enter [<face> <u> <v>]}, {@code /helm orbit leave} and {@code /helm orbit cancel}
@@ -131,9 +145,15 @@ public final class HelmChatCommands {
     private static int planet(CommandContext<CommandSourceStack> ctx,
             dev.voidcraft.model.planet.PlanetTransition.Intent intent,
             Optional<dev.voidcraft.model.planet.PlanetTransition.Target> target) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+        dev.voidcraft.model.celestial.CelestialKey body = (player != null
+                && player.containerMenu instanceof HelmConsoleMenu menu ? menu.console() : Optional
+                        .<BridgeStationBlockEntity>empty())
+                .flatMap(BridgeStationBlockEntity::boundShip).flatMap(bodyResolver).orElse(EARTH);
         return submit(ctx, StationCommandKinds.NAV_PLANET_TRANSITION,
-                new CommandPayload.PlanetTransitionPayload(intent, EARTH, target),
-                Component.literal("planet transition: " + intent.word() + " Earth's orbit"));
+                new CommandPayload.PlanetTransitionPayload(intent, body, target),
+                Component.literal("planet transition: " + intent.word() + " "
+                        + body.path().substring(body.path().lastIndexOf('/') + 1) + "'s orbit"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> standoffOrder(String name, boolean approach) {
