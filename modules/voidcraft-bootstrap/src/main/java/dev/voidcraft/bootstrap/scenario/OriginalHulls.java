@@ -35,6 +35,8 @@ final class OriginalHulls {
         if (catalog == null) {
             ComponentDiscoveryCatalog c = new ComponentDiscoveryCatalog();
             PowerDiscoveryRules.registerInto(c);
+            dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(c);
+            dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(c);
             AtmosphereDiscoveryRules.registerInto(c);
             EwarDiscoveryRules.registerInto(c);
             dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(c);

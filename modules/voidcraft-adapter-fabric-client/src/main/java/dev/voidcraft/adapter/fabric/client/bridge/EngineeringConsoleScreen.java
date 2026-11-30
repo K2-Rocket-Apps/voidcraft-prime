@@ -147,7 +147,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     public EngineeringConsoleScreen(EngineeringConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.engineering_console.title"));
         this.imageWidth = EngineeringConsoleLayout.WIDTH;
-        this.imageHeight = layout.height();
+        this.imageHeight = layout.height() + 44;
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
     }
@@ -167,7 +167,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 Math.max(font.width(Component.translatable("voidcraft.engineering.transporters.standby")),
                         font.width(Component.translatable("voidcraft.engineering.transporters.on"))));
         this.imageWidth = layout.width();
-        this.imageHeight = layout.height();
+        this.imageHeight = layout.height() + 44;
         super.init();
         for (int i = 0; i < REACTOR_KEYS.length; i++) {
             EngineeringConsoleLayout.Rect rect = layout.reactorButtons().get(i);
@@ -210,6 +210,13 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 .bounds(leftPos + imageWidth - 48, topPos + 4, 44, 14)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.key.tooltip")))
                 .build());
+        String[] modes = {"off", "auto", "combat", "manual"};
+        int width = (imageWidth - 24) / modes.length;
+        for (int i = 0; i < modes.length; i++) {
+            addRenderableWidget(button(new EngineeringConsoleLayout.Rect(8 + i * width, layout.height() + 24,
+                    width - 3, 15), "voidcraft.engineering.emergency." + modes[i],
+                    BridgeStationBlockEntity.BUTTON_ENGINEERING_EMERGENCY_BASE + i));
+        }
         drawnStatus = TransporterStatusClient.received();
     }
 
@@ -219,6 +226,25 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         if (TransporterStatusClient.received() != drawnStatus) {
             rebuildWidgets();
         }
+    }
+
+    private void emergencyReadout(GuiGraphics graphics) {
+        var modes = dev.voidcraft.model.power.EmergencyPowerMode.values();
+        var phases = dev.voidcraft.model.power.EmergencyPowerStatus.Phase.values();
+        int mode = Math.max(0, Math.min(modes.length - 1,
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_MODE)));
+        int phase = Math.max(0, Math.min(phases.length - 1,
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_PHASE)));
+        int y = topPos + layout.height() + 2;
+        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, Component.translatable(
+                "voidcraft.engineering.emergency.status", modes[mode].name(), phases[phase].name()),
+                leftPos + 8, y, HEADING_COLOR);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, Component.translatable(
+                "voidcraft.engineering.emergency.counts",
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_STARVED),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_NETWORKS),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CLOSED),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OVERRIDES)), leftPos + 8, y + 11);
     }
 
     private Button button(EngineeringConsoleLayout.Rect rect, String translationKey, int buttonId) {
@@ -249,6 +275,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
 
         ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
         drawSelection(graphics, present);
+        emergencyReadout(graphics);
         if (!present) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
                     Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,

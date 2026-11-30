@@ -2531,6 +2531,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new HelmIntentHandler(helmCommands));
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
         stationBus.register(new PowerBreakerHandler(registry, powerCommands));
+        stationBus.register(new dev.voidcraft.domain.station.EmergencyPowerModeHandler(power));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.register(new AirlockCycleHandler(registry, airlocks));
         stationBus.register(new AirlockOverrideHandler(registry, decompression));
@@ -2779,6 +2780,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 viewerSelections,
                 Optional.of(navigableContacts));
         bridgeStatus.attachEngagements(engageAll);
+        bridgeStatus.attachEmergencyPower(power.emergency());
         // ADR-0147: the crew's own automation rules, pressed from server seats at the consoles their actions need and
         // yielding every console to anybody else; last in the chain, so every other automation is asked first.
         dev.voidcraft.bootstrap.automation.ShipAutomationReadings automationReadings =
@@ -3847,7 +3849,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             scenarioManager = scenarios;
             // /voidcraftdev ship spawn: a whole ship built beside the player, apart from any scenario.
             dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns =
-                    new dev.voidcraft.bootstrap.scenario.ShipSpawnService(scenarioSystems, scenarioStage);
+                    new dev.voidcraft.bootstrap.scenario.ShipSpawnService(scenarioSystems, scenarioStage, hangars);
             spawnService = spawns;
             // ADR-0120 D7, ADR-0122: one battlefield per server. A match and a developer scenario or spawn never stand
             // side by side, whichever was started first.

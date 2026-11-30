@@ -301,6 +301,12 @@ jobs:
         shell: bash
         run: ./scripts/dedicated-server-smoke.sh
 
+      - name: Commission USS Aeternum on the real dedicated server
+        shell: bash
+        run: |
+          python3 scripts/five-class-dedicated-smoke.py --prepare --ships aeternum \
+            --out build/reports/runtime/aeternum-dedicated
+
       - name: Verify the USS Horizon on the real dedicated server
         shell: bash
         run: bash ./scripts/horizon-live-smoke.sh
@@ -438,6 +444,10 @@ jobs:
         shell: bash
         run: bash ./verification/issue-126-repair-assets/capture.sh
 
+      - name: Capture USS Aeternum from a real Minecraft client
+        shell: bash
+        run: xvfb-run -a python3 scripts/large-hull-visibility-smoke.py --prepare --ships aeternum
+
       - name: Retain client evidence
         if: always()
         continue-on-error: true
@@ -448,6 +458,7 @@ jobs:
             build/reports/hull-preview/**
             build/reports/repair-assets/**
             build/reports/issue-815-assembly/**
+            build/reports/large-hull-visibility/**
             build/reports/runtime/**
           retention-days: 14
           if-no-files-found: warn

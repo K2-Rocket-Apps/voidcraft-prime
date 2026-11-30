@@ -69,6 +69,16 @@ import java.util.function.Function;
  */
 public final class SandboxScenario implements ScenarioDefinition {
 
+    private final HangarService hangars;
+
+    public SandboxScenario() {
+        this(null);
+    }
+
+    SandboxScenario(HangarService hangars) {
+        this.hangars = hangars;
+    }
+
     static final int CORE_CAP_WATTS = 450;
     /**
      * Strake carries six STANDARD cores and a denser thruster fit than the Endeavour. At the
@@ -137,6 +147,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         if (is(run, CommandShips.CONCORDANCE)) {
             return CONCORDANCE_ARENA;
         }
+        if (is(run, CommandShips.AETERNUM)) {
+            return AETERNUM_ARENA;
+        }
         return arena();
     }
 
@@ -161,6 +174,8 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     /** The ground the USS Concordance needs: her 200 x 200 ring and a margin, 44 high. */
     static final ArenaPlan CONCORDANCE_ARENA = new ArenaPlan(-104, 104, -104, 104, 44);
+
+    static final ArenaPlan AETERNUM_ARENA = new ArenaPlan(-98, 98, -128, 128, 72);
 
     /** Whether this run commands the USS Bastion. */
     static boolean bastion(ScenarioRun run) {
@@ -202,7 +217,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR,
                 CommandShips.ENDEAVOUR_2, CommandShips.ENDEAVOUR_3, CommandShips.ENDEAVOUR_4, CommandShips.ENDEAVOUR_5,
                 CommandShips.STRAKE, CommandShips.BASTION, CommandShips.HORIZON, CommandShips.THESSALY,
-                CommandShips.CONCORDANCE);
+                CommandShips.CONCORDANCE, CommandShips.AETERNUM);
     }
 
     @Override
@@ -241,6 +256,10 @@ public final class SandboxScenario implements ScenarioDefinition {
             return originalScript(run, ConcordanceHull.SHIP_NAME, SandboxScenario::concordance,
                     "a strategic flagship: board through either ring airlock on deck 1; the flag bridge crowns the"
                             + " spindle, the battle bridge below it, a reactor plant at each quadrant of the ring.");
+        }
+        if (is(run, CommandShips.AETERNUM)) {
+            return originalScript(run, AeternumFrame.NAME, ship -> aeternum(ship, hangars),
+                    "a Strategic dreadnought with three bridges, four independent power buses and two shuttle bays.");
         }
         CrewedShip endeavour = new CrewedShip(ENDEAVOUR);
         Keeper keeper = new Keeper();
@@ -655,10 +674,37 @@ public final class SandboxScenario implements ScenarioDefinition {
 
     /** The keeper that cycles an original hull's two airlocks. */
     static Keeper originalKeeper(String name) {
+        if (name.equals(AeternumFrame.NAME)) {
+            var build = AeternumHull.build().hull();
+            List<AirlockSite> sites = new ArrayList<>();
+            build.fitted.forEach((cell, what) -> {
+                if (what.equals("airlock controller")) {
+                    int side = Integer.signum(cell.x());
+                    sites.add(new AirlockSite(side > 0 ? "port airlock" : "starboard airlock", cell,
+                            point -> aeternumZone(point, cell, side)));
+                }
+            });
+            return new Keeper(name, sites);
+        }
         List<BlockCell> locks = name.equals(ThessalyHull.SHIP_NAME) ? airlocksOf(ThessalyHull.build(),
                 () -> ThessalyHull.airlocks) : airlocksOf(ConcordanceHull.build(), () -> ConcordanceHull.airlocks);
         return new Keeper(name, List.of(new AirlockSite("port airlock", locks.get(0), Zone::of),
                 new AirlockSite("starboard airlock", locks.get(1), Zone::of)));
+    }
+
+    private static Zone aeternumZone(ModelPoint point, BlockCell controller, int side) {
+        if (point.y() < controller.y() + 1 || point.y() >= controller.y() + 4
+                || Math.abs(point.z() - controller.z() - 0.5) > 1.5) {
+            return Zone.ELSEWHERE;
+        }
+        double distance = side * (point.x() - controller.x() - 0.5);
+        if (distance >= 5.0 && distance <= 10.0) {
+            return Zone.OUTSIDE;
+        }
+        if (distance >= 2.0 && distance < 5.0) {
+            return Zone.LOCK;
+        }
+        return distance >= -3.0 && distance < 2.0 ? Zone.INSIDE : Zone.ELSEWHERE;
     }
 
     private static List<BlockCell> airlocksOf(ShipworksBuild built,
@@ -676,6 +722,24 @@ public final class SandboxScenario implements ScenarioDefinition {
     static List<ScenarioStep> concordance(CrewedShip ship) {
         return original(ship, "concordance", ConcordanceHull.build(), ConcordanceHull.GRADE,
                 List.of(new int[] {-100, 99, -100, -35}, new int[] {-100, 99, -34, 31}, new int[] {-100, 99, 32, 99}));
+    }
+
+    static List<ScenarioStep> aeternum(CrewedShip ship, HangarService hangars) {
+        ShipworksBuild b = AeternumHull.build().hull();
+        List<ScenarioStep> steps = original(ship, "aeternum", b, AeternumFrame.GRADE,
+                List.of(new int[] {-83, 83, -121, -42}, new int[] {-83, 83, -41, 38},
+                        new int[] {-83, 83, 39, 120}));
+        int release = 0;
+        while (!steps.get(release).label().equals("aeternum-let-go")) {
+            release++;
+        }
+        steps.add(release++, AeternumCommissioning.openTies(ship.name()));
+        steps.add(release++, PresetDroneCommissioner.step("aeternum-drone-bays", ship.name(),
+                PresetDroneBays.AETERNUM));
+        if (hangars != null) {
+            steps.add(release, AeternumCommissioning.hangars(ship.name(), hangars));
+        }
+        return steps;
     }
 
     /**

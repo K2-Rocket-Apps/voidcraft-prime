@@ -577,6 +577,12 @@ final class ShipworksBuild {
      * needs; it never replaces a fitting, a walkway, a window or the skin.
      */
     Report route(BlockTypeId trunk, Set<BlockTypeId> routable) {
+        return route(trunk, routable, cell -> true, powered);
+    }
+
+    /** Route a physically separated grid without borrowing cells or fittings from another bus. */
+    Report route(BlockTypeId trunk, Set<BlockTypeId> routable,
+            java.util.function.Predicate<BlockCell> region, List<BlockCell> loads) {
         int n = nx * ny * nz;
         byte[] state = new byte[n]; // 0 blocked, 1 structure, 2 air, 3 grid
         boolean[] grid = new boolean[n];
@@ -585,7 +591,8 @@ final class ShipworksBuild {
                 for (int z = z0; z < z0 + nz; z++) {
                     int i = index(x, y, z);
                     int d = depth[i];
-                    if (d < 2 || keepClear[i] || fitted.containsKey(new BlockCell(x, y, z))) {
+                    BlockCell cell = new BlockCell(x, y, z);
+                    if (d < 2 || keepClear[i] || !region.test(cell) || fitted.containsKey(cell)) {
                         continue;
                     }
                     BlockTypeId type = at(x, y, z);
@@ -603,6 +610,9 @@ final class ShipworksBuild {
         // Generators are nodes of the grid they touch: seed from every one.
         for (List<BlockCell> cores : plants.values()) {
             for (BlockCell core : cores) {
+                if (!region.test(core)) {
+                    continue;
+                }
                 for (int[] f : FACES) {
                     int x = core.x() + f[0];
                     int y = core.y() + f[1];
@@ -623,7 +633,7 @@ final class ShipworksBuild {
         final int ring = 4;
         @SuppressWarnings("unchecked")
         List<Integer>[] buckets = new List[ring];
-        for (BlockCell target : powered) {
+        for (BlockCell target : loads) {
             if (touches(target, grid)) {
                 continue;
             }
@@ -704,7 +714,7 @@ final class ShipworksBuild {
                 conduits += lay(trunk, i, state, grid);
             }
         }
-        conduits += stitch(trunk, state, grid);
+        conduits += stitch(trunk, state, grid, region, loads);
         return new Report(conduits, List.copyOf(unreached));
     }
 
@@ -718,14 +728,15 @@ final class ShipworksBuild {
      *
      * @return conduit cells laid
      */
-    private int stitch(BlockTypeId trunk, byte[] state, boolean[] grid) {
+    private int stitch(BlockTypeId trunk, byte[] state, boolean[] grid,
+            java.util.function.Predicate<BlockCell> region, List<BlockCell> targets) {
         int n = nx * ny * nz;
         boolean[] node = grid.clone();
         // Every trunk block is a node, including one the router never saw (a main laid in a cell kept clear later).
         for (int x = x0; x < x0 + nx; x++) {
             for (int y = y0; y < y0 + ny; y++) {
                 for (int z = z0; z < z0 + nz; z++) {
-                    if (trunk.equals(at(x, y, z))) {
+                    if (trunk.equals(at(x, y, z)) && region.test(new BlockCell(x, y, z))) {
                         node[index(x, y, z)] = true;
                     }
                 }
@@ -734,7 +745,7 @@ final class ShipworksBuild {
         java.util.Set<Integer> cores = new java.util.HashSet<>();
         for (List<BlockCell> plant : plants.values()) {
             for (BlockCell core : plant) {
-                if (inGrid(core.x(), core.y(), core.z())) {
+                if (inGrid(core.x(), core.y(), core.z()) && region.test(core)) {
                     node[index(core.x(), core.y(), core.z())] = true;
                     cores.add(index(core.x(), core.y(), core.z()));
                 }
@@ -742,7 +753,7 @@ final class ShipworksBuild {
         }
         for (Map.Entry<BlockCell, String> fitting : fitted.entrySet()) {
             BlockCell c = fitting.getKey();
-            if (fitting.getValue().startsWith("storage") && inGrid(c.x(), c.y(), c.z())) {
+            if (fitting.getValue().startsWith("storage") && inGrid(c.x(), c.y(), c.z()) && region.test(c)) {
                 node[index(c.x(), c.y(), c.z())] = true;
             }
         }
@@ -870,7 +881,7 @@ final class ShipworksBuild {
         // is plating, not a network: it goes back to deck. One that holds a core or storage, or touches a fitting,
         // stays, so the network test still names it.
         java.util.Set<Integer> loads = new java.util.HashSet<>();
-        for (BlockCell fitting : powered) {
+        for (BlockCell fitting : targets) {
             if (inGrid(fitting.x(), fitting.y(), fitting.z())) {
                 loads.add(index(fitting.x(), fitting.y(), fitting.z()));
             }

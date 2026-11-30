@@ -11,6 +11,7 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.power.EmergencyPowerMode;
 import dev.voidcraft.model.power.PowerEdge;
 import dev.voidcraft.model.power.PowerFault;
 import dev.voidcraft.model.power.PowerFaultCode;
@@ -82,6 +83,7 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private PowerTickResult lastTickResult = new PowerTickResult(0, 0, 0, 0, 0, 0, 0, 0);
     private int lastSwitchToggleCount;
+    private final EmergencyPowerController emergency = new EmergencyPowerController(this);
 
     /**
      * @param components the authoritative component registry
@@ -174,6 +176,37 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
      */
     public PowerResult<Integer> setBreaker(
             ShipHandle ship, ComponentKey breaker, boolean closed, TickStamp tick) {
+        PowerResult<Integer> result = setBreakerInternal(ship, breaker, closed, tick);
+        if (result.isAvailable()) {
+            emergency.manual(ship.ship(), PowerNodeId.ofComponent(breaker));
+        }
+        return result;
+    }
+
+    public EmergencyPowerController emergency() {
+        return emergency;
+    }
+
+    /** Server-authorized policy change; station admission remains the caller's responsibility. */
+    public boolean configureEmergency(ShipHandle ship, EmergencyPowerMode mode) {
+        ShipHandle live = liveHandles.get(ship.ship());
+        if (!ship.equals(live) || scheduler.graph(ship.ship()).isEmpty()) {
+            return false;
+        }
+        emergency.configure(ship, Objects.requireNonNull(mode, "mode"));
+        return true;
+    }
+
+    PowerResult<Integer> setEmergencyBreaker(ShipHandle ship, ComponentKey breaker, boolean closed, TickStamp tick) {
+        var found = components.get(breaker, ship.ship());
+        if (!found.isAvailable() || damagedOf(found.orElseThrow().operatingState())) {
+            return PowerResult.unavailable(PowerFault.of(PowerFaultCode.COMPONENT_UNKNOWN, ship, breaker));
+        }
+        return setBreakerInternal(ship, breaker, closed, tick);
+    }
+
+    private PowerResult<Integer> setBreakerInternal(
+            ShipHandle ship, ComponentKey breaker, boolean closed, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(breaker, "breaker");
         Objects.requireNonNull(tick, "tick");
@@ -257,6 +290,9 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
         Objects.requireNonNull(transition, "transition");
         ShipKey key = transition.after().ship();
         liveHandles.put(key, transition.after());
+        if (transition.runsLifecycleFence()) {
+            emergency.forget(key);
+        }
         if (transition.to() == ShipLifecycleState.RETIRED) {
             forget(key);
             retiredShips.add(key);

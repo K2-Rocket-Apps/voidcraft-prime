@@ -311,6 +311,70 @@ class PowerNetworkSystemTest {
         assertEquals(4, graph.edges().get(0).capacity());
     }
 
+    @Test
+    @DisplayName("automatic physical rerouting restores an isolated load, then reopens its tie after repair")
+    void emergencyReroutingAndRepair() throws InterruptedException {
+        ShipKey ship = admit(system, 30);
+        register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
+        var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
+        var consumer = register(registry, ship, PowerTypes.CONSUMER, cell(2), 8, 64, true);
+        var local = register(registry, ship, PowerTypes.GENERATOR, cell(3), 64, 64, true);
+        var id = PowerNodeId.ofComponent(consumer.key());
+        damage(registry, local);
+        var view = drainOn(system, ship);
+        var baseline = dev.voidcraft.model.power.PowerAllocator.allocate(
+                view, java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.List.of());
+        assertEquals(0, baseline.consumers().get(id).served());
+        assertTrue(system.configureEmergency(handle(ship), dev.voidcraft.model.power.EmergencyPowerMode.AUTO));
+        for (int i = 0; i < 1000 && !closed(tie); i++) {
+            emergencyTick(ship);
+            Thread.sleep(1);
+        }
+        assertTrue(closed(tie), "the real physical breaker was automatically closed");
+        var restored = dev.voidcraft.model.power.PowerAllocator.allocate(drainOn(system, ship),
+                java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.List.of());
+        assertEquals(8, restored.consumers().get(id).served());
+        repair(registry, fresh(registry, local));
+        for (int i = 0; i < 1000 && closed(tie); i++) {
+            emergencyTick(ship);
+            Thread.sleep(1);
+        }
+        assertFalse(closed(tie), "repaired local generation allows the normal isolation to return");
+        assertTrue(system.emergency().status(ship).operations() >= 2);
+    }
+
+    @Test
+    @DisplayName("a manual breaker override is never selected by emergency restoration")
+    void emergencyManualOverride() throws InterruptedException {
+        ShipKey ship = admit(system, 31);
+        register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
+        var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
+        register(registry, ship, PowerTypes.CONSUMER, cell(2), 8, 64, true);
+        drainOn(system, ship);
+        assertTrue(system.configureEmergency(handle(ship), dev.voidcraft.model.power.EmergencyPowerMode.AUTO));
+        system.setBreaker(handle(ship), tie.key(), false, stamp()).orElseThrow();
+        for (int i = 0; i < 300; i++) {
+            emergencyTick(ship);
+            Thread.sleep(1);
+        }
+        assertFalse(closed(tie));
+        assertEquals(1, system.emergency().status(ship).manualOverrides());
+    }
+
+    private boolean closed(ComponentRecord breaker) {
+        return ((PowerLinkExtension) fresh(registry, breaker).extension().orElseThrow()).closed();
+    }
+
+    private void emergencyTick(ShipKey ship) {
+        var view = drainOn(system, ship);
+        var baseline = dev.voidcraft.model.power.PowerAllocator.allocate(
+                view, java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.List.of());
+        var now = stamp();
+        system.emergency().observe(handle(ship), now, view, baseline, java.util.Map.of(), java.util.Map.of(),
+                java.util.Map.of(), java.util.List.of(), java.util.Map.of());
+        system.emergency().commit(handle(ship), now);
+    }
+
     private ShipKey admitBoth(long key) {
         admit(oracleSystem, key);
         return admit(system, key);

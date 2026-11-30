@@ -99,7 +99,8 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         /** The USS Thessaly: ADR-0174's original supercapital line-breaker. */
         THESSALY("thessaly", ThessalyHull.SHIP_NAME, SandboxScenario.THESSALY_ARENA),
         /** The USS Concordance: ADR-0174's original strategic flagship. */
-        CONCORDANCE("concordance", ConcordanceHull.SHIP_NAME, SandboxScenario.CONCORDANCE_ARENA);
+        CONCORDANCE("concordance", ConcordanceHull.SHIP_NAME, SandboxScenario.CONCORDANCE_ARENA),
+        AETERNUM("aeternum", AeternumFrame.NAME, SandboxScenario.AETERNUM_ARENA);
 
         final String id;
         final String shipName;
@@ -118,6 +119,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
 
     private final ScenarioSystems systems;
     private final ScenarioStage stage;
+    private final HangarService hangars;
     private final Map<Integer, Spawned> spawned = new LinkedHashMap<>();
     private int nextRun = 1;
     private long ticks;
@@ -149,6 +151,11 @@ public final class ShipSpawnService implements DevShipSpawnControl {
      * @param stage the world, whose ship creation and deletion a spawn uses
      */
     public ShipSpawnService(ScenarioSystems systems, ScenarioStage stage) {
+        this(systems, stage, null);
+    }
+
+    public ShipSpawnService(ScenarioSystems systems, ScenarioStage stage, HangarService hangars) {
+        this.hangars = hangars;
         this.systems = Objects.requireNonNull(systems, "systems");
         this.stage = Objects.requireNonNull(stage, "stage");
     }
@@ -453,7 +460,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
      * A spawn's steps. The switch over {@link Kind} has no default: a kind added without a build is a
      * compile error here, not a drone built under another kind's name.
      */
-    private static List<ScenarioStep> steps(Kind kind, int number, ScenarioRun run) {
+    private List<ScenarioStep> steps(Kind kind, int number, ScenarioRun run) {
         List<ScenarioStep> steps = new ArrayList<>();
         Standing standing = switch (kind) {
             case ENDEAVOUR -> {
@@ -578,6 +585,17 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 steps.add(keeper.find(ship));
                 yield new Standing(shipName + " is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Her airlocks cycle as you walk up to them; every console is free.", "her");
+            }
+            case AETERNUM -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip ship = new CrewedShip(AeternumFrame.NAME);
+                SandboxScenario.Keeper keeper = SandboxScenario.originalKeeper(ship.name());
+                run.monitor(keeper::observe);
+                steps.addAll(SandboxScenario.aeternum(ship, hangars));
+                steps.add(ScenarioBuild.keepGroundLoaded());
+                steps.add(keeper.find(ship));
+                yield new Standing(ship.name() + " is yours; /voidcraftdev ship despawn " + number
+                        + " takes her away", " Three bridges, four electrical buses and two shuttle bays.", "her");
             }
             case TEMPEST -> {
                 HullProfile profile = HullProfile.TEMPEST;

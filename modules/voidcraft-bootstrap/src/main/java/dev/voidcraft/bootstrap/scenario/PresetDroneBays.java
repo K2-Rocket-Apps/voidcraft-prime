@@ -32,6 +32,10 @@ public enum PresetDroneBays {
                     new Berth(cell(-11, 3, -27), 6, cell(-10, 4, -30)))),
     BASTION(ComponentGrade.CAPITAL, List.of(cell(1, 30, -91), cell(-1, 30, -91)),
             supplies(512, 384, 128, 192, 256, 96, 128, 128, 64), bastionDocks()),
+    AETERNUM(ComponentGrade.CAPITAL, List.of(cell(-3, 53, -1), cell(12, 48, 31)),
+            heavy(supplies(32, 0, 0, 128, 256, 48, 96, 64, 32), "strategic", 256, 128), List.of(
+                    new Berth(cell(1, 54, -1), 59, cell(2, 53, -1)),
+                    new Berth(cell(12, 49, 30), 57, cell(13, 48, 30)))),
     HORIZON(ComponentGrade.STANDARD, List.of(cell(7, 17, -25), cell(-7, 17, -25)),
             supplies(192, 0, 0, 64, 64, 32, 48, 48, 24), List.of(
                     new Berth(cell(10, 18, -28), 21, cell(7, 17, -28)),
@@ -105,6 +109,22 @@ public enum PresetDroneBays {
                 hull.fill(cell(12, 30, -91), cell(12, 33, -74), AtmosphereTypes.BULKHEAD_PLATING);
                 hull.fill(cell(-10, 30, -73), cell(12, 33, -73), AtmosphereTypes.BULKHEAD_PLATING);
                 hull.fill(cell(-1, 30, -73), cell(1, 32, -73), AtmosphereTypes.PRESSURE_DOOR);
+            }
+            case AETERNUM -> {
+                for (Berth berth : berths) {
+                    BlockCell d = berth.dock();
+                    hull.fill(d.offset(-2, 0, -2), d.offset(-2, 2, 2), AtmosphereTypes.BULKHEAD_PLATING);
+                    hull.fill(d.offset(2, 0, -2), d.offset(2, 2, 2), AtmosphereTypes.BULKHEAD_PLATING);
+                    hull.fill(d.offset(-2, 0, -2), d.offset(2, 2, -2), AtmosphereTypes.BULKHEAD_PLATING);
+                    hull.fill(d.offset(-2, 0, 2), d.offset(2, 2, 2), AtmosphereTypes.BULKHEAD_PLATING);
+                    hull.set(d.offset(-2, 0, 0), AtmosphereTypes.PRESSURE_DOOR);
+                    hull.set(d.offset(-2, 1, 0), AtmosphereTypes.PRESSURE_DOOR);
+                    for (int dx = -1; dx <= 1; dx++) {
+                        for (int dz = -3; dz <= 3; dz++) {
+                            hull.clear(cell(d.x() + dx, berth.hatchY() + 1, d.z() + dz));
+                        }
+                    }
+                }
             }
             case HORIZON -> {
                 for (int side : List.of(-1, 1)) {

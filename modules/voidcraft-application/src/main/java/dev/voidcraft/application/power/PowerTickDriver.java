@@ -111,7 +111,9 @@ public final class PowerTickDriver {
     public int commitThermal(ShipHandle ship, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(tick, "tick");
-        return thermal.map(system -> system.commitQueued(ship, tick)).orElse(0);
+        int committed = thermal.map(system -> system.commitQueued(ship, tick)).orElse(0);
+        power.emergency().commit(ship, tick);
+        return committed;
     }
 
     /**

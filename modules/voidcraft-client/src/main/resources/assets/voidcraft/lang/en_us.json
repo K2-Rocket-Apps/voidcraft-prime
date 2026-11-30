@@ -3650,5 +3650,11 @@
   "voidcraft.drones.bay_time": "Time applied  %s s    ·    %s",
   "voidcraft.drones.fault.bay_obstructed": "Bay obstructed. Clear its door and flight corridor.",
   "voidcraft.drones.fault.bay_damaged": "Bay damaged. Restore missing hatch leaves or the cradle.",
-  "voidcraft.drones.fault.bay_interlock": "Pressure interlock active. Seal the opposite gate and allow the bay to cycle."
+  "voidcraft.drones.fault.bay_interlock": "Pressure interlock active. Seal the opposite gate and allow the bay to cycle.",
+  "voidcraft.engineering.emergency.off": "OFF",
+  "voidcraft.engineering.emergency.auto": "AUTO",
+  "voidcraft.engineering.emergency.combat": "COMBAT",
+  "voidcraft.engineering.emergency.manual": "MANUAL",
+  "voidcraft.engineering.emergency.status": "EMERGENCY GRID — %s / %s",
+  "voidcraft.engineering.emergency.counts": "Starved: %s   Networks: %s   Auto ties: %s   Overrides: %s"
 }

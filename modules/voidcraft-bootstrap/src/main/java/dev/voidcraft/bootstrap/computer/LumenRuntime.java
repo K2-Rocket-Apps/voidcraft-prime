@@ -152,7 +152,7 @@ public final class LumenRuntime {
         for (ComputerTool tool : new ReadTools(runtime.seats, helm::autopilotOf, engageAll::view).all()) {
             service.register(tool);
         }
-        for (ComputerTool tool : new SystemReadTools(warp, planet).all()) {
+        for (ComputerTool tool : new SystemReadTools(warp, planet, allocation::emergencyStatus).all()) {
             service.register(tool);
         }
         for (ComputerTool tool : ConsoleTools.all()) {
