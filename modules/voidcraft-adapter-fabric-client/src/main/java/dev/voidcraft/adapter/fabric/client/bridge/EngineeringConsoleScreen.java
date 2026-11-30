@@ -210,11 +210,16 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 .bounds(leftPos + imageWidth - 48, topPos + 4, 44, 14)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.key.tooltip")))
                 .build());
-        String[] modes = {"off", "auto", "combat", "manual"};
+        String[] modes = {
+            "voidcraft.engineering.emergency.off",
+            "voidcraft.engineering.emergency.auto",
+            "voidcraft.engineering.emergency.combat",
+            "voidcraft.engineering.emergency.manual",
+        };
         int width = (imageWidth - 24) / modes.length;
         for (int i = 0; i < modes.length; i++) {
             addRenderableWidget(button(new EngineeringConsoleLayout.Rect(8 + i * width, layout.height() + 24,
-                    width - 3, 15), "voidcraft.engineering.emergency." + modes[i],
+                    width - 3, 15), modes[i],
                     BridgeStationBlockEntity.BUTTON_ENGINEERING_EMERGENCY_BASE + i));
         }
         drawnStatus = TransporterStatusClient.received();

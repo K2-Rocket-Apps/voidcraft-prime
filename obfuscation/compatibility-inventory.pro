@@ -184,6 +184,7 @@
 -keep class dev.voidcraft.model.planet.PlanetTransition$Intent { *; }
 -keep class dev.voidcraft.model.planet.PlanetTransition$Target { *; }
 -keep class dev.voidcraft.model.pointdefense.PointDefenseMode { *; }
+-keep class dev.voidcraft.model.power.EmergencyPowerMode { *; }
 -keep class dev.voidcraft.model.power.PowerFamily { *; }
 -keep class dev.voidcraft.model.power.PowerPriority { *; }
 -keep class dev.voidcraft.model.repair.RepairTaskId { *; }
@@ -211,6 +212,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$DefenseStealthPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$DoorControlPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$DronePayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$EmergencyPowerModePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$EngageAllNullstarTogglePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$EngageAllPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$EwarModePayload { *; }

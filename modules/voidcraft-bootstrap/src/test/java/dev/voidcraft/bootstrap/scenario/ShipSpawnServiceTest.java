@@ -233,6 +233,7 @@ class ShipSpawnServiceTest {
         marker.put(ShipSpawnService.Kind.HORIZON, "horizon-pad");
         marker.put(ShipSpawnService.Kind.THESSALY, "thessaly-pad-0");
         marker.put(ShipSpawnService.Kind.CONCORDANCE, "concordance-pad-0");
+        marker.put(ShipSpawnService.Kind.AETERNUM, "aeternum-pad-0");
         assertEquals(java.util.EnumSet.allOf(ShipSpawnService.Kind.class), marker.keySet(),
                 "a build marker for every kind the service spawns");
         assertEquals(java.util.Set.copyOf(marker.values()).size(), marker.size(), "the markers tell kinds apart");
@@ -244,7 +245,7 @@ class ShipSpawnServiceTest {
         harness.step(null);
         assertEquals(
                 List.of("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "drone", "strake",
-                        "halcyon", "tempest", "bastion", "horizon", "thessaly", "concordance"),
+                        "halcyon", "tempest", "bastion", "horizon", "thessaly", "concordance", "aeternum"),
                 spawns.kinds());
         for (ShipSpawnService.Kind kind : ShipSpawnService.Kind.values()) {
             List<String> told = spawns.spawn(kind.id, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
