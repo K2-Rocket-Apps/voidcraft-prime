@@ -64,6 +64,37 @@ class AeternumPowerGridTest {
             generation.add(cores);
         }
         assertEquals(List.of(6, 6, 6, 6), generation, "physical network generator counts");
+        // Removing all reactor cells must not partition the trunk/storage backbone of any bus.
+        // Each generator is a source attached to that backbone, not a required conducting bridge.
+        Set<BlockCell> backbone = new HashSet<>(nodes);
+        backbone.removeIf(cell -> b.ship.blocks().get(cell).type().equals(reactor));
+        Set<BlockCell> visited = new HashSet<>();
+        Set<Integer> connectedBuses = new HashSet<>();
+        for (BlockCell start : backbone) {
+            if (!visited.add(start)) {
+                continue;
+            }
+            assertTrue(connectedBuses.add(groups.get(start)), "reactor-dependent backbone at " + start);
+            ArrayDeque<BlockCell> queue = new ArrayDeque<>();
+            queue.add(start);
+            while (!queue.isEmpty()) {
+                BlockCell cell = queue.remove();
+                for (int[] face : ShipworksBuild.FACES) {
+                    BlockCell next = offset(cell, face);
+                    if (backbone.contains(next) && visited.add(next)) {
+                        queue.add(next);
+                    }
+                }
+            }
+        }
+        assertEquals(4, connectedBuses.size(), "independent backbones without reactor cells");
+        for (BlockCell cell : nodes) {
+            if (!backbone.contains(cell)) {
+                assertTrue(java.util.Arrays.stream(ShipworksBuild.FACES)
+                        .map(face -> offset(cell, face)).anyMatch(backbone::contains),
+                        "reactor not attached to a surviving backbone: " + cell);
+            }
+        }
         Set<Set<AeternumFrame.Bus>> pairs = new HashSet<>();
         for (var tie : grid.ties()) {
             Set<Integer> connected = new HashSet<>();

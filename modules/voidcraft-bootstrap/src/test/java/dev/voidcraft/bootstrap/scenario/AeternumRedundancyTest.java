@@ -114,7 +114,17 @@ class AeternumRedundancyTest {
         System.out.printf("AETERNUM casualty=%s requested=%d served=%d isolated=%d%n",
                 casualty, requested, served, solved.isolatedDemand());
         assertEquals(0, solved.isolatedDemand(), casualty);
-        assertEquals(requested, served, casualty);
+        assertEquals(requested, served, () -> casualty + ": network capacities=" + view.aggregates().values()
+                .stream().filter(a -> a.generationCapacity() > 0 || a.storageCapacity() > 0).toList()
+                + "; underfed fittings=" + records.values().stream()
+                        .filter(r -> {
+                            var share = solved.attached().get(r.key());
+                            return share != null && share.served() < share.demand();
+                        })
+                        .map(r -> r.typeId() + " at " + r.placement().cell() + " on "
+                                + allocation.networkAt(SHIP, r.placement().cell()) + " "
+                                + solved.attached().get(r.key()))
+                        .toList());
     }
 
     private static int demand(ComponentRecord r) {
