@@ -577,12 +577,12 @@ final class ShipworksBuild {
      * needs; it never replaces a fitting, a walkway, a window or the skin.
      */
     Report route(BlockTypeId trunk, Set<BlockTypeId> routable) {
-        return route(trunk, routable, cell -> true, powered);
+        return route(trunk, routable, cell -> true, powered, false);
     }
 
     /** Route a physically separated grid without borrowing cells or fittings from another bus. */
     Report route(BlockTypeId trunk, Set<BlockTypeId> routable,
-            java.util.function.Predicate<BlockCell> region, List<BlockCell> loads) {
+            java.util.function.Predicate<BlockCell> region, List<BlockCell> loads, boolean reactorIndependent) {
         int n = nx * ny * nz;
         byte[] state = new byte[n]; // 0 blocked, 1 structure, 2 air, 3 grid
         boolean[] grid = new boolean[n];
@@ -714,7 +714,7 @@ final class ShipworksBuild {
                 conduits += lay(trunk, i, state, grid);
             }
         }
-        conduits += stitch(trunk, state, grid, region, loads);
+        conduits += stitch(trunk, state, grid, region, loads, reactorIndependent);
         return new Report(conduits, List.copyOf(unreached));
     }
 
@@ -729,7 +729,7 @@ final class ShipworksBuild {
      * @return conduit cells laid
      */
     private int stitch(BlockTypeId trunk, byte[] state, boolean[] grid,
-            java.util.function.Predicate<BlockCell> region, List<BlockCell> targets) {
+            java.util.function.Predicate<BlockCell> region, List<BlockCell> targets, boolean reactorIndependent) {
         int n = nx * ny * nz;
         boolean[] node = grid.clone();
         // Every trunk block is a node, including one the router never saw (a main laid in a cell kept clear later).
@@ -746,7 +746,11 @@ final class ShipworksBuild {
         for (List<BlockCell> plant : plants.values()) {
             for (BlockCell core : plant) {
                 if (inGrid(core.x(), core.y(), core.z()) && region.test(core)) {
-                    node[index(core.x(), core.y(), core.z())] = true;
+                    // On a redundant ship, a failed generator must not sever its own bus.
+                    // Stitch the trunk and storage network without using reactor cells as bridges.
+                    if (!reactorIndependent) {
+                        node[index(core.x(), core.y(), core.z())] = true;
+                    }
                     cores.add(index(core.x(), core.y(), core.z()));
                 }
             }

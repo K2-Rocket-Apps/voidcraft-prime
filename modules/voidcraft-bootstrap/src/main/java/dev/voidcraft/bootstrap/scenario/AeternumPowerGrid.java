@@ -143,7 +143,7 @@ final class AeternumPowerGrid {
         }
         Map<AeternumFrame.Bus, ShipworksBuild.Report> reports = new EnumMap<>(AeternumFrame.Bus.class);
         for (AeternumFrame.Bus bus : AeternumFrame.Bus.values()) {
-            reports.put(bus, b.route(TRUNK, ROUTABLE, cell -> owner(cell) == bus, loads.get(bus)));
+            reports.put(bus, b.route(TRUNK, ROUTABLE, cell -> owner(cell) == bus, loads.get(bus), true));
         }
         return new Result(reports, ties, unassigned);
     }
