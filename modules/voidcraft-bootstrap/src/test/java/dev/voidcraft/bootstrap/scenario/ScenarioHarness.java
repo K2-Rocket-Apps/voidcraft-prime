@@ -811,6 +811,7 @@ final class ScenarioHarness {
         stationBus.register(new HelmIntentHandler(helmCommands));
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
         stationBus.register(new PowerBreakerHandler(registry, powerCommands));
+        stationBus.register(new dev.voidcraft.domain.station.EmergencyPowerModeHandler(power));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.register(new AirlockCycleHandler(registry, airlocks));
         stationBus.register(new AirlockOverrideHandler(registry, decompression));

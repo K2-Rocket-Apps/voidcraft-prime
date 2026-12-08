@@ -51,6 +51,13 @@ final class AeternumOutfit {
         Map<AeternumFrame.Bus, List<Site>> sites = sites(b);
         for (AeternumFrame.Bus bus : AeternumFrame.Bus.values()) {
             List<Site> pool = sites.get(bus);
+            // Reserve the scarce axial sites before the general-purpose mounts take them.
+            if (bus == AeternumFrame.Bus.C || bus == AeternumFrame.Bus.D) {
+                List<Site> bow = pool.stream().filter(s -> s.face() == BlockFacing.SOUTH).toList();
+                mount(b, bow, WeaponTypes.SPINAL_MOUNT_BLOCK, "spinal mount", true, 0, 1);
+            }
+            List<Site> aft = pool.stream().filter(s -> s.face() == BlockFacing.NORTH).toList();
+            mounts(b, aft, ThrusterTypes.MAIN_ENGINE_BLOCK, 4, "main engine", false);
             mounts(b, pool, WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, 2, "nullstar", false);
             mounts(b, pool, WeaponTypes.BEAM_MOUNT_BLOCK, 4, "beam", false);
             mounts(b, pool, WeaponTypes.PHASER_ARRAY_BLOCK, 12, "phaser", false);
@@ -61,10 +68,6 @@ final class AeternumOutfit {
                         true, i, 3);
                 magazine(b, bus, tube.cell());
                 magazine(b, bus, tube.cell());
-            }
-            if (bus == AeternumFrame.Bus.C || bus == AeternumFrame.Bus.D) {
-                List<Site> bow = pool.stream().filter(s -> s.face() == BlockFacing.SOUTH).toList();
-                mount(b, bow, WeaponTypes.SPINAL_MOUNT_BLOCK, "spinal mount", true, 0, 1);
             }
             internal(b, bus, HullFieldTypes.EMITTER_BLOCK, 8, "hull polarization");
             internal(b, bus, AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, 9, "life support");
@@ -82,8 +85,6 @@ final class AeternumOutfit {
                     mounts(b, side, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, 4, "thruster", false);
                 }
             }
-            List<Site> aft = pool.stream().filter(s -> s.face() == BlockFacing.NORTH).toList();
-            mounts(b, aft, ThrusterTypes.MAIN_ENGINE_BLOCK, 4, "main engine", false);
         }
         shields(b, sites);
         // Mount physical exterior cameras on the same powered surfaces as other sensors.
@@ -182,8 +183,11 @@ final class AeternumOutfit {
             int aMax = face.stepX() != 0 ? 64 : 82;
             int bMin = face.stepZ() != 0 ? 0 : -120;
             int bMax = face.stepZ() != 0 ? 64 : 119;
-            for (int a = aMin; a <= aMax; a += 3) {
-                for (int q = bMin; q <= bMax; q += 3) {
+            // A three-cell lattice misses every backed forward site on the tapered central bow.
+            // Scan axial faces at full resolution; keep the coarse lattice on the broad surfaces.
+            int stride = face.stepZ() == 0 ? 3 : 1;
+            for (int a = aMin; a <= aMax; a += stride) {
+                for (int q = bMin; q <= bMax; q += stride) {
                     b.surface(face, a, q).ifPresent(cell -> {
                         BlockCell back = new BlockCell(cell.x() - face.stepX(), cell.y() - face.stepY(),
                                 cell.z() - face.stepZ());

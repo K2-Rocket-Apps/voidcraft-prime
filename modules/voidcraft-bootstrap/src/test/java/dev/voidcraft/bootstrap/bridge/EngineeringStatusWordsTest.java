@@ -105,6 +105,10 @@ class EngineeringStatusWordsTest {
             BridgeStationBlockEntity.ENG_IDX_COOLING_DAMAGE_PERMILLE,
             BridgeStationBlockEntity.ENG_IDX_HEAT_WARNING_PERMILLE,
             BridgeStationBlockEntity.ENG_IDX_HEAT_CRITICAL_PERMILLE, BridgeStationBlockEntity.ENG_IDX_ALARM_CAUSE,
+            BridgeStationBlockEntity.ENG_IDX_EMERGENCY_MODE, BridgeStationBlockEntity.ENG_IDX_EMERGENCY_PHASE,
+            BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OPERATIONS, BridgeStationBlockEntity.ENG_IDX_EMERGENCY_STARVED,
+            BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CLOSED, BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OVERRIDES,
+            BridgeStationBlockEntity.ENG_IDX_EMERGENCY_NETWORKS, BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CANDIDATES,
         };
         assertEquals(indices.length, java.util.Arrays.stream(indices).distinct().count(), "no two words collide");
         assertEquals(BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE, indices.length);
