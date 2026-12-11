@@ -1,0 +1,315 @@
+package dev.voidcraft.domain.collision;
+
+import dev.voidcraft.model.collision.ContactAuthorization;
+import dev.voidcraft.model.ship.ShipKey;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Authorized soft contact (Issue #664, B6): the one place that says whether a contact that is about to open an
+ * episode is an authorized soft contact, a recovery situation, or a real impact.
+ *
+ * <p>Server systems write to it through explicit grants: the ship lifecycle (a ship created this boot), A2's tracker
+ * (a teleport, a dimension change, a step that began in overlap, a new body incarnation), scenario and spawn pads,
+ * drydock clamps, hangar bays and tractor DOCK. Nothing a client or a player's command sends reaches it. The contact
+ * episode book consults it once, when an episode opens, and stores the decision on the episode.
+ *
+ * <p>The rules (the issue's section 3.2):
+ * <ul>
+ *   <li>a grant only ever removes impact work, only for its ship and its scope (any body, the world, or one named
+ *       ship), only until it ends, and only while the closing speed at first contact is at or under its tolerance;
+ *       a 60 m/s "docking" is a ram;</li>
+ *   <li>{@code RECOVERY} grants end by observed state: once the ship has been seen with no contact for
+ *       {@link #SETTLE_STEPS} consecutive physics steps after {@link #MIN_RECOVERY_STEPS}, or at the latest after
+ *       {@link #MAX_RECOVERY_TICKS};</li>
+ *   <li>everything unrecognized is an impact, classified by A2.</li>
+ * </ul>
+ *
+ * <p>Bounded: at most {@link #MAX_GRANTS_PER_SHIP} grants per ship and {@link #MAX_SHIPS} ships; lookups touch only
+ * the two participants' lists. Expiry is lazy, on lookup and on the bounded settle pass over ships holding a
+ * {@code RECOVERY} grant. Nothing here is persisted: a decision lives on the episode it classified.
+ */
+public final class ContactAuthorizations {
+
+    /** The most grants one ship holds; a new grant past it replaces the one that ends soonest. */
+    public static final int MAX_GRANTS_PER_SHIP = 8;
+    /** The most ships holding grants; past it the grant is refused (and the contact stays an impact). */
+    public static final int MAX_SHIPS = 4_096;
+    /** A recovery grant lasts at least this many physics steps, so the depenetration that follows can be seen. */
+    public static final int MIN_RECOVERY_STEPS = 20;
+    /** Consecutive steps a ship must be seen with no contact for a recovery grant to end early. */
+    public static final int SETTLE_STEPS = 10;
+    /** A recovery grant ends at the latest this many simulation ticks after it was granted. */
+    public static final long MAX_RECOVERY_TICKS = 200;
+    /** The closing-speed tolerance of a recovery grant, m/s: depenetration, not a ram by a third body. */
+    public static final double RECOVERY_TOLERANCE = 12.0;
+    /** The closing-speed tolerance of a pad, pylon or clamp, m/s (a 4 m drop is 8.9 m/s). */
+    public static final double SUPPORT_TOLERANCE = 10.0;
+    /** The closing-speed tolerance of a controlled approach (bay recovery, tractor DOCK), m/s. */
+    public static final double CONTROLLED_TOLERANCE = 5.0;
+
+    /** Which bodies a grant covers, besides its own ship. */
+    public sealed interface Scope permits AnyBody, World, Ship {
+        /** @param other the other participant, empty for terrain @return whether this scope covers it */
+        boolean covers(Optional<ShipKey> other);
+    }
+
+    /** Any other body, ship or world. */
+    public record AnyBody() implements Scope {
+        @Override
+        public boolean covers(Optional<ShipKey> other) {
+            return true;
+        }
+    }
+
+    /** The world's blocks only. */
+    public record World() implements Scope {
+        @Override
+        public boolean covers(Optional<ShipKey> other) {
+            return other.isEmpty();
+        }
+    }
+
+    /** One named ship only. */
+    public record Ship(ShipKey other) implements Scope {
+        public Ship {
+            Objects.requireNonNull(other, "other");
+        }
+
+        @Override
+        public boolean covers(Optional<ShipKey> body) {
+            return body.isPresent() && body.get().equals(other);
+        }
+    }
+
+    /**
+     * One grant.
+     *
+     * @param ship the ship it protects
+     * @param scope which other bodies
+     * @param cause what granted it; its kind is the classification
+     * @param tolerance the closing-speed tolerance, m/s
+     * @param grantedTick the simulation tick it was granted
+     * @param untilTick the simulation tick it ends at the latest (exclusive)
+     */
+    public record Grant(ShipKey ship, Scope scope, ContactAuthorization.Cause cause, double tolerance,
+            long grantedTick, long untilTick) {
+        public Grant {
+            Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(scope, "scope");
+            Objects.requireNonNull(cause, "cause");
+            if (cause == ContactAuthorization.Cause.NONE || !Double.isFinite(tolerance) || tolerance < 0
+                    || untilTick <= grantedTick || scope instanceof Ship named && named.other().equals(ship)) {
+                throw new IllegalArgumentException("invalid contact authorization grant");
+            }
+        }
+
+        boolean live(long tick) {
+            return tick < untilTick;
+        }
+    }
+
+    private static final class Held {
+        final List<Grant> grants = new ArrayList<>(2);
+        /** Physics steps seen since the latest recovery grant, and how many of the latest were contact-free. */
+        int stepsSinceRecovery;
+        int quietSteps;
+    }
+
+    private final Map<ShipKey, Held> held = new HashMap<>();
+    private long granted;
+    private long refused;
+    private long ended;
+
+    /**
+     * Grant a soft contact. A grant of the same cause and scope for the same ship replaces the earlier one.
+     *
+     * @param ship the ship
+     * @param scope which other bodies
+     * @param cause what grants it
+     * @param tolerance the closing-speed tolerance, m/s
+     * @param now the simulation tick
+     * @param durationTicks how long it lasts at the latest
+     * @return whether it was recorded (false only at {@link #MAX_SHIPS})
+     */
+    public boolean grant(ShipKey ship, Scope scope, ContactAuthorization.Cause cause, double tolerance, long now,
+            long durationTicks) {
+        Grant grant = new Grant(ship, scope, cause, tolerance, now, Math.addExact(now, Math.max(1, durationTicks)));
+        Held entry = held.get(ship);
+        if (entry == null) {
+            if (held.size() >= MAX_SHIPS) {
+                refused++;
+                return false;
+            }
+            entry = new Held();
+            held.put(ship, entry);
+        }
+        entry.grants.removeIf(existing -> !existing.live(now)
+                || existing.cause() == cause && existing.scope().equals(scope));
+        if (entry.grants.size() >= MAX_GRANTS_PER_SHIP) {
+            Grant soonest = entry.grants.get(0);
+            for (Grant existing : entry.grants) {
+                if (existing.untilTick() < soonest.untilTick()) {
+                    soonest = existing;
+                }
+            }
+            entry.grants.remove(soonest);
+        }
+        entry.grants.add(grant);
+        if (cause.kind() == ContactAuthorization.Kind.RECOVERY) {
+            entry.stepsSinceRecovery = 0;
+            entry.quietSteps = 0;
+        }
+        granted++;
+        return true;
+    }
+
+    /**
+     * A recovery grant for any body, with the default tolerance and horizon.
+     *
+     * @param ship the ship
+     * @param cause a cause whose kind is {@code RECOVERY}
+     * @param now the simulation tick
+     * @return whether it was recorded
+     */
+    public boolean recover(ShipKey ship, ContactAuthorization.Cause cause, long now) {
+        if (cause.kind() != ContactAuthorization.Kind.RECOVERY) {
+            throw new IllegalArgumentException(cause + " is not a recovery cause");
+        }
+        return grant(ship, new AnyBody(), cause, RECOVERY_TOLERANCE, now, MAX_RECOVERY_TICKS);
+    }
+
+    /**
+     * End every grant of one cause for one ship (a clamp released, a bay cleared, a tractor leaving DOCK).
+     *
+     * @param ship the ship
+     * @param cause the cause
+     */
+    public void revoke(ShipKey ship, ContactAuthorization.Cause cause) {
+        Held entry = held.get(ship);
+        if (entry != null && entry.grants.removeIf(grant -> grant.cause() == cause)) {
+            ended++;
+            if (entry.grants.isEmpty()) {
+                held.remove(ship);
+            }
+        }
+    }
+
+    /** @param ship a ship that retired: every grant it holds ends */
+    public void forget(ShipKey ship) {
+        if (held.remove(ship) != null) {
+            ended++;
+        }
+    }
+
+    /**
+     * One physics step was observed for a ship that holds a recovery grant: count it toward ending the grant by
+     * observed state. Called by the episode book with the poses it judges separation from.
+     *
+     * @param ship the ship
+     * @param touching whether the ship was in contact with anything at that step
+     */
+    public void stepObserved(ShipKey ship, boolean touching) {
+        Held entry = held.get(ship);
+        if (entry == null) {
+            return;
+        }
+        entry.stepsSinceRecovery++;
+        entry.quietSteps = touching ? 0 : entry.quietSteps + 1;
+        if (entry.stepsSinceRecovery >= MIN_RECOVERY_STEPS && entry.quietSteps >= SETTLE_STEPS
+                && entry.grants.removeIf(grant -> grant.cause().kind() == ContactAuthorization.Kind.RECOVERY)) {
+            ended++;
+            if (entry.grants.isEmpty()) {
+                held.remove(ship);
+            }
+        }
+    }
+
+    /** @return whether any ship holds a grant (so the book can skip the settle pass) */
+    public boolean isEmpty() {
+        return held.isEmpty();
+    }
+
+    /** @return the ships holding a grant, for the bounded settle pass */
+    public java.util.Set<ShipKey> ships() {
+        return java.util.Collections.unmodifiableSet(held.keySet());
+    }
+
+    /**
+     * Classify a contact that is about to open an episode.
+     *
+     * @param a participant A
+     * @param b participant B, empty for terrain
+     * @param closingSpeed the closing speed at first contact, m/s
+     * @param now the simulation tick
+     * @return the decision to store on the episode
+     */
+    public ContactAuthorization classify(ShipKey a, Optional<ShipKey> b, double closingSpeed, long now) {
+        double speed = Double.isFinite(closingSpeed) ? Math.abs(closingSpeed) : Double.MAX_VALUE;
+        Grant within = null;
+        Grant over = null;
+        for (Grant grant : applicable(a, b, now)) {
+            if (speed <= grant.tolerance()) {
+                if (within == null || grant.tolerance() > within.tolerance()) {
+                    within = grant;
+                }
+            } else if (over == null || grant.tolerance() > over.tolerance()) {
+                over = grant;
+            }
+        }
+        double recorded = Double.isFinite(closingSpeed) ? Math.abs(closingSpeed) : 0;
+        if (within != null) {
+            return new ContactAuthorization(within.cause().kind(), within.cause(), within.tolerance(), recorded,
+                    false);
+        }
+        if (over != null) {
+            return new ContactAuthorization(ContactAuthorization.Kind.IMPACT, over.cause(), over.tolerance(),
+                    recorded, true);
+        }
+        return ContactAuthorization.impact(recorded);
+    }
+
+    /**
+     * @param ship a ship
+     * @param now the simulation tick
+     * @return the grants it holds now
+     */
+    public List<Grant> grantsOf(ShipKey ship, long now) {
+        Held entry = held.get(ship);
+        if (entry == null) {
+            return List.of();
+        }
+        entry.grants.removeIf(grant -> !grant.live(now));
+        if (entry.grants.isEmpty()) {
+            held.remove(ship);
+            return List.of();
+        }
+        return List.copyOf(entry.grants);
+    }
+
+    /** @return granted, refused, ended counters */
+    public long[] counters() {
+        return new long[] {granted, refused, ended};
+    }
+
+    private List<Grant> applicable(ShipKey a, Optional<ShipKey> b, long now) {
+        List<Grant> found = new ArrayList<>();
+        for (Grant grant : grantsOf(a, now)) {
+            if (grant.scope().covers(b)) {
+                found.add(grant);
+            }
+        }
+        if (b.isPresent()) {
+            for (Grant grant : grantsOf(b.get(), now)) {
+                if (grant.scope().covers(Optional.of(a))) {
+                    found.add(grant);
+                }
+            }
+        }
+        return found;
+    }
+}

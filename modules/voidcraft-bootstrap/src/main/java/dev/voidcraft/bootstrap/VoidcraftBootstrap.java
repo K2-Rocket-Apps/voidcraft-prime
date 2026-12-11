@@ -1328,6 +1328,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 server.getWorldPath(LevelResource.ROOT).resolve("voidcraft").resolve("collision"), sweptForEpisodes,
                 ships.tick().tick()).orElse(null);
         collisionWorkNanos = 0;
+        // Issue #664 (B6): scenario, hangar, tractor and match code grant soft contacts through this one facade.
+        dev.voidcraft.bootstrap.collision.SoftContactGrants.install(() -> {
+            dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime runtime = contactEpisodes;
+            return runtime == null ? Optional.<dev.voidcraft.domain.collision.ContactEpisodeBook>empty()
+                    : Optional.of(runtime.book());
+        }, () -> ships.tick().tick());
         if (contactEpisodes != null) {
             contactEpisodes.useEventObserver(event -> {
                 var recorder = bugRecorder;
@@ -1340,6 +1346,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime episodes = contactEpisodes;
             if (episodes != null && transition.to() == ShipLifecycleState.RETIRED) {
                 episodes.book().retire(transition.after().ship(), ships.tick().tick());
+            } else if (episodes != null && transition.from() == ShipLifecycleState.DISCOVERED
+                    && transition.to() == ShipLifecycleState.ACTIVE) {
+                // Issue #664 (B6): a ship that just became active was created, assembled, copied, launched from a bay,
+                // built from content or loaded: whatever she overlaps as her body settles is recovery, not impact.
+                // RECONCILING -> ACTIVE (a structural change, as in a fight) grants nothing.
+                episodes.book().authorizations().recover(transition.after().ship(),
+                        dev.voidcraft.model.collision.ContactAuthorization.Cause.CREATED, ships.tick().tick());
             }
         });
         // ADR-0148 D9: aboard is a seat or a body cell in one of her rooms, decided here and told only to that player.
@@ -2031,6 +2044,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0072 D10: a beam that breaks on a fault is TRACTOR_LOST on its source; the target's
         // TRACTOR_HELD is a condition, read below by the one ship condition.
         tractors.addLinkHook(shipAlertFeed);
+        // Issue #664 (B6): a tractor in DOCK pulls one ship against another on purpose; TOW and the rest do not.
+        tractors.addLinkHook(dev.voidcraft.bootstrap.collision.SoftContactGrants::onTractorEvent);
         // Issue #26 composes launchers, world-space projectiles, and point defense as three more
         // consumers of the same registry/allocation/damage collaborators WeaponSystem already uses;
         // see the constructors of LauncherSystem (Task 8), ProjectileSystem (Task 9), and
@@ -3570,7 +3585,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
             @Override
             public boolean holdStill(ShipKey ship, boolean still) {
-                return ships.engineIdFor(ship).map(id -> scenarioShips.holdStill(id, still)).orElse(false);
+                boolean done = ships.engineIdFor(ship).map(id -> scenarioShips.holdStill(id, still)).orElse(false);
+                if (done && !still) {
+                    // Issue #664 (B6): a scenario, spawn or drydock lets her go onto her pad or pylons.
+                    dev.voidcraft.bootstrap.collision.SoftContactGrants.supported(ship,
+                            dev.voidcraft.model.collision.ContactAuthorization.Cause.SPAWN_PAD);
+                }
+                return done;
             }
 
             @Override
@@ -3586,7 +3607,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
             @Override
             public boolean turnShip(ShipKey ship, double yawDegrees) {
-                return ships.engineIdFor(ship).map(id -> scenarioShips.turn(id, yawDegrees)).orElse(false);
+                boolean turned = ships.engineIdFor(ship).map(id -> scenarioShips.turn(id, yawDegrees)).orElse(false);
+                if (turned) {
+                    // Issue #664 (B6): a turn in place is a teleport of her body: what she settles onto is recovery.
+                    dev.voidcraft.bootstrap.collision.SoftContactGrants.recovery(ship,
+                            dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
+                }
+                return turned;
             }
 
             @Override

@@ -393,6 +393,12 @@ public final class HangarService implements HangarControl, DevHangarControl, Tra
 
     private void advance(Bay bay) {
         Operation op = bay.operation;
+        if (!op.action.launches() && bay.craft != null) {
+            // Issue #664 (B6): while the bay recovers her, the craft flying in against her carrier is a controlled
+            // approach, refreshed each tick; above its tolerance it is still a ram.
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.controlled(bay.craft.ship.key(), bay.carrier,
+                    dev.voidcraft.model.collision.ContactAuthorization.Cause.BAY_RECOVERY);
+        }
         try {
             op.run.tick(systems.now().tick());
         } catch (RuntimeException broken) {
@@ -418,6 +424,8 @@ public final class HangarService implements HangarControl, DevHangarControl, Tra
             bay.craft = new Craft(craft, op.run.context(), ship, op.plan.bow(),
                     hatchController(ship, craft, op.plan.bow()));
             bay.state = HangarBayState.OUT;
+            // Issue #664 (B6): she was built inside her carrier's bay: settling out of it is recovery, not a ram.
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.launched(ship.key(), bay.carrier);
             LOGGER.info("HANGAR bay {} {} ok: {} is ship#{} at plate {} bow {}; {} components", bay.id, op.action,
                     craft.name(), ship.key().value(), op.plan.plate(), op.plan.bow(),
                     systems.registry().recordsOf(ship.key()).size());

@@ -157,6 +157,11 @@ final class DrydockClamp {
         ShipKey ship = held;
         held = null;
         boolean released = run.context().stage().holdStill(ship, false);
+        if (released) {
+            // Issue #664 (B6): what she settles onto as the clamps open is the drydock's, not a crash.
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.supported(ship,
+                    dev.voidcraft.model.collision.ContactAuthorization.Cause.DRYDOCK);
+        }
         run.quietBeat(shipName + " let go by her drydock clamps after "
                 + String.format(Locale.ROOT, "%.1f s", (run.context().now().tick() - engagedTick) / 20.0)
                 + ": " + (released ? "the first thrust was published for her" : "the engine no longer had her"));

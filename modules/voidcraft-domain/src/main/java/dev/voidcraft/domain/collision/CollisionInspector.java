@@ -72,6 +72,14 @@ public final class CollisionInspector {
                 + episode.b().map(b -> b.ship().toString()).orElse("terrain") + " state=" + episode.state()
                 + " pulses=" + episode.pulses() + " first=" + episode.first().callback() + " last="
                 + episode.last().callback() + " continuing=" + episode.continuing());
+        lines.add("authorization #664: " + episode.authorization().describe());
+        var grants = book.authorizations().grantsOf(ship, book.snapshot().tick());
+        lines.add("grants #664: " + (grants.isEmpty() ? "none held by " + ship : grants.size() + " held, cap="
+                + ContactAuthorizations.MAX_GRANTS_PER_SHIP));
+        for (var grant : grants) {
+            lines.add("  grant " + grant.cause() + " (" + grant.cause().kind() + ") scope=" + grant.scope()
+                    + " tolerance=" + grant.tolerance() + " m/s until-tick=" + grant.untilTick());
+        }
         book.snapshot().events().stream().filter(event -> event.episode().map(episode.id()::equals).orElse(false))
                 .reduce((first, last) -> last).ifPresent(event -> lines.add("last book event #647: " + event.kind()
                         + " tick=" + event.tick() + " detail=" + event.detail() + " event-cap="

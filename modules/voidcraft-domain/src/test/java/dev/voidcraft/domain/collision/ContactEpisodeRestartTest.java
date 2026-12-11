@@ -238,7 +238,7 @@ class ContactEpisodeRestartTest {
         assertThrows(ContactEpisodeCodec.CorruptEpisodeFileException.class,
                 () -> ContactEpisodeCodec.decode(B.ship(), bytes), "a shard named for another ship");
         byte[] newer = bytes.clone();
-        newer[5] = 2;
+        newer[5] = (byte) (ContactEpisodeCodec.VERSION + 1);
         assertThrows(ContactEpisodeCodec.NewerEpisodeSchemaException.class,
                 () -> ContactEpisodeCodec.decode(A.ship(), newer));
         assertThrows(ContactEpisodeCodec.CorruptEpisodeFileException.class,

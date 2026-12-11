@@ -435,3 +435,43 @@ cell, block or component of either hull. With `-Dvoidcraft.bridgeDiagnostics=tru
   backend, a hull dropped on stone and rested 600 ticks, and a hull rammed into another at 10 m/s, each read back
   through `collision episodes` and judged PASS/FAIL: one pulse per impact, none from the rest, the ledger balances,
   every joule `GATE_OFF`, the range's reset ends it, and no file is left.
+
+## Authorized soft contact (Issue #664, B6)
+
+Many workflows put a ship in contact with something on purpose, or make her appear where she overlaps it. Each could
+wreck ships on a server once collisions deal damage. `ContactAuthorizations` (domain) is the one place that classifies
+a contact, **once, when its episode opens**; the decision (`ContactAuthorization`: kind, cause, tolerance, closing
+speed, whether it was exceeded) is stored on the episode (shard schema 2; a schema 1 shard reads as an ordinary
+impact), so a restart never reclassifies it. `inspect collision` prints it as `authorization #664: ...` and the grants
+the ship holds as `grants #664: ...`.
+
+| Kind | Granted by | Scope | Tolerance | Ends |
+|---|---|---|---|---|
+| `RECOVERY` (`CREATED`) | ship lifecycle `DISCOVERED -> ACTIVE` (assembled, spawned, copied, built from content, launched, loaded) | any body | 12 m/s | seen with no contact for 10 consecutive steps after at least 20, or 200 ticks |
+| `RECOVERY` (`TELEPORTED`, `DIMENSION_CHANGED`, `NEW_INCARNATION`) | A2's tracker refusing a step for that reason (`/vs teleport`, `space go`, a dimension change); a scenario turning a ship in place | any body | 12 m/s | as above |
+| `RECOVERY` (`INITIAL_OVERLAP`) | A2 seeing a ship begin a step in overlap with a body it was never seen to reach | that body only | 12 m/s | as above |
+| `RECOVERY` (`BAY_LAUNCH`) | `HangarService` when a launch completes | her carrier only | 12 m/s | as above |
+| `RECOVERY` (`MATCH_STAGING`) | `MatchRuntime` when a ship is sided at staging; at reset her open episodes end `FORGOTTEN` first | any body | 12 m/s | as above |
+| `SUPPORTED` (`SPAWN_PAD`, `DRYDOCK`) | a scenario, spawn or drydock clamp letting a held ship go (`holdStill(false)`) | the world | 10 m/s (a 4 m drop is 8.9 m/s) | 1,200 ticks |
+| `CONTROLLED` (`BAY_RECOVERY`) | `HangarService` each tick a recovery runs | craft and carrier | 5 m/s | 40 ticks after the last refresh |
+| `CONTROLLED` (`TRACTOR_DOCK`) | a tractor link latching or changing into DOCK | emitter ship and target | 5 m/s | leaving DOCK or the link ending (12,000 ticks at most) |
+
+Rules: a grant only ever removes impact work, only for its ship and scope, only until it ends, and only while the
+closing speed at first contact is at or under its tolerance. Above it the episode is an **impact** with
+`exceeded=true` (a 60 m/s "docking" is a ram). TOW grants nothing: a towed ship striking her tug is an impact. A
+grant named by either participant covers the pair. Anything unrecognized is an impact, classified by A2. A soft
+episode admits no pulse and stays open until the bodies separate, so nothing in the same contact can admit one later;
+`EpisodeRecord` refuses a soft record that carries work. Resting, sleep and wake, chunk loads and `timescale`-skipped
+ticks never open an episode by themselves (A2 classifies them as rest or refuses them). Grants are server state only,
+never persisted or replicated, written by server systems through `SoftContactGrants` (bootstrap); no client packet or
+player command reaches it. Bounded: 8 grants a ship, 4,096 ships, O(grants of the two participants) per opened
+episode, and a settle pass over ships holding a grant only.
+
+Known limits: a recovering ship (at most 200 ticks) takes no damage from a third body closing at 12 m/s or less; a
+ship with two tractor emitters loses her DOCK grant when either leaves DOCK (the safe direction).
+
+Verification: `ContactAuthorizationTest` (every rule positive and negative, the 60 m/s dock, a third body ramming a
+recovering ship, expiry by observed state and by timer, the codec and a later boot, schema 1, the inspector, bounds).
+The live list in #664 section 7 (sandbox, spawn, hangar, capture, copy, teleport, restart, match) needs the A6 range's
+cases and has not been run yet.
+

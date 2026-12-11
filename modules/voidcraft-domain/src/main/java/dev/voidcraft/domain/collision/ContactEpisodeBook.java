@@ -3,6 +3,7 @@ package dev.voidcraft.domain.collision;
 import dev.voidcraft.model.collision.CollisionConfig;
 import dev.voidcraft.model.collision.CollisionGate;
 import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.collision.ContactAuthorization;
 import dev.voidcraft.model.collision.ContactMath;
 import dev.voidcraft.model.collision.ContactSolution;
 import dev.voidcraft.model.collision.ContactTrace;
@@ -100,7 +101,13 @@ public final class ContactEpisodeBook {
         REFUSED_SHIP_CAP, REFUSED_SERVER_CAP, REFUSED_FENCED, RESERVED, RESERVE_REFUSED, COMMITTED, ROLLED_BACK,
         REFUSED_COMMIT, DEFERRED, RESUMED, SEPARATED, CLOSED, CANCELLED, EXPIRED, DUPLICATE_FACT, STALE_EPOCH,
         DUPLICATE_ACK, ACK_REJECTED, REHYDRATED, RECONCILED_COMMITTED, RECONCILED_ROLLED_BACK, RECONCILED_UNSEEN,
-        RECONCILE_REJECTED, REHYDRATE_SKIPPED, RETIRED, LEDGER_MISMATCH
+        RECONCILE_REJECTED, REHYDRATE_SKIPPED, RETIRED, LEDGER_MISMATCH,
+        /** Issue #664 (B6): the episode opened as an authorized soft contact and admits no impact work. */
+        AUTHORIZED_SOFT_CONTACT,
+        /** Issue #664 (B6): a grant applied but the closing speed exceeded its tolerance: an impact. */
+        AUTHORIZATION_EXCEEDED,
+        /** Issue #664 (B6): a server system or A2 granted a soft contact. */
+        AUTHORIZATION_GRANTED
     }
 
     /** One line of the backpressure trace. */
@@ -263,6 +270,7 @@ public final class ContactEpisodeBook {
     private long lastObserveNanos;
     private long maxObserveNanos;
     private volatile Snapshot snapshot;
+    private final ContactAuthorizations authorizations = new ContactAuthorizations();
 
     /**
      * @param generation this boot's generation, one or more, above every generation an earlier boot used
@@ -395,6 +403,11 @@ public final class ContactEpisodeBook {
         return ships;
     }
 
+    /** @return the authorized soft contacts this book consults when an episode opens (Issue #664, B6) */
+    public ContactAuthorizations authorizations() {
+        return authorizations;
+    }
+
     /**
      * P3, right after the witness tracker: apply one report's facts and poses, then residency and horizons.
      *
@@ -408,7 +421,11 @@ public final class ContactEpisodeBook {
         long started = System.nanoTime();
         tick = now;
         TreeMap<Long, List<Fact>> facts = new TreeMap<>();
+        TreeMap<Long, List<CollisionWitnessTracker.Result>> grants = new TreeMap<>();
         for (CollisionWitnessTracker.Result result : report.results()) {
+            if (recoveryCause(result).isPresent()) {
+                grants.computeIfAbsent(result.callback(), key -> new ArrayList<>()).add(result);
+            }
             rememberWitness(result.bodyA().ship(), result);
             result.shipB().ifPresent(ship -> rememberWitness(ship.ship(), result));
             fact(result).ifPresent(fact -> facts.computeIfAbsent(fact.callback, key -> new ArrayList<>()).add(fact));
@@ -419,8 +436,12 @@ public final class ContactEpisodeBook {
         }
         TreeSet<Long> callbacks = new TreeSet<>(facts.keySet());
         callbacks.addAll(poses.keySet());
+        callbacks.addAll(grants.keySet());
         for (long callback : callbacks) {
             Mark at = new Mark(generation, callback);
+            for (CollisionWitnessTracker.Result result : grants.getOrDefault(callback, List.of())) {
+                grantRecovery(result);
+            }
             Set<PairKey> touched = new HashSet<>();
             TreeMap<PairKey, List<Fact>> byPair = new TreeMap<>(PairKey.ORDER);
             for (Fact fact : facts.getOrDefault(callback, List.of())) {
@@ -432,6 +453,18 @@ public final class ContactEpisodeBook {
                 }
             }
             Map<ShipKey, CollisionWitnessTracker.Pose> stepPoses = poses.getOrDefault(callback, Map.of());
+            if (!stepPoses.isEmpty() && !authorizations.isEmpty()) {
+                Set<ShipKey> touching = new HashSet<>();
+                for (Fact fact : facts.getOrDefault(callback, List.of())) {
+                    touching.add(fact.pair.a);
+                    fact.pair.b.ifPresent(touching::add);
+                }
+                for (ShipKey ship : List.copyOf(authorizations.ships())) {
+                    if (stepPoses.containsKey(ship)) {
+                        authorizations.stepObserved(ship, touching.contains(ship) || liveCountOf(ship) > 0);
+                    }
+                }
+            }
             if (!stepPoses.isEmpty()) {
                 for (PairKey pair : live.keySet().stream().sorted(PairKey.ORDER).toList()) {
                     if (!touched.contains(pair)) {
@@ -446,6 +479,46 @@ public final class ContactEpisodeBook {
         lastObserveNanos = System.nanoTime() - started;
         maxObserveNanos = Math.max(maxObserveNanos, lastObserveNanos);
         publish();
+    }
+
+    /**
+     * What A2 saw that makes a contact at the next steps a recovery rather than an impact (Issue #664, B6): a body
+     * that moved without a physics step, changed dimension, came back as a new incarnation, or began a step already
+     * overlapping something it had not been seen to reach.
+     */
+    private static Optional<ContactAuthorization.Cause> recoveryCause(CollisionWitnessTracker.Result result) {
+        return switch (result.reason()) {
+            case TELEPORTED -> Optional.of(ContactAuthorization.Cause.TELEPORTED);
+            case CROSS_DIMENSION -> Optional.of(ContactAuthorization.Cause.DIMENSION_CHANGED);
+            case STALE_INCARNATION -> Optional.of(ContactAuthorization.Cause.NEW_INCARNATION);
+            case INITIAL_OVERLAP -> result.classification() == CollisionWitnessTracker.Classification.VALIDATED
+                    ? Optional.empty() : Optional.of(ContactAuthorization.Cause.INITIAL_OVERLAP);
+            default -> Optional.empty();
+        };
+    }
+
+    private void grantRecovery(CollisionWitnessTracker.Result result) {
+        ContactAuthorization.Cause cause = recoveryCause(result).orElseThrow();
+        ShipKey ship = result.bodyA().ship();
+        boolean recorded;
+        if (cause == ContactAuthorization.Cause.INITIAL_OVERLAP) {
+            // An overlap the ship was seen to reach is a contact already in an episode; only one it never reached
+            // (a spawn or a teleport into something) is recovery, and then only against that body.
+            Optional<ShipKey> other = result.shipB().map(ShipHandle::ship);
+            if (liveCountOf(ship) > 0 || other.isPresent() && liveCountOf(other.get()) > 0
+                    || other.isPresent() && other.get().equals(ship)) {
+                return;
+            }
+            ContactAuthorizations.Scope scope = other.<ContactAuthorizations.Scope>map(ContactAuthorizations.Ship::new)
+                    .orElseGet(ContactAuthorizations.World::new);
+            recorded = authorizations.grant(ship, scope, cause, ContactAuthorizations.RECOVERY_TOLERANCE, tick,
+                    ContactAuthorizations.MAX_RECOVERY_TICKS);
+        } else {
+            recorded = authorizations.recover(ship, cause, tick);
+        }
+        if (recorded) {
+            event(EventKind.AUTHORIZATION_GRANTED, null, 0, ship + " " + cause);
+        }
     }
 
     private Optional<Fact> fact(CollisionWitnessTracker.Result result) {
@@ -570,11 +643,23 @@ public final class ContactEpisodeBook {
                 selectedSolution instanceof ContactSolution.Refused refused ? Optional.of(refused) : Optional.empty(),
                 impacts.size()));
         opened.epochGeneration = generation;
+        opened.authorization = authorizations.classify(pair.a, pair.b, selected.closingSpeed(), tick);
         episodes.put(id, opened);
         live.put(pair, opened);
         dirty.add(id.a());
         notifyTransition(id, opened.history.getLast());
         event(EventKind.OPENED, id, 0, impacts.size() + " patch(es)");
+        if (opened.authorization.kind().soft()) {
+            // Issue #664 (B6): an authorized soft contact admits no pulse; it stays open until the bodies separate,
+            // so nothing in the same contact can admit one either.
+            opened.armed = false;
+            event(EventKind.AUTHORIZED_SOFT_CONTACT, id, 0, opened.authorization.describe());
+            durable(opened);
+            return true;
+        }
+        if (opened.authorization.exceeded()) {
+            event(EventKind.AUTHORIZATION_EXCEEDED, id, 0, opened.authorization.describe());
+        }
         if (best < 0) {
             opened.armed = false;
             event(EventKind.MATH_REFUSED, id, 0, "no patch's contact mathematics authorized work");
@@ -934,6 +1019,7 @@ public final class ContactEpisodeBook {
      * @param now the simulation tick
      */
     public void retire(ShipKey ship, long now) {
+        authorizations.forget(ship);
         end(ship, now, EpisodeReason.RETIRED);
     }
 
@@ -944,6 +1030,7 @@ public final class ContactEpisodeBook {
      * @param now the simulation tick
      */
     public void forget(ShipKey ship, long now) {
+        authorizations.forget(ship);
         end(ship, now, EpisodeReason.FORGOTTEN);
     }
 
@@ -1371,6 +1458,8 @@ public final class ContactEpisodeBook {
         long persisted = -1;
         /** The generation whose ship epochs {@link #a} and {@link #b} hold; 0 until this boot binds them. */
         long epochGeneration;
+        /** How the episode was classified when it opened (Issue #664, B6); never reclassified. */
+        ContactAuthorization authorization = ContactAuthorization.LEGACY;
 
         Live(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, List<EpisodeRecord.Patch> patches, Mark at,
                 long tick) {
@@ -1414,6 +1503,7 @@ public final class ContactEpisodeBook {
             this.openedTick = record.openedTick();
             this.progressTick = record.progressTick();
             this.dormantSince = record.dormantSince();
+            this.authorization = record.authorization();
             if (state == EpisodeState.DEFERRED) {
                 deferReason = record.history().isEmpty() ? EpisodeReason.NONRESIDENT
                         : record.history().get(record.history().size() - 1).reason();
@@ -1429,7 +1519,7 @@ public final class ContactEpisodeBook {
         EpisodeRecord record() {
             return new EpisodeRecord(id, a, b, state, held, patches, first, last, watermark, apart, separated, armed,
                     pulses, continuing, entries, slices, nextSlice, ledger, sequence, List.copyOf(history),
-                    openedTick, progressTick, dormantSince);
+                    openedTick, progressTick, dormantSince, authorization);
         }
     }
 }
