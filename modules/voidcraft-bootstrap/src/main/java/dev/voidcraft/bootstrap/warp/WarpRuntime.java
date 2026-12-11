@@ -320,6 +320,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final double EVENT_RANGE = 16_000;
     /** Ticks between progress records while a drive is busy (4 a second). */
     public static final int PROGRESS_INTERVAL = 5;
+
+    /** Ticks between assessments of a crewed ship whose drive is at rest (ADR-0171 Amendment 5). */
+    public static final int ASSESS_INTERVAL = 20;
     /** Issue #43, ADR-0171 D7: the hazards the server knows, jar and operator overlay. */
     private List<dev.voidcraft.domain.warp.WarpHazards.Spec> hazards = List.of();
     private long clock;
@@ -1908,23 +1911,38 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /**
      * Each ship's progress to her own crew (ADR-0171 D8): on any change and four times a second while her drive is
      * busy, and once more when it falls idle, so the HUD and the tunnel follow committed state and nothing else.
+     *
+     * <p>ADR-0171 Amendment 5: a drive at rest is not stepped, so nothing else gathers her facts. Once a second each
+     * ship that carries a player and whose drive is not busy is assessed (one read-only gather a ship), and her crew
+     * are sent it when what the warp panel shows (the checklist, the working coils, what blocks or would be overridden
+     * by an emergency warp) has changed, so the panel never reports a stale reason she can or cannot leave.
      */
     private void sendProgress() {
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) {
             return;
         }
-        for (ShipKey ship : records.keySet()) {
-            Warp.Progress progress = progressOf(ship);
+        java.util.Set<ShipKey> crewed = new java.util.HashSet<>();
+        if (clock % ASSESS_INTERVAL == 0) {
+            for (ServerPlayer player : players) {
+                ships.shipCarrying(player).ifPresent(crewed::add);
+            }
+        }
+        java.util.Set<ShipKey> considered = new java.util.HashSet<>(records.keySet());
+        considered.addAll(crewed);
+        for (ShipKey ship : considered) {
+            boolean assessed = crewed.contains(ship) && !busy(recordOf(ship).state());
+            Warp.Progress progress = assessed ? assess(ship) : progressOf(ship);
             Warp.Progress before = lastSent.get(ship);
-            boolean busy = progress.state() != State.IDLE && progress.state() != State.QUARANTINED;
+            boolean busy = busy(progress.state());
             boolean changed = before == null || before.state() != progress.state()
                     || before.refusal() != progress.refusal() || before.confirmed() != progress.confirmed()
-                    || before.emergency() != progress.emergency();
+                    || before.emergency() != progress.emergency() || !sameReadiness(before, progress);
             if (!changed && (!busy || clock % PROGRESS_INTERVAL != 0)) {
                 continue;
             }
-            if (progress.state() == State.IDLE && before == null) {
+            // A ship at rest that has never been told anything is told only once she has a warp drive to report.
+            if (progress.state() == State.IDLE && before == null && !(assessed && progress.coils() > 0)) {
                 continue;
             }
             lastSent.put(ship, progress);
@@ -1932,6 +1950,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, progress);
             }
         }
+    }
+
+    private static boolean busy(State state) {
+        return state != State.IDLE && state != State.QUARANTINED;
+    }
+
+    /** Whether two reports agree on everything the warp panel shows about whether, and how, she could leave. */
+    private static boolean sameReadiness(Warp.Progress a, Warp.Progress b) {
+        return a.coils() == b.coils() && a.functionalCoils() == b.functionalCoils()
+                && a.emergencyBlock() == b.emergencyBlock() && a.overridden().equals(b.overridden())
+                && a.checks().equals(b.checks());
     }
 
     private List<ServerPlayer> crewOf(ShipKey ship, List<ServerPlayer> players) {
