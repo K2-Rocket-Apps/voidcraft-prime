@@ -326,6 +326,8 @@ class StationIntegrationTest {
         // ADR-0119: tractor designations exist globally, but this suite does not exercise them.
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SELECT_TARGET));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_RELEASE_TARGET));
+        // #976 declares Engineering's emergency power mode; this suite submits none.
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.POWER_SET_EMERGENCY_MODE));
         bus.start();
 
         ship = admit();
