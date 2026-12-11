@@ -174,9 +174,21 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "abort" -> dev.voidcraft.model.warp.Warp.Intent.ABORT;
             case "resume" -> dev.voidcraft.model.warp.Warp.Intent.RESUME;
             case "return" -> dev.voidcraft.model.warp.Warp.Intent.RETURN;
-            default -> throw new DevCommandGatewayException("expected inspect, arm, confirm, engage, abort, resume or"
-                    + " return");
+            case "emergency" -> dev.voidcraft.model.warp.Warp.Intent.EMERGENCY;
+            default -> throw new DevCommandGatewayException("expected inspect, arm, confirm, engage, abort, resume,"
+                    + " return or emergency");
         };
+        // ADR-0171 Amendment 5: the emergency override is the Captain's when the ship has a Captain's console, else the
+        // Helm's (which the runtime accepts only while nobody sits in the Captain's chair). A server seat is no one
+        // sitting there.
+        if (intent == dev.voidcraft.model.warp.Warp.Intent.EMERGENCY) {
+            boolean captain = ctx.stations().stationsOf(key).stream().anyMatch(station -> station.role().equals(
+                    dev.voidcraft.model.station.StationRoles.CAPTAIN));
+            var emergency = captain ? dev.voidcraft.model.station.StationCommandKinds.WARP_COMMAND
+                    : dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
+            return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L), emergency,
+                    new dev.voidcraft.model.station.CommandPayload.WarpPayload(intent))));
+        }
         // Confirm is Engineering's when the ship has an Engineering console, else the Helm's (a one-seat ship).
         boolean engineering = intent == dev.voidcraft.model.warp.Warp.Intent.CONFIRM
                 && ctx.stations().stationsOf(key).stream().anyMatch(station -> station.role().equals(

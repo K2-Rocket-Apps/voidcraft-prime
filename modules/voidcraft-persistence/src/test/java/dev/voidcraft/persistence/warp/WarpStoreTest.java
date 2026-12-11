@@ -50,6 +50,56 @@ class WarpStoreTest {
         assertArrayEquals(bytes, WarpSaveCodec.encode(WarpSaveCodec.decode(bytes)), "encoding is deterministic");
     }
 
+    /** ADR-0171 Amendment 5: an emergency warp charging when the server stopped is still one after the restart. */
+    @Test
+    void anAuthorisedEmergencyRoundTrips() {
+        WarpRecord charging = new WarpRecord(SHIP, State.CHARGING, 3, 900, Optional.of(LEG), 4_000, 4_000, 0,
+                12_000, false, 0, 0, 0, DropCause.NONE, Refusal.NONE, 0, Optional.empty(), true);
+        WarpSaveCodec.Saved saved = new WarpSaveCodec.Saved(9L, List.of(new WarpSaveCodec.ShipEntry(charging,
+                WarpJournal.none(SHIP))), List.of());
+        WarpSaveCodec.Saved read = WarpSaveCodec.decode(WarpSaveCodec.encode(saved));
+        assertEquals(saved, read);
+        assertTrue(read.ships().get(0).record().emergency());
+        assertTrue(!sample().ships().get(0).record().emergency(), "the compatibility constructor is ordinary");
+    }
+
+    /** ADR-0171 Amendment 5: a schema 1 file, written before the override existed, reads as ordinary warps. */
+    @Test
+    void aSchemaOneFileReadsWithNoOverride() throws Exception {
+        WarpSaveCodec.Saved saved = sample();
+        byte[] v2 = WarpSaveCodec.encode(saved);
+        // Schema 1 is schema 2 without the one flag at the end of each ship's record.
+        java.lang.reflect.Method write = WarpSaveCodec.class.getDeclaredMethod("writeRecord",
+                java.io.DataOutputStream.class, WarpRecord.class);
+        write.setAccessible(true);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        java.io.ByteArrayOutputStream journals = new java.io.ByteArrayOutputStream();
+        java.lang.reflect.Method writeJournal = WarpSaveCodec.class.getDeclaredMethod("writeJournal",
+                java.io.DataOutputStream.class, WarpJournal.class);
+        writeJournal.setAccessible(true);
+        out.write(v2, 0, 20);
+        int at = 20;
+        for (WarpSaveCodec.ShipEntry entry : saved.ships()) {
+            java.io.ByteArrayOutputStream record = new java.io.ByteArrayOutputStream();
+            write.invoke(null, new java.io.DataOutputStream(record), entry.record());
+            record.flush();
+            byte[] r = record.toByteArray();
+            out.write(r, 0, r.length - 1);
+            journals.reset();
+            java.io.DataOutputStream j = new java.io.DataOutputStream(journals);
+            writeJournal.invoke(null, j, entry.journal());
+            j.flush();
+            byte[] jb = journals.toByteArray();
+            out.write(jb);
+            at += r.length + jb.length;
+        }
+        out.write(v2, at, v2.length - at);
+        byte[] v1 = out.toByteArray();
+        ByteBuffer.wrap(v1).putInt(4, 1);
+        assertEquals(v2.length - saved.ships().size(), v1.length);
+        assertEquals(saved, WarpSaveCodec.decode(v1));
+    }
+
     @Test
     void aNewerSchemaIsRefusedAndAnythingElseUnreadableIsCorrupt() {
         byte[] bytes = WarpSaveCodec.encode(sample());

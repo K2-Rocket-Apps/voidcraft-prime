@@ -101,10 +101,17 @@ final class LumenManual {
                 + " confirmed route's legs.");
         TOPICS.put("warp", "The warp drive flies a confirmed route's warp leg. The Helm arms it (the drive checks"
                 + " her systems and charges the field), Engineering confirms it (on a ship with nobody at Engineering"
-                + " or in the Captain's chair the Helm may confirm), and once the field is full the Helm engages."
-                + " Abort drops out at once from any station; a ship that dropped out can resume down the lane or"
-                + " return along it. Coils heat in transit and the drive cools down after. Hazards along a lane can"
-                + " drop her out early. Every refusal names the one thing that is wrong.");
+                + " or in the Captain's chair the Helm may confirm), and once the field is full the Helm engages. Abort"
+                + " drops out at once from any station; a ship that dropped out can resume down the lane or return"
+                + " along it. Coils heat in transit and the drive cools down after. Hazards along a lane can drop her"
+                + " out early. Every refusal names the one thing that is wrong. In an emergency the Captain (or the"
+                + " Helm, on a ship with nobody in the Captain's chair) may authorise an EMERGENCY WARP on the"
+                + " confirmed route: for that one warp it overrides Engineering's confirmation, critical condition, a"
+                + " mission kill, damaged coils and reactor heat warnings, and keeps a field already charging. It never"
+                + " overrides anything physical: it needs at least one working coil, a producing reactor, navigation, a"
+                + " usable route and destination, open space clear of gravity wells and blockers, and a full field;"
+                + " only the working coils charge and carry her. She is as vulnerable as ever while it charges and"
+                + " spins up, and it fails, as any warp does, when power, coils or the destination are lost.");
         TOPICS.put("planets", "A ship within rendezvous range of a bound planet can ask to enter orbit: she is"
                 + " placed above the surface, at the point beneath her or at a chart point, and comes down by ordinary"
                 + " flight. From upper orbit she can ask to leave and is returned to space. Only hulls within the"

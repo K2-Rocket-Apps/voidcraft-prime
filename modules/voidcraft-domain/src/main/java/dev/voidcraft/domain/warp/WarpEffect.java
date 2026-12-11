@@ -52,4 +52,14 @@ public sealed interface WarpEffect {
             Objects.requireNonNull(text, "text");
         }
     }
+
+    /**
+     * ADR-0171 Amendment 5: raise one of the ship's typed alerts (Issue #161's alert book), so the emergency override
+     * reaches the alert strips, the HUD and their sounds as every other alert does, not only the crew's chat line.
+     */
+    record Alarm(dev.voidcraft.model.alert.ShipAlertKind kind) implements WarpEffect {
+        public Alarm {
+            Objects.requireNonNull(kind, "kind");
+        }
+    }
 }

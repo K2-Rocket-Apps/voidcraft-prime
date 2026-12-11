@@ -15,7 +15,7 @@ import java.util.Optional;
  * @param core her reactors
  * @param navigationOk whether her Helm, computer core and search sensors are intact
  * @param critical whether her condition is critical (ADR-0068)
- * @param destroyed whether she is destroyed or mission killed (ADR-0121)
+ * @param destroyed whether she is destroyed or mission killed (ADR-0121); an ordinary warp is refused for either
  * @param speedMetresPerSecond her speed through space
  * @param inSpace whether she is in open space (the space dimension, not a surface world)
  * @param inGravityWell whether she is inside a body's approach radius
@@ -23,11 +23,14 @@ import java.util.Optional;
  * @param policyHold whether a match or scenario holds her
  * @param destinationAvailable whether the leg's far end can take her now (registry, arrival clear, corridor slot)
  * @param bubbleFull whether more is inside her bubble than a warp carries
+ * @param missionKilledOnly whether {@code destroyed} is only a mission kill (ADR-0121's MISSION_KILLED: weapons,
+ *     propulsion or power capability lost) and not her terminal destruction. ADR-0171 Amendment 5: an emergency warp
+ *     overrides a mission kill, never a destruction. False whenever {@code destroyed} is false.
  */
 public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
         boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
         List<String> blockers, boolean policyHold, boolean destinationAvailable,
-        boolean bubbleFull) {
+        boolean bubbleFull, boolean missionKilledOnly) {
 
     public WarpFacts {
         Objects.requireNonNull(route, "route");
@@ -37,6 +40,25 @@ public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, Core
         if (!Double.isFinite(speedMetresPerSecond) || speedMetresPerSecond < 0) {
             throw new IllegalArgumentException("speed must be finite and non-negative");
         }
+        if (missionKilledOnly && !destroyed) {
+            throw new IllegalArgumentException("a mission kill is one kind of out-of-the-fight");
+        }
+    }
+
+    /**
+     * The facts as they were before ADR-0171 Amendment 5: {@code destroyed} is taken as her terminal destruction, so
+     * an emergency warp is refused for it too.
+     */
+    public WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
+            boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
+            List<String> blockers, boolean policyHold, boolean destinationAvailable, boolean bubbleFull) {
+        this(enabled, route, drive, core, navigationOk, critical, destroyed, speedMetresPerSecond, inSpace,
+                inGravityWell, blockers, policyHold, destinationAvailable, bubbleFull, false);
+    }
+
+    /** @return whether she is destroyed outright (ADR-0121's terminal DESTROYED), which nothing overrides */
+    public boolean wrecked() {
+        return destroyed && !missionKilledOnly;
     }
 
     /** The confirmed route, as {@code RoutePlanBook.check} answers it, and the warp leg it offers from here. */
@@ -84,6 +106,17 @@ public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, Core
 
         public static DriveFacts none() {
             return new DriveFacts(0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+
+        /**
+         * ADR-0171 Amendment 5: the coils that can drive a warp. A damaged coil still counts in {@link #coils()} (it
+         * is a coil, and an ordinary warp is held for it), but it contributes nothing to the draw, the field or the
+         * bubble, so an emergency warp counts only these.
+         *
+         * @return intact coils at full health and operating
+         */
+        public int functional() {
+            return Math.max(0, coils - damaged);
         }
     }
 

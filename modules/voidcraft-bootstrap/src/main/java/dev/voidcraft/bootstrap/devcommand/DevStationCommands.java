@@ -447,7 +447,8 @@ public final class DevStationCommands {
      * @param ctx the dev command context
      * @param ship the ship
      * @param actor the actor the seat is opened for
-     * @param kind {@code warp.helm} or {@code warp.engineering}
+     * @param kind {@code warp.helm}, {@code warp.engineering} or (ADR-0171 Amendment 5's emergency override)
+     *     {@code warp.command}
      * @param payload the order
      * @return the submission-stage outcome
      * @throws DevCommandException when no station on the ship may issue the kind's domain
@@ -456,10 +457,12 @@ public final class DevStationCommands {
             CommandPayload.WarpPayload payload) {
         Objects.requireNonNull(ctx, "ctx");
         boolean engineering = kind.equals(StationCommandKinds.WARP_ENGINEERING);
+        boolean captain = kind.equals(StationCommandKinds.WARP_COMMAND);
         return submit(ctx.stationGateway(), ctx.stations(), ctx.stationProtocol().permissions(), ctx.tick(),
                 ship, actor, kind, null, payload, engineering ? "refused, NO_ENGINEERING_STATION"
-                        : "refused, NO_HELM_STATION",
-                engineering ? "voidcraft:engineering_console" : "voidcraft:helm_console",
+                        : captain ? "refused, NO_CAPTAIN_STATION" : "refused, NO_HELM_STATION",
+                engineering ? "voidcraft:engineering_console" : captain ? "voidcraft:captain_console"
+                        : "voidcraft:helm_console",
                 " (warp " + payload.intent().word() + ")");
     }
 

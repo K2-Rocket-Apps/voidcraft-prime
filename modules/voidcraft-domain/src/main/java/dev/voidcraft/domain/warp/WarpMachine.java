@@ -5,6 +5,7 @@ import dev.voidcraft.model.warp.Warp.DropCause;
 import dev.voidcraft.model.warp.Warp.Intent;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import dev.voidcraft.model.warp.Warp.State;
+import dev.voidcraft.model.alert.ShipAlertKind;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -22,6 +23,13 @@ import java.util.Optional;
  * bubble turns her down the lane itself); it spends the field once and spins up (ENGAGING), and then the bubble
  * carries her into the corridor (TRANSIT). Transit runs on the clock; at its end, or when it must stop, she is
  * placed at the lane point reached (ARRIVING or DROPPING_OUT), and the coils vent (COOLDOWN).
+ *
+ * <p>ADR-0171 Amendment 5, the emergency override: EMERGENCY (the Captain's, or a Helm with no Captain seated) arms
+ * the route's leg, or switches a warp already being prepared without losing its field, into emergency mode for that
+ * one attempt. The attempt then skips every {@link Refusal#overridable() procedural} restriction (Engineering's
+ * confirmation, critical condition, a mission kill, damaged coils, reactor heat warnings, the cooldown threshold) and
+ * keeps every physical one, counts only the coils that work, is checked again through the spin-up, and in transit drops
+ * out when its last working coil is lost. The same lifecycle, the same field, the same power, heat and hazards.
  */
 public final class WarpMachine {
 
@@ -49,6 +57,20 @@ public final class WarpMachine {
         CAPTAIN,
         /** A server seat: the developer command, automation acting through the pipeline's own server grant. */
         SERVER
+    }
+
+    /**
+     * Who on her may order what, beyond the station pipeline's role and lease (ADR-0171 D4 and Amendment 5).
+     *
+     * @param helmConfirms whether the Helm may confirm: nobody sits at Engineering or in the Captain's chair
+     * @param helmCommands whether the Helm may authorise an emergency warp: nobody sits in the Captain's chair
+     */
+    public record Authority(boolean helmConfirms, boolean helmCommands) {
+        public Authority {
+            if (helmConfirms && !helmCommands) {
+                throw new IllegalArgumentException("nobody at Engineering or in the chair means nobody in the chair");
+            }
+        }
     }
 
     /** A transition's result: the new record, why a command was refused, and what the runtime is to do. */
@@ -81,11 +103,30 @@ public final class WarpMachine {
      */
     public Step command(WarpRecord record, Intent intent, Actor actor, boolean helmConfirms, WarpFacts facts,
             long tick) {
+        // Nobody at Engineering or in the chair: the Helm may confirm and authorise. Otherwise the Helm authorises
+        // nothing, which is the conservative reading of a caller that does not say whether the chair is taken.
+        return command(record, intent, actor, new Authority(helmConfirms, helmConfirms), facts, tick);
+    }
+
+    /**
+     * Applies one crew command (ADR-0171 Amendment 5's form, which says who may authorise an emergency warp).
+     *
+     * @param record the ship's drive
+     * @param intent what was asked
+     * @param actor who asked
+     * @param authority what her Helm may do, from who sits where on her
+     * @param facts the tick's facts
+     * @param tick the server tick
+     * @return the result; a refusal leaves the record unchanged except for its last refusal
+     */
+    public Step command(WarpRecord record, Intent intent, Actor actor, Authority authority, WarpFacts facts,
+            long tick) {
         Objects.requireNonNull(record, "record");
         Objects.requireNonNull(intent, "intent");
         Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(authority, "authority");
         Objects.requireNonNull(facts, "facts");
-        if (!allowed(intent, actor, helmConfirms)) {
+        if (!allowed(intent, actor, authority, record)) {
             return refuse(record, Refusal.NOT_AUTHORISED);
         }
         if (record.state() == State.RECOVERING || record.state() == State.QUARANTINED) {
@@ -100,18 +141,25 @@ public final class WarpMachine {
             case CONFIRM -> confirm(record, facts);
             case ENGAGE -> engage(record, facts, tick);
             case ABORT -> abort(record, tick);
+            case EMERGENCY -> emergency(record, facts, tick);
         };
     }
 
-    private static boolean allowed(Intent intent, Actor actor, boolean helmConfirms) {
+    private static boolean allowed(Intent intent, Actor actor, Authority authority, WarpRecord record) {
         if (actor == Actor.SERVER) {
             return true;
         }
         return switch (intent) {
-            case ARM, ENGAGE, RESUME, RETURN -> actor == Actor.HELM;
+            case ARM, RESUME, RETURN -> actor == Actor.HELM;
+            // The Captain who authorised an emergency warp may also take her into it (a bridge with nobody at the
+            // Helm); an ordinary warp is engaged by the Helm alone.
+            case ENGAGE -> actor == Actor.HELM || (actor == Actor.CAPTAIN && record.emergency());
             case CONFIRM -> actor == Actor.ENGINEERING || actor == Actor.CAPTAIN
-                    || (actor == Actor.HELM && helmConfirms);
+                    || (actor == Actor.HELM && authority.helmConfirms());
             case ABORT -> true;
+            // A command decision: the Captain's, or the Helm's on a ship with nobody in the Captain's chair. Never
+            // Engineering's, whose sign-off is the thing being overridden.
+            case EMERGENCY -> actor == Actor.CAPTAIN || (actor == Actor.HELM && authority.helmCommands());
         };
     }
 
@@ -156,8 +204,83 @@ public final class WarpMachine {
         b.refusal = Refusal.NONE;
         b.lowPower = 0;
         b.spent = 0;
+        b.emergency = false;
         return new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.Alert(
                 "Warp drive armed for " + leg.toName() + ". Checking her systems.")));
+    }
+
+    /**
+     * ADR-0171 Amendment 5: the emergency override. From IDLE or COOLDOWN (the cooldown's threshold is procedure; the
+     * coils' heat limit is still checked) it arms the route's leg in emergency mode. While a warp is being prepared
+     * (VALIDATING, CHARGING, READY) it switches that attempt to emergency mode where it stands: the field it holds is
+     * kept. It is refused for anything physical, so the crew hear at once what still stops her.
+     */
+    private Step emergency(WarpRecord record, WarpFacts facts, long tick) {
+        switch (record.state()) {
+            case IDLE, COOLDOWN -> {
+                Refusal route = routeRefusal(facts);
+                if (route != Refusal.NONE) {
+                    return refuse(record, route);
+                }
+                Refusal block = physicalBlock(record, facts);
+                if (block != Refusal.NONE) {
+                    return refuse(record, block);
+                }
+                Step armed = begin(record, facts.route().warpLeg().orElseThrow(), tick);
+                WarpRecord.Builder b = armed.record().edit();
+                b.emergency = true;
+                List<WarpEffect> effects = new ArrayList<>(authorised(record, facts));
+                effects.add(new WarpEffect.Alert("Emergency warp armed for " + armed.record().leg().orElseThrow()
+                        .toName() + ". Checking what she has left."));
+                return new Step(b.build(), Refusal.NONE, effects);
+            }
+            case VALIDATING, CHARGING, READY -> {
+                if (record.emergency()) {
+                    // Already authorised for this attempt: nothing to change, nothing to repeat.
+                    return new Step(record, Refusal.NONE, List.of());
+                }
+                Refusal block = physicalBlock(record, facts);
+                if (block != Refusal.NONE) {
+                    return refuse(record, block);
+                }
+                WarpRecord.Builder b = record.edit();
+                b.emergency = true;
+                b.refusal = Refusal.NONE;
+                b.lowPower = 0;
+                List<WarpEffect> effects = new ArrayList<>(authorised(record, facts));
+                if (record.state() == State.CHARGING) {
+                    effects.add(new WarpEffect.Alarm(ShipAlertKind.EMERGENCY_WARP_CHARGING));
+                    effects.add(new WarpEffect.Alert("EMERGENCY WARP FIELD CHARGING. The field she holds is kept."));
+                } else if (record.state() == State.READY) {
+                    effects.add(new WarpEffect.Alert("The emergency warp field is charged. The Helm may engage."));
+                }
+                return new Step(b.build(), Refusal.NONE, effects);
+            }
+            default -> {
+                return refuse(record, Refusal.BUSY);
+            }
+        }
+    }
+
+    /** The authorisation's alarms and lines: always the warning, the override when Engineering had not confirmed. */
+    private static List<WarpEffect> authorised(WarpRecord record, WarpFacts facts) {
+        List<WarpEffect> effects = new ArrayList<>();
+        effects.add(new WarpEffect.Alarm(ShipAlertKind.EMERGENCY_WARP_AUTHORIZED));
+        effects.add(new WarpEffect.Alert("WARNING: EMERGENCY WARP AUTHORIZED. Safety procedures are overridden for"
+                + " this warp; her physical limits are not."));
+        if (!record.confirmed()) {
+            effects.add(new WarpEffect.Alarm(ShipAlertKind.ENGINEERING_CONFIRMATION_OVERRIDDEN));
+            effects.add(new WarpEffect.Alert("ENGINEERING CONFIRMATION OVERRIDDEN."));
+        }
+        List<Refusal> overridden = overridden(record, facts);
+        if (!overridden.isEmpty()) {
+            StringBuilder text = new StringBuilder("Overriding: ");
+            for (int i = 0; i < overridden.size(); i++) {
+                text.append(i == 0 ? "" : "; ").append(overridden.get(i).text());
+            }
+            effects.add(new WarpEffect.Alert(text.append('.').toString()));
+        }
+        return effects;
     }
 
     private Step confirm(WarpRecord record, WarpFacts facts) {
@@ -185,7 +308,7 @@ public final class WarpMachine {
             };
             return refuse(record, why);
         }
-        Refusal held = readiness(record, facts);
+        Refusal held = record.emergency() ? emergencyReadiness(record, facts) : readiness(record, facts);
         if (held != Refusal.NONE) {
             return refuse(record, held);
         }
@@ -195,6 +318,11 @@ public final class WarpMachine {
         b.refusal = Refusal.NONE;
         WarpLeg leg = record.leg().orElseThrow();
         b.transitTicks = Math.max(1, facts.drive().transitTicks());
+        if (record.emergency()) {
+            return new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.BeginEngage(b.request, b.spent),
+                    new WarpEffect.Alarm(ShipAlertKind.EMERGENCY_WARP_ENGAGING),
+                    new WarpEffect.Alert("ENGAGING EMERGENCY WARP. Warp to " + leg.toName() + ".")));
+        }
         return new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.BeginEngage(b.request, b.spent),
                 new WarpEffect.Alert("Engaging. Warp to " + leg.toName() + ".")));
     }
@@ -211,6 +339,7 @@ public final class WarpMachine {
                 // Spun down before the bubble formed: the spent field vents, it is not refunded.
                 WarpRecord.Builder b = record.edit().to(State.COOLDOWN, tick);
                 b.confirmed = false;
+                b.emergency = false;
                 b.refusal = Refusal.NONE;
                 yield new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.Alert(
                         "Warp aborted during spin-up. The field vented.")));
@@ -242,7 +371,7 @@ public final class WarpMachine {
             case IDLE -> idle(record, facts);
             case VALIDATING -> validating(record, facts, tick);
             case CHARGING, READY -> charging(record, facts, tick);
-            case ENGAGING -> engaging(record, tick);
+            case ENGAGING -> engaging(record, facts, tick);
             case TRANSIT -> transit(record, facts, tick);
             case COOLDOWN -> cooldown(record, facts, tick);
             case DROPPING_OUT, ARRIVING, RECOVERING, QUARANTINED -> new Step(record, Refusal.NONE, List.of());
@@ -260,6 +389,21 @@ public final class WarpMachine {
     }
 
     private Step validating(WarpRecord record, WarpFacts facts, long tick) {
+        if (record.emergency()) {
+            Refusal held = emergencyContinuing(record, facts);
+            if (held == Refusal.NONE) {
+                held = physicalShipRefusal(record, facts);
+            }
+            if (held != Refusal.NONE) {
+                return emergencyFailed(standDown(record, held, tick, "Emergency warp cannot arm: " + held.text()
+                        + "."), held);
+            }
+            WarpRecord.Builder b = record.edit().to(State.CHARGING, tick);
+            return new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.DemandPower(facts.drive().chargeWatts()),
+                    new WarpEffect.Alarm(ShipAlertKind.EMERGENCY_WARP_CHARGING),
+                    new WarpEffect.Alert(String.format(java.util.Locale.ROOT, "EMERGENCY WARP FIELD CHARGING on %d"
+                            + " of %d coils.", facts.drive().functional(), facts.drive().coils()))));
+        }
         Refusal held = continuing(record, facts);
         if (held == Refusal.NONE) {
             held = shipRefusal(record, facts);
@@ -273,9 +417,12 @@ public final class WarpMachine {
     }
 
     private Step charging(WarpRecord record, WarpFacts facts, long tick) {
-        Refusal stop = continuing(record, facts);
+        boolean emergency = record.emergency();
+        Refusal stop = emergency ? emergencyContinuing(record, facts) : continuing(record, facts);
         if (stop != Refusal.NONE) {
-            return standDown(record, stop, tick, "Warp drive stood down: " + stop.text() + ".");
+            Step down = standDown(record, stop, tick, (emergency ? "Emergency warp" : "Warp drive") + " stood down: "
+                    + stop.text() + ".");
+            return emergency ? emergencyFailed(down, stop) : down;
         }
         WarpRecord.Builder b = record.edit();
         long required = Math.max(1, facts.drive().requiredWattTicks());
@@ -286,17 +433,20 @@ public final class WarpMachine {
         b.served += served;
         heat(b, served, facts);
         cool(b, facts, 1);
-        Refusal held = shipRefusal(record, facts);
+        Refusal held = emergency ? physicalShipRefusal(record, facts) : shipRefusal(record, facts);
         if (held == Refusal.NONE && b.heat >= WarpRecord.HEAT_LIMIT) {
             held = Refusal.COIL_OVERHEATED;
         }
         List<WarpEffect> effects = new ArrayList<>();
         if (held != Refusal.NONE) {
             // A soft hold: no power is drawn, the field bleeds, and the crew sees why. A confirmation does not
-            // survive a change in what it confirmed.
+            // survive a change in what it confirmed. An emergency authorisation does: it was given for this attempt
+            // whatever happens to her, and only something physical holds it (ADR-0171 Amendment 5).
             if (b.refusal != held) {
-                effects.add(new WarpEffect.Alert("Warp drive holding: " + held.text() + "."));
+                effects.add(new WarpEffect.Alert((emergency ? "EMERGENCY WARP HOLDING: " : "Warp drive holding: ")
+                        + held.text() + "."));
             }
+            b.lowPower = 0;
             b.refusal = held;
             b.confirmed = false;
             bleed(b, facts);
@@ -306,10 +456,25 @@ public final class WarpMachine {
             return new Step(b.build(), Refusal.NONE, effects);
         }
         b.refusal = Refusal.NONE;
+        if (emergency && b.charge < required) {
+            // ADR-0171 Amendment 5: the same low-power measure transit drops out on. Charging goes on with whatever is
+            // served; the crew are told once that the field is starved, and the panel shows it until power returns.
+            b.lowPower = served < tuning.lowPowerFraction() * facts.drive().chargeWatts() ? b.lowPower + 1 : 0;
+            if (b.lowPower == tuning.lowPowerDropTicks()) {
+                effects.add(new WarpEffect.Alert("EMERGENCY WARP FIELD STARVED: INSUFFICIENT POWER. The coils are"
+                        + " served under half their draw; raise reactor output or shed loads."));
+            }
+            if (b.lowPower >= tuning.lowPowerDropTicks()) {
+                b.refusal = Refusal.INSUFFICIENT_POWER;
+            }
+        } else {
+            b.lowPower = 0;
+        }
         if (b.charge >= required) {
             if (b.state != State.READY) {
                 b.to(State.READY, tick);
-                effects.add(new WarpEffect.Alert("Warp field charged. Awaiting Engineering's confirmation."));
+                effects.add(new WarpEffect.Alert(emergency ? "Emergency warp field charged. The Helm may engage."
+                        : "Warp field charged. Awaiting Engineering's confirmation."));
             }
             // A full field is held by the sustain load; short of it, it bleeds.
             effects.add(new WarpEffect.DemandPower(facts.drive().sustainWatts()));
@@ -323,7 +488,21 @@ public final class WarpMachine {
         return new Step(b.build(), Refusal.NONE, effects);
     }
 
-    private Step engaging(WarpRecord record, long tick) {
+    private Step engaging(WarpRecord record, WarpFacts facts, long tick) {
+        if (record.emergency() && tick - record.sinceTick() < tuning.spinUpTicks()) {
+            // ADR-0171 Amendment 5: she is still in ordinary space and under fire through the spin-up, so what she
+            // needs to leave is checked on every tick of it, before the corridor move is ever named. What fails here
+            // vents the spent field, as an abort in the spin-up does; once the move is named nothing is undone.
+            Refusal lost = spinUpLoss(record, facts);
+            if (lost != Refusal.NONE) {
+                WarpRecord.Builder b = record.edit().to(State.COOLDOWN, tick);
+                b.confirmed = false;
+                b.emergency = false;
+                b.refusal = lost;
+                return emergencyFailed(new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.Alert(
+                        "Emergency warp lost in the spin-up: " + lost.text() + ". The field vented."))), lost);
+            }
+        }
         // Named on every tick from the end of the spin-up until she has departed, so one tick the drive was not
         // stepped on is not a spin-up stuck for ever; the runtime queues the move once (Issue #43 review).
         if (tick - record.sinceTick() >= tuning.spinUpTicks()) {
@@ -342,7 +521,8 @@ public final class WarpMachine {
         b.lowPower = served < tuning.lowPowerFraction() * sustain ? b.lowPower + 1 : 0;
         b.reached = reachedAt(record, tick);
         DropCause cause = DropCause.NONE;
-        if (facts.drive().coils() == 0) {
+        if (facts.drive().coils() == 0 || (record.emergency() && facts.drive().functional() == 0)) {
+            // An emergency warp is carried by its working coils alone: the last of them lost is the drive lost.
             cause = DropCause.COIL_LOST;
         } else if (facts.core().scrammed() || !facts.core().producing()) {
             cause = DropCause.CORE_LOST;
@@ -481,6 +661,7 @@ public final class WarpMachine {
         boolean arrived = record.state() == State.ARRIVING;
         WarpRecord.Builder b = record.edit().to(State.COOLDOWN, tick);
         b.confirmed = false;
+        b.emergency = false;
         WarpLeg leg = record.leg().orElseThrow();
         b.interrupted = arrived ? Optional.empty() : Optional.of(leg.resumedAt(record.reachedPermille()));
         String text = arrived ? "Dropping out of warp. Welcome to " + leg.toName() + "."
@@ -500,6 +681,9 @@ public final class WarpMachine {
      * @return every check, in the order the drive applies them
      */
     public List<Check> checklist(WarpRecord record, WarpFacts facts) {
+        if (record.emergency()) {
+            return emergencyChecklist(record, facts);
+        }
         boolean midLane = record.leg().map(leg -> leg.routeDigest() == 0).orElse(false);
         List<Check> checks = new ArrayList<>();
         if (!midLane) {
@@ -521,6 +705,104 @@ public final class WarpMachine {
         checks.add(new Check(Refusal.TOO_FAST, facts.speedMetresPerSecond() <= tuning.maxEngageSpeed()));
         checks.add(new Check(Refusal.NOT_CONFIRMED, record.confirmed()));
         return checks;
+    }
+
+    /**
+     * ADR-0171 Amendment 5: an emergency attempt's checklist is its physical requirements only, in the order the drive
+     * applies them. What it overrides is not a check it fails; {@link #overridden} lists it separately.
+     */
+    private List<Check> emergencyChecklist(WarpRecord record, WarpFacts facts) {
+        boolean midLane = record.leg().map(leg -> leg.routeDigest() == 0).orElse(false);
+        List<Check> checks = new ArrayList<>();
+        if (!midLane) {
+            checks.add(new Check(Refusal.NO_ROUTE, routeRefusal(facts) == Refusal.NONE));
+        }
+        checks.add(new Check(Refusal.NO_FUNCTIONAL_COIL, facts.drive().functional() > 0
+                && facts.drive().chargeWatts() > 0));
+        checks.add(new Check(Refusal.CORE_OFFLINE, facts.core().producing()));
+        checks.add(new Check(Refusal.INSUFFICIENT_POWER, record.refusal() != Refusal.INSUFFICIENT_POWER
+                && (!record.state().busy() || record.state() == State.READY
+                || facts.drive().servedWatts() >= tuning.lowPowerFraction() * facts.drive().chargeWatts())));
+        checks.add(new Check(Refusal.COIL_OVERHEATED, record.heatMicro() < WarpRecord.HEAT_LIMIT));
+        checks.add(new Check(Refusal.NAVIGATION_LOST, facts.navigationOk()));
+        checks.add(new Check(Refusal.DESTROYED, !facts.wrecked()));
+        checks.add(new Check(Refusal.BLOCKED, facts.blockers().isEmpty() && !facts.policyHold()));
+        checks.add(new Check(Refusal.IN_GRAVITY_WELL, facts.inSpace() && !facts.inGravityWell()));
+        checks.add(new Check(Refusal.DESTINATION_UNAVAILABLE, facts.destinationAvailable()));
+        checks.add(new Check(Refusal.NOT_CHARGED, record.state() == State.READY));
+        checks.add(new Check(Refusal.TOO_FAST, facts.speedMetresPerSecond() <= tuning.maxEngageSpeed()));
+        return checks;
+    }
+
+    /**
+     * ADR-0171 Amendment 5: the procedural restrictions failing now that an emergency warp overrides, or would if
+     * authorised: each is {@link Refusal#overridable()}. An ordinary warp is held by every one of them.
+     *
+     * @param record the ship's drive
+     * @param facts the tick's facts
+     * @return the overridden restrictions, at most {@link dev.voidcraft.model.warp.Warp.Progress#MAX_OVERRIDES}
+     */
+    public static List<Refusal> overridden(WarpRecord record, WarpFacts facts) {
+        List<Refusal> out = new ArrayList<>();
+        if (!record.confirmed()) {
+            out.add(Refusal.NOT_CONFIRMED);
+        }
+        if (facts.critical()) {
+            out.add(Refusal.UNSAFE_CONDITION);
+        }
+        if (facts.destroyed() && facts.missionKilledOnly()) {
+            out.add(Refusal.MISSION_KILLED);
+        }
+        if (facts.drive().damaged() > 0) {
+            out.add(Refusal.COIL_DAMAGED);
+        }
+        if (facts.core().overheated()) {
+            out.add(Refusal.CORE_OVERHEATED);
+        }
+        if (facts.core().coolingFailed()) {
+            out.add(Refusal.COOLING_FAILED);
+        }
+        if (record.state() == State.COOLDOWN) {
+            out.add(Refusal.COOLDOWN);
+        }
+        return out;
+    }
+
+    /**
+     * ADR-0171 Amendment 5: the first physical restriction that would stop an emergency warp from here now, or NONE
+     * when one is physically possible (the field charging is progress, not a restriction). Never an overridable
+     * refusal.
+     *
+     * @param record the ship's drive
+     * @param facts the tick's facts
+     * @return what stops an emergency warp, or {@link Refusal#NONE}
+     */
+    public Refusal emergencyBlock(WarpRecord record, WarpFacts facts) {
+        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(facts, "facts");
+        if (record.state() == State.RECOVERING || record.state() == State.QUARANTINED) {
+            return Refusal.UNAVAILABLE;
+        }
+        if (record.state().inWarp()) {
+            return Refusal.BUSY;
+        }
+        if (record.leg().isEmpty() || !record.state().busy()) {
+            Refusal route = routeRefusal(facts);
+            if (route != Refusal.NONE) {
+                return route;
+            }
+        }
+        Refusal block = physicalBlock(record, facts);
+        if (block != Refusal.NONE) {
+            return block;
+        }
+        if (record.state() == State.READY && facts.bubbleFull()) {
+            return Refusal.BUBBLE_FULL;
+        }
+        if (facts.speedMetresPerSecond() > tuning.maxEngageSpeed()) {
+            return Refusal.TOO_FAST;
+        }
+        return Refusal.NONE;
     }
 
     /** What is wrong with the route for arming, or NONE: its status, then whether it offers a leg from here. */
@@ -545,7 +827,9 @@ public final class WarpMachine {
             return Refusal.DISABLED;
         }
         if (facts.destroyed()) {
-            return Refusal.DESTROYED;
+            // A mission kill stands an ordinary warp down as destruction always has; it is named for what it is, so
+            // the crew can tell that an emergency warp would take her.
+            return facts.wrecked() ? Refusal.DESTROYED : Refusal.MISSION_KILLED;
         }
         if (facts.policyHold()) {
             return Refusal.POLICY;
@@ -570,6 +854,110 @@ public final class WarpMachine {
         boolean sameLane = offered.lane().equals(leg.lane()) && offered.to().equals(leg.to())
                 && (leg.inSystem() || offered.from().equals(leg.from()));
         return sameLane ? Refusal.NONE : Refusal.ROUTE_SUPERSEDED;
+    }
+
+    /**
+     * ADR-0171 Amendment 5: {@link #continuing} for an emergency attempt. The same stops except that only her
+     * destruction, not a mission kill, stands her down; with no leg in hand yet (an arm) the route is not read here.
+     */
+    private static Refusal emergencyContinuing(WarpRecord record, WarpFacts facts) {
+        if (!facts.enabled()) {
+            return Refusal.DISABLED;
+        }
+        if (facts.wrecked()) {
+            return Refusal.DESTROYED;
+        }
+        if (facts.policyHold()) {
+            return Refusal.POLICY;
+        }
+        if (!facts.inSpace()) {
+            return Refusal.NOT_IN_SPACE;
+        }
+        if (facts.drive().coils() == 0) {
+            return Refusal.NO_DRIVE;
+        }
+        if (record.leg().isEmpty() || !record.state().busy() || record.leg().get().routeDigest() == 0) {
+            return Refusal.NONE;
+        }
+        WarpLeg leg = record.leg().get();
+        Refusal route = routeRefusal(facts);
+        if (route != Refusal.NONE) {
+            return route;
+        }
+        WarpLeg offered = facts.route().warpLeg().orElseThrow();
+        boolean sameLane = offered.lane().equals(leg.lane()) && offered.to().equals(leg.to())
+                && (leg.inSystem() || offered.from().equals(leg.from()));
+        return sameLane ? Refusal.NONE : Refusal.ROUTE_SUPERSEDED;
+    }
+
+    /**
+     * ADR-0171 Amendment 5: {@link #shipRefusal} for an emergency attempt, the physical holds only. Damaged coils are
+     * not a hold, but a drive with no working coil is (repair may bring one back); reactor heat warnings and critical
+     * condition are not, but a reactor that produces nothing is. Every overridable refusal is absent here by design.
+     */
+    private static Refusal physicalShipRefusal(WarpRecord record, WarpFacts facts) {
+        // Minimum values must not make a drive out of nothing: a zero draw gives a field of one watt-tick, so a drive
+        // with no working coil, or one whose coils draw nothing, is held here before any field is counted.
+        if (facts.drive().functional() == 0 || facts.drive().chargeWatts() == 0) {
+            return Refusal.NO_FUNCTIONAL_COIL;
+        }
+        if (record.heatMicro() >= WarpRecord.HEAT_LIMIT) {
+            return Refusal.COIL_OVERHEATED;
+        }
+        if (!facts.core().producing()) {
+            return Refusal.CORE_OFFLINE;
+        }
+        if (!facts.navigationOk()) {
+            return Refusal.NAVIGATION_LOST;
+        }
+        if (!facts.blockers().isEmpty()) {
+            return Refusal.BLOCKED;
+        }
+        if (facts.inGravityWell()) {
+            return Refusal.IN_GRAVITY_WELL;
+        }
+        if (!facts.destinationAvailable()) {
+            return Refusal.DESTINATION_UNAVAILABLE;
+        }
+        return Refusal.NONE;
+    }
+
+    /** Both of an emergency attempt's physical checks, as the authorisation is judged. */
+    private static Refusal physicalBlock(WarpRecord record, WarpFacts facts) {
+        Refusal stop = emergencyContinuing(record, facts);
+        return stop != Refusal.NONE ? stop : physicalShipRefusal(record, facts);
+    }
+
+    /**
+     * ADR-0171 Amendment 5: what lost in an emergency spin-up means she cannot leave: destroyed, out of space, held by
+     * the server or the game mode, no working coil, no reactor producing (or one scrammed), or coils past their limit.
+     */
+    private static Refusal spinUpLoss(WarpRecord record, WarpFacts facts) {
+        if (!facts.enabled()) {
+            return Refusal.DISABLED;
+        }
+        if (facts.wrecked()) {
+            return Refusal.DESTROYED;
+        }
+        if (facts.policyHold()) {
+            return Refusal.POLICY;
+        }
+        if (!facts.inSpace()) {
+            return Refusal.NOT_IN_SPACE;
+        }
+        if (facts.drive().coils() == 0) {
+            return Refusal.NO_DRIVE;
+        }
+        if (facts.drive().functional() == 0 || facts.drive().chargeWatts() == 0) {
+            return Refusal.NO_FUNCTIONAL_COIL;
+        }
+        if (!facts.core().producing() || facts.core().scrammed()) {
+            return Refusal.CORE_OFFLINE;
+        }
+        if (record.heatMicro() >= WarpRecord.HEAT_LIMIT) {
+            return Refusal.COIL_OVERHEATED;
+        }
+        return Refusal.NONE;
     }
 
     /** What holds the drive where it is (it does not stand down), or NONE. */
@@ -632,6 +1020,24 @@ public final class WarpMachine {
         return Refusal.NONE;
     }
 
+    /** ADR-0171 Amendment 5: ENGAGE for an emergency attempt: the physical stops, the field, the bubble and speed. */
+    private Refusal emergencyReadiness(WarpRecord record, WarpFacts facts) {
+        Refusal block = physicalBlock(record, facts);
+        if (block != Refusal.NONE) {
+            return block;
+        }
+        if (record.chargeWattTicks() < Math.max(1, facts.drive().requiredWattTicks())) {
+            return Refusal.NOT_CHARGED;
+        }
+        if (facts.bubbleFull()) {
+            return Refusal.BUBBLE_FULL;
+        }
+        if (facts.speedMetresPerSecond() > tuning.maxEngageSpeed()) {
+            return Refusal.TOO_FAST;
+        }
+        return Refusal.NONE;
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
     // Helpers
 
@@ -667,15 +1073,36 @@ public final class WarpMachine {
         WarpRecord.Builder b = record.edit().to(State.DROPPING_OUT, tick);
         b.dropCause = cause;
         b.reached = Math.min(999, record.reachedPermille());
-        return new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.Alert("Emergency drop out of warp: "
-                + describe(cause) + "."), new WarpEffect.MoveToLanePoint(record.request(), b.reached, false, cause)));
+        List<WarpEffect> effects = new ArrayList<>();
+        effects.add(new WarpEffect.Alert("Emergency drop out of warp: " + describe(cause) + "."));
+        if (record.emergency() && cause != DropCause.ABORTED) {
+            boolean power = cause == DropCause.POWER_LOST || cause == DropCause.CORE_LOST;
+            effects.add(new WarpEffect.Alarm(power ? ShipAlertKind.EMERGENCY_WARP_POWER_FAILED
+                    : ShipAlertKind.EMERGENCY_WARP_FAILED));
+            effects.add(new WarpEffect.Alert(power ? "EMERGENCY WARP FAILED: INSUFFICIENT POWER."
+                    : "EMERGENCY WARP FAILED: " + describe(cause) + "."));
+        }
+        effects.add(new WarpEffect.MoveToLanePoint(record.request(), b.reached, false, cause));
+        return new Step(b.build(), Refusal.NONE, effects);
     }
 
     private Step standDown(WarpRecord record, Refusal why, long tick, String text) {
         WarpRecord.Builder b = record.edit().to(State.IDLE, tick);
         b.confirmed = false;
+        b.emergency = false;
         b.refusal = why;
         return new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.Alert(text)));
+    }
+
+    /** An emergency attempt that ended without leaving: its alarm, power's own when power is why. */
+    private static Step emergencyFailed(Step step, Refusal why) {
+        boolean power = why == Refusal.CORE_OFFLINE || why == Refusal.INSUFFICIENT_POWER;
+        List<WarpEffect> effects = new ArrayList<>(step.effects());
+        effects.add(new WarpEffect.Alarm(power ? ShipAlertKind.EMERGENCY_WARP_POWER_FAILED
+                : ShipAlertKind.EMERGENCY_WARP_FAILED));
+        effects.add(new WarpEffect.Alert(power ? "EMERGENCY WARP FAILED: INSUFFICIENT POWER."
+                : "EMERGENCY WARP FAILED: " + why.text() + "."));
+        return new Step(step.record(), step.refusal(), effects);
     }
 
     private void bleed(WarpRecord.Builder b, WarpFacts facts) {

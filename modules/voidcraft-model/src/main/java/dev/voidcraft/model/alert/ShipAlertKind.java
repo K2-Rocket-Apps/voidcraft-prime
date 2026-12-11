@@ -223,7 +223,38 @@ public enum ShipAlertKind {
      * message and the star map's marker say who and where. Declared last so no existing kind's wire number moves.
      */
     MAN_OVERBOARD(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 400, Visibility.ANNOUNCED,
-            CommandDomain.COMMAND, CommandDomain.FLIGHT);
+            CommandDomain.COMMAND, CommandDomain.FLIGHT),
+
+    /**
+     * ADR-0171 Amendment 5: the Captain (or a Helm with nobody in the chair) authorised an emergency warp, which
+     * overrides the drive's safety procedures for one warp. Announced: everyone aboard should know she is about to
+     * leave whatever her condition. Declared last so no existing kind's wire number moves.
+     */
+    EMERGENCY_WARP_AUTHORIZED(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 200, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.NAVIGATION, CommandDomain.POWER),
+
+    /** ADR-0171 Amendment 5: the emergency override took Engineering's confirmation out of the warp; Engineering's. */
+    ENGINEERING_CONFIRMATION_OVERRIDDEN(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 200,
+            Visibility.SEATED, CommandDomain.POWER, CommandDomain.COMMAND, CommandDomain.NAVIGATION),
+
+    /** ADR-0171 Amendment 5: an emergency warp's field is charging. Announced. */
+    EMERGENCY_WARP_CHARGING(AlertLevel.CAUTION, AlertLevel.CAUTION, SubjectType.NONE, 200, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.NAVIGATION, CommandDomain.POWER),
+
+    /** ADR-0171 Amendment 5: the Helm (or the Captain) engaged an emergency warp; the spin-up has begun. Announced. */
+    EMERGENCY_WARP_ENGAGING(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 120, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.NAVIGATION, CommandDomain.POWER),
+
+    /**
+     * ADR-0171 Amendment 5: an emergency warp failed for something other than power: what it needed was lost before
+     * departure, or a hazard, a lost coil or the destination ended its transit early. Announced.
+     */
+    EMERGENCY_WARP_FAILED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 300, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.NAVIGATION, CommandDomain.POWER),
+
+    /** ADR-0171 Amendment 5: an emergency warp failed for power: no reactor, a scram, or the sustain load short. */
+    EMERGENCY_WARP_POWER_FAILED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 300,
+            Visibility.ANNOUNCED, CommandDomain.COMMAND, CommandDomain.NAVIGATION, CommandDomain.POWER);
 
     /** The translation key prefix every kind's display name is under. */
     public static final String TRANSLATION_PREFIX = "voidcraft.ship_alert.";

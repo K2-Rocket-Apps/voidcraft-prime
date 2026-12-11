@@ -50,10 +50,16 @@ public final class WarpInspection {
                 f.drive().servedWatts(), f.drive().requiredWattTicks(), f.drive().transitTicks(),
                 f.core().producing(), f.core().overheated(), f.core().coolingFailed(), f.speedMetresPerSecond(),
                 f.inSpace(), f.inGravityWell(), f.route().status())));
-        Warp.Progress p = runtime.progressOf(ship);
+        Warp.Progress p = runtime.assess(ship);
         lines.add(String.format(Locale.ROOT, "crew sees: %s %s -> %s, charge %d%%, heat %d%%, progress %d%%, eta %d"
                         + " ticks, confirmed %s", p.state(), p.fromName(), p.toName(), p.chargePermille() / 10,
                 p.coilHeatPermille() / 10, p.progressPermille() / 10, p.etaTicks(), p.confirmed()));
+        // ADR-0171 Amendment 5: the emergency override, as the crew's panel and Lumen read it.
+        lines.add(String.format(Locale.ROOT, "emergency: authorised=%s, coils %d working of %d, blocked by %s,"
+                        + " overriding %s", p.emergency(), p.functionalCoils(), p.coils(),
+                p.emergencyBlock().name().toLowerCase(Locale.ROOT),
+                p.overridden().isEmpty() ? "nothing" : p.overridden().stream()
+                        .map(o -> o.name().toLowerCase(Locale.ROOT)).toList()));
         for (Warp.Check check : p.checks()) {
             lines.add("  [" + (check.passes() ? "PASS" : "FAIL") + "] " + check.check().name().toLowerCase(
                     Locale.ROOT) + (check.passes() ? "" : ": " + check.check().text()

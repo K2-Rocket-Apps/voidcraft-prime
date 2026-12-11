@@ -1693,6 +1693,7 @@ CONFIRM), so the lease, role and every check still apply. Behind the developer f
 | `warp status` | every ship with a drive record: state, request, refusal, drop cause |
 | `warp <ship> inspect` | her record, leg, field, heat, transit, journal, drive facts and the arming checklist with each check's words |
 | `warp <ship> arm\|confirm\|engage\|abort\|resume\|return` | that order, as the Helm (CONFIRM as Engineering when she has one) |
+| `warp <ship> emergency` | ADR-0171 Amendment 5's emergency override, as the Captain when she has a Captain's console, else as the Helm; `warp <ship> inspect` shows an `emergency:` line (authorised, coils working, what blocks it, what it overrides) |
 | `warp <ship> hazard <turbulence\|drag\|interdiction\|disclose> [magnitude]` | fires a hazard now, while she is in transit |
 | `ship jump <here\|id> x y z` | moves a ship within its dimension by the warp's own fenced native move (no journal) |
 

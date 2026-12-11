@@ -2954,6 +2954,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     text),
                             ship -> shipAlerts.raise(ship, dev.voidcraft.model.alert.ShipAlertKind.MAN_OVERBOARD,
                                     Optional.empty(), dev.voidcraft.model.bridge.AlertLevel.CRITICAL,
+                                    BridgeStationBridge.simulationTick(server.getTickCount())),
+                            // ADR-0171 Amendment 5: the emergency override's typed alerts, at each kind's own level.
+                            (ship, kind) -> shipAlerts.raise(ship, kind, Optional.empty(), kind.defaultLevel(),
                                     BridgeStationBridge.simulationTick(server.getTickCount()))),
                     server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT),
                     dev.voidcraft.bootstrap.warp.WarpConfig.load(
@@ -3209,7 +3212,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.bootstrap.computer.LumenRuntime lumenRuntime = dev.voidcraft.bootstrap.computer.LumenRuntime
                 .start(server, lumenConfig, ships, stationGateway, stationProtocol.permissions(), matchSides,
                         registry, allocation, helm, engageAll, consoleClaims,
-                        ship -> Optional.ofNullable(warp).map(drive -> drive.progressOf(ship)),
+                        ship -> Optional.ofNullable(warp).map(drive -> drive.assess(ship)),
                         ship -> Optional.ofNullable(planet).flatMap(planets -> planets.latestProgress(ship)));
         lumen = lumenRuntime;
         bridgeReadouts.useLumen(lumenRuntime.seats());

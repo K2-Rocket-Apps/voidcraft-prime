@@ -71,7 +71,14 @@ public final class Warp {
         /** After a drop-out, warp on along the same lane to where she was going. */
         RESUME,
         /** After a drop-out, warp back along the same lane to where she came from. */
-        RETURN;
+        RETURN,
+        /**
+         * The Captain's emergency warp override (ADR-0171 Amendment 5): arm the confirmed route's warp leg, or switch
+         * a warp already being prepared, into emergency mode. It overrides the drive's procedural restrictions
+         * (Engineering's confirmation, critical condition, damaged coils, reactor heat warnings) for this one warp
+         * attempt and never its physical ones. Appended, so no intent's wire number moves.
+         */
+        EMERGENCY;
 
         public String word() {
             return name().toLowerCase(Locale.ROOT);
@@ -117,7 +124,40 @@ public final class Warp {
         NOTHING_TO_RESUME("there is no interrupted lane to resume", ""),
         TOO_LATE("the drive is already placing her; it cannot be stopped now", ""),
         NOT_AUTHORISED("that station may not do that", "use the Helm, Engineering or the Captain's chair"),
-        NOTHING_ARMED("no warp is armed", "arm one from the Helm");
+        NOTHING_ARMED("no warp is armed", "arm one from the Helm"),
+        /**
+         * ADR-0171 Amendment 5: she is mission killed (ADR-0121), not destroyed. Ordinary warp is refused as
+         * {@link #DESTROYED}; an emergency warp overrides it. Appended, so no refusal's wire number moves.
+         */
+        MISSION_KILLED("the ship is mission killed", "repair her, or authorise an emergency warp"),
+        /**
+         * ADR-0171 Amendment 5: an emergency warp needs at least one working coil; the coils she has are all damaged
+         * or not operating. Appended, so no refusal's wire number moves.
+         */
+        NO_FUNCTIONAL_COIL("no warp coil is working", "repair at least one warp coil");
+
+        /**
+         * ADR-0171 Amendment 5's classification of every restriction: whether an emergency warp overrides it. An
+         * overridable restriction is a procedure, a safety margin or someone's sign-off; its physical consequence
+         * (heat, a scram, a lost coil) is still simulated. Everything else is physical, or the server's and the game
+         * mode's, and holds an emergency warp exactly as it holds an ordinary one. The switch names every value, so a
+         * new one cannot be added without deciding which it is.
+         *
+         * @return whether an emergency warp overrides this restriction
+         */
+        public boolean overridable() {
+            return switch (this) {
+                // Procedural: a sign-off, a condition alarm, a safety margin, a mission kill, a cooldown threshold.
+                case NOT_CONFIRMED, UNSAFE_CONDITION, MISSION_KILLED, COIL_DAMAGED, CORE_OVERHEATED, COOLING_FAILED,
+                        COOLDOWN -> true;
+                // Physical, the server's or the game mode's: they hold an emergency warp too.
+                case NONE, DISABLED, UNAVAILABLE, NO_ROUTE, ROUTE_STALE, ROUTE_SUPERSEDED, NO_WARP_LEG,
+                        NOT_AT_LEG_START, NO_DRIVE, COIL_OVERHEATED, CORE_OFFLINE, INSUFFICIENT_POWER,
+                        NAVIGATION_LOST, DESTROYED, DESTINATION_UNAVAILABLE, BLOCKED, POLICY, TOO_FAST,
+                        IN_GRAVITY_WELL, NOT_IN_SPACE, NOT_CHARGED, BUBBLE_FULL, BUSY, NOTHING_TO_ABORT,
+                        NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL -> false;
+            };
+        }
 
         private final String text;
         private final String fix;
@@ -186,10 +226,18 @@ public final class Warp {
      *     no leg is in hand (the crew's own ship's heading, for the tunnel the windows show)
      * @param headingZ the lane's direction of travel, z
      * @param checks the guards checklist, at most {@link #MAX_CHECKS}
+     * @param emergency whether this warp attempt runs under the Captain's emergency override (ADR-0171 Amendment 5)
+     * @param coils her warp coils that still count as coils (not destroyed or inoperative), at most {@link #MAX_COILS}
+     * @param functionalCoils of those, the coils that can drive a warp (operational, full health)
+     * @param emergencyBlock the first physical restriction that would stop an emergency warp from here, or
+     *     {@link Refusal#NONE} when one is physically possible; never an {@link Refusal#overridable() overridable} one
+     * @param overridden the procedural restrictions failing now that an emergency warp overrides (or would), at most
+     *     {@link #MAX_OVERRIDES}, each {@link Refusal#overridable() overridable}
      */
     public record Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
             String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
-            boolean confirmed, float headingX, float headingZ, List<Check> checks) {
+            boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
+            int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden) {
 
         /** The longest system name sent. */
         public static final int MAX_NAME = 40;
@@ -197,6 +245,10 @@ public final class Warp {
         public static final int MAX_CHECKS = 16;
         /** The most a coil heat reading reports (it may run past the limit). */
         public static final int MAX_HEAT_PERMILLE = 2000;
+        /** The most overridden restrictions sent. */
+        public static final int MAX_OVERRIDES = 8;
+        /** The most coils a count reports (a count past it is sent as this). */
+        public static final int MAX_COILS = 0xFFFF;
 
         public Progress {
             Objects.requireNonNull(state, "state");
@@ -204,21 +256,40 @@ public final class Warp {
             Objects.requireNonNull(dropCause, "dropCause");
             Objects.requireNonNull(fromName, "fromName");
             Objects.requireNonNull(toName, "toName");
+            Objects.requireNonNull(emergencyBlock, "emergencyBlock");
             checks = List.copyOf(Objects.requireNonNull(checks, "checks"));
+            overridden = List.copyOf(Objects.requireNonNull(overridden, "overridden"));
             if (request < 0 || fromName.length() > MAX_NAME || toName.length() > MAX_NAME
                     || chargePermille < 0 || chargePermille > 1000 || coilHeatPermille < 0
                     || coilHeatPermille > MAX_HEAT_PERMILLE || progressPermille < 0 || progressPermille > 1000
                     || etaTicks < 0 || checks.size() > MAX_CHECKS
                     || !Float.isFinite(headingX) || !Float.isFinite(headingZ)
-                    || Math.abs(headingX) > 1.01f || Math.abs(headingZ) > 1.01f) {
+                    || Math.abs(headingX) > 1.01f || Math.abs(headingZ) > 1.01f
+                    || coils < 0 || coils > MAX_COILS || functionalCoils < 0 || functionalCoils > coils
+                    || emergencyBlock.overridable() || overridden.size() > MAX_OVERRIDES
+                    || overridden.stream().anyMatch(r -> !r.overridable())) {
                 throw new IllegalArgumentException("invalid warp progress");
             }
         }
 
-        /** @return the record for a ship whose drive has never been armed */
+        /** The record as it was before ADR-0171 Amendment 5: no emergency, no coil counts, nothing overridden. */
+        public Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
+                String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
+                boolean confirmed, float headingX, float headingZ, List<Check> checks) {
+            this(request, state, refusal, dropCause, fromName, toName, chargePermille, coilHeatPermille,
+                    progressPermille, etaTicks, confirmed, headingX, headingZ, checks, false, 0, 0, Refusal.NONE,
+                    List.of());
+        }
+
+        /** @return the record for a ship whose drive has never been armed (nothing known: no route is armed) */
         public static Progress idle() {
             return new Progress(0, State.IDLE, Refusal.NONE, DropCause.NONE, "", "", 0, 0, 0, 0, false, 0f, 0f,
-                    List.of());
+                    List.of(), false, 0, 0, Refusal.NO_ROUTE, List.of());
+        }
+
+        /** @return whether an emergency warp is physically possible from here, as far as the server can tell now */
+        public boolean emergencyPossible() {
+            return emergencyBlock == Refusal.NONE;
         }
     }
 

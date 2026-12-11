@@ -26,14 +26,23 @@ import java.util.Objects;
  * {@code voidcraft:warp_state} carries one ship's {@link Progress} to her own crew and nobody else; it names systems by
  * their charted names only, and carries no coordinate or ship identity. {@code voidcraft:warp_event} carries a
  * {@link Warp.Event} to observers near it: what happened, where and which way, and nothing about the route or the ship.
+ *
+ * <p>ADR-0171 Amendment 5: the crew record is version 2, which appends the emergency override (whether it is
+ * authorised, her coils and her working coils, what still blocks an emergency warp and what it overrides). Version 1
+ * records are still read, as a drive with no override and nothing to report about it; the event record is unchanged
+ * and stays version 1.</p>
  */
 public final class WarpCodec {
 
-    /** The wire version both records carry. */
+    /** The wire version the event record carries, and the crew record carried before ADR-0171 Amendment 5. */
     public static final int VERSION = 1;
-    /** The largest crew record: version, request, five enums, two names, the counters, the eta, the checklist. */
-    public static final int MAX_STATE_BYTES = 1 + 8 + 5 + 2 * (2 + 3 * Progress.MAX_NAME) + 4 * 2 + 8 + 2 * 4 + 1
+    /** The wire version the crew record carries (ADR-0171 Amendment 5). */
+    public static final int STATE_VERSION = 2;
+    /** The largest version 1 crew record: version, request, five enums, two names, counters, the eta and checks. */
+    public static final int MAX_STATE_V1_BYTES = 1 + 8 + 5 + 2 * (2 + 3 * Progress.MAX_NAME) + 4 * 2 + 8 + 2 * 4 + 1
             + 2 * Progress.MAX_CHECKS;
+    /** The largest crew record: version 1's, then the override flag, two coil counts, the block and the overrides. */
+    public static final int MAX_STATE_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES;
     /** The event record: version, kind, three doubles, three floats. */
     public static final int EVENT_BYTES = 1 + 1 + 3 * 8 + 3 * 4;
 
@@ -45,7 +54,7 @@ public final class WarpCodec {
         Objects.requireNonNull(progress, "progress");
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(96);
         try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.writeByte(VERSION);
+            out.writeByte(STATE_VERSION);
             out.writeLong(progress.request());
             out.writeByte(progress.state().ordinal());
             out.writeByte(progress.refusal().ordinal());
@@ -63,6 +72,14 @@ public final class WarpCodec {
             for (Check check : progress.checks()) {
                 out.writeByte(check.check().ordinal());
                 out.writeBoolean(check.passes());
+            }
+            out.writeBoolean(progress.emergency());
+            out.writeShort(progress.coils());
+            out.writeShort(progress.functionalCoils());
+            out.writeByte(progress.emergencyBlock().ordinal());
+            out.writeByte(progress.overridden().size());
+            for (Refusal overridden : progress.overridden()) {
+                out.writeByte(overridden.ordinal());
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -85,8 +102,12 @@ public final class WarpCodec {
             throw new IllegalArgumentException("warp progress exceeds its budget");
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (in.readUnsignedByte() != VERSION) {
+            int version = in.readUnsignedByte();
+            if (version != VERSION && version != STATE_VERSION) {
                 throw new IllegalArgumentException("unsupported warp progress version");
+            }
+            if (version == VERSION && bytes.length > MAX_STATE_V1_BYTES) {
+                throw new IllegalArgumentException("warp progress exceeds its budget");
             }
             long request = in.readLong();
             State state = of(State.values(), in.readUnsignedByte());
@@ -109,11 +130,29 @@ public final class WarpCodec {
             for (int i = 0; i < count; i++) {
                 checks.add(new Check(of(Refusal.values(), in.readUnsignedByte()), in.readBoolean()));
             }
+            boolean emergency = false;
+            int coils = 0;
+            int functional = 0;
+            Refusal block = Refusal.NONE;
+            List<Refusal> overridden = new ArrayList<>();
+            if (version == STATE_VERSION) {
+                emergency = in.readBoolean();
+                coils = in.readUnsignedShort();
+                functional = in.readUnsignedShort();
+                block = of(Refusal.values(), in.readUnsignedByte());
+                int overrides = in.readUnsignedByte();
+                if (overrides > Progress.MAX_OVERRIDES) {
+                    throw new IllegalArgumentException("too many overridden warp restrictions");
+                }
+                for (int i = 0; i < overrides; i++) {
+                    overridden.add(of(Refusal.values(), in.readUnsignedByte()));
+                }
+            }
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing warp progress bytes");
             }
             return new Progress(request, state, refusal, cause, from, to, charge, heat, progress, eta, confirmed,
-                    headingX, headingZ, checks);
+                    headingX, headingZ, checks, emergency, coils, functional, block, overridden);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp progress", truncated);
         }

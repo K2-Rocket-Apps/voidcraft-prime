@@ -36,6 +36,63 @@ class WarpCodecTest {
         assertEquals(Warp.Progress.idle(), codec.decodeState(codec.encode(Warp.Progress.idle())));
     }
 
+    /** ADR-0171 Amendment 5: an authorised emergency with its coils, its block and every override it can name. */
+    private static Warp.Progress emergency() {
+        Warp.Progress base = fullest();
+        List<Warp.Refusal> overridden = new ArrayList<>();
+        for (Warp.Refusal r : Warp.Refusal.values()) {
+            if (r.overridable()) {
+                overridden.add(r);
+            }
+        }
+        return new Warp.Progress(base.request(), Warp.State.CHARGING, Warp.Refusal.INSUFFICIENT_POWER,
+                Warp.DropCause.NONE, base.fromName(), base.toName(), 400, 100, 0, 1234, false, 0.6f, -0.8f,
+                base.checks(), true, Warp.Progress.MAX_COILS, 3, Warp.Refusal.IN_GRAVITY_WELL, overridden);
+    }
+
+    @Test
+    void theEmergencyOverrideRoundTripsWithinTheSameBudget() {
+        Warp.Progress progress = emergency();
+        byte[] bytes = codec.encode(progress);
+        assertEquals(WarpCodec.STATE_VERSION, bytes[0]);
+        assertTrue(bytes.length <= WarpCodec.MAX_STATE_BYTES, bytes.length + " > " + WarpCodec.MAX_STATE_BYTES);
+        assertEquals(progress, codec.decodeState(bytes));
+        assertTrue(codec.decodeState(bytes).emergency());
+    }
+
+    @Test
+    void aVersionOneRecordStillReadsAsADriveWithNoOverride() {
+        Warp.Progress plain = fullest();
+        byte[] v2 = codec.encode(plain);
+        // Version 1 is version 2 without its appended override: flag, two coil counts, block, an empty list.
+        byte[] v1 = Arrays.copyOf(v2, v2.length - (1 + 2 + 2 + 1 + 1));
+        v1[0] = (byte) WarpCodec.VERSION;
+        assertTrue(v1.length <= WarpCodec.MAX_STATE_V1_BYTES);
+        Warp.Progress read = codec.decodeState(v1);
+        assertEquals(plain, read);
+        assertEquals(false, read.emergency());
+        assertEquals(List.of(), read.overridden());
+    }
+
+    @Test
+    void anOverrideListThatNamesAPhysicalLimitOrIsTooLongIsRefused() {
+        byte[] bytes = codec.encode(emergency());
+        int count = bytes.length - 1 - (int) Arrays.stream(Warp.Refusal.values()).filter(Warp.Refusal::overridable)
+                .count();
+        byte[] physical = bytes.clone();
+        physical[count + 1] = (byte) Warp.Refusal.IN_GRAVITY_WELL.ordinal();
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeState(physical));
+        byte[] tooMany = bytes.clone();
+        tooMany[count] = (byte) (Warp.Progress.MAX_OVERRIDES + 1);
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeState(tooMany));
+        byte[] overridableBlock = bytes.clone();
+        overridableBlock[count - 1] = (byte) Warp.Refusal.NOT_CONFIRMED.ordinal();
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeState(overridableBlock));
+        assertThrows(IllegalArgumentException.class, () -> new Warp.Progress(1, Warp.State.IDLE, Warp.Refusal.NONE,
+                Warp.DropCause.NONE, "", "", 0, 0, 0, 0, false, 0f, 0f, List.of(), false, 1, 2, Warp.Refusal.NONE,
+                List.of()), "more working coils than coils");
+    }
+
     @Test
     void theEventRoundTripsAtItsFixedSize() {
         Warp.Event event = new Warp.Event(Warp.EventKind.DROP_OUT, 5_000_000.25, 128.5, -4_880_000.75, 46f, 0.6f,

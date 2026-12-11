@@ -77,7 +77,9 @@ class CrewCodecTest {
             // DroneBayId, DronePolicy), additive in the same way: no old file names any of them.
             // ADR-0174 appends ComponentGrade.SUPERCAPITAL and STRATEGIC (carried by DroneCommand.Fabricate): enum
             // constants are written by name and no old file names them, so this is additive and only the pin moved.
-            "899b70ca898961838bd0e17b940777d4291634779a4def49a3abd3268ffd02f7";
+            // ADR-0171 Amendment 5 appends Warp.Intent.EMERGENCY (carried by WarpPayload): written by name, and no
+            // old file names it, so this is additive and only the pin moved.
+            "51aa23d81a2742f29df74eaa7b6b20fdf8a13e4311681f93ef9e2de69be74361";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

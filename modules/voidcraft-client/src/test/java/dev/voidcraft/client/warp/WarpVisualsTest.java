@@ -48,6 +48,42 @@ class WarpVisualsTest {
     }
 
     @Test
+    void theCollapseThrowsAShockThatFadesWithTheTunnel() {
+        WarpVisuals v = new WarpVisuals();
+        assertEquals(0, v.exitShock(0), "no shock before a tunnel");
+        v.accept(at(State.TRANSIT, 900, DropCause.NONE), 0);
+        assertEquals(0, v.exitShock(S), "none while she is in the tunnel");
+        v.accept(at(State.ARRIVING, 1000, DropCause.NONE), 2 * S);
+        assertEquals(1, v.exitShock(2 * S), 1e-9);
+        assertEquals(0.5, v.exitShock(2 * S + WarpVisuals.COLLAPSE_NANOS / 2), 1e-9);
+        assertEquals(0, v.exitShock(2 * S + WarpVisuals.COLLAPSE_NANOS));
+        v.invalidate();
+        assertEquals(0, v.exitShock(2 * S + 1), "forgotten on a disconnect");
+    }
+
+    /** ADR-0171 Amendment 5: an emergency warp is named for what it is on the strip. */
+    @Test
+    void anEmergencyWarpSaysSo() {
+        WarpVisuals v = new WarpVisuals();
+        v.accept(new Warp.Progress(1, State.VALIDATING, Refusal.NONE, DropCause.NONE, "Sol", "Alpha Centauri", 0, 0,
+                0, 0, false, 0.6f, -0.8f, List.of(), true, 4, 3, Refusal.NONE,
+                List.of(Refusal.NOT_CONFIRMED, Refusal.COIL_DAMAGED)), 0);
+        assertTrue(v.emergency());
+        assertEquals("EMERGENCY WARP AUTHORIZED  Sol → Alpha Centauri", v.headline());
+        assertEquals("checking what she has left: 3 of 4 coils working", v.detail());
+        v.accept(new Warp.Progress(1, State.READY, Refusal.NONE, DropCause.NONE, "Sol", "Alpha Centauri", 1000, 0,
+                0, 0, false, 0.6f, -0.8f, List.of(), true, 4, 3, Refusal.NONE, List.of(Refusal.NOT_CONFIRMED)), S);
+        assertEquals("Engineering confirmation overridden. ENGAGE when ready.", v.detail());
+        v.accept(new Warp.Progress(1, State.TRANSIT, Refusal.NONE, DropCause.NONE, "Sol", "Alpha Centauri", 0, 0,
+                100, 200, false, 0.6f, -0.8f, List.of(), true, 4, 3, Refusal.NONE, List.of()), 2 * S);
+        assertEquals("EMERGENCY WARP  Sol → Alpha Centauri", v.headline());
+        v.accept(at(State.TRANSIT, 0, DropCause.NONE), 3 * S);
+        assertTrue(!v.emergency(), "an ordinary warp is not");
+        assertEquals("a warp coil working", WarpVisuals.checkLabel(Refusal.NO_FUNCTIONAL_COIL, true));
+        assertEquals("ship condition", WarpVisuals.checkLabel(Refusal.MISSION_KILLED, true));
+    }
+
+    @Test
     void anArrivalFlashesWhite() {
         WarpVisuals v = new WarpVisuals();
         v.accept(at(State.TRANSIT, 900, DropCause.NONE), 0);
