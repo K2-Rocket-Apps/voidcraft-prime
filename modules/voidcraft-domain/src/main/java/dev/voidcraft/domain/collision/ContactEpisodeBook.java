@@ -271,6 +271,12 @@ public final class ContactEpisodeBook {
     private long maxObserveNanos;
     private volatile Snapshot snapshot;
     private final ContactAuthorizations authorizations = new ContactAuthorizations();
+    /**
+     * Ships already granted recovery for an overlap they were never seen to reach, this boot (Issue #664): an overlap
+     * that persists, or one a player can recreate by placing blocks, is granted once, not again and again. A teleport,
+     * a dimension change or a new incarnation clears it. Bounded by {@link ContactAuthorizations#MAX_SHIPS}.
+     */
+    private final Set<ShipKey> overlapGranted = new java.util.LinkedHashSet<>();
 
     /**
      * @param generation this boot's generation, one or more, above every generation an earlier boot used
@@ -459,9 +465,13 @@ public final class ContactEpisodeBook {
                     touching.add(fact.pair.a);
                     fact.pair.b.ifPresent(touching::add);
                 }
+                for (PairKey pair : live.keySet()) {
+                    touching.add(pair.a);
+                    pair.b.ifPresent(touching::add);
+                }
                 for (ShipKey ship : List.copyOf(authorizations.ships())) {
                     if (stepPoses.containsKey(ship)) {
-                        authorizations.stepObserved(ship, touching.contains(ship) || liveCountOf(ship) > 0);
+                        authorizations.stepObserved(ship, touching.contains(ship), tick);
                     }
                 }
             }
@@ -509,12 +519,23 @@ public final class ContactEpisodeBook {
                     || other.isPresent() && other.get().equals(ship)) {
                 return;
             }
+            if (overlapGranted.contains(ship)) {
+                return;
+            }
             ContactAuthorizations.Scope scope = other.<ContactAuthorizations.Scope>map(ContactAuthorizations.Ship::new)
                     .orElseGet(ContactAuthorizations.World::new);
-            recorded = authorizations.grant(ship, scope, cause, ContactAuthorizations.RECOVERY_TOLERANCE, tick,
-                    ContactAuthorizations.MAX_RECOVERY_TICKS);
+            recorded = authorizations.grantIfAbsent(ship, scope, cause, ContactAuthorizations.RECOVERY_TOLERANCE,
+                    tick, ContactAuthorizations.MAX_RECOVERY_TICKS);
+            if (recorded) {
+                overlapGranted.add(ship);
+                while (overlapGranted.size() > ContactAuthorizations.MAX_SHIPS) {
+                    overlapGranted.remove(overlapGranted.iterator().next());
+                }
+            }
         } else {
-            recorded = authorizations.recover(ship, cause, tick);
+            overlapGranted.remove(ship);
+            recorded = authorizations.grantIfAbsent(ship, new ContactAuthorizations.AnyBody(), cause,
+                    ContactAuthorizations.RECOVERY_TOLERANCE, tick, ContactAuthorizations.MAX_RECOVERY_TICKS);
         }
         if (recorded) {
             event(EventKind.AUTHORIZATION_GRANTED, null, 0, ship + " " + cause);
@@ -580,6 +601,14 @@ public final class ContactEpisodeBook {
                 episode.apart = 0;
                 episode.lastJudgedStep = -1;
                 List<CollisionWitness> impacts = impacts(group);
+                if (!impacts.isEmpty() && episode.authorization.kind().soft() && !authorizations.classify(pair.a,
+                        pair.b, impacts.get(0).closingSpeed(), tick).kind().soft()) {
+                    // Issue #664 (B6): the grant that made this contact soft no longer covers what is happening now
+                    // (it ended, or this hit is above its tolerance). The soft episode, which holds no work, ends,
+                    // and this step opens an episode of its own: a soft classification never hides a real impact.
+                    cancel(episode, EpisodeReason.AUTHORIZATION_ENDED, Mark.NONE);
+                    return openEpisode(pair, group, head, at, config);
+                }
                 if (!impacts.isEmpty()) {
                     episode.continuing += impacts.size();
                     event(EventKind.PULSE_SUPPRESSED, episode.id, 0,
@@ -595,6 +624,10 @@ public final class ContactEpisodeBook {
             event(EventKind.DUPLICATE_FACT, null, 0, "step " + at.callback() + " is at or before a closed episode");
             return false;
         }
+        return openEpisode(pair, group, head, at, config);
+    }
+
+    private boolean openEpisode(PairKey pair, List<Fact> group, Fact head, Mark at, CollisionConfig config) {
         List<CollisionWitness> impacts = impacts(group);
         if (impacts.isEmpty()) {
             return false;
@@ -1020,6 +1053,7 @@ public final class ContactEpisodeBook {
      */
     public void retire(ShipKey ship, long now) {
         authorizations.forget(ship);
+        overlapGranted.remove(ship);
         end(ship, now, EpisodeReason.RETIRED);
     }
 

@@ -21,8 +21,11 @@ import java.util.function.Supplier;
  */
 public final class SoftContactGrants {
 
-    /** How long a pad or clamp grant lasts after the release, ticks (a minute): she lands well within it. */
-    public static final long SUPPORT_TICKS = 1_200;
+    /**
+     * How long a pad or clamp grant lasts at most after the release, ticks (30 s): she lands well within it, and it
+     * ends sooner once she is seen clear of everything (lifted off).
+     */
+    public static final long SUPPORT_TICKS = 600;
     /** How long a controlled-approach grant lasts after its last refresh, ticks: a refreshed grant, not a standing one. */
     public static final long CONTROLLED_TICKS = 40;
 
@@ -123,7 +126,8 @@ public final class SoftContactGrants {
                 g.grant(source, new ContactAuthorizations.Ship(target), ContactAuthorization.Cause.TRACTOR_DOCK,
                         ContactAuthorizations.CONTROLLED_TOLERANCE, tick.getAsLong(), DOCK_TICKS);
             } else {
-                g.revoke(source, ContactAuthorization.Cause.TRACTOR_DOCK);
+                // Only this link's target: another emitter docking another ship keeps her grant.
+                g.revoke(source, ContactAuthorization.Cause.TRACTOR_DOCK, new ContactAuthorizations.Ship(target));
             }
         });
     }

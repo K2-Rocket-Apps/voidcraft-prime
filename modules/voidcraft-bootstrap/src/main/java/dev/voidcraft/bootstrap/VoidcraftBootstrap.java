@@ -1350,7 +1350,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     && transition.to() == ShipLifecycleState.ACTIVE) {
                 // Issue #664 (B6): a ship that just became active was created, assembled, copied, launched from a bay,
                 // built from content or loaded: whatever she overlaps as her body settles is recovery, not impact.
-                // RECONCILING -> ACTIVE (a structural change, as in a fight) grants nothing.
+                // RECONCILING -> ACTIVE (a dimension change or transfer) is covered by A2's STALE_INCARNATION and
+                // CROSS_DIMENSION grants instead, and by the warp and planet hooks when the hull is let go.
                 episodes.book().authorizations().recover(transition.after().ship(),
                         dev.voidcraft.model.collision.ContactAuthorization.Cause.CREATED, ships.tick().tick());
             }

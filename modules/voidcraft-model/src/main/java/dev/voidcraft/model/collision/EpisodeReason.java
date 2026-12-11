@@ -37,5 +37,7 @@ public enum EpisodeReason {
     /** An operator or the match crash sweep forgot the ship. */
     FORGOTTEN,
     /** Read back from disk at boot; reserved slices reconciled. */
-    REHYDRATED
+    REHYDRATED,
+    /** Issue #664 (B6): a soft contact's grant no longer covered a later impact; that impact opened its own. */
+    AUTHORIZATION_ENDED
 }

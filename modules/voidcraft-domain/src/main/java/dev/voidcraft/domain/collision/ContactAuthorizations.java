@@ -23,9 +23,9 @@ import java.util.Optional;
  *   <li>a grant only ever removes impact work, only for its ship and its scope (any body, the world, or one named
  *       ship), only until it ends, and only while the closing speed at first contact is at or under its tolerance;
  *       a 60 m/s "docking" is a ram;</li>
- *   <li>{@code RECOVERY} grants end by observed state: once the ship has been seen with no contact for
- *       {@link #SETTLE_STEPS} consecutive physics steps after {@link #MIN_RECOVERY_STEPS}, or at the latest after
- *       {@link #MAX_RECOVERY_TICKS};</li>
+ *   <li>{@code RECOVERY} and {@code SUPPORTED} grants end by observed state: once the ship has been seen with no
+ *       contact for {@link #SETTLE_STEPS} consecutive physics steps after {@link #MIN_RECOVERY_STEPS}, or at the
+ *       latest at their timer; {@code CONTROLLED} grants are refreshed or revoked by their producer;</li>
  *   <li>everything unrecognized is an impact, classified by A2.</li>
  * </ul>
  *
@@ -115,7 +115,7 @@ public final class ContactAuthorizations {
 
     private static final class Held {
         final List<Grant> grants = new ArrayList<>(2);
-        /** Physics steps seen since the latest recovery grant, and how many of the latest were contact-free. */
+        /** Physics steps seen since the latest recovery or support grant, and how many of the latest were clear. */
         int stepsSinceRecovery;
         int quietSteps;
     }
@@ -142,6 +142,9 @@ public final class ContactAuthorizations {
         Held entry = held.get(ship);
         if (entry == null) {
             if (held.size() >= MAX_SHIPS) {
+                purge(now);
+            }
+            if (held.size() >= MAX_SHIPS) {
                 refused++;
                 return false;
             }
@@ -160,12 +163,28 @@ public final class ContactAuthorizations {
             entry.grants.remove(soonest);
         }
         entry.grants.add(grant);
-        if (cause.kind() == ContactAuthorization.Kind.RECOVERY) {
+        if (cause.kind() != ContactAuthorization.Kind.CONTROLLED) {
             entry.stepsSinceRecovery = 0;
             entry.quietSteps = 0;
         }
         granted++;
         return true;
+    }
+
+    /**
+     * Grant unless a live grant of the same cause and scope already exists: what A2 reports every step (an overlap,
+     * a teleport) can start a grant but never keep it alive past its horizon.
+     *
+     * @return whether a new grant was recorded
+     */
+    public boolean grantIfAbsent(ShipKey ship, Scope scope, ContactAuthorization.Cause cause, double tolerance,
+            long now, long durationTicks) {
+        Held entry = held.get(ship);
+        if (entry != null && entry.grants.stream().anyMatch(existing -> existing.live(now)
+                && existing.cause() == cause && existing.scope().equals(scope))) {
+            return false;
+        }
+        return grant(ship, scope, cause, tolerance, now, durationTicks);
     }
 
     /**
@@ -199,6 +218,23 @@ public final class ContactAuthorizations {
         }
     }
 
+    /**
+     * End one ship's grant of one cause for one scope (one tractor link's target).
+     *
+     * @param ship the ship
+     * @param cause the cause
+     * @param scope the scope
+     */
+    public void revoke(ShipKey ship, ContactAuthorization.Cause cause, Scope scope) {
+        Held entry = held.get(ship);
+        if (entry != null && entry.grants.removeIf(grant -> grant.cause() == cause && grant.scope().equals(scope))) {
+            ended++;
+            if (entry.grants.isEmpty()) {
+                held.remove(ship);
+            }
+        }
+    }
+
     /** @param ship a ship that retired: every grant it holds ends */
     public void forget(ShipKey ship) {
         if (held.remove(ship) != null) {
@@ -212,21 +248,35 @@ public final class ContactAuthorizations {
      *
      * @param ship the ship
      * @param touching whether the ship was in contact with anything at that step
+     * @param now the simulation tick
      */
-    public void stepObserved(ShipKey ship, boolean touching) {
+    public void stepObserved(ShipKey ship, boolean touching, long now) {
         Held entry = held.get(ship);
         if (entry == null) {
             return;
         }
+        if (entry.grants.removeIf(grant -> !grant.live(now))) {
+            ended++;
+        }
         entry.stepsSinceRecovery++;
         entry.quietSteps = touching ? 0 : entry.quietSteps + 1;
+        // Seen clear of everything: a recovery has settled, and a ship off her pad or clamps has left them. Grants
+        // from a controlled approach are refreshed or revoked by their producers.
         if (entry.stepsSinceRecovery >= MIN_RECOVERY_STEPS && entry.quietSteps >= SETTLE_STEPS
-                && entry.grants.removeIf(grant -> grant.cause().kind() == ContactAuthorization.Kind.RECOVERY)) {
+                && entry.grants.removeIf(grant -> grant.cause().kind() == ContactAuthorization.Kind.RECOVERY
+                        || grant.cause().kind() == ContactAuthorization.Kind.SUPPORTED)) {
             ended++;
-            if (entry.grants.isEmpty()) {
-                held.remove(ship);
-            }
         }
+        if (entry.grants.isEmpty()) {
+            held.remove(ship);
+        }
+    }
+
+    private void purge(long now) {
+        held.values().removeIf(entry -> {
+            entry.grants.removeIf(grant -> !grant.live(now));
+            return entry.grants.isEmpty();
+        });
     }
 
     /** @return whether any ship holds a grant (so the book can skip the settle pass) */

@@ -262,6 +262,89 @@ class ContactAuthorizationTest {
         assertEquals(1, only(book).pulses());
     }
 
+    @Test
+    void aSoftContactNeverHidesALaterRealImpactOnTheSamePair() {
+        ContactEpisodeBook book = book();
+        book.authorizations().grant(A.ship(), new ContactAuthorizations.World(), Cause.SPAWN_PAD,
+                ContactAuthorizations.SUPPORT_TOLERANCE, 1, 600);
+        observe(book, report(impact(ontoGround(A, 1, 8.0))), 1);
+        // Still touching the ground (never separated), she skims on and strikes at 40 m/s: above the tolerance.
+        observe(book, resting(A, 3, 20), 2);
+        observe(book, report(impact(ontoGround(A, 30, 40.0))), 3);
+        List<EpisodeRecord> all = new ArrayList<>(book.snapshot().open());
+        all.addAll(book.snapshot().recent());
+        assertEquals(2, all.size(), "the soft episode ended and the hit opened its own");
+        EpisodeRecord hit = all.stream().filter(e -> e.pulses() == 1).findFirst().orElseThrow();
+        assertEquals(Kind.IMPACT, hit.authorization().kind());
+        assertTrue(hit.authorization().exceeded());
+        // Under the tolerance, inside the grant's time, the same contact stays one soft episode.
+        ContactEpisodeBook gentle = book();
+        gentle.authorizations().grant(A.ship(), new ContactAuthorizations.World(), Cause.SPAWN_PAD,
+                ContactAuthorizations.SUPPORT_TOLERANCE, 1, 600);
+        observe(gentle, report(impact(ontoGround(A, 1, 8.0))), 1);
+        observe(gentle, report(impact(ontoGround(A, 30, 6.0))), 3);
+        assertEquals(1, gentle.snapshot().open().size());
+        assertEquals(0, gentle.snapshot().open().get(0).pulses());
+    }
+
+    @Test
+    void aSoftContactWhoseGrantExpiredDoesNotHideALaterGentleImpact() {
+        ContactEpisodeBook book = book();
+        book.authorizations().grant(A.ship(), new ContactAuthorizations.World(), Cause.SPAWN_PAD,
+                ContactAuthorizations.SUPPORT_TOLERANCE, 1, 600);
+        observe(book, report(impact(ontoGround(A, 1, 8.0))), 1);
+        observe(book, report(impact(ontoGround(A, 30, 6.0))), 700);
+        List<EpisodeRecord> all = new ArrayList<>(book.snapshot().open());
+        all.addAll(book.snapshot().recent());
+        assertEquals(1, all.stream().filter(e -> e.pulses() == 1).count());
+    }
+
+    @Test
+    void aSupportGrantEndsOnceSheIsSeenClearOfEverything() {
+        ContactEpisodeBook book = book();
+        book.authorizations().grant(A.ship(), new ContactAuthorizations.World(), Cause.DRYDOCK,
+                ContactAuthorizations.SUPPORT_TOLERANCE, 1, 600);
+        observe(book, lifted(A, 1, ContactAuthorizations.MIN_RECOVERY_STEPS + 2, 5.0), 2);
+        assertTrue(book.authorizations().grantsOf(A.ship(), 3).isEmpty(), "lifted off her clamps");
+    }
+
+    @Test
+    void trackerGrantsCannotBeKeptAliveByRepeatingTheirCause() {
+        ContactEpisodeBook book = book();
+        long tick = 1;
+        for (long callback = 1; callback < 2_000; callback += 5) {
+            Result overlap = new Result(Classification.UNCERTAIN_DEFERRED, Reason.INITIAL_OVERLAP, callback, A,
+                    Optional.empty(), Optional.empty());
+            observe(book, report(List.of(overlap), List.of()), tick++);
+        }
+        // Granted once at tick 1; by tick 201 it is over however often the overlap was reported.
+        assertEquals(Kind.IMPACT, book.authorizations().classify(A.ship(), Optional.empty(), 1, tick).kind());
+        assertEquals(1, count(book, EventKind.AUTHORIZATION_GRANTED));
+    }
+
+    @Test
+    void restingShipsDoNotKeepExpiredGrantsForever() {
+        ContactEpisodeBook book = book();
+        book.authorizations().recover(A.ship(), Cause.CREATED, 1);
+        observe(book, report(impact(ontoGround(A, 1, 2.0))), 1);
+        long callback = 3;
+        for (long tick = 2; tick < 400; tick++) {
+            observe(book, resting(A, callback, callback + 2), tick);
+            callback += 3;
+        }
+        assertTrue(book.authorizations().isEmpty(), "the expired grant of a resting ship is purged");
+    }
+
+    @Test
+    void revokingOneDockTargetKeepsTheOther() {
+        ContactAuthorizations grants = new ContactAuthorizations();
+        grants.grant(A.ship(), new ContactAuthorizations.Ship(B.ship()), Cause.TRACTOR_DOCK, 5, 1, 1_000);
+        grants.grant(A.ship(), new ContactAuthorizations.Ship(C.ship()), Cause.TRACTOR_DOCK, 5, 1, 1_000);
+        grants.revoke(A.ship(), Cause.TRACTOR_DOCK, new ContactAuthorizations.Ship(B.ship()));
+        assertEquals(Kind.IMPACT, grants.classify(A.ship(), Optional.of(B.ship()), 1, 2).kind());
+        assertEquals(Kind.CONTROLLED, grants.classify(A.ship(), Optional.of(C.ship()), 1, 2).kind());
+    }
+
     // --- never a new episode by itself ---
 
     @Test
@@ -298,10 +381,18 @@ class ContactAuthorizationTest {
         // Rehydrated in a later boot with no grants at all: still SUPPORTED, still no work.
         ContactEpisodeBook later = new ContactEpisodeBook(2, Set.of());
         later.rehydrate(List.of(back), ContactEpisodeBook.CommitProbe.NOTHING_COMMITS, 2);
-        later.observe(report(impact(ontoGround(A, 3, 7.5))), 3, OPEN, ship -> true);
+        later.observe(resting(A, 3, 40), 3, OPEN, ship -> true);
         EpisodeRecord after = later.snapshot().open().get(0);
         assertEquals(Kind.SUPPORTED, after.authorization().kind());
         assertEquals(0, after.ledger().generated());
+        // A new hit after the restart is judged by the grants of this boot (none): an impact of its own, while the
+        // saved episode keeps the decision it was given.
+        later.observe(report(impact(ontoGround(A, 50, 7.5))), 4, OPEN, ship -> true);
+        List<EpisodeRecord> all = new ArrayList<>(later.snapshot().open());
+        all.addAll(later.snapshot().recent());
+        assertEquals(Kind.SUPPORTED, all.stream().filter(e -> e.id().equals(back.id())).findFirst().orElseThrow()
+                .authorization().kind());
+        assertEquals(1, all.stream().filter(e -> e.pulses() == 1).count());
     }
 
     @Test

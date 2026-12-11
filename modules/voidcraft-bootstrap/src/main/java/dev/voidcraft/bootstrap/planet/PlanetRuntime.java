@@ -1692,6 +1692,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         boolean settled = hold.back >= 0 && tick.tick() - hold.back >= CREW_HOLD_SETTLE_TICKS;
         if (!settled && held < CREW_HOLD_MAX_TICKS) { return false; }
         boolean released = ships.holdForCrew(hold.ship, false);
+        if (released) {
+            // Issue #664 (B6): an arrived hull let go in her new world settles as recovery, not as a crash.
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.recovery(hold.ship,
+                    dev.voidcraft.model.collision.ContactAuthorization.Cause.DIMENSION_CHANGED);
+        }
         LOGGER.info("PLANET-CREW-HOLD ship={} heldTicks={} crew={} settled={} released={}", hold.ship.value(), held,
                 hold.crew.size(), settled, released);
         note((settled ? "her crew is held aboard; " : "her crew took too long; ") + "let go ship "

@@ -448,17 +448,20 @@ the ship holds as `grants #664: ...`.
 | Kind | Granted by | Scope | Tolerance | Ends |
 |---|---|---|---|---|
 | `RECOVERY` (`CREATED`) | ship lifecycle `DISCOVERED -> ACTIVE` (assembled, spawned, copied, built from content, launched, loaded) | any body | 12 m/s | seen with no contact for 10 consecutive steps after at least 20, or 200 ticks |
-| `RECOVERY` (`TELEPORTED`, `DIMENSION_CHANGED`, `NEW_INCARNATION`) | A2's tracker refusing a step for that reason (`/vs teleport`, `space go`, a dimension change); a scenario turning a ship in place | any body | 12 m/s | as above |
-| `RECOVERY` (`INITIAL_OVERLAP`) | A2 seeing a ship begin a step in overlap with a body it was never seen to reach | that body only | 12 m/s | as above |
+| `RECOVERY` (`TELEPORTED`, `DIMENSION_CHANGED`, `NEW_INCARNATION`) | A2's tracker refusing a step for that reason (`/vs teleport`, `space go`, a dimension change); a scenario turning a ship in place; `WarpRuntime` letting a held hull go; `PlanetRuntime` ending an arrival's crew hold | any body | 12 m/s | as above |
+| `RECOVERY` (`INITIAL_OVERLAP`) | A2 seeing a ship begin a step in overlap with a body it was never seen to reach; **once per ship per boot** until a teleport, dimension change or new incarnation | that body only | 12 m/s | as above |
 | `RECOVERY` (`BAY_LAUNCH`) | `HangarService` when a launch completes | her carrier only | 12 m/s | as above |
 | `RECOVERY` (`MATCH_STAGING`) | `MatchRuntime` when a ship is sided at staging; at reset her open episodes end `FORGOTTEN` first | any body | 12 m/s | as above |
-| `SUPPORTED` (`SPAWN_PAD`, `DRYDOCK`) | a scenario, spawn or drydock clamp letting a held ship go (`holdStill(false)`) | the world | 10 m/s (a 4 m drop is 8.9 m/s) | 1,200 ticks |
+| `SUPPORTED` (`SPAWN_PAD`, `DRYDOCK`) | a scenario, spawn or drydock clamp letting a held ship go (`holdStill(false)`) | the world | 10 m/s (a 4 m drop is 8.9 m/s) | seen clear of everything (lifted off) as above, or 600 ticks |
 | `CONTROLLED` (`BAY_RECOVERY`) | `HangarService` each tick a recovery runs | craft and carrier | 5 m/s | 40 ticks after the last refresh |
-| `CONTROLLED` (`TRACTOR_DOCK`) | a tractor link latching or changing into DOCK | emitter ship and target | 5 m/s | leaving DOCK or the link ending (12,000 ticks at most) |
+| `CONTROLLED` (`TRACTOR_DOCK`) | a tractor link latching or changing into DOCK | emitter ship and that target | 5 m/s | that link leaving DOCK or ending (12,000 ticks at most) |
 
 Rules: a grant only ever removes impact work, only for its ship and scope, only until it ends, and only while the
 closing speed at first contact is at or under its tolerance. Above it the episode is an **impact** with
-`exceeded=true` (a 60 m/s "docking" is a ram). TOW grants nothing: a towed ship striking her tug is an impact. A
+`exceeded=true` (a 60 m/s "docking" is a ram). A grant a tracker result started is never kept alive by the same
+result repeating. A soft episode never hides a later real impact on the same pair: when a validated witness arrives
+that the grants in force no longer cover (expired, or above tolerance), the soft episode (which holds no work) ends
+`CANCELLED` with reason `AUTHORIZATION_ENDED` and that witness opens an episode of its own. TOW grants nothing: a towed ship striking her tug is an impact. A
 grant named by either participant covers the pair. Anything unrecognized is an impact, classified by A2. A soft
 episode admits no pulse and stays open until the bodies separate, so nothing in the same contact can admit one later;
 `EpisodeRecord` refuses a soft record that carries work. Resting, sleep and wake, chunk loads and `timescale`-skipped
@@ -467,11 +470,15 @@ never persisted or replicated, written by server systems through `SoftContactGra
 player command reaches it. Bounded: 8 grants a ship, 4,096 ships, O(grants of the two participants) per opened
 episode, and a settle pass over ships holding a grant only.
 
-Known limits: a recovering ship (at most 200 ticks) takes no damage from a third body closing at 12 m/s or less; a
-ship with two tractor emitters loses her DOCK grant when either leaves DOCK (the safe direction).
+Known limits: a recovering ship (at most 200 ticks) takes no damage from any body closing at 12 m/s or less (the issue
+asks for "no impact energy from any overlap"); a pad or clamp grant covers the whole world, not a region, for 10 m/s
+or less until she is seen clear of everything; `CONTROLLED` checks relative speed but not alignment (issue section 3.2
+asks for both); match countdown has no hook of its own (staging and reset do).
 
 Verification: `ContactAuthorizationTest` (every rule positive and negative, the 60 m/s dock, a third body ramming a
-recovering ship, expiry by observed state and by timer, the codec and a later boot, schema 1, the inspector, bounds).
+recovering ship, expiry by observed state and by timer, a soft contact followed by a real hit on the same pair, a
+repeated overlap granted once, resting ships purging expired grants, per-target DOCK revocation, the codec and a later
+boot, schema 1, the inspector, bounds).
 The live list in #664 section 7 (sandbox, spawn, hangar, capture, copy, teleport, restart, match) needs the A6 range's
 cases and has not been run yet.
 
