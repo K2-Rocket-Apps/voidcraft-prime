@@ -115,7 +115,11 @@ Lumen gives the warp drive its orders as the crew do (Issue #43, [ADR-0171](deci
 `warp_order` with `arm`, `engage`, `abort`, `resume` or `return` is the Helm's `warp.helm` command, and `warp_confirm`
 is Engineering's `warp.engineering`. Both go through the station pipeline like a press on the warp panel, so a refusal
 (no confirmed route, the field not full, Engineering not yet confirmed, going too fast) comes back in the drive's own
-words. The route a warp flies is the one confirmed on the Helm's star map.
+words. The route a warp flies is the one confirmed on the Helm's star map. `warp_emergency` is the emergency warp
+override (ADR-0171 Amendment 5): the Captain's `warp.command` from the Captain's seat, otherwise the Helm's
+`warp.helm`, which the drive accepts only when nobody is in the Captain's chair. `ship_system_status system=warp`
+carries an `emergency` object (authorised, coils, working coils, whether it is physically possible and what stops it,
+and what it overrides), so Lumen can say why an ordinary warp is held and whether an emergency warp would go.
 
 ### Tools
 
@@ -129,7 +133,7 @@ The systems added after the first catalog are reached through these tools:
 
 | System | Read | Act |
 |---|---|---|
-| Warp drive (#43) | `ship_system_status system=warp` | `warp_order`, `warp_confirm` |
+| Warp drive (#43) | `ship_system_status system=warp` | `warp_order`, `warp_confirm`, `warp_emergency` |
 | Star map and routes (#42) | `navigation_map` (focus, select, page) | `navigation_set_route` (destination key, fastest or safest, or clear) |
 | Planet orbit (#41) | `ship_system_status system=planet` (the latest progress the crew was told) | `planet_orbit` (enter, leave, cancel; body, optional chart point) |
 | Hull defense (ADR-0148) | `ship_system_status system=defense`, `systems_overview section=defense` | `defense_order` (polarize, level 1-4, stealth) |

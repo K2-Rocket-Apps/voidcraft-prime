@@ -148,6 +148,24 @@ public final class WarpVisuals {
         return (reducedMotion ? 0.5 : 1.0) * (1 - t);
     }
 
+    /**
+     * The shock thrown out of the vanishing point as the tunnel collapses, at arrival or drop-out.
+     *
+     * @param now the clock
+     * @return 1 the moment the tunnel starts to collapse, falling to 0 as it is gone; 0 otherwise
+     */
+    public double exitShock(long now) {
+        if (collapseAt == Long.MIN_VALUE || now < collapseAt || now - collapseAt >= COLLAPSE_NANOS) {
+            return 0;
+        }
+        return 1 - (now - collapseAt) / (double) COLLAPSE_NANOS;
+    }
+
+    /** @return whether the drive is on an emergency warp (ADR-0171 Amendment 5): its effects burn amber and red */
+    public boolean emergency() {
+        return current.emergency();
+    }
+
     /** @return whether the last flash was an emergency drop-out's, so it is drawn red */
     public boolean flashRed() {
         return flashRed;
@@ -185,12 +203,13 @@ public final class WarpVisuals {
         Progress p = current;
         return switch (p.state()) {
             case IDLE -> p.refusal() == Warp.Refusal.NONE ? "WARP DRIVE IDLE" : "WARP DRIVE STOOD DOWN";
-            case VALIDATING -> "WARP DRIVE ARMED  " + arrow(p);
-            case CHARGING -> (p.refusal() == Warp.Refusal.NONE ? "CHARGING WARP FIELD  " : "WARP FIELD HOLDING  ")
-                    + arrow(p);
-            case READY -> "WARP FIELD READY  " + arrow(p);
-            case ENGAGING -> "ENGAGING  " + arrow(p);
-            case TRANSIT -> "WARP  " + arrow(p);
+            case VALIDATING -> (p.emergency() ? "EMERGENCY WARP AUTHORIZED  " : "WARP DRIVE ARMED  ") + arrow(p);
+            case CHARGING -> (p.emergency() ? p.refusal() == Warp.Refusal.NONE ? "EMERGENCY WARP FIELD CHARGING  "
+                    : "EMERGENCY WARP HOLDING  " : p.refusal() == Warp.Refusal.NONE ? "CHARGING WARP FIELD  "
+                    : "WARP FIELD HOLDING  ") + arrow(p);
+            case READY -> (p.emergency() ? "EMERGENCY WARP READY  " : "WARP FIELD READY  ") + arrow(p);
+            case ENGAGING -> (p.emergency() ? "ENGAGING EMERGENCY WARP  " : "ENGAGING  ") + arrow(p);
+            case TRANSIT -> (p.emergency() ? "EMERGENCY WARP  " : "WARP  ") + arrow(p);
             case DROPPING_OUT -> "EMERGENCY DROP OUT";
             case ARRIVING -> "DROPPING OUT OF WARP";
             case COOLDOWN -> "WARP COILS VENTING";
@@ -206,10 +225,12 @@ public final class WarpVisuals {
             return p.refusal().text() + (p.refusal().fix().isEmpty() ? "" : ": " + p.refusal().fix());
         }
         return switch (p.state()) {
-            case VALIDATING -> "checking her systems";
+            case VALIDATING -> p.emergency() ? String.format(Locale.ROOT, "checking what she has left: %d of %d coils"
+                    + " working", p.functionalCoils(), p.coils()) : "checking her systems";
             case CHARGING -> String.format(Locale.ROOT, "field %d%%  coils %d%%%s", p.chargePermille() / 10,
                     p.coilHeatPermille() / 10, p.etaTicks() > 0 ? "  full in " + time(p.etaTicks()) : "");
-            case READY -> p.confirmed() ? "Engineering confirms. ENGAGE when ready."
+            case READY -> p.emergency() ? "Engineering confirmation overridden. ENGAGE when ready."
+                    : p.confirmed() ? "Engineering confirms. ENGAGE when ready."
                     : "awaiting Engineering's confirmation";
             case ENGAGING -> "the bubble is forming";
             case TRANSIT -> String.format(Locale.ROOT, "%d%%  arrival in %s  coils %d%%", p.progressPermille() / 10,
@@ -272,7 +293,8 @@ public final class WarpVisuals {
             case CORE_OFFLINE, CORE_OVERHEATED, COOLING_FAILED -> "reactor";
             case INSUFFICIENT_POWER -> "power";
             case NAVIGATION_LOST -> "navigation";
-            case UNSAFE_CONDITION, DESTROYED -> "ship condition";
+            case UNSAFE_CONDITION, DESTROYED, MISSION_KILLED -> "ship condition";
+            case NO_FUNCTIONAL_COIL -> "a warp coil working";
             case DESTINATION_UNAVAILABLE -> "destination";
             case BLOCKED -> "lane clear";
             case IN_GRAVITY_WELL -> "clear of gravity wells";

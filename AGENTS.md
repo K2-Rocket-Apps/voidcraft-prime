@@ -1071,6 +1071,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   and `verification/warp-visuals/capture.sh` (`WARP_VISUALS_UI=1`: every order through the panels) are the live
   checks; run nothing else under Gradle meanwhile. `python3 scripts/render-warp-sounds.py` and
   `scripts/render-warp-blocks.py` regenerate the cues and the coil models.
+  The emergency override (ADR-0171 Amendment 5) is `/warp emergency`, the panels' held EMERGENCY WARP key, Lumen's
+  `warp_emergency` and `/voidcraftdev warp <ship> emergency`. The tunnel and screen effects (Amendment 6) are
+  prototyped in `verification/warp-visuals/prototype/index.html`, which opens in a browser.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).

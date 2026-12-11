@@ -131,7 +131,31 @@ final class SystemReadTools {
                 .put("chargePercent", p.chargePermille() / 10).put("coilHeatPercent", p.coilHeatPermille() / 10)
                 .put("progressPercent", p.progressPermille() / 10).put("etaSeconds", p.etaTicks() / 20)
                 .put("engineeringConfirmed", p.confirmed()).put("refusal", words(p.refusal()))
-                .put("dropCause", words(p.dropCause())).put("checklist", JsonValue.array(checks)).build();
+                .put("dropCause", words(p.dropCause())).put("checklist", JsonValue.array(checks))
+                .put("emergency", emergency(p)).build();
+    }
+
+    /**
+     * ADR-0171 Amendment 5: what the emergency override is doing or would do, in the words the warp panel shows:
+     * whether it is authorised, her coils and how many work, whether anything physical still stops her and what, and
+     * which safety procedures it overrides.
+     */
+    private static JsonValue.Obj emergency(Warp.Progress p) {
+        List<JsonValue> overridden = new ArrayList<>();
+        for (Warp.Refusal refusal : p.overridden()) {
+            overridden.add(JsonValue.of(refusal.text()));
+        }
+        JsonValue.ObjBuilder body = JsonValue.object().put("authorised", p.emergency())
+                .put("coils", p.coils()).put("workingCoils", p.functionalCoils())
+                .put("physicallyPossible", p.emergencyPossible())
+                .put("overrides", JsonValue.array(overridden));
+        if (!p.emergencyPossible()) {
+            body.put("blockedBy", p.emergencyBlock().text());
+            if (!p.emergencyBlock().fix().isEmpty()) {
+                body.put("fix", p.emergencyBlock().fix());
+            }
+        }
+        return body.build();
     }
 
     private static JsonValue.Obj planetBody(PlanetTransition.Progress p) {

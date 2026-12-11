@@ -33,8 +33,11 @@ public final class WarpSaveCodec {
 
     /** The file's magic: {@code VCWP}. */
     public static final int MAGIC = 0x56435750;
-    /** The schema this build writes, and the newest it reads. */
-    public static final int SCHEMA = 1;
+    /**
+     * The schema this build writes, and the newest it reads. Schema 2 (ADR-0171 Amendment 5) appends each record's
+     * emergency override; a schema 1 file is read as every warp ordinary, which is what it was.
+     */
+    public static final int SCHEMA = 2;
     /** The largest file this build reads. */
     public static final int MAX_BYTES = 8 * 1024 * 1024;
     /** The most ship entries a file holds. */
@@ -158,7 +161,7 @@ public final class WarpSaveCodec {
             int ships = bounded(in.readInt(), MAX_SHIPS, "ships");
             List<ShipEntry> entries = new ArrayList<>(ships);
             for (int i = 0; i < ships; i++) {
-                WarpRecord record = readRecord(in);
+                WarpRecord record = readRecord(in, schema);
                 entries.add(new ShipEntry(record, readJournal(in, record.ship())));
             }
             int crewCount = bounded(in.readInt(), MAX_CREW, "crew records");
@@ -195,9 +198,10 @@ public final class WarpSaveCodec {
         out.writeUTF(r.refusal().name());
         out.writeInt(r.lowPowerTicks());
         writeLeg(out, r.interrupted());
+        out.writeBoolean(r.emergency());
     }
 
-    private static WarpRecord readRecord(DataInputStream in) throws IOException {
+    private static WarpRecord readRecord(DataInputStream in, int schema) throws IOException {
         ShipKey ship = new ShipKey(in.readLong());
         State state = State.valueOf(text(in));
         long request = in.readLong();
@@ -215,8 +219,9 @@ public final class WarpSaveCodec {
         Refusal refusal = Refusal.valueOf(text(in));
         int lowPower = in.readInt();
         Optional<WarpLeg> interrupted = readLeg(in);
+        boolean emergency = schema >= 2 && in.readBoolean();
         return new WarpRecord(ship, state, request, since, leg, charge, served, spent, heat, confirmed, transitStart,
-                transitTicks, reached, cause, refusal, lowPower, interrupted);
+                transitTicks, reached, cause, refusal, lowPower, interrupted, emergency);
     }
 
     private static void writeLeg(DataOutputStream out, Optional<WarpLeg> leg) throws IOException {

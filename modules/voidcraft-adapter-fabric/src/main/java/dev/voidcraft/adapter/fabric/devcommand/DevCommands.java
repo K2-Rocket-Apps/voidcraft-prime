@@ -133,7 +133,10 @@ public final class DevCommands {
                                 StringArgumentType.getString(ctx, "request"))))));
     }
 
-    /** {@code warp status | <here|ship> inspect|arm|confirm|engage|abort|resume|return} (Issue #43, ADR-0171). */
+    /**
+     * {@code warp status | <here|ship> inspect|arm|confirm|engage|abort|resume|return|emergency} (Issue #43, ADR-0171;
+     * {@code emergency} is Amendment 5's override).
+     */
     private static LiteralArgumentBuilder<CommandSourceStack> warpCommands() {
         return Commands.literal("warp")
                 .executes(ctx -> runReporting(ctx, () -> String.join("\n", requireGateway().warp("status"))))

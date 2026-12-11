@@ -170,7 +170,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Predicate<ShipKey> policyHold,
             Function<ShipKey, List<dev.voidcraft.model.station.StationSession>> sessions,
             BiConsumer<ShipKey, String> crewMessage,
-            java.util.function.Consumer<ShipKey> overboardAlert) {
+            java.util.function.Consumer<ShipKey> overboardAlert,
+            BiConsumer<ShipKey, dev.voidcraft.model.alert.ShipAlertKind> alarm) {
         public Sources {
             Objects.requireNonNull(registry, "registry");
             Objects.requireNonNull(allocation, "allocation");
@@ -184,6 +185,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Objects.requireNonNull(sessions, "sessions");
             Objects.requireNonNull(crewMessage, "crewMessage");
             Objects.requireNonNull(overboardAlert, "overboardAlert");
+            Objects.requireNonNull(alarm, "alarm");
         }
     }
 
@@ -318,6 +320,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final double EVENT_RANGE = 16_000;
     /** Ticks between progress records while a drive is busy (4 a second). */
     public static final int PROGRESS_INTERVAL = 5;
+
+    /** Ticks between assessments of a crewed ship whose drive is at rest (ADR-0171 Amendment 5). */
+    public static final int ASSESS_INTERVAL = 20;
     /** Issue #43, ADR-0171 D7: the hazards the server knows, jar and operator overlay. */
     private List<dev.voidcraft.domain.warp.WarpHazards.Spec> hazards = List.of();
     private long clock;
@@ -501,10 +506,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public Warp.Progress progressOf(ShipKey ship) {
         WarpRecord r = recordOf(ship);
-        if (r.state() == State.IDLE && r.request() == 0) {
+        WarpFacts facts = lastFacts.get(ship);
+        if (r.state() == State.IDLE && r.request() == 0 && facts == null) {
             return Warp.Progress.idle();
         }
-        WarpFacts facts = lastFacts.get(ship);
         long required = facts == null ? 0 : Math.max(1, facts.drive().requiredWattTicks());
         int charge = facts == null ? 0 : (int) Math.min(1000, r.chargeWattTicks() * 1000 / required);
         long eta = 0;
@@ -521,12 +526,36 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         List<Warp.Check> checks = facts == null || !arming ? List.of() : machine.checklist(r, facts);
         int reached = r.state() == State.TRANSIT ? WarpMachine.reachedAt(r, clock) : r.reachedPermille();
         Optional<WorldVector> heading = r.leg().flatMap(l -> direction(r.ship(), l));
+        // ADR-0171 Amendment 5: what the emergency override would do, from the same facts the checklist reads.
+        int coils = facts == null ? 0 : Math.min(Warp.Progress.MAX_COILS, facts.drive().coils());
+        int functional = facts == null ? 0 : Math.min(coils, facts.drive().functional());
+        Refusal block = facts == null ? Refusal.UNAVAILABLE : machine.emergencyBlock(r, facts);
+        List<Refusal> overridden = facts == null || !arming ? List.of() : WarpMachine.overridden(r, facts);
         return new Warp.Progress(r.request(), r.state(), r.refusal(), r.dropCause(),
                 clip(r.leg().map(WarpLeg::fromName).orElse("")), clip(r.leg().map(WarpLeg::toName).orElse("")),
                 charge, (int) Math.min(Warp.Progress.MAX_HEAT_PERMILLE, r.heatMicro() / 1000),
                 Math.min(1000, reached), eta, r.confirmed(), heading.map(h -> (float) h.x()).orElse(0f),
                 heading.map(h -> (float) h.z()).orElse(0f), checks.size() > Warp.Progress.MAX_CHECKS
-                        ? checks.subList(0, Warp.Progress.MAX_CHECKS) : checks);
+                        ? checks.subList(0, Warp.Progress.MAX_CHECKS) : checks, r.emergency(), coils, functional,
+                block, overridden.size() > Warp.Progress.MAX_OVERRIDES
+                        ? overridden.subList(0, Warp.Progress.MAX_OVERRIDES) : overridden);
+    }
+
+    /**
+     * ADR-0171 Amendment 5: her progress judged from facts gathered now, so a reader (Lumen's ship_system_status, the
+     * developer inspection) can say whether an emergency warp is physically possible and what it would override even
+     * for a drive nobody has armed. One gather, on the server thread, read only: it changes no record and draws no
+     * power.
+     *
+     * @param ship a ship
+     * @return her progress, with the emergency fields from this tick's facts when she is loaded
+     */
+    public Warp.Progress assess(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        if (!recovering.containsKey(ship)) {
+            ships.directory().resolve(ship).value().ifPresent(handle -> gather(handle, recordOf(ship)));
+        }
+        return progressOf(ship);
     }
 
     private static String clip(String name) {
@@ -553,7 +582,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WarpRecord record = recordOf(ship.ship());
         WarpFacts facts = gather(ship, record);
         boolean helmConfirms = !hasStation(ship.ship());
-        WarpMachine.Step step = machine.command(record, intent, actor, helmConfirms, facts, clock);
+        // ADR-0171 Amendment 5: the Helm authorises an emergency warp only on a ship with nobody in the Captain's
+        // chair (a one-seat ship, a ship flown short-handed); with a Captain seated it is the Captain's decision.
+        boolean helmCommands = !hasSeated(ship.ship(), dev.voidcraft.model.station.StationRoles.CAPTAIN);
+        WarpMachine.Step step = machine.command(record, intent, actor,
+                new WarpMachine.Authority(helmConfirms, helmCommands || helmConfirms), facts, clock);
         LOGGER.info("WARP-COMMAND ship={} intent={} actor={} state={} answer={}", ship.ship(), intent, actor,
                 record.state(), step.refusal());
         if (step.accepted()) {
@@ -567,10 +600,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * is theirs; when nobody does (a one-seat ship, a ship flown short-handed), the Helm confirms her own warp.
      */
     private boolean hasStation(ShipKey ship) {
+        return hasSeated(ship, dev.voidcraft.model.station.StationRoles.ENGINEERING)
+                || hasSeated(ship, dev.voidcraft.model.station.StationRoles.CAPTAIN);
+    }
+
+    /** Whether a crew member (not a server seat) holds an open session of this role on her. */
+    private boolean hasSeated(ShipKey ship, dev.voidcraft.model.station.StationRole role) {
         for (dev.voidcraft.model.station.StationSession session : sources.sessions().apply(ship)) {
             if (session.state() == dev.voidcraft.model.station.SessionState.OPEN && !session.serverSeat()
-                    && (session.role().equals(dev.voidcraft.model.station.StationRoles.ENGINEERING)
-                    || session.role().equals(dev.voidcraft.model.station.StationRoles.CAPTAIN))) {
+                    && session.role().equals(role)) {
                 return true;
             }
         }
@@ -812,6 +850,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 queueLaneMove(ship, step.record(), move);
             } else if (effect instanceof WarpEffect.Alert alert) {
                 sources.crewMessage().accept(key, alert.text());
+            } else if (effect instanceof WarpEffect.Alarm alarm) {
+                sources.alarm().accept(key, alarm.kind());
             }
         }
         State now = step.record().state();
@@ -1871,22 +1911,38 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /**
      * Each ship's progress to her own crew (ADR-0171 D8): on any change and four times a second while her drive is
      * busy, and once more when it falls idle, so the HUD and the tunnel follow committed state and nothing else.
+     *
+     * <p>ADR-0171 Amendment 5: a drive at rest is not stepped, so nothing else gathers her facts. Once a second each
+     * ship that carries a player and whose drive is not busy is assessed (one read-only gather a ship), and her crew
+     * are sent it when what the warp panel shows (the checklist, the working coils, what blocks or would be overridden
+     * by an emergency warp) has changed, so the panel never reports a stale reason she can or cannot leave.
      */
     private void sendProgress() {
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) {
             return;
         }
-        for (ShipKey ship : records.keySet()) {
-            Warp.Progress progress = progressOf(ship);
+        java.util.Set<ShipKey> crewed = new java.util.HashSet<>();
+        if (clock % ASSESS_INTERVAL == 0) {
+            for (ServerPlayer player : players) {
+                ships.shipCarrying(player).ifPresent(crewed::add);
+            }
+        }
+        java.util.Set<ShipKey> considered = new java.util.HashSet<>(records.keySet());
+        considered.addAll(crewed);
+        for (ShipKey ship : considered) {
+            boolean assessed = crewed.contains(ship) && !busy(recordOf(ship).state());
+            Warp.Progress progress = assessed ? assess(ship) : progressOf(ship);
             Warp.Progress before = lastSent.get(ship);
-            boolean busy = progress.state() != State.IDLE && progress.state() != State.QUARANTINED;
+            boolean busy = busy(progress.state());
             boolean changed = before == null || before.state() != progress.state()
-                    || before.refusal() != progress.refusal() || before.confirmed() != progress.confirmed();
+                    || before.refusal() != progress.refusal() || before.confirmed() != progress.confirmed()
+                    || before.emergency() != progress.emergency() || !sameReadiness(before, progress);
             if (!changed && (!busy || clock % PROGRESS_INTERVAL != 0)) {
                 continue;
             }
-            if (progress.state() == State.IDLE && before == null) {
+            // A ship at rest that has never been told anything is told only once she has a warp drive to report.
+            if (progress.state() == State.IDLE && before == null && !(assessed && progress.coils() > 0)) {
                 continue;
             }
             lastSent.put(ship, progress);
@@ -1894,6 +1950,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, progress);
             }
         }
+    }
+
+    private static boolean busy(State state) {
+        return state != State.IDLE && state != State.QUARANTINED;
+    }
+
+    /** Whether two reports agree on everything the warp panel shows about whether, and how, she could leave. */
+    private static boolean sameReadiness(Warp.Progress a, Warp.Progress b) {
+        return a.coils() == b.coils() && a.functionalCoils() == b.functionalCoils()
+                && a.emergencyBlock() == b.emergencyBlock() && a.overridden().equals(b.overridden())
+                && a.checks().equals(b.checks());
     }
 
     private List<ServerPlayer> crewOf(ShipKey ship, List<ServerPlayer> players) {
@@ -2003,10 +2070,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 && (record.state().inWarp() || freeSlot() >= 0);
         boolean bubbleFull = record.state() == State.READY
                 && (bubbleCount(ship, true) > MAX_PLAYERS || bubbleCount(ship, false) > MAX_ENTITIES);
+        ShipCombatStatus combat = sources.combatStatus().status(key);
         WarpFacts facts = new WarpFacts(config.enabled() || record.state().inWarp(), route, driveFacts, core,
                 navigationOk(key), sources.condition().current(key).level() == AlertLevel.CRITICAL,
-                sources.combatStatus().status(key) != ShipCombatStatus.OPERATIONAL, speed, inSpace, inWell,
-                sources.blockers().apply(key), sources.policyHold().test(key), destination, bubbleFull);
+                combat != ShipCombatStatus.OPERATIONAL, speed, inSpace, inWell,
+                sources.blockers().apply(key), sources.policyHold().test(key), destination, bubbleFull,
+                // ADR-0171 Amendment 5: an ordinary warp is refused out of the fight either way; an emergency warp
+                // tells the two apart, and only ADR-0121's terminal DESTROYED holds it.
+                combat == ShipCombatStatus.MISSION_KILLED);
         lastFacts.put(key, facts);
         return facts;
     }

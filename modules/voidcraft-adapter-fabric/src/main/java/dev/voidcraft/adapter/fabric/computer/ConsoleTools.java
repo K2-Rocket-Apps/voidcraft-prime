@@ -121,8 +121,9 @@ public final class ConsoleTools {
                 // Issue #43 (ADR-0171 D4): the warp drive's orders, the station commands the warp panel sends.
                 tool("warp_order", "Give the warp drive an order as the Helm: arm (check her systems and charge the"
                         + " field for the confirmed route's warp leg), engage (go to warp once the field is full and"
-                        + " Engineering has confirmed), abort (drop out now), resume (carry on down the lane after"
-                        + " dropping out) or return (go back along it). Every refusal says what is wrong.",
+                        + " Engineering has confirmed, or an emergency warp is authorised), abort (drop out now),"
+                        + " resume (carry on down the lane after dropping out) or return (go back along it). Every"
+                        + " refusal says what is wrong.",
                         Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
                                 .choice("order", "the order", WARP_ORDERS, true).build(),
                         c -> submit(StationCommandKinds.WARP_HELM, CommandTarget.NONE,
@@ -131,6 +132,20 @@ public final class ConsoleTools {
                         + " engages.", Set.of(CommandDomain.POWER), ToolSchema.none(),
                         c -> submit(StationCommandKinds.WARP_ENGINEERING, CommandTarget.NONE,
                                 new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.CONFIRM))),
+                // ADR-0171 Amendment 5: the emergency override, the key the Captain's warp panel holds down. From the
+                // Captain's chair it is the Captain's warp.command; from anywhere else it is the Helm's warp.helm,
+                // which the warp runtime accepts only on a ship with nobody in the Captain's chair.
+                tool("warp_emergency", "Authorise an EMERGENCY WARP on the confirmed route, only when the speaker"
+                        + " clearly orders one: it overrides Engineering's confirmation, critical condition, a mission"
+                        + " kill, damaged coils and reactor heat warnings for this one warp, never her physical limits"
+                        + " (working coils, power, navigation, the route, the field). A warp already charging keeps"
+                        + " its field. Read ship_system_status system=warp first to say what it overrides and whether"
+                        + " anything physical still stops her; then warp_order engage once the field is full.",
+                        Set.of(CommandDomain.COMMAND, CommandDomain.NAVIGATION), ToolSchema.none(),
+                        c -> submit(c.caller().own().filter(seat -> seat.domains().contains(CommandDomain.COMMAND))
+                                .isPresent() ? StationCommandKinds.WARP_COMMAND : StationCommandKinds.WARP_HELM,
+                                CommandTarget.NONE,
+                                new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.EMERGENCY))),
                 tool("transporter_recall_crew", "Beam a crew member home by their communicator's number from"
                         + " transporter_status. They are asked first unless they agreed in advance; an emergency"
                         + " extraction needs their emergency consent and a real emergency.",

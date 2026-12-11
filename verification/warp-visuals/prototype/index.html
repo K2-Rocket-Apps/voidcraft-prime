@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voidcraft warp effects prototype</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; color: #cfe6ff; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #ui { position: fixed; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100vw - 24px); }
+  #ui button, #ui label { background: rgba(8, 20, 36, .78); border: 1px solid #2c5b86; color: #cfe6ff; padding: 6px 10px; border-radius: 4px; font: inherit; cursor: pointer; user-select: none; }
+  #ui button.on { border-color: #7fe6ff; color: #fff; box-shadow: 0 0 8px #3fb6ff; }
+  #ui label input { margin: 0 6px 0 0; vertical-align: -2px; }
+  #strip { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); padding: 6px 18px; background: rgba(0, 10, 24, .72); border: 1px solid #7fe6ff; text-align: center; min-width: 280px; }
+  #strip .h { color: #7fe6ff; } #strip.amber { border-color: #ffc24d; } #strip.amber .h { color: #ffc24d; }
+  #strip.red { border-color: #ff5a5a; } #strip.red .h { color: #ff5a5a; }
+  #strip .bar { height: 3px; background: #203040; margin-top: 4px; } #strip .bar i { display: block; height: 3px; background: currentColor; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="strip"><div class="h">WARP DRIVE IDLE</div><div class="d"></div><div class="bar"><i style="width:0"></i></div></div>
+<div id="ui">
+  <button data-run="normal" class="on">Warp</button>
+  <button data-run="emergency">Emergency warp</button>
+  <button data-run="dropout">Emergency drop-out</button>
+  <button data-run="turbulence">Turbulence</button>
+  <label><input type="checkbox" id="fast">Fast graphics</label>
+  <label><input type="checkbox" id="motion">Reduced motion</label>
+  <label><input type="checkbox" id="flash">Reduced flash</label>
+  <label><input type="checkbox" id="safe">Colour-safe</label>
+  <label><input type="checkbox" id="pause">Pause</label>
+</div>
+<script>
+"use strict";
+// This prototype is a line-for-line model of WarpTunnel.java and WarpHud.java (Issue #43 effects overhaul): every layer,
+// constant and colour below is the one the client draws, so what looks right here looks the same in the game. The
+// game draws additive POSITION_COLOR quads in the space sky's camera-rotation frame, and the HUD in GUI pixels; so do we.
+
+// ---------------------------------------------------------------- the shared hash (WarpFx.hash)
+function hash(index, channel) {
+  let h = (Math.imul(index, 0x9E3779B1) + Math.imul(channel, 0x85EBCA77)) | 0;
+  h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D);
+  h ^= h >>> 12; h = Math.imul(h, 0x297A2D39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const smooth = (e0, e1, x) => { const t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+
+// ---------------------------------------------------------------- WebGL: a POSITION_COLOR pipeline like Minecraft's
+const canvas = document.getElementById("c");
+const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
+const vs = `attribute vec3 p; attribute vec4 c; uniform mat4 m; varying vec4 v; void main(){ v=c; gl_Position=m*vec4(p,1.0); }`;
+const fs = `precision mediump float; varying vec4 v; void main(){ gl_FragColor=v; }`;
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, fs));
+gl.linkProgram(prog); gl.useProgram(prog);
+const aP = gl.getAttribLocation(prog, "p"), aC = gl.getAttribLocation(prog, "c"), uM = gl.getUniformLocation(prog, "m");
+const glBuf = gl.createBuffer();
+
+// A buffer builder in QUADS mode: four vertices a quad, split into two triangles at the end, as the game's is.
+class Buffer {
+  constructor() { this.data = []; this.quad = []; this.count = 0; }
+  vertex(x, y, z, r, g, b, a) {
+    this.quad.push([x, y, z, r / 255, g / 255, b / 255, Math.max(0, Math.min(255, a)) / 255]);
+    if (this.quad.length === 4) {
+      const [q0, q1, q2, q3] = this.quad;
+      for (const v of [q0, q1, q2, q0, q2, q3]) this.data.push(...v);
+      this.quad = []; this.count += 6;
+    }
+  }
+  end(matrix, additive) {
+    if (this.count === 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, glBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.data), gl.STREAM_DRAW);
+    gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aC);
+    gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(aC, 4, gl.FLOAT, false, 28, 12);
+    gl.uniformMatrix4fv(uM, false, matrix);
+    gl.enable(gl.BLEND);
+    if (additive) gl.blendFunc(gl.SRC_ALPHA, gl.ONE); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, 0, this.count);
+    this.data = []; this.count = 0;
+  }
+}
+
+function perspective(fovY, aspect, near, far) {
+  const f = 1 / Math.tan(fovY / 2), nf = 1 / (near - far);
+  return [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0];
+}
+function mul(a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s;
+  }
+  return o;
+}
+// The view: yaw about y, pitch about x, looking down -z (the game's sky pose is the camera rotation alone).
+function view(yaw, pitch) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const ry = [cy, 0, sy, 0, 0, 1, 0, 0, -sy, 0, cy, 0, 0, 0, 0, 1];
+  const rx = [1, 0, 0, 0, 0, cp, -sp, 0, 0, sp, cp, 0, 0, 0, 0, 1];
+  return mul(rx, ry);
+}
+function ortho(w, h) { return [2 / w, 0, 0, 0, 0, -2 / h, 0, 0, 0, 0, -1, 0, -1, 1, 0, 1]; }
+
+// ---------------------------------------------------------------- WarpFx: palettes
+// Each palette: [core, hot, cool, deep, accent] as RGB.
+const PALETTES = {
+  normal: [[255, 255, 255], [140, 225, 255], [70, 140, 255], [120, 70, 255], [255, 110, 230]],
+  emergency: [[255, 244, 225], [255, 190, 90], [255, 110, 40], [210, 30, 40], [255, 60, 120]],
+  safe: [[255, 255, 255], [150, 200, 255], [90, 150, 255], [60, 90, 200], [255, 185, 100]],
+};
+function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+function palette(emergency, colorSafe, shudder) {
+  const base = colorSafe ? PALETTES.safe : emergency ? PALETTES.emergency : PALETTES.normal;
+  if (shudder <= 0 || colorSafe) return base;
+  const red = PALETTES.emergency;
+  return base.map((c, i) => mix(c, red[i], Math.min(0.7, shudder * 0.8)));
+}
+
+// ---------------------------------------------------------------- WarpTunnel: the sky layer
+const T = {
+  VANISH: 220, FAR: 300, NEAR: -30,
+  FANCY_STREAKS: 700, FAST_STREAKS: 240, FANCY_NEAR: 70, FAST_NEAR: 24,
+  FANCY_RIBBONS: 14, FAST_RIBBONS: 7, RIBBON_STEPS: 40, RINGS: 7, CLOUDS: 18, RING_SEGMENTS: 56,
+};
+// The tube narrows toward the vanishing point, so the walls read as a corridor, not a cylinder.
+function tubeRadius(along) { return 9 + 27 * Math.pow(1 - clamp01(along / T.FAR), 1.25); }
+
+function WarpTunnel(buf, basis, f) {
+  const P = f.palette;
+  if (f.tunnel > 0) {
+    clouds(buf, basis, f, P);
+    ribbons(buf, basis, f, P, false);
+    ribbons(buf, basis, f, P, true);
+    rings(buf, basis, f, P);
+    streaks(buf, basis, f, P);
+    vanishing(buf, basis, f, P);
+    destination(buf, basis, f, P);
+  }
+  if (f.stretch > 0) spinUp(buf, basis, f, P);
+  if (f.exit > 0) exitShock(buf, basis, f, P);
+}
+
+// A point in the tunnel frame: along the axis, then round it.
+function at(basis, along, angle, radius) {
+  const s = Math.cos(angle) * radius, u = Math.sin(angle) * radius;
+  return [basis.dx * along + basis.rx * s, u, basis.dz * along + basis.rz * s];
+}
+
+function streaks(buf, basis, f, P) {
+  const far = f.fancy ? T.FANCY_STREAKS : T.FAST_STREAKS;
+  const near = f.fancy ? T.FANCY_NEAR : T.FAST_NEAR;
+  const motion = f.reducedMotion ? 0.12 : 1;
+  // Speed and length follow the field: full in transit, folding back into points as it collapses.
+  const fold = Math.pow(f.tunnel, 1.5);
+  const span = T.FAR - T.NEAR;
+  for (let i = 0; i < far + near; i++) {
+    const close = i >= far;
+    const angle = hash(i, 1) * Math.PI * 2;
+    const radius = close ? 2.5 + 26 * hash(i, 2) : 5 + 28 * Math.pow(hash(i, 2), 0.8);
+    const speed = (close ? 420 : 180 + 140 * hash(i, 4)) * motion * (0.35 + 0.65 * f.tunnel) * (1 + 0.35 * f.progress);
+    const along = T.FAR - ((hash(i, 3) * span + f.seconds * speed) % span);
+    const length = ((close ? 40 + 70 * hash(i, 5) : 10 + 34 * hash(i, 5)) * motion + 1.5) * fold;
+    const appear = smooth(T.FAR, T.FAR - 90, along) * smooth(T.NEAR, T.NEAR + 25, along);
+    const alpha = f.tunnel * appear * (0.45 + 0.55 * hash(i, 6)) * (close ? 1 : 0.8);
+    const tint = hash(i, 7) < 0.6 ? P[1] : hash(i, 7) < 0.85 ? P[2] : P[4];
+    const head = at(basis, along, angle, radius);
+    const tail = at(basis, along + length, angle, radius);
+    const width = close ? 0.1 + 0.16 * hash(i, 8) : 0.05 + 0.1 * hash(i, 8);
+    if (close || f.fancy) segment(buf, head, tail, width * 3.2, tint, tint, alpha * 0.14);
+    segment(buf, head, tail, width, P[0], tint, alpha);
+  }
+}
+
+function ribbons(buf, basis, f, P, sheath) {
+  const count = f.fancy ? T.FANCY_RIBBONS : T.FAST_RIBBONS;
+  const steps = f.fancy ? T.RIBBON_STEPS : 24;
+  const motion = f.reducedMotion ? 0.15 : 1;
+  const spin = f.seconds * 0.55 * motion;
+  const flow = f.seconds * 9 * motion;
+  const half = sheath ? 0.34 : 0.07;
+  for (let k = 0; k < count; k++) {
+    const base = (k / count) * Math.PI * 2 + hash(k, 21) * 0.4;
+    const twist = (k % 2 === 0 ? 1 : -1) * (0.012 + 0.008 * hash(k, 22));
+    const colour = k % 3 === 0 ? P[3] : k % 3 === 1 ? P[2] : P[1];
+    // An unstable emergency field flickers.
+    const flicker = f.emergency ? 0.65 + 0.35 * Math.sin(f.seconds * (23 + 9 * hash(k, 23)) + k) : 1;
+    let prev = null;
+    for (let j = 0; j <= steps; j++) {
+      const along = -10 + (j / steps) * (T.FAR - 10 - 20);
+      const angle = base + twist * along + spin;
+      const radius = tubeRadius(along) + 1.6 * Math.sin(along * 0.05 + k * 1.3 + f.seconds * 2 * motion);
+      const pulse = Math.pow(0.5 + 0.5 * Math.sin(along * 0.06 + flow + k * 1.7), 3);
+      const fade = smooth(-10, 22, along) * smooth(T.FAR - 20, T.FAR - 90, along);
+      const a = f.tunnel * fade * flicker * (sheath ? 0.035 : 0.06 + 0.5 * pulse);
+      const c = sheath ? colour : mix(colour, P[0], pulse * 0.6);
+      const edge = [at(basis, along, angle - half, radius), at(basis, along, angle + half, radius)];
+      if (prev) {
+        buf.vertex(...prev.edge[0], ...prev.c, prev.a * 255);
+        buf.vertex(...prev.edge[1], ...prev.c, prev.a * 255);
+        buf.vertex(...edge[1], ...c, a * 255);
+        buf.vertex(...edge[0], ...c, a * 255);
+      }
+      prev = { edge, c, a };
+    }
+  }
+}
+
+function rings(buf, basis, f, P) {
+  const motion = f.reducedMotion ? 0.1 : 1;
+  const span = T.FAR + 20;
+  for (let m = 0; m < T.RINGS; m++) {
+    const along = T.FAR - ((f.seconds * 170 * motion * (0.4 + 0.6 * f.tunnel) + m * span / T.RINGS) % span);
+    if (along < -8) continue;
+    const appear = smooth(T.FAR, T.FAR - 120, along) * smooth(-8, 30, along);
+    const r = tubeRadius(along) * 0.97;
+    const c = m % 2 === 0 ? P[1] : P[4];
+    ring(buf, basis, along, r, 0.5 + along * 0.004, c, f.tunnel * appear * 0.75, T.RING_SEGMENTS);
+    ring(buf, basis, along, r, 2.5 + along * 0.012, c, f.tunnel * appear * 0.13, T.RING_SEGMENTS);
+  }
+}
+
+function clouds(buf, basis, f, P) {
+  const motion = f.reducedMotion ? 0.1 : 1;
+  const span = T.FAR;
+  for (let i = 0; i < T.CLOUDS; i++) {
+    const along = T.FAR - ((hash(i, 31) * span + f.seconds * 70 * motion) % span);
+    const angle = hash(i, 32) * Math.PI * 2 + f.seconds * 0.2 * motion;
+    const off = tubeRadius(along) * (0.55 + 0.3 * hash(i, 33));
+    const centre = at(basis, along, angle, off);
+    const c = hash(i, 34) < 0.5 ? P[3] : P[4];
+    const appear = smooth(T.FAR, T.FAR - 100, along) * smooth(0, 40, along);
+    disc(buf, basis, centre, 14 + 22 * hash(i, 35), c, f.tunnel * appear * 0.07, 0);
+  }
+}
+
+function vanishing(buf, basis, f, P) {
+  const centre = at(basis, T.VANISH, 0, 0);
+  const throb = 0.85 + 0.15 * Math.sin(f.seconds * 5.3);
+  disc(buf, basis, centre, 80, P[3], f.tunnel * 0.16, 0);
+  disc(buf, basis, centre, 30, P[2], f.tunnel * 0.38, 0);
+  disc(buf, basis, centre, 11 * throb, P[1], f.tunnel * 0.8, 0);
+  disc(buf, basis, centre, 4.5 * throb, P[0], f.tunnel, 0);
+  starburst(buf, basis, centre, 12, 40, 110, P[1], f.tunnel * 0.3, f.seconds * (f.reducedMotion ? 0.02 : 0.12), f.seconds);
+  flare(buf, basis, centre, 190, 1.8, P[1], f.tunnel * 0.5);
+  flare(buf, basis, centre, 70, 0.6, P[0], f.tunnel * 0.85);
+}
+
+function destination(buf, basis, f, P) {
+  // The far star swells as the lane runs out.
+  const p = f.progress;
+  const centre = at(basis, T.VANISH - 10, 0, 0);
+  const size = 1.4 + 11 * p * p;
+  const warm = [255, 225, 175];
+  disc(buf, basis, centre, size * 3, warm, f.tunnel * 0.3 * (0.4 + p), 0);
+  disc(buf, basis, centre, size, [255, 248, 232], f.tunnel * (0.5 + 0.5 * p), 0);
+  if (p > 0.6) flare(buf, basis, centre, 40 + 160 * (p - 0.6), 0.9, warm, f.tunnel * (p - 0.6) * 1.8);
+}
+
+function spinUp(buf, basis, f, P) {
+  const s = f.stretch;
+  const count = f.fancy ? 460 : 170;
+  // The stars ahead blue-shift and stretch back past her.
+  for (let i = 0; i < count; i++) {
+    const cone = Math.acos(1 - hash(i, 11) * 1.5);
+    const around = hash(i, 12) * Math.PI * 2;
+    const ahead = Math.cos(cone), out = Math.sin(cone);
+    const x = (basis.dx * ahead + basis.rx * out * Math.cos(around)) * 100;
+    const y = out * Math.sin(around) * 100;
+    const z = (basis.dz * ahead + basis.rz * out * Math.cos(around)) * 100;
+    const length = Math.pow(s, 2.2) * (10 + 70 * hash(i, 13));
+    const alpha = (0.25 + 0.7 * s) * (0.4 + 0.6 * hash(i, 14));
+    const tint = mix([235, 240, 255], P[2], s);
+    const tail = [x - basis.dx * length, y, z - basis.dz * length];
+    if (f.fancy) segment(buf, [x, y, z], tail, (0.15 + 0.2 * hash(i, 15)) * 4, tint, tint, alpha * 0.15);
+    segment(buf, [x, y, z], tail, 0.15 + 0.2 * hash(i, 15), P[0], tint, alpha);
+  }
+  // The coils' resonance: rings drawn in to the vanishing point, faster and faster.
+  const centre = at(basis, T.VANISH, 0, 0);
+  const rate = 0.45 + 3.6 * s * s;
+  const motion = f.reducedMotion ? 0.2 : 1;
+  for (let m = 0; m < 4; m++) {
+    const phase = ((f.seconds * rate * motion + m / 4) % 1 + 1) % 1;
+    const r = 4 + 110 * Math.pow(1 - phase, 1.6);
+    ring(buf, basis, T.VANISH, r, 0.8 + 2 * (1 - phase), P[1], s * 0.6 * phase, T.RING_SEGMENTS);
+  }
+  disc(buf, basis, centre, 40 * s, P[2], 0.22 * s, 0);
+  disc(buf, basis, centre, 2 + 13 * s * s * s, P[0], s, 0);
+  if (s > 0.6) flare(buf, basis, centre, 260 * (s - 0.6) / 0.4, 1.2, P[1], (s - 0.6) * 1.6);
+}
+
+function exitShock(buf, basis, f, P) {
+  const e = f.exit;
+  const c = f.red ? [255, 80, 60] : P[1];
+  const centre = at(basis, T.VANISH, 0, 0);
+  const grow = 1 - e;
+  ring(buf, basis, T.VANISH, 6 + 300 * Math.pow(grow, 0.6), 3 + 16 * grow, c, e * 0.7, T.RING_SEGMENTS);
+  ring(buf, basis, T.VANISH, 4 + 160 * Math.pow(grow, 0.8), 1 + 4 * grow, f.red ? c : P[0], e * 0.9, T.RING_SEGMENTS);
+  disc(buf, basis, centre, 50 * e, c, e * 0.5, 0);
+  flare(buf, basis, centre, 320 * e, 2.2 * e, c, e * 0.7);
+}
+
+// ---------------------------------------------------------------- primitives (the same ones WarpTunnel.java has)
+function segment(buf, p0, p1, width, c0, c1, alpha) {
+  const sx = p1[0] - p0[0], sy = p1[1] - p0[1], sz = p1[2] - p0[2];
+  const mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2, mz = (p0[2] + p1[2]) / 2;
+  let wx = sy * mz - sz * my, wy = sz * mx - sx * mz, wz = sx * my - sy * mx;
+  const len = Math.hypot(wx, wy, wz);
+  if (len < 1e-9) return;
+  wx = wx / len * width; wy = wy / len * width; wz = wz / len * width;
+  const a = alpha * 255;
+  buf.vertex(p0[0] - wx, p0[1] - wy, p0[2] - wz, ...c0, a);
+  buf.vertex(p0[0] + wx, p0[1] + wy, p0[2] + wz, ...c0, a);
+  buf.vertex(p1[0] + wx, p1[1] + wy, p1[2] + wz, ...c1, 0);
+  buf.vertex(p1[0] - wx, p1[1] - wy, p1[2] - wz, ...c1, 0);
+}
+function disc(buf, basis, c, radius, rgb, alpha, rim) {
+  const n = 28, a = alpha * 255, ra = rim * 255;
+  for (let s = 0; s < n; s++) {
+    const t0 = s * Math.PI * 2 / n, t1 = (s + 1) * Math.PI * 2 / n;
+    buf.vertex(...c, ...rgb, a); buf.vertex(...c, ...rgb, a);
+    buf.vertex(c[0] + basis.rx * Math.cos(t0) * radius, c[1] + Math.sin(t0) * radius, c[2] + basis.rz * Math.cos(t0) * radius, ...rgb, ra);
+    buf.vertex(c[0] + basis.rx * Math.cos(t1) * radius, c[1] + Math.sin(t1) * radius, c[2] + basis.rz * Math.cos(t1) * radius, ...rgb, ra);
+  }
+}
+// A ring facing down the axis, bright along its middle and clear at both edges.
+function ring(buf, basis, along, radius, half, rgb, alpha, n) {
+  if (alpha <= 0) return;
+  const a = alpha * 255;
+  for (let s = 0; s < n; s++) {
+    const t0 = s * Math.PI * 2 / n, t1 = (s + 1) * Math.PI * 2 / n;
+    const i0 = at(basis, along, t0, Math.max(0, radius - half)), i1 = at(basis, along, t1, Math.max(0, radius - half));
+    const m0 = at(basis, along, t0, radius), m1 = at(basis, along, t1, radius);
+    const o0 = at(basis, along, t0, radius + half), o1 = at(basis, along, t1, radius + half);
+    buf.vertex(...i0, ...rgb, 0); buf.vertex(...i1, ...rgb, 0); buf.vertex(...m1, ...rgb, a); buf.vertex(...m0, ...rgb, a);
+    buf.vertex(...m0, ...rgb, a); buf.vertex(...m1, ...rgb, a); buf.vertex(...o1, ...rgb, 0); buf.vertex(...o0, ...rgb, 0);
+  }
+}
+// Rays from a centre, tapering to nothing, slowly turning; each flickers on its own.
+function starburst(buf, basis, c, rays, minLen, maxLen, rgb, alpha, turn, seconds) {
+  for (let i = 0; i < rays; i++) {
+    const angle = turn + i * Math.PI * 2 / rays + hash(i, 41) * 0.3;
+    const len = minLen + (maxLen - minLen) * hash(i, 42) * (0.75 + 0.25 * Math.sin(seconds * (2 + 3 * hash(i, 43)) + i));
+    const w = 0.035;
+    const a = alpha * 255;
+    const p = (ang, r) => [c[0] + basis.rx * Math.cos(ang) * r, c[1] + Math.sin(ang) * r, c[2] + basis.rz * Math.cos(ang) * r];
+    buf.vertex(...c, ...rgb, a); buf.vertex(...p(angle - w, 3), ...rgb, a);
+    buf.vertex(...p(angle, len), ...rgb, 0); buf.vertex(...p(angle + w, 3), ...rgb, a);
+  }
+}
+// An anamorphic streak across the view through a centre: brightest in the middle, gone at both ends.
+function flare(buf, basis, c, halfLength, halfHeight, rgb, alpha) {
+  if (alpha <= 0 || halfLength <= 0) return;
+  const a = Math.min(1, alpha) * 255;
+  const side = s => [c[0] + basis.rx * s, c[1], c[2] + basis.rz * s];
+  for (const dir of [-1, 1]) {
+    const tip = side(dir * halfLength);
+    buf.vertex(c[0], c[1] - halfHeight, c[2], ...rgb, a); buf.vertex(c[0], c[1] + halfHeight, c[2], ...rgb, a);
+    buf.vertex(tip[0], tip[1] + halfHeight * 0.2, tip[2], ...rgb, 0); buf.vertex(tip[0], tip[1] - halfHeight * 0.2, tip[2], ...rgb, 0);
+  }
+}
+
+// ---------------------------------------------------------------- WarpHud: the screen layer (GUI pixels)
+function WarpHud(buf, add, w, h, f, P) {
+  const cx = w / 2, cy = h / 2, diag = Math.hypot(w, h) / 2;
+  // 1. The tunnel's vignette: dark at the edges, the field's colour round the rim.
+  const vig = Math.max(f.tunnel * 0.6, f.stretch * 0.45, f.exit * 0.4);
+  if (vig > 0) {
+    annulus(buf, cx, cy, diag * 0.42, diag * 1.02, [0, 3, 14], 0, vig, 48);
+    annulus(add, cx, cy, diag * 0.55, diag * 1.02, f.red ? [255, 40, 30] : P[2], 0, vig * 0.22, 48);
+  }
+  // 2. Speed lines racing out from the middle of the view.
+  if (f.tunnel > 0 && !f.reducedMotion) {
+    const n = f.fancy ? 90 : 40;
+    for (let i = 0; i < n; i++) {
+      const ang = hash(i, 51) * Math.PI * 2;
+      const phase = (hash(i, 52) + f.seconds * (0.9 + 1.4 * hash(i, 53)) * (0.5 + 0.5 * f.tunnel)) % 1;
+      const r0 = diag * (0.3 + 0.75 * phase * phase);
+      const len = diag * (0.04 + 0.22 * phase) * (0.6 + 0.4 * hash(i, 54));
+      const a = f.tunnel * 0.4 * Math.sin(phase * Math.PI) * (0.4 + 0.6 * hash(i, 55));
+      line2(add, cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0, cx + Math.cos(ang) * (r0 + len), cy + Math.sin(ang) * (r0 + len),
+        0.6 + 1.6 * phase, P[hash(i, 56) < 0.7 ? 0 : 1], a);
+    }
+  }
+  // 3. The charge reticle through spin-up: an arc that fills as the bubble forms, and ticks turning round it.
+  if (f.stretch > 0) {
+    const s = f.stretch, r = 28 + 10 * (1 - s);
+    arc(add, cx, cy, r, 1.4, 0, Math.PI * 2, P[3], 0.35 * Math.min(1, s * 3), 64);
+    arc(add, cx, cy, r, 1.6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s, P[1], 0.95, 64);
+    for (let t = 0; t < 12; t++) {
+      const ang = t * Math.PI / 6 + f.seconds * (0.6 + 4 * s * s) * (f.reducedMotion ? 0.1 : 1);
+      line2(add, cx + Math.cos(ang) * (r + 5), cy + Math.sin(ang) * (r + 5), cx + Math.cos(ang) * (r + 10), cy + Math.sin(ang) * (r + 10), 1, P[1], 0.6 * s);
+    }
+    if (s > 0.85) annulus(add, cx, cy, 0, 6 + 10 * (s - 0.85) / 0.15, P[0], 0.9 * (s - 0.85) / 0.15, 0, 24);
+  }
+  // 4. The flash: the bubble forming, or collapsing, and a shock ring thrown across the view.
+  if (f.flash > 0) {
+    const t = 1 - Math.sqrt(f.flash);
+    const c = f.red ? [255, 64, 48] : f.emergency ? [255, 220, 180] : [221, 238, 255];
+    rect(add, 0, 0, w, h, c, f.flash * 0.7);
+    annulus(add, cx, cy, 0, diag * 0.5, [255, 255, 255], f.flash, 0, 48);
+    const r = diag * 1.1 * t;
+    annulus(add, cx, cy, Math.max(0, r - 30 * (1 - t) - 6), r, c, 0, (1 - t) * 0.7, 64);
+    annulus(add, cx, cy, r, r + 10, c, (1 - t) * 0.7, 0, 64);
+  }
+  // 5. Turbulence and an unstable emergency field: the rim flickers red.
+  const danger = Math.max(f.shudder, f.emergency && (f.tunnel > 0 || f.stretch > 0) ? 0.35 + 0.15 * Math.sin(f.seconds * 6) : 0);
+  if (danger > 0 && !f.reducedFlash) {
+    const flicker = f.shudder > 0 ? 0.5 + 0.5 * Math.sin(f.seconds * 40) : 1;
+    annulus(add, cx, cy, diag * 0.6, diag * 1.02, [255, 30, 20], 0, danger * 0.45 * flicker, 48);
+  }
+}
+function annulus(buf, cx, cy, r0, r1, rgb, a0, a1, n) {
+  for (let s = 0; s < n; s++) {
+    const t0 = s * Math.PI * 2 / n, t1 = (s + 1) * Math.PI * 2 / n;
+    buf.vertex(cx + Math.cos(t0) * r0, cy + Math.sin(t0) * r0, 0, ...rgb, a0 * 255);
+    buf.vertex(cx + Math.cos(t0) * r1, cy + Math.sin(t0) * r1, 0, ...rgb, a1 * 255);
+    buf.vertex(cx + Math.cos(t1) * r1, cy + Math.sin(t1) * r1, 0, ...rgb, a1 * 255);
+    buf.vertex(cx + Math.cos(t1) * r0, cy + Math.sin(t1) * r0, 0, ...rgb, a0 * 255);
+  }
+}
+function arc(buf, cx, cy, r, half, from, to, rgb, alpha, n) {
+  const steps = Math.max(1, Math.ceil(n * Math.abs(to - from) / (Math.PI * 2)));
+  for (let s = 0; s < steps; s++) {
+    const t0 = from + (to - from) * s / steps, t1 = from + (to - from) * (s + 1) / steps;
+    buf.vertex(cx + Math.cos(t0) * (r - half), cy + Math.sin(t0) * (r - half), 0, ...rgb, alpha * 255);
+    buf.vertex(cx + Math.cos(t0) * (r + half), cy + Math.sin(t0) * (r + half), 0, ...rgb, alpha * 255);
+    buf.vertex(cx + Math.cos(t1) * (r + half), cy + Math.sin(t1) * (r + half), 0, ...rgb, alpha * 255);
+    buf.vertex(cx + Math.cos(t1) * (r - half), cy + Math.sin(t1) * (r - half), 0, ...rgb, alpha * 255);
+  }
+}
+function line2(buf, x0, y0, x1, y1, width, rgb, alpha) {
+  const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy);
+  if (l < 1e-6) return;
+  const nx = -dy / l * width / 2, ny = dx / l * width / 2;
+  buf.vertex(x0 - nx, y0 - ny, 0, ...rgb, 0); buf.vertex(x0 + nx, y0 + ny, 0, ...rgb, 0);
+  buf.vertex(x1 + nx, y1 + ny, 0, ...rgb, alpha * 255); buf.vertex(x1 - nx, y1 - ny, 0, ...rgb, alpha * 255);
+}
+function rect(buf, x0, y0, x1, y1, rgb, alpha) {
+  const a = alpha * 255;
+  buf.vertex(x0, y0, 0, ...rgb, a); buf.vertex(x0, y1, 0, ...rgb, a); buf.vertex(x1, y1, 0, ...rgb, a); buf.vertex(x1, y0, 0, ...rgb, a);
+}
+
+// ---------------------------------------------------------------- the background sky (stand-in for the space sky)
+const STARS = [];
+for (let i = 0; i < 2600; i++) {
+  const u = hash(i, 91) * 2 - 1, th = hash(i, 92) * Math.PI * 2, r = Math.sqrt(1 - u * u);
+  const t = hash(i, 94);
+  STARS.push({ p: [r * Math.cos(th) * 100, u * 100, r * Math.sin(th) * 100], s: 0.06 + 0.22 * Math.pow(hash(i, 93), 4),
+    c: t < 0.7 ? [220, 230, 255] : t < 0.9 ? [255, 225, 190] : [170, 190, 255], a: 0.35 + 0.65 * hash(i, 95) });
+}
+function sky(buf, dim) {
+  for (const st of STARS) {
+    const [x, y, z] = st.p, s = st.s, a = st.a * (1 - dim * 0.85) * 255;
+    // A small quad facing the origin.
+    const ax = Math.abs(y) < 90 ? [0, 1, 0] : [1, 0, 0];
+    let ux = ax[1] * z - ax[2] * y, uy = ax[2] * x - ax[0] * z, uz = ax[0] * y - ax[1] * x;
+    let l = Math.hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
+    let vx = uy * z - uz * y, vy = uz * x - ux * z, vz = ux * y - uy * x;
+    l = Math.hypot(vx, vy, vz); vx /= l; vy /= l; vz /= l;
+    buf.vertex(x - ux * s - vx * s, y - uy * s - vy * s, z - uz * s - vz * s, ...st.c, a);
+    buf.vertex(x + ux * s - vx * s, y + uy * s - vy * s, z + uz * s - vz * s, ...st.c, a);
+    buf.vertex(x + ux * s + vx * s, y + uy * s + vy * s, z + uz * s + vz * s, ...st.c, a);
+    buf.vertex(x - ux * s + vx * s, y - uy * s + vy * s, z - uz * s + vz * s, ...st.c, a);
+  }
+}
+
+// ---------------------------------------------------------------- WarpVisuals' clock, simulated
+// One run: idle, the spin-up (the server's 60 ticks), the tunnel opening and the transit, and the collapse.
+const RUN = { idle: 1.2, spin: 3.0, open: 0.4, transit: 9.0, collapse: 1.2, flash: 0.7, rest: 1.6 };
+let run = "normal", runStart = performance.now() / 1000, shudderAt = -99, pausedAt = null;
+function phase(t) {
+  const f = { stretch: 0, tunnel: 0, exit: 0, flash: 0, progress: 0, state: "IDLE", red: false, emergency: run === "emergency" || run === "dropout" };
+  const transitLen = run === "dropout" ? RUN.transit * 0.55 : RUN.transit;
+  let x = t;
+  if (x < RUN.idle) { f.state = "READY"; return f; } x -= RUN.idle;
+  if (x < RUN.spin) { f.state = "ENGAGING"; f.stretch = x / RUN.spin; return f; } x -= RUN.spin;
+  if (x < transitLen) {
+    f.state = "TRANSIT"; f.tunnel = clamp01(x / RUN.open); f.progress = (run === "dropout" ? 0.55 : 1) * x / transitLen;
+    f.flash = x < RUN.flash ? Math.pow(1 - x / RUN.flash, 2) : 0; return f;
+  } x -= transitLen;
+  f.red = run === "dropout";
+  f.progress = run === "dropout" ? 0.55 : 1;
+  if (x < RUN.collapse) {
+    f.state = run === "dropout" ? "DROPPING_OUT" : "ARRIVING"; f.tunnel = 1 - x / RUN.collapse; f.exit = 1 - x / RUN.collapse;
+    f.flash = x < RUN.flash ? Math.pow(1 - x / RUN.flash, 2) : 0; return f;
+  } x -= RUN.collapse;
+  if (x < RUN.rest) { f.state = "COOLDOWN"; return f; }
+  runStart += t; return phase(0);
+}
+
+// ---------------------------------------------------------------- the loop
+let yaw = 0, pitch = 0, drag = null;
+canvas.addEventListener("pointerdown", e => { drag = [e.clientX, e.clientY, yaw, pitch]; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointermove", e => { if (!drag) return; yaw = drag[2] + (e.clientX - drag[0]) * 0.004; pitch = Math.max(-1.4, Math.min(1.4, drag[3] + (e.clientY - drag[1]) * 0.004)); });
+canvas.addEventListener("pointerup", () => drag = null);
+document.querySelectorAll("[data-run]").forEach(b => b.onclick = () => {
+  if (b.dataset.run === "turbulence") { shudderAt = performance.now() / 1000; return; }
+  run = b.dataset.run; runStart = performance.now() / 1000;
+  document.querySelectorAll("[data-run]").forEach(o => o.classList.toggle("on", o === b));
+});
+const $ = id => document.getElementById(id);
+const strip = $("strip");
+const params = new URLSearchParams(location.search);
+if (params.get("run")) run = params.get("run");
+const fixedT = params.get("t") !== null ? parseFloat(params.get("t")) : null;
+
+function frame() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.floor(innerWidth * dpr), H = Math.floor(innerHeight * dpr);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(0.004, 0.006, 0.016, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  let now = performance.now() / 1000;
+  if ($("pause").checked) { if (pausedAt === null) pausedAt = now; now = pausedAt; } else if (pausedAt !== null) { runStart += now - pausedAt; pausedAt = null; }
+  const t = fixedT !== null ? fixedT : now - runStart;
+  const f = phase(t);
+  const shudderT = fixedT !== null ? (params.get("shudder") ? 0.2 : 99) : now - shudderAt;
+  f.shudder = shudderT < 1.6 ? 1 - shudderT / 1.6 : 0;
+  f.seconds = fixedT !== null ? fixedT : now;
+  f.fancy = !$("fast").checked; f.reducedMotion = $("motion").checked; f.reducedFlash = $("flash").checked;
+  if (f.reducedMotion) f.stretch = 0;
+  if (f.reducedFlash) f.flash = 0;
+  f.palette = palette(f.emergency, $("safe").checked, f.shudder);
+
+  // The heading is -z (north); the camera may look round with the mouse.
+  const basis = { dx: 0, dz: -1, rx: 1, rz: 0 };
+  let v = view(yaw, pitch);
+  if (f.shudder > 0 && !f.reducedMotion) {
+    const ph = f.seconds * 31;
+    v = mul(view(Math.cos(ph * 1.3) * 0.02 * f.shudder, Math.sin(ph) * 0.02 * f.shudder), v);
+  }
+  const proj = perspective(70 * Math.PI / 180, W / H, 0.05, 1000);
+  const m = mul(proj, v);
+  const b = new Buffer();
+  sky(b, f.tunnel); b.end(m, false);
+  WarpTunnel(b, basis, f); b.end(m, true);
+  const gw = W / dpr / 2, gh = H / dpr / 2; // a GUI scale of 2
+  const normal = new Buffer(), add = new Buffer();
+  WarpHud(normal, add, gw, gh, f, f.palette);
+  const o = ortho(gw, gh);
+  normal.end(o, false); add.end(o, true);
+
+  const s = { READY: ["WARP FIELD READY  Sol → Alpha Centauri", "Engineering confirms. ENGAGE when ready.", 1, "cyan"],
+    ENGAGING: [(f.emergency ? "ENGAGING EMERGENCY WARP  " : "ENGAGING  ") + "Sol → Alpha Centauri", "the bubble is forming", 0, f.emergency ? "red" : "cyan"],
+    TRANSIT: [(f.emergency ? "EMERGENCY WARP  " : "WARP  ") + "Sol → Alpha Centauri", Math.round(f.progress * 100) + "%  arrival in 0:" + String(Math.max(0, Math.round((1 - f.progress) * 9))).padStart(2, "0"), f.progress, f.emergency ? "amber" : "cyan"],
+    ARRIVING: ["DROPPING OUT OF WARP", "arriving at Alpha Centauri", 1, "cyan"],
+    DROPPING_OUT: ["EMERGENCY DROP OUT", "55% along the lane: the coils lost power", 0.55, "red"],
+    COOLDOWN: ["WARP COILS VENTING", "coil heat 62%", 0.62, "amber"] }[f.state];
+  strip.className = s[3] === "cyan" ? "" : s[3];
+  strip.querySelector(".h").textContent = s[0]; strip.querySelector(".d").textContent = s[1];
+  strip.querySelector(".bar i").style.width = (s[2] * 100) + "%";
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -49,6 +49,41 @@ every check.
 **ABORT** drops her out where she is. **RESUME** carries on down the same lane from there; **RETURN** goes back.
 She also drops out on her own if her coils overheat, lose power for 3 s, are destroyed, or the reactor stops.
 
+## Emergency warp
+
+When she has to leave *now* (under fire, on fire, Engineering gone) the Captain can authorise an **EMERGENCY WARP**
+([ADR-0171 Amendment 5](decisions/0171-warp-drive-state-machine-transit-and-hazards.md)). It is the same warp, the
+same lifecycle and the same corridor; it only stops waiting for procedure.
+
+1. Confirm a route on the star map as for any warp. Nothing picks a destination for you.
+2. On the **Captain's warp panel** (W), hold **EMERGENCY WARP** for two seconds; letting go sooner cancels it.
+   `/warp emergency` at the Captain's console does the same. On a ship with nobody in the Captain's chair (a single
+   seat, a short-handed bridge) the **Helm** may authorise it from its own warp panel. Engineering never can: its
+   sign-off is what is being overridden. A warp already arming or charging is switched where it stands and keeps
+   its field.
+3. The field charges on the coils that still work. The Helm (or the Captain) **ENGAGEs** once it is full; no
+   confirmation is needed. She is as exposed as ever while it charges and through the 3 s spin-up, and anything
+   that leaves her unable to go in the spin-up (the reactor scrammed, the last coil lost) vents the field there.
+
+The crew hear it: **WARNING: EMERGENCY WARP AUTHORIZED**, **ENGINEERING CONFIRMATION OVERRIDDEN**, **EMERGENCY WARP
+FIELD CHARGING**, **ENGAGING EMERGENCY WARP**, and if it fails **EMERGENCY WARP FAILED** (or **— INSUFFICIENT
+POWER**). The panel shows whether it is authorised, how many coils work, what it overrides (or would), and the one
+physical limit that still stops her. The tunnel burns amber and red. The authorisation lasts for that one attempt:
+an arrival, a drop-out or an abort ends it.
+
+| Overridden for an emergency warp | Never overridden |
+|---|---|
+| Engineering's confirmation | a ship that is destroyed |
+| critical condition (and shields down, hull breaches) | no working warp coil, or coils past their heat limit |
+| a mission kill | a reactor producing nothing, or too little power to charge |
+| damaged coils (only the working ones are used) | navigation lost, no confirmed route, destination unavailable |
+| reactor overheating and failed cooling (warnings) | a gravity well, too fast, outside open space, the bubble full |
+| the cooldown's threshold (not the coils' heat limit) | tractor beams, transports, a cloak, server and game-mode rules |
+
+Nothing is random: a field starved of power says **INSUFFICIENT POWER** and waits; a drop-out has the same causes as
+any warp's. Lumen can explain why a normal warp is unavailable and whether an emergency warp is possible, and will
+give the order (`warp_emergency`) through the same seat and permissions as a player.
+
 ## Who goes with her
 
 Everyone and everything saved inside her bubble as each move is made goes with her (at most 32 players and 64

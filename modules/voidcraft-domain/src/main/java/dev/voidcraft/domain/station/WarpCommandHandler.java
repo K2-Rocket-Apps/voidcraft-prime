@@ -21,7 +21,9 @@ import java.util.function.Supplier;
  * station's role, the seat holds its lease, and the order is not a replay); the warp runtime decides what the drive
  * may do from committed state and names every refusal to the crew. Here a refusal is also folded onto the station
  * fault vocabulary, so an order that changed nothing is never acknowledged {@code APPLIED}. A seat orders only its own
- * ship.
+ * ship. ADR-0171 Amendment 5's emergency override is one more intent on the same kinds: the Captain's
+ * {@code warp.command}, or the Helm's {@code warp.helm} on a ship with nobody in the Captain's chair, decided by the
+ * warp runtime after the pipeline has decided the seat, its lease and replay exactly as for every other order.
  */
 @CalledOn(ThreadRole.GAME)
 public final class WarpCommandHandler implements StationCommandHandler {
@@ -99,7 +101,7 @@ public final class WarpCommandHandler implements StationCommandHandler {
                     StationFaultCode.TARGET_UNAVAILABLE;
             case ROUTE_SUPERSEDED -> StationFaultCode.SUPERSEDED;
             case INSUFFICIENT_POWER, NOT_CHARGED -> StationFaultCode.INSUFFICIENT_RESOURCE;
-            case DISABLED, UNAVAILABLE, NO_DRIVE, COIL_DAMAGED, CORE_OFFLINE, NAVIGATION_LOST ->
+            case DISABLED, UNAVAILABLE, NO_DRIVE, COIL_DAMAGED, CORE_OFFLINE, NAVIGATION_LOST, NO_FUNCTIONAL_COIL ->
                     StationFaultCode.COMPONENT_UNAVAILABLE;
             default -> StationFaultCode.WRONG_CONTEXT;
         };

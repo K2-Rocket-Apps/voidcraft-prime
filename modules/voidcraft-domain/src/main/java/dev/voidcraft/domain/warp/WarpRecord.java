@@ -34,11 +34,14 @@ import java.util.Optional;
  * @param lowPowerTicks consecutive ticks the sustain load went short in transit
  * @param interrupted the leg she dropped out of, with {@code startPermille} set to where she dropped, kept for RESUME
  *     and RETURN until another warp begins
+ * @param emergency whether this warp attempt runs under the emergency override (ADR-0171 Amendment 5). Scoped to the
+ *     attempt: it is set only with a leg in hand and is cleared whenever the attempt ends (stood down, aborted,
+ *     vented in spin-up, or placed at its lane point), so it never reaches another route or an ordinary warp
  */
 public record WarpRecord(ShipKey ship, State state, long request, long sinceTick, Optional<WarpLeg> leg,
         long chargeWattTicks, long servedWattTicks, long spentWattTicks, long heatMicro, boolean confirmed,
         long transitStartTick, long transitTicks, int reachedPermille, DropCause dropCause, Refusal refusal,
-        int lowPowerTicks, Optional<WarpLeg> interrupted) {
+        int lowPowerTicks, Optional<WarpLeg> interrupted, boolean emergency) {
 
     /** The coils' heat limit, millionths. */
     public static final long HEAT_LIMIT = 1_000_000L;
@@ -63,6 +66,19 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         if (chargeWattTicks > servedWattTicks) {
             throw new IllegalArgumentException("the field cannot hold more than was served into it");
         }
+        if (emergency && (leg.isEmpty() || state == State.IDLE || state == State.COOLDOWN)) {
+            throw new IllegalArgumentException("an emergency override belongs to a warp attempt in hand");
+        }
+    }
+
+    /** A record of an ordinary warp, as every record was before ADR-0171 Amendment 5. */
+    public WarpRecord(ShipKey ship, State state, long request, long sinceTick, Optional<WarpLeg> leg,
+            long chargeWattTicks, long servedWattTicks, long spentWattTicks, long heatMicro, boolean confirmed,
+            long transitStartTick, long transitTicks, int reachedPermille, DropCause dropCause, Refusal refusal,
+            int lowPowerTicks, Optional<WarpLeg> interrupted) {
+        this(ship, state, request, sinceTick, leg, chargeWattTicks, servedWattTicks, spentWattTicks, heatMicro,
+                confirmed, transitStartTick, transitTicks, reachedPermille, dropCause, refusal, lowPowerTicks,
+                interrupted, false);
     }
 
     /**
@@ -71,7 +87,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
      */
     public static WarpRecord idle(ShipKey ship) {
         return new WarpRecord(ship, State.IDLE, 0, 0, Optional.empty(), 0, 0, 0, 0, false, 0, 0, 0, DropCause.NONE,
-                Refusal.NONE, 0, Optional.empty());
+                Refusal.NONE, 0, Optional.empty(), false);
     }
 
     /** @return a builder starting from this record */
@@ -98,6 +114,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         Refusal refusal;
         int lowPower;
         Optional<WarpLeg> interrupted;
+        boolean emergency;
 
         private Builder(WarpRecord r) {
             ship = r.ship;
@@ -117,6 +134,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
             refusal = r.refusal;
             lowPower = r.lowPowerTicks;
             interrupted = r.interrupted;
+            emergency = r.emergency;
         }
 
         Builder to(State next, long tick) {
@@ -130,7 +148,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         public WarpRecord build() {
             return new WarpRecord(ship, state, request, sinceTick, leg, charge, served, spent,
                     Math.min(HEAT_CEILING, Math.max(0, heat)), confirmed, transitStart, transitTicks, reached,
-                    dropCause, refusal, lowPower, interrupted);
+                    dropCause, refusal, lowPower, interrupted, emergency);
         }
     }
 }

@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.warp.WarpPalette;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
@@ -28,9 +29,10 @@ import org.slf4j.LoggerFactory;
  * flash marks the bubble forming and collapsing; and an observer sees a departure or arrival where it happened
  * ({@link WarpEventEffects}). Everything follows a committed record; nothing here predicts.
  *
- * <p>{@code -Dvoidcraft.warp.visuals=off} turns every warp visual off, {@code -Dvoidcraft.warp.tunnel=off} only the
- * tunnel and stretch, for a frame-time comparison. Reduced motion, reduced flash and the colour-safe palette are the
- * client's own accessibility settings. {@code WARP-CLIENT} log lines record what was received, for live harnesses.
+ * <p>{@code -Dvoidcraft.warp.visuals=off} turns every warp visual off, {@code -Dvoidcraft.warp.tunnel=off} the tunnel,
+ * the stretch and the screen layer ({@link WarpHud}), leaving the strip, for a frame-time comparison. Reduced motion,
+ * reduced flash and the colour-safe palette are the client's own accessibility settings. {@code WARP-CLIENT} log lines
+ * record what was received, for live harnesses.
  */
 public final class WarpClient {
 
@@ -138,8 +140,9 @@ public final class WarpClient {
         AccessibilityConfig access = AccessibilityHolder.get();
         double tunnel = VISUALS.tunnel(now);
         double stretch = VISUALS.stretch(now, access.motionReduced());
+        double exit = VISUALS.exitShock(now);
         double[] heading = VISUALS.heading().orElse(null);
-        if (heading == null || tunnel <= 0 && stretch <= 0) {
+        if (heading == null || tunnel <= 0 && stretch <= 0 && exit <= 0) {
             return 0;
         }
         boolean fancy = Minecraft.getInstance().options.graphicsMode().get() != GraphicsStatus.FAST;
@@ -151,8 +154,9 @@ public final class WarpClient {
             drawn = new Matrix4f(pose).rotateX((float) (Math.sin(phase) * 0.02 * shudder))
                     .rotateY((float) (Math.cos(phase * 1.3) * 0.02 * shudder));
         }
-        WarpTunnel.draw(drawn, heading, tunnel, stretch, VISUALS.progress(now), seconds, fancy,
-                access.motionReduced(), access.colorSafePalette());
+        int[][] palette = WarpPalette.of(VISUALS.emergency(), access.colorSafePalette(), shudder);
+        WarpTunnel.draw(drawn, new WarpTunnel.Frame(heading[0], heading[1], tunnel, stretch, exit, VISUALS.flashRed(),
+                VISUALS.emergency(), VISUALS.progress(now), seconds, fancy, access.motionReduced(), palette));
         return tunnel;
     }
 
@@ -165,18 +169,16 @@ public final class WarpClient {
         long now = System.nanoTime();
         int width = minecraft.getWindow().getGuiScaledWidth();
         int height = minecraft.getWindow().getGuiScaledHeight();
-        double shudder = VISUALS.shudder(now, AccessibilityHolder.get().motionReduced());
-        if (shudder > 0 && !AccessibilityHolder.get().flashReduced()) {
-            // Turbulence: a red flicker over the view, fading with the shudder.
-            double flicker = 0.5 + 0.5 * Math.sin(now / 1e9 * 40.0);
-            int alpha = (int) Math.round(70 * shudder * flicker);
-            graphics.fill(0, 0, width, height, (alpha << 24) | 0xC01010);
-        }
-        double flash = VISUALS.flash(now, AccessibilityHolder.get().flashReduced());
-        if (flash > 0) {
-            int alpha = (int) (flash * 200);
-            int rgb = VISUALS.flashRed() ? 0xFF4030 : 0xDDEEFF;
-            graphics.fill(0, 0, width, height, (alpha << 24) | rgb);
+        AccessibilityConfig access = AccessibilityHolder.get();
+        double shudder = VISUALS.shudder(now, access.motionReduced());
+        if (TUNNEL_ON) {
+            // The screen layer: vignette, speed lines, the charge reticle, the flash and its shock ring, the red rim.
+            boolean fancy = minecraft.options.graphicsMode().get() != GraphicsStatus.FAST;
+            WarpHud.draw(graphics, width, height, new WarpHud.Frame(VISUALS.tunnel(now),
+                    VISUALS.stretch(now, access.motionReduced()), VISUALS.exitShock(now),
+                    VISUALS.flash(now, access.flashReduced()), shudder, VISUALS.flashRed(), VISUALS.emergency(),
+                    now / 1e9, fancy, access.motionReduced(), access.flashReduced(),
+                    WarpPalette.of(VISUALS.emergency(), access.colorSafePalette(), shudder)));
         }
         if (!VISUALS.strip(now)) {
             return;
