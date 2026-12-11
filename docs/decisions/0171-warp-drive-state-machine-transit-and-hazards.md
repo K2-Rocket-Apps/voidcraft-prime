@@ -224,6 +224,66 @@ never asked for it.
 Tests: `DefaultChartsTest.inSystemWarp`, `RoutePlannerTest.fromTheSurface`, `WarpSystemJumpTest`,
 `WarpMachineTest.anInSystemJumpKeepsItsChargeAsSheDriftsOutOfTheBodySheLeft`.
 
+## Amendment 5 (2026-12-11): the emergency warp override
+
+The crew could not leave a fight they were losing: a critical ship, damaged coils, a reactor running hot or an
+Engineering console nobody was at each held the drive, so the condition that most needed a warp forbade it. The
+override lets the crew escape without Engineering's confirmation while every physical limit still holds.
+
+- **One state machine.** `Warp.Intent.EMERGENCY` (appended) is an order on the existing machine; `WarpRecord` carries
+  `emergency` for one attempt. From IDLE or COOLDOWN it arms the confirmed route's leg in emergency mode; from
+  VALIDATING, CHARGING or READY it switches the attempt where it stands, keeping its field. The lifecycle is the
+  ordinary one: authorise, validate, charge, engage, a 3 s spin-up, the corridor, arrival or drop-out. Nothing picks a
+  destination, and nothing is random.
+- **Every restriction is classified** by `Warp.Refusal.overridable()`, an exhaustive switch. Overridable (procedure,
+  margins, sign-off): `NOT_CONFIRMED`, `UNSAFE_CONDITION`, `MISSION_KILLED` (appended; ADR-0121's mission kill, which
+  `WarpFacts.missionKilledOnly` now tells apart from destruction), `COIL_DAMAGED`, `CORE_OVERHEATED`, `COOLING_FAILED`
+  and `COOLDOWN` (its threshold, not the coils' heat limit). Everything else is mandatory, including `DESTROYED`,
+  `NO_FUNCTIONAL_COIL` (appended), `CORE_OFFLINE`, `INSUFFICIENT_POWER`, `NAVIGATION_LOST`, the route and destination,
+  `IN_GRAVITY_WELL`, `BLOCKED` (tractors, transports, a kept course, a cloak), `BUBBLE_FULL`, `TOO_FAST`,
+  `COIL_OVERHEATED`, `POLICY`, `DISABLED` and `NOT_IN_SPACE`. `Progress` and its codec carry the classification
+  (`emergencyBlock` is never overridable, every `overridden` entry is).
+- **Coils.** Damaged coils are coils (an ordinary warp is held for them) but draw, charge and carry nothing; an emergency
+  warp counts `DriveFacts.functional()`. A drive with no working coil, or whose coils draw nothing, is refused
+  `NO_FUNCTIONAL_COIL` before any field is counted, so `max(1, ...)` minimums cannot make a drive out of nothing. In
+  emergency transit the last working coil lost is `COIL_LOST`.
+- **Authority.** EMERGENCY is the Captain's (`warp.command`), or the Helm's (`warp.helm`) when no player sits at a
+  Captain's station (`WarpMachine.Authority.helmCommands`); never Engineering's. The Helm, or the Captain who
+  authorised it, engages it. Every order is a station command through the existing pipeline: leases, ownership,
+  validation and replay protection are unchanged.
+- **Still vulnerable.** In an emergency spin-up the machine re-checks, every tick until the corridor move is named, that
+  she can still leave (`spinUpLoss`: destroyed, out of space, policy, no working coil, the reactor scrammed or dark,
+  coils past their limit); a failure vents the spent field. Damage that is only procedural does not cancel the
+  authorisation.
+- **Power.** An emergency field served under half its draw for 3 s is named `INSUFFICIENT_POWER` and keeps charging
+  with what it gets; validation, spin-up and transit failures for power raise `EMERGENCY_WARP_POWER_FAILED`.
+- **Alerts** (`ShipAlertKind`, appended): `EMERGENCY_WARP_AUTHORIZED`, `ENGINEERING_CONFIRMATION_OVERRIDDEN`
+  (seated), `EMERGENCY_WARP_CHARGING`, `EMERGENCY_WARP_ENGAGING`, `EMERGENCY_WARP_FAILED` and
+  `EMERGENCY_WARP_POWER_FAILED`, raised through `WarpEffect.Alarm` and the ship alert book.
+- **Wire and save.** The crew record is `WarpCodec` state version 2 (version 1 still read, with no override); events
+  stay version 1. `warp.dat` is schema 2 (schema 1 read as ordinary warps). A recovered drive settles with the
+  authorisation cleared. Enum values are appended only.
+- **UI and Lumen.** The warp panel shows the override's state, working coils, what it overrides and what blocks it, and
+  the Captain's and Helm's panels carry an EMERGENCY WARP key held for 2 s. `/warp emergency`,
+  `/voidcraftdev warp <ship> emergency`, and Lumen's `warp_emergency` (from the speaker's own seat, Captain or Helm)
+  give the same order; `ship_system_status system=warp` reports it.
+
+Tests: `WarpEmergencyTest` (26), `WarpCodecTest`, `WarpStoreTest`, `WarpVisualsTest`, `CrewCodecTest` (pin moved for
+the appended intent), `ShipAlertProjectorTest` (the five announced kinds roll up).
+
+## Amendment 6 (2026-12-11): the warp effects overhaul
+
+D9's tunnel was one pass of flat streaks. It is now layered, still additive POSITION_COLOR geometry in the sky pass's
+camera-rotation frame and still a pure function of the last record and the clock (`WarpTunnel`): a corridor of
+spiralling subspace ribbons with flowing energy pulses, plasma along the walls, energy rings rushing past, three depths
+of streaks with a glow pass, a bloomed vanishing point with a starburst and an anamorphic flare, the destination
+swelling, spin-up resonance rings and blue-shifted star stretch, and an exit shockwave as the tunnel collapses
+(`WarpVisuals.exitShock`). A screen layer (`WarpHud`) adds a vignette, radial speed lines, a charge reticle through the
+spin-up, a flash with a shock ring, and a red rim for turbulence or an emergency field. Palettes are `WarpPalette`
+(ordinary, emergency, colour-safe); reduced motion and reduced flash are honoured as before, and
+`-Dvoidcraft.warp.tunnel=off` turns off the tunnel and the screen layer. The look is prototyped line for line in
+`verification/warp-visuals/prototype/index.html`, which runs in a browser.
+
 ## Consequences
 
 - A warp costs two native moves and the chunks prepared for her; the space between systems is never loaded.
@@ -239,7 +299,10 @@ Tests: `DefaultChartsTest.inSystemWarp`, `RoutePlannerTest.fromTheSurface`, `War
 
 - Unit: `WarpMachineTest`, `WarpDriveModelTest`, `WarpRecoveryTest`, `WarpCommandHandlerTest`, `WarpStoreTest`,
   `WarpCodecTest`, `WarpVisualsTest`, `WarpCuesTest`, `WarpCoilFittingTest`, `WarpPreparationTest`,
-  `WarpHazardHookTest`, `WarpHazardCatalogTest`, `NavMapCodecTest`, `CelestialSightingTest`.
+  `WarpHazardHookTest`, `WarpHazardCatalogTest`, `NavMapCodecTest`, `CelestialSightingTest`, `WarpEmergencyTest`,
+  `WarpPaletteTest`.
 - Live: `verification/issue-43-warp/live/warp_live.py` (a dedicated server, the Endeavour, Sol to Alpha Centauri) and
   `verification/warp-visuals/capture.sh` (a real client under Xvfb; `WARP_VISUALS_UI=1` gives every order through the
   panels' keys).
+- Not yet run live for Amendments 5 and 6: the emergency override and the new tunnel need a run of the two live
+  checks above. The tunnel's look was reviewed in `verification/warp-visuals/prototype/index.html`.
