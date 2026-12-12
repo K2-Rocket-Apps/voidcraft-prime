@@ -241,14 +241,33 @@ class ContactAuthorizationTest {
         assertEquals(1, only(ram).pulses());
     }
 
+    private static final java.util.OptionalDouble LEVEL = java.util.OptionalDouble.of(0.0);
+
+    @Test
+    void aDockIsControlledOnlyWhileTheShipsAreAligned() {
+        ContactAuthorizations grants = new ContactAuthorizations();
+        grants.grant(B.ship(), new ContactAuthorizations.Ship(A.ship()), Cause.BAY_RECOVERY,
+                ContactAuthorizations.CONTROLLED_TOLERANCE, 1, 40);
+        assertEquals(Kind.CONTROLLED, grants.classify(A.ship(), Optional.of(B.ship()), 1,
+                java.util.OptionalDouble.of(ContactAuthorizations.CONTROLLED_TILT_DEGREES), 2).kind());
+        var tilted = grants.classify(A.ship(), Optional.of(B.ship()), 1, java.util.OptionalDouble.of(45.0), 2);
+        assertEquals(Kind.IMPACT, tilted.kind(), "a craft rolled 45 degrees into her bay is not docking");
+        assertTrue(tilted.exceeded());
+        assertEquals(Kind.IMPACT, grants.classify(A.ship(), Optional.of(B.ship()), 1, 2).kind(),
+                "an alignment nobody measured does not authorize a dock");
+        // Alignment is asked of controlled contacts only: a recovering ship needs none.
+        grants.recover(C.ship(), Cause.CREATED, 2);
+        assertEquals(Kind.RECOVERY, grants.classify(C.ship(), Optional.of(A.ship()), 1, 3).kind());
+    }
+
     @Test
     void aGrantNamedByEitherParticipantCoversThePairOnly() {
         ContactAuthorizations grants = new ContactAuthorizations();
         // The carrier (B) names her craft (A): the pair is covered whichever key sorts first.
         grants.grant(B.ship(), new ContactAuthorizations.Ship(A.ship()), Cause.BAY_RECOVERY,
                 ContactAuthorizations.CONTROLLED_TOLERANCE, 1, 40);
-        assertEquals(Kind.CONTROLLED, grants.classify(A.ship(), Optional.of(B.ship()), 1, 2).kind());
-        assertEquals(Kind.IMPACT, grants.classify(A.ship(), Optional.of(C.ship()), 1, 2).kind());
+        assertEquals(Kind.CONTROLLED, grants.classify(A.ship(), Optional.of(B.ship()), 1, LEVEL, 2).kind());
+        assertEquals(Kind.IMPACT, grants.classify(A.ship(), Optional.of(C.ship()), 1, LEVEL, 2).kind());
         assertEquals(Kind.IMPACT, grants.classify(B.ship(), Optional.of(C.ship()), 1, 2).kind());
         assertEquals(Kind.IMPACT, grants.classify(B.ship(), Optional.empty(), 1, 2).kind());
     }
@@ -342,7 +361,7 @@ class ContactAuthorizationTest {
         grants.grant(A.ship(), new ContactAuthorizations.Ship(C.ship()), Cause.TRACTOR_DOCK, 5, 1, 1_000);
         grants.revoke(A.ship(), Cause.TRACTOR_DOCK, new ContactAuthorizations.Ship(B.ship()));
         assertEquals(Kind.IMPACT, grants.classify(A.ship(), Optional.of(B.ship()), 1, 2).kind());
-        assertEquals(Kind.CONTROLLED, grants.classify(A.ship(), Optional.of(C.ship()), 1, 2).kind());
+        assertEquals(Kind.CONTROLLED, grants.classify(A.ship(), Optional.of(C.ship()), 1, LEVEL, 2).kind());
     }
 
     // --- never a new episode by itself ---

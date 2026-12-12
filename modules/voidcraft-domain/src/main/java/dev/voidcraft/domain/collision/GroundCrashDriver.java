@@ -85,6 +85,20 @@ public final class GroundCrashDriver {
         Optional<String> defenseUp(ShipHandle ship);
 
         /**
+         * Issue #672 (C5): the defensive layer that keeps this hull's crush out of a contact with {@code against}
+         * (another ship, or empty for terrain). By default the same as {@link #defenseUp(ShipHandle)}; with kinetic
+         * shields on, a bubble counts only while it is holding that other hull off, and never against terrain (a
+         * bubble does not hold a ship off the ground).
+         *
+         * @param ship the hull
+         * @param against the other ship, empty for terrain
+         * @return the layer that keeps the contact off the hull, empty when the hull takes it
+         */
+        default Optional<String> defenseUp(ShipHandle ship, Optional<ShipHandle> against) {
+            return defenseUp(ship);
+        }
+
+        /**
          * Issue #670 (C3): whether the server's protection refuses this hull contact damage from this contact, asked
          * before work is split so a protected hull stands as an unyielding front and the responsible hull takes the
          * work. Admission asks the same policy again; this only keeps a refusal from wasting the episode.
@@ -288,7 +302,7 @@ public final class GroundCrashDriver {
     private boolean scrapeStart(EpisodeRecord episode, long now) {
         var planner = damage.planner();
         var view = damage.view();
-        if (planner.isEmpty() || view.isEmpty() || damage.defenseUp(episode.a()).isPresent()) {
+        if (planner.isEmpty() || view.isEmpty() || damage.defenseUp(episode.a(), Optional.empty()).isPresent()) {
             return false;
         }
         Optional<CollisionWitness> latest = book.latestWitness(episode.a().ship())
@@ -367,7 +381,7 @@ public final class GroundCrashDriver {
             lastRefusal = "the damage engine has no contact view";
             return;
         }
-        Optional<String> defense = damage.defenseUp(episode.a());
+        Optional<String> defense = damage.defenseUp(episode.a(), Optional.empty());
         if (defense.isPresent()) {
             // Shield-against-body (#672) and polarization under impact (#674) are later slices. Until they land, a
             // crash into a raised defense deals nothing rather than reaching the hull through it.

@@ -316,6 +316,53 @@ class HangarServiceTest {
         assertNotEquals(shuttle.key(), again.key(), "a relaunch is a new ship");
     }
 
+    @Test
+    void issue664ALaunchAndARecoveryAreSoftOnlyAgainstHerCarrierAndOnlySlowly() {
+        dev.voidcraft.domain.collision.ContactEpisodeBook book =
+                new dev.voidcraft.domain.collision.ContactEpisodeBook(1, Set.of());
+        Rig rig = new Rig();
+        java.util.function.LongSupplier now = () -> rig.harness.systems.now().tick();
+        dev.voidcraft.bootstrap.collision.SoftContactGrants.install(() -> Optional.of(book), now);
+        try {
+            var grants = book.authorizations();
+            ScenarioShip carrier = rig.carrier();
+            ScenarioShip shuttle = rig.launch(rig.shuttleBay, TenderHull.SHUTTLE_CONSOLE, HangarAction.LAUNCH);
+            assertTrue(grants.grantsOf(shuttle.key(), now.getAsLong()).stream().anyMatch(grant -> grant.cause()
+                    == dev.voidcraft.model.collision.ContactAuthorization.Cause.BAY_LAUNCH),
+                    grants.grantsOf(shuttle.key(), now.getAsLong()).toString());
+            assertEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.RECOVERY,
+                    grants.classify(shuttle.key(), Optional.of(carrier.key()), 3.0, now.getAsLong()).kind(),
+                    "settling out of the bay she was built in");
+            assertEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.IMPACT,
+                    grants.classify(shuttle.key(), Optional.of(carrier.key()), 60.0, now.getAsLong()).kind(),
+                    "a 60 m/s launch into her own bay wall is a ram");
+            assertEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.IMPACT,
+                    grants.classify(shuttle.key(), Optional.empty(), 3.0, now.getAsLong()).kind(),
+                    "the launch covers her carrier, not the world");
+
+            rig.flyIntoTheBay(shuttle);
+            HangarResponse recover = rig.press(PLAYER, TenderHull.SHUTTLE_CONSOLE, HangarAction.RECOVER);
+            assertInstanceOf(HangarResponse.Accepted.class, recover, recover.toString());
+            rig.runUntil(1, () -> false);
+            java.util.OptionalDouble level = java.util.OptionalDouble.of(0.0);
+            assertEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.CONTROLLED,
+                    grants.classify(shuttle.key(), Optional.of(carrier.key()), 2.0, level, now.getAsLong()).kind(),
+                    "a recovery flown in slowly and level is a controlled contact");
+            assertEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.IMPACT,
+                    grants.classify(shuttle.key(), Optional.of(carrier.key()), 2.0,
+                            java.util.OptionalDouble.of(45.0), now.getAsLong()).kind(),
+                    "rolled 45 degrees into the bay it is not");
+            assertEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.IMPACT,
+                    grants.classify(carrier.key(), Optional.of(new dev.voidcraft.model.ship.ShipKey(987_654L)), 2.0,
+                            level, now.getAsLong()).kind(),
+                    "the carrier gains nothing against a third ship");
+            rig.runUntil(800, () -> rig.state(rig.shuttleBay) != HangarBayState.RECOVERING);
+            assertEquals(HangarBayState.DOCKED, rig.state(rig.shuttleBay), rig.transcript());
+        } finally {
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.install(Optional::empty, () -> 0);
+        }
+    }
+
     // ------------------------------------------------------------------ launch preconditions
 
     @Test

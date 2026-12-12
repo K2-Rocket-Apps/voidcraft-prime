@@ -451,10 +451,10 @@ the ship holds as `grants #664: ...`.
 | `RECOVERY` (`TELEPORTED`, `DIMENSION_CHANGED`, `NEW_INCARNATION`) | A2's tracker refusing a step for that reason (`/vs teleport`, `space go`, a dimension change); a scenario turning a ship in place; `WarpRuntime` letting a held hull go; `PlanetRuntime` ending an arrival's crew hold | any body | 12 m/s | as above |
 | `RECOVERY` (`INITIAL_OVERLAP`) | A2 seeing a ship begin a step in overlap with a body it was never seen to reach; **once per ship per boot** until a teleport, dimension change or new incarnation | that body only | 12 m/s | as above |
 | `RECOVERY` (`BAY_LAUNCH`) | `HangarService` when a launch completes | her carrier only | 12 m/s | as above |
-| `RECOVERY` (`MATCH_STAGING`) | `MatchRuntime` when a ship is sided at staging; at reset her open episodes end `FORGOTTEN` first | any body | 12 m/s | as above |
+| `RECOVERY` (`MATCH_STAGING`) | `MatchRuntime` when a ship is sided at staging, again when the countdown starts and again at reset; each time her open episodes end `FORGOTTEN` first | any body | 12 m/s | as above |
 | `SUPPORTED` (`SPAWN_PAD`, `DRYDOCK`) | a scenario, spawn or drydock clamp letting a held ship go (`holdStill(false)`) | the world | 10 m/s (a 4 m drop is 8.9 m/s) | seen clear of everything (lifted off) as above, or 600 ticks |
-| `CONTROLLED` (`BAY_RECOVERY`) | `HangarService` each tick a recovery runs | craft and carrier | 5 m/s | 40 ticks after the last refresh |
-| `CONTROLLED` (`TRACTOR_DOCK`) | a tractor link latching or changing into DOCK | emitter ship and that target | 5 m/s | that link leaving DOCK or ending (12,000 ticks at most) |
+| `CONTROLLED` (`BAY_RECOVERY`) | `HangarService` each tick a recovery runs | craft and carrier | 5 m/s and up axes within 30° | 40 ticks after the last refresh |
+| `CONTROLLED` (`TRACTOR_DOCK`) | a tractor link latching or changing into DOCK | emitter ship and that target | 5 m/s and up axes within 30° | that link leaving DOCK or ending (12,000 ticks at most) |
 
 Rules: a grant only ever removes impact work, only for its ship and scope, only until it ends, and only while the
 closing speed at first contact is at or under its tolerance. Above it the episode is an **impact** with
@@ -470,18 +470,76 @@ never persisted or replicated, written by server systems through `SoftContactGra
 player command reaches it. Bounded: 8 grants a ship, 4,096 ships, O(grants of the two participants) per opened
 episode, and a settle pass over ships holding a grant only.
 
+A `CONTROLLED` contact must also be aligned: the two ships' up axes at first contact (from the witness's own pre-contact
+frames) may differ by at most `CONTROLLED_TILT_DEGREES` (30°). Heading is free, because a craft may be docked turned.
+An alignment nobody measured (terrain, or an unknown frame) does not authorize a dock. Kinetic shields (#672) ask the
+same question with the two hulls' frames, so a docking craft passes her carrier's raised bubble only slowly and level.
+
 Known limits: a recovering ship (at most 200 ticks) takes no damage from any body closing at 12 m/s or less (the issue
 asks for "no impact energy from any overlap"); a pad or clamp grant covers the whole world, not a region, for 10 m/s
-or less until she is seen clear of everything; `CONTROLLED` checks relative speed but not alignment (issue section 3.2
-asks for both); match countdown has no hook of its own (staging and reset do).
+or less until she is seen clear of everything.
 
 Verification: `ContactAuthorizationTest` (every rule positive and negative, the 60 m/s dock, a third body ramming a
 recovering ship, expiry by observed state and by timer, a soft contact followed by a real hit on the same pair, a
 repeated overlap granted once, resting ships purging expired grants, per-target DOCK revocation, the codec and a later
 boot, schema 1, the inspector, bounds).
-The live list in #664 section 7 (sandbox, spawn, hangar, capture, copy, teleport, restart, match) needs the A6 range's
-cases and has not been run yet.
+Alignment: `aDockIsControlledOnlyWhileTheShipsAreAligned`. Integration, over every production system in process:
+`HangarServiceTest.issue664ALaunchAndARecoveryAreSoftOnlyAgainstHerCarrierAndOnlySlowly` (a bay launch is recovery
+against her carrier only, a recovery is controlled only slow and level, a 60 m/s launch and a third ship are impacts),
+`CaptureScenarioIntegrationTest.theCapturesDockAloneIsAControlledContact` (the capture's DOCK grants its pair, its TOW
+grants nothing, and no DOCK grant outlives its link) and
+`MatchRuntimeIntegrationTest.theCountdownAndTheResetStartEveryMatchShipOverAsRecovery` (staging, countdown and reset each
+end the ships' episodes and grant afresh; a 40 m/s crash in the countdown is still a crash).
+The live list in #664 section 7 (sandbox, spawn, hangar, capture, copy, teleport, restart, match, `timescale 0.25`)
+needs the A6 range's cases and has not been run: live Minecraft testing was skipped at the owner's request.
 
+
+## Kinetic shields (Issue #672, C5)
+
+[ADR-0179](decisions/0179-kinetic-shield-barrier.md). `KineticShieldBarrier` makes a charged bubble a physical
+barrier to another ship's hull, behind `gate.kineticShields`, per dimension, and only with a calibration.
+
+- **When.** P8, after the damage commit. For every ship with a face that can resist (enabled, not collapsed,
+  emitters, capacity, at least 1 EU of charge), each other ship in the same dimension is tested. A contact is where
+  the nearest point of her occupied box meets the true bubble within 0.1 s. Closing under 0.05 m/s is ignored until
+  the hull is through the shell, where any closing counts.
+- **How much.** The closing kinetic energy `½ μ v²` (reduced mass) becomes EU through the `SHIELD` layer and drains
+  the contact face through `ShieldPowerSystem.planImpact`/`commitImpact`, the shield system's own accounting.
+  Absorbed whole: the closing motion stops (`HELD`). Overflow or a frequency bypass: the face collapses by the
+  existing rule and the hull keeps the speed the unabsorbed energy is worth (`OVERLOADED`), reaching the hull as an
+  ordinary ram whose energy is what is left.
+- **Frequency.** ADR-0161 D2: the hull meets the bubble at the frequency her own raised face toward the defender
+  radiates; with no raised face she meets it unmatched.
+- **Force.** Equal and opposite impulses along the shell's normal through both centres of mass, carried as the
+  actuator frame's one-time `impulse` and applied on that frame's first physics step only. No restitution: the
+  shield never gives energy back.
+- **Exemptions.** B6 controlled contacts within tolerance only: a level tractor DOCK, bay recovery and a bay launch
+  against her own carrier. A spawn, teleport or pad grant never exempts a pair. A hull whose box already holds the
+  centre of a bubble that was not holding it is inside-origin and passes.
+- **Crush gating.** With the gate on, a ship-against-ship crush is refused only while the barrier is holding that
+  pair (40 ticks of memory); a ground crush is never refused for a shield. Polarization still refuses both (#674).
+- **Order.** Contacts in a tick are resisted one after another on the velocities earlier impulses leave, starting
+  from a rotating ship, and an impulse is counted as applied until physics has observed it (two steps), so lag does
+  not push twice. A hull already through the shell is eased out at no more than 0.25 m/s. A face is remembered only
+  while it is holding.
+- **Bounds.** 1,024 pair tests and 32 resisted contacts a tick, 4,096 remembered faces.
+
+`collision stats` prints `kinetic shields #672: held= overloaded= exempt= face-down= refused= inside= pairs=
+truncated= uncalibrated= remembered=` and the last four contacts (`shield HELD ship#… face=… closing= joules= eu=
+absorbed= impulse= remaining= intruder= tick=`).
+
+### Verification
+
+`KineticShieldBarrierTest`: the 10 m/s hold, overload and collapse of only the contact face, no rebound or energy
+gain, 2,000 ticks of low thrust, a face losing its charge, a lowered shield, the gate and calibration, inside origin,
+exemptions, separating or distant hulls, an impulse for its own tick only, the frequency match, a lagging server, a
+second hull behind a held one, a deep first contact, and the Stage 1 table
+in ADR-0179. `VsActuatorFrameExpiryTest` pins the impulse to the first step of a held frame.
+
+### Not yet covered
+
+- The live range cases and `verification/collision-kinetic-shield/`, the two-client stop position, and the shield
+  smokes re-run with the gate on: not run (live Minecraft testing was skipped at the owner's request).
 
 ## Ground contact policy (Issue #650, B3)
 
@@ -531,9 +589,9 @@ engine's contact ingress (B5, ADR-0177). It never calls `setBlock`, sends a blas
 1. It refuses while `shipTerrainDamage` is off, the dimension is switched off, or the episode is deferred, waiting
    for settlement or ended.
 2. It refuses while a defensive layer is up. That means a shield face with emitters, capacity and charge
-   (enabled and not collapsed), or hull polarization (`DamageEngine.contactDefenseUp`). Contact through a shield
-   (#672) and polarization under impact (#674) are later slices. Until they land, a crash into a raised defense
-   deals nothing, so it can never reach the hull through it unnoticed.
+   (enabled and not collapsed), or hull polarization (`DamageEngine.contactDefenseUp`). Polarization under impact
+   (#674) is a later slice. With `kineticShields` on (#672) a raised shield no longer refuses a ground crash: a
+   bubble does not hold a ship off the ground.
 3. It measures the footprint (`GroundContactColumns`). The witnessed exterior cell and the eight cells beside it on
    the contact plane are each clipped against the world cell beneath them, using both cells' resident collision
    shapes (a slab is half a cell). This is done at the compression pose: the first-contact pose advanced by the
@@ -575,7 +633,7 @@ ledger until the book closes the episode.
 
 ### Not yet covered
 
-- Contact through a raised shield or polarized hull: gated off, #672 and #674.
+- Contact through a polarized hull: gated off, #674. A raised shield gates it only while `kineticShields` is off.
 - Ship-against-ship damage: C1 and C2.
 - Terrain deformation: B9.
 - The issue's material matrix, three hull sizes, two-client and restart acceptance: these are tracked on #651
@@ -631,9 +689,10 @@ keeps the first 128 in its fixed visiting order and witnesses the impact from th
    commits returns to pending and both cursors retry. A hull that spent nothing in a slice its partner committed is
    carried to the next sequence (`ContactCrushPlanner.resequence`).
 
-A raised shield face or hull polarization on **either** ship gates the episode off (`gated: A shield up`): body
-against bubble (#672), shield against shield (#673) and polarization under impact (#674) come later, and a ram never
-reaches a hull through a defence.
+A raised shield face or hull polarization on **either** ship gates the episode off (`gated: A shield up`). With
+`kineticShields` on (#672), a shield gates it only while that ship's bubble is holding the other hull off; once the
+face overloads and the hull reaches hull, the remainder crushes as an ordinary ram. Shield against shield (#673) and
+polarization under impact (#674) come later.
 
 `collision stats` prints `ship crash #669: committed= joulesA= joulesB= cellsA= cellsB= rolledBack= cursors=
 lastRefusal=`, then each episode's split (`split <rule> retained= pressure= joulesA= joulesB=`) and each slice.

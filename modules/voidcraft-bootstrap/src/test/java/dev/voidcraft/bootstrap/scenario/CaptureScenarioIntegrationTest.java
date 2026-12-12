@@ -95,6 +95,53 @@ class CaptureScenarioIntegrationTest {
     }
 
     @Test
+    @DisplayName("Issue #664: the capture's DOCK grants a controlled approach for its pair only, its TOW grants"
+            + " nothing, and nothing is left granted once the beams let go")
+    void theCapturesDockAloneIsAControlledContact() {
+        dev.voidcraft.domain.collision.ContactEpisodeBook book =
+                new dev.voidcraft.domain.collision.ContactEpisodeBook(1, java.util.Set.of());
+        Rig rig = new Rig();
+        java.util.function.LongSupplier now = () -> rig.harness.systems.now().tick();
+        dev.voidcraft.bootstrap.collision.SoftContactGrants.install(() -> Optional.of(book), now);
+        try {
+            var grants = book.authorizations();
+            List<String> seen = new ArrayList<>();
+            // The production hook first, then a witness of what it granted at that very transition.
+            rig.harness.tractors.addLinkHook(dev.voidcraft.bootstrap.collision.SoftContactGrants::onTractorEvent);
+            rig.harness.tractors.addLinkHook(event -> {
+                if (event.target().isEmpty() || event.kind() != TractorLinkHook.Kind.LATCHED
+                        && event.kind() != TractorLinkHook.Kind.MODE_CHANGED) {
+                    return;
+                }
+                ShipKey target = event.target().get();
+                boolean docked = grants.grantsOf(event.source(), now.getAsLong()).stream().anyMatch(grant ->
+                        grant.cause() == dev.voidcraft.model.collision.ContactAuthorization.Cause.TRACTOR_DOCK
+                                && grant.scope().covers(Optional.of(target)));
+                var slow = grants.classify(event.source(), Optional.of(target), 2.0,
+                        java.util.OptionalDouble.of(0.0), now.getAsLong()).kind();
+                var ram = grants.classify(event.source(), Optional.of(target), 60.0,
+                        java.util.OptionalDouble.of(0.0), now.getAsLong()).kind();
+                seen.add(event.mode() + " granted=" + docked + " slow=" + slow + " ram=" + ram);
+            });
+            ScenarioRun run = rig.start();
+            rig.harness.runUntil(rig.manager, 40_000, () -> run.lifecycle().ended());
+            assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure());
+
+            assertTrue(seen.contains("DOCK granted=true slow=CONTROLLED ram=IMPACT"), seen.toString());
+            assertTrue(seen.stream().filter(line -> line.startsWith("TOW"))
+                    .allMatch(line -> line.equals("TOW granted=false slow=IMPACT ram=IMPACT")), seen.toString());
+            assertTrue(seen.stream().anyMatch(line -> line.startsWith("TOW")), "the tow was seen: " + seen);
+            for (ShipKey ship : grants.ships()) {
+                assertTrue(grants.grantsOf(ship, now.getAsLong()).stream().noneMatch(grant -> grant.cause()
+                        == dev.voidcraft.model.collision.ContactAuthorization.Cause.TRACTOR_DOCK),
+                        "a DOCK grant outlived its link: " + grants.grantsOf(ship, now.getAsLong()));
+            }
+        } finally {
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.install(Optional::empty, () -> 0);
+        }
+    }
+
+    @Test
     @DisplayName("at a quarter speed, with hull motion in real time, the capture reaches the same verdict")
     void aQuarterSpeedCaptureReachesTheSameVerdict() {
         Rig rig = new Rig();

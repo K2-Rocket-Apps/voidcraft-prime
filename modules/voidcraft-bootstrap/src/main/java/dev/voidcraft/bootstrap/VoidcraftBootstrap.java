@@ -612,6 +612,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** Issue #651 (B4): P7/P8 ground-crash damage from the episode book's pending work; null while stopped. */
     private volatile dev.voidcraft.domain.collision.GroundCrashDriver groundCrash;
     private volatile dev.voidcraft.domain.collision.ShipCrashDriver shipCrash;
+    /** Issue #672 (C5): a charged bubble holding a hull off; null while stopped or without contact episodes. */
+    private volatile dev.voidcraft.domain.collision.KineticShieldBarrier kineticShields;
     private long collisionWorkNanos;
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     /** Repair drone spec: every fitted ship's drones and their saves; null while no server runs. */
@@ -1387,6 +1389,26 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
 
                         @Override
+                        public Optional<String> defenseUp(dev.voidcraft.model.ship.ShipHandle ship,
+                                Optional<dev.voidcraft.model.ship.ShipHandle> against) {
+                            dev.voidcraft.domain.collision.KineticShieldBarrier barrier = kineticShields;
+                            var dimension = ships.state().kinematicsOf(ship).value()
+                                    .map(kinematics -> kinematics.frame().dimension());
+                            if (barrier == null || dimension.isEmpty() || !collisionConfig().allows(
+                                    dev.voidcraft.model.collision.CollisionGate.KINETIC_SHIELDS, dimension.get())) {
+                                return defenseUp(ship);
+                            }
+                            // Issue #672 (C5): the bubble is a barrier now. A crash reaches this hull unless the
+                            // bubble is holding that very hull off; it never holds terrain off.
+                            Optional<String> polarized = crushEngine.contactPolarizationUp(ship.ship());
+                            if (polarized.isPresent() || against.isEmpty()) {
+                                return polarized;
+                            }
+                            return barrier.holds(ship.ship(), against.get().ship(), ships.tick().tick())
+                                    ? Optional.of("shield") : Optional.empty();
+                        }
+
+                        @Override
                         public Optional<String> protectedFrom(dev.voidcraft.model.ship.ShipHandle target,
                                 dev.voidcraft.model.damage.DamageProvenance provenance) {
                             var verdict = protection.policy().evaluateContact(target, provenance);
@@ -1426,6 +1448,72 @@ public final class VoidcraftBootstrap implements ModInitializer {
             shipCrash = new dev.voidcraft.domain.collision.ShipCrashDriver(contactEpisodes.book(),
                     contactEpisodes.coordinator(), this::collisionConfig,
                     new dev.voidcraft.domain.collision.ShipContactColumns(collisionGeometry), crushIngress);
+            // Issue #672 (C5): a charged bubble holds an approaching hull off by its face's own charge, spent through
+            // the shield system's own accounting, with a one-time impulse in each ship's actuator frame.
+            ShieldPowerSystem barrierShields = shieldPower;
+            dev.voidcraft.domain.collision.ContactAuthorizations barrierGrants =
+                    contactEpisodes.book().authorizations();
+            kineticShields = new dev.voidcraft.domain.collision.KineticShieldBarrier(
+                    new dev.voidcraft.domain.collision.KineticShieldBarrier.World() {
+                        @Override
+                        public List<dev.voidcraft.model.ship.ShipHandle> active() {
+                            List<dev.voidcraft.model.ship.ShipHandle> list =
+                                    new java.util.ArrayList<>(ships.directory().activeShips());
+                            list.sort(java.util.Comparator.comparing(handle -> handle.ship().toString()));
+                            return list;
+                        }
+
+                        @Override
+                        public Optional<dev.voidcraft.domain.collision.KineticShieldBarrier.Body> body(
+                                dev.voidcraft.model.ship.ShipHandle ship) {
+                            var kinematics = ships.state().kinematicsOf(ship).value();
+                            var extent = ships.blocks().extentOf(ship).value();
+                            if (kinematics.isEmpty() || extent.isEmpty()) {
+                                return Optional.empty();
+                            }
+                            return Optional.of(new dev.voidcraft.domain.collision.KineticShieldBarrier.Body(
+                                    kinematics.get(), extent.get()));
+                        }
+
+                        @Override
+                        public Optional<dev.voidcraft.model.shield.ShieldBankSnapshot> bank(ShipKey ship) {
+                            return shields.snapshot(ship).value();
+                        }
+
+                        @Override
+                        public Optional<dev.voidcraft.domain.collision.KineticShieldBarrier.Plan> plan(
+                                dev.voidcraft.model.ship.ShipHandle ship,
+                                dev.voidcraft.model.shield.ShieldRegion region,
+                                dev.voidcraft.model.space.ModelPoint localImpact, int energy, int frequency) {
+                            var planned = barrierShields.planImpact(ship, region, Optional.of(localImpact), energy,
+                                    frequency).value();
+                            return planned.map(impact -> new dev.voidcraft.domain.collision.KineticShieldBarrier
+                                    .Plan() {
+                                @Override
+                                public dev.voidcraft.model.shield.ShieldImpactOutcome outcome() {
+                                    return impact.outcome();
+                                }
+
+                                @Override
+                                public boolean commit(dev.voidcraft.model.time.TickStamp tick) {
+                                    return barrierShields.commitImpact(impact, tick).isAvailable();
+                                }
+                            });
+                        }
+
+                        @Override
+                        public boolean exempt(ShipKey defender, ShipKey intruder, double closing,
+                                double tiltDegrees, long now) {
+                            // Only a dock or a bay launch against her own carrier passes: a teleport, a spawn or a
+                            // pad never lets a hull through somebody else's bubble.
+                            dev.voidcraft.model.collision.ContactAuthorization grant = barrierGrants.classify(
+                                    defender, Optional.of(intruder), closing,
+                                    java.util.OptionalDouble.of(tiltDegrees), now);
+                            return grant.kind() == dev.voidcraft.model.collision.ContactAuthorization.Kind.CONTROLLED
+                                    || grant.cause()
+                                            == dev.voidcraft.model.collision.ContactAuthorization.Cause.BAY_LAUNCH;
+                        }
+                    }, this::collisionConfig);
             // Issue #683 (E1): both drivers offer each committed slice as a presentation cue.
             collisionCues = new dev.voidcraft.domain.collision.CollisionCueBook();
             groundCrash.cues(collisionCues);
@@ -1460,6 +1548,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         .forEach(outcome -> lines.add("  " + outcome));
                 recent.subList(shown, recent.size()).forEach(outcome -> lines.add("  " + outcome));
                 lines.add(ramLines.describe());
+                dev.voidcraft.domain.collision.KineticShieldBarrier barrierLines = kineticShields;
+                if (barrierLines != null) {
+                    lines.add(barrierLines.describe());
+                    var held = barrierLines.recent();
+                    held.subList(Math.max(0, held.size() - 4), held.size())
+                            .forEach(contact -> lines.add("  " + contact));
+                }
                 dev.voidcraft.bootstrap.collision.CrewEffectsHook crewLines = crewEffects;
                 if (crewLines != null) {
                     lines.add(crewLines.describe());
@@ -2190,6 +2285,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0148: a polarized target hull takes a share of every beam's force off.
         tractors.useResistance(hullFieldSystem);
         propulsion.useExternalWrenches(tractors.ledger());
+        // Issue #672 (C5): a kinetic shield's one-time impulse rides the same frame, applied on its first step only.
+        propulsion.useExternalImpulses((ship, tick) -> {
+            dev.voidcraft.domain.collision.KineticShieldBarrier barrier = kineticShields;
+            return barrier == null ? Optional.empty() : barrier.externalWrench(ship, tick);
+        });
         registry.addListener(tractors);
         ships.lifecycle().addLifecycleListener(tractors);
         damage.addCommitObserver(tractors);
@@ -4330,6 +4430,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     contactEpisodes = null;
                     groundCrash = null;
                     shipCrash = null;
+                    kineticShields = null;
                 }
             }
             if (episodeBook != null) {
@@ -4673,6 +4774,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (rams != null) {
             rams.commit(active.ships().tick());
         }
+        dev.voidcraft.domain.collision.KineticShieldBarrier barrier = kineticShields;
+        if (barrier != null) {
+            // P8, after the damage commit: bubble contacts spend their faces against the same bank revision the
+            // weapons just committed against, and stage the impulses P10 publishes.
+            barrier.step(active.ships().tick());
+        }
         dev.voidcraft.bootstrap.collision.CrewEffectsHook crewJolts = crewEffects;
         if (crewJolts != null) {
             // Issue #681 (D5): after the commit, so only admitted pulses reach the crew.
@@ -4906,6 +5013,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         contactEpisodes = null;
         groundCrash = null;
         shipCrash = null;
+        kineticShields = null;
         if (stoppingEpisodes != null) {
             try {
                 stoppingEpisodes.writeAll(stoppingEpisodes.book().snapshot().tick());

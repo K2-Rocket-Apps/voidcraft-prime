@@ -37,6 +37,23 @@ class VsActuatorFrameExpiryTest {
     }
 
     @Test
+    void aFramesOneTimeImpulseStepIsItsFirstOnlyHoweverLongItIsHeld() {
+        // Issue #672: a shield's impulse must not repeat when the game thread is late with the next frame.
+        VsActuatorFrameExpiry expiry = new VsActuatorFrameExpiry(15);
+        assertFalse(expiry.firstStep(4L, 7L), "nothing applied yet");
+        expiry.expired(4L, 7L, 1L);
+        assertTrue(expiry.firstStep(4L, 7L));
+        for (int step = 2; step <= 40; step++) {
+            expiry.expired(4L, 7L, step);
+            assertFalse(expiry.firstStep(4L, 7L), "step " + step);
+        }
+        expiry.expired(4L, 8L, 41L);
+        assertTrue(expiry.firstStep(4L, 8L), "the next frame's first step");
+        assertFalse(expiry.firstStep(4L, 7L), "an older frame is not the one applied");
+        assertFalse(expiry.firstStep(5L, 8L), "another ship");
+    }
+
+    @Test
     void aFrameNotReplacedExpiresAfterItsLimitAndTheNextIsAppliedAtOnce() {
         VsActuatorFrameExpiry expiry = new VsActuatorFrameExpiry(15);
         for (int step = 1; step <= 15; step++) {

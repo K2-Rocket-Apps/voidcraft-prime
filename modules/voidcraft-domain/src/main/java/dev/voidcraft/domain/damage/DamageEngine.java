@@ -306,6 +306,22 @@ public final class DamageEngine implements ShipLifecycleListener {
         return Optional.empty();
     }
 
+    /**
+     * Issue #672 (C5): hull polarization alone, for a contact a kinetic shield has already judged. With the
+     * {@code kineticShields} gate on, a raised bubble no longer stops a crash by being up: it either held the other
+     * hull off (and the collision code knows) or it did not.
+     *
+     * @param ship the hull
+     * @return {@code "hull polarization"} while the hull is polarized, else empty
+     */
+    public Optional<String> contactPolarizationUp(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        if (hullFields.isPresent() && hullFields.get().polarizationPermille(ship) > 0) {
+            return Optional.of("hull polarization");
+        }
+        return Optional.empty();
+    }
+
     /** @return the resident contact view {@link #useContactView} installed, empty before it */
     public Optional<ContactCrushView> contactView() {
         return contactInputs.map(ContactInputs::view);

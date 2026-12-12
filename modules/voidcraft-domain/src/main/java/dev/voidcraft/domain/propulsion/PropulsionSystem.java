@@ -119,6 +119,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final Map<ShipKey, JournalKey> lastJournaled = new LinkedHashMap<>();
     private ExternalWrenchSource external = ExternalWrenchSource.NONE;
+    private ExternalWrenchSource impulses = ExternalWrenchSource.NONE;
 
     /**
      * @param components the live registry actuators are discovered from
@@ -145,6 +146,18 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
      */
     public void useExternalWrenches(ExternalWrenchSource source) {
         this.external = Objects.requireNonNull(source, "source");
+    }
+
+    /**
+     * Installs the source of one-time impulses (Issue #672: a shield bubble resisting a hull). The answer's wrench is
+     * read as an impulse, N s and N m s, and published as {@link ActuatorFrame#impulse}, which the physics thread
+     * applies once, on the first step it reads the frame. A composition root installs it once, before the first tick;
+     * the default is {@link ExternalWrenchSource#NONE}.
+     *
+     * @param source the impulse source, stamped like an external wrench
+     */
+    public void useExternalImpulses(ExternalWrenchSource source) {
+        this.impulses = Objects.requireNonNull(source, "source");
     }
 
     /**
@@ -464,7 +477,11 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
                     ? solution.generation()
                     : generations.getOrDefault(key, ActuatorGeneration.INITIAL);
             long version = frameVersions.merge(key, 1L, Long::sum);
-            ActuatorFrame frame = new ActuatorFrame(ship, version, tick, generation, wrench);
+            Wrench impulse = impulses.externalWrench(ship, tick)
+                    .filter(stamped -> stamped.freshFor(ship, tick))
+                    .map(ExternalWrenchSource.ExternalWrench::wrench)
+                    .orElse(Wrench.ZERO);
+            ActuatorFrame frame = new ActuatorFrame(ship, version, tick, generation, wrench, impulse);
             // Retained so the published half of the flight chain is observable. One immutable
             // frame per active ship, replaced each tick and dropped on retirement, which is the
             // same boundedness frameVersions already has. Without it a developer could see the

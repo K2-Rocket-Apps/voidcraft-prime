@@ -623,7 +623,7 @@ public final class ContactEpisodeBook {
                 episode.lastJudgedStep = -1;
                 List<CollisionWitness> impacts = impacts(group);
                 if (!impacts.isEmpty() && episode.authorization.kind().soft() && !authorizations.classify(pair.a,
-                        pair.b, impacts.get(0).closingSpeed(), tick).kind().soft()) {
+                        pair.b, impacts.get(0).closingSpeed(), tilt(impacts.get(0)), tick).kind().soft()) {
                     // Issue #664 (B6): the grant that made this contact soft no longer covers what is happening now
                     // (it ended, or this hit is above its tolerance). The soft episode, which holds no work, ends,
                     // and this step opens an episode of its own: a soft classification never hides a real impact.
@@ -647,6 +647,21 @@ public final class ContactEpisodeBook {
             return false;
         }
         return openEpisode(pair, group, head, at, config);
+    }
+
+    /**
+     * Issue #664 section 3.2: the angle between the two ships' up axes at first contact, for a controlled contact's
+     * alignment. Empty against terrain.
+     */
+    static java.util.OptionalDouble tilt(CollisionWitness witness) {
+        if (!(witness.bodyB() instanceof CollisionWitness.Body other)) {
+            return java.util.OptionalDouble.empty();
+        }
+        dev.voidcraft.model.space.ModelVector up = new dev.voidcraft.model.space.ModelVector(0, 1, 0);
+        dev.voidcraft.model.space.WorldVector upA = witness.bodyA().before().kinematics().frame().rotation().rotate(up);
+        dev.voidcraft.model.space.WorldVector upB = other.before().kinematics().frame().rotation().rotate(up);
+        double cosine = upA.dot(upB) / Math.max(1.0e-12, upA.length() * upB.length());
+        return java.util.OptionalDouble.of(Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, cosine)))));
     }
 
     private boolean openEpisode(PairKey pair, List<Fact> group, Fact head, Mark at, CollisionConfig config) {
@@ -705,7 +720,7 @@ public final class ContactEpisodeBook {
                 selectedSolution instanceof ContactSolution.Refused refused ? Optional.of(refused) : Optional.empty(),
                 impacts.size()));
         opened.epochGeneration = generation;
-        opened.authorization = authorizations.classify(pair.a, pair.b, selected.closingSpeed(), tick);
+        opened.authorization = authorizations.classify(pair.a, pair.b, selected.closingSpeed(), tilt(selected), tick);
         opened.closingSpeed = selected.closingSpeed();
         episodes.put(id, opened);
         live.put(pair, opened);

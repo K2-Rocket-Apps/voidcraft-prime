@@ -178,8 +178,8 @@ public final class ShipCrashDriver {
         var view = damage.view();
         ShipHandle a = episode.a();
         ShipHandle b = episode.b().orElseThrow();
-        if (planner.isEmpty() || view.isEmpty() || damage.defenseUp(a).isPresent()
-                || damage.defenseUp(b).isPresent()) {
+        if (planner.isEmpty() || view.isEmpty() || damage.defenseUp(a, Optional.of(b)).isPresent()
+                || damage.defenseUp(b, Optional.of(a)).isPresent()) {
             return false;
         }
         Optional<CollisionWitness> latest = book.latestWitness(a.ship())
@@ -301,8 +301,8 @@ public final class ShipCrashDriver {
         }
         ShipHandle a = episode.a();
         ShipHandle b = episode.b().orElseThrow();
-        Optional<String> defense = damage.defenseUp(a).map(layer -> "A " + layer)
-                .or(() -> damage.defenseUp(b).map(layer -> "B " + layer));
+        Optional<String> defense = damage.defenseUp(a, Optional.of(b)).map(layer -> "A " + layer)
+                .or(() -> damage.defenseUp(b, Optional.of(a)).map(layer -> "B " + layer));
         if (defense.isPresent()) {
             lastRefusal = defense.get() + " up: contact through it is #672/#673/#674";
             finish(episode.id(), now, "gated: " + defense.get() + " up");
