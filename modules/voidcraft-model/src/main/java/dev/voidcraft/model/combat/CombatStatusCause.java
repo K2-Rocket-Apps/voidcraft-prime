@@ -1,5 +1,6 @@
 package dev.voidcraft.model.combat;
 
+import dev.voidcraft.model.ship.ShipKey;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -76,7 +77,15 @@ public record CombatStatusCause(
             LostEquipment each = equipment.get(index);
             out.append(index == 0 ? ": " : ", ").append(each.type().path()).append(' ').append(each.component())
                     .append(' ').append(each.loss());
-            each.struck().flatMap(StrikeProvenance::sourceShip).ifPresent(ship -> out.append(" by ").append(ship));
+            each.struck().ifPresent(strike -> {
+                if (strike.collision()) {
+                    // Issue #680: a crash names what she hit, never a "by" that reads as someone's fire.
+                    out.append(" in a collision with ")
+                            .append(strike.sourceShip().map(ShipKey::toString).orElse("terrain"));
+                } else {
+                    strike.sourceShip().ifPresent(ship -> out.append(" by ").append(ship));
+                }
+            });
         }
         if (equipmentOmitted > 0) {
             out.append(" and ").append(equipmentOmitted).append(" more");

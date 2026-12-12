@@ -15,6 +15,7 @@ import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.damage.ContactSource;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageProvenance;
@@ -36,6 +37,7 @@ import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
@@ -140,6 +142,32 @@ class IffAssessorTest {
                 WorldPoint.ORIGIN, new WorldPoint(0, 0, 1), Optional.empty(),
                 10, 100, DamageKind.RAY, DamageIngress.PRIMARY, 0, 16, "iff-test", 1L,
                 Optional.of(DamageProvenance.automation(new ActorKey(99L), from)));
+    }
+
+    /** A collision's secondary, the one collision damage that can be submitted as an ordinary request. */
+    static DamageRequest rammed(ShipKey from, ShipKey at) {
+        ContactSource contact = ContactSource.ship(new DimensionKey("minecraft", "overworld"),
+                new ShipHandle(from, ShipEpoch.INITIAL), ContactSource.Responsibility.OTHER);
+        return new DamageRequest(
+                new ShipHandle(at, ShipEpoch.INITIAL), 1L,
+                WorldPoint.ORIGIN, new WorldPoint(0, 0, 1), Optional.empty(),
+                10, 100, DamageKind.SECONDARY_BLAST, DamageIngress.INTERNAL_SECONDARY, 1, 0, "iff-test", 1L,
+                Optional.of(DamageProvenance.collision(contact)));
+    }
+
+    @Test
+    @DisplayName("Issue #680: a ram alone is not an attack by default, and is one when the tuning says so")
+    void aCollisionAloneIsNotAnAttackByDefault() {
+        Board board = new Board();
+        board.iff.onDamageSubmitted(rammed(THEM, US), new TickStamp(1L));
+        assertEquals(0, board.iff.rememberedAttacks(), "two hulls touching is not a crew firing");
+        assertEquals(IffRelation.NEUTRAL, board.assessed(1L));
+        assertTrue(board.iff.attacksSince(0L).isEmpty(), "Return Fire has nothing to answer");
+
+        Board opted = new Board(new IffTuning(1200L, 16, true));
+        opted.iff.onDamageSubmitted(rammed(THEM, US), new TickStamp(1L));
+        assertEquals(1, opted.iff.rememberedAttacks(), "the owner may count a ram as an attack");
+        assertEquals(IffRelation.HOSTILE, opted.assessed(1L));
     }
 
     @Test
