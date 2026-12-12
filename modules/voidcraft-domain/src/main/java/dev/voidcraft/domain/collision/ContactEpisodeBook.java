@@ -752,6 +752,9 @@ public final class ContactEpisodeBook {
             return true;
         }
         admitPulse(opened, best, basis, impacts.size(), at, config);
+        // Issue #676 (C9): a glancing first contact slides in the very step it opens. A graze that parts the hulls
+        // in that step has no continuing step to admit it in, so its slip is admitted here, as the first slide.
+        slide(opened, group, at, config);
         return true;
     }
 

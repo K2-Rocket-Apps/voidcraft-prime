@@ -71,4 +71,16 @@ class SlideWorkTest {
                 + ledger.releasedTotal());
         assertTrue(book.snapshot().counts().getOrDefault(EventKind.SLIDE_GATED, 0L) > 0);
     }
+
+    @Test
+    void aGrazeThatOpensAndPartsInOneStepAdmitsItsSlipThere() {
+        // A glancing first contact that slides 30 to 29 m/s in the step it opens, then parts: the live ship graze of
+        // Issue #676, whose only step was its first. Its slide must be admitted in that step or never.
+        var book = new ContactEpisodeBook(1, Set.of());
+        book.observe(report(impact(sliding(A, 1, 30, 29, 9_810))), 1, SCRAPES, ship -> true);
+        EpisodeRecord episode = book.snapshot().open().get(0);
+        assertEquals(EpisodeRecord.EntryType.SLIDE, episode.entries().get(episode.entries().size() - 1).type());
+        assertEquals(29_500, episode.entries().get(episode.entries().size() - 1).joules());
+        assertEquals(1, book.snapshot().counts().getOrDefault(EventKind.SLIDE_PENDING, 0L));
+    }
 }

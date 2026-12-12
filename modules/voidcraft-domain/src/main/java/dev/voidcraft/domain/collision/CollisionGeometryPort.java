@@ -17,8 +17,9 @@ public interface CollisionGeometryPort {
     record Cell(Shape shape, int stateId) { }
 
     /**
-     * Intersections between the query and resident sections that may have physical cells.
-     * Unloaded, too large, or incomplete queries return a fault.
+     * Intersections between the query and resident sections that may have physical cells. An adapter may clip a
+     * region further to where cells can be physical (for example below a column's highest non-air block), never
+     * away from one. Unloaded, too large, or incomplete queries return a fault.
      */
     ShipResult<List<BlockRegion>> terrainSections(DimensionKey dimension, BlockRegion query, int sectionLimit);
 

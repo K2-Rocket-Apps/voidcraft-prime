@@ -89,8 +89,6 @@ public final class ShipCrashDriver {
     private final Set<EpisodeId> finished = new HashSet<>();
     /** Issue #676 (C9): the last witness step each episode was scraped at. */
     private final Map<EpisodeId, Long> scraped = new HashMap<>();
-    /** The ledger's generated work when the impact's crush finished: what follows is slide work. */
-    private final Map<EpisodeId, Long> slideBase = new HashMap<>();
     /** Slide work spent by committed scrapes on both hulls. */
     private final Map<EpisodeId, Long> slideSpent = new HashMap<>();
     private long scrapes;
@@ -165,7 +163,6 @@ public final class ShipCrashDriver {
         splits.keySet().retainAll(open);
         finished.retainAll(open);
         scraped.keySet().retainAll(open);
-        slideBase.keySet().retainAll(open);
         slideSpent.keySet().retainAll(open);
     }
 
@@ -192,7 +189,7 @@ public final class ShipCrashDriver {
         CollisionWitness witness = latest.get();
         EpisodeId id = episode.id();
         long step = witness.bodyA().after().callback();
-        if (step <= scraped.getOrDefault(id, id.firstCallback())) {
+        if (step <= scraped.getOrDefault(id, id.firstCallback() - 1)) {
             return false;
         }
         scraped.put(id, step);
@@ -200,8 +197,7 @@ public final class ShipCrashDriver {
         if (slide.slipSpeed() < dev.voidcraft.model.collision.ScrapeMath.STATIC_SLIP) {
             return false;
         }
-        long budget = Math.min(episode.ledger().pending(), episode.ledger().generated()
-                - slideBase.getOrDefault(id, episode.ledger().generated()) - slideSpent.getOrDefault(id, 0L));
+        long budget = Math.min(episode.ledger().pending(), slideAdmitted(episode) - slideSpent.getOrDefault(id, 0L));
         if (budget <= 0) {
             return false;
         }
@@ -235,6 +231,17 @@ public final class ShipCrashDriver {
         scrapes++;
         record(now, id, "scrape slip=" + Math.round(slide.slipSpeed() * 10) / 10.0, share[0], share[1], 0, 0);
         return true;
+    }
+
+    /** The slide work the book admitted for an episode, net of its caps: the only work a scrape spends. */
+    private static long slideAdmitted(EpisodeRecord episode) {
+        long total = 0;
+        for (EpisodeRecord.Entry entry : episode.entries()) {
+            if (entry.type() == EpisodeRecord.EntryType.SLIDE) {
+                total = Math.addExact(total, Math.max(0, entry.joules() - entry.capped()));
+            }
+        }
+        return total;
     }
 
     /** One hull's surface track: the measured columns, one layer deep, under the slide's own contact pressure. */
@@ -683,12 +690,10 @@ public final class ShipCrashDriver {
         }
     }
 
-    /** The episode's crush work is done; what the book admits from here on is slide work (C9). */
+    /** The episode's crush work is done; the slide work the book admitted is the scrape's (C9). */
     private void markFinished(EpisodeId id) {
         finished.add(id);
         splits.remove(id);
-        book.snapshot().open().stream().filter(open -> open.id().equals(id)).findFirst()
-                .ifPresent(open -> slideBase.putIfAbsent(id, open.ledger().generated()));
     }
 
     private void retry(EpisodeId id) {

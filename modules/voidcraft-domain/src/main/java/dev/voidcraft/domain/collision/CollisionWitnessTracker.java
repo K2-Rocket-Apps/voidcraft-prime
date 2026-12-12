@@ -41,6 +41,12 @@ public final class CollisionWitnessTracker {
     static final int MAX_TESTS = 16_384;
     static final int MAX_QUERY_CELLS = 32_768;
     static final int MAX_TERRAIN_SECTIONS = 8_192;
+    /**
+     * The most physics steps one server tick's budget covers: {@link #MAX_TESTS} and {@link #MAX_QUERY_CELLS} are per
+     * step, and a lagging server drains two or three steps a tick (the live Endeavour drop of Issue #651 ran out of a
+     * per-tick budget on its second step). A tick never spends more than this many steps' budgets.
+     */
+    static final int MAX_STEPS_BUDGETED = 4;
     private static final long MAX_AGE_NANOS = 1_500_000_000L;
     private static final double MAX_PREFETCH_METRES = 60;
     private static final double SIMULTANEOUS_FRACTION_TOLERANCE = 0.0001;
@@ -192,6 +198,7 @@ public final class CollisionWitnessTracker {
                 work.count(Reason.STALE_FRAME);
                 continue;
             }
+            work.beginStep();
             discoverStep(before, after, tick, config, work);
             supports.values().removeIf(support -> support.dimension.equals(after.dimension())
                     && support.afterCallback < after.callback());
@@ -476,9 +483,8 @@ public final class CollisionWitnessTracker {
             if (reach == null) {
                 continue;
             }
-            var modelCells = cells(a, focus, tick, work);
-            if (modelCells == null || !work.read(reach)) {
-                scan.fail(modelCells == null ? work.queryFailure : Reason.BUDGET);
+            if (!work.read(reach)) {
+                scan.fail(Reason.BUDGET);
                 break;
             }
             List<Cell> world = new ArrayList<>();
@@ -494,6 +500,20 @@ public final class CollisionWitnessTracker {
             });
             if (!available) {
                 scan.fail(Reason.UNLOADED);
+                break;
+            }
+            if (world.isEmpty()) {
+                continue;
+            }
+            // Only the hull's cells that can reach solid ground are read: on a flat drop that is her keel, not her
+            // whole swept box, which on the Endeavour is fifteen thousand cells a physics step.
+            var solid = intersection(focus, span(world));
+            if (solid == null) {
+                continue;
+            }
+            var modelCells = cells(a, solid, tick, work);
+            if (modelCells == null) {
+                scan.fail(work.queryFailure);
                 break;
             }
             scan.test(modelCells, terrainMotion, world);
@@ -612,6 +632,25 @@ public final class CollisionWitnessTracker {
                 && a.min().z() <= b.max().z() + distance && b.min().z() <= a.max().z() + distance;
     }
 
+    private static WorldAabb span(List<Cell> cells) {
+        WorldAabb first = cells.get(0).bounds;
+        double lx = first.min().x();
+        double ly = first.min().y();
+        double lz = first.min().z();
+        double hx = first.max().x();
+        double hy = first.max().y();
+        double hz = first.max().z();
+        for (Cell cell : cells) {
+            lx = Math.min(lx, cell.bounds.min().x());
+            ly = Math.min(ly, cell.bounds.min().y());
+            lz = Math.min(lz, cell.bounds.min().z());
+            hx = Math.max(hx, cell.bounds.max().x());
+            hy = Math.max(hy, cell.bounds.max().y());
+            hz = Math.max(hz, cell.bounds.max().z());
+        }
+        return new WorldAabb(first.dimension(), new WorldPoint(lx, ly, lz), new WorldPoint(hx, hy, hz));
+    }
+
     private static WorldAabb intersection(WorldAabb a, WorldAabb b) {
         double lx = Math.max(a.min().x(), b.min().x());
         double ly = Math.max(a.min().y(), b.min().y());
@@ -698,18 +737,17 @@ public final class CollisionWitnessTracker {
                     if (right.bounds.min().x() > left.bounds.max().x()) {
                         break;
                     }
-                    if (++work.cellPairs > MAX_TESTS * 4) {
+                    if (!work.cellPair()) {
                         fail(Reason.BUDGET);
                         return;
                     }
                     if (!intersects(left.bounds, right.bounds)) {
                         continue;
                     }
-                    if (work.tests >= MAX_TESTS) {
+                    if (!work.test()) {
                         fail(Reason.BUDGET);
                         return;
                     }
-                    work.tests++;
                     var sweep = CollisionSweep.first(
                             a.motion, BlockRegion.of(left.at), motionB, BlockRegion.of(right.at));
                     switch (sweep.status()) {
@@ -1181,11 +1219,37 @@ public final class CollisionWitnessTracker {
         final List<Pose> poses = new ArrayList<>();
         Reason queryFailure;
 
+        int stepCells;
+        int stepTests;
+        int stepCellPairs;
+
+        void beginStep() {
+            stepCells = 0;
+            stepTests = 0;
+            stepCellPairs = 0;
+        }
+
         boolean read(BlockRegion region) {
-            if (region.cellCount() > MAX_QUERY_CELLS - cells) {
+            long count = region.cellCount();
+            if (count > MAX_QUERY_CELLS - stepCells || count > (long) MAX_QUERY_CELLS * MAX_STEPS_BUDGETED - cells) {
                 return false;
             }
-            cells += (int) region.cellCount();
+            stepCells += (int) count;
+            cells += (int) count;
+            return true;
+        }
+
+        boolean cellPair() {
+            cellPairs++;
+            return ++stepCellPairs <= MAX_TESTS * 4 && cellPairs <= MAX_TESTS * 4 * MAX_STEPS_BUDGETED;
+        }
+
+        boolean test() {
+            if (stepTests >= MAX_TESTS || tests >= MAX_TESTS * MAX_STEPS_BUDGETED) {
+                return false;
+            }
+            stepTests++;
+            tests++;
             return true;
         }
 

@@ -1429,8 +1429,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 List<String> lines = new java.util.ArrayList<>();
                 lines.add(crashLines.describe());
                 var recent = crashLines.recent();
-                recent.subList(Math.max(0, recent.size() - 6), recent.size())
+                int shown = Math.max(0, recent.size() - 6);
+                // Issue #679 (D3): a component's shock line is evidence the range judge reads; later slices must
+                // not push it out of the six shown.
+                recent.subList(0, shown).stream().filter(outcome -> outcome.what().startsWith("shock "))
                         .forEach(outcome -> lines.add("  " + outcome));
+                recent.subList(shown, recent.size()).forEach(outcome -> lines.add("  " + outcome));
                 lines.add(ramLines.describe());
                 var rams = ramLines.recent();
                 rams.subList(Math.max(0, rams.size() - 6), rams.size())
