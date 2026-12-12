@@ -1,5 +1,6 @@
 package dev.voidcraft.persistence.space;
 
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -53,7 +54,7 @@ public final class FileSpaceStore implements SpaceStore {
             Path temp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.write(temp, codec.encode(snapshot),
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            Files.move(temp, file,
+            FileReplace.move(temp, file,
                     StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new UncheckedIOException("failed to write " + file, e);

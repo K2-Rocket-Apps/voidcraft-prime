@@ -1,6 +1,7 @@
 package dev.voidcraft.persistence.planet;
 
 import dev.voidcraft.model.planet.PlanetTransfer.Bytes;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -124,7 +125,7 @@ final class DurablePlanetFile {
         }
 
         public void atomicReplace(Path source, Path destination) throws IOException {
-            Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.atomically(source, destination);
         }
 
         public void syncDirectory(Path directory) throws IOException {

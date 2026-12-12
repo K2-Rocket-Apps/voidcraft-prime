@@ -2,6 +2,7 @@ package dev.voidcraft.persistence.automation;
 
 import dev.voidcraft.domain.automation.ShipAutomationBook;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
@@ -142,7 +143,7 @@ public final class AutomationPersister {
             Files.createDirectories(directory);
             Path temporary = destination.resolveSibling(destination.getFileName() + ".tmp");
             Files.write(temporary, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.atomically(temporary, destination);
         } catch (IOException failure) {
             throw new UncheckedIOException("failed to write automation state", failure);
         }
@@ -156,7 +157,7 @@ public final class AutomationPersister {
             aside = file.resolveSibling(name + UNREADABLE + "-" + index);
         }
         try {
-            Files.move(file, aside, StandardCopyOption.ATOMIC_MOVE);
+            FileReplace.move(file, aside, StandardCopyOption.ATOMIC_MOVE);
             return aside.getFileName().toString();
         } catch (IOException failure) {
             return name;

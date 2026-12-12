@@ -87,6 +87,24 @@ clear headroom. The match runtime additionally checks the spawn layout,
 shipyard, reserved content, and crash-recovery sweep. Wait for
 `match arena ready` before starting a match.
 
+## Save failures
+
+Every Voidcraft store under `<world>/voidcraft/` writes a staging file and
+renames it over the old one through `FileReplace`. On Windows, a rename can be
+refused for a few milliseconds while antivirus, the search indexer or a
+backup or sync client holds the file. `FileReplace` retries such a refusal for
+at most 31 ms in total. On Linux it does not retry, because a refused rename
+there is a permission or disk fault.
+
+A save that still fails never stops the server. The reactor and shield
+persisters keep the ship's state dirty and retry it with a back-off. Every
+other per-tick persister runs inside `PersistenceGuard`, which logs
+`Voidcraft <state> could not be saved (failure N in a row)`, keeps the pending
+state, and retries after 20, 40, 80, 160, 320 and then at most every 600
+ticks. When a save succeeds after a failure, it logs `saved again`. If the
+error repeats, check the disk space, the folder's permissions and any
+antivirus exclusion for the world folder.
+
 ## Collision configuration
 
 `config/voidcraft-collision.properties` holds the collision gates, caps and the joule-to-EU calibration (Issue #660;

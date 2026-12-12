@@ -2,6 +2,7 @@ package dev.voidcraft.persistence.power;
 
 import dev.voidcraft.domain.power.ReactorPersistState;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
@@ -45,7 +46,7 @@ public final class FileReactorStore implements ReactorStore {
      * @param codec the codec used for every file
      */
     public FileReactorStore(Path directory, ReactorFrameCodec codec) {
-        this(directory, codec, (source, target) -> Files.move(
+        this(directory, codec, (source, target) -> FileReplace.move(
                 source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING));
     }
 

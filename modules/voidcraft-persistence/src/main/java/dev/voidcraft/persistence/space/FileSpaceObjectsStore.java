@@ -1,5 +1,6 @@
 package dev.voidcraft.persistence.space;
 
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
@@ -67,7 +68,7 @@ public final class FileSpaceObjectsStore implements SpaceObjectsStore {
                 // leaves the previous file, not a renamed empty one.
                 channel.force(true);
             }
-            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.atomically(temp, file);
         } catch (IOException e) {
             throw new UncheckedIOException("failed to write " + file, e);
         }

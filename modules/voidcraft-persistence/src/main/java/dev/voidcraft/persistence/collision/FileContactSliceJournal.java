@@ -6,6 +6,7 @@ import dev.voidcraft.domain.collision.ContactSliceJournal.Key;
 import dev.voidcraft.domain.collision.ContactSliceJournal.Share;
 import dev.voidcraft.domain.collision.ContactSliceJournal.Stage;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
@@ -247,7 +248,7 @@ public final class FileContactSliceJournal implements ContactSliceJournal {
 
     private static void setAside(Path file, String why, List<String> lines) throws IOException {
         Path aside = file.resolveSibling(file.getFileName() + ".unreadable");
-        Files.move(file, aside, StandardCopyOption.REPLACE_EXISTING);
+        FileReplace.move(file, aside, StandardCopyOption.REPLACE_EXISTING);
         lines.add("set aside " + file.getFileName() + " as .unreadable: " + why);
     }
 
@@ -255,7 +256,7 @@ public final class FileContactSliceJournal implements ContactSliceJournal {
         Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
         Files.write(temporary, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
                 StandardOpenOption.WRITE, StandardOpenOption.SYNC);
-        Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        FileReplace.atomically(temporary, file);
         try {
             directoryForce.force(file.getParent());
         } catch (IOException | UnsupportedOperationException notSupported) {

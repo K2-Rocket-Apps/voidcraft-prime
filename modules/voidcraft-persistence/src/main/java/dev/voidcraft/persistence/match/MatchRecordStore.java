@@ -9,6 +9,7 @@ import dev.voidcraft.model.match.MatchResults.TickStats;
 import dev.voidcraft.model.match.MatchResults.Timings;
 import dev.voidcraft.model.match.MatchResults.Totals;
 import dev.voidcraft.model.match.MatchResults.WeaponCount;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -249,10 +250,10 @@ public final class MatchRecordStore implements AutoCloseable {
             }
             ensureDirectChild(temporary);
             try {
-                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                FileReplace.atomically(temporary, target);
             } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
                 // Same-directory replacement is the platform fallback; the prior record is not opened or truncated.
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+                FileReplace.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
             }
             try {
                 Files.setLastModifiedTime(target, FileTime.fromMillis(modifiedMillis));

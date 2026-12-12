@@ -4,6 +4,7 @@ import dev.voidcraft.domain.transporter.TransportBeacons;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -86,7 +87,7 @@ public final class FileBeaconStore {
             }
             return new Saved(world, cells);
         } catch (RuntimeException | java.nio.charset.CharacterCodingException unreadable) {
-            Files.move(file, directory.resolve("beacons.dat.unreadable"), StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.move(file, directory.resolve("beacons.dat.unreadable"), StandardCopyOption.REPLACE_EXISTING);
             return new Saved(List.of(), Map.of());
         }
     }
@@ -118,7 +119,7 @@ public final class FileBeaconStore {
             channel.write(java.nio.ByteBuffer.wrap(text.toString().getBytes(StandardCharsets.UTF_8)));
             channel.force(true);
         }
-        Files.move(temporary, directory.resolve("beacons.dat"), StandardCopyOption.ATOMIC_MOVE,
+        FileReplace.move(temporary, directory.resolve("beacons.dat"), StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING);
     }
 

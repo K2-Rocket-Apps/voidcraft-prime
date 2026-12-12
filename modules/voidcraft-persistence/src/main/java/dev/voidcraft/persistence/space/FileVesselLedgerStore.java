@@ -1,6 +1,7 @@
 package dev.voidcraft.persistence.space;
 
 import dev.voidcraft.model.content.VesselLedgerSnapshot;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
@@ -73,7 +74,7 @@ public final class FileVesselLedgerStore implements VesselLedgerStore {
                 }
                 channel.force(true);
             }
-            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.atomically(temp, file);
             // The rename is itself only durable once the directory that holds it is: without this a power loss can
             // bring back the old file after the writer said the new one was written.
             syncDirectory();
