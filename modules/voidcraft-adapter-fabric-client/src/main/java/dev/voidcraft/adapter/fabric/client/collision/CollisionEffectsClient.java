@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.collision;
 
+import dev.voidcraft.adapter.fabric.client.audio.CollisionAudioClient;
 import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
 import dev.voidcraft.adapter.fabric.collision.CollisionEventNetworking;
@@ -67,11 +68,16 @@ public final class CollisionEffectsClient {
 
     private static void draw(Minecraft client, CollisionEventProjection event) {
         received++;
-        if (!ENABLED || client.level == null) {
+        if (client.level == null) {
             return;
         }
         Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, event.engineId());
         if (transform.isEmpty()) {
+            return;
+        }
+        // E2 (#684): the event's sound, whether or not its particles are drawn.
+        CollisionAudioClient.event(client, event, transform.get());
+        if (!ENABLED) {
             return;
         }
         int asked = CollisionEffectPlan.requested(event.kind(), event.band());

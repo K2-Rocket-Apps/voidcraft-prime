@@ -14,6 +14,8 @@ import net.minecraft.server.level.ServerPlayer;
 public final class CollisionEventNetworking {
     /** The channel. */
     public static final ResourceLocation EVENT = new ResourceLocation("voidcraft", "collision_event");
+    /** Issue #684 (E2): one crash's jolt, to the one player it reached ({@code CrewJoltWire}). */
+    public static final ResourceLocation JOLT = new ResourceLocation("voidcraft", "crew_jolt");
 
     private CollisionEventNetworking() {
     }
@@ -32,6 +34,23 @@ public final class CollisionEventNetworking {
         FriendlyByteBuf buf = PacketByteBufs.create();
         buf.writeByteArray(bytes);
         ServerPlayNetworking.send(player, EVENT, buf);
+        return true;
+    }
+
+    /**
+     * @param player the player the crash reached
+     * @param bytes one encoded jolt
+     * @return whether it was sent: false when their client does not listen on the channel
+     */
+    public static boolean sendJolt(ServerPlayer player, byte[] bytes) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(bytes, "bytes");
+        if (!ServerPlayNetworking.canSend(player, JOLT)) {
+            return false;
+        }
+        FriendlyByteBuf buf = PacketByteBufs.create();
+        buf.writeByteArray(bytes);
+        ServerPlayNetworking.send(player, JOLT, buf);
         return true;
     }
 }

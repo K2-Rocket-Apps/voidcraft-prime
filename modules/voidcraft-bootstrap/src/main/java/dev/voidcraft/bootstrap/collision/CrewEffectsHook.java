@@ -1,7 +1,9 @@
 package dev.voidcraft.bootstrap.collision;
 
+import dev.voidcraft.adapter.fabric.collision.CollisionEventNetworking;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.bootstrap.gravity.CrewGravityHook;
+import dev.voidcraft.contract.collision.CrewJoltWire;
 import dev.voidcraft.domain.collision.ContactEpisodeBook;
 import dev.voidcraft.domain.collision.CrewEffects;
 import dev.voidcraft.domain.collision.CrewJolt;
@@ -51,6 +53,7 @@ public final class CrewEffectsHook {
     private final CrewEffects effects;
     private long refused;
     private long gated;
+    private long joltsSent;
 
     /**
      * @param book the episode book whose pulses this drains
@@ -129,6 +132,14 @@ public final class CrewEffectsHook {
                     felt.generator().map(Object::toString).orElse("none"), pulse.pulse().episode().text(),
                     pulse.pulse().pulse(), tick);
             applyTier(player, outcome);
+            if (outcome.tier() != CrewJolt.Tier.NONE) {
+                // E2 (#684): the player's own client shakes by what they felt; nobody else is told.
+                float sent = (float) Math.min(CrewJoltWire.MAX_FELT, Math.max(0, outcome.felt()));
+                if (CollisionEventNetworking.sendJolt(player, CrewJoltWire.encode(
+                        new CrewJoltWire.Jolt(sent, outcome.tier().ordinal())))) {
+                    joltsSent++;
+                }
+            }
         }
     }
 
@@ -177,6 +188,6 @@ public final class CrewEffectsHook {
 
     /** @return one line for {@code collision stats} */
     public String describe() {
-        return effects.describe() + " gated=" + gated + " refused=" + refused;
+        return effects.describe() + " gated=" + gated + " refused=" + refused + " jolts-sent=" + joltsSent;
     }
 }

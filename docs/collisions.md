@@ -819,6 +819,14 @@ serving damper (Issue #682) once a pulse a field; `CrewJolt` turns the felt chan
   onto an Endeavour's bridge (`/voidcraftdev planet board`) as she is dropped onto the ground, and judges its tier from
   the server's `crew` line.
 
+## Collision sound and shake (Issue #684, E2)
+
+Every committed collision event also plays a sound on the clients it is sent to, and a crash D5 judged reached a
+player shakes that player's view by what they felt after the dampers (`voidcraft:crew_jolt`, sent to them alone). The
+cue table, the voice and loop limits, the listener convention and the settings are in
+[`combat-audio.md`](combat-audio.md#the-collision-cues). Both are presentation only: nothing a client hears or feels
+changes what happened.
+
 ## Crew alerts (Issue #685, E3, first slice)
 
 A committed collision slice (`DamageKind.CONTACT`) raises `HULL_CRUSHED` through `ShipAlertFeed`, not the weapons'

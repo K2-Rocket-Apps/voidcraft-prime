@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.voidcraft.adapter.fabric.client.audio.CollisionAudioClient;
 import dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClient;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,5 +20,7 @@ public abstract class GameRendererFlakKickMixin {
     @Inject(method = "bobHurt", at = @At("TAIL"))
     private void voidcraft$flakKick(PoseStack pose, float partialTick, CallbackInfo info) {
         FlakTurretClient.applyCameraKick(pose, partialTick);
+        // Issue #684 (E2): a crash's shake, from what this player felt after the dampers.
+        CollisionAudioClient.applyShake(pose, partialTick);
     }
 }
