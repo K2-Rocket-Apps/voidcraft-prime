@@ -128,9 +128,23 @@ public final class ContactEpisodeRuntime {
         eventObserver = java.util.Objects.requireNonNull(observer, "observer");
     }
 
+    private dev.voidcraft.domain.collision.CollisionMaterialPort terrainMaterial;
+
+    /** Issue #650 (B3): where the inspector reads a ground contact's world cell. */
+    public void useTerrainMaterial(dev.voidcraft.domain.collision.CollisionMaterialPort port) {
+        terrainMaterial = java.util.Objects.requireNonNull(port, "port");
+    }
+
     /** Read the bounded inspector without rerunning a solve. */
     public List<String> inspect(ShipKey ship, Optional<String> episode, CollisionConfig config) {
-        return CollisionInspector.inspect(book, ship, episode, System.nanoTime(), config);
+        var port = terrainMaterial;
+        return CollisionInspector.inspect(book, ship, episode, System.nanoTime(), config, witness -> {
+            if (port == null
+                    || !(witness.bodyB() instanceof dev.voidcraft.model.collision.CollisionWitness.Terrain t)) {
+                return Optional.empty();
+            }
+            return port.terrainMaterial(witness.dimension(), t.cell()).value();
+        });
     }
 
     /** End one sample of collision work. */

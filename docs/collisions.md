@@ -482,3 +482,40 @@ boot, schema 1, the inspector, bounds).
 The live list in #664 section 7 (sandbox, spawn, hangar, capture, copy, teleport, restart, match) needs the A6 range's
 cases and has not been run yet.
 
+
+## Ground contact policy (Issue #650, B3)
+
+`GroundContactPolicy` names how a ship met the world from what was measured: the solved contact normal (B toward A),
+the closing and sliding speed at the contact point (#646), the authorization the episode opened under (#664) and the
+world cell's own material and collision shape (`CollisionMaterialPort`). It decides no work and admits no pulse:
+ContactMath and the episode book still do, and #649's planner still picks the cells. It is printed by
+`/voidcraftdev inspect collision <ship>` as `ground #650: <kind> facing=<facing> surface=<surface> closing=… sliding=…`.
+
+| Kind | Rule |
+|---|---|
+| `TRANSIENT` | the episode opened under a recovery grant (teleport, assembly, dimension change, overlap, staging) |
+| `SUPPORTED` | it opened under a pad, clamp, bay or tractor-dock grant |
+| `REST` | closing speed under 0.25 m/s: support, never impact |
+| `SLIDE` | sliding more than three times faster than closing: a scrape |
+| `FLOOR_IMPACT` | closing onto a surface whose normal is within about 25° of up |
+| `OVERHEAD_IMPACT` | closing onto one within about 25° of down: an overhang struck from below, however the centre moves |
+| `WALL_IMPACT` | the normal is within about 17° of horizontal |
+| `SLOPE_IMPACT` | anything between |
+| `UNKNOWN` | not terrain, or the kinematics were refused |
+
+Surfaces: `SOFT` (a full cell of hardness 0.6 or less: dirt, sand, grass, gravel, snow), `RIGID` (any other full
+cell), `PARTIAL` (a slab, stair, fence or other partial shape, never treated as a flat floor), `UNBREAKABLE` (hardness
+below zero), `NONE` (no collision shape: fluids, decoration) and `UNKNOWN` (not read: unloaded or refused, never air).
+There is deliberately no "safe below N m/s" rule here: whether a contact does damage is the work ContactMath admits
+against the materials #649 plans, and landing gear (#665) is where a mechanical tolerance belongs.
+
+What B3 inherits rather than re-implements: a ship resting on the ground opens one episode and admits one pulse, and
+10,000 ticks of rest add none (A4's separation rule); a parked ship dropped or driven into the ground again opens a new
+episode with one new pulse; a teleport, assembly, pad, clamp, dock or bay contact is soft (B6); unloaded or unread
+ground is refused by the witness (A2), never treated as air. The world is never edited by a collision.
+
+The range's `b3-*` cases (`scripts/collision-range-smoke.sh b3-drop-stone-10 …`) drop a hull at 10, 30 and 100 m/s
+onto stone, at 30 m/s onto dirt and at 10 m/s onto a slab pad, drive one up into an overhang at 30 m/s and along a
+ramp at 20 m/s, and fly one 10 m over a pad at 100 m/s. The driver reads each new terrain episode's `ground #650`
+line from the live inspector and prints PASS/FAIL against the expected kind and surface, and that the pass opened
+no ground episode at all.

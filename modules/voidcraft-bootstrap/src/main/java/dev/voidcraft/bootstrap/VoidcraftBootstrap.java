@@ -1327,6 +1327,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         contactEpisodes = dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime.open(
                 server.getWorldPath(LevelResource.ROOT).resolve("voidcraft").resolve("collision"), sweptForEpisodes,
                 ships.tick().tick()).orElse(null);
+        if (contactEpisodes != null) {
+            // Issue #650 (B3): the inspector names a ground contact's surface from the world cell's own material.
+            contactEpisodes.useTerrainMaterial(collisionGeometry);
+        }
         collisionWorkNanos = 0;
         // Issue #664 (B6): scenario, hangar, tractor and match code grant soft contacts through this one facade.
         dev.voidcraft.bootstrap.collision.SoftContactGrants.install(() -> {

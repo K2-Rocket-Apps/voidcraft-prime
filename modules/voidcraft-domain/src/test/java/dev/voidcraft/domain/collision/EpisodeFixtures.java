@@ -106,6 +106,23 @@ final class EpisodeFixtures {
                 sample.capturedNanos());
     }
 
+    /**
+     * Ship {@code a} moving at {@code velocity} meets terrain whose surface normal (from the world toward the ship) is
+     * {@code normal}, a unit vector: a floor (+y), a wall (horizontal), an overhang (-y) or a slope (Issue #650, B3).
+     */
+    static CollisionWitness againstTerrain(ShipHandle a, long callback, WorldVector velocity, WorldVector normal) {
+        ShipFrame frame = frame(SPACE, 0, 64, 0);
+        double closing = Math.max(0, -velocity.dot(normal));
+        BlockCell cell = new BlockCell(0, 0, 0);
+        CollisionWitness.Body body = body(a, frame, velocity, callback, cell, new ModelPoint(0.5, 0, 0.5),
+                new ModelVector(normal.x(), normal.y(), normal.z()), normal.scaled(MASS * closing));
+        WorldPoint point = frame.toWorld(body.point());
+        return new CollisionWitness(SPACE, body, new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), point,
+                normal, 0.5, closing, Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                new CollisionWitness.Engine("fake", "test"),
+                CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
+    }
+
     static CollisionWitness ontoGround(ShipHandle a, long callback, double speed) {
         return ontoGround(a, callback, speed, 0, 0, new BlockCell(0, 0, 0));
     }

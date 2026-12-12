@@ -19,7 +19,7 @@ public final class CollisionFixtures {
     }
 
     public static List<Cell> terrain(String kind) {
-        if (!Set.of("stone", "bedrock", "step", "ramp", "wall", "overhang", "thin", "water").contains(kind)) {
+        if (!Set.of("stone", "bedrock", "dirt", "slab", "step", "ramp", "wall", "overhang", "thin", "water").contains(kind)) {
             throw new IllegalArgumentException("unknown collision terrain: " + kind);
         }
         List<Cell> cells = new ArrayList<>();
@@ -36,7 +36,13 @@ public final class CollisionFixtures {
                         add(cells, x, y, z, Math.abs(x) == 16 || Math.abs(z) == 16 ? "stone" : "water");
                     }
                 } else {
-                    add(cells, x, 0, z, kind.equals("bedrock") ? "bedrock" : "stone");
+                    // Issue #650 (B3): soft ground and a partial-shape pad besides stone and bedrock.
+                    add(cells, x, 0, z, switch (kind) {
+                        case "bedrock" -> "bedrock";
+                        case "dirt" -> "dirt";
+                        case "slab" -> "smooth_stone_slab";
+                        default -> "stone";
+                    });
                     if (kind.equals("step") && z >= 0) { add(cells, x, 1, z, "stone"); }
                     if (kind.equals("overhang")) {
                         add(cells, x, 12, z, "stone");

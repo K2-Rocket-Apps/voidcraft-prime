@@ -27,6 +27,13 @@ A2_CASES = ["a2-wall", "a2-ships", "a2-thin", "a2-ground", "a2-timescale"]
 # Issue #647 (A4): the real backend's witnesses feeding the contact episode book, no production damage.
 A4_CASES = ["a4-ground", "a4-ships"]
 # Issue #666 (B8): blocks removed from a coasting ship and from a ship resting on the ground, measured step by step.
+# Issue #650 (B3): each ground contact named by the classifier, judged from the live inspector.
+B3_CASES = ["b3-drop-stone-10", "b3-drop-stone-30", "b3-drop-stone-100", "b3-drop-dirt-30", "b3-drop-slab-10",
+            "b3-overhang-30", "b3-ramp-20", "b3-lateral-100"]
+B3_EXPECT = {"b3-drop-stone-10": ("FLOOR_IMPACT", "RIGID"), "b3-drop-stone-30": ("FLOOR_IMPACT", "RIGID"),
+             "b3-drop-stone-100": ("FLOOR_IMPACT", "RIGID"), "b3-drop-dirt-30": ("FLOOR_IMPACT", "SOFT"),
+             "b3-drop-slab-10": ("FLOOR_IMPACT", "PARTIAL"), "b3-overhang-30": ("OVERHEAD_IMPACT", "RIGID"),
+             "b3-ramp-20": ("SLOPE_IMPACT", "RIGID"), "b3-lateral-100": (None, None)}
 B8_CASES = [f"b8-{mode}-{kind}" for mode in ("coast", "contact") for kind in ("strake", "endeavour")]
 
 
@@ -106,8 +113,8 @@ class Server:
 
 def main():
     cases = sys.argv[1:] or CASES
-    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES + B8_CASES for case in cases):
-        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES + B8_CASES))
+    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B8_CASES for case in cases):
+        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B8_CASES))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
     if not 1 <= repeats <= 3:
         raise ValueError("COLLISION_REPEATS must be 1..3")
@@ -209,6 +216,8 @@ def main():
                     a2_witness_cases(server, case, evidence)
                 elif case in A4_CASES:
                     a4_episode_cases(server, case, evidence, RUN / world / "voidcraft" / "collision")
+                elif case in B3_CASES:
+                    b3_ground_cases(server, case, evidence)
                 elif case in B8_CASES:
                     b8_mass_cases(server, case, evidence)
                 elif case in ("drop", "rest"):
@@ -247,6 +256,9 @@ def main():
             print("FEASIBILITY-MANIFEST " + str(manifest), flush=True)
         a2 = [row for row in evidence if row["label"].startswith("a2-")]
         witnesses_passed = judge_witnesses(a2) if a2 else True
+        b3 = [row for row in evidence if row["label"] in B3_CASES]
+        if b3:
+            witnesses_passed = judge_ground(b3) and witnesses_passed
         a4 = [row for row in evidence if row["label"] in A4_CASES]
         if a4:
             witnesses_passed = judge_episodes(a4) and witnesses_passed
@@ -373,6 +385,66 @@ def a1_spawned(server, kind, x, y, z):
     found = server.wait(r"spawned as ship#(\d+) at cell\((-?\d+), (-?\d+), (-?\d+)\)", offset, timeout=900)
     server.wait(r"lifecycle ship " + found[1] + r" ACTIVE", 0, timeout=60)
     return found[1], int(found[2]), int(found[3]), int(found[4])
+
+
+def b3_ground_cases(server, case, evidence):
+    """One contact against a range fixture in the overworld; the inspector's ground line names it."""
+    ground = "minecraft:overworld"
+    before = episodes(server)
+    parts = case.split("-")
+    speed = float(parts[-1])
+    if parts[1] == "drop":
+        server.collide(f"fixture {parts[2]} 0 80 0", ground, r"collision fixture=")
+        ship = server.hull(dimension=ground, y=100)
+        time.sleep(6)
+        a1_record(server, evidence, case, f"drop {ship} 10 -{speed:g}", 220, ground)
+    elif parts[1] == "overhang":
+        # The roof is 12 above the pad; a hull rising at speed strikes it from below.
+        server.collide("fixture overhang 0 80 0", ground, r"collision fixture=")
+        ship = server.hull(dimension=ground, y=84)
+        time.sleep(6)
+        a1_record(server, evidence, case, f"ram {ship} 0 110 0 {speed:g}", 200, ground)
+    elif parts[1] == "ramp":
+        server.collide("fixture ramp 0 80 0", ground, r"collision fixture=")
+        ship = server.hull(dimension=ground, z=-12, y=82)
+        time.sleep(6)
+        a1_record(server, evidence, case, f"ram {ship} 0 82 30 {speed:g}", 200, ground)
+    else:
+        # A 100 m/s pass 10 m over a stone pad: no ground contact may be invented.
+        server.collide("fixture stone 0 80 0", ground, r"collision fixture=")
+        ship = server.hull(dimension=ground, z=-40, y=91)
+        time.sleep(6)
+        a1_record(server, evidence, case, f"ram {ship} 0 91 60 {speed:g}", 120, ground)
+    new = {key: row for key, row in episodes(server).items() if key not in before
+           and "ship#" + str(ship) in (row["a"], row["b"]) and row["b"] == "terrain"}
+    named = {}
+    for key in new:
+        offset = server.command(f"voidcraftdev inspect collision {ship} {key}")
+        server.wait(r"closure #647:", offset, timeout=30)
+        output = "".join(server.lines[offset:])
+        match = re.search(r"ground #650: (\w+) facing=(\w+) surface=(\w+)", output)
+        named[key] = match.groups() if match else None
+    row = {"label": case, "ship": "ship#" + str(ship), "episodes": sorted(new), "ground": named}
+    evidence.append(row)
+    print("B3 " + json.dumps(row), flush=True)
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def judge_ground(rows):
+    ok = True
+    for row in rows:
+        kind, surface = B3_EXPECT[row["label"]]
+        named = [value for value in row["ground"].values() if value]
+        if kind is None:
+            good = not row["episodes"]
+            detail = f"episodes={row['episodes']}"
+        else:
+            good = any(value[0] == kind and value[2] == surface for value in named)
+            detail = f"named={named}"
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected {kind or 'no ground episode'}"
+              f"{' on ' + surface if surface else ''}; {detail}", flush=True)
+        ok = ok and good
+    return ok
 
 
 def b8_mass_cases(server, case, evidence):
