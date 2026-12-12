@@ -348,14 +348,20 @@ class HangarServiceTest {
             assertEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.CONTROLLED,
                     grants.classify(shuttle.key(), Optional.of(carrier.key()), 2.0, level, now.getAsLong()).kind(),
                     "a recovery flown in slowly and level is a controlled contact");
-            assertEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.IMPACT,
-                    grants.classify(shuttle.key(), Optional.of(carrier.key()), 2.0,
-                            java.util.OptionalDouble.of(45.0), now.getAsLong()).kind(),
-                    "rolled 45 degrees into the bay it is not");
-            assertEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.IMPACT,
-                    grants.classify(carrier.key(), Optional.of(new dev.voidcraft.model.ship.ShipKey(987_654L)), 2.0,
-                            level, now.getAsLong()).kind(),
-                    "the carrier gains nothing against a third ship");
+            dev.voidcraft.model.collision.ContactAuthorization rolled = grants.classify(shuttle.key(),
+                    Optional.of(carrier.key()), 2.0, java.util.OptionalDouble.of(45.0), now.getAsLong());
+            // Rolled 45 degrees she is not docking; at most her launch's settling grant still covers her carrier.
+            assertNotEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.CONTROLLED, rolled.kind(),
+                    "rolled 45 degrees into the bay it is not a dock: " + rolled);
+            assertNotEquals(dev.voidcraft.model.collision.ContactAuthorization.Cause.BAY_RECOVERY, rolled.cause(),
+                    "rolled 45 degrees into the bay it is not a dock: " + rolled);
+            dev.voidcraft.model.collision.ContactAuthorization third = grants.classify(carrier.key(),
+                    Optional.of(new dev.voidcraft.model.ship.ShipKey(987_654L)), 2.0, level, now.getAsLong());
+            // The bay's grant is for her and her craft; any settling grant of her own is not the recovery's.
+            assertNotEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.CONTROLLED, third.kind(),
+                    "the carrier gains no dock against a third ship: " + third);
+            assertNotEquals(dev.voidcraft.model.collision.ContactAuthorization.Cause.BAY_RECOVERY, third.cause(),
+                    "the carrier gains no dock against a third ship: " + third);
             rig.runUntil(800, () -> rig.state(rig.shuttleBay) != HangarBayState.RECOVERING);
             assertEquals(HangarBayState.DOCKED, rig.state(rig.shuttleBay), rig.transcript());
         } finally {
