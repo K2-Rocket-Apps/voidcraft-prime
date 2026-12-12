@@ -1440,6 +1440,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             groundCrash = new dev.voidcraft.domain.collision.GroundCrashDriver(contactEpisodes.book(),
                     contactEpisodes.coordinator(), this::collisionConfig,
                     new dev.voidcraft.domain.collision.GroundContactColumns(collisionGeometry), crushIngress);
+            if (serverConfig.devCommands() && "1".equals(System.getenv("COLLISION_RANGE_SMALL_SLICES"))) {
+                groundCrash.limitRangeSlice(2);
+            }
             // Issue #669 (C2): ship against ship, both hulls in one slice through the same coordinator, only while
             // the shipShipDamage gate, the dimension and a calibration all allow it.
             shipCrash = new dev.voidcraft.domain.collision.ShipCrashDriver(contactEpisodes.book(),

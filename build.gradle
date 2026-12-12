@@ -563,7 +563,8 @@ tasks.named("check") {
 tasks.register("checkCollisionRangeJudge", Exec) {
     group = "verification"
     description = "Checks collision judge negatives (lost samples, overflow, changed digest, wrong speed)."
-    commandLine "python3", "scripts/test_collision_range_judge.py"
+    commandLine "python3", "-m", "unittest", "scripts/test_collision_range_judge.py", \
+            "scripts/test_collision_audio_judge.py", "scripts/test_collision_mass_feedback.py"
 }
 tasks.named("check") { dependsOn tasks.named("checkCollisionRangeJudge") }
 

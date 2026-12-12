@@ -22,6 +22,7 @@ at pitch 0.6, the lowest a material and a structure-borne listener play it:
   scrape_end        <= 0.60 s  the grind letting go: a squeal falling away
   shield_crackle    <= 0.90 s  energy crackle: sparse sharp pops over a falling buzz
   field_thrum       <= 1.00 s  a low electric thrum: 55 Hz and its harmonics, swelling and dying
+  gear_failure      <= 1.20 s  a strut buckles, then its fasteners shear
   landing_thud      <= 1.20 s  a hull coming down: a deep thud with soil and a short settle
 
 The scrape loop is built as render-combat-sounds.py's tractor_loop is: exactly LOOP_SAMPLES long, every component a
@@ -54,6 +55,7 @@ CEILING = {
     "collision_shield_crackle": 0.90,
     "collision_field_thrum": 1.00,
     "collision_landing_thud": 1.20,
+    "collision_gear_failure": 1.20,
 }
 PEAK = {
     "collision_bump": -6.0,
@@ -66,6 +68,7 @@ PEAK = {
     "collision_shield_crackle": -5.0,
     "collision_field_thrum": -5.0,
     "collision_landing_thud": -2.0,
+    "collision_gear_failure": -2.0,
 }
 QUALITY = 0
 LOOP_SAMPLES = 2 * SR
@@ -224,6 +227,16 @@ def field_thrum():
     return combat.finish(x, PEAK["collision_field_thrum"], 10, 150)
 
 
+def gear_failure():
+    t = t_of(1.20)
+    rng = np.random.default_rng(6851)
+    x = drop(t, 340, 65, 0.095, 0.24) + 0.5 * plate(t, 145, 0.23)
+    for onset, base in ((0.08, 715), (0.115, 530), (0.27, 380)):
+        x += 0.6 * plate(t, base, 0.12, onset) + grit(rng, t, 800, 6800, 0.024, onset)
+    x += drop(t, 115, 39, 0.055, 0.2, 0.3)
+    return combat.finish(x, PEAK["collision_gear_failure"], 1, 300, limit=1.0)
+
+
 def landing_thud():
     t = t_of(1.20)
     rng = np.random.default_rng(6850)
@@ -246,6 +259,7 @@ CUES = {
     "collision_shield_crackle": shield_crackle,
     "collision_field_thrum": field_thrum,
     "collision_landing_thud": landing_thud,
+    "collision_gear_failure": gear_failure,
 }
 
 

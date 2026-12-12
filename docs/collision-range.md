@@ -150,8 +150,11 @@ hulls commit work). Each case ends with `ship despawn all`.
 driver carves 1 and 100 cells from the bow and then 5,000 from the side. `python3
 scripts/collision-mass-feedback-analyze.py build/reports/runtime/collision-range/feasibility-<tag>.json` prints the
 table: the engine's mass and the body's speed, momentum and spin either side of the step where its mass changed, and
-the anchor's position jump against what its velocity predicted. It refuses a run where a removal never changed the
-mass. Evidence goes under `verification/collision-mass-feedback/`.
+the residual motion of a fixed block opposite both cuts, including rotational velocity. Endeavour carries a
+5,000-block sacrificial side load because the stock hull is smaller than the requested cut. Incomplete recordings,
+partial removals and missing mass changes before the next carve fail the judge. Run `b4-bedrock-strake-80`
+separately to check repeated two-unit commits, the pulse budget and rebound speed. See the
+[measurements](../verification/collision-mass-feedback/README.md) and [ADR-0179](decisions/0179-collision-mass-feedback.md).
 
 ### A1 feasibility cases (#644)
 

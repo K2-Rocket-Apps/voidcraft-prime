@@ -16,6 +16,9 @@ import java.util.List;
 public interface CollisionBodyPort {
     record Body(ShipHandle ship, ShipFrame frame, BlockRegion extent) { }
     record Observation(ShipKinematics kinematics, long globalStep, double deltaSeconds, long capturedNanos) { }
+    /** A solid reference cell opposite the range's +X and +Z carves, selected once after the census. */
+    dev.voidcraft.model.space.BlockCell referenceCell(Body body);
+
     record Blocks(long count, String digest, int regionCells, String regionDigest) { }
     /**
      * One point of an engine-reported contact (#644, ADR-0166), copied as the engine gave it: world position, the

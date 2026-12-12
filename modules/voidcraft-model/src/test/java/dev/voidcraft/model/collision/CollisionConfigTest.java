@@ -36,7 +36,7 @@ class CollisionConfigTest {
     }
 
     @Test
-    void everyGateIsOffByDefaultAndNothingIsImplementedYet() {
+    void everyGateIsOffByDefaultAndOnlyImplementedGatesAreAvailable() {
         assertTrue(CollisionConfig.DEFAULTS.gates().isEmpty());
         assertFalse(CollisionConfig.DEFAULTS.anyGateOn());
         // Issue #651 (B4) landed ship-against-terrain damage, #669 (C2) ship-against-ship, #676 (C9) scrapes,

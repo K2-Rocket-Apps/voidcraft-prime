@@ -114,6 +114,16 @@ final class CollisionSweepTest {
         }
     }
 
+    @Test
+    void pitchingKeelHitsThePadWithoutExhaustingAdvancesOnTheAdjacentSeam() {
+        var falling = new CollisionSweep.Motion(motion(0, 1.5, 0, WorldVector.ZERO, WorldVector.ZERO).start(),
+                new ModelPoint(0.5, 4, 50.5), new WorldVector(0, -1.3, 0), new WorldVector(0.0013, 0, 0));
+        var below = motion(0, 0, 0, WorldVector.ZERO, WorldVector.ZERO);
+        var adjacent = motion(1.00001, 0, 0, WorldVector.ZERO, WorldVector.ZERO);
+        assertEquals(CollisionSweep.Status.HIT, CollisionSweep.first(falling, CELL, below, CELL).status());
+        assertEquals(CollisionSweep.Status.MISS, CollisionSweep.first(falling, CELL, adjacent, CELL).status());
+    }
+
     private static CollisionSweep.Motion motion(double x, double y, double z, WorldVector travel, WorldVector spin) {
         var frame = new ShipFrame(DIMENSION, ModelPoint.ORIGIN, new WorldPoint(x, y, z), Rotation.IDENTITY, 1);
         return new CollisionSweep.Motion(frame, ModelPoint.ORIGIN, travel, spin);

@@ -141,9 +141,11 @@ final class CollisionSweep {
                 }
                 return contact;
             }
-            // Project along a fixed separating axis. Every point's angular displacement is
-            // bounded by its distance from the pivot times the rotation in radians.
-            double maxApproach = angularTravel - relativeTravel.dot(separation.normal);
+            // A distant keel cell can move centimetres vertically while missing the next floor cell
+            // sideways by micrometres. Charging the full rotation against that gap stalls advancement.
+            WorldVector n = separation.normal;
+            double maxApproach = approach(a, boxA, fraction, negate(n)) + approach(b, boxB, fraction, n)
+                    - relativeTravel.dot(n);
             if (maxApproach <= 0) {
                 return Result.of(Status.MISS);
             }
@@ -249,6 +251,20 @@ final class CollisionSweep {
             }
         }
         return new Separation(gap, normal);
+    }
+
+    /** Upper bound on rotational speed towards a fixed axis for the rest of this step. */
+    private static double approach(Motion motion, Box box, double fraction, WorldVector axis) {
+        double angle = motion.spin.length();
+        if (angle == 0) {
+            return 0;
+        }
+        WorldPoint pivot = motion.start.toWorld(motion.pivot).plus(motion.travel.scaled(fraction));
+        // axis · (spin × r) = (axis × spin) · r. Maximise that linear form over this box,
+        // then bound how far any r can turn before the end of the step by its arc length.
+        WorldVector gradient = axis.cross(motion.spin);
+        return gradient.dot(box.centre.minus(pivot)) + box.radius(gradient)
+                + gradient.length() * radius(box, pivot) * angle * (1 - fraction);
     }
 
     private static Result contact(Box a, Box b, double fraction, WorldVector normal) {
