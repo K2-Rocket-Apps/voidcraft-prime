@@ -95,7 +95,7 @@ class ShipCrashDriverIntegrationTest {
     private static CollisionConfig config(boolean gate) {
         return new CollisionConfig(gate ? EnumSet.of(CollisionGate.SHIP_SHIP_DAMAGE)
                 : EnumSet.noneOf(CollisionGate.class), EnumSet.allOf(CollisionDimension.class),
-                CollisionConfig.DEFAULTS.caps(), Optional.of(CALIBRATION));
+                CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
     }
 
     @Test
@@ -190,7 +190,7 @@ class ShipCrashDriverIntegrationTest {
     @Test
     void aFlankGrazeWearsBothHullsAlongTheTrack() {
         CollisionConfig grazes = new CollisionConfig(EnumSet.of(CollisionGate.SHIP_SHIP_DAMAGE,
-                CollisionGate.SCRAPE_DAMAGE), EnumSet.allOf(CollisionDimension.class), CollisionConfig.DEFAULTS.caps(),
+                CollisionGate.SCRAPE_DAMAGE), EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(),
                 Optional.of(CALIBRATION));
         Rig rig = new Rig(grazes, PLATE, PLATE, 2, 0);
         rig.crash();

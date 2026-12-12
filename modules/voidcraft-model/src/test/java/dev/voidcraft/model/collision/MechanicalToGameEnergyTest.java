@@ -27,7 +27,7 @@ class MechanicalToGameEnergyTest {
         assertTrue(refused.reason().contains("no collision calibration"), refused.reason());
         assertEquals(0, MechanicalToGameEnergy.REFUSING.calibrationVersion());
         assertInstanceOf(MechanicalToGameEnergy.Refused.class,
-                CollisionConfig.DEFAULTS.energy().convert(new Joules(5), CollisionLayerKind.HULL_FIELD));
+                CollisionConfig.GATES_OFF.energy().convert(new Joules(5), CollisionLayerKind.HULL_FIELD));
     }
 
     @Test

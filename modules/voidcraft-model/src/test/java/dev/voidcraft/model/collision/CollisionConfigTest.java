@@ -36,9 +36,12 @@ class CollisionConfigTest {
     }
 
     @Test
-    void everyGateIsOffByDefaultAndOnlyImplementedGatesAreAvailable() {
-        assertTrue(CollisionConfig.DEFAULTS.gates().isEmpty());
-        assertFalse(CollisionConfig.DEFAULTS.anyGateOn());
+    void everyImplementedGateIsOnByDefaultAndOnlyImplementedGatesAreAvailable() {
+        // Owner decision D-18: collision damage is on for survival; a stock jar with no file deals it.
+        assertEquals(CollisionGate.IMPLEMENTED, CollisionConfig.DEFAULTS.gates());
+        assertTrue(CollisionConfig.DEFAULTS.anyGateOn());
+        assertTrue(CollisionConfig.GATES_OFF.gates().isEmpty());
+        assertTrue(CollisionConfig.GATES_OFF.calibration().isEmpty());
         // Issue #651 (B4) landed ship-against-terrain damage, #669 (C2) ship-against-ship, #676 (C9) scrapes,
         // #679 (D3) structural shock, #681 (D5) crew effects and #672 (C5) kinetic shields; every other gate is
         // still refused.
@@ -49,11 +52,23 @@ class CollisionConfigTest {
                 "update this test with the issue that lands a behaviour");
         assertEquals(9, CollisionGate.values().length);
         for (CollisionGate gate : CollisionGate.values()) {
-            assertFalse(CollisionConfig.DEFAULTS.allows(gate, OVERWORLD));
+            assertEquals(CollisionGate.IMPLEMENTED.contains(gate), CollisionConfig.DEFAULTS.allows(gate, OVERWORLD));
+            assertEquals(CollisionGate.IMPLEMENTED.contains(gate), CollisionConfig.DEFAULTS.allows(gate, SPACE));
+            assertFalse(CollisionConfig.DEFAULTS.allows(gate, NETHER));
             assertEquals(gate, CollisionGate.byKey(gate.key()).orElseThrow());
         }
         assertEquals(CollisionConfig.DEFAULTS, CollisionConfigParser.parse(Map.of(), CollisionGate.IMPLEMENTED));
-        assertTrue(CollisionConfig.DEFAULTS.calibration().isEmpty());
+        // The default calibration converts, never 1:1, and the impact envelope is the range's measured ceiling.
+        assertEquals(CollisionCalibration.SURVIVAL_DEFAULT, CollisionConfig.DEFAULTS.calibration().orElseThrow());
+        MechanicalToGameEnergy.Converted converted = assertInstanceOf(MechanicalToGameEnergy.Converted.class,
+                CollisionConfig.DEFAULTS.energy().convert(new Joules(5_000_000), CollisionLayerKind.MATERIAL));
+        assertEquals(5_000, converted.eu());
+        assertEquals(CollisionCaps.SPEED_CEILING, CollisionConfig.DEFAULTS.caps().maxImpactSpeed());
+        // A file switches a default gate off by name; the rest stay on.
+        CollisionConfig noRam = CollisionConfigParser.parse(file("gate.shipShipDamage", "false"),
+                CollisionGate.IMPLEMENTED);
+        assertFalse(noRam.allows(CollisionGate.SHIP_SHIP_DAMAGE, OVERWORLD));
+        assertTrue(noRam.allows(CollisionGate.SHIP_TERRAIN_DAMAGE, OVERWORLD));
         assertEquals(1, CollisionConfig.VERSION);
     }
 
@@ -199,7 +214,8 @@ class CollisionConfigTest {
         assertTrue(newer.contains("newer build"), newer);
         assertTrue(refusal(file("version", "0"), ALL).contains("version"));
         assertTrue(refusal(file("version", "abc"), ALL).contains("version"));
-        assertEquals(CollisionConfig.DEFAULTS, CollisionConfigParser.parse(file("version", "1"), Set.of()));
+        assertEquals(CollisionConfig.DEFAULTS, CollisionConfigParser.parse(file("version", "1"),
+                CollisionGate.IMPLEMENTED));
     }
 
     @Test
@@ -226,7 +242,9 @@ class CollisionConfigTest {
         assertTrue(bad.bootLine().contains("c.properties was refused, collisions are off"), bad.bootLine());
         CollisionConfigLoad missing = CollisionConfigFiles.load(null, null, "c.properties", landed);
         assertEquals(CollisionConfigLoad.Outcome.NO_FILE, missing.outcome());
-        assertTrue(missing.bootLine().contains("Collisions: OFF") && missing.bootLine().contains("defaults"));
+        assertTrue(missing.bootLine().contains("Collisions: ON; gates on: shipTerrainDamage;")
+                && missing.bootLine().contains("calibration v1") && missing.bootLine().contains("defaults"),
+                missing.bootLine());
     }
 
     @Test
@@ -238,8 +256,9 @@ class CollisionConfigTest {
         assertTrue(text.contains("gate.shipTerrainDamage = on (file)"), text);
         assertTrue(text.contains("gate.shieldOnShield = off (default)  [not implemented: C6 #673]"), text);
         assertTrue(text.contains("caps.max_cells_per_patch = 64 (file)"), text);
-        assertTrue(text.contains("caps.max_impact_speed = 100.0 m/s (default)"), text);
-        assertTrue(text.contains("calibration = none (default): conversion refuses"), text);
+        assertTrue(text.contains("caps.max_impact_speed = 300.0 m/s (default)"), text);
+        assertTrue(text.contains("calibration = v1: 1 EU per 1000 J, at most 1000000000 EU per conversion (default)"),
+                text);
         assertTrue(load.bootLine().startsWith("Collisions: ON; gates on: shipTerrainDamage;"), load.bootLine());
         String killed = String.join("\n", CollisionConfigFiles.load("off", null, "x", landed).describe());
         assertTrue(killed.contains("-Dvoidcraft.collision=off"), killed);

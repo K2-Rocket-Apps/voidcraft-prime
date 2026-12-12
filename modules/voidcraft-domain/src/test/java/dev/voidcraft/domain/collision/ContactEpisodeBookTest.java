@@ -102,23 +102,23 @@ class ContactEpisodeBookTest {
     @Test
     void aReleaseAndReimpactIsANewEpisodeButJitterIsNot() {
         ContactEpisodeBook book = book();
-        observe(book, report(impact(ontoGround(A, 1, 2.0))), 1, CollisionConfig.DEFAULTS);
+        observe(book, report(impact(ontoGround(A, 1, 2.0))), 1, CollisionConfig.GATES_OFF);
         // Two steps 0.5 m up, then down again: not three consecutive steps apart, so the same episode.
-        observe(book, lifted(A, 2, 3, 0.5), 2, CollisionConfig.DEFAULTS);
-        observe(book, resting(A, 4, 6), 3, CollisionConfig.DEFAULTS);
-        observe(book, report(impact(ontoGround(A, 7, 2.0))), 4, CollisionConfig.DEFAULTS);
+        observe(book, lifted(A, 2, 3, 0.5), 2, CollisionConfig.GATES_OFF);
+        observe(book, resting(A, 4, 6), 3, CollisionConfig.GATES_OFF);
+        observe(book, report(impact(ontoGround(A, 7, 2.0))), 4, CollisionConfig.GATES_OFF);
         assertEquals(1, all(book).size());
         assertEquals(1, all(book).get(0).pulses());
         // Jitter below the separation distance never separates, however long.
-        observe(book, lifted(A, 8, 200, 0.05), 5, CollisionConfig.DEFAULTS);
+        observe(book, lifted(A, 8, 200, 0.05), 5, CollisionConfig.GATES_OFF);
         assertEquals(1, book.snapshot().open().size());
         // A genuine lift: three steps more than 0.1 m apart closes it.
-        observe(book, lifted(A, 201, 203, 0.5), 6, CollisionConfig.DEFAULTS);
+        observe(book, lifted(A, 201, 203, 0.5), 6, CollisionConfig.GATES_OFF);
         assertEquals(0, book.snapshot().open().size());
         EpisodeRecord first = book.snapshot().recent().get(0);
         assertEquals(EpisodeState.CLOSED, first.state());
         // The second crash is a new episode with a new identity and its own pulse.
-        observe(book, report(impact(ontoGround(A, 204, 3.0))), 7, CollisionConfig.DEFAULTS);
+        observe(book, report(impact(ontoGround(A, 204, 3.0))), 7, CollisionConfig.GATES_OFF);
         EpisodeRecord second = book.snapshot().open().get(0);
         assertNotEquals(first.id(), second.id());
         assertEquals(4_500, second.ledger().generated());
@@ -348,7 +348,7 @@ class ContactEpisodeBookTest {
     @Test
     void gatesOffReleaseEverythingAndPendingWorkExpires() {
         ContactEpisodeBook book = book();
-        observe(book, report(impact(ontoGround(A, 1, 2.0))), 1, CollisionConfig.DEFAULTS);
+        observe(book, report(impact(ontoGround(A, 1, 2.0))), 1, CollisionConfig.GATES_OFF);
         WorkLedger ledger = book.snapshot().open().get(0).ledger();
         assertEquals(2_000, ledger.released(ReleaseReason.GATE_OFF));
         assertEquals(1, count(book, EventKind.PULSE_GATED));

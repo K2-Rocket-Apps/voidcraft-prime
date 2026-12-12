@@ -55,7 +55,7 @@ class KineticShieldBarrierTest {
     private static final InertiaTensor INERTIA = InertiaTensor.rowMajor(1_000, 0, 0, 0, 1_000, 0, 0, 0, 1_000);
     private static final CollisionCalibration RATE = new CollisionCalibration(1, 1, 1_000, 1_000_000_000L);
     private static final CollisionConfig ON = new CollisionConfig(EnumSet.of(CollisionGate.KINETIC_SHIELDS),
-            EnumSet.allOf(CollisionDimension.class), CollisionConfig.DEFAULTS.caps(), Optional.of(RATE));
+            EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(RATE));
     private static final double RADIUS = ShieldBubbleShape.around(ShieldFieldGeometry.standard()).radii().x();
     /** Where the shell crosses the +x axis through B's line: the bubble's centre need not be A's origin. */
     private static final double SHELL_X = ShieldBubbleShape.around(ShieldFieldGeometry.standard()).centre().x()
@@ -448,12 +448,12 @@ class KineticShieldBarrierTest {
     @DisplayName("the gate off, or no calibration, resists nothing")
     void gatedAndUncalibrated() {
         Scene off = new Scene(10_000, 0.3, -10.0);
-        off.config = CollisionConfig.DEFAULTS;
+        off.config = CollisionConfig.GATES_OFF;
         off.barrier.step(new TickStamp(1));
         assertTrue(off.barrier.impulsed().isEmpty());
         Scene uncalibrated = new Scene(10_000, 0.3, -10.0);
         uncalibrated.config = new CollisionConfig(EnumSet.of(CollisionGate.KINETIC_SHIELDS),
-                EnumSet.allOf(CollisionDimension.class), CollisionConfig.DEFAULTS.caps(), Optional.empty());
+                EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.empty());
         uncalibrated.barrier.step(new TickStamp(1));
         assertTrue(uncalibrated.barrier.impulsed().isEmpty());
         assertEquals(0, uncalibrated.commits, "no face spent");

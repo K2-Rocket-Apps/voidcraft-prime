@@ -42,6 +42,9 @@ B4_CASES = ["b4-drop-stone-10", "b4-drop-stone-40", "b4-drop-stone-80", "b4-drop
 # What each drop must leave: "crushed" cells destroyed, "dented" work committed to the keel without a destroyed cell
 # (Issue #677/D1: 10 m/s onto stone strains and dents plate, it does not punch it out), "none" nothing destroyed.
 B4_EXPECT_DAMAGE = {"b4-drop-stone-1": "none", "b4-drop-stone-10": "dented"}
+# CollisionGate.IMPLEMENTED: the gates a stock server has on.
+IMPLEMENTED_GATES = ["gate.shipTerrainDamage", "gate.shipShipDamage", "gate.scrapeDamage", "gate.structuralShock",
+                     "gate.crewEffects", "gate.kineticShields"]
 B4_CONFIG = ("version=1\ncaps.max_impact_speed=300\ngate.shipTerrainDamage=true\ncalibration.version=1\n"
              "calibration.eu_per_rate=1\ncalibration.joules_per_rate=1000\n")
 # Issue #669 (C2): the first live ram. A plate hull runs into a second hull at rest in space with shipShipDamage on:
@@ -208,10 +211,18 @@ def main():
             gates.append("gate.structuralShock=true")
         if any(case in D5_CASES for case in cases):
             gates.append("gate.crewEffects=true")
+        # Every implemented gate is on by default since 2026-12-12 (owner decision D-18), so each case names the
+        # gates it measures and switches the rest off explicitly.
+        named = {line.split("=")[0] for line in gates}
+        offs = [f"{key}=false" for key in IMPLEMENTED_GATES if key not in named]
         if gates:
-            collision_config.write_text(B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "\n".join(gates) + "\n"))
+            collision_config.write_text(B4_CONFIG.replace("gate.shipTerrainDamage=true\n",
+                                                          "\n".join(gates + offs) + "\n"))
         elif any(case in A2_CASES + A4_CASES for case in cases):
-            collision_config.write_text("version=1\ncaps.max_impact_speed=300\n")
+            collision_config.write_text("version=1\ncaps.max_impact_speed=300\n" + "\n".join(offs) + "\n")
+        else:
+            # A6/A1/B3/B8 measure motion and contacts only: no collision may change a hull.
+            collision_config.write_text("version=1\n" + "\n".join(offs) + "\n")
         # #644: COLLISION_WORLD_RESIDENCY=false turns off Voidcraft's own world-chunk tickets (ADR-0030), so a hull can
         # reach terrain nobody holds loaded. Default: as shipped.
         residency = os.environ.get("COLLISION_WORLD_RESIDENCY", "true")

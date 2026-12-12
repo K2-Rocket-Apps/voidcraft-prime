@@ -35,8 +35,8 @@ public final class CollisionConfigFiles {
             }
         }
         if (file == null) {
-            return new CollisionConfigLoad(CollisionConfig.DEFAULTS, CollisionConfigLoad.Outcome.NO_FILE, "",
-                    Set.of());
+            return new CollisionConfigLoad(CollisionConfigParser.parse(Map.of(), implemented),
+                    CollisionConfigLoad.Outcome.NO_FILE, "", Set.of());
         }
         try {
             CollisionConfig config = CollisionConfigParser.parse(file, implemented);

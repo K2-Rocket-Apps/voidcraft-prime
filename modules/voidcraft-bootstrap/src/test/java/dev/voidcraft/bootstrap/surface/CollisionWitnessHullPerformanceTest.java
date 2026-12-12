@@ -117,7 +117,7 @@ final class CollisionWitnessHullPerformanceTest {
             long allocatedBefore = threads == null ? 0 : threads.getCurrentThreadAllocatedBytes();
             long started = System.nanoTime();
             tracker.ingest();
-            tracker.discover(tick, CollisionConfig.DEFAULTS, now);
+            tracker.discover(tick, CollisionConfig.GATES_OFF, now);
             long gameNanos = System.nanoTime() - started;
             long allocated = threads == null ? 0 : threads.getCurrentThreadAllocatedBytes() - allocatedBefore;
 

@@ -19,6 +19,14 @@ public record CollisionCalibration(int version, long euPerRate, long joulesPerRa
     /** The largest saturation bound, in EU. */
     public static final long EU_CEILING = 1L << 53;
 
+    /**
+     * The rate a server uses when its file names none (owner decision D-18, 2026-12-12 live finding): 1 EU for every
+     * 1,000 J, at most 1,000,000,000 EU a conversion, version 1. It is the rate every live collision range run since
+     * B4 #651 has used, so the damage it deals is the damage those runs measured. D-06 leaves the number to be tuned;
+     * a file's own {@code calibration.*} keys replace it whole.
+     */
+    public static final CollisionCalibration SURVIVAL_DEFAULT = new CollisionCalibration(1, 1, 1_000, 1_000_000_000L);
+
     public CollisionCalibration {
         if (version < 1) {
             throw new IllegalArgumentException("calibration version must be 1 or more, got " + version);

@@ -73,7 +73,7 @@ final class CollisionWitnessBroadFaceTest {
         offer(1, 0.2, -10);
         offer(2, 0.0, 0.2);
         tracker.ingest();
-        tracker.discover(new TickStamp(2), CollisionConfig.DEFAULTS, 11);
+        tracker.discover(new TickStamp(2), CollisionConfig.GATES_OFF, 11);
         var report = tracker.latest();
         assertFalse(report.counts().containsKey(Reason.BUDGET), report::toString);
         List<CollisionWitness> witnesses = report.results().stream()

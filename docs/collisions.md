@@ -7,8 +7,9 @@ This is the living reference for the collision and destruction work (epic #643, 
 [`docs/design/collision-destruction-master-plan.md`](design/collision-destruction-master-plan.md), owner decisions
 [`docs/design/collision-owner-decisions.md`](design/collision-owner-decisions.md), ADR-0161). It starts with what
 Issue #660 (A7) built: the configuration and the one joule-to-EU boundary every later collision issue reads.
-Later issues extend it with their own sections. Nothing here deals damage: **with the default settings no collision
-changes gameplay.**
+Later issues extend it with their own sections. **With the default settings collision damage is on** (owner decision
+D-18, wired 2026-12-12): every implemented gate, both dimensions and a default calibration. Before that date a stock jar
+had every gate off and no calibration, so ships flown into the ground or each other took nothing.
 
 ## CONTACT damage ingress (Issue #663)
 
@@ -38,13 +39,14 @@ other value except `on`/`true`/`1`/`yes` is refused and leaves collisions off.
 The boot line (logger `voidcraft/collision`) reads, for example:
 
 ```
-Collisions: OFF; gates on: none; no calibration (conversion refuses); no voidcraft-collision.properties, defaults
+Collisions: ON; gates on: crewEffects, kineticShields, scrapeDamage, shipShipDamage, shipTerrainDamage, structuralShock; calibration v1; no voidcraft-collision.properties, defaults
 Collisions: OFF; gates on: none; no calibration (conversion refuses); ./config/voidcraft-collision.properties was refused, collisions are off: collision config version '2' is not 1; it was written by a newer build
 ```
 
 ### Gates
 
-Nine independent gates. Each is **off** until the issue that implements it lands and the owner enables it. Turning one
+Nine independent gates. Each implemented gate (`CollisionGate.IMPLEMENTED`) is **on** by default
+(`CollisionConfig.DEFAULT_GATES`); a file turns one off with `gate.<key>=false`. Turning one
 on before then is refused by name (`gate shipTerrainDamage cannot be turned on: its behaviour (B4 #651) is not in
 this build`). `CollisionGate.IMPLEMENTED` is the single place an implementing issue records that its behaviour exists;
 it is empty today.
@@ -65,10 +67,9 @@ Per-dimension enablement: `dimension.overworld` and `dimension.space` (default `
 dimension is on, and no other dimension ever has collisions). `CollisionConfig.allows(gate, dimension)` is the question
 a collision issue asks.
 
-**D-18 (owner, 2026-11-14; ADR-0161 D3):** collision damage is meant to be on for survival and off in Fleet Battle.
-Every gate here is off until its own issue has passed its live acceptance (the register's recommendation); each
-implementing issue then flips its default as part of landing, and the owner's survival-on decision applies from that
-point. A match or scenario may **narrow** what the server allows and never widen it: `CollisionConfig.narrowedTo(set)`
+**D-18 (owner, 2026-11-14; ADR-0161 D3):** collision damage is on for survival and off in Fleet Battle. Until
+2026-12-12 no implementing issue had flipped its default, so the owner's Windows playtest of the release jar crashed
+ships into the ground and saw nothing; every implemented gate is now on by default. A match or scenario may **narrow** what the server allows and never widen it: `CollisionConfig.narrowedTo(set)`
 keeps only gates that are on and permitted, and `forFleetBattle()` is the empty narrowing. `MatchRuntime` has no
 collision consumer yet, so nothing is wired to it.
 
@@ -83,7 +84,7 @@ are placeholders, not tuning.
 | `caps.max_cells_per_patch` | 256 | 4,096 |
 | `caps.max_pending_per_ship` | 8 | 256 |
 | `caps.max_pending_server` | 64 (at least the per-ship cap) | 4,096 |
-| `caps.max_impact_speed` | 100 m/s | 300 m/s (the fastest speed the A6 range measured; A1 #644 and F3 #688 raise it only with evidence) |
+| `caps.max_impact_speed` | 300 m/s (was 100: a faster crash was dropped as out of envelope) | 300 m/s (the fastest speed the A6 range measured; A1 #644 and F3 #688 raise it only with evidence) |
 
 ### Calibration and the joule-to-EU boundary
 
@@ -93,9 +94,12 @@ shares a variable or field with EU. `MechanicalToGameEnergy` is the only place o
 * One configurable rate, separate from weapons and never 1:1 (owner decision D-06): `calibration.eu_per_rate` EU for
   every `calibration.joules_per_rate` J, each at most 2^31, and a rate whose two numbers are equal is refused.
   `calibration.version` (1 or more) is required with them; `calibration.max_eu` (default 1,000,000,000, ceiling 2^53)
-  is the most one conversion may grant. The value of the rate is **deferred** to B1 #648: the file ships with none.
-* **Uncalibrated means refused.** With no calibration `MechanicalToGameEnergy.REFUSING` answers every conversion with
-  `Refused`, so an uncalibrated server deals no collision damage rather than wrong damage.
+  is the most one conversion may grant. The value of the rate is still to be tuned (D-06); with no `calibration.*` keys
+  a server uses `CollisionCalibration.SURVIVAL_DEFAULT`, 1 EU per 1,000 J (at most 1,000,000,000 EU), the rate every
+  live range run since B4 has used.
+* **Uncalibrated means refused.** A configuration with no calibration (a refused file, the kill switch) uses
+  `MechanicalToGameEnergy.REFUSING`, which answers every conversion with `Refused`, so it deals no collision damage
+  rather than wrong damage.
 * **Rounding.** EU is `floor(joules * eu_per_rate / joules_per_rate)`, capped at `max_eu`: round toward less damage.
   `consumed` is the fewest joules that grant that EU, and `remaining = authorized - consumed` stays on the joule
   ledger. So `consumed + remaining == authorized` exactly, for every input, and nothing disappears or is counted twice.
@@ -342,8 +346,9 @@ measurement and an impulse) over 1,000,000 solves; on the development container 
 [ADR-0169](decisions/0169-contact-episodes-work-ledger-and-the-two-ship-coordinator.md) records the decisions. The
 book is `ContactEpisodeBook` (module `voidcraft-domain`, package `dev.voidcraft.domain.collision`); its values are in
 `voidcraft-model` (`EpisodeId`, `EpisodeState`, `EpisodeRecord`, `WorkLedger`, `ContactEpisodeCodec`). It runs on the
-server thread in P3, right after A2's tracker, and publishes an immutable `Snapshot` other threads may read. **It deals
-no damage:** every damage gate is off, so every pulse's joules are released `GATE_OFF` the moment they are admitted.
+server thread in P3, right after A2's tracker, and publishes an immutable `Snapshot` other threads may read. It deals
+no damage itself: the crash drivers (B4, C2) spend its admitted work, and while a target's gate is off every pulse's
+joules are released `GATE_OFF` the moment they are admitted.
 
 ### Episodes, pulses and separation
 
@@ -369,7 +374,7 @@ being consumed only by name:
 
 | Release | When |
 |---|---|
-| `GATE_OFF` | the target's collision gate is off (all of them in this build) |
+| `GATE_OFF` | the target's collision gate is off |
 | `EPISODE_CAP` | above `caps.max_joules_per_episode` |
 | `BACKPRESSURE` | `caps.max_pending_per_ship` or `caps.max_pending_server` full: refused, not queued |
 | `REFUSED` | a protection refused the commit |

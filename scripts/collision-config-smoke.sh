@@ -2,12 +2,12 @@
 #
 # Issue #660's dedicated-server boot check for the collision configuration. It boots the real headless server (through
 # scripts/dedicated-server-smoke.sh, so every clean-boot assertion there also holds) five times, each with a different
-# config/voidcraft-collision.properties, and asserts from the log that the boot line says collisions are OFF and why:
+# config/voidcraft-collision.properties, and asserts from the log that the boot line says what collisions do and why:
 #
-#   missing   no file                                   -> defaults, every gate off
+#   missing   no file                                   -> defaults: every implemented gate on, calibration v1 (D-18)
 #   corrupt   binary junk                               -> file refused, collisions off, no crash
 #   newer     version=2                                 -> file refused as written by a newer build
-#   premature gate.shipTerrainDamage=true               -> refused by name: its behaviour is not in this build
+#   premature gate.shieldOnShield=true                  -> refused by name: its behaviour is not in this build
 #   killed    a valid-looking calibration + -Dvoidcraft.collision=off in the JVM options -> kill switch
 #
 # Usage: scripts/collision-config-smoke.sh [case ...]     (default: all five)
@@ -70,7 +70,7 @@ for name in "${selected[@]}"; do
     rm -f "${config_file}"
     case "${name}" in
         missing)
-            check missing "no voidcraft-collision.properties, defaults" ;;
+            check missing "Collisions: ON; gates on: crewEffects, kineticShields, scrapeDamage, shipShipDamage, shipTerrainDamage, structuralShock; calibration v1; no voidcraft-collision.properties, defaults" ;;
         corrupt)
             printf '\xff\xfe\x00\x01gate.shipTerrainDamage = \\u12\n' > "${config_file}"
             check corrupt "voidcraft-collision.properties (was refused|could not be read), collisions are off" ;;
@@ -78,8 +78,8 @@ for name in "${selected[@]}"; do
             printf 'version=2\n' > "${config_file}"
             check newer "was refused, collisions are off: collision config version '2' is not 1; it was written by a newer build" ;;
         premature)
-            printf 'gate.shipTerrainDamage=true\n' > "${config_file}"
-            check premature "gate shipTerrainDamage cannot be turned on: its behaviour \\(B4 #651\\) is not in this build" ;;
+            printf 'gate.shieldOnShield=true\n' > "${config_file}"
+            check premature "gate shieldOnShield cannot be turned on: its behaviour \\(C6 #673\\) is not in this build" ;;
         killed)
             printf 'calibration.version=1\ncalibration.eu_per_rate=1\ncalibration.joules_per_rate=1000\n' > "${config_file}"
             check killed "-Dvoidcraft.collision=off" "-Dvoidcraft.collision=off" ;;
