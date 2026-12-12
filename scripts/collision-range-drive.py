@@ -55,6 +55,12 @@ C9_CASES = ["c9-slide-stone-30"]
 # slides, and both flanks must wear through the scrape path (scrapes > 0, work on both hulls).
 C9_SHIP_CASES = ["c9-graze-ships-30"]
 C9_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.scrapeDamage=true\n")
+# Issue #679 (D3): a plate hull with a main engine on its deck dropped onto stone with structuralShock on: the landing's
+# shock must cost the engine health (a "shock voidcraft:main_engine" outcome whose components fall) and the slice must
+# still conserve its work. The engine block stays: shock never removes a block.
+D3_CASES = ["d3-drop-engine-40"]
+D3_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n",
+                              "gate.shipTerrainDamage=true\ngate.structuralShock=true\n")
 C2_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.shipShipDamage=true\n")
 
 
@@ -134,7 +140,7 @@ class Server:
 
 def main():
     cases = sys.argv[1:] or CASES
-    known = CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES + C2_CASES + C9_CASES \
+    known = CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + D3_CASES + B8_CASES + C2_CASES + C9_CASES \
         + C9_SHIP_CASES
     if any(case not in known for case in cases):
         raise ValueError("cases: " + " ".join(known))
@@ -182,6 +188,8 @@ def main():
                                                                                        for case in cases) else ""))
         elif any(case in C9_CASES for case in cases):
             collision_config.write_text(C9_CONFIG)
+        elif any(case in D3_CASES for case in cases):
+            collision_config.write_text(D3_CONFIG)
         elif any(case in B4_CASES for case in cases):
             collision_config.write_text(B4_CONFIG)
         elif any(case in A2_CASES + A4_CASES for case in cases):
@@ -259,6 +267,8 @@ def main():
                     c9_graze_cases(server, case, evidence)
                 elif case in B4_CASES:
                     b4_crash_cases(server, case, evidence)
+                elif case in D3_CASES:
+                    d3_shock_cases(server, case, evidence)
                 elif case in C2_CASES:
                     c2_ram_cases(server, case, evidence)
                 elif case in ("drop", "rest"):
@@ -302,13 +312,16 @@ def main():
         b4 = [row for row in evidence if row["label"] in B4_CASES and "committed" in row]
         if b4:
             witnesses_passed = judge_crashes(b4) and witnesses_passed
+        d3 = [row for row in evidence if row["label"] in D3_CASES and "shocks" in row]
+        if d3:
+            witnesses_passed = judge_shocks(d3) and witnesses_passed
         c2 = [row for row in evidence if row["label"] in C2_CASES and "committed" in row]
         if c2:
             witnesses_passed = judge_rams(c2) and witnesses_passed
         c9 = [row for row in evidence if row["label"] in C9_CASES and "scrapes" in row]
         if c9:
             witnesses_passed = judge_scrapes(c9) and witnesses_passed
-        grazes = [row for row in evidence if row["label"] in C9_SHIP_CASES]
+        grazes = [row for row in evidence if row["label"] in C9_SHIP_CASES and "scrapes" in row]
         if grazes:
             witnesses_passed = judge_grazes(grazes) and witnesses_passed
         a4 = [row for row in evidence if row["label"] in A4_CASES]
@@ -406,8 +419,8 @@ CAMERA_POSE = {"drop": GROUND_VIEW, "rest": GROUND_VIEW, "a1-ground": GROUND_VIE
                **{case: SHIP_VIEW for case in C2_CASES + C9_SHIP_CASES}, "a1-ships": SHIP_VIEW,
                "miss": SHIP_VIEW, "a2-wall": WALL_VIEW, "a2-thin": WALL_VIEW, "a1-wall": WALL_VIEW,
                **{f"speed{v}": WALL_VIEW for v in (5, 10, 30, 100, 300)}}
-GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground", *B3_CASES, *B4_CASES, *C9_CASES}
-CAMERA_POSE.update({case: GROUND_VIEW for case in B3_CASES + B4_CASES + C9_CASES})
+GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground", *B3_CASES, *B4_CASES, *D3_CASES, *C9_CASES}
+CAMERA_POSE.update({case: GROUND_VIEW for case in B3_CASES + B4_CASES + D3_CASES + C9_CASES})
 CAMERA_DIMENSION = {case: "minecraft:overworld" for case in GROUND_CASES}
 
 
@@ -507,6 +520,45 @@ def b4_crash_cases(server, case, evidence):
     print("B4 " + json.dumps(row), flush=True)
     time.sleep(4)  # hold the wreck in frame for the film
     server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def d3_shock_cases(server, case, evidence):
+    """Drop a plate hull carrying a main engine onto stone with structural shock on; read the engine's strikes."""
+    ground = "minecraft:overworld"
+    speed = case.split("-")[-1]
+    server.collide("fixture stone 0 80 0", ground, r"collision fixture=")
+    ship = server.hull(material="hull_plate_engine", dimension=ground, y=100)
+    time.sleep(6)
+    a1_record(server, evidence, case, f"drop {ship} 10 -{float(speed):g}", 260, ground)
+    time.sleep(3)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    time.sleep(1)
+    text = "".join(server.lines[offset:])
+    match = re.search(r"ground crash #651: committed=(\d+) joules=(\d+) cells=(\d+).*?shocks=(\d+) shockJoules=(\d+)",
+                      text)
+    committed, joules, cells, shocks, shock_joules = (int(v) for v in match.groups()) if match else (0, 0, 0, 0, 0)
+    strikes = [line.strip() for line in server.lines[offset:] if "shock voidcraft:main_engine" in line]
+    row = {"label": case, "ship": "ship#" + str(ship), "committed": committed, "joules": joules, "cells": cells,
+           "shocks": shocks, "shockJoules": shock_joules, "strikes": strikes[-4:]}
+    evidence.append(row)
+    print("D3 " + json.dumps(row), flush=True)
+    time.sleep(4)
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def judge_shocks(rows):
+    ok = True
+    for row in rows:
+        fell = False
+        for line in row["strikes"]:
+            for before, after in re.findall(r"\d+:(\d+)->(\d+)", line):
+                fell = fell or int(after) < int(before)
+        good = row["shocks"] > 0 and row["shockJoules"] > 0 and fell and row["committed"] > 0
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected the engine shaken; shocks={row['shocks']}"
+              f" shockJoules={row['shockJoules']} committed={row['committed']} strikes={row['strikes']}", flush=True)
+        ok = ok and good
+    return ok
 
 
 def scrape_counters(server):

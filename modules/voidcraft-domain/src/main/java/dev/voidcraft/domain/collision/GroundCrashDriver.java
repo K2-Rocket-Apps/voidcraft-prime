@@ -152,6 +152,10 @@ public final class GroundCrashDriver {
     private final GroundContactColumns columns;
     private final Damage damage;
     private final Map<EpisodeId, ContactCrushPlanner.Cursor> cursors = new LinkedHashMap<>();
+    /** Issue #679 (D3): the shock share each episode's first slice still owes, set aside from its crush. */
+    private final Map<EpisodeId, Long> shockShares = new LinkedHashMap<>();
+    private long shockStrikes;
+    private long shockJoules;
     private final Set<EpisodeId> finished = new HashSet<>();
     /** Issue #676 (C9): the witness step each episode's last scrape wore, so one footprint is never worn twice. */
     private final java.util.Map<EpisodeId, Long> scraped = new java.util.HashMap<>();
@@ -332,6 +336,12 @@ public final class GroundCrashDriver {
             }
         }
         ContactDamagePlan plan = planner.get().plan(episode, cursor, SLICE, tick);
+        Long share = shockShares.get(episode.id());
+        if (share != null && !plan.deferred()) {
+            var crushed = plan.changes().stream().map(change -> change.integrity().cell())
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            plan = plan.withShock(planner.get().shock(plan.patch(), plan.revision(), share, tick, crushed));
+        }
         long spent = plan.spent().value();
         if (spent == 0) {
             if (plan.stop() == ContactDamagePlan.Stop.STALE_REVISION) {
@@ -432,8 +442,14 @@ public final class GroundCrashDriver {
             finish(episode.id(), now, "patch refused: " + refused.getMessage(), 0);
             return null;
         }
-        var cursor = planner.start(episode, patch, revision.orElseThrow(), new Joules(episode.ledger().pending()),
-                Joules.ZERO);
+        // Issue #679 (D3): once per pulse, before the crush is planned, a share of the work is set aside for structural
+        // shock, so crush plus shock never exceeds what the episode holds.
+        long pending = episode.ledger().pending();
+        long share = shockShare(episode, pending);
+        if (share > 0) {
+            shockShares.put(episode.id(), share);
+        }
+        var cursor = planner.start(episode, patch, revision.orElseThrow(), new Joules(pending - share), Joules.ZERO);
         cursors.put(episode.id(), cursor);
         return cursor;
     }
@@ -468,6 +484,12 @@ public final class GroundCrashDriver {
                     if (cues != null) {
                         CollisionCueBook.of(slice.contact(), result.consumedA(), now).ifPresent(cues::offer);
                     }
+                    if (!slice.contact().shocks().isEmpty()) {
+                        shockStrikes += slice.contact().shocks().size();
+                        shockJoules += slice.contact().shocks().stream().mapToLong(st -> st.work().value()).sum();
+                        recordShock(now, slice);
+                    }
+                    shockShares.remove(slice.episode());
                     adopt(slice);
                 }
                 case ROLLED_BACK -> {
@@ -565,7 +587,31 @@ public final class GroundCrashDriver {
         }
     }
 
+    private long shockShare(EpisodeRecord episode, long pending) {
+        CollisionConfig current = config.get();
+        if (!current.allows(CollisionGate.STRUCTURAL_SHOCK, episode.id().dimension())
+                || current.caps().shockPermille() <= 0
+                || episode.slices().stream().anyMatch(old -> old.state() == EpisodeRecord.SliceState.COMMITTED)) {
+            return 0;
+        }
+        // At most JOULES_CEILING (1e15) times SHOCK_CEILING (250): no overflow.
+        return pending * current.caps().shockPermille() / 1000;
+    }
+
+    /** Issue #679 (D3): one outcome line a struck component, for {@code inspect collision} and the range judge. */
+    private void recordShock(long now, Staged slice) {
+        for (StructuralShock.Strike strike : slice.contact().shocks()) {
+            String keys = strike.components().stream()
+                    .map(hit -> hit.key().value() + ":" + hit.healthBefore().current() + "->"
+                            + hit.healthAfter().current())
+                    .collect(java.util.stream.Collectors.joining(","));
+            record(now, slice.episode(), "shock " + strike.integrity().type() + " at " + strike.cell() + " distance="
+                    + strike.distance() + " components=" + keys, strike.work().value(), 0, 0);
+        }
+    }
+
     private void finish(EpisodeId id, long now, String why, long joules) {
+        shockShares.remove(id);
         cursors.remove(id);
         if (finished.add(id)) {
             book.snapshot().open().stream().filter(open -> open.id().equals(id)).findFirst()
@@ -595,7 +641,7 @@ public final class GroundCrashDriver {
     public String describe() {
         return "ground crash #651: committed=" + committedSlices + " joules=" + committedJoules + " cells="
                 + crushedCells + " rolledBack=" + rolledBack + " cursors=" + cursors.size() + " scrapes=" + scrapes
-                + " lastRefusal=" + lastRefusal;
+                + " shocks=" + shockStrikes + " shockJoules=" + shockJoules + " lastRefusal=" + lastRefusal;
     }
 
     /** The highest pressure a column is loaded with: twice the strongest yield the profiles can name. */

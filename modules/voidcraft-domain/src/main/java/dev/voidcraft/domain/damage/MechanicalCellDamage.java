@@ -64,6 +64,39 @@ public final class MechanicalCellDamage {
                 ? java.util.Optional.of(deformable.profile()) : java.util.Optional.empty();
     }
 
+    /**
+     * Issue #679 (D3): what a structural shock at one cell is priced against, without yielding anything: the cell's
+     * mechanical profile, its integrity scale and its integrity now. Empty for a rigid, protected or air cell.
+     *
+     * @param ship the ship
+     * @param cell the cell
+     * @param sample its material
+     * @param protectedCell whether the cell may not be damaged
+     * @return the quote
+     */
+    public Optional<ShockQuote> shockQuote(ShipKey ship, BlockCell cell, Sample sample, boolean protectedCell) {
+        if (!(mechanical.resolve(sample, protectedCell) instanceof Deformable deformable)) {
+            return Optional.empty();
+        }
+        int maximum = materials.profileOf(sample.type()).integrity();
+        int before = state.remainingIntegrity(ship, cell, sample.type(), maximum);
+        return Optional.of(new ShockQuote(deformable.profile(), maximum, before));
+    }
+
+    /**
+     * @param profile the cell's mechanical profile
+     * @param maximum its integrity scale
+     * @param before its integrity now
+     */
+    public record ShockQuote(dev.voidcraft.model.collision.MechanicalMaterialProfile profile, int maximum,
+            int before) {
+        /** @return the joules one integrity point of this cell costs: its crush work over its scale, at least 1 */
+        public long joulesPerPoint() {
+            long work = profile.crushWork().value();
+            return Math.max(1, (work + maximum - 1) / Math.max(1, maximum));
+        }
+    }
+
     /** Collision planners carry this health consequence in the same atomic transaction as the block change. */
     public static ComponentHealth occupantAfter(ComponentHealth before, BlockIntegrityChange change) {
         return ComponentStrike.healthAfterCellDamage(before, change.before() - change.after(), change.destroyed());

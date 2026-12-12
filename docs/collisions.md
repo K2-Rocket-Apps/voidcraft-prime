@@ -718,3 +718,46 @@ A committed collision is drawn on the struck hull, from authoritative outcomes o
 - Frame-time percentiles with effects on and off on an Endeavour and a Tempest crush.
 - The renderer matrix (vanilla, Sodium, Iris) needs a real GPU display, not this container's Xvfb.
 - A graphics-page switch: only the system property turns the effects off for now.
+
+## Structural shock (Issue #679, D3)
+
+A hard impact shakes the machinery near it even where no block is crushed. With `gate.structuralShock=true` (and
+`gate.shipTerrainDamage`), the first slice of a ground crash reserves `caps.shock_permille` thousandths of the episode's
+pending work (default 20, ceiling 250) *before* the crush is planned, so crush plus shock never exceeds what the episode
+generated. `0` leaves the crash exactly as it is with the gate off.
+
+`StructuralShock` spends that share in the same P7 plan and P8 commit as the crush (`ContactDamagePlan.withShock`):
+
+- the wave starts at the patch's exterior cells and travels breadth-first through **occupied cells only**, at most
+  `MAX_RADIUS` (8) steps and `MAX_CELLS` (256) cells, in a fixed cell order, so the result does not depend on the order
+  witnesses or columns arrived in;
+- each cell passes on 600 thousandths of what reached it, a structural rib or bulkhead plating 850, and air nothing: a
+  gap stops it;
+- a component cell takes integrity points at its block's sensitivity (reactors 1000, computers and arrays 900, engines
+  and thrusters 800, emitters 700, consoles and seats 600, conduits 300, other machinery 500) and its own crush work per
+  point, and its components lose the same points as health (`ComponentStrike.healthAfterCellDamage`);
+- a shock never takes a cell's last point, so it removes no block, and it strikes no cell the same slice's crush already
+  changes;
+- at most `MAX_STRIKES` (8) components, each strike's joules taken from what is left of the share, nearest first; what
+  the strikes do not spend stays in the episode's ledger as unspent work.
+
+Only the first committed slice of an episode carries a shock: a hull resting or re-witnessed on the same episode adds
+none. Every strike is one `shock <block> at <cell> distance=<n> components=<key>:<before>-><after>` outcome in
+`/voidcraftdev collision stats`, and the driver's line counts `shocks=` and `shockJoules=`. Revalidation at P8 rechecks
+each struck cell (protection, occupancy, material, integrity and the same strikes); any change re-plans the slice.
+
+### Verification
+
+- `StructuralShockTest`: attenuation with distance, an air gap stops the wave, a rib carries further than plate, the
+  last point is never taken, the strike cap, and 200 random hulls whose strikes sum to the result's spend, never exceed
+  the share and do not depend on seed order.
+- `GroundCrashDriverIntegrationTest.aHardLandingShakesTheEngineAboveTheKeelWithoutRemovingABlockOfIt`: a 60 m/s
+  landing through P7 and P8 costs an engine on the deck health, leaves its block, conserves the ledger, and a repeated
+  witness adds no second shock; `aZeroShockShareIsTheSameCrashAsTheGateOff`.
+- Live: `scripts/collision-range-smoke.sh d3-drop-engine-40` drops a plate hull carrying a `voidcraft:main_engine`
+  (range hull material `hull_plate_engine`) onto stone with the gate on and judges the engine's strike from the server's
+  outcome lines.
+
+### Not yet covered
+
+Ship-against-ship rams carry no shock yet (`ShipCrashDriver` plans none); scrapes carry none by design.

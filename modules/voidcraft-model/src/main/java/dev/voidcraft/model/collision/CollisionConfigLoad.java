@@ -76,6 +76,8 @@ public record CollisionConfigLoad(CollisionConfig config, Outcome outcome, Strin
                 + " (ceiling " + CollisionCaps.SERVER_CEILING + ")");
         lines.add("caps.max_impact_speed = " + caps.maxImpactSpeed() + " m/s" + origin("caps.max_impact_speed")
                 + " (ceiling " + CollisionCaps.SPEED_CEILING + ")");
+        lines.add("caps.shock_permille = " + caps.shockPermille() + origin("caps.shock_permille")
+                + " (ceiling " + CollisionCaps.SHOCK_CEILING + ")");
         lines.add(config.calibration().map(c -> "calibration = v" + c.version() + ": " + c.euPerRate() + " EU per "
                 + c.joulesPerRate() + " J, at most " + c.maxEuPerConversion() + " EU per conversion"
                 + origin("calibration.eu_per_rate")).orElse("calibration = none (default): conversion refuses"));

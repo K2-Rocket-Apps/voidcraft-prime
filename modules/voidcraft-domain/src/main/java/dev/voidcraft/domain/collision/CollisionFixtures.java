@@ -10,12 +10,27 @@ public final class CollisionFixtures {
     public record Cell(BlockCell cell, String block) { }
     private CollisionFixtures() { }
 
+    /** Issue #679 (D3): a plate hull carrying one main engine on its deck, for structural shock. */
+    public static final String PLATE_WITH_ENGINE = "hull_plate_engine";
+
     public static String material(String name) {
+        if (name.equals(PLATE_WITH_ENGINE)) {
+            return "voidcraft:hull_plate";
+        }
         if (!Set.of("hull_plate", "belt_armor", "capital_hull_plate", "capital_armor", "slag", "canopy_glass",
                 "structural_rib").contains(name)) {
             throw new IllegalArgumentException("unknown collision hull material: " + name);
         }
         return "voidcraft:" + name;
+    }
+
+    /**
+     * @param name a hull material token
+     * @return the component block set on the hull's deck above its centre cell, if the token names one
+     */
+    public static java.util.Optional<String> component(String name) {
+        return name.equals(PLATE_WITH_ENGINE) ? java.util.Optional.of("voidcraft:main_engine")
+                : java.util.Optional.empty();
     }
 
     public static List<Cell> terrain(String kind) {

@@ -91,12 +91,31 @@ public final class ContactDamagePlan {
                 return Optional.of(new Refusal(Stop.CHANGED_PROFILE, Optional.of(cell)));
             }
         }
+        for (StructuralShock.Strike strike : shocks) {
+            BlockCell cell = strike.cell();
+            var sampled = view.sample(target, revision(), cell, tick);
+            if (!sampled.isAvailable()) {
+                return Optional.of(new Refusal(fault(sampled.fault().orElseThrow().code()), Optional.of(cell)));
+            }
+            var data = sampled.orElseThrow();
+            if (data.protectedCell()) {
+                return Optional.of(new Refusal(Stop.PROTECTED, Optional.of(cell)));
+            }
+            var quote = mechanical.shockQuote(target.ship(), cell, data.material(), false);
+            if (!data.surface().occupied() || !data.material().equals(strike.expected()) || quote.isEmpty()
+                    || quote.get().before() != strike.integrity().before()
+                    || quote.get().maximum() != strike.integrity().maximum()
+                    || !strikes(data, strike.integrity()).equals(strike.components())) {
+                return Optional.of(new Refusal(Stop.CHANGED_PROFILE, Optional.of(cell)));
+            }
+        }
         return Optional.empty();
     }
 
     private final SliceRef slice;
     private final Revision revision;
     private final List<Change> changes;
+    private final List<StructuralShock.Strike> shocks;
     private final ContactCrushPlanner.Cursor next;
     private final Joules authorized;
     private final Joules spent;
@@ -110,12 +129,24 @@ public final class ContactDamagePlan {
     ContactDamagePlan(SliceRef slice, Revision revision, List<Change> changes, ContactCrushPlanner.Cursor next,
             long authorized, Stop stop, int scanned, ContactCrushPlanner.Limits limits,
             int exitedColumns, int stoppedColumns) {
+        this(slice, revision, changes, List.of(), next, authorized, stop, scanned, limits, exitedColumns,
+                stoppedColumns);
+    }
+
+    private ContactDamagePlan(SliceRef slice, Revision revision, List<Change> changes,
+            List<StructuralShock.Strike> shocks, ContactCrushPlanner.Cursor next, long authorized, Stop stop,
+            int scanned, ContactCrushPlanner.Limits limits, int exitedColumns, int stoppedColumns) {
         this.slice = slice;
         this.revision = revision;
         this.changes = List.copyOf(changes);
+        this.shocks = List.copyOf(shocks);
         this.next = next;
-        this.authorized = new Joules(authorized);
-        this.spent = new Joules(authorized - next.normalWork().value());
+        long shockWork = 0;
+        for (StructuralShock.Strike strike : this.shocks) {
+            shockWork = Math.addExact(shockWork, strike.work().value());
+        }
+        this.authorized = new Joules(Math.addExact(authorized, shockWork));
+        this.spent = new Joules(Math.addExact(authorized - next.normalWork().value(), shockWork));
         this.stop = stop;
         this.scanned = scanned;
         this.scanLimit = limits.scans();
@@ -126,10 +157,47 @@ public final class ContactDamagePlan {
         for (Change change : changes) {
             work = Math.addExact(work, change.work().value());
         }
+        work = Math.addExact(work, shockWork);
         if (work != spent.value() || scanned > scanLimit || mutationUnits() > mutationLimit) {
             throw new IllegalArgumentException("unbalanced or over-budget contact plan");
         }
     }
+
+    /**
+     * Issue #679 (D3): this slice carrying one pulse's structural shock as well. The shock's joules join the slice's
+     * authorized and spent work, so the reservation, the commit and the episode's ledger all count them.
+     *
+     * @param shock the wave planned on this slice's revision
+     * @return the slice with its strikes
+     */
+    public ContactDamagePlan withShock(StructuralShock.Result shock) {
+        if (!shocks.isEmpty()) {
+            throw new IllegalStateException("a slice carries one shock");
+        }
+        if (shock.strikes().isEmpty()) {
+            return this;
+        }
+        for (StructuralShock.Strike strike : shock.strikes()) {
+            if (changes.stream().anyMatch(change -> change.integrity().cell().equals(strike.cell()))) {
+                throw new IllegalArgumentException("shock and crush name the same cell");
+            }
+        }
+        long crush = authorized.value() - shockWork();
+        return new ContactDamagePlan(slice, revision, changes, shock.strikes(), next, crush, stop, scanned,
+                new ContactCrushPlanner.Limits(scanLimit, mutationLimit + shockUnits(shock.strikes())),
+                exitedColumns, stoppedColumns);
+    }
+
+    private long shockWork() {
+        return shocks.stream().mapToLong(strike -> strike.work().value()).sum();
+    }
+
+    private static int shockUnits(List<StructuralShock.Strike> strikes) {
+        return strikes.stream().mapToInt(strike -> 1 + strike.components().size()).sum();
+    }
+
+    /** @return the structural shock strikes this slice carries (Issue #679, D3) */
+    public List<StructuralShock.Strike> shocks() { return shocks; }
 
     public int schemaVersion() { return SCHEMA_VERSION; }
     public SliceRef slice() { return slice; }
@@ -167,7 +235,7 @@ public final class ContactDamagePlan {
     }
 
     public int mutationUnits() {
-        return changes.stream().mapToInt(change -> 1 + change.components().size()).sum();
+        return changes.stream().mapToInt(change -> 1 + change.components().size()).sum() + shockUnits(shocks);
     }
 
     /** Physical cells destroyed this slice, including those that leave a remnant. */
@@ -183,7 +251,10 @@ public final class ContactDamagePlan {
     }
 
     public Optional<BlockRegion> affectedRegion() {
-        if (changes.isEmpty()) {
+        List<BlockCell> cells = new java.util.ArrayList<>(changes.size() + shocks.size());
+        changes.forEach(change -> cells.add(change.integrity().cell()));
+        shocks.forEach(strike -> cells.add(strike.cell()));
+        if (cells.isEmpty()) {
             return Optional.empty();
         }
         int minX = Integer.MAX_VALUE;
@@ -192,8 +263,7 @@ public final class ContactDamagePlan {
         int maxX = Integer.MIN_VALUE;
         int maxY = Integer.MIN_VALUE;
         int maxZ = Integer.MIN_VALUE;
-        for (Change change : changes) {
-            BlockCell cell = change.integrity().cell();
+        for (BlockCell cell : cells) {
             minX = Math.min(minX, cell.x());
             minY = Math.min(minY, cell.y());
             minZ = Math.min(minZ, cell.z());

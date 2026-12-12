@@ -205,6 +205,66 @@ class GroundCrashDriverIntegrationTest {
         assertEquals(intact, rig.state.integrityCount(rig.ship));
     }
 
+    private static final BlockTypeId ENGINE = new BlockTypeId("voidcraft", "main_engine");
+
+    private static CollisionConfig shock(int permille) {
+        var caps = CollisionConfig.DEFAULTS.caps();
+        return new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.STRUCTURAL_SHOCK),
+                EnumSet.allOf(CollisionDimension.class), new dev.voidcraft.model.collision.CollisionCaps(
+                        caps.maxJoulesPerEpisode(), caps.maxCellsPerPatch(), caps.maxPendingEpisodesPerShip(),
+                        caps.maxPendingEpisodesServer(), caps.maxImpactSpeed(), permille),
+                Optional.of(CALIBRATION));
+    }
+
+    /** Issue #679 (D3): a hull with an engine block and its component on the deck above the keel. */
+    private static Rig engineRig(CollisionConfig config, BlockCell engine) {
+        Rig rig = new Rig(config, 60, 20_000, PLATE, Map.of(engine, ENGINE));
+        rig.engineKey = Optional.of(rig.registry.register(rig.ship, PowerTypes.GENERATOR,
+                new dev.voidcraft.model.component.ComponentPlacement(engine, new ModelVector(0, 1, 0)),
+                new dev.voidcraft.model.component.ComponentHealth(800, 800),
+                dev.voidcraft.model.component.ComponentOperatingState.OPERATIONAL,
+                Optional.of(new dev.voidcraft.domain.power.PowerLinkExtension(PowerTypes.GENERATOR, 4000, 16, true)),
+                dev.voidcraft.model.component.ComponentCause.EXPLICIT_MUTATION, rig.world.tick()).orElseThrow().key());
+        return rig;
+    }
+
+    @Test
+    void aHardLandingShakesTheEngineAboveTheKeelWithoutRemovingABlockOfIt() {
+        BlockCell engine = new BlockCell(0, 2, 0);
+        Rig rig = engineRig(shock(20), engine);
+        rig.crash();
+        long pending = rig.episode().ledger().pending();
+        rig.tick();
+        EpisodeRecord after = rig.episode();
+        assertEquals(pending, after.ledger().pending() + after.ledger().consumed() + after.ledger().releasedTotal(),
+                "crush plus shock is conserved");
+        assertEquals(ENGINE, rig.world.placedBlocks(rig.ship).get(engine), "the shock removes no block");
+        int health = rig.engineHealth();
+        assertTrue(health < 800, "the engine lost health: " + health + ", " + rig.driver.describe());
+        assertTrue(rig.driver.describe().contains("shocks=1"), rig.driver.describe());
+        assertTrue(rig.driver.recent().stream().anyMatch(o -> o.toString().contains("shock voidcraft:main_engine")),
+                rig.driver.recent().toString());
+        // A repeated witness of the same episode adds no second shock: the episode already committed.
+        rig.crash();
+        rig.tick();
+        assertTrue(rig.driver.describe().contains("shocks=1"), rig.driver.describe());
+    }
+
+    @Test
+    void aZeroShockShareIsTheSameCrashAsTheGateOff() {
+        BlockCell engine = new BlockCell(0, 2, 0);
+        Rig zero = engineRig(shock(0), engine);
+        Rig off = engineRig(config(true, true), engine);
+        for (Rig rig : List.of(zero, off)) {
+            rig.crash();
+            rig.tick();
+        }
+        assertEquals(off.world.placedBlocks(off.ship), zero.world.placedBlocks(zero.ship));
+        assertEquals(off.episode().ledger(), zero.episode().ledger());
+        assertEquals(off.engineHealth(), zero.engineHealth());
+        assertTrue(zero.driver.describe().contains("shocks=0"), zero.driver.describe());
+    }
+
     @Test
     void aSecondTickCarriesTheSameEpisodeOnUntilItsWorkIsGone() {
         Rig rig = new Rig(config(true, true), 60, 20_000);
@@ -268,12 +328,18 @@ class GroundCrashDriverIntegrationTest {
         Revision revision = new Revision(1, 1);
         long callback = 10;
         Optional<String> defense = Optional.empty();
+        Optional<dev.voidcraft.model.component.ComponentKey> engineKey = Optional.empty();
 
         Rig(CollisionConfig config, double speed, double mass) {
             this(config, speed, mass, PLATE);
         }
 
         Rig(CollisionConfig config, double speed, double mass, BlockTypeId keel) {
+            this(config, speed, mass, keel, Map.of());
+        }
+
+        Rig(CollisionConfig config, double speed, double mass, BlockTypeId keel,
+                Map<BlockCell, BlockTypeId> overrides) {
             this.config = config;
             this.speed = speed;
             this.mass = mass;
@@ -285,6 +351,7 @@ class GroundCrashDriverIntegrationTest {
                     }
                 }
             }
+            blocks.putAll(overrides);
             ship = world.addShip(FRAME, new MassProperties(mass, ModelPoint.ORIGIN), blocks);
             ComponentTypeCatalog types = new ComponentTypeCatalog();
             PowerTypes.registerInto(types);
@@ -416,6 +483,10 @@ class GroundCrashDriverIntegrationTest {
             driver.resolve(tick);
             driver.commit(tick);
             world.advanceTick();
+        }
+
+        int engineHealth() {
+            return registry.get(engineKey.orElseThrow()).orElseThrow().health().current();
         }
 
         EpisodeRecord episode() {

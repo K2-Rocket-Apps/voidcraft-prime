@@ -1029,6 +1029,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - **Collision diagnostics** (Issue #662, A9): `/voidcraftdev inspect collision <ship> [episode]` and
   `/voidcraftdev collision stats [reset]` read bounded retained evidence, work ledgers and the server tick sample;
   collision lifecycle events join the Bug Recorder trace. See [Reading a collision](docs/dev-commands.md#reading-a-collision).
+- **Structural shock** (Issue #679, D3, [`docs/collisions.md`](docs/collisions.md)): `gate.structuralShock` and
+  `caps.shock_permille` reserve a share of a ground crash's first slice for `StructuralShock`, which costs nearby
+  components health in the same P7/P8 transaction and never removes a block. `scripts/collision-range-smoke.sh
+  d3-drop-engine-40` is its live case (same Gradle rule as the range).
 - **Collision events** (Issue #683, E1, [`docs/collisions.md`](docs/collisions.md)): committed crush and scrape slices
   become `CollisionCue`s (`CollisionCueBook`, 64 a tick), sent on `voidcraft:collision_event` (`CollisionEventWire`, 16
   a packet) to players within 160 m who are not kept out by stealth, and drawn by `CollisionEffectsClient` from the

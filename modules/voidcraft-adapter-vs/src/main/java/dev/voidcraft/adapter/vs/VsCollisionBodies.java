@@ -174,6 +174,15 @@ public final class VsCollisionBodies implements CollisionBodyPort {
                     box.maxX() - 1, box.maxY() - 1, box.maxZ() - 1)) {
                 if (!level.getBlockState(at).isAir()) { level.setBlock(at, material, Block.UPDATE_ALL); }
             }
+            // Issue #679 (D3): one component on the deck above the plate's centre, where a landing's shock reaches.
+            var component = CollisionFixtures.component(request.kind());
+            if (component.isPresent()) {
+                BlockPos deck = new BlockPos(Math.floorDiv(box.minX() + box.maxX() - 1, 2), box.maxY(),
+                        Math.floorDiv(box.minZ() + box.maxZ() - 1, 2));
+                if (!level.setBlock(deck, block(component.get()), Block.UPDATE_ALL)) {
+                    throw new IllegalStateException("range hull component refused at " + deck);
+                }
+            }
             fixture.name(spawn.engineShipId(), "voidcraft-collision-" + spawn.engineShipId());
             return "collision hull engine=" + spawn.engineShipId() + " material=" + request.kind()
                     + "; resolve its ship# with collide status after discovery";

@@ -78,6 +78,34 @@ public final class ContactCrushPlanner {
     private record Allocation(Head head, long work) { }
 
     /**
+     * Issue #679 (D3): one pulse's structural shock on a patch's hull, read on the revision the crush is planned on.
+     *
+     * @param patch the patch
+     * @param revision its hull revision
+     * @param share the joules reserved for shock
+     * @param tick now
+     * @return the strikes, within the share
+     */
+    public StructuralShock.Result shock(ContactPatch patch, Revision revision, long share, TickStamp tick) {
+        return shock(patch, revision, share, tick, java.util.Set.of());
+    }
+
+    /**
+     * @param patch the patch
+     * @param revision its hull revision
+     * @param share the joules reserved for shock
+     * @param tick now
+     * @param crushed the cells the slice's crush changes, which the shock passes through without striking
+     * @return the strikes, within the share
+     */
+    public StructuralShock.Result shock(ContactPatch patch, Revision revision, long share, TickStamp tick,
+            java.util.Set<BlockCell> crushed) {
+        List<BlockCell> seeds = patch.columns().stream()
+                .map(ContactPatch.Column::exterior).toList();
+        return StructuralShock.plan(view, mechanical, patch.target(), revision, seeds, share, tick, crushed);
+    }
+
+    /**
      * An immutable checkpoint for an episode/patch. An interrupted wave retains its original integer allocation,
      * so shrinking the scan or mutation budget changes where execution pauses and not how the work is distributed.
      */

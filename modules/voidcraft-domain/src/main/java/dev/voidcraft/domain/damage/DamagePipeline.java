@@ -389,7 +389,7 @@ public final class DamagePipeline {
         if (patch.deferred()) {
             return DamageResult.unavailable(contactFault(ship, patch.stop(), Optional.empty()));
         }
-        if (patch.changes().isEmpty()) {
+        if (patch.changes().isEmpty() && patch.shocks().isEmpty()) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, ship, "CONTACT_READ_ONLY"));
         }
         if (patch.scannedCells() > config.maxScanCellsPerHit()
@@ -424,6 +424,15 @@ public final class DamagePipeline {
                 }
                 offerSecondary(proposals, cell.cell(), profile.secondary(), patch.causeRef());
             }
+        }
+        // Issue #679 (D3): the pulse's structural shock, carried in the same transaction: component health through its
+        // cell's integrity, never the cell's last point, so no block is removed by it.
+        for (var shock : patch.shocks()) {
+            BlockIntegrityChange cell = shock.integrity();
+            integrity.add(cell);
+            strikes.addAll(shock.components());
+            affectedMaterials.add(catalog.profileOf(cell.type()).id());
+            dirty.add(cell.cell());
         }
         if (!damageState.canApplyIntegrity(ship.ship(), integrity)) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.STATE_CAPACITY, ship));
