@@ -134,6 +134,7 @@ def main():
             raise RuntimeError("cannot find physicsBackend in " + str(core))
         core.write_text(text)
     server = None
+    recorder = None
     children = []
     reports = []
     evidence = []
@@ -188,6 +189,16 @@ def main():
                                               stdout=(OUT / f"camera-{tag}.log").open("w"), stderr=subprocess.STDOUT))
             server.wait("CollisionCamera joined the game", timeout=900)
             server.command("gamemode spectator CollisionCamera")
+            if os.environ.get("COLLISION_VIDEO") == "1":
+                if not shutil.which("ffmpeg"):
+                    raise RuntimeError("COLLISION_VIDEO=1 requires ffmpeg")
+                time.sleep(15)  # let the client finish loading terrain before the first frame
+                recorder = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "x11grab",
+                                             "-video_size", "1280x720", "-framerate", "20", "-i", display,
+                                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+                                             "-pix_fmt", "yuv420p", str(OUT / f"crashes-{tag}.mp4")],
+                                            stdin=subprocess.PIPE, stdout=(OUT / f"ffmpeg-{tag}.log").open("w"),
+                                            stderr=subprocess.STDOUT)
         for repeat in range(repeats):
             for case in cases:
                 print(f"RUN {case} repeat={repeat + 1}/{repeats}", flush=True)
@@ -195,7 +206,8 @@ def main():
                 dimension = "minecraft:overworld" if case in ("drop", "rest") else "voidcraft:space"
                 server.command(f"execute in {dimension} run tp CollisionPilot 0 90 20")
                 if os.environ.get("COLLISION_CLIENT") == "1":
-                    server.command(f"execute in {dimension} run tp CollisionCamera 20 90 -20 45 15")
+                    server.command(f"execute in {CAMERA_DIMENSION.get(case, dimension)} run tp CollisionCamera "
+                                   + CAMERA_POSE.get(case, "20 90 -20 45 15"))
                 if case.startswith("a1-"):
                     feasibility(server, case, evidence)
                 elif case in A2_CASES:
@@ -254,6 +266,11 @@ def main():
             return result.returncode or int(not witnesses_passed)
         return int(not witnesses_passed)
     finally:
+        if recorder and recorder.poll() is None:
+            with contextlib.suppress(Exception):
+                recorder.communicate(b"q", timeout=30)  # 'q' finalizes the MP4 index
+            if recorder.poll() is None:
+                recorder.terminate()
         if server and server.process.poll() is None:
             with contextlib.suppress(Exception):
                 server.command("voidcraftdev collide reset")
@@ -280,6 +297,16 @@ def main():
 
 
 MANIFEST = {}
+# COLLISION_VIDEO=1 (with COLLISION_CLIENT=1): where the camera stands for each case, side-on to the impact.
+GROUND_VIEW = "-26 92 -14 facing 0 84 0"
+SHIP_VIEW = "-38 86 22 facing 0 80 24"
+WALL_VIEW = "-38 86 34 facing 0 80 36"
+CAMERA_POSE = {"drop": GROUND_VIEW, "rest": GROUND_VIEW, "a1-ground": GROUND_VIEW, "a2-ground": GROUND_VIEW,
+               "a4-ground": GROUND_VIEW, "a2-ships": SHIP_VIEW, "a4-ships": SHIP_VIEW, "a1-ships": SHIP_VIEW,
+               "miss": SHIP_VIEW, "a2-wall": WALL_VIEW, "a2-thin": WALL_VIEW, "a1-wall": WALL_VIEW,
+               **{f"speed{v}": WALL_VIEW for v in (5, 10, 30, 100, 300)}}
+GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground"}
+CAMERA_DIMENSION = {case: "minecraft:overworld" for case in GROUND_CASES}
 
 
 def a1_record(server, evidence, label, request, ticks, dimension="voidcraft:space", during=None, pilot="0 90 20"):
