@@ -535,6 +535,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         if (HelmFlightView.on()) {
             // No dimmed background and no panel: the world, from the chase camera, is the point.
             renderFlightView(graphics);
+            drawImpact(graphics, height / 4);
             return;
         }
         renderBackground(graphics);
@@ -549,5 +550,23 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                     mouseX, mouseY);
         }
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        drawImpact(graphics, Math.max(2, topPos - 12));
+    }
+
+    /**
+     * Issue #685 (E3): her hull's last collision, in the words of a fire result ({@code IMPACT: FWD HULL 12.4 m/s}),
+     * for the ten seconds the server keeps sending it. Text, so it reads with colour and motion turned off.
+     */
+    private void drawImpact(GuiGraphics graphics, int y) {
+        Optional<dev.voidcraft.contract.bridge.HelmImpactProjection> impact = currentShip()
+                .flatMap(BridgeReadoutClientState::readout)
+                .filter(BridgeReadoutProjection::available)
+                .flatMap(readout -> readout.helm().lastImpact());
+        if (impact.isEmpty()) {
+            return;
+        }
+        String words = impact.get().words();
+        int colour = impact.get().scrape() ? 0xFFFFB000 : 0xFFFF4040;
+        graphics.drawCenteredString(font, words, width / 2, y, colour);
     }
 }

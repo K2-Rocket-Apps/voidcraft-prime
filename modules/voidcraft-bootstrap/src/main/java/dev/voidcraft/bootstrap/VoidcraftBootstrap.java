@@ -499,6 +499,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * which Voidcraft tick they stamp. One per server run, at 1.0 until a developer changes it.
      */
     private volatile SimulationClock simulationClock;
+    /** Issue #685 (E3): each hull's last collision, for its Helm; null until the collision drivers are wired. */
+    private volatile dev.voidcraft.replication.bridge.RecentImpacts recentImpacts;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
     /** Issue #513's diagnostics: the server and adapter the gravity and residency lines read, while running. */
     private volatile net.minecraft.server.MinecraftServer gravityServer;
@@ -1415,8 +1417,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
             java.util.function.Consumer<dev.voidcraft.domain.collision.ImpactReport> impactLine = report ->
                     collisionAudit.info("impact {} {} episode={} joules={} cells={} tick={}", report.ship(),
                             report.words(), report.episode().text(), report.joules(), report.cells(), report.tick());
-            groundCrash.useImpacts(impactLine);
-            shipCrash.useImpacts(impactLine);
+            dev.voidcraft.replication.bridge.RecentImpacts helmImpacts =
+                    new dev.voidcraft.replication.bridge.RecentImpacts(server::getTickCount);
+            recentImpacts = helmImpacts;
+            java.util.function.Consumer<dev.voidcraft.domain.collision.ImpactReport> impactSink =
+                    impactLine.andThen(helmImpacts::accept);
+            groundCrash.useImpacts(impactSink);
+            shipCrash.useImpacts(impactSink);
             dev.voidcraft.domain.collision.ShipCrashDriver ramLines = shipCrash;
             contactEpisodes.useGroundCrash(() -> {
                 List<String> lines = new java.util.ArrayList<>();
@@ -3291,6 +3298,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #276 (tractor T4): the Tactical Tractor page's rows ride the seat's readiness report.
         bridgeReadouts.useTractors(tractors, SeatContacts.of(knowledge, targetDesignations),
                 bridgeStatus::designatedTarget);
+        // Issue #685 (E3): each Helm is answered with her hull's last collision for ten seconds.
+        dev.voidcraft.replication.bridge.RecentImpacts helmImpacts = recentImpacts;
+        if (helmImpacts != null) {
+            bridgeReadouts.useImpacts(helmImpacts::of);
+        }
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(
@@ -5261,6 +5273,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             guardProbeTargets = null;
             dev.voidcraft.adapter.fabric.match.MatchEntityGuard.install(null);
             simulationClock = null;
+            recentImpacts = null;
             timescaleBroadcast = null;
             runtime = null;
         }

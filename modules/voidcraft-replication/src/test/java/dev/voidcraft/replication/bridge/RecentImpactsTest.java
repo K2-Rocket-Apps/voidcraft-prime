@@ -1,0 +1,53 @@
+package dev.voidcraft.replication.bridge;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.contract.bridge.HelmImpactProjection;
+import dev.voidcraft.domain.collision.ImpactReport;
+import dev.voidcraft.model.collision.EpisodeId;
+
+import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.Test;
+
+class RecentImpactsTest {
+
+    private static final ShipKey SHIP = new ShipKey(7);
+    private static final EpisodeId EPISODE = new EpisodeId(new DimensionKey("minecraft", "overworld"), SHIP,
+            Optional.empty(), 1, 1, 1, new BlockCell(0, 0, 0));
+
+    @Test
+    void aHelmIsAnsweredForTenSecondsWithHerLastImpact() {
+        AtomicLong tick = new AtomicLong(1_000);
+        RecentImpacts impacts = new RecentImpacts(tick::get);
+        assertTrue(impacts.of(SHIP).isEmpty());
+        impacts.accept(new ImpactReport(SHIP, EPISODE, ShieldRegion.FORWARD, ImpactReport.Layer.HULL, false, 12.36,
+                400, 3, 9));
+        HelmImpactProjection impact = impacts.of(SHIP).orElseThrow();
+        assertEquals("IMPACT: FWD HULL 12.4 m/s", impact.words());
+        assertEquals(3, impact.cells());
+        // The next slice replaces it.
+        impacts.accept(new ImpactReport(SHIP, EPISODE, ShieldRegion.VENTRAL, ImpactReport.Layer.HULL, true, 29.94,
+                10, 0, 10));
+        assertEquals("SCRAPE: VENTRAL HULL 29.9 m/s", impacts.of(SHIP).orElseThrow().words());
+        tick.addAndGet(RecentImpacts.HOLD_TICKS - 1);
+        assertTrue(impacts.of(SHIP).isPresent());
+        tick.incrementAndGet();
+        assertTrue(impacts.of(SHIP).isEmpty());
+        assertTrue(impacts.of(new ShipKey(8)).isEmpty());
+    }
+
+    @Test
+    void theSpeedIsClampedIntoWhatTheWireCarries() {
+        HelmImpactProjection impact = new HelmImpactProjection(false, ShieldRegion.PORT,
+                HelmImpactProjection.Layer.HULL, HelmImpactProjection.decis(6_000), 0);
+        assertEquals("IMPACT: PORT HULL 6000.0 m/s", impact.words());
+        assertEquals(HelmImpactProjection.MAX_DECIS, HelmImpactProjection.decis(1e9));
+        assertEquals(0, HelmImpactProjection.decis(Double.NaN));
+    }
+}

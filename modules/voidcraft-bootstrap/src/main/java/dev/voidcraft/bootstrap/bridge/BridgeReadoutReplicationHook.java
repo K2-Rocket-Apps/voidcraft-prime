@@ -160,7 +160,7 @@ public final class BridgeReadoutReplicationHook {
         this.sources = new BridgeReadoutSources(
                 alerts, helm, components, reactors, stations, registry, this::nameOf,
                 shields, hazards, repairs, Objects.requireNonNull(shieldPower, "shieldPower")::last,
-                decompression, breaches, condition, navigation, this::towOf);
+                decompression, breaches, condition, navigation, this::towOf, this::impactOf);
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.systemsSources = Objects.requireNonNull(systemsSources, "systemsSources");
@@ -285,6 +285,23 @@ public final class BridgeReadoutReplicationHook {
          */
         Optional<ShipKey> of(dev.voidcraft.model.station.SessionKey session, ShipKey ship,
                 dev.voidcraft.model.station.StationRole role);
+    }
+
+    private volatile java.util.function.Function<ShipKey,
+            Optional<dev.voidcraft.contract.bridge.HelmImpactProjection>> impacts = ship -> Optional.empty();
+
+    /**
+     * Gives each Helm its hull's last collision (Issue #685, E3): the source answers only while it is recent.
+     *
+     * @param source each hull's last collision, empty when none is recent
+     */
+    public void useImpacts(java.util.function.Function<ShipKey,
+            Optional<dev.voidcraft.contract.bridge.HelmImpactProjection>> source) {
+        this.impacts = Objects.requireNonNull(source, "source");
+    }
+
+    private Optional<dev.voidcraft.contract.bridge.HelmImpactProjection> impactOf(ShipKey ship) {
+        return impacts.apply(ship);
     }
 
     /**

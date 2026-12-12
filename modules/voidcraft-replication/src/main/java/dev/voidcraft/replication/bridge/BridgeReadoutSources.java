@@ -1,5 +1,6 @@
 package dev.voidcraft.replication.bridge;
 
+import dev.voidcraft.contract.bridge.HelmImpactProjection;
 import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.domain.atmosphere.DecompressionSystem;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
@@ -49,6 +50,8 @@ import java.util.function.Function;
  *     (Issue #283); empty where no Helm target is wired
  * @param tow whether each hull is towing another or held by one (Issue #276), for its Helm's tow row;
  *     {@link TowState#NONE} for every hull where no tractor system is wired
+ * @param impact each hull's last collision while it is recent (Issue #685), for its Helm's IMPACT line; empty for
+ *     every hull where no collision driver is wired
  */
 public record BridgeReadoutSources(
         BridgeAlertSystem alerts,
@@ -66,9 +69,11 @@ public record BridgeReadoutSources(
         ShipConditionSystem.BreachCells breaches,
         Optional<ShipConditionSystem> condition,
         Optional<NavigableContacts> navigation,
-        Function<ShipKey, TowState> tow) {
+        Function<ShipKey, TowState> tow,
+        Function<ShipKey, Optional<HelmImpactProjection>> impact) {
 
     public BridgeReadoutSources {
+        Objects.requireNonNull(impact, "impact");
         Objects.requireNonNull(navigation, "navigation");
         Objects.requireNonNull(tow, "tow");
         Objects.requireNonNull(alerts, "alerts");
@@ -85,6 +90,28 @@ public record BridgeReadoutSources(
         Objects.requireNonNull(decompression, "decompression");
         Objects.requireNonNull(breaches, "breaches");
         Objects.requireNonNull(condition, "condition");
+    }
+
+    /** The sources before Issue #685: no hull reports a collision to its Helm. */
+    public BridgeReadoutSources(
+            BridgeAlertSystem alerts,
+            HelmSystem helm,
+            ComponentRegistry components,
+            ReactorThermalSystem reactors,
+            StationProtocol stations,
+            StationRegistry registry,
+            CrewNames names,
+            ShieldSystem shields,
+            HazardSystem hazards,
+            RepairSystem repairs,
+            Function<ShipKey, Optional<ShieldPowerView>> shieldPower,
+            Optional<DecompressionSystem> decompression,
+            ShipConditionSystem.BreachCells breaches,
+            Optional<ShipConditionSystem> condition,
+            Optional<NavigableContacts> navigation,
+            Function<ShipKey, TowState> tow) {
+        this(alerts, helm, components, reactors, stations, registry, names, shields, hazards, repairs, shieldPower,
+                decompression, breaches, condition, navigation, tow, ship -> Optional.empty());
     }
 
     /**

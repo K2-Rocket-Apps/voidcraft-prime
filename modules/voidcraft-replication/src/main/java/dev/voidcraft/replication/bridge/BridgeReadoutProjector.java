@@ -4,21 +4,22 @@ import dev.voidcraft.contract.bridge.BridgeAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
+import dev.voidcraft.contract.bridge.HelmImpactProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.bridge.NavTargetProjection;
-import dev.voidcraft.contract.bridge.TowState;
-import dev.voidcraft.model.helm.KinematicsSample;
-import dev.voidcraft.model.space.WorldPoint;
-import dev.voidcraft.model.station.SessionState;
-import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
+import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
+import dev.voidcraft.model.helm.KinematicsSample;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.SessionState;
 import dev.voidcraft.model.station.StationDescriptor;
+import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.replication.station.StationProjector;
 import java.util.ArrayList;
@@ -132,6 +133,12 @@ public final class BridgeReadoutProjector {
             TowState tow = Objects.requireNonNull(sources.tow().apply(ship), "tow");
             if (navTarget.isPresent() || tow != TowState.NONE) {
                 helmProjection = helmProjection.with(navTarget, tow);
+            }
+            // Issue #685: her own hull's last collision, which names only her own face, never the other body.
+            Optional<HelmImpactProjection> impact =
+                    Objects.requireNonNull(sources.impact().apply(ship), "impact");
+            if (impact.isPresent()) {
+                helmProjection = helmProjection.withImpact(impact.get());
             }
         }
         EngineeringStationProjection engineeringProjection =

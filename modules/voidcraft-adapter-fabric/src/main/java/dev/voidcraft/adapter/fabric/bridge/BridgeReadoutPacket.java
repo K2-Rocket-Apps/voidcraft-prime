@@ -8,6 +8,7 @@ import dev.voidcraft.contract.bridge.DamageControlBulkheadRow;
 import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.DamageControlUnpoweredRow;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
+import dev.voidcraft.contract.bridge.HelmImpactProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
@@ -20,8 +21,8 @@ import dev.voidcraft.contract.helm.KinematicsProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
 import dev.voidcraft.contract.tactical.PowerFeed;
-import dev.voidcraft.model.atmosphere.ConnectionId;
 import dev.voidcraft.model.atmosphere.BulkheadOutcome;
+import dev.voidcraft.model.atmosphere.ConnectionId;
 import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.AlertSource;
@@ -32,6 +33,7 @@ import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerNodeId;
+import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.power.ReactorAlarmCause;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
@@ -39,7 +41,6 @@ import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
-import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
@@ -270,6 +271,15 @@ public final class BridgeReadoutPacket {
         });
         // Issue #276: whether the hull is towing or held, one byte.
         buf.writeByte(helm.tow().ordinal());
+        // Issue #685: her hull's last collision, seven bytes at most.
+        buf.writeBoolean(helm.lastImpact().isPresent());
+        helm.lastImpact().ifPresent(impact -> {
+            buf.writeBoolean(impact.scrape());
+            buf.writeByte(impact.side().ordinal());
+            buf.writeByte(impact.layer().ordinal());
+            buf.writeShort(impact.speedDecis());
+            buf.writeShort(impact.cells());
+        });
     }
 
     private static HelmStationProjection readHelm(FriendlyByteBuf buf) {
@@ -298,7 +308,15 @@ public final class BridgeReadoutPacket {
                 ? Optional.of(new NavTargetProjection(buf.readLong(), buf.readInt()))
                 : Optional.empty();
         TowState tow = value(TowState.values(), buf.readUnsignedByte());
-        return new HelmStationProjection(true, kinematics, authority, degraded, navTarget, tow);
+        Optional<HelmImpactProjection> impact = Optional.empty();
+        if (buf.readBoolean()) {
+            boolean scrape = buf.readBoolean();
+            ShieldRegion side = value(ShieldRegion.values(), buf.readUnsignedByte());
+            HelmImpactProjection.Layer layer = value(HelmImpactProjection.Layer.values(), buf.readUnsignedByte());
+            impact = Optional.of(new HelmImpactProjection(
+                    scrape, side, layer, buf.readUnsignedShort(), buf.readUnsignedShort()));
+        }
+        return new HelmStationProjection(true, kinematics, authority, degraded, navTarget, tow, impact);
     }
 
     private static void writeAuthority(FriendlyByteBuf buf, ControlAuthorityProjection authority) {

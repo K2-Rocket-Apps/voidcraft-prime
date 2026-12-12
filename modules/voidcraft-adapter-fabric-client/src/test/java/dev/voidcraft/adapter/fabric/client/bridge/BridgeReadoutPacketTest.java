@@ -12,6 +12,7 @@ import dev.voidcraft.contract.bridge.BridgeAlertProjection;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
+import dev.voidcraft.contract.bridge.HelmImpactProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
 import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
@@ -217,6 +218,31 @@ class BridgeReadoutPacketTest {
     }
 
     @Test
+    @DisplayName("Issue #685: her hull's last impact crosses the wire on every face and layer, and its absence too")
+    void helmImpactRoundTrips() {
+        HelmStationProjection widest = widestHelm();
+        HelmStationProjection none = new HelmStationProjection(true, widest.kinematics(), widest.authority(),
+                widest.degradedActuators(), widest.navTarget(), widest.tow());
+        assertEquals(Optional.empty(), roundTrip(withHelm(none)).helm().lastImpact());
+        for (ShieldRegion side : ShieldRegion.values()) {
+            for (HelmImpactProjection.Layer layer : HelmImpactProjection.Layer.values()) {
+                HelmImpactProjection impact = new HelmImpactProjection(side.ordinal() % 2 == 0, side, layer,
+                        124, 3);
+                assertEquals(Optional.of(impact), roundTrip(withHelm(none.withImpact(impact))).helm().lastImpact());
+            }
+        }
+    }
+
+    private static BridgeReadoutProjection withHelm(HelmStationProjection helm) {
+        return new BridgeReadoutProjection(
+                true, 3L, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
+                helm, EngineeringStationProjection.omitted(),
+                List.of(), 0, ControlLeaseProjection.omitted(),
+                TacticalStationProjection.omitted(), ScienceStationProjection.omitted(),
+                DamageControlStationProjection.omitted());
+    }
+
+    @Test
     @DisplayName("an omitted member survives as an omitted member, never as a blanked one")
     void omittedMembersStayOmitted() {
         BridgeReadoutProjection readout = new BridgeReadoutProjection(
@@ -407,7 +433,9 @@ class BridgeReadoutPacketTest {
                 new AssistFlags(true, true, true, true, true, true, true),
                 true);
         return new HelmStationProjection(true, Optional.of(kinematics), authority, degraded,
-                Optional.of(new NavTargetProjection(Long.MAX_VALUE, Integer.MAX_VALUE)), TowState.TOWING_AND_HELD);
+                Optional.of(new NavTargetProjection(Long.MAX_VALUE, Integer.MAX_VALUE)), TowState.TOWING_AND_HELD,
+                Optional.of(new HelmImpactProjection(true, ShieldRegion.VENTRAL, HelmImpactProjection.Layer.FIELD,
+                        HelmImpactProjection.MAX_DECIS, HelmImpactProjection.MAX_CELLS)));
     }
 
     private static EngineeringStationProjection widestEngineering() {
