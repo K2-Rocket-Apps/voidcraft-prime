@@ -37,12 +37,19 @@ public final class CollisionFixtures {
                     }
                 } else {
                     // Issue #650 (B3): soft ground and a partial-shape pad besides stone and bedrock.
-                    add(cells, x, 0, z, switch (kind) {
+                    String surface = switch (kind) {
                         case "bedrock" -> "bedrock";
                         case "dirt" -> "dirt";
                         case "slab" -> "smooth_stone_slab";
                         default -> "stone";
-                    });
+                    };
+                    add(cells, x, 0, z, surface);
+                    // Issue #651 (B4) live finding: the witness qualifies a ground impact above 30 m/s only against
+                    // three full cells along the normal (ADR-0166). A one-block pad over the superflat world's air
+                    // refused every 40 and 80 m/s drop as possible tunnelling, so the pad is three cells deep.
+                    for (int y = -2; y <= -1; y++) {
+                        add(cells, x, y, z, kind.equals("slab") ? "stone" : surface);
+                    }
                     if (kind.equals("step") && z >= 0) { add(cells, x, 1, z, "stone"); }
                     if (kind.equals("overhang")) {
                         add(cells, x, 12, z, "stone");

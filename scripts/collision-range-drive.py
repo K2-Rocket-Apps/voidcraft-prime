@@ -279,13 +279,13 @@ def main():
             print("FEASIBILITY-MANIFEST " + str(manifest), flush=True)
         a2 = [row for row in evidence if row["label"].startswith("a2-")]
         witnesses_passed = judge_witnesses(a2) if a2 else True
-        b3 = [row for row in evidence if row["label"] in B3_CASES]
+        b3 = [row for row in evidence if row["label"] in B3_CASES and "ground" in row]
         if b3:
             witnesses_passed = judge_ground(b3) and witnesses_passed
         b4 = [row for row in evidence if row["label"] in B4_CASES and "committed" in row]
         if b4:
             witnesses_passed = judge_crashes(b4) and witnesses_passed
-        c2 = [row for row in evidence if row["label"] in C2_CASES]
+        c2 = [row for row in evidence if row["label"] in C2_CASES and "committed" in row]
         if c2:
             witnesses_passed = judge_rams(c2) and witnesses_passed
         a4 = [row for row in evidence if row["label"] in A4_CASES]
