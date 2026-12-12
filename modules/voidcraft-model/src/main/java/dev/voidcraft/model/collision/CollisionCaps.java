@@ -37,8 +37,9 @@ public record CollisionCaps(long maxJoulesPerEpisode, int maxCellsPerPatch, int 
     public static final int DEFAULT_SHOCK_PERMILLE = 20;
 
     /**
-     * Placeholders only; no tuning is claimed (Issue #660 non-goals). The impact speed is the ceiling the range measured:
-     * at the old 100 m/s a hull flown into the ground faster than that was dropped as out of envelope and took nothing.
+     * Placeholders only; no tuning is claimed (Issue #660 non-goals). The impact speed is the ceiling the range
+     * measured: at the old 100 m/s a hull flown into the ground faster than that was dropped as out of envelope and
+     * took nothing.
      */
     public static final CollisionCaps DEFAULTS = new CollisionCaps(100_000_000_000L, 256, 8, 64, SPEED_CEILING,
             DEFAULT_SHOCK_PERMILLE);
