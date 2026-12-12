@@ -14,6 +14,7 @@ import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmImpactProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.HelmWarningProjection;
 import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
@@ -233,6 +234,21 @@ class BridgeReadoutPacketTest {
         }
     }
 
+    @Test
+    @DisplayName("Issue #685: her collision warning crosses the wire in every band, contact or ground, with no data")
+    void helmWarningRoundTrips() {
+        HelmStationProjection widest = widestHelm();
+        HelmStationProjection none = new HelmStationProjection(true, widest.kinematics(), widest.authority(),
+                widest.degradedActuators(), widest.navTarget(), widest.tow());
+        assertEquals(Optional.empty(), roundTrip(withHelm(none)).helm().warning());
+        for (HelmWarningProjection.Band band : HelmWarningProjection.Band.values()) {
+            for (boolean terrain : new boolean[] {false, true}) {
+                HelmWarningProjection warning = new HelmWarningProjection(band, terrain, 48, 400, !terrain);
+                assertEquals(Optional.of(warning), roundTrip(withHelm(none.withWarning(warning))).helm().warning());
+            }
+        }
+    }
+
     private static BridgeReadoutProjection withHelm(HelmStationProjection helm) {
         return new BridgeReadoutProjection(
                 true, 3L, new BridgeAlertProjection(true, AlertLevel.NOMINAL, List.of()),
@@ -435,7 +451,9 @@ class BridgeReadoutPacketTest {
         return new HelmStationProjection(true, Optional.of(kinematics), authority, degraded,
                 Optional.of(new NavTargetProjection(Long.MAX_VALUE, Integer.MAX_VALUE)), TowState.TOWING_AND_HELD,
                 Optional.of(new HelmImpactProjection(true, ShieldRegion.VENTRAL, HelmImpactProjection.Layer.FIELD,
-                        HelmImpactProjection.MAX_DECIS, HelmImpactProjection.MAX_CELLS)));
+                        HelmImpactProjection.MAX_DECIS, HelmImpactProjection.MAX_CELLS)),
+                Optional.of(new HelmWarningProjection(HelmWarningProjection.Band.COLLISION, true,
+                        HelmWarningProjection.MAX_DECIS, HelmWarningProjection.MAX_DECIS, true)));
     }
 
     private static EngineeringStationProjection widestEngineering() {

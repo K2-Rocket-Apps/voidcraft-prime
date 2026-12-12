@@ -6,6 +6,7 @@ import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmImpactProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.HelmWarningProjection;
 import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
 import dev.voidcraft.contract.bridge.TacticalStationProjection;
@@ -139,6 +140,11 @@ public final class BridgeReadoutProjector {
                     Objects.requireNonNull(sources.impact().apply(ship), "impact");
             if (impact.isPresent()) {
                 helmProjection = helmProjection.withImpact(impact.get());
+            }
+            Optional<HelmWarningProjection> warning =
+                    Objects.requireNonNull(sources.warning().apply(ship), "warning");
+            if (warning.isPresent() && warning.get().shown()) {
+                helmProjection = helmProjection.withWarning(warning.get());
             }
         }
         EngineeringStationProjection engineeringProjection =

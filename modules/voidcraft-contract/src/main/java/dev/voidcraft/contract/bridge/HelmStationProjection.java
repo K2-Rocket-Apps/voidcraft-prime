@@ -37,7 +37,8 @@ public record HelmStationProjection(
         List<ComponentKey> degradedActuators,
         Optional<NavTargetProjection> navTarget,
         TowState tow,
-        Optional<HelmImpactProjection> lastImpact) {
+        Optional<HelmImpactProjection> lastImpact,
+        Optional<HelmWarningProjection> warning) {
 
     /** The most degraded actuators one projection names. */
     public static final int MAX_DEGRADED = 64;
@@ -49,6 +50,7 @@ public record HelmStationProjection(
         Objects.requireNonNull(navTarget, "navTarget");
         Objects.requireNonNull(tow, "tow");
         Objects.requireNonNull(lastImpact, "lastImpact");
+        Objects.requireNonNull(warning, "warning");
         degradedActuators = List.copyOf(degradedActuators);
         if (degradedActuators.size() > MAX_DEGRADED) {
             throw new IllegalArgumentException(
@@ -57,7 +59,7 @@ public record HelmStationProjection(
         if (!present
                 && (kinematics.isPresent() || !authority.equals(ControlAuthorityProjection.omitted())
                         || !degradedActuators.isEmpty() || navTarget.isPresent() || tow != TowState.NONE
-                        || lastImpact.isPresent())) {
+                        || lastImpact.isPresent() || warning.isPresent())) {
             throw new IllegalArgumentException("an omitted projection cannot carry any field");
         }
     }
@@ -105,7 +107,7 @@ public record HelmStationProjection(
      */
     public HelmStationProjection with(Optional<NavTargetProjection> target, TowState state) {
         return new HelmStationProjection(present, kinematics, authority, degradedActuators, target, state,
-                lastImpact);
+                lastImpact, warning);
     }
 
     /**
@@ -116,7 +118,18 @@ public record HelmStationProjection(
      */
     public HelmStationProjection withImpact(HelmImpactProjection impact) {
         return new HelmStationProjection(present, kinematics, authority, degradedActuators, navTarget, tow,
-                Optional.of(impact));
+                Optional.of(impact), warning);
+    }
+
+    /**
+     * Issue #685 (E3): the same projection with her collision warning.
+     *
+     * @param next the warning the server computed for her
+     * @return the projection carrying it
+     */
+    public HelmStationProjection withWarning(HelmWarningProjection next) {
+        return new HelmStationProjection(present, kinematics, authority, degradedActuators, navTarget, tow,
+                lastImpact, Optional.of(next));
     }
 
     /** The projection before Issue #685: no collision reported. */
@@ -127,7 +140,7 @@ public record HelmStationProjection(
             List<ComponentKey> degradedActuators,
             Optional<NavTargetProjection> navTarget,
             TowState tow) {
-        this(present, kinematics, authority, degradedActuators, navTarget, tow, Optional.empty());
+        this(present, kinematics, authority, degradedActuators, navTarget, tow, Optional.empty(), Optional.empty());
     }
 
     /**

@@ -10,6 +10,7 @@ import dev.voidcraft.contract.bridge.DamageControlUnpoweredRow;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmImpactProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.HelmWarningProjection;
 import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
@@ -280,6 +281,15 @@ public final class BridgeReadoutPacket {
             buf.writeShort(impact.speedDecis());
             buf.writeShort(impact.cells());
         });
+        // Issue #685: her collision warning, seven bytes at most.
+        buf.writeBoolean(helm.warning().isPresent());
+        helm.warning().ifPresent(warning -> {
+            buf.writeByte(warning.band().ordinal());
+            buf.writeBoolean(warning.terrain());
+            buf.writeShort(warning.secondsDecis());
+            buf.writeShort(warning.closingDecis());
+            buf.writeBoolean(warning.terrainNoData());
+        });
     }
 
     private static HelmStationProjection readHelm(FriendlyByteBuf buf) {
@@ -316,7 +326,15 @@ public final class BridgeReadoutPacket {
             impact = Optional.of(new HelmImpactProjection(
                     scrape, side, layer, buf.readUnsignedShort(), buf.readUnsignedShort()));
         }
-        return new HelmStationProjection(true, kinematics, authority, degraded, navTarget, tow, impact);
+        Optional<HelmWarningProjection> warning = Optional.empty();
+        if (buf.readBoolean()) {
+            HelmWarningProjection.Band band = value(HelmWarningProjection.Band.values(), buf.readUnsignedByte());
+            boolean terrain = buf.readBoolean();
+            int seconds = buf.readUnsignedShort();
+            int closing = buf.readUnsignedShort();
+            warning = Optional.of(new HelmWarningProjection(band, terrain, seconds, closing, buf.readBoolean()));
+        }
+        return new HelmStationProjection(true, kinematics, authority, degraded, navTarget, tow, impact, warning);
     }
 
     private static void writeAuthority(FriendlyByteBuf buf, ControlAuthorityProjection authority) {
