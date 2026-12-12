@@ -47,6 +47,9 @@ B4_CONFIG = ("version=1\ncaps.max_impact_speed=300\ngate.shipTerrainDamage=true\
 # Issue #669 (C2): the first live ram. A plate hull runs into a second hull at rest in space with shipShipDamage on:
 # two plate hulls must both commit work in the same slices; plate into belt armor must put more on the plate; a 2 m/s
 # touch must commit nothing.
+# Real hulls (#651, #669): an Endeavour and a Strake built by `ship spawn`, shields stood down (`collide shields`).
+B4_HULL_CASES = ["b4-hull-endeavour-40", "b4-hull-strake-40"]
+C2_HULL_CASES = ["c2-hull-endeavour-10", "c2-hull-endeavour-30", "c2-hull-endeavour-100"]
 C2_CASES = ["c2-ram-plate-40", "c2-ram-armor-40", "c2-ram-plate-2", "c2-ram-claimed-40"]
 # Issue #676 (C9): a hull dropped onto stone and then driven along it: the slide must wear the keel (scrapes > 0 and
 # committed work), and the same hull resting afterwards must commit nothing more.
@@ -143,7 +146,7 @@ class Server:
 def main():
     cases = sys.argv[1:] or CASES
     known = CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + D3_CASES + B8_CASES + C2_CASES + C9_CASES \
-        + C9_SHIP_CASES
+        + C9_SHIP_CASES + B4_HULL_CASES + C2_HULL_CASES
     if any(case not in known for case in cases):
         raise ValueError("cases: " + " ".join(known))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
@@ -185,14 +188,14 @@ def main():
         world = f"voidcraft-collision-{tag}"
         (RUN / "eula.txt").write_text("eula=true\n")
         (RUN / "config").mkdir(exist_ok=True)
-        if any(case in C2_CASES + C9_SHIP_CASES for case in cases):
+        if any(case in C2_CASES + C2_HULL_CASES + C9_SHIP_CASES for case in cases):
             collision_config.write_text(C2_CONFIG + ("gate.scrapeDamage=true\n" if any(case in C9_CASES + C9_SHIP_CASES
                                                                                        for case in cases) else ""))
         elif any(case in C9_CASES for case in cases):
             collision_config.write_text(C9_CONFIG)
         elif any(case in D3_CASES for case in cases):
             collision_config.write_text(D3_CONFIG)
-        elif any(case in B4_CASES for case in cases):
+        elif any(case in B4_CASES + B4_HULL_CASES for case in cases):
             collision_config.write_text(B4_CONFIG)
         elif any(case in A2_CASES + A4_CASES for case in cases):
             collision_config.write_text("version=1\ncaps.max_impact_speed=300\n")
@@ -269,6 +272,10 @@ def main():
                     c9_graze_cases(server, case, evidence)
                 elif case in B4_CASES:
                     b4_crash_cases(server, case, evidence)
+                elif case in B4_HULL_CASES:
+                    b4_hull_cases(server, case, evidence)
+                elif case in C2_HULL_CASES:
+                    c2_hull_cases(server, case, evidence)
                 elif case in D3_CASES:
                     d3_shock_cases(server, case, evidence)
                 elif case in C2_CASES:
@@ -311,13 +318,13 @@ def main():
         b3 = [row for row in evidence if row["label"] in B3_CASES and "ground" in row]
         if b3:
             witnesses_passed = judge_ground(b3) and witnesses_passed
-        b4 = [row for row in evidence if row["label"] in B4_CASES and "committed" in row]
+        b4 = [row for row in evidence if row["label"] in B4_CASES + B4_HULL_CASES and "committed" in row]
         if b4:
             witnesses_passed = judge_crashes(b4) and witnesses_passed
         d3 = [row for row in evidence if row["label"] in D3_CASES and "shocks" in row]
         if d3:
             witnesses_passed = judge_shocks(d3) and witnesses_passed
-        c2 = [row for row in evidence if row["label"] in C2_CASES and "committed" in row]
+        c2 = [row for row in evidence if row["label"] in C2_CASES + C2_HULL_CASES and "committed" in row]
         if c2:
             witnesses_passed = judge_rams(c2) and witnesses_passed
         c9 = [row for row in evidence if row["label"] in C9_CASES and "scrapes" in row]
@@ -421,7 +428,13 @@ CAMERA_POSE = {"drop": GROUND_VIEW, "rest": GROUND_VIEW, "a1-ground": GROUND_VIE
                **{case: SHIP_VIEW for case in C2_CASES + C9_SHIP_CASES}, "a1-ships": SHIP_VIEW,
                "miss": SHIP_VIEW, "a2-wall": WALL_VIEW, "a2-thin": WALL_VIEW, "a1-wall": WALL_VIEW,
                **{f"speed{v}": WALL_VIEW for v in (5, 10, 30, 100, 300)}}
-GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground", *B3_CASES, *B4_CASES, *D3_CASES, *C9_CASES}
+# Real hulls: side-on to an Endeavour or Strake dropped at z = 400, and to the ram between z = 250 and 450.
+HULL_GROUND_VIEW = "-70 -35 400 facing 0 -50 400"
+HULL_SHIP_VIEW = "-110 135 350 facing 0 120 350"
+CAMERA_POSE.update({case: HULL_GROUND_VIEW for case in B4_HULL_CASES})
+CAMERA_POSE.update({case: HULL_SHIP_VIEW for case in C2_HULL_CASES})
+GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground", *B3_CASES, *B4_CASES, *D3_CASES, *C9_CASES,
+                *B4_HULL_CASES}
 CAMERA_POSE.update({case: GROUND_VIEW for case in B3_CASES + B4_CASES + D3_CASES + C9_CASES})
 CAMERA_DIMENSION = {case: "minecraft:overworld" for case in GROUND_CASES}
 
@@ -522,6 +535,75 @@ def b4_crash_cases(server, case, evidence):
     print("B4 " + json.dumps(row), flush=True)
     time.sleep(4)  # hold the wreck in frame for the film
     server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def shields_down(server, ship, dimension):
+    """Stand a real hull's whole shield down as Tactical's ON/OFF control does: a bubble would take the blow."""
+    server.collide(f"shields {ship} off", dimension, r"collision shields ship=\S+ up=false")
+
+
+def b4_hull_cases(server, case, evidence):
+    """Drop a real Endeavour or Strake, shields down, onto the overworld ground; read what P7/P8 committed."""
+    ground = "minecraft:overworld"
+    _, _, kind, speed = case.split("-")
+    near = "-40 -40 400"
+    server.command(f"execute in {ground} run tp CollisionPilot {near}")
+    ship, _, _, _ = a1_spawned(server, kind, 0, -60, 400)
+    time.sleep(8)
+    shields_down(server, ship, ground)
+    before = crash_counters(server)
+    a1_record(server, evidence, case, f"drop {ship} 20 -{float(speed):g}", 300, ground, pilot=near)
+    time.sleep(3)
+    after = crash_counters(server)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joules=" in line]
+    row = {"label": case, "ship": "ship#" + str(ship), "committed": after[0] - before[0],
+           "joules": after[1] - before[1], "cells": after[2] - before[2], "outcomes": outcomes[-6:]}
+    evidence.append(row)
+    print("B4 " + json.dumps(row), flush=True)
+    time.sleep(4)  # hold the wreck in frame for the film
+    server.command("voidcraftdev ship despawn all")
+    time.sleep(3)
+
+
+def c2_hull_cases(server, case, evidence):
+    """Ram a real Endeavour into a real Strake at rest in space, both shields down; read what both committed."""
+    space = "voidcraft:space"
+    speed = int(case.split("-")[-1])
+    near = "-60 125 350"
+    rammer = spawned_in(server, "endeavour", 0, 120, 250, space)
+    target = spawned_in(server, "strake", 0, 120, 450, space)
+    time.sleep(8)
+    shields_down(server, rammer, space)
+    shields_down(server, target, space)
+    server.collide(f"target {target} stationary 0", space, r"collision target=")
+    before = ram_counters(server)
+    a1_record(server, evidence, case, f"ram {rammer} {target} {speed}", int(200 * 20 / speed) + 200, space,
+              pilot=near)
+    time.sleep(3)
+    after = ram_counters(server)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ship crash #669:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joulesA=" in line]
+    delta = [a - b for a, b in zip(after, before)]
+    row = {"label": case, "rammer": "ship#" + str(rammer), "target": "ship#" + str(target), "committed": delta[0],
+           "joulesA": delta[1], "joulesB": delta[2], "cellsA": delta[3], "cellsB": delta[4],
+           "outcomes": outcomes[-6:]}
+    evidence.append(row)
+    print("C2 " + json.dumps(row), flush=True)
+    time.sleep(4)
+    server.command("voidcraftdev ship despawn all")
+    time.sleep(3)
+
+
+def spawned_in(server, kind, x, y, z, dimension):
+    offset = server.command(f"execute in {dimension} run voidcraftdev ship spawn {kind} {x} {y} {z}")
+    found = server.wait(r"spawned as ship#(\d+) at cell", offset, timeout=900)
+    server.wait(r"lifecycle ship " + found[1] + r" ACTIVE", 0, timeout=60)
+    return found[1]
 
 
 def d3_shock_cases(server, case, evidence):

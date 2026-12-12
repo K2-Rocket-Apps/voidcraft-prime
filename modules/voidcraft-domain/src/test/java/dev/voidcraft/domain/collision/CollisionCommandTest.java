@@ -31,6 +31,15 @@ class CollisionCommandTest {
     }
 
     @Test
+    void shieldsAreOnlyStoodDownOrRaisedForOneShip() {
+        assertEquals(new CollisionCommand.Shields("12", false), CollisionCommand.parse("shields 12 off"));
+        assertEquals(new CollisionCommand.Shields("12", true), CollisionCommand.parse("shields 12 on"));
+        for (String text : new String[] {"shields 12", "shields 12 down", "shields 12 off now"}) {
+            assertThrows(IllegalArgumentException.class, () -> CollisionCommand.parse(text), text);
+        }
+    }
+
+    @Test
     void malformedOrUnboundedInputCannotReachMutation() {
         for (String text : new String[] {"", "drop 1 NaN", "ram 1 2 Infinity", "ram 1 2 -1",
                 "ram 1 2 10 offset 0 0", "ram 1 2 10 spin 0 0 0 spin 1 0 0", "reset extra",

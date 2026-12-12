@@ -129,6 +129,20 @@ and after the drop, and its row records the slices committed, the joules and the
 `b4-drop-stone-1` must crush nothing. The others (`b4-drop-stone-10`, `-40`, `-80`, `b4-drop-dirt-40`) must
 crush at least one cell. The camera films the pad from the side.
 
+### Real hulls (#651, #669)
+
+`collide shields <ship> off|on` stands a ship's whole shield down, or raises it, through the shield system's own ON/OFF
+control (a server-origin `setEnabled`, as Tactical's key does). A real hull's bubble takes a crash while any face is up
+(`DamageEngine.contactDefenseUp`), so these cases stand it down first; C5 (#672) is the shield-against-body case.
+`drop` on a ship with no range pad under her anchor column falls back to the world's own ground there (the
+motion-blocking heightmap of a loaded chunk).
+
+`b4-hull-endeavour-40` and `b4-hull-strake-40` spawn the ship in the overworld with `ship spawn`, stand her shields
+down, and drop her 20 m onto the ground at 40 m/s; they are judged as the B4 cases are (cells crushed and a slice
+committed). `c2-hull-endeavour-10`, `-30` and `-100` spawn an Endeavour and a Strake 200 m apart in `voidcraft:space`,
+stand both shields down, and ram the Endeavour into the Strake at rest; they are judged as `c2-ram-plate-40` is (both
+hulls commit work). Each case ends with `ship despawn all`.
+
 ### B8 mass feedback cases (#666)
 
 `b8-coast-strake`, `b8-coast-endeavour` (spawned in `voidcraft:space` and set coasting at 5 m/s) and

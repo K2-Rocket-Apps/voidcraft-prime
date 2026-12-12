@@ -22,6 +22,11 @@ public sealed interface CollisionCommand {
      * recording, to measure what the engine does to a body whose mass changes under it. Measurement only.
      */
     record Carve(String ship, int count, String face) implements CollisionCommand { }
+    /**
+     * Stand a range ship's whole shield down ({@code off}) or raise it ({@code on}) as Tactical's ON/OFF control
+     * does, so a real hull (Endeavour, Strake) can be crashed with no bubble taking the blow (C5 is the shield case).
+     */
+    record Shields(String ship, boolean up) implements CollisionCommand { }
     /** The faces {@link Carve} removes from: the +z face (the bow a ram leads with) or the +x side (off axis). */
     Set<String> CARVE_FACES = Set.of("front", "side");
     /** The most blocks one carve removes. */
@@ -59,6 +64,11 @@ public sealed interface CollisionCommand {
                     size(a, 4);
                     if (!CARVE_FACES.contains(a[3])) { throw bad(); }
                     yield new Carve(a[1], integer(a[2], 1, MAX_CARVE), a[3]);
+                }
+                case "shields" -> {
+                    size(a, 3);
+                    if (!Set.of("on", "off").contains(a[2])) { throw bad(); }
+                    yield new Shields(a[1], a[2].equals("on"));
                 }
                 case "ram" -> ram(a);
                 default -> throw bad();

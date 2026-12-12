@@ -133,11 +133,28 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     public double supportHeight(Body body) {
         requireThread();
         WorldPoint anchor = body.frame().worldAnchor();
-        return terrain.stream().filter(p -> p.level() == level(body.frame().dimension())
-                && p.at().getX() == (int) Math.floor(anchor.x()) && p.at().getZ() == (int) Math.floor(anchor.z())
+        ServerLevel level = level(body.frame().dimension());
+        int x = (int) Math.floor(anchor.x());
+        int z = (int) Math.floor(anchor.z());
+        return terrain.stream().filter(p -> p.level() == level && p.at().getX() == x && p.at().getZ() == z
                 && !p.ours().getCollisionShape(p.level(), p.at()).isEmpty())
                 .mapToDouble(p -> p.at().getY() + 1.0).max()
-                .orElseThrow(() -> new IllegalArgumentException("drop requires a range pad beneath the ship"));
+                .orElseGet(() -> worldGround(level, x, z));
+    }
+
+    /**
+     * With no range pad beneath her (a real hull built by {@code ship spawn}), the world's own ground in her anchor's
+     * column: the motion-blocking heightmap of a loaded chunk. Ships live in the shipyard, so none of hers is counted.
+     */
+    private static double worldGround(ServerLevel level, int x, int z) {
+        if (!level.hasChunk(x >> 4, z >> 4)) {
+            throw new IllegalArgumentException("drop requires a range pad or loaded ground beneath the ship");
+        }
+        int top = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, z);
+        if (top <= level.getMinBuildHeight()) {
+            throw new IllegalArgumentException("drop requires a range pad or ground beneath the ship");
+        }
+        return top;
     }
 
     @Override

@@ -4009,6 +4009,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             collisionRange = new dev.voidcraft.bootstrap.collision.CollisionRange(
                     new dev.voidcraft.adapter.vs.VsCollisionBodies(server, ships),
                     java.nio.file.Path.of("../build/reports/runtime/collision-range"), collisionWitnesses::latest);
+            collisionRange.shieldControl((ship, up) -> {
+                var applied = shieldPower.setEnabled(dev.voidcraft.domain.shield.ShieldCommandOrigin.SERVER, ship, up);
+                return applied.isAvailable() ? "up=" + up
+                        : "refused=" + applied.fault().map(Object::toString).orElse("unknown");
+            });
             DevCommandGatewayImpl devGateway =
                     new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock);
             devGateway.attachCollision(collisionRange);
