@@ -12,8 +12,8 @@ import java.util.Objects;
  * <p>A damper's capacity is its class's rating ({@link DamperRatings}) scaled by the fraction of its demand the
  * power solve served it and by its health fraction. An unpowered or destroyed generator has none, exactly as it
  * already holds nobody. A sustained acceleration within the rating is held entirely ({@link #holds}); a pulse spends
- * headroom, and what it asks beyond the headroom reaches the crew. The pulse also draws a transient from the network; what the network does not serve of
- * that transient is not absorbed. No absorption is free.
+ * headroom, and what it asks beyond the headroom reaches the crew. The pulse also draws a transient from the network;
+ * what the network does not serve of that transient is not absorbed. No absorption is free.
  *
  * @param acceleration the acceleration it takes off its crew now, m/s^2
  * @param pulse the pulse capacity it has now when full, m/s
