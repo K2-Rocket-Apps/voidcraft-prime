@@ -554,9 +554,9 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
     }
 
     /**
+     * Issue #685 (E3): her hull's last collision, in the words of a fire result ({@code IMPACT: FWD HULL 12.4 m/s}),
      * for the ten seconds the server keeps sending it, and above it her collision warning. Text, so it reads with
      * colour and motion turned off.
-     * for the ten seconds the server keeps sending it, and above it her collision warning. Text, so it reads with colour and motion turned off.
      */
     private void drawImpact(GuiGraphics graphics, int y) {
         Optional<dev.voidcraft.contract.bridge.HelmStationProjection> helm = currentShip()
