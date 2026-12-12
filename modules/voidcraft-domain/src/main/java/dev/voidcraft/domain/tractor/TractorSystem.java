@@ -1397,6 +1397,25 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     }
 
     /**
+     * Issue #670 (C3): the ships whose beams hold a hull, for collision attribution only. Server-only: a towed hull's
+     * contacts belong to her tug, so this never reaches a client or the held crew.
+     *
+     * @param target the hull
+     * @return every other ship holding her with an unbroken beam
+     */
+    public java.util.Set<ShipKey> tugsOf(ShipKey target) {
+        Objects.requireNonNull(target, "target");
+        java.util.Set<ShipKey> tugs = new java.util.TreeSet<>(java.util.Comparator.comparingLong(ShipKey::value));
+        for (Link link : links.values()) {
+            if (link.target.ship().equals(target) && link.breaking == null
+                    && !link.source.ship().equals(target)) {
+                tugs.add(link.source.ship());
+            }
+        }
+        return java.util.Set.copyOf(tugs);
+    }
+
+    /**
      * How hard the hardest-pulling beam holding a hull is working, for ADR-0068's ship condition
      * (ADR-0072 D10). Names no source: the condition it feeds is shown to the held crew.
      *

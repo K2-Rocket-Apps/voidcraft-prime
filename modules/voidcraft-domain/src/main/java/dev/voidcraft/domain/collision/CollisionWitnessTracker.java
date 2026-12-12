@@ -41,6 +41,12 @@ public final class CollisionWitnessTracker {
     static final int MAX_TESTS = 16_384;
     static final int MAX_QUERY_CELLS = 32_768;
     static final int MAX_TERRAIN_SECTIONS = 8_192;
+    /**
+     * The most physics steps one server tick's budget covers: {@link #MAX_TESTS} and {@link #MAX_QUERY_CELLS} are per
+     * step, and a lagging server drains two or three steps a tick (the live Endeavour drop of Issue #651 ran out of a
+     * per-tick budget on its second step). A tick never spends more than this many steps' budgets.
+     */
+    static final int MAX_STEPS_BUDGETED = 4;
     private static final long MAX_AGE_NANOS = 1_500_000_000L;
     private static final double MAX_PREFETCH_METRES = 60;
     private static final double SIMULTANEOUS_FRACTION_TOLERANCE = 0.0001;
@@ -56,7 +62,9 @@ public final class CollisionWitnessTracker {
         MEASURED, OUT_OF_ENVELOPE, NO_RESPONSE, UNEXPLAINED_RESPONSE, BODY_FROZEN, LOAD_FREEZE, STALE_INCARNATION,
         STALE_FRAME, STEP_GAP, TELEPORTED, UNLOADED, CROSS_DIMENSION, HIGH_ANGULAR_SPEED, MISSING_PHYSICS,
         INITIAL_OVERLAP, SWEEP_UNRESOLVED, PARTIAL_SHAPE, UNMODELLED_FORCES, BUDGET, OVERRUN, TOUCHING, SEPARATED,
-        SUPPORT_LOST, SLEEPING, UNREACHED_GEOMETRY
+        SUPPORT_LOST, SLEEPING, UNREACHED_GEOMETRY,
+        /** Issue #676 (C9): a hull sliding on supporting ground: no new contact, measured slip and support. */
+        SLIDING
     }
 
     public record Result(Classification classification, Reason reason, long callback, ShipHandle bodyA,
@@ -190,6 +198,7 @@ public final class CollisionWitnessTracker {
                 work.count(Reason.STALE_FRAME);
                 continue;
             }
+            work.beginStep();
             discoverStep(before, after, tick, config, work);
             supports.values().removeIf(support -> support.dimension.equals(after.dimension())
                     && support.afterCallback < after.callback());
@@ -468,13 +477,18 @@ public final class CollisionWitnessTracker {
             if (focus == null) {
                 continue;
             }
-            var modelCells = cells(a, focus, tick, work);
-            if (modelCells == null || !work.read(region)) {
-                scan.fail(modelCells == null ? work.queryFailure : Reason.BUDGET);
+            // Only the section's cells inside the hull's swept box can be struck: reading the whole 16^3 section
+            // spent a large hull's budget on air and ground she never reaches (the live Endeavour drop of Issue #651).
+            BlockRegion reach = clip(region, grid(focus));
+            if (reach == null) {
+                continue;
+            }
+            if (!work.read(reach)) {
+                scan.fail(Reason.BUDGET);
                 break;
             }
             List<Cell> world = new ArrayList<>();
-            boolean available = visit(region, at -> {
+            boolean available = visit(reach, at -> {
                 var cell = geometry.terrainCell(a.bounds.dimension(), at);
                 if (cell.shape() == CollisionGeometryPort.Shape.UNAVAILABLE) {
                     return false;
@@ -486,6 +500,20 @@ public final class CollisionWitnessTracker {
             });
             if (!available) {
                 scan.fail(Reason.UNLOADED);
+                break;
+            }
+            if (world.isEmpty()) {
+                continue;
+            }
+            // Only the hull's cells that can reach solid ground are read: on a flat drop that is her keel, not her
+            // whole swept box, which on the Endeavour is fifteen thousand cells a physics step.
+            var solid = intersection(focus, span(world));
+            if (solid == null) {
+                continue;
+            }
+            var modelCells = cells(a, solid, tick, work);
+            if (modelCells == null) {
+                scan.fail(work.queryFailure);
                 break;
             }
             scan.test(modelCells, terrainMotion, world);
@@ -604,6 +632,25 @@ public final class CollisionWitnessTracker {
                 && a.min().z() <= b.max().z() + distance && b.min().z() <= a.max().z() + distance;
     }
 
+    private static WorldAabb span(List<Cell> cells) {
+        WorldAabb first = cells.get(0).bounds;
+        double lx = first.min().x();
+        double ly = first.min().y();
+        double lz = first.min().z();
+        double hx = first.max().x();
+        double hy = first.max().y();
+        double hz = first.max().z();
+        for (Cell cell : cells) {
+            lx = Math.min(lx, cell.bounds.min().x());
+            ly = Math.min(ly, cell.bounds.min().y());
+            lz = Math.min(lz, cell.bounds.min().z());
+            hx = Math.max(hx, cell.bounds.max().x());
+            hy = Math.max(hy, cell.bounds.max().y());
+            hz = Math.max(hz, cell.bounds.max().z());
+        }
+        return new WorldAabb(first.dimension(), new WorldPoint(lx, ly, lz), new WorldPoint(hx, hy, hz));
+    }
+
     private static WorldAabb intersection(WorldAabb a, WorldAabb b) {
         double lx = Math.max(a.min().x(), b.min().x());
         double ly = Math.max(a.min().y(), b.min().y());
@@ -613,6 +660,17 @@ public final class CollisionWitnessTracker {
         double hz = Math.min(a.max().z(), b.max().z());
         return lx > hx || ly > hy || lz > hz ? null : new WorldAabb(a.dimension(), new WorldPoint(lx, ly, lz),
                 new WorldPoint(hx, hy, hz));
+    }
+
+    private static BlockRegion clip(BlockRegion a, BlockRegion b) {
+        int lx = Math.max(a.min().x(), b.min().x());
+        int ly = Math.max(a.min().y(), b.min().y());
+        int lz = Math.max(a.min().z(), b.min().z());
+        int hx = Math.min(a.max().x(), b.max().x());
+        int hy = Math.min(a.max().y(), b.max().y());
+        int hz = Math.min(a.max().z(), b.max().z());
+        return lx > hx || ly > hy || lz > hz ? null
+                : BlockRegion.between(new BlockCell(lx, ly, lz), new BlockCell(hx, hy, hz));
     }
 
     private static BlockRegion grid(WorldAabb box) {
@@ -647,9 +705,11 @@ public final class CollisionWitnessTracker {
         private Reason contactWithoutHit;
         private WorldVector firstOverlapNormal;
         private Cell supportHull;
+        /** Issue #676 (C9): the first overlapping cells of a ship pair, where a flank slide is witnessed. */
+        private Cell overlapA;
+        private Cell overlapB;
         private Cell supportWorld;
         private double firstFraction = Double.POSITIVE_INFINITY;
-        private boolean patchOverflow;
 
         PairScan(Body a, Body b, Work work, List<Patch> matched) {
             this.a = a;
@@ -677,18 +737,17 @@ public final class CollisionWitnessTracker {
                     if (right.bounds.min().x() > left.bounds.max().x()) {
                         break;
                     }
-                    if (++work.cellPairs > MAX_TESTS * 4) {
+                    if (!work.cellPair()) {
                         fail(Reason.BUDGET);
                         return;
                     }
                     if (!intersects(left.bounds, right.bounds)) {
                         continue;
                     }
-                    if (work.tests >= MAX_TESTS) {
+                    if (!work.test()) {
                         fail(Reason.BUDGET);
                         return;
                     }
-                    work.tests++;
                     var sweep = CollisionSweep.first(
                             a.motion, BlockRegion.of(left.at), motionB, BlockRegion.of(right.at));
                     switch (sweep.status()) {
@@ -704,6 +763,8 @@ public final class CollisionWitnessTracker {
                             contactWithoutHit = Reason.INITIAL_OVERLAP;
                             if (firstOverlapNormal == null) {
                                 firstOverlapNormal = sweep.normal();
+                                overlapA = left;
+                                overlapB = right;
                             }
                             if (b == null && sweep.normal().y() > 0.98 && sweep.separation() > -0.08
                                     && right.geometry.shape() == CollisionGeometryPort.Shape.FULL_CELL) {
@@ -750,15 +811,15 @@ public final class CollisionWitnessTracker {
             }
             double fraction = patch.sweep.fraction();
             if (fraction < firstFraction) {
-                if (firstFraction - fraction > SIMULTANEOUS_FRACTION_TOLERANCE) {
-                    patchOverflow = false;
-                }
                 firstFraction = fraction;
                 patches.removeIf(other -> other.sweep.fraction() > firstFraction + SIMULTANEOUS_FRACTION_TOLERANCE);
             }
             if (fraction <= firstFraction + SIMULTANEOUS_FRACTION_TOLERANCE) {
                 if (patches.size() >= MAX_PATCHES_PER_PAIR) {
-                    patchOverflow = true;
+                    // A broad flat face lands on many cells in the same instant (a 7x7 keel off the block grid
+                    // touches up to 196 ground cells). The cells are visited in a fixed order, so the kept set is
+                    // deterministic; the impact is witnessed from them rather than discarded as over budget.
+                    work.truncatedPatches++;
                 } else {
                     patches.add(patch);
                 }
@@ -766,9 +827,16 @@ public final class CollisionWitnessTracker {
         }
 
         void finish(CollisionConfig config) {
-            if (failure != null || patchOverflow) {
-                work.add(a, b, Classification.UNAVAILABLE, failure == null ? Reason.BUDGET : failure);
+            if (failure != null) {
+                work.add(a, b, Classification.UNAVAILABLE, failure);
                 return;
+            }
+            if (b == null && supportWorld != null && !patches.isEmpty()) {
+                // Issue #676 (C9): a keel resting a few centimetres into a flat floor meets the side of the next floor
+                // cell of the same layer as it slides. That seam is the floor she is riding on, not an obstacle: a
+                // real step's top is above the supporting layer and is kept.
+                int floor = supportWorld.at.y();
+                patches.removeIf(patch -> Math.abs(patch.sweep.normal().y()) < 0.02 && patch.b.at.y() == floor);
             }
             if (contactWithoutHit == Reason.INITIAL_OVERLAP) {
                 if (b != null && matched.isEmpty()) {
@@ -781,6 +849,16 @@ public final class CollisionWitnessTracker {
                 boolean atRest = rest(a) && (b == null || rest(b));
                 if (atRest && supportWorld != null) {
                     rememberSupport(a, supportHull, supportWorld);
+                }
+                if (!atRest) {
+                    Optional<CollisionWitness> slide = b == null
+                            ? supportWorld == null ? Optional.empty() : sliding(a, supportHull, supportWorld)
+                            : overlapA == null ? Optional.empty()
+                            : slidingPair(a, b, overlapA, overlapB, firstOverlapNormal);
+                    if (slide.isPresent()) {
+                        work.add(a, b, Classification.VALIDATED, Reason.SLIDING, slide.get());
+                        return;
+                    }
                 }
                 work.add(a, b, atRest ? Classification.NON_DAMAGING_REST : Classification.UNCERTAIN_DEFERRED,
                         atRest ? Reason.TOUCHING : Reason.INITIAL_OVERLAP);
@@ -1029,6 +1107,93 @@ public final class CollisionWitnessTracker {
         return first.linearVelocityMetresPerSecond().plus(first.angularVelocityRadiansPerSecond().cross(pointOffset));
     }
 
+    /** Issue #676 (C9): the slowest slip a sliding witness reports, m/s; below it a hull is creeping or at rest. */
+    static final double SLIDE_MIN_SPEED = 0.5;
+    /** Issue #676 (C9): the fastest a sliding hull may move along the support normal, m/s; faster is an impact. */
+    static final double SLIDE_MAX_NORMAL_SPEED = 1.0;
+    /**
+     * Issue #676 (C9): a sliding witness's closing speed when the hull is not approaching the ground at all. A witness
+     * must close; this floor puts no measurable impact work on the episode (the impact solution scales with its
+     * square), so the work a slide admits is its measured sliding work alone.
+     */
+    static final double SLIDE_CLOSING_FLOOR = 1.0e-3;
+    /** Issue #676 (C9): the ground must hold up at least half the hull's weight over the step for a slide. */
+    static final double SLIDE_SUPPORT_FRACTION = 0.5;
+    /** Standard gravity, m/s^2: the scale of the support a resting or sliding hull's ground supplies. */
+    static final double STANDARD_GRAVITY = 9.80665;
+
+    /**
+     * Issue #676 (C9): a hull already resting its keel on a full ground cell keeps sliding along it. No cell newly
+     * meets the ground, so the sweep reports only the standing overlap; the contact is witnessed from that overlap,
+     * the hull's measured slip at the contact and its measured support response (the ground holding up at least half
+     * her weight).
+     * A hull lifting off, falling in, creeping or unsupported is not a slide.
+     */
+    private static Optional<CollisionWitness> sliding(Body a, Cell hull, Cell ground) {
+        if (a.before.fixed()) {
+            return Optional.empty();
+        }
+        WorldVector normal = new WorldVector(0, 1, 0);
+        WorldPoint point = new WorldPoint(ground.at.x() + 0.5, ground.at.y() + 1.0, ground.at.z() + 0.5);
+        WorldVector velocity = pointVelocity(a, point, 0);
+        double normalSpeed = velocity.dot(normal);
+        double slip = velocity.minus(normal.scaled(normalSpeed)).length();
+        if (slip < SLIDE_MIN_SPEED || Math.abs(normalSpeed) > SLIDE_MAX_NORMAL_SPEED
+                || a.deltaVelocity.dot(normal) <= SLIDE_SUPPORT_FRACTION * STANDARD_GRAVITY * a.before.deltaSeconds()) {
+            return Optional.empty();
+        }
+        var frame = a.motion.frame(0);
+        var sample = a.before.sample();
+        var body = new CollisionWitness.Body(sample, sample, a.after.sample(), frame, hull.at, frame.toModel(point),
+                frame.toModel(normal), velocity,
+                Optional.of(a.deltaVelocity.scaled(sample.kinematics().mass().massKg())));
+        return Optional.of(new CollisionWitness(frame.dimension(), body,
+                new CollisionWitness.Terrain(ground.at, ground.geometry.stateId()), point, normal, 0,
+                Math.max(SLIDE_CLOSING_FLOOR, -normalSpeed), Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                a.engine, CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0));
+    }
+
+    /** Issue #676 (C9): the least separating response two sliding hulls must show over a step, m/s. */
+    static final double SLIDE_PAIR_RESPONSE = 0.01;
+
+    /**
+     * Issue #676 (C9): two hulls already overlapping flank to flank keep sliding past each other. The contact is
+     * witnessed at the midpoint of the first overlapping cells, along the overlap's normal (B to A), from their
+     * measured relative slip there and a measured separating response: the engine pushing them apart is the normal
+     * force. Approaching or parting faster than {@link #SLIDE_MAX_NORMAL_SPEED} is not a slide.
+     */
+    private static Optional<CollisionWitness> slidingPair(Body a, Body b, Cell cellA, Cell cellB, WorldVector normal) {
+        if (a.before.fixed() && b.before.fixed()) {
+            return Optional.empty();
+        }
+        var frameA = a.motion.frame(0);
+        var frameB = b.motion.frame(0);
+        WorldPoint centreA = frameA.toWorld(cellA.at.centreInModel());
+        WorldPoint centreB = frameB.toWorld(cellB.at.centreInModel());
+        WorldPoint point = centreA.plus(centreB.minus(centreA).scaled(0.5));
+        WorldVector velocityA = pointVelocity(a, point, 0);
+        WorldVector velocityB = pointVelocity(b, point, 0);
+        WorldVector relative = velocityA.minus(velocityB);
+        double normalSpeed = relative.dot(normal);
+        double slip = relative.minus(normal.scaled(normalSpeed)).length();
+        double separating = a.deltaVelocity.minus(b.deltaVelocity).dot(normal);
+        if (slip < SLIDE_MIN_SPEED || Math.abs(normalSpeed) > SLIDE_MAX_NORMAL_SPEED
+                || separating <= SLIDE_PAIR_RESPONSE) {
+            return Optional.empty();
+        }
+        var sampleA = a.before.sample();
+        var sampleB = b.before.sample();
+        var bodyA = new CollisionWitness.Body(sampleA, sampleA, a.after.sample(), frameA, cellA.at,
+                frameA.toModel(point), frameA.toModel(normal), velocityA, a.before.fixed() ? Optional.empty()
+                        : Optional.of(a.deltaVelocity.scaled(sampleA.kinematics().mass().massKg())));
+        var bodyB = new CollisionWitness.Body(sampleB, sampleB, b.after.sample(), frameB, cellB.at,
+                frameB.toModel(point), frameB.toModel(normal), velocityB, b.before.fixed() ? Optional.empty()
+                        : Optional.of(b.deltaVelocity.scaled(sampleB.kinematics().mass().massKg())));
+        return Optional.of(new CollisionWitness(frameA.dimension(), bodyA, bodyB, point, normal, 0,
+                Math.max(SLIDE_CLOSING_FLOOR, -normalSpeed), Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                a.engine, CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0));
+    }
+
     private static CollisionWitness.Body witnessBody(Body swept, Body response, BlockCell cell,
             CollisionSweep.Result hit, WorldVector pointVelocity) {
         var atContact = swept.motion.frame(hit.fraction());
@@ -1046,17 +1211,45 @@ public final class CollisionWitnessTracker {
         int pairs;
         int cellPairs;
         int tests;
+        /** Simultaneous first-contact patches beyond {@link #MAX_PATCHES_PER_PAIR}, not kept. */
+        int truncatedPatches;
         int cells;
         long age;
         final List<Long> physicsCaptureCostsNanos = new ArrayList<>();
         final List<Pose> poses = new ArrayList<>();
         Reason queryFailure;
 
+        int stepCells;
+        int stepTests;
+        int stepCellPairs;
+
+        void beginStep() {
+            stepCells = 0;
+            stepTests = 0;
+            stepCellPairs = 0;
+        }
+
         boolean read(BlockRegion region) {
-            if (region.cellCount() > MAX_QUERY_CELLS - cells) {
+            long count = region.cellCount();
+            if (count > MAX_QUERY_CELLS - stepCells || count > (long) MAX_QUERY_CELLS * MAX_STEPS_BUDGETED - cells) {
                 return false;
             }
-            cells += (int) region.cellCount();
+            stepCells += (int) count;
+            cells += (int) count;
+            return true;
+        }
+
+        boolean cellPair() {
+            cellPairs++;
+            return ++stepCellPairs <= MAX_TESTS * 4 && cellPairs <= MAX_TESTS * 4 * MAX_STEPS_BUDGETED;
+        }
+
+        boolean test() {
+            if (stepTests >= MAX_TESTS || tests >= MAX_TESTS * MAX_STEPS_BUDGETED) {
+                return false;
+            }
+            stepTests++;
+            tests++;
             return true;
         }
 

@@ -3,7 +3,7 @@ package dev.voidcraft.adapter.fabric.drone;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The repair drone feature's ids (ADR-0172, ADR-0173), kept apart from {@link RepairDroneRegistrations}
+ * The repair drone feature's ids (ADR-0178, ADR-0173), kept apart from {@link RepairDroneRegistrations}
  * so they can be read without constructing a block: {@code ClientAssetCompletenessTest} reads ids by
  * reflection, and reading a constant on the registrations class would run its initialiser.
  */

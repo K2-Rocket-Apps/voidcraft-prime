@@ -864,6 +864,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (before != null && before.state() == State.ENGAGING && now != State.ENGAGING && now != State.TRANSIT
                 && !pendingMoves.containsKey(key) && !settling.containsKey(key)) {
             ships.holdStill(key, false);
+            // Issue #664 (B6): a hull the warp held, let go where she was moved, settles as recovery.
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.recovery(key,
+                    dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
             rosters.remove(key);
             LOGGER.info("WARP-SPINDOWN ship={} request={} state={}: hull released", key, before.request(), now);
         }
@@ -1102,6 +1105,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** The spin-up could not take her into the corridor: she is let go where she is and the field has vented. */
     private void fail(ShipHandle ship, WarpRecord record, String why) {
         ships.holdStill(ship.ship(), false);
+        // Issue #664 (B6): a hull the warp held, let go where she was moved, settles as recovery.
+        dev.voidcraft.bootstrap.collision.SoftContactGrants.recovery(ship.ship(),
+                dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
         cleanUp(ship.ship());
         records.put(ship.ship(), settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
         sources.crewMessage().accept(ship.ship(), "Warp drive failed to engage: " + why + ". The field vented.");
@@ -1212,6 +1218,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (!move.corridor()) {
             // She is let go before the placement, so the engine rebuilds her body at the velocity she is given.
             ships.holdStill(move.ship(), false);
+            // Issue #664 (B6): a hull the warp held, let go where she was moved, settles as recovery.
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.recovery(move.ship(),
+                    dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
             target = laneMotion(move.target(), aboard);
         }
         Optional<ShipFrame> before = ships.state().frameOf(handle.get()).value();
@@ -1276,6 +1285,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             LOGGER.info("WARP-DEPART ship={} request={} slot={}", s.ship, s.request, journal.slot());
         } else {
             ships.holdStill(s.ship, false);
+            // Issue #664 (B6): a hull the warp held, let go where she was moved, settles as recovery.
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.recovery(s.ship,
+                    dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
             journals.put(s.ship, new WarpJournal(s.ship, s.request, WarpJournal.Stage.NONE, -1, Optional.empty(),
                     journal.moveGeneration()));
             Warp.State was = record.state();
@@ -1602,6 +1614,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 }
                 case CANCEL_ENGAGE -> {
                     ships.holdStill(ship, false);
+                    // Issue #664 (B6): a hull the warp held, let go where she was moved, settles as recovery.
+                    dev.voidcraft.bootstrap.collision.SoftContactGrants.recovery(ship,
+                            dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
                     cleanUp(ship);
                     records.put(ship, settled(record, State.COOLDOWN, decision.cause()));
                     journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,
@@ -1619,6 +1634,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 });
                 case COMPLETE -> handle.ifPresent(h -> {
                     ships.holdStill(ship, false);
+                    // Issue #664 (B6): a hull the warp held, let go where she was moved, settles as recovery.
+                    dev.voidcraft.bootstrap.collision.SoftContactGrants.recovery(ship,
+                            dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
                     ships.state().frameOf(h).value().ifPresent(frame -> placeRiders(ship, frame));
                     cleanUp(ship);
                     journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,
@@ -1627,6 +1645,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 });
                 case SETTLE_WHERE_SHE_IS -> {
                     ships.holdStill(ship, false);
+                    // Issue #664 (B6): a hull the warp held, let go where she was moved, settles as recovery.
+                    dev.voidcraft.bootstrap.collision.SoftContactGrants.recovery(ship,
+                            dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
                     cleanUp(ship);
                     records.put(ship, settled(record, State.COOLDOWN, decision.cause()));
                     journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,

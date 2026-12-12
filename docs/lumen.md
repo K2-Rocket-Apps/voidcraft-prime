@@ -141,6 +141,7 @@ The systems added after the first catalog are reached through these tools:
 | Automation Console (ADR-0147) | `ship_system_status system=automation` | `automation_switch` (return fire, course keeper, custom rules) |
 | Doors, airlocks, breakers | `ship_system_status system=fixtures` (numbered as the Automation Console's picker lists them) | `door_airlock_order`, `breaker_order` |
 | Helm hover | `helm_status` | `helm_hover_mode` (full, fine) |
+| Collision warning and last impact (#685) | `helm_status` (`lastImpact`, `warning`) | none: reading only; no automatic evasion |
 | Shields | `shield_status` | `shield_reinforce`, `shield_window_policy` |
 | Transporter power | `transporter_status` | `transporters_power` (Engineering), `transporter_standby` |
 

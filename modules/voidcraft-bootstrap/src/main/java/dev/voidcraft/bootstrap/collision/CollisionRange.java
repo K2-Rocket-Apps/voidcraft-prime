@@ -41,12 +41,20 @@ public final class CollisionRange {
     private long maxCost;
     private long startedNanos;
     private String last = "none";
+    private java.util.function.BiFunction<dev.voidcraft.model.ship.ShipHandle, Boolean, String> shields =
+            (ship, up) -> { throw new IllegalStateException("no shield system on this server"); };
 
     public CollisionRange(CollisionBodyPort port, Path directory,
             Supplier<CollisionWitnessTracker.Report> witnesses) {
         this.port = port;
         this.directory = directory;
         this.witnesses = witnesses;
+    }
+
+    /** Who stands a range ship's shield down or raises it: the server's shield system, as Tactical's control. */
+    public void shieldControl(
+            java.util.function.BiFunction<dev.voidcraft.model.ship.ShipHandle, Boolean, String> control) {
+        this.shields = java.util.Objects.requireNonNull(control, "control");
     }
 
     public List<String> execute(String text, DimensionKey dimension) {
@@ -70,7 +78,20 @@ public final class CollisionRange {
             return List.of(String.format(java.util.Locale.ROOT, "collision where ship=%s at %.3f %.3f %.3f",
                     where.ship(), at.x(), at.y(), at.z()));
         }
+        if (command instanceof CollisionCommand.Carve carve) {
+            // Allowed while a case records: B8 measures the body's motion across the change, step by step.
+            int removed = port.carve(port.body(carve.ship()), carve.count(), carve.face());
+            if (writer != null) {
+                writer.offer(gson.toJson(Map.of("type", "carve", "tick", ticks, "ship", carve.ship(),
+                        "face", carve.face(), "requested", carve.count(), "removed", removed)));
+            }
+            return List.of("collision carve ship=" + carve.ship() + " face=" + carve.face() + " removed=" + removed);
+        }
         if (writer != null) { throw new IllegalStateException("a collision case is running; stop or wait first"); }
+        if (command instanceof CollisionCommand.Shields request) {
+            return List.of("collision shields ship=" + request.ship() + " "
+                    + shields.apply(port.body(request.ship()).ship(), request.up()));
+        }
         if (command instanceof CollisionCommand.Record record) {
             duration = record.ticks();
             return List.of("collision recording duration=" + duration + " ticks for the next case");

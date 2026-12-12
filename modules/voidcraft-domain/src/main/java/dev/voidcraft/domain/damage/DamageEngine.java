@@ -101,6 +101,7 @@ public final class DamageEngine implements ShipLifecycleListener {
     private final Map<ShipKey, PendingContact> pendingContacts = new LinkedHashMap<>();
     private final Map<ShipKey, BlockRegion> contactReservations = new LinkedHashMap<>();
     private Optional<ContactInputs> contactInputs = Optional.empty();
+    private Optional<dev.voidcraft.domain.collision.ContactCrushPlanner> contactPlanner = Optional.empty();
     private TickStamp tick = new TickStamp(0L);
     private long nextBlockPlanId = 1L;
     private long damagePublicationFailures;
@@ -268,6 +269,46 @@ public final class DamageEngine implements ShipLifecycleListener {
     public void useContactView(ContactCrushView view, MechanicalMaterialCatalog mechanical) {
         contactInputs = Optional.of(new ContactInputs(Objects.requireNonNull(view, "view"),
                 new MechanicalCellDamage(mechanical, materials, state)));
+        // Issue #677 (D1): the production planner reads each contact cell's bounded local support.
+        contactPlanner = contactInputs.map(inputs -> new dev.voidcraft.domain.collision.ContactCrushPlanner(
+                inputs.view(), inputs.mechanical(), (patch, column, cell) -> 1,
+                new dev.voidcraft.domain.collision.LocalSupport()));
+    }
+
+    /**
+     * Issue #651 (B4): a crush planner over the same resident view and mechanical damage this engine admits contact
+     * slices with, so the collision producer previews exactly what P7 will stage. Empty until
+     * {@link #useContactView} installs a view.
+     */
+    public Optional<dev.voidcraft.domain.collision.ContactCrushPlanner> contactPlanner() {
+        return contactPlanner;
+    }
+
+    /**
+     * Issue #651 (B4): whether a defensive layer a contact would have to pass is up on this ship: a shield face that
+     * is enabled, not collapsed and holds charge, or hull polarization. Ground-crash damage is gated off while it is,
+     * because shield-against-body (#672) and polarization under impact (#674) are not in this build; a crash must not
+     * silently bypass either.
+     *
+     * @param ship the ship
+     * @return the layer that is up, or empty when contact would meet bare hull
+     */
+    public Optional<String> contactDefenseUp(ShipKey ship) {
+        var snapshot = shields.snapshot(Objects.requireNonNull(ship, "ship")).value();
+        if (snapshot.isPresent() && snapshot.get().regionList().stream()
+                .anyMatch(face -> !face.emitters().isEmpty() && face.capacity() > 0 && face.enabled()
+                        && !face.collapsed() && face.charge() > 0)) {
+            return Optional.of("shield");
+        }
+        if (hullFields.isPresent() && hullFields.get().polarizationPermille(ship) > 0) {
+            return Optional.of("hull polarization");
+        }
+        return Optional.empty();
+    }
+
+    /** @return the resident contact view {@link #useContactView} installed, empty before it */
+    public Optional<ContactCrushView> contactView() {
+        return contactInputs.map(ContactInputs::view);
     }
 
     /** Stages one server-authored P7 slice. Deferrals leave the offer with the collision caller. */
@@ -359,6 +400,58 @@ public final class DamageEngine implements ShipLifecycleListener {
         traceContact(plan, pending.request(), secondaries, feedback > 0);
         notifyCommitObservers(plan, pending.request());
         return committed;
+    }
+
+    /**
+     * Issue #668 (C1): whether {@link #commitContact} would accept this admitted plan now, without committing,
+     * invalidating or spending anything. The coordinator preflights both ships of a pair before it commits either.
+     *
+     * @param plan the plan {@link #admitContact} staged this tick
+     * @return the fault the commit would answer, or empty
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public Optional<DamageFault> preflightContact(DamagePlan plan) {
+        Objects.requireNonNull(plan, "plan");
+        ShipKey key = plan.ship().ship();
+        PendingContact pending = pendingContacts.get(key);
+        DamagePipeline pipeline = pipelines.get(key);
+        if (pending == null || pending.plan() != plan || pipeline == null) {
+            return Optional.of(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, plan.ship(), "CONTACT_NOT_ADMITTED"));
+        }
+        if (!frames.containsKey(key)) {
+            return Optional.of(DamageFault.of(DamageFaultCode.INVALID_HIT, plan.ship(), "CONTACT_FRAME_UNAVAILABLE"));
+        }
+        BlockRegion region = contactReservations.remove(key);
+        try {
+            if (!canReserveDamageRegion(key, region)) {
+                return Optional.of(DamageFault.of(DamageFaultCode.TOPOLOGY_DEFERRED, plan.ship()));
+            }
+        } finally {
+            contactReservations.put(key, region);
+        }
+        return pipeline.preflightContact(plan, tick);
+    }
+
+    /**
+     * Issue #668 (C1): release a plan {@link #admitContact} staged that the coordinator will not commit (its pair
+     * partner was deferred), so the ship's next contact slice is admitted in order. Idempotent.
+     *
+     * @param plan the staged plan
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void abandonContact(DamagePlan plan) {
+        Objects.requireNonNull(plan, "plan");
+        ShipKey key = plan.ship().ship();
+        PendingContact pending = pendingContacts.get(key);
+        if (pending == null || pending.plan() != plan) {
+            return;
+        }
+        pendingContacts.remove(key);
+        contactReservations.remove(key);
+        DamagePipeline pipeline = pipelines.get(key);
+        if (pipeline != null && !pipeline.invalidated(plan)) {
+            pipeline.abandon(plan);
+        }
     }
 
     private boolean canReserveDamageRegion(ShipKey ship, BlockRegion region) {

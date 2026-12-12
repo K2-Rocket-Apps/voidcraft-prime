@@ -1,0 +1,58 @@
+package dev.voidcraft.domain.collision;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
+import java.util.function.Predicate;
+import org.junit.jupiter.api.Test;
+
+/** Issues #669 (C2) and #651 (B4): the measured footprint of one hull pressed by another. */
+class ShipContactColumnsTest {
+    private static final ShipHandle A = EpisodeFixtures.ship(1);
+    private static final ShipHandle B = EpisodeFixtures.ship(2);
+    private static final BlockTypeId PLATE = new BlockTypeId("voidcraft", "hull_plate");
+
+    private record Port(Predicate<BlockCell> a, Predicate<BlockCell> b) implements CollisionMaterialPort {
+        @Override
+        public ShipResult<Sample> hullMaterial(ShipHandle ship, BlockCell cell) {
+            boolean occupied = ship.equals(A) ? a.test(cell) : b.test(cell);
+            return ShipResult.of(occupied ? new Sample(PLATE, true, 5, 6) : Sample.EMPTY);
+        }
+
+        @Override
+        public ShipResult<Sample> terrainMaterial(DimensionKey dimension, BlockCell cell) {
+            return ShipResult.of(Sample.EMPTY);
+        }
+    }
+
+    private static final Port SLABS = new Port(c -> c.x() == 0 && Math.abs(c.y() - 4) <= 1 && Math.abs(c.z()) <= 1,
+            c -> c.x() >= 0 && c.x() <= 3 && Math.abs(c.y() - 4) <= 1 && Math.abs(c.z()) <= 1);
+
+    @Test
+    void aSlowRamMeetsTheFacingCellsOfTheOtherHull() {
+        var witness = EpisodeFixtures.shipOnShip(A, B, 10, 10, 64, new BlockCell(0, 4, 0));
+        var columns = new ShipContactColumns(SLABS).measure(witness, true);
+        assertEquals(9, columns.size());
+        columns.forEach(column -> assertEquals(1, column.areaSquareMetres(), 1e-9));
+    }
+
+    @Test
+    void aFastRamWhoseSliceHasPassedTheFacingLayerStillMeetsTheHullBehindIt() {
+        // 120 m/s for one 60 Hz step is 2 m: the compressed slice is past the other hull's facing layer.
+        var witness = EpisodeFixtures.shipOnShip(A, B, 10, 120, 64, new BlockCell(0, 4, 0));
+        var columns = new ShipContactColumns(SLABS).measure(witness, true);
+        assertEquals(9, columns.size());
+        columns.forEach(column -> assertEquals(1, column.areaSquareMetres(), 1e-9));
+    }
+
+    @Test
+    void aGroundContactIsNotAShipContact() {
+        var witness = EpisodeFixtures.ontoGround(A, 10, 30);
+        assertTrue(new ShipContactColumns(SLABS).measure(witness, true).isEmpty());
+    }
+}

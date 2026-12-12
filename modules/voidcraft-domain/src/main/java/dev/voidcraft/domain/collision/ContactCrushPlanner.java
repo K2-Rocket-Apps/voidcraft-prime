@@ -41,6 +41,19 @@ public final class ContactCrushPlanner {
         double multiplier(ContactPatch patch, ContactPatch.Column column, BlockCell cell);
     }
 
+    /**
+     * Issue #677 (D1): how much harder a cell is to yield because of what stands behind and beside it. The load's
+     * force is divided by it, so support decides whether a cell yields and never how much work exists.
+     */
+    @FunctionalInterface
+    public interface Backing {
+        /** No support model: every cell yields at its own material's pressure. */
+        Backing NONE = (view, patch, revision, cell, tick) -> 1;
+
+        double yieldMultiplier(ContactCrushView view, ContactPatch patch, Revision revision, BlockCell cell,
+                TickStamp tick);
+    }
+
     /** Remaining scan and mutation room supplied by one hit and its caller's tick admission. */
     public record Limits(int scans, int mutations) {
         public Limits {
@@ -63,6 +76,34 @@ public final class ContactCrushPlanner {
 
     private record Weighted(Head head, long weight, double fraction, BlockCell cell) { }
     private record Allocation(Head head, long work) { }
+
+    /**
+     * Issue #679 (D3): one pulse's structural shock on a patch's hull, read on the revision the crush is planned on.
+     *
+     * @param patch the patch
+     * @param revision its hull revision
+     * @param share the joules reserved for shock
+     * @param tick now
+     * @return the strikes, within the share
+     */
+    public StructuralShock.Result shock(ContactPatch patch, Revision revision, long share, TickStamp tick) {
+        return shock(patch, revision, share, tick, java.util.Set.of());
+    }
+
+    /**
+     * @param patch the patch
+     * @param revision its hull revision
+     * @param share the joules reserved for shock
+     * @param tick now
+     * @param crushed the cells the slice's crush changes, which the shock passes through without striking
+     * @return the strikes, within the share
+     */
+    public StructuralShock.Result shock(ContactPatch patch, Revision revision, long share, TickStamp tick,
+            java.util.Set<BlockCell> crushed) {
+        List<BlockCell> seeds = patch.columns().stream()
+                .map(ContactPatch.Column::exterior).toList();
+        return StructuralShock.plan(view, mechanical, patch.target(), revision, seeds, share, tick, crushed);
+    }
 
     /**
      * An immutable checkpoint for an episode/patch. An interrupted wave retains its original integer allocation,
@@ -120,15 +161,22 @@ public final class ContactCrushPlanner {
     private final ContactCrushView view;
     private final MechanicalCellDamage mechanical;
     private final SupportWeight support;
+    private final Backing backing;
 
     public ContactCrushPlanner(ContactCrushView view, MechanicalCellDamage mechanical) {
         this(view, mechanical, (patch, column, cell) -> 1);
     }
 
     public ContactCrushPlanner(ContactCrushView view, MechanicalCellDamage mechanical, SupportWeight support) {
+        this(view, mechanical, support, Backing.NONE);
+    }
+
+    public ContactCrushPlanner(ContactCrushView view, MechanicalCellDamage mechanical, SupportWeight support,
+            Backing backing) {
         this.view = Objects.requireNonNull(view);
         this.mechanical = Objects.requireNonNull(mechanical);
         this.support = Objects.requireNonNull(support);
+        this.backing = Objects.requireNonNull(backing);
     }
 
     public Cursor start(EpisodeRecord episode, ContactPatch patch, Revision revision, Joules normal,
@@ -160,6 +208,97 @@ public final class ContactCrushPlanner {
             throw new IllegalArgumentException("episode does not acknowledge this cursor's rollback");
         }
         return cursor.afterCommit(cursor.revision, cursor.revision, false, episode.nextSlice());
+    }
+
+    /**
+     * Issue #669 (C2): carry a cursor past a slice its own side took nothing from, because the other hull's share
+     * committed (or this side's was refused) under that sequence. The frontier and the structure revision are this
+     * hull's and did not change.
+     *
+     * @param cursor the cursor planned under the settled sequence
+     * @param episode the episode after the slice settled
+     * @return the same frontier at the episode's next sequence
+     */
+    public Cursor resequence(Cursor cursor, EpisodeRecord episode) {
+        requireEpisode(episode, cursor.patch);
+        boolean targetIsA = cursor.patch.target().equals(episode.a());
+        if (episode.nextSlice() - 1 != cursor.sequence || episode.awaitingSettlement()
+                || episode.slices().stream().noneMatch(slice -> slice.sequence() == cursor.sequence
+                && slice.state() != EpisodeRecord.SliceState.RESERVED
+                && (targetIsA ? slice.consumedA() : slice.consumedB()) == 0)) {
+            throw new IllegalArgumentException("episode did not settle this cursor's sequence without it");
+        }
+        return cursor.afterCommit(cursor.revision, cursor.revision, false, episode.nextSlice());
+    }
+
+    /**
+     * Issue #669 (C2): the crush front a patch presents along its own inward normal, outermost layer first, for
+     * {@link CoupledCrushFront#split}. Layer {@code d} is the cells at depth {@code d} of every column: its work is
+     * the work left in those cells (integrity already lost is not counted again), its yield the weakest of them. A
+     * rigid or protected cell is a layer that never yields; an empty depth is skipped. Read-only.
+     *
+     * @param patch the patch
+     * @param revision the hull revision the patch was bound under
+     * @param tick the tick of the read
+     * @param depth the most layers to read
+     * @return the layers, empty when the hull could not be read
+     */
+    public List<CoupledCrushFront.Layer> front(ContactPatch patch, Revision revision, TickStamp tick, int depth) {
+        List<CoupledCrushFront.Layer> layers = new ArrayList<>();
+        for (int d = 0; d < depth; d++) {
+            long yieldPa = Long.MAX_VALUE;
+            long work = 0;
+            boolean any = false;
+            var seen = new java.util.HashSet<BlockCell>();
+            for (var path : patch.paths()) {
+                if (d >= path.spans().size()) {
+                    continue;
+                }
+                BlockCell cell = path.spans().get(d).cell();
+                if (!seen.add(cell)) {
+                    continue;
+                }
+                any = true;
+                var read = view.sample(patch.target(), revision, cell, tick);
+                if (!read.isAvailable()) {
+                    return List.of();
+                }
+                var data = read.orElseThrow();
+                if (!data.surface().occupied() || !data.material().contact()) {
+                    continue;
+                }
+                double area = path.column().areaSquareMetres();
+                var load = new MechanicalWork.Load(MechanicalWork.Mode.COMPRESSION, MechanicalWork.Loading.DYNAMIC,
+                        area * 4.0 * dev.voidcraft.model.collision.MechanicalMaterialProfile.MAX_YIELD_PA, area);
+                var prediction = mechanical.plan(patch.target().ship(), cell, data.material(),
+                        data.protectedCell(), load, new Joules(Long.MAX_VALUE / 4));
+                if (prediction.contact() instanceof Deformable deformable) {
+                    yieldPa = Math.min(yieldPa, deformable.profile().impactYieldPa());
+                    work = Math.addExact(work, prediction.consumed().value());
+                } else if (prediction.contact() != Barrier.NO_CONTACT) {
+                    work = Math.max(work, 1);
+                }
+            }
+            if (!any) {
+                break;
+            }
+            layers.add(new CoupledCrushFront.Layer(yieldPa, work));
+        }
+        return List.copyOf(layers);
+    }
+
+    /**
+     * Issue #676 (C9): the mechanical profile of a patch's first surface cell, which a scrape shares its work by.
+     * Empty when the cell is not resident, not occupied, or does not deform (it is then rigid).
+     */
+    public Optional<dev.voidcraft.model.collision.MechanicalMaterialProfile> surface(ContactPatch patch,
+            Revision revision, TickStamp tick) {
+        BlockCell cell = patch.paths().get(0).spans().get(0).cell();
+        var read = view.sample(patch.target(), revision, cell, tick);
+        if (!read.isAvailable() || read.orElseThrow().protectedCell() || !read.orElseThrow().surface().occupied()) {
+            return Optional.empty();
+        }
+        return mechanical.profileOf(read.orElseThrow().material());
     }
 
     private Cursor atSurface(ContactPatch patch, Revision revision, long normal, Joules tangential, long minimum,
@@ -223,8 +362,8 @@ public final class ContactCrushPlanner {
         private final Cursor before;
         private final Limits limits;
         private final TickStamp tick;
-        private final List<Allocation> wave;
-        private final List<Head> nextWave;
+        private List<Allocation> wave;
+        private List<Head> nextWave;
         private final List<Change> changes = new ArrayList<>();
         private int position;
         private int scanned;
@@ -249,6 +388,16 @@ public final class ContactCrushPlanner {
         }
 
         ContactDamagePlan run() {
+            while (true) {
+                ContactDamagePlan done = wave();
+                if (done != null) {
+                    return done;
+                }
+            }
+        }
+
+        /** One wave; {@code null} when a starved front was concentrated and the slice goes on. */
+        private ContactDamagePlan wave() {
             while (position < wave.size() && remaining > 0) {
                 if (scanned == limits.scans()) {
                     return finish(Stop.SCAN_LIMIT, false);
@@ -297,8 +446,14 @@ public final class ContactCrushPlanner {
                     return stopped(slice, before, Stop.CHANGED_PROFILE, scanned, limits);
                 }
                 double area = path.column().areaSquareMetres();
-                var load = new MechanicalWork.Load(MechanicalWork.Mode.COMPRESSION, MechanicalWork.Loading.DYNAMIC,
-                        area * before.patch.pressurePa(), area);
+                // Issue #676 (C9): a slide's track wears its surface in shear; every other patch crushes.
+                double supported = backing.yieldMultiplier(view, before.patch, before.revision, cell, tick);
+                if (!(supported > 0) || !Double.isFinite(supported)) {
+                    throw new IllegalArgumentException("support multiplier must be finite and positive");
+                }
+                var load = new MechanicalWork.Load(before.patch.scrape() ? MechanicalWork.Mode.SHEAR
+                        : MechanicalWork.Mode.COMPRESSION, MechanicalWork.Loading.DYNAMIC,
+                        area * before.patch.pressurePa() / supported, area);
                 var prediction = mechanical.plan(before.patch.target().ship(), cell, sample, false, load,
                         new Joules(Math.min(allocation.work(), remaining)));
                 if (prediction.contact() == Barrier.NO_CONTACT) {
@@ -338,6 +493,17 @@ public final class ContactCrushPlanner {
             Stop stop = remaining == 0 ? Stop.WORK_EXHAUSTED
                     : nextWave.isEmpty() ? Stop.FRONT_STOPPED
                     : progress ? Stop.LAYER_BOUNDARY : Stop.NO_PROGRESS;
+            if (stop == Stop.NO_PROGRESS && nextWave.size() > 1) {
+                // A wide front (a flat hull meeting the ground) can split its work so thinly that no cell takes a
+                // whole integrity point. The load is the same; it goes to the leading half of the front, in the
+                // apportion order (first contact first), until some cell yields or one head is left.
+                List<Head> leading = List.copyOf(nextWave.subList(0, (nextWave.size() + 1) / 2));
+                wave = apportion(before.patch, leading, remaining);
+                nextWave = new ArrayList<>();
+                position = 0;
+                progress = false;
+                return null;
+            }
             if (stop == Stop.NO_PROGRESS) {
                 stops += nextWave.size();
             }

@@ -45,6 +45,33 @@ The field still lets you go when you walk off her, when her floor under you is d
 reaches you, and when she is unloaded. A deck or frame that cannot be read for a moment is waited out for about a
 second.
 
+## Inertial dampers (Issue #682)
+
+The same generator carries the ship's inertial damper ([ADR-0079](decisions/0079-artificial-gravity-and-inertial-dampers.md)
+Amendment 4). Ordinary flight never gets through it: every class is rated above the hardest acceleration any hull's
+Helm can give. A crash is different. A damper takes up to its rated acceleration off its crew and absorbs a pulse up to
+its headroom (by default 15 m/s of velocity change for a standard generator, 25 m/s capital), and the rest reaches the
+crew. Headroom comes back at a tenth of the capacity a second while the generator is fed, so a second hit straight
+after the first is damped less.
+
+Capacity scales with the share of its power the generator is served and with its health: a half-fed or half-wrecked
+generator damps half as hard, and an unpowered or destroyed one, which already holds nobody, damps nothing. The damper
+that serves a crew member is the one whose field holds them; two fields overlapping do not add up. Headroom is not
+saved: after a restart every damper is full.
+
+`/voidcraftdev dampers` prints every generator's damper on every loaded ship.
+
+## Crew effects of a crash (Issue #681)
+
+With `gate.crewEffects=true` in `config/voidcraft-collision.properties`, what a hull's dampers cannot absorb of a
+crash reaches the players aboard her (ADR-0079 Amendment 5). Seated crew feel about a third of it, crew standing in a
+field feel the part across the deck in full and the part into the deck at 0.6, and crew aboard with no field feel
+half as much again. The felt change picks a tier: a jolt from 0.5 m/s (nothing yet; E2 adds the shake), a stagger from
+3 m/s (Slowness II), a knockdown from 8 m/s (Slowness IV, Weakness and Nausea) and an injury from 15 m/s (a knockdown
+and up to 12 health). Nobody is moved or teleported. Each player is assessed once a pulse; `collision stats` prints the
+tier counts on its `crew effects #681` line, and the server log has one `crew ...` line on `voidcraft/collision` for
+each assessment.
+
 ## Diagnostics
 
 - Every release is logged on `voidcraft/gravity` with its cause: `NO_DECK`, `NO_FIELD`, `NOT_ABOARD`, `SHIP_GONE`,

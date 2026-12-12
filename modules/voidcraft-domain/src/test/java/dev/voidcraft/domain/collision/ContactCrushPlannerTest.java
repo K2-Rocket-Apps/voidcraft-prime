@@ -96,6 +96,87 @@ class ContactCrushPlannerTest {
     }
 
     @Test
+    void workTooThinForAWideFrontGoesToItsLeadingCells() {
+        // Split nine ways, a ninth of a plate's work dents no cell; the same load on the leading cell does.
+        Rig rig = new Rig(PLATE_J / 9, 1);
+        List<Column> columns = flat(rig, 9, 1);
+        var plan = rig.plan(rig.start(columns, PRESSURE, 0), WIDE);
+        assertEquals(1, plan.changes().size());
+        assertTrue(plan.spent().value() > 0);
+        assertConserved(plan);
+        Collections.reverse(columns);
+        assertEquals(plan.changes(), rig.plan(rig.start(columns, PRESSURE, 0), WIDE).changes(),
+                "the leading cells are chosen by contact order, not by list order");
+        // Work that could not dent even one cell stays an honest NO_PROGRESS.
+        Rig thin = new Rig(PLATE_J / 400, 1);
+        var none = thin.plan(thin.start(flat(thin, 9, 1), PRESSURE, 0), WIDE);
+        assertEquals(Stop.NO_PROGRESS, none.stop());
+        assertEquals(0, none.spent().value());
+    }
+
+    @Test
+    void aBeltOuterCellSurvivesAPressureThatYieldsALonePanel() {
+        // Issue #677 (D1): hull plate yields at 500 kPa under impact. 750 kPa yields a panel's centre (support 1)
+        // and not a 3-deep belt's outer cell (support 1 + 2 x 0.5 for the two cells behind it).
+        assertTrue(yields(slab(1, PLATE), 750_000));
+        assertFalse(yields(slab(3, PLATE), 750_000));
+        assertTrue(yields(slab(3, PLATE), 1_500_000), "the belt still yields to a pressure past its support");
+    }
+
+    @Test
+    void aRibBehindAPanelStiffensItAndALoneStrutIsWeaker() {
+        Map<BlockCell, Sample> plain = slab(2, PLATE);
+        Map<BlockCell, Sample> ribbed = slab(2, PLATE);
+        ribbed.put(new BlockCell(0, 1, 0), solid("structural_rib"));
+        assertTrue(yields(plain, 1_000_000), "plate backing: support 1.5");
+        assertFalse(yields(ribbed, 1_000_000), "rib backing: support 2.5");
+        Map<BlockCell, Sample> strut = new HashMap<>(Map.of(ORIGIN, PLATE));
+        assertTrue(yields(strut, 300_000), "an exposed strut yields at half its pressure");
+        assertFalse(yields(slab(1, PLATE), 300_000));
+    }
+
+    @Test
+    void supportReadsABoundedNeighbourhoodAndChangesNoWork() {
+        Rig rig = new Rig(PLATE_J, 1);
+        rig.cells.putAll(slab(3, PLATE));
+        int before = rig.reads;
+        double multiplier = new LocalSupport().yieldMultiplier(rig, rig.patch(List.of(column(rig)), PRESSURE),
+                rig.revision, ORIGIN, TICK);
+        assertEquals(2.0, multiplier, "two plate cells behind it");
+        assertTrue(rig.reads - before <= LocalSupport.MAX_READS);
+        var plan = supported(rig).plan(rig.episode, rig.start(List.of(column(rig)), PRESSURE, 0), WIDE, TICK);
+        assertConserved(plan);
+    }
+
+    /** A square slab three cells wide, {@code depth} cells deep along +y, of one material. */
+    private static Map<BlockCell, Sample> slab(int depth, Sample material) {
+        Map<BlockCell, Sample> cells = new HashMap<>();
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                for (int y = 0; y < depth; y++) {
+                    cells.put(new BlockCell(x, y, z), material);
+                }
+            }
+        }
+        return cells;
+    }
+
+    private static Column column(Rig rig) {
+        return new Column(ORIGIN, rig.witness.bodyA().contactFrame().toWorld(new ModelPoint(.5, 0, .5)), 1, 1, .5);
+    }
+
+    private static ContactCrushPlanner supported(Rig rig) {
+        return new ContactCrushPlanner(rig, rig.mechanical, (patch, column, cell) -> 1, new LocalSupport());
+    }
+
+    private static boolean yields(Map<BlockCell, Sample> cells, double pressure) {
+        Rig rig = new Rig(PLATE_J, 1);
+        rig.cells.putAll(cells);
+        var plan = supported(rig).plan(rig.episode, rig.start(List.of(column(rig)), pressure, 0), WIDE, TICK);
+        return !plan.changes().isEmpty();
+    }
+
+    @Test
     void patchBindsTheCounterpartIncarnationOnEitherSide() {
         var a = EpisodeFixtures.ship(1);
         var b = EpisodeFixtures.ship(2);

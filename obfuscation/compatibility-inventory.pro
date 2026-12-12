@@ -291,6 +291,7 @@
 -keepclassmembernames class dev.voidcraft.contract.bridge.DamageControlBulkheadRow { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.bridge.DamageControlStationProjection { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.bridge.DamageControlUnpoweredRow { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.contract.bridge.DamperRowProjection { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.bridge.EngineeringStationProjection { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.bridge.HelmStationProjection { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.bridge.NavTargetProjection { <fields>; <methods>; }

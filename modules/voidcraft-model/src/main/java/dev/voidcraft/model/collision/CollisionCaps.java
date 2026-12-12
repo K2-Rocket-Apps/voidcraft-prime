@@ -11,9 +11,11 @@ package dev.voidcraft.model.collision;
  *     {@value #SERVER_CEILING}
  * @param maxImpactSpeed the speed in m/s above which an impact is refused as unsupported,
  *     greater than 0 and at most {@value #SPEED_CEILING}
+ * @param shockPermille the share of a pulse's pending work reserved for structural shock (Issue #679, D3), in
+ *     thousandths, {@code 0..}{@value #SHOCK_CEILING}; zero disables shock
  */
 public record CollisionCaps(long maxJoulesPerEpisode, int maxCellsPerPatch, int maxPendingEpisodesPerShip,
-        int maxPendingEpisodesServer, double maxImpactSpeed) {
+        int maxPendingEpisodesServer, double maxImpactSpeed, int shockPermille) {
 
     /** About 220 times the Tempest's kinetic energy at 300 m/s. */
     public static final long JOULES_CEILING = 1_000_000_000_000_000L;
@@ -29,10 +31,27 @@ public record CollisionCaps(long maxJoulesPerEpisode, int maxCellsPerPatch, int 
      */
     public static final double SPEED_CEILING = 300.0;
 
+    /** The largest share of a pulse shock may take: a quarter. */
+    public static final int SHOCK_CEILING = 250;
+    /** Issue #679 (D3): the default share, small; zero disables shock. */
+    public static final int DEFAULT_SHOCK_PERMILLE = 20;
+
     /** Placeholders only; no tuning is claimed (Issue #660 non-goals). */
-    public static final CollisionCaps DEFAULTS = new CollisionCaps(100_000_000_000L, 256, 8, 64, 100.0);
+    public static final CollisionCaps DEFAULTS = new CollisionCaps(100_000_000_000L, 256, 8, 64, 100.0,
+            DEFAULT_SHOCK_PERMILLE);
+
+    /** The caps with the default shock share. */
+    public CollisionCaps(long maxJoulesPerEpisode, int maxCellsPerPatch, int maxPendingEpisodesPerShip,
+            int maxPendingEpisodesServer, double maxImpactSpeed) {
+        this(maxJoulesPerEpisode, maxCellsPerPatch, maxPendingEpisodesPerShip, maxPendingEpisodesServer,
+                maxImpactSpeed, DEFAULT_SHOCK_PERMILLE);
+    }
 
     public CollisionCaps {
+        if (shockPermille < 0 || shockPermille > SHOCK_CEILING) {
+            throw new IllegalArgumentException("shock share must be 0.." + SHOCK_CEILING + " permille, got "
+                    + shockPermille);
+        }
         if (maxJoulesPerEpisode < 1 || maxJoulesPerEpisode > JOULES_CEILING) {
             throw new IllegalArgumentException("max joules per episode must be 1.." + JOULES_CEILING + ", got "
                     + maxJoulesPerEpisode);

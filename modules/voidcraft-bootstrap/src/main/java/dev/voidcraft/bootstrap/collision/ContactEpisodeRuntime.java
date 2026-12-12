@@ -36,17 +36,27 @@ public final class ContactEpisodeRuntime {
 
     private final FileContactEpisodeStore store;
     private final ContactEpisodeBook book;
+    /** Issue #668 (C1): the slice journal and the one coordinator every collision commit goes through. */
+    private final dev.voidcraft.persistence.collision.FileContactSliceJournal journal;
+    private final dev.voidcraft.domain.collision.ContactSliceCoordinator coordinator;
+    private List<dev.voidcraft.domain.collision.ContactSliceJournal.Key> bootEntries = List.of();
     private final List<String> bootLines;
     private long lastWrite = Long.MIN_VALUE;
     private long bytesWritten;
     private long writeFailures;
     private long lastWriteNanos;
     private final CollisionStatistics statistics = new CollisionStatistics();
+    /** Issue #651 (B4): the ground-crash driver's own lines for {@code collision stats}. */
+    private volatile java.util.function.Supplier<List<String>> groundCrash =
+            () -> List.of("ground crash #651: not running");
     private Consumer<ContactEpisodeBook.Event> eventObserver = event -> { };
 
-    private ContactEpisodeRuntime(FileContactEpisodeStore store, ContactEpisodeBook book, List<String> bootLines) {
+    private ContactEpisodeRuntime(FileContactEpisodeStore store, ContactEpisodeBook book, List<String> bootLines,
+            dev.voidcraft.persistence.collision.FileContactSliceJournal journal) {
         this.store = store;
         this.book = book;
+        this.journal = journal;
+        this.coordinator = new dev.voidcraft.domain.collision.ContactSliceCoordinator(book, journal, faultPause());
         this.bootLines = List.copyOf(bootLines);
         book.useEventObserver(event -> {
             statistics.event(event);
@@ -68,18 +78,27 @@ public final class ContactEpisodeRuntime {
         try {
             FileContactEpisodeStore store = FileContactEpisodeStore.open(directory);
             FileContactEpisodeStore.Loaded loaded = store.load();
+            // Issue #668 (C1): what each journalled slice committed answers the book's probe, so a restart settles
+            // it from that and never commits it again (ADR-0169 D9). A journal that cannot be opened turns
+            // collisions off this run, as an unreadable generation does, rather than risk a second commit.
+            var journal = dev.voidcraft.persistence.collision.FileContactSliceJournal.open(directory.resolve("slices"));
+            var slices = journal.load();
             ContactEpisodeBook book = new ContactEpisodeBook(store.generation(), loaded.fenced());
-            book.rehydrate(loaded.episodes(), ContactEpisodeBook.CommitProbe.NOTHING_COMMITS, tick);
+            book.rehydrate(loaded.episodes(), dev.voidcraft.domain.collision.ContactSliceJournal.probe(
+                    slices.entries(), slices.unreadableEpisodes()), tick);
             for (ShipKey ship : swept) {
                 book.forget(ship, tick);
             }
             List<String> lines = new ArrayList<>(loaded.lines());
+            lines.addAll(slices.lines());
             lines.add(0, "contact episodes: generation " + store.generation() + ", " + book.snapshot().open().size()
                     + " open after reconciliation, " + loaded.fenced().size() + " fenced ship(s)");
-            ContactEpisodeRuntime runtime = new ContactEpisodeRuntime(store, book, lines);
+            ContactEpisodeRuntime runtime = new ContactEpisodeRuntime(store, book, lines, journal);
             for (String line : lines) {
                 LOGGER.info("Voidcraft {}", line);
             }
+            runtime.bootEntries = slices.entries().stream()
+                    .map(dev.voidcraft.domain.collision.ContactSliceJournal.Entry::key).toList();
             runtime.writeAll(tick);
             return Optional.of(runtime);
         } catch (IOException | RuntimeException failed) {
@@ -128,9 +147,23 @@ public final class ContactEpisodeRuntime {
         eventObserver = java.util.Objects.requireNonNull(observer, "observer");
     }
 
+    private dev.voidcraft.domain.collision.CollisionMaterialPort terrainMaterial;
+
+    /** Issue #650 (B3): where the inspector reads a ground contact's world cell. */
+    public void useTerrainMaterial(dev.voidcraft.domain.collision.CollisionMaterialPort port) {
+        terrainMaterial = java.util.Objects.requireNonNull(port, "port");
+    }
+
     /** Read the bounded inspector without rerunning a solve. */
     public List<String> inspect(ShipKey ship, Optional<String> episode, CollisionConfig config) {
-        return CollisionInspector.inspect(book, ship, episode, System.nanoTime(), config);
+        var port = terrainMaterial;
+        return CollisionInspector.inspect(book, ship, episode, System.nanoTime(), config, witness -> {
+            if (port == null
+                    || !(witness.bodyB() instanceof dev.voidcraft.model.collision.CollisionWitness.Terrain t)) {
+                return Optional.empty();
+            }
+            return port.terrainMaterial(witness.dimension(), t.cell()).value();
+        });
     }
 
     /** End one sample of collision work. */
@@ -139,6 +172,15 @@ public final class ContactEpisodeRuntime {
     }
 
     /** Read or clear counters, with pending work derived from the current authoritative book. */
+    /**
+     * Issue #651 (B4): what {@code collision stats} prints for the ground-crash driver.
+     *
+     * @param lines its counters and recent outcomes
+     */
+    public void useGroundCrash(java.util.function.Supplier<List<String>> lines) {
+        groundCrash = java.util.Objects.requireNonNull(lines, "lines");
+    }
+
     public List<String> stats(boolean reset) {
         if (reset) {
             statistics.reset();
@@ -168,7 +210,7 @@ public final class ContactEpisodeRuntime {
         List<String> lines = new ArrayList<>();
         lines.add("collision stats since reset: candidate-pairs=" + counts.candidatePairs() + " sweeps="
                 + counts.sweeps() + " patches=" + counts.patches() + " cells-sampled=" + counts.cellsSampled()
-                + " cells-mutated=unavailable (#651)");
+                + " cells-mutated=see ground crash #651");
         lines.add("episodes: started=" + events.get(ContactEpisodeBook.EventKind.OPENED) + " closed="
                 + events.get(ContactEpisodeBook.EventKind.CLOSED) + " cancelled="
                 + events.get(ContactEpisodeBook.EventKind.CANCELLED) + " duplicates="
@@ -180,6 +222,9 @@ public final class ContactEpisodeRuntime {
                 + (pendingSaturated ? "+ (saturated)" : "") + " reserved=" + reserved
                 + (reservedSaturated ? "+ (saturated)" : "") + " ledger-mismatches="
                 + events.get(ContactEpisodeBook.EventKind.LEDGER_MISMATCH));
+        lines.addAll(groundCrash.get());
+        lines.add(coordinator.describe() + " journalBytes=" + journal.bytesWritten() + " journalFiles="
+                + journal.writes() + " dir=" + journal.directory());
         lines.add("witness reasons #645: " + counts.reasons());
         lines.add("episode events #647: " + events);
         long[] ticks = counts.tickNanos();
@@ -228,18 +273,69 @@ public final class ContactEpisodeRuntime {
     public void writeAll(long tick) {
         lastWrite = tick;
         long started = System.nanoTime();
+        boolean anyFailed = false;
         for (ContactEpisodeBook.ShardWrite write : book.drainDirty()) {
             try {
                 bytesWritten += store.write(write);
                 book.written(write);
             } catch (IOException | RuntimeException failed) {
                 writeFailures++;
+                anyFailed = true;
                 book.writeFailed(write);
                 LOGGER.error("Voidcraft contact episodes of {} could not be saved; tried again next write: {}",
                         write.ship(), failed.toString());
             }
         }
         lastWriteNanos = System.nanoTime() - started;
+        if (!anyFailed) {
+            // The book's saved ledger now holds every boot-time settlement: the journal need not answer them again.
+            for (var key : bootEntries) {
+                try {
+                    journal.remove(key);
+                } catch (IOException removeFailed) {
+                    LOGGER.warn("Voidcraft collision slice {} journal not removed: {}", key.text(),
+                            removeFailed.toString());
+                }
+            }
+            bootEntries = List.of();
+            coordinator.prune(tick, ContactEpisodeBook.CONTINUATION_TICKS + 200);
+        }
+    }
+
+    /** @return the coordinator every collision slice commits through (Issue #668) */
+    public dev.voidcraft.domain.collision.ContactSliceCoordinator coordinator() {
+        return coordinator;
+    }
+
+    /**
+     * {@code -Dvoidcraft.collision.faultPause=<after-reserve|between-commits|before-acknowledge|before-publish>},
+     * honoured only with the developer flag: the server thread blocks at that point of the first slice to reach it,
+     * so a harness can {@code kill -KILL} it exactly there (the transporter's and the planet transfer's pattern).
+     */
+    private static dev.voidcraft.domain.collision.ContactSliceCoordinator.Faults faultPause() {
+        if (!Boolean.getBoolean("voidcraft.devCommands")) {
+            return dev.voidcraft.domain.collision.ContactSliceCoordinator.Faults.NONE;
+        }
+        var point = dev.voidcraft.domain.collision.ContactSliceCoordinator.FaultPoint.parse(
+                System.getProperty("voidcraft.collision.faultPause"));
+        if (point.isEmpty()) {
+            return dev.voidcraft.domain.collision.ContactSliceCoordinator.Faults.NONE;
+        }
+        LOGGER.warn("Voidcraft collision fault pause armed at {}", point.get().spelling());
+        return (reached, slice) -> {
+            if (reached != point.get()) {
+                return;
+            }
+            LOGGER.warn("Voidcraft collision fault pause reached {} slice={}", reached.spelling(), slice.causeRef());
+            while (true) {
+                try {
+                    Thread.sleep(1_000);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+        };
     }
 
     /**

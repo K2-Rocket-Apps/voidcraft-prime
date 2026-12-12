@@ -38,6 +38,12 @@ public final class MechanicalWork {
         // Compare force with yield * area without dividing a subnormal force or overflowing at a huge area.
         double area = load.areaSquareMetres();
         boolean yielded = area <= Double.MAX_VALUE / yieldPa && Math.fma(area, yieldPa, -load.forceNewtons()) <= 0;
+        if (load.mode() == Mode.SHEAR && load.loading() == Loading.DYNAMIC && load.forceNewtons() > 0) {
+            // Issue #676 (C9): a sliding surface touches only at its asperity tips, whose real contact pressure is at
+            // the material's yield whatever the nominal pressure (Archard). Any loaded slide abrades; the friction
+            // work it was given and the shear work per cell decide how much, never the nominal pressure.
+            yielded = true;
+        }
         if (!yielded || load.loading() == Loading.STATIC || authorized.value() == 0) {
             return new Result(yielded, before, before, Joules.ZERO, authorized);
         }

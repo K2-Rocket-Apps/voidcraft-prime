@@ -142,8 +142,9 @@ class ShipAlertProjectorTest {
         // HELD BY TRACTOR BEAM and the unlocated UNAUTHORIZED TRANSPORT SIGNATURE (ADR-0152 Amendment 15) are among the
         // four announced kinds past it. ADR-0171 Amendment 5's five announced emergency warp kinds (authorised,
         // charging, engaging and the two failures) are announced to everyone aboard and rank below these eight, so
-        // they are rolled up too: nine in all.
-        assertEquals(9, projection.rolledUp(), "the nine announced kinds past the cap are counted; seated-only"
+        // they are rolled up too. Issue #685's HULL CRUSHED is announced (a crash is felt on every deck) and ranks
+        // below the eight as well: ten in all.
+        assertEquals(10, projection.rolledUp(), "the ten announced kinds past the cap are counted; seated-only"
                 + " kinds are not");
         assertTrue(projection.entries().stream().allMatch(entry -> entry.subject().isEmpty()));
     }

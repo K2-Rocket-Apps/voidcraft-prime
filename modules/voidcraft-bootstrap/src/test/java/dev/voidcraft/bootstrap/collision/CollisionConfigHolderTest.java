@@ -95,12 +95,12 @@ class CollisionConfigHolderTest {
 
     @Test
     void aGateTurnedOnBeforeItsBehaviourExistsLeavesCollisionsOff() throws IOException {
-        Files.writeString(file(), "gate.shipShipDamage=true\n");
+        Files.writeString(file(), "gate.kineticShields=true\n");
         CollisionConfigHolder holder = new CollisionConfigHolder(dir, () -> null);
         assertEquals(CollisionConfigLoad.Outcome.REFUSED, holder.current().outcome());
         assertFalse(holder.config().anyGateOn());
-        assertTrue(holder.current().bootLine().contains("shipShipDamage")
-                && holder.current().bootLine().contains("C2 #669"), holder.current().bootLine());
+        assertTrue(holder.current().bootLine().contains("kineticShields")
+                && holder.current().bootLine().contains("C5 #672"), holder.current().bootLine());
     }
 
     @Test

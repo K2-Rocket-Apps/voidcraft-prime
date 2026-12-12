@@ -28,7 +28,7 @@ once everything is rebuilt, repaired, sealed, fed and put out.
 
 ## The vocabulary
 
-Twenty-seven typed alerts (`dev.voidcraft.model.alert.ShipAlertKind`), worst first within a severity.
+Typed alerts (`dev.voidcraft.model.alert.ShipAlertKind`), worst first within a severity.
 Every one is a translation key (`voidcraft.ship_alert.<kind>`); nothing on the wire is text.
 
 | Alert | Severity | Relevant to | Names | Also shown to | Raised by |
@@ -58,6 +58,7 @@ Every one is a translation key (`voidcraft.ship_alert.<kind>`); nothing on the w
 | REACTOR OFFLINE | caution | Engineering | the reactor | its level, via the lights | a reactor not producing |
 | SHIELDS HIT | caution | Tactical | the region | everyone aboard | a committed shield impact (not a fully bypassed one) |
 | POINT DEFENSE ENGAGING | caution | Tactical | nothing | everyone aboard | a point-defense volley |
+| HULL CRUSHED | caution–warning | Helm, Damage Control | the first cell the slice changed | everyone aboard | a committed collision slice (a crash with the ground or another ship): warning when it crushed a block away, caution when it only dented the hull; one alert per crash that updates, never a HULL BREACH event (Issue #685) |
 
 "Relevant to" is what the standard `StationPermissions` table routes it to, via each kind's command
 domains; a server that changes the table changes the routing.

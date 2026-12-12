@@ -35,7 +35,9 @@ import java.util.zip.CRC32;
 public final class ContactEpisodeCodec {
 
     /** The schema this build writes and reads. */
-    public static final short VERSION = 1;
+    public static final short VERSION = 2;
+    /** The schema before Issue #664 (B6) stored each episode's contact authorization; read as an impact. */
+    public static final short VERSION_WITHOUT_AUTHORIZATION = 1;
     /** The largest shard file this build reads or writes. */
     public static final int MAX_BYTES = 256 * 1024;
     /** The most episodes one shard holds. */
@@ -127,7 +129,7 @@ public final class ContactEpisodeCodec {
             if (version > VERSION) {
                 throw new NewerEpisodeSchemaException("schema " + version + " is newer than " + VERSION);
             }
-            if (version != VERSION) {
+            if (version != VERSION && version != VERSION_WITHOUT_AUTHORIZATION) {
                 throw new CorruptEpisodeFileException("unknown schema " + version);
             }
             CRC32 crc = new CRC32();
@@ -147,7 +149,7 @@ public final class ContactEpisodeCodec {
             }
             List<EpisodeRecord> episodes = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
-                EpisodeRecord episode = read(in);
+                EpisodeRecord episode = read(in, version);
                 if (!episode.id().a().equals(expected)) {
                     throw new CorruptEpisodeFileException(episode.id() + " does not belong to " + expected);
                 }
@@ -243,9 +245,15 @@ public final class ContactEpisodeCodec {
         out.writeLong(e.openedTick());
         out.writeLong(e.progressTick());
         out.writeLong(e.dormantSince());
+        ContactAuthorization authorization = e.authorization();
+        out.writeByte(authorization.kind().ordinal());
+        out.writeByte(authorization.cause().ordinal());
+        out.writeDouble(authorization.tolerance());
+        out.writeDouble(authorization.closingSpeed());
+        out.writeBoolean(authorization.exceeded());
     }
 
-    private static EpisodeRecord read(DataInputStream in) throws IOException {
+    private static EpisodeRecord read(DataInputStream in, short version) throws IOException {
         DimensionKey dimension = new DimensionKey(readString(in), readString(in));
         ShipKey a = new ShipKey(in.readLong());
         long bValue = in.readLong();
@@ -315,9 +323,18 @@ public final class ContactEpisodeCodec {
                     pick(EpisodeState.values(), in.readUnsignedByte()),
                     pick(EpisodeReason.values(), in.readUnsignedByte()), in.readLong(), readMark(in)));
         }
+        long openedTick = in.readLong();
+        long progressTick = in.readLong();
+        long dormantSince = in.readLong();
+        ContactAuthorization authorization = ContactAuthorization.LEGACY;
+        if (version >= VERSION) {
+            authorization = new ContactAuthorization(pick(ContactAuthorization.Kind.values(), in.readUnsignedByte()),
+                    pick(ContactAuthorization.Cause.values(), in.readUnsignedByte()), in.readDouble(),
+                    in.readDouble(), in.readBoolean());
+        }
         return new EpisodeRecord(id, handleA, handleB, state, held, patches, first, last, watermark, apart,
                 separated, armed, pulses, continuing, entries, slices, nextSlice, ledger, sequence, history,
-                in.readLong(), in.readLong(), in.readLong());
+                openedTick, progressTick, dormantSince, authorization);
     }
 
     private static <T> T pick(T[] values, int ordinal) throws IOException {

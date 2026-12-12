@@ -435,3 +435,424 @@ cell, block or component of either hull. With `-Dvoidcraft.bridgeDiagnostics=tru
   backend, a hull dropped on stone and rested 600 ticks, and a hull rammed into another at 10 m/s, each read back
   through `collision episodes` and judged PASS/FAIL: one pulse per impact, none from the rest, the ledger balances,
   every joule `GATE_OFF`, the range's reset ends it, and no file is left.
+
+## Authorized soft contact (Issue #664, B6)
+
+Many workflows put a ship in contact with something on purpose, or make her appear where she overlaps it. Each could
+wreck ships on a server once collisions deal damage. `ContactAuthorizations` (domain) is the one place that classifies
+a contact, **once, when its episode opens**; the decision (`ContactAuthorization`: kind, cause, tolerance, closing
+speed, whether it was exceeded) is stored on the episode (shard schema 2; a schema 1 shard reads as an ordinary
+impact), so a restart never reclassifies it. `inspect collision` prints it as `authorization #664: ...` and the grants
+the ship holds as `grants #664: ...`.
+
+| Kind | Granted by | Scope | Tolerance | Ends |
+|---|---|---|---|---|
+| `RECOVERY` (`CREATED`) | ship lifecycle `DISCOVERED -> ACTIVE` (assembled, spawned, copied, built from content, launched, loaded) | any body | 12 m/s | seen with no contact for 10 consecutive steps after at least 20, or 200 ticks |
+| `RECOVERY` (`TELEPORTED`, `DIMENSION_CHANGED`, `NEW_INCARNATION`) | A2's tracker refusing a step for that reason (`/vs teleport`, `space go`, a dimension change); a scenario turning a ship in place; `WarpRuntime` letting a held hull go; `PlanetRuntime` ending an arrival's crew hold | any body | 12 m/s | as above |
+| `RECOVERY` (`INITIAL_OVERLAP`) | A2 seeing a ship begin a step in overlap with a body it was never seen to reach; **once per ship per boot** until a teleport, dimension change or new incarnation | that body only | 12 m/s | as above |
+| `RECOVERY` (`BAY_LAUNCH`) | `HangarService` when a launch completes | her carrier only | 12 m/s | as above |
+| `RECOVERY` (`MATCH_STAGING`) | `MatchRuntime` when a ship is sided at staging; at reset her open episodes end `FORGOTTEN` first | any body | 12 m/s | as above |
+| `SUPPORTED` (`SPAWN_PAD`, `DRYDOCK`) | a scenario, spawn or drydock clamp letting a held ship go (`holdStill(false)`) | the world | 10 m/s (a 4 m drop is 8.9 m/s) | seen clear of everything (lifted off) as above, or 600 ticks |
+| `CONTROLLED` (`BAY_RECOVERY`) | `HangarService` each tick a recovery runs | craft and carrier | 5 m/s | 40 ticks after the last refresh |
+| `CONTROLLED` (`TRACTOR_DOCK`) | a tractor link latching or changing into DOCK | emitter ship and that target | 5 m/s | that link leaving DOCK or ending (12,000 ticks at most) |
+
+Rules: a grant only ever removes impact work, only for its ship and scope, only until it ends, and only while the
+closing speed at first contact is at or under its tolerance. Above it the episode is an **impact** with
+`exceeded=true` (a 60 m/s "docking" is a ram). A grant a tracker result started is never kept alive by the same
+result repeating. A soft episode never hides a later real impact on the same pair: when a validated witness arrives
+that the grants in force no longer cover (expired, or above tolerance), the soft episode (which holds no work) ends
+`CANCELLED` with reason `AUTHORIZATION_ENDED` and that witness opens an episode of its own. TOW grants nothing: a towed ship striking her tug is an impact. A
+grant named by either participant covers the pair. Anything unrecognized is an impact, classified by A2. A soft
+episode admits no pulse and stays open until the bodies separate, so nothing in the same contact can admit one later;
+`EpisodeRecord` refuses a soft record that carries work. Resting, sleep and wake, chunk loads and `timescale`-skipped
+ticks never open an episode by themselves (A2 classifies them as rest or refuses them). Grants are server state only,
+never persisted or replicated, written by server systems through `SoftContactGrants` (bootstrap); no client packet or
+player command reaches it. Bounded: 8 grants a ship, 4,096 ships, O(grants of the two participants) per opened
+episode, and a settle pass over ships holding a grant only.
+
+Known limits: a recovering ship (at most 200 ticks) takes no damage from any body closing at 12 m/s or less (the issue
+asks for "no impact energy from any overlap"); a pad or clamp grant covers the whole world, not a region, for 10 m/s
+or less until she is seen clear of everything; `CONTROLLED` checks relative speed but not alignment (issue section 3.2
+asks for both); match countdown has no hook of its own (staging and reset do).
+
+Verification: `ContactAuthorizationTest` (every rule positive and negative, the 60 m/s dock, a third body ramming a
+recovering ship, expiry by observed state and by timer, a soft contact followed by a real hit on the same pair, a
+repeated overlap granted once, resting ships purging expired grants, per-target DOCK revocation, the codec and a later
+boot, schema 1, the inspector, bounds).
+The live list in #664 section 7 (sandbox, spawn, hangar, capture, copy, teleport, restart, match) needs the A6 range's
+cases and has not been run yet.
+
+
+## Ground contact policy (Issue #650, B3)
+
+`GroundContactPolicy` names how a ship met the world from what was measured: the solved contact normal (B toward A),
+the closing and sliding speed at the contact point (#646), the authorization the episode opened under (#664) and the
+world cell's own material and collision shape (`CollisionMaterialPort`). It decides no work and admits no pulse:
+ContactMath and the episode book still do, and #649's planner still picks the cells. It is printed by
+`/voidcraftdev inspect collision <ship>` as `ground #650: <kind> facing=<facing> surface=<surface> closing=… sliding=…`.
+
+| Kind | Rule |
+|---|---|
+| `TRANSIENT` | the episode opened under a recovery grant (teleport, assembly, dimension change, overlap, staging) |
+| `SUPPORTED` | it opened under a pad, clamp, bay or tractor-dock grant |
+| `REST` | closing speed under 0.25 m/s: support, never impact |
+| `SLIDE` | sliding more than three times faster than closing: a scrape |
+| `FLOOR_IMPACT` | closing onto a surface whose normal is within about 25° of up |
+| `OVERHEAD_IMPACT` | closing onto one within about 25° of down: an overhang struck from below, however the centre moves |
+| `WALL_IMPACT` | the normal is within about 17° of horizontal |
+| `SLOPE_IMPACT` | anything between |
+| `UNKNOWN` | not terrain, or the kinematics were refused |
+
+Surfaces: `SOFT` (a full cell of hardness 0.6 or less: dirt, sand, grass, gravel, snow), `RIGID` (any other full
+cell), `PARTIAL` (a slab, stair, fence or other partial shape, never treated as a flat floor), `UNBREAKABLE` (hardness
+below zero), `NONE` (no collision shape: fluids, decoration) and `UNKNOWN` (not read: unloaded or refused, never air).
+There is deliberately no "safe below N m/s" rule here: whether a contact does damage is the work ContactMath admits
+against the materials #649 plans, and landing gear (#665) is where a mechanical tolerance belongs.
+
+What B3 inherits rather than re-implements: a ship resting on the ground opens one episode and admits one pulse, and
+10,000 ticks of rest add none (A4's separation rule); a parked ship dropped or driven into the ground again opens a new
+episode with one new pulse; a teleport, assembly, pad, clamp, dock or bay contact is soft (B6); unloaded or unread
+ground is refused by the witness (A2), never treated as air. The world is never edited by a collision.
+
+The range's `b3-*` cases (`scripts/collision-range-smoke.sh b3-drop-stone-10 …`) drop a hull at 10, 30 and 100 m/s
+onto stone, at 30 m/s onto dirt and at 10 m/s onto a slab pad, drive one up into an overhang at 30 m/s and along a
+ramp at 20 m/s, and fly one 10 m over a pad at 100 m/s. The driver reads each new terrain episode's `ground #650`
+line from the live inspector and prints PASS/FAIL against the expected kind and surface, and that the pass opened
+no ground episode at all.
+
+## Ground-crash damage (Issue #651, B4)
+
+`GroundCrashDriver` (domain) is the one path by which a ship hitting the world's terrain damages her own hull. It
+consumes only work the episode book (A4) has already admitted, and it changes blocks only through the damage
+engine's contact ingress (B5, ADR-0177). It never calls `setBlock`, sends a blast sphere or casts a ray.
+
+**P7**, before the damage queue resolves, it takes at most four open terrain episodes with pending work per tick:
+
+1. It refuses while `shipTerrainDamage` is off, the dimension is switched off, or the episode is deferred, waiting
+   for settlement or ended.
+2. It refuses while a defensive layer is up. That means a shield face with emitters, capacity and charge
+   (enabled and not collapsed), or hull polarization (`DamageEngine.contactDefenseUp`). Contact through a shield
+   (#672) and polarization under impact (#674) are later slices. Until they land, a crash into a raised defense
+   deals nothing, so it can never reach the hull through it unnoticed.
+3. It measures the footprint (`GroundContactColumns`). The witnessed exterior cell and the eight cells beside it on
+   the contact plane are each clipped against the world cell beneath them, using both cells' resident collision
+   shapes (a slab is half a cell). This is done at the compression pose: the first-contact pose advanced by the
+   pre-contact point velocity for one physics step. A cell with air beneath it contributes nothing.
+4. It loads every column with the measured impact force spread over the measured area:
+   `pressure = effective normal mass × closing speed / step / area`. The effective mass is A3's trace value when
+   there is one, otherwise the body's mass. A heavier or faster hull therefore crushes more, and a broad keel
+   spreads the same blow thinner. Hull plate yields at 500 kPa on impact, so a soft touchdown yields nothing.
+5. It previews one bounded crush slice with the engine's own planner (`DamageEngine.contactPlanner()`, up to 256
+   scans and 64 mutations).
+6. It converts the slice's joules to EU through the one calibration (`MechanicalToGameEnergy`). Without a
+   calibration nothing is reserved or damaged.
+7. It reserves exactly the slice's joules under the cause `collision:<episode>:<slice>`, and admits the slice.
+
+**P8**, after the damage commit, it commits each admitted slice. It then acknowledges the slice `COMMITTED` with
+the joules consumed and the EU granted, and adopts the plan's next cursor. A refused commit is acknowledged
+`ROLLED_BACK`: the slice's work returns to pending and the cursor keeps its pre-preview frontier
+(`retryAfterRollback`).
+
+An episode whose patch finished, or that has no footprint, is not planned again. Its remaining work stays in the
+ledger until the book closes the episode.
+
+`/voidcraftdev collision stats` prints the line
+`ground crash #651: committed=… joules=… cells=… rolledBack=… cursors=… lastRefusal=…` and the last six outcomes.
+
+### Verification
+
+- `GroundContactColumnsTest`: a flat keel gives nine columns, a one-cell tip one, a ledge six, a slab its own half
+  cell, and a ship against a ship none.
+- `GroundCrashDriverIntegrationTest` (adapter-fake) runs the real `DamageEngine`, the real B2 planner and a real
+  episode book:
+  - a 20 t hull landing at 60 m/s loses keel blocks, and the slice's work is conserved and settled;
+  - later ticks carry the same episode on;
+  - without the gate or a calibration nothing is reserved;
+  - a raised shield gates the crash off;
+  - a 1.5 m/s touchdown crushes nothing.
+- Live: `COLLISION_CLIENT=1 COLLISION_VIDEO=1 scripts/collision-range-smoke.sh b4-drop-stone-40 b4-drop-stone-1 ...`
+  (see [`collision-range.md`](collision-range.md)).
+
+### Not yet covered
+
+- Contact through a raised shield or polarized hull: gated off, #672 and #674.
+- Ship-against-ship damage: C1 and C2.
+- Terrain deformation: B9.
+- The issue's material matrix, three hull sizes, two-client and restart acceptance: these are tracked on #651
+  itself.
+
+## The slice coordinator and its journal (Issue #668, C1)
+
+Every collision slice's damage is committed through `ContactSliceCoordinator` ([ADR-0169](decisions/0169-contact-episodes-work-ledger-and-the-two-ship-coordinator.md)
+"D9 as built"): one reservation for both sides in P7, journalled before anything is staged; in P8 a preflight of every
+side in ship-key order (`DamageEngine.preflightContact`, which mutates nothing), then each side's commit in ship-key
+order, each recorded in the journal as `COMMITTING` before it runs and `COMMITTED` after. A transient fault on either
+side rolls the whole slice back; a protected, nonresident or absent side has its share refused by name and the other
+side commits only its own share. The ground-crash driver (#651) commits through it too.
+
+The journal is `<world>/voidcraft/collision/slices/slice-<generation>-<ordinal>-<n>.journal`, one small text file per
+slice in flight, deleted once the episode shards hold the settlement. At boot it answers the book's commit probe, so
+a slice committed before a crash is settled from what committed and never committed again; a side whose commit never
+started goes back to pending. An unreadable file is set aside as `.unreadable` and its episode's reserved slices are
+refused in full. `collision stats` prints the coordinator line (`committed`, `rolledBack`, `refused`, `journalHeld`,
+`journalWrites`, `journalMeanMs`, `journalBytes`).
+
+`-Dvoidcraft.collision.faultPause=after-reserve|between-commits|before-acknowledge|before-publish` (with the developer
+flag only) blocks the server thread at that point of the first slice to reach it and logs
+`collision fault pause reached`, for a `kill -KILL` harness.
+
+## Broad flat landings (live finding, 2026-12-12)
+
+A flat keel that lands off the block grid touches up to four ground cells under every hull cell in the same instant.
+The tracker used to discard a pair whose simultaneous first-contact patches exceeded `MAX_PATCHES_PER_PAIR` (128) as
+`BUDGET`; a 7x7 test hull dropped at 38 m/s was therefore never witnessed, and only its 1.4 m/s rebound was. It now
+keeps the first 128 in its fixed visiting order and witnesses the impact from them
+(`CollisionWitnessBroadFaceTest`, a 12x12 keel making 576 patches).
+
+## Ship-against-ship crush (Issue #669, C2)
+
+`ShipCrashDriver` is the two-hull counterpart of the ground-crash driver, behind its own gate
+(`gate.shipShipDamage`, `CollisionGate.SHIP_SHIP_DAMAGE`). For each open episode between two ships with pending work:
+
+1. **Measure both hulls.** `ShipContactColumns` clips the witnessed exterior cell of each hull, and the eight beside
+   it on the contact plane, against the other hull's resident cell beyond it (`ContactFootprint`), at the pose one
+   physics step of pre-contact *relative* point velocity would have reached. Each hull gets a patch of its own on the
+   same episode patch ordinal.
+2. **Divide the work once.** `ContactCrushPlanner.front` reads each patch's layers along its own inward normal (the
+   integrity work left in each depth, its weakest impact yield; a rigid or protected cell never yields), and
+   `CoupledCrushFront.split` divides the episode's pending joules: the front that yields at the lower pressure takes
+   work until its layer is crushed, equal fronts (within 1%) share by compliance, and below both yields, or once a
+   hull is passed through, the rest is retained (not deformation). The force is common to both hulls
+   (effective normal mass times closing speed over one step); each hull's own patch is loaded with that force over its
+   own measured area. No ship name, class, mass or block count enters the division.
+3. **One slice, both sides.** Each tick each hull's cursor previews one bounded slice; the coordinator (C1) reserves
+   both shares under one sequence, both are admitted, and in P8 each side commits at most once in ship-key order. A
+   hull whose share is refused for good (protected, not loaded) stops; the other's damage stands. A slice neither
+   commits returns to pending and both cursors retry. A hull that spent nothing in a slice its partner committed is
+   carried to the next sequence (`ContactCrushPlanner.resequence`).
+
+A raised shield face or hull polarization on **either** ship gates the episode off (`gated: A shield up`): body
+against bubble (#672), shield against shield (#673) and polarization under impact (#674) come later, and a ram never
+reaches a hull through a defence.
+
+`collision stats` prints `ship crash #669: committed= joulesA= joulesB= cellsA= cellsB= rolledBack= cursors=
+lastRefusal=`, then each episode's split (`split <rule> retained= pressure= joulesA= joulesB=`) and each slice.
+
+### Verification
+
+- `CoupledCrushFrontTest`: equal materials split to the joule, a rigid side sends everything to the soft one, the
+  weaker front crushes first then armour behind it shares evenly, below both yields nothing deforms, a passed-through
+  hull retains the rest, 5,000 random fronts never create or lose a joule, and swapping A and B mirrors the split.
+- `ShipCrashDriverIntegrationTest` (real `DamageEngine`, fake ships): two plate hulls both lose integrity in the first
+  slice, split evenly; plate into belt armour puts the work on the plate and leaves the armour untouched; a target
+  moving away generates less work; no gate, no damage; a shield on either hull gates the ram; every consumed joule is
+  one side's committed slice.
+- Live: `scripts/collision-range-smoke.sh c2-ram-plate-40 c2-ram-armor-40 c2-ram-plate-2` rams a plate hull at 40 m/s
+  into a resting plate hull (both must commit), into a belt-armour hull (the plate rammer must take more) and at
+  2 m/s (nothing commits), judged from `collision stats`.
+
+## Scrapes and glancing blows (Issue #676, C9)
+
+With `gate.scrapeDamage=true`, a contact that keeps sliding does sliding work every step it slips, and that work wears
+the surface it slides over (`W_slide`, master plan §3.4).
+
+- **The witness.** A hull resting on a full ground cell (or two hulls already overlapping flank to flank) meets no new
+  cell as it slides, so the swept test sees only the standing overlap. `CollisionWitnessTracker` witnesses that as a
+  `VALIDATED` result with reason `SLIDING` when the measured slip at the contact is at least 0.5 m/s, motion along the
+  normal is under 1 m/s, and the engine's measured response holds them together: the ground supporting at least half
+  the hull's weight over the step, or a separating response of at least 0.01 m/s between two hulls. The keel's own
+  overlap of the next cell of the same floor layer is that floor, not an obstacle; a step whose top is above the layer
+  is kept. A sliding witness's closing speed is a 1 mm/s floor, so it puts no measurable impact work on an episode.
+- **The work.** `ContactEpisodeBook` admits each slipping step's `SlideMeasure` (friction 0.45 times the measured normal
+  force times the slip over the step, capped at the pair's measured tangential energy loss) as a rolling `SLIDE` ledger
+  entry. No slip, no work; a resting hull under static friction admits nothing.
+- **The wear.** `GroundCrashDriver` (and `ShipCrashDriver` for pairs) plans a scrape patch over the surface columns under
+  the contact and spends the admitted work in shear (`MechanicalWork.Mode.SHEAR`). A sliding surface touches only at its
+  asperity tips, whose real contact pressure is at yield whatever the nominal pressure (Archard), so any loaded slide
+  abrades; the work and each cell's shear work decide how much, surface layer first.
+
+### Verification
+
+- `CollisionWitnessTrackerTest`: a keel sliding a centimetre into a floor is witnessed from its slip and support; one not
+  held up is not; two hulls sliding flank to flank are witnessed from their slip and separating response.
+- `GroundCrashDriverIntegrationTest`: a hard belly slide wears only the keel layer and balances the ledger; a slide under
+  the hull's own weight still wears the keel; capital armour wears less than plate; a hull resting without slip is never
+  scraped.
+- Live: `scripts/collision-range-smoke.sh c9-slide-stone-12 c9-graze-ships-30`. The first live run (2026-12-12) found
+  both gaps above: no sliding witness at all (every step was an initial overlap or a seam "hit"), and at 30 m/s the
+  hull left the 33 m pad, so the slide case runs at 12 m/s.
+
+### Not yet covered
+
+Frictional heat: hull cells have no thermal seam, so frictional work warms nothing (a named gap, as the issue allows).
+
+## Collision events and effects (Issue #683, E1)
+
+A committed collision is drawn on the struck hull, from authoritative outcomes only.
+
+- **Cue.** In P8, once a slice committed, `GroundCrashDriver` and `ShipCrashDriver` offer one `CollisionCue` per
+  committed hull to `CollisionCueBook`. A rolled-back, refused or protected slice offers none. A cue carries:
+  - the ship key and the episode;
+  - the kind: `CRUSH`, or `SCRAPE` for a C9 wear slice;
+  - the ship-local anchor: the centroid of the cells the slice took, or the patch centroid when it took none;
+  - the struck face's outward normal;
+  - a band from the committed joules: `LIGHT` < 1 MJ ≤ `MODERATE` < 10 MJ ≤ `HEAVY` < 100 MJ ≤ `SEVERE`;
+  - for a scrape, a track end up to 6 m along the way the hull slid.
+- **Book cap.** The book holds 64 cues a tick. Past that a decorative cue is dropped first, then the newest, and
+  every drop is counted.
+- **Wire.** `CollisionEventWire`, `voidcraft:collision_event`, server to client: a version byte, then 1 to 16
+  events. Each event carries the client-facing ship id, never the server key, and the episode's generation and
+  ordinal. Ship-local points are doubles: shipyard coordinates sit near 28 million, where a float resolves only 2 m.
+  The decoder refuses:
+  - a wrong version;
+  - a bad ordinal;
+  - a non-finite coordinate;
+  - a normal that is not unit length;
+  - a track end on anything but a scrape;
+  - a short or long buffer;
+  - anything over 1,522 bytes.
+- **Who is sent it.** `CollisionEventProjection` (bootstrap) drains the book every server tick. It sends each player
+  in the ship's dimension within 160 m of the anchor at most 16 events a tick (`overflow` counts the rest). A ship
+  her stealth field hides is not shown to anyone who is not aboard her, the same rule as ADR-0148's hull field
+  events. The D1 crack overlays (`DentProjection`) now follow that rule too. Nothing is replayed to a late joiner;
+  the world already shows the damage.
+- **Drawing.** `CollisionEffectsClient` carries the anchor into the world with the ship's current render transform,
+  so a burst lands on a moving, turning hull.
+  - `CollisionEffectPlan` asks for at most 16 particles an event: sparks and smoke for a crush; for a scrape, sparks
+    at up to 8 points along the track.
+  - The particles come out of the shared hull-spark budget (`HullImpactSparkBudget`, capped per tick by the
+    graphics preset's `hullSparksPerTick`), so a burst of collisions costs no more than a burst of weapon hits.
+  - The layout is seeded by the event, so two clients draw the same burst.
+  - A shield contact and an absorbed blow ask for nothing here. Their own presentations draw them when C5 and C7
+    send those kinds.
+  - The first 64 effects of a session are logged on `voidcraft/collision` (`collision vfx CRUSH HEAVY ship=…
+    at=(…) particles=…`), as evidence of where they were drawn.
+- **Kill switch.** `-Dvoidcraft.collisionVfx=off` draws nothing and changes nothing else.
+- **Diagnostics.** `collision stats` prints `collision cues #683: offered= dropped= drained= pending=; sent= bytes=
+  overflow= unplaced=` and the dent presenter's line.
+
+### Verification
+
+- `CollisionEventWireTest`: a full batch of every kind round-trips under its ceiling, and a shipyard anchor keeps its
+  half block. A wrong version, too many events, a bad kind, a non-unit normal, a NaN, a stray track end, and a short,
+  long or oversized buffer are each refused.
+- `CollisionCueBookTest`: a 100-contact burst keeps 64 cues and every crush over every scuff; a full book refuses
+  and counts.
+- `CollisionEffectPlanTest`: no kind or band asks for more than 16 particles; a crush gets only its grant and bursts
+  out through the struck face; a scrape trail runs from its anchor to its end over 8 points; the same event gives
+  the same burst.
+- `GroundCrashDriverIntegrationTest`: a hard landing gives one crush cue at the keel facing down, and a belly slide
+  gives scrape cues whose tracks run the way the hull slid.
+- Live: the filmed collision range run carries a real client. Its log holds the drawn effects and the server's
+  `collision stats` holds what was sent.
+
+### Not yet covered
+
+- `BREACH` and `CONTACT_CUE` are defined but not yet emitted. `SHIELD_CONTACT` and `FIELD_ABSORB` wait for C5 and
+  C7.
+- Frame-time percentiles with effects on and off on an Endeavour and a Tempest crush.
+- The renderer matrix (vanilla, Sodium, Iris) needs a real GPU display, not this container's Xvfb.
+- A graphics-page switch: only the system property turns the effects off for now.
+
+## Structural shock (Issue #679, D3)
+
+A hard impact shakes the machinery near it even where no block is crushed. With `gate.structuralShock=true` (and
+`gate.shipTerrainDamage`), the first slice of a ground crash reserves `caps.shock_permille` thousandths of the episode's
+pending work (default 20, ceiling 250) *before* the crush is planned, so crush plus shock never exceeds what the episode
+generated. `0` leaves the crash exactly as it is with the gate off.
+
+Issue #682 (D6) adds the inertial dampers' ratings to the same file: `damper.standard_acceleration` and
+`damper.capital_acceleration` (m/s^2, refused below the 24 m/s^2 ordinary-flight floor), `damper.standard_pulse` and
+`damper.capital_pulse` (m/s of velocity change), `damper.recovery_permille` (a second) and `damper.transient_joules`
+(per absorbed m/s). See [ADR-0079](decisions/0079-artificial-gravity-and-inertial-dampers.md) Amendment 4.
+
+`StructuralShock` spends that share in the same P7 plan and P8 commit as the crush (`ContactDamagePlan.withShock`):
+
+- the wave starts at the patch's exterior cells and travels breadth-first through **occupied cells only**, at most
+  `MAX_RADIUS` (8) steps and `MAX_CELLS` (256) cells, in a fixed cell order, so the result does not depend on the order
+  witnesses or columns arrived in;
+- each cell passes on 600 thousandths of what reached it, a structural rib or bulkhead plating 850, and air nothing: a
+  gap stops it;
+- a component cell takes integrity points at its block's sensitivity (reactors 1000, computers and arrays 900, engines
+  and thrusters 800, emitters 700, consoles and seats 600, conduits 300, other machinery 500) and its own crush work per
+  point, and its components lose the same points as health (`ComponentStrike.healthAfterCellDamage`);
+- a shock never takes a cell's last point, so it removes no block, and it strikes no cell the same slice's crush already
+  changes;
+- at most `MAX_STRIKES` (8) components, each strike's joules taken from what is left of the share, nearest first; what
+  the strikes do not spend stays in the episode's ledger as unspent work.
+
+Only the first committed slice of an episode carries a shock: a hull resting or re-witnessed on the same episode adds
+none. Every strike is one `shock <block> at <cell> distance=<n> components=<key>:<before>-><after>` outcome in
+`/voidcraftdev collision stats`, and the driver's line counts `shocks=` and `shockJoules=`. Revalidation at P8 rechecks
+each struck cell (protection, occupancy, material, integrity and the same strikes); any change re-plans the slice.
+
+### Verification
+
+- `StructuralShockTest`: attenuation with distance, an air gap stops the wave, a rib carries further than plate, the
+  last point is never taken, the strike cap, and 200 random hulls whose strikes sum to the result's spend, never exceed
+  the share and do not depend on seed order.
+- `GroundCrashDriverIntegrationTest.aHardLandingShakesTheEngineAboveTheKeelWithoutRemovingABlockOfIt`: a 60 m/s
+  landing through P7 and P8 costs an engine on the deck health, leaves its block, conserves the ledger, and a repeated
+  witness adds no second shock; `aZeroShockShareIsTheSameCrashAsTheGateOff`.
+- Live: `scripts/collision-range-smoke.sh d3-drop-engine-40` drops a plate hull carrying a `voidcraft:main_engine`
+  (range hull material `hull_plate_engine`) onto stone with the gate on and judges the engine's strike from the server's
+  outcome lines.
+
+### Not yet covered
+
+Ship-against-ship rams carry no shock yet (`ShipCrashDriver` plans none); scrapes carry none by design.
+
+## Crew effects (Issue #681, D5)
+
+`gate.crewEffects` lets an admitted crash pulse reach the players aboard the hull (ADR-0079 Amendment 5). The episode
+book queues one `CrewPulse` per hull per admitted impact (the hull's measured change of velocity and spin across the
+response, from A2's witness), and `CrewEffectsHook` drains it after P8, so a pulse that the gate, the dimension or damage
+protection refused reaches nobody. `CrewEffects` assesses each player once a pulse (`CrewPulseLedger`) and charges the
+serving damper (Issue #682) once a pulse a field; `CrewJolt` turns the felt change into a tier. The outcome is logged as
+`crew <ship> <player> <tier> <posture> felt= absorbed= health= generator= episode= pulse= tick=` on
+`voidcraft/collision`, and `collision stats` prints a `crew effects #681:` line with the tier counts.
+
+- Unit: `CrewJoltTest` (tiers, posture, deck direction, a slow push and ordinary flight feel nothing, the spin lever
+  arm, one ram on three dampers), `DamperCapacityTest`, and `DamperBookIntegrationTest` through real discovery and power
+  (two crew in one field share one damper charge, a pulse is felt once). `SlideWorkTest` checks one crew pulse a hull.
+- Live: `scripts/collision-range-smoke.sh d5-crew-endeavour-40` with `COLLISION_CLIENT=1` boards the real camera client
+  onto an Endeavour's bridge (`/voidcraftdev planet board`) as she is dropped onto the ground, and judges its tier from
+  the server's `crew` line.
+
+## Collision sound and shake (Issue #684, E2)
+
+Every committed collision event also plays a sound on the clients it is sent to, and a crash D5 judged reached a
+player shakes that player's view by what they felt after the dampers (`voidcraft:crew_jolt`, sent to them alone). The
+cue table, the voice and loop limits, the listener convention and the settings are in
+[`combat-audio.md`](combat-audio.md#the-collision-cues). Both are presentation only: nothing a client hears or feels
+changes what happened.
+
+## Crew alerts (Issue #685, E3, first slice)
+
+A committed collision slice (`DamageKind.CONTACT`) raises `HULL_CRUSHED` through `ShipAlertFeed`, not the weapons'
+`HULL_BREACH` event: WARNING when the slice crushed a block away, CAUTION when it only dented the hull, nothing for a
+slice of component shock alone. It names the first cell changed, lives 200 ticks and is announced to everyone aboard,
+so a crash's slices update one alert. The breach condition (`ShipConditionDerivation`) still holds while a crushed hull
+is open.
+
+Each hull's share of a committed slice is also an `ImpactReport` (`useImpacts` on both crash drivers), in the words its
+Helm is answered with, in the manner of a fire result: `IMPACT: FWD HULL 12.4 m/s`, or `SCRAPE: VENTRAL HULL 29.9 m/s`
+for a slide's track. The side is the face the blow came through (the patch's outward normal on her own axes, ties as
+the shield faces break them) and the speed the closing speed, or the slip for a scrape. The server logs each on
+`voidcraft/collision` as `impact ship#N <words> episode= joules= cells=`. `RecentImpacts` keeps each hull's last one for
+200 server ticks and the Helm projection carries it (`HelmImpactProjection`, seven bytes); the Helm console draws it
+above its panel and in the flight view.
+
+The Helm's collision warning is `CollisionWarning` (pure: two spheres moving straight, the time to first touch and the
+closing speed; CAUTION within 15 s and 10 m of margin, COLLISION when they touch within 5 s; the ground by the time to
+the first solid cell of a probe along her velocity). `HelmCollisionWatch` computes it at most once a tick, only for a
+ship whose Helm readout is being built, from the nearest 32 contacts her crew's sensor ledger discloses
+(`SensedCollisionContacts`: a cloaked or unscanned ship is never there, so it never warns, and the contact's token is
+not sent) and a probe of at most 64 cells and 256 m (`WorldTerrainProbe`) that loads no chunk: an unloaded cell is
+`TERRAIN NO DATA`, never clear. It rides in the Helm projection (`HelmWarningProjection`, seven bytes) and is drawn as
+`COLLISION CONTACT 4.8 s 40.0 m/s`. Lumen's `helm_status` renders both, so "computer, are we going to hit anything?"
+reads the same feed. Autopilot, `CourseKeeper` and ENGAGE ALL do not act on it (a separate issue).
+
+Still to come under E3: hard landing and gear overload (B7), shield impact (C5), polarization depleted (C7), support
+disconnected (D2), the warning on the seat HUD and flight strip, and the Damage Control, Engineering and MSD rows.
+

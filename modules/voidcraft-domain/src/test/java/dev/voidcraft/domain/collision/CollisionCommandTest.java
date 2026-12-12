@@ -21,6 +21,25 @@ class CollisionCommandTest {
     }
 
     @Test
+    void carveIsBoundedToTwoFacesAndTenThousandBlocks() {
+        var carve = (CollisionCommand.Carve) CollisionCommand.parse("carve 12 5000 front");
+        assertEquals(new CollisionCommand.Carve("12", 5000, "front"), carve);
+        for (String text : new String[] {"carve 12 0 front", "carve 12 10001 side", "carve 12 5 top",
+                "carve 12 5", "carve 12 1.5 side"}) {
+            assertThrows(IllegalArgumentException.class, () -> CollisionCommand.parse(text), text);
+        }
+    }
+
+    @Test
+    void shieldsAreOnlyStoodDownOrRaisedForOneShip() {
+        assertEquals(new CollisionCommand.Shields("12", false), CollisionCommand.parse("shields 12 off"));
+        assertEquals(new CollisionCommand.Shields("12", true), CollisionCommand.parse("shields 12 on"));
+        for (String text : new String[] {"shields 12", "shields 12 down", "shields 12 off now"}) {
+            assertThrows(IllegalArgumentException.class, () -> CollisionCommand.parse(text), text);
+        }
+    }
+
+    @Test
     void malformedOrUnboundedInputCannotReachMutation() {
         for (String text : new String[] {"", "drop 1 NaN", "ram 1 2 Infinity", "ram 1 2 -1",
                 "ram 1 2 10 offset 0 0", "ram 1 2 10 spin 0 0 0 spin 1 0 0", "reset extra",

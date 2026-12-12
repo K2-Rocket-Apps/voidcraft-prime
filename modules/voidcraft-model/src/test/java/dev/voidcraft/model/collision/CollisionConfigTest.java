@@ -39,7 +39,12 @@ class CollisionConfigTest {
     void everyGateIsOffByDefaultAndNothingIsImplementedYet() {
         assertTrue(CollisionConfig.DEFAULTS.gates().isEmpty());
         assertFalse(CollisionConfig.DEFAULTS.anyGateOn());
-        assertTrue(CollisionGate.IMPLEMENTED.isEmpty(), "update this test with the issue that lands a behaviour");
+        // Issue #651 (B4) landed ship-against-terrain damage, #669 (C2) ship-against-ship, #676 (C9) scrapes and
+        // #679 (D3) structural shock; every other gate is still refused.
+        assertEquals(Set.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SHIP_SHIP_DAMAGE,
+                CollisionGate.SCRAPE_DAMAGE, CollisionGate.STRUCTURAL_SHOCK),
+                CollisionGate.IMPLEMENTED,
+                "update this test with the issue that lands a behaviour");
         assertEquals(9, CollisionGate.values().length);
         for (CollisionGate gate : CollisionGate.values()) {
             assertFalse(CollisionConfig.DEFAULTS.allows(gate, OVERWORLD));
@@ -53,12 +58,15 @@ class CollisionConfigTest {
     @Test
     void turningAGateOnBeforeItsImplementationExistsIsRefusedByName() {
         for (CollisionGate gate : CollisionGate.values()) {
+            if (CollisionGate.IMPLEMENTED.contains(gate)) {
+                continue;
+            }
             String reason = refusal(file("gate." + gate.key(), "true"), CollisionGate.IMPLEMENTED);
             assertTrue(reason.contains(gate.key()) && reason.contains(gate.owner())
                     && reason.contains("not in this build"), reason);
         }
         // Turning it explicitly off is fine.
-        assertTrue(CollisionConfigParser.parse(file("gate.shipShipDamage", "false"), Set.of()).gates().isEmpty());
+        assertTrue(CollisionConfigParser.parse(file("gate.kineticShields", "false"), Set.of()).gates().isEmpty());
         // Once an implementing issue registers its gate, only that gate can be switched on.
         Set<CollisionGate> landed = EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE);
         CollisionConfig on = CollisionConfigParser.parse(file("gate.shipTerrainDamage", "true"), landed);
@@ -226,7 +234,7 @@ class CollisionConfigTest {
                 "caps.max_cells_per_patch", "64"), "c.properties", landed);
         String text = String.join("\n", load.describe());
         assertTrue(text.contains("gate.shipTerrainDamage = on (file)"), text);
-        assertTrue(text.contains("gate.shipShipDamage = off (default)  [not implemented: C2 #669]"), text);
+        assertTrue(text.contains("gate.kineticShields = off (default)  [not implemented: C5 #672]"), text);
         assertTrue(text.contains("caps.max_cells_per_patch = 64 (file)"), text);
         assertTrue(text.contains("caps.max_impact_speed = 100.0 m/s (default)"), text);
         assertTrue(text.contains("calibration = none (default): conversion refuses"), text);
@@ -235,5 +243,23 @@ class CollisionConfigTest {
         assertTrue(killed.contains("-Dvoidcraft.collision=off"), killed);
         assertEquals(CollisionGate.values().length, Arrays.stream(CollisionGate.values())
                 .filter(gate -> text.contains("gate." + gate.key() + " =")).count());
+    }
+
+    @Test
+    void theDampersAreRatedFromTheFileAndNeverBelowOrdinaryFlight() {
+        CollisionConfig config = CollisionConfigParser.parse(file("damper.standard_acceleration", "35",
+                "damper.capital_pulse", "40", "damper.recovery_permille", "250"), Set.of());
+        assertEquals(35.0, config.dampers().standardAcceleration());
+        assertEquals(40.0, config.dampers().capitalPulse());
+        assertEquals(250, config.dampers().recoveryPermillePerSecond());
+        assertEquals(dev.voidcraft.model.gravity.DamperRatings.DEFAULTS.capitalAcceleration(),
+                config.dampers().capitalAcceleration());
+        assertTrue(refusal(file("damper.standard_acceleration", "19.6"), Set.of())
+                .contains("ordinary flight must never leak"));
+        assertTrue(refusal(file("damper.transient_joules", "-1"), Set.of()).contains("damper transient"));
+        String text = String.join("\n", CollisionConfigFiles.load(null, file("damper.standard_pulse", "12"),
+                "c.properties", Set.of()).describe());
+        assertTrue(text.contains("damper.standard_pulse = 12.0 m/s (file)"), text);
+        assertTrue(text.contains("damper.capital_acceleration = 40.0 m/s^2 (default) (floor 24.0)"), text);
     }
 }

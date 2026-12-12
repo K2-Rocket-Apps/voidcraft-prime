@@ -66,6 +66,14 @@ class ContactEpisodeBookTest {
     }
 
     @Test
+    void aShipHoldingARecoveryGrantIsWatchedSoTheGrantCanSettle() {
+        ContactEpisodeBook book = book();
+        assertTrue(book.watched().isEmpty());
+        book.authorizations().recover(A.ship(), dev.voidcraft.model.collision.ContactAuthorization.Cause.CREATED, 1);
+        assertEquals(Set.of(A.ship()), book.watched());
+    }
+
+    @Test
     void oneSteadyContactOverTenThousandStepsMintsOnePulse() {
         ContactEpisodeBook book = book();
         observe(book, report(impact(ontoGround(A, 1, 2.0))), 1, OPEN);
@@ -229,6 +237,26 @@ class ContactEpisodeBookTest {
                 pose(A, 4, -1, 64, 0), pose(B, 4, 1, 70, 0), pose(C, 4, 2, 90, 0),
                 pose(A, 5, -1, 64, 0), pose(B, 5, 1, 70, 0), pose(C, 5, 2, 90, 0))));
         return reports;
+    }
+
+    @Test
+    void theMostLoadedPatchIsKeptEvenPastThePatchCap() {
+        ContactEpisodeBook book = book();
+        List<Result> results = new ArrayList<>();
+        for (int i = 0; i < EpisodeRecord.MAX_PATCHES + 1; i++) {
+            // The last cell, under the centre of mass, meets the ground fastest (a flat keel landing with a roll).
+            results.add(impact(ontoGround(A, 10, i == EpisodeRecord.MAX_PATCHES ? 30 : 10, 0, 0,
+                    new BlockCell(i - EpisodeRecord.MAX_PATCHES, 0, 0))));
+        }
+        observe(book, report(results, List.of()), 1, OPEN);
+        EpisodeRecord episode = book.snapshot().open().get(0);
+        BlockCell loaded = new BlockCell(0, 0, 0);
+        assertEquals(EpisodeRecord.MAX_PATCHES, episode.patches().size());
+        assertEquals(new BlockCell(-EpisodeRecord.MAX_PATCHES, 0, 0), episode.patches().get(0).cellA(),
+                "the opening patch stays first");
+        assertEquals(loaded, book.diagnostic(episode.id()).orElseThrow().witness().bodyA().cell());
+        assertTrue(episode.patches().stream().anyMatch(patch -> patch.cellA().equals(loaded)),
+                "the witness the work was measured on is one of the episode's patches");
     }
 
     @Test

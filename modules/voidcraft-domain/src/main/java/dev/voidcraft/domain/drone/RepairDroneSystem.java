@@ -71,7 +71,7 @@ import java.util.function.BiPredicate;
 import java.util.TreeMap;
 
 /**
- * The server's repair drones (ADR-0172, spec sections 5, 10 to 13): per ship, a bay material locker, bays that charge,
+ * The server's repair drones (ADR-0178, spec sections 5, 10 to 13): per ship, a bay material locker, bays that charge,
  * service and fabricate, drones with a ship-local pose and a state machine, and one bounded scheduler that hands
  * {@code RepairSystem} tasks to drones.
  *

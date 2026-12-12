@@ -1,5 +1,6 @@
 package dev.voidcraft.model.collision;
 
+import dev.voidcraft.model.gravity.DamperRatings;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -19,6 +20,7 @@ import java.util.TreeSet;
  * dimension.overworld=true              (and dimension.space)
  * caps.max_joules_per_episode=...       caps.max_cells_per_patch=...   caps.max_pending_per_ship=...
  * caps.max_pending_server=...           caps.max_impact_speed=...
+ * caps.shock_permille=...
  * calibration.version=1                 (the four calibration keys: all or none, max_eu optional)
  * calibration.eu_per_rate=1             calibration.joules_per_rate=1000   calibration.max_eu=...
  * </pre>
@@ -35,7 +37,9 @@ public final class CollisionConfigParser {
     private static final Set<String> OTHER_KEYS = Set.of("version", "caps.max_joules_per_episode",
             "caps.max_cells_per_patch", "caps.max_pending_per_ship", "caps.max_pending_server",
             "caps.max_impact_speed", "calibration.version", "calibration.eu_per_rate", "calibration.joules_per_rate",
-            "calibration.max_eu");
+            "calibration.max_eu", "caps.shock_permille", "damper.standard_acceleration",
+            "damper.capital_acceleration", "damper.standard_pulse", "damper.capital_pulse",
+            "damper.recovery_permille", "damper.transient_joules");
 
     private CollisionConfigParser() {
     }
@@ -86,8 +90,17 @@ public final class CollisionConfigParser {
                 (int) bounded(values, "caps.max_cells_per_patch", defaults.maxCellsPerPatch()),
                 (int) bounded(values, "caps.max_pending_per_ship", defaults.maxPendingEpisodesPerShip()),
                 (int) bounded(values, "caps.max_pending_server", defaults.maxPendingEpisodesServer()),
-                decimal(values, "caps.max_impact_speed", defaults.maxImpactSpeed()));
-        return new CollisionConfig(gates, dimensions, caps, calibration(values));
+                decimal(values, "caps.max_impact_speed", defaults.maxImpactSpeed()),
+                (int) bounded(values, "caps.shock_permille", defaults.shockPermille()));
+        DamperRatings damperDefaults = DamperRatings.DEFAULTS;
+        DamperRatings dampers = new DamperRatings(
+                decimal(values, "damper.standard_acceleration", damperDefaults.standardAcceleration()),
+                decimal(values, "damper.capital_acceleration", damperDefaults.capitalAcceleration()),
+                decimal(values, "damper.standard_pulse", damperDefaults.standardPulse()),
+                decimal(values, "damper.capital_pulse", damperDefaults.capitalPulse()),
+                (int) bounded(values, "damper.recovery_permille", damperDefaults.recoveryPermillePerSecond()),
+                whole(values, "damper.transient_joules", damperDefaults.transientJoulesPerMetrePerSecond()));
+        return new CollisionConfig(gates, dimensions, caps, calibration(values), dampers);
     }
 
     private static boolean known(String key) {

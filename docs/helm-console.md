@@ -333,6 +333,16 @@ instead of carrying her:
 must stop and stay. `scripts/space-hold-smoke.sh` flies the same on a real server with a real client, and the
 Tempest too with `SPACE_HOLD_TEMPEST=1`.
 
+## Collision warning and impact (Issue #685)
+
+Above the panel (and in the flight view) the Helm shows two lines from the server, in text so they read with colour and
+motion turned off:
+
+- the warning: `CAUTION`/`COLLISION` `CONTACT`/`TERRAIN`, the time to contact and the closing speed, or
+  `TERRAIN NO DATA` when the ground ahead is not loaded. Contacts are only those her own sensors hold; a cloaked ship
+  gives no warning. See [`collisions.md`](collisions.md) ("Crew alerts").
+- the result of her last collision for ten seconds: `IMPACT: FWD HULL 12.4 m/s`, or `SCRAPE: ...` for a slide.
+
 ## Where every value comes from
 
 | Row | Source |

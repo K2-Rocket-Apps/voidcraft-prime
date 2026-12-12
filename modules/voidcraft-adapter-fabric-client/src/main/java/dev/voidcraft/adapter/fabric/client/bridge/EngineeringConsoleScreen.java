@@ -250,6 +250,36 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_NETWORKS),
                 menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CLOSED),
                 menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OVERRIDES)), leftPos + 8, y + 11);
+        damperReadout(graphics, y + 22);
+    }
+
+    /**
+     * Issue #682 (D6): the ship's inertial dampers from Engineering's own readout, the weakest first: what each can
+     * still absorb of a crash pulse, its power and its health. Text, so it reads with colour turned off.
+     */
+    private void damperReadout(GuiGraphics graphics, int y) {
+        if (minecraft == null || minecraft.player == null) {
+            return;
+        }
+        List<dev.voidcraft.contract.bridge.DamperRowProjection> rows =
+                dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.shipCarrying(minecraft.player)
+                        .flatMap(BridgeReadoutClientState::readout)
+                        .filter(dev.voidcraft.contract.bridge.BridgeReadoutProjection::available)
+                        .map(readout -> readout.engineering().dampers())
+                        .orElse(List.of());
+        if (rows.isEmpty()) {
+            return;
+        }
+        List<dev.voidcraft.contract.bridge.DamperRowProjection> weakest = new ArrayList<>(rows);
+        weakest.sort(java.util.Comparator.comparingInt(row -> row.pulseDecis() == 0 ? -1
+                : row.headroomDecis() * 1000 / row.pulseDecis()));
+        for (int index = 0; index < Math.min(2, weakest.size()); index++) {
+            var row = weakest.get(index);
+            int colour = row.pulseDecis() == 0 || row.headroomDecis() * 4 < row.pulseDecis() ? 0xFFFF4040
+                    : row.headroomDecis() * 2 < row.pulseDecis() ? 0xFFFFB000 : HEADING_COLOR;
+            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, Component.literal(row.words()),
+                    leftPos + 8, y + index * 11, colour);
+        }
     }
 
     private Button button(EngineeringConsoleLayout.Rect rect, String translationKey, int buttonId) {

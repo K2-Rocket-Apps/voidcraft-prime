@@ -328,3 +328,75 @@ coordinates, front inversion, fractional feet interpolation, near-plane obstruct
 The actual-client observer reads the main camera, published inverse view and actual local-player model matrices,
 and captures raw framebuffers. Exact executed results and limits are recorded in
 [the F5 verification record](../../verification/gravity-f5/README.md); tests alone are not visual evidence.
+
+## Amendment 4: Damper capacity, issue #682 (2026-12-12)
+
+The deck plating's inertial damper had no capacity: while a generator held a player, damping was total. A collision
+pulse (D5, #681) needs a number to compare against, so the damper gets one. It lives on the existing generator, not on
+a new block: the generator already is "the deck plating and inertial dampers", and a second block family would add
+surface for no behaviour the generator cannot carry.
+
+- **Rating by class.** `DamperRatings` (model, carried by `CollisionConfig`, keys `damper.*` in
+  `config/voidcraft-collision.properties`) rates each class: an acceleration it takes off its crew, m/s^2, and a pulse
+  capacity, the velocity change it can absorb before it saturates, m/s. A pulse is measured as velocity change so the
+  rating is independent of anybody's mass. The standard class covers standard and light; the capital rating covers
+  capital, supercapital and strategic. The values are placeholders (3 g and 15 m/s standard, 4 g and 25 m/s capital).
+- **Ordinary flight never leaks.** A rating below 24 m/s^2 refuses the whole configuration file. That floor is the
+  hardest acceleration any hull's Helm gets in the flight tables (the Halcyon's 20.0 m/s^2 up, `docs/halcyon.md`; the
+  Endeavour's full key asks 19.6, `docs/helm-console.md`; the Tempest's 14.3 forward, `docs/uss-tempest.md`) with a
+  fifth to spare. `DamperCapacityTest.ordinaryFlightNeverLeaks` holds every entry of those tables against both
+  classes.
+- **Hardware state.** `DamperCapacity.of` scales the class rating by the fraction of its demand the P5 allocation
+  served it (`GravityPowerPort.servedFraction`) and by its health fraction. An unpowered or destroyed generator has
+  none, exactly as it already holds nobody; a degraded or half-fed one damps less.
+- **Coverage.** The damper serving a point is the generator whose field holds it, the nearest when several do: the
+  existing assignment (`ArtificialGravity.sourceAt`). Capacities do not add; the best placed one wins.
+- **Saturation and recovery.** A sustained acceleration within the rating is held entirely. A pulse is a spike: it
+  spends headroom whatever its peak, and what it asks beyond the headroom reaches the crew. (Scaling a pulse by the
+  acceleration rating would leave every crash, whose peak over one physics step is a thousand m/s^2, all but undamped.) Served headroom returns at `damper.recovery_permille` of the pulse capacity
+  a second. `DamperBook` keeps headroom per generator and recovers it lazily, from the tick it was last written, when it
+  is next read: nothing runs per tick. Headroom is **not persisted**: a restart gives every damper full headroom,
+  deliberately, because a pulse lasts a fraction of a second and a server down longer than a recovery would have
+  refilled it anyway.
+- **No free absorption.** Every absorbed m/s asks the network for `damper.transient_joules` at once. The transient is
+  served in the proportion the network serves the generator's continuous load (`TransientPort.proportionalTo`); what
+  is not served is not absorbed. A transient drawn from storage of its own is not built; this is the bounded stand-in,
+  and a starved network still gives a starved damper.
+- **Published view.** `/voidcraftdev dampers` prints, for every loaded ship and generator, the acceleration it takes
+  off its crew now, its headroom against its pulse capacity, its served fraction and its health. Engineering's row is
+  E3's (#685) to draw from the same `DamperBook.View`; until it does, Lumen has nothing new to read, because Lumen reads
+  only what a console shows its seat (`docs/lumen.md`).
+- **Authority.** Server only. Nothing here is replicated; a client cannot read another ship's damper.
+
+Crew effects of what leaks through (D5, #681) are not part of this amendment.
+
+## Amendment 5: Where the hold leaks, issue #681 (2026-12-12)
+
+The decision above keeps the ship's motion out of the crew's simulation entirely. It stays true for every manoeuvre.
+A collision pulse is the one exception, and `CrewJolt` is the one place it is made (D-09, answered: crew feel what
+powered dampers cannot absorb).
+
+- **Input.** The hull's measured change of velocity over one pulse at the crew member's position, on her model axes:
+  the centre of mass's change plus the change of spin crossed with the lever arm, from P1 kinematics before and after
+  the pulse. Never speed, never damage. A change whose peak (size over the pulse's duration) is below 30 m/s^2 is a
+  manoeuvre, not a pulse, and is ignored; a hull at rest has no change.
+- **Damper first.** The damper serving the position (Amendment 4) absorbs what its headroom allows; the rest is felt.
+- **Posture and direction.** Seated in a command seat or console chair (ADR-0129) is restrained, at 0.35. Standing in
+  a field takes the part along the deck's normal in the legs, at 0.6, and the part across the deck in full. Aboard
+  with no field is weightless, at 1.5.
+- **Tiers.** The scaled felt change picks one: nothing (below 0.5 m/s), a camera jolt, a stagger (from 3 m/s), a
+  knockdown (from 8) or an injury (from 15), which takes 0.5 health a m/s above 15, at most 12. Placeholders, owner
+  tunable; the gameplay effect never depends on a client setting.
+- **Once a pulse.** `CrewPulseLedger` keys each effect by episode, pulse and player. It is not persisted: a pulse cannot
+  be replayed by a restart.
+- **The hold is not broken.** The effect is applied to a held player in the ship's frame: no teleport and no snap. A
+  player is never moved out of the hull by this feature.
+- **Behind `crewEffects`.** Nothing reaches a player unless the gate is on.
+- **One damper charge a field.** `CrewEffects` charges a damper once per pulse: the first crew member its field holds
+  spends its headroom, and everyone else in that field feels the same share of their own change, because a field damps
+  the room, not each body in it.
+- **As built.** `CrewEffectsHook` drains the episode book's crew pulses after P8, so only admitted pulses (the gate,
+  the dimension and damage protection all allowing them) reach anyone. A player the field holds stands at the feet
+  the hold accepted; one riding a seat on her sits; one aboard and held by nothing floats. A stagger is two seconds
+  of Slowness II, a knockdown three of Slowness IV, Weakness and Nausea, and an injury a knockdown plus vanilla
+  "flew into a wall" damage. Each assessment is logged on `voidcraft/collision` as `crew <ship> <player> <tier> ...`.

@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 
@@ -62,13 +63,25 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
                 if (chunk == null || ValkyrienSkies.api().isChunkInShipyard(level, x, z)) {
                     return ShipResult.unavailable(FaultCode.REGION_NOT_RESIDENT);
                 }
+                int minX = Math.max(lo.x(), x << 4);
+                int maxX = Math.min(hi.x(), (x << 4) + 15);
+                int minZ = Math.max(lo.z(), z << 4);
+                int maxZ = Math.min(hi.z(), (z << 4) + 15);
+                // Above a column's highest non-air block there is only air: clip to the chunk's own surface
+                // heightmap so a hull over flat ground reads the ground, not the sixteen-tall section of air it is
+                // in (the live Strake drop of Issue #651 spent 57,000 cells a step on that air).
+                int top = Integer.MIN_VALUE;
+                for (int cx = minX; cx <= maxX; cx++) {
+                    for (int cz = minZ; cz <= maxZ; cz++) {
+                        top = Math.max(top, chunk.getHeight(Heightmap.Types.WORLD_SURFACE, cx & 15, cz & 15));
+                    }
+                }
                 for (int y = lowY; y <= highY; y++) {
-                    if (!chunk.getSection(y - level.getMinSection()).hasOnlyAir()) {
-                        result.add(BlockRegion.between(
-                                new BlockCell(Math.max(lo.x(), x << 4), Math.max(lo.y(), y << 4),
-                                        Math.max(lo.z(), z << 4)),
-                                new BlockCell(Math.min(hi.x(), (x << 4) + 15), Math.min(hi.y(), (y << 4) + 15),
-                                        Math.min(hi.z(), (z << 4) + 15))));
+                    int minY = Math.max(lo.y(), y << 4);
+                    int maxY = Math.min(Math.min(hi.y(), (y << 4) + 15), top);
+                    if (minY <= maxY && !chunk.getSection(y - level.getMinSection()).hasOnlyAir()) {
+                        result.add(BlockRegion.between(new BlockCell(minX, minY, minZ),
+                                new BlockCell(maxX, maxY, maxZ)));
                     }
                 }
             }

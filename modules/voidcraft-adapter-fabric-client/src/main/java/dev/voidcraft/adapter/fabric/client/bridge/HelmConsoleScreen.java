@@ -535,6 +535,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         if (HelmFlightView.on()) {
             // No dimmed background and no panel: the world, from the chase camera, is the point.
             renderFlightView(graphics);
+            drawImpact(graphics, height / 4);
             return;
         }
         renderBackground(graphics);
@@ -549,5 +550,37 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                     mouseX, mouseY);
         }
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        drawImpact(graphics, Math.max(2, topPos - 12));
+    }
+
+    /**
+     * Issue #685 (E3): her hull's last collision, in the words of a fire result ({@code IMPACT: FWD HULL 12.4 m/s}),
+     * for the ten seconds the server keeps sending it, and above it her collision warning. Text, so it reads with
+     * colour and motion turned off.
+     */
+    private void drawImpact(GuiGraphics graphics, int y) {
+        Optional<dev.voidcraft.contract.bridge.HelmStationProjection> helm = currentShip()
+                .flatMap(BridgeReadoutClientState::readout)
+                .filter(BridgeReadoutProjection::available)
+                .map(BridgeReadoutProjection::helm);
+        Optional<dev.voidcraft.contract.bridge.HelmImpactProjection> impact =
+                helm.flatMap(dev.voidcraft.contract.bridge.HelmStationProjection::lastImpact);
+        if (impact.isPresent()) {
+            int colour = impact.get().scrape() ? 0xFFFFB000 : 0xFFFF4040;
+            graphics.drawCenteredString(font, impact.get().words(), width / 2, y, colour);
+            y -= 11;
+        }
+        // Issue #685 (E3): the collision warning, red for COLLISION, amber for CAUTION, grey for ground with no data.
+        Optional<dev.voidcraft.contract.bridge.HelmWarningProjection> warning =
+                helm.flatMap(dev.voidcraft.contract.bridge.HelmStationProjection::warning)
+                        .filter(dev.voidcraft.contract.bridge.HelmWarningProjection::shown);
+        if (warning.isPresent()) {
+            int colour = switch (warning.get().band()) {
+                case COLLISION -> 0xFFFF4040;
+                case CAUTION -> 0xFFFFB000;
+                case CLEAR -> 0xFFA0A0A0;
+            };
+            graphics.drawCenteredString(font, warning.get().words(), width / 2, Math.max(2, y), colour);
+        }
     }
 }

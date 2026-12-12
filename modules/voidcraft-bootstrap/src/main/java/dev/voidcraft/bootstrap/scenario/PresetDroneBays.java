@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The commissioned installations in blueprint coordinates (ADR-0172, sections 7 and 8), and the supercapital and
+ * The commissioned installations in blueprint coordinates (ADR-0178, sections 7 and 8), and the supercapital and
  * strategic Endeavours' (ADR-0174).
  */
 public enum PresetDroneBays {

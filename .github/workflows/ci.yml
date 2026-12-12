@@ -24,6 +24,19 @@ on:
           On a pull request the protected-jar job runs only the fast phases.
         type: boolean
         default: false
+      collision_video:
+        description: >-
+          Run only the filmed collision range (Epic #643): a real client under Xvfb records every case to MP4.
+          Skips every other job.
+        type: boolean
+        default: false
+      collision_cases:
+        description: Cases for the filmed collision range (scripts/collision-range-smoke.sh arguments).
+        type: string
+        default: >-
+          b4-drop-stone-40 b4-drop-stone-80 b4-drop-dirt-40 b4-drop-stone-10 b4-drop-stone-1 c2-ram-plate-40
+          c2-ram-armor-40 c2-ram-plate-2 c2-ram-claimed-40 c9-slide-stone-12 c9-graze-ships-30 a2-ships a2-wall
+          speed100 b3-overhang-30 b3-ramp-20 b8-contact-strake
 
 # Least privilege. No job here publishes, deploys, or comments, so nothing needs
 # more than read. Raising this requires the issue that needs it to say why.
@@ -57,7 +70,7 @@ jobs:
   repository-integrity:
     name: Repository integrity
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' && !inputs.collision_video) ||
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, Linux, X64, voidcraft-prime]
     timeout-minutes: 10
@@ -385,6 +398,54 @@ jobs:
           path: |
             build/reports/runtime/collision-range/**
             build/reports/bug-recorder/**
+          retention-days: 14
+          if-no-files-found: error
+      - name: Clean up the workspace
+        if: always()
+        shell: bash
+        run: rm -rf "${GITHUB_WORKSPACE}/run"
+
+  collision-video:
+    name: Filmed collision range
+    if: github.event_name == 'workflow_dispatch' && inputs.collision_video
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 120
+    steps:
+      - name: Reset the workspace
+        shell: bash
+        run: rm -rf "${GITHUB_WORKSPACE}/build" "${GITHUB_WORKSPACE}/run" "${GITHUB_WORKSPACE}/.gradle"
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Crash ships into the ground, walls and each other on camera
+        shell: bash
+        env:
+          CASES: ${{ inputs.collision_cases }}
+        run: |
+          # The runner has no ffmpeg, venv or pip: fetch the imageio-ffmpeg wheel (it ships an ffmpeg binary), check its
+          # SHA-256 against PyPI's, and put it on PYTHONPATH beside the system Pillow.
+          wheel_dir="${RUNNER_TEMP}/imageio-ffmpeg"
+          rm -rf "${wheel_dir}" && mkdir -p "${wheel_dir}"
+          curl -fsSL -o "${wheel_dir}/w.whl" 'https://files.pythonhosted.org/packages/a0/2d/43c8522a2038e9d0e7dbdf3a61195ecc31ca576fb1527a528c877e87d973/imageio_ffmpeg-0.6.0-py3-none-manylinux2014_x86_64.whl'
+          echo 'c7e46fcec401dd990405049d2e2f475e2b397779df2519b544b8aab515195282  '"${wheel_dir}/w.whl" | sha256sum -c -
+          python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "${wheel_dir}/w.whl" "${wheel_dir}/lib"
+          chmod +x "${wheel_dir}"/lib/imageio_ffmpeg/binaries/ffmpeg-* || true
+          export PYTHONPATH="${wheel_dir}/lib${PYTHONPATH:+:${PYTHONPATH}}"
+          # shellcheck disable=SC2086
+          COLLISION_REPEATS=1 COLLISION_CLIENT=1 COLLISION_VIDEO=1 bash scripts/collision-range-smoke.sh ${CASES}
+      - name: Retain the video and evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: collision-video
+          path: build/reports/runtime/collision-range/**
           retention-days: 14
           if-no-files-found: error
       - name: Clean up the workspace

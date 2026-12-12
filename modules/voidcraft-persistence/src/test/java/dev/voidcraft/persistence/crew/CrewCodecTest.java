@@ -73,7 +73,7 @@ class CrewCodecTest {
             // same way.
             // Issue #43 (ADR-0171 D4) adds WarpPayload (and the Warp.Intent enum it carries), additive in the same
             // way.
-            // Issue #781 (ADR-0172) adds DronePayload and the sealed DroneCommand family it carries (DroneId,
+            // Issue #781 (ADR-0178) adds DronePayload and the sealed DroneCommand family it carries (DroneId,
             // DroneBayId, DronePolicy), additive in the same way: no old file names any of them.
             // ADR-0174 appends ComponentGrade.SUPERCAPITAL and STRATEGIC (carried by DroneCommand.Fabricate): enum
             // constants are written by name and no old file names them, so this is additive and only the pin moved.

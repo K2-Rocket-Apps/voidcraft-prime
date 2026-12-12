@@ -1,5 +1,6 @@
 package dev.voidcraft.model.collision;
 
+import dev.voidcraft.model.gravity.DamperRatings;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -19,9 +20,10 @@ import java.util.Set;
  * @param dimensions the dimensions collisions are enabled in
  * @param caps the bounds later issues read
  * @param calibration the joule-to-EU rate, or empty while there is none
+ * @param dampers the gravity generators' inertial dampers (Issue #682, D6)
  */
 public record CollisionConfig(Set<CollisionGate> gates, Set<CollisionDimension> dimensions, CollisionCaps caps,
-        Optional<CollisionCalibration> calibration) {
+        Optional<CollisionCalibration> calibration, DamperRatings dampers) {
 
     /** The file format's version. */
     public static final int VERSION = 1;
@@ -34,8 +36,15 @@ public record CollisionConfig(Set<CollisionGate> gates, Set<CollisionDimension> 
     public static final CollisionConfig OFF = new CollisionConfig(Set.of(), Set.of(), CollisionCaps.DEFAULTS,
             Optional.empty());
 
+    /** A configuration with the placeholder damper ratings. */
+    public CollisionConfig(Set<CollisionGate> gates, Set<CollisionDimension> dimensions, CollisionCaps caps,
+            Optional<CollisionCalibration> calibration) {
+        this(gates, dimensions, caps, calibration, DamperRatings.DEFAULTS);
+    }
+
     public CollisionConfig {
         Objects.requireNonNull(caps, "caps");
+        Objects.requireNonNull(dampers, "dampers");
         Objects.requireNonNull(calibration, "calibration");
         gates = copy(gates, CollisionGate.class);
         dimensions = copy(dimensions, CollisionDimension.class);
@@ -75,7 +84,7 @@ public record CollisionConfig(Set<CollisionGate> gates, Set<CollisionDimension> 
                 kept.add(gate);
             }
         }
-        return new CollisionConfig(kept, dimensions, caps, calibration);
+        return new CollisionConfig(kept, dimensions, caps, calibration, dampers);
     }
 
     /** @return this configuration for a Fleet Battle: every gate off (owner decision D-18) */

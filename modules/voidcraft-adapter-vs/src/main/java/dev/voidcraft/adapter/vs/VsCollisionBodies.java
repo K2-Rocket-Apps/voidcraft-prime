@@ -51,7 +51,38 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     private final Map<ShipHandle, Set<BlockPos>> dirty = new HashMap<>();
     private final Map<ShipHandle, BlockRegion> regions = new HashMap<>();
     private final Map<ShipHandle, String> fullDigests = new HashMap<>();
-    private boolean censusOverflow;
+    /** Dirty cells the census follows between two ticks; above a carve's largest removal (#666). */
+    private static final int CENSUS_DIRTY_CELLS = 16_384;
+
+    @Override
+    public int carve(Body body, int count, String face) {
+        requireThread();
+        ServerLevel level = level(body.frame().dimension());
+        BlockCell min = body.extent().min();
+        BlockCell max = body.extent().max();
+        boolean front = face.equals("front");
+        int removed = 0;
+        // Outermost layer first: +z for the bow, +x for the side; within a layer, top down.
+        int outer = front ? max.z() : max.x();
+        int inner = front ? min.z() : min.x();
+        for (int layer = outer; layer >= inner && removed < count; layer--) {
+            for (int y = max.y(); y >= min.y() && removed < count; y--) {
+                int from = front ? min.x() : min.z();
+                int to = front ? max.x() : max.z();
+                for (int across = from; across <= to && removed < count; across++) {
+                    BlockPos at = front ? new BlockPos(across, y, layer) : new BlockPos(layer, y, across);
+                    if (level.getBlockState(at).isAir()) {
+                        continue;
+                    }
+                    if (level.setBlock(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),
+                            Block.UPDATE_CLIENTS)) {
+                        removed++;
+                    }
+                }
+            }
+        }
+        return removed;
+    }
 
     @Override
     public void struckFace(Body body, String axis, double direction) {
@@ -76,10 +107,14 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         contacts = new VsNativeContacts(8192, ships::physicsStep);
         ships.blocks().addStructureListener(change -> {
             if (!census.containsKey(change.ship())) { return; }
-            if (change.region().cellCount() > 4096) { censusOverflow = true; return; }
             Set<BlockPos> pending = dirty.computeIfAbsent(change.ship(), key -> new HashSet<>());
+            if (change.region().cellCount() + pending.size() > CENSUS_DIRTY_CELLS) {
+                // A change too broad to follow cell by cell (a 5,000-block carve's bounding box): count the ship
+                // again once, from the world, on her next census (bounded by the 1,000,000-cell extent limit).
+                recount(change.ship());
+                return;
+            }
             for (BlockPos at : BlockPos.betweenClosed(pos(change.region().min()), pos(change.region().max()))) {
-                if (pending.size() >= 4096) { censusOverflow = true; break; }
                 pending.add(at.immutable());
             }
         });
@@ -98,11 +133,28 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     public double supportHeight(Body body) {
         requireThread();
         WorldPoint anchor = body.frame().worldAnchor();
-        return terrain.stream().filter(p -> p.level() == level(body.frame().dimension())
-                && p.at().getX() == (int) Math.floor(anchor.x()) && p.at().getZ() == (int) Math.floor(anchor.z())
+        ServerLevel level = level(body.frame().dimension());
+        int x = (int) Math.floor(anchor.x());
+        int z = (int) Math.floor(anchor.z());
+        return terrain.stream().filter(p -> p.level() == level && p.at().getX() == x && p.at().getZ() == z
                 && !p.ours().getCollisionShape(p.level(), p.at()).isEmpty())
                 .mapToDouble(p -> p.at().getY() + 1.0).max()
-                .orElseThrow(() -> new IllegalArgumentException("drop requires a range pad beneath the ship"));
+                .orElseGet(() -> worldGround(level, x, z));
+    }
+
+    /**
+     * With no range pad beneath her (a real hull built by {@code ship spawn}), the world's own ground in her anchor's
+     * column: the motion-blocking heightmap of a loaded chunk. Ships live in the shipyard, so none of hers is counted.
+     */
+    private static double worldGround(ServerLevel level, int x, int z) {
+        if (!level.hasChunk(x >> 4, z >> 4)) {
+            throw new IllegalArgumentException("drop requires a range pad or loaded ground beneath the ship");
+        }
+        int top = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, z);
+        if (top <= level.getMinBuildHeight()) {
+            throw new IllegalArgumentException("drop requires a range pad or ground beneath the ship");
+        }
+        return top;
     }
 
     @Override
@@ -139,6 +191,15 @@ public final class VsCollisionBodies implements CollisionBodyPort {
                     box.maxX() - 1, box.maxY() - 1, box.maxZ() - 1)) {
                 if (!level.getBlockState(at).isAir()) { level.setBlock(at, material, Block.UPDATE_ALL); }
             }
+            // Issue #679 (D3): one component on the deck above the plate's centre, where a landing's shock reaches.
+            var component = CollisionFixtures.component(request.kind());
+            if (component.isPresent()) {
+                BlockPos deck = new BlockPos(Math.floorDiv(box.minX() + box.maxX() - 1, 2), box.maxY(),
+                        Math.floorDiv(box.minZ() + box.maxZ() - 1, 2));
+                if (!level.setBlock(deck, block(component.get()), Block.UPDATE_ALL)) {
+                    throw new IllegalStateException("range hull component refused at " + deck);
+                }
+            }
             fixture.name(spawn.engineShipId(), "voidcraft-collision-" + spawn.engineShipId());
             return "collision hull engine=" + spawn.engineShipId() + " material=" + request.kind()
                     + "; resolve its ship# with collide status after discovery";
@@ -167,10 +228,15 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         return "collision fixture=" + request.kind() + " blocks=" + plan.size() + " dimension=" + dimension;
     }
 
+    private void recount(ShipHandle ship) {
+        census.remove(ship);
+        dirty.remove(ship);
+        fullDigests.remove(ship);
+    }
+
     @Override
     public Blocks blocks(Body body) {
         requireThread();
-        if (censusOverflow) { throw new IllegalStateException("collision census dirty budget exceeded"); }
         ServerLevel level = level(body.frame().dimension());
         Map<BlockPos, BlockState> states = census.computeIfAbsent(body.ship(), key -> {
             if (body.extent().cellCount() > 1000000) {
@@ -225,7 +291,6 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         regions.clear();
         fullDigests.clear();
         dirty.clear();
-        censusOverflow = false;
     }
 
     @Override public List<Observation> drain() { return observations.drain(); }

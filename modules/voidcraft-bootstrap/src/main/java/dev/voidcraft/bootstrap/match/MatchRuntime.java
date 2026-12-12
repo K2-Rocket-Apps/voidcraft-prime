@@ -1030,6 +1030,12 @@ public final class MatchRuntime implements MatchControl {
         // Issue #314: the match's sides and crew go first, before any of its ships is deleted, so nothing is left
         // judged by a match that no longer holds the ship.
         guard(current, "clear the match's sides and crew", () -> systems.sides().clear());
+        // Issue #664 (B6): the reset ends every open contact episode of the match's ships with an explicit terminal
+        // state before they are deleted, so nothing is charged for the cleanup.
+        for (ShipKey ship : List.copyOf(current.sided)) {
+            guard(current, "end the contact episodes of " + ship,
+                    () -> dev.voidcraft.bootstrap.collision.SoftContactGrants.matchStaged(ship));
+        }
         current.sided.clear();
         dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.matchEnded();
         guard(current, "stand the crews down", () -> ctx.crew().standDown(systems.now()));
@@ -1973,6 +1979,8 @@ public final class MatchRuntime implements MatchControl {
                     dev.voidcraft.domain.ownership.ShipOrigin.MATCH);
             resultsLedger.watchShip(ship.key(), slot.name(), slot.side().ordinal());
             current.sided.add(ship.key());
+            // Issue #664 (B6): a ship staged for the match settles onto her place as recovery, not as a crash.
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.matchStaged(ship.key());
             ledger.key(ship.key());
             for (Map.Entry<UUID, Slot> member : current.crewOf.entrySet()) {
                 if (member.getValue().equals(slot)) {

@@ -40,12 +40,24 @@ import java.util.Optional;
  * @param openedTick the simulation tick the episode opened
  * @param progressTick the simulation tick of the latest admission, reservation or settlement
  * @param dormantSince the simulation tick a participant became nonresident, or {@code -1}
+ * @param authorization how the episode was classified when it opened (Issue #664, B6); never reclassified
  */
 public record EpisodeRecord(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, EpisodeState state,
         EpisodeState held, List<Patch> patches, Mark first, Mark last, Mark watermark, int apart, boolean separated,
         boolean armed, long pulses, long continuing, List<Entry> entries, List<Slice> slices, long nextSlice,
         WorkLedger ledger, long sequence, List<Transition> history, long openedTick, long progressTick,
-        long dormantSince) {
+        long dormantSince, ContactAuthorization authorization) {
+
+    /** An episode classified as an ordinary impact ({@link ContactAuthorization#LEGACY}). */
+    public EpisodeRecord(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, EpisodeState state,
+            EpisodeState held, List<Patch> patches, Mark first, Mark last, Mark watermark, int apart,
+            boolean separated, boolean armed, long pulses, long continuing, List<Entry> entries, List<Slice> slices,
+            long nextSlice, WorkLedger ledger, long sequence, List<Transition> history, long openedTick,
+            long progressTick, long dormantSince) {
+        this(id, a, b, state, held, patches, first, last, watermark, apart, separated, armed, pulses, continuing,
+                entries, slices, nextSlice, ledger, sequence, history, openedTick, progressTick, dormantSince,
+                ContactAuthorization.LEGACY);
+    }
 
     /** The most contact anchors one episode keeps. */
     public static final int MAX_PATCHES = 8;
@@ -203,6 +215,7 @@ public record EpisodeRecord(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, 
         Objects.requireNonNull(last, "last");
         Objects.requireNonNull(watermark, "watermark");
         Objects.requireNonNull(ledger, "ledger");
+        Objects.requireNonNull(authorization, "authorization");
         patches = List.copyOf(patches);
         entries = List.copyOf(entries);
         slices = List.copyOf(slices);
@@ -241,6 +254,9 @@ public record EpisodeRecord(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, 
         }
         if (generated != ledger.generated() || reserved != ledger.reserved()) {
             throw new IllegalArgumentException("entries or slices disagree with the ledger");
+        }
+        if (authorization.kind().soft() && (ledger.generated() != 0 || pulses != 0)) {
+            throw new IllegalArgumentException("an authorized soft contact admits no impact work");
         }
         if (state.terminal() && ledger.pending() != 0) {
             throw new IllegalArgumentException("a terminal episode holds pending work");

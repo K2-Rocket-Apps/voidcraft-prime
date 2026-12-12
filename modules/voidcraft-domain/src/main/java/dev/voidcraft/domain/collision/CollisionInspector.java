@@ -24,6 +24,16 @@ public final class CollisionInspector {
     /** The configuration is the current server setting; stored slices retain their own calibration version. */
     public static List<String> inspect(ContactEpisodeBook book, ShipKey ship, Optional<String> requested,
             long nowNanos, CollisionConfig config) {
+        return inspect(book, ship, requested, nowNanos, config, witness -> Optional.empty());
+    }
+
+    /**
+     * As {@link #inspect(ContactEpisodeBook, ShipKey, Optional, long, CollisionConfig)}, naming a ground contact's
+     * surface (Issue #650, B3) from the world cell's material, read on the game thread when asked.
+     */
+    public static List<String> inspect(ContactEpisodeBook book, ShipKey ship, Optional<String> requested,
+            long nowNanos, CollisionConfig config,
+            java.util.function.Function<CollisionWitness, Optional<CollisionMaterialPort.Sample>> terrain) {
         List<EpisodeRecord> matchingOpen = book.snapshot().open().stream()
                 .filter(e -> e.id().a().equals(ship) || e.id().b().map(ship::equals).orElse(false)).toList();
         List<EpisodeRecord> open = matchingOpen.subList(0,
@@ -72,6 +82,19 @@ public final class CollisionInspector {
                 + episode.b().map(b -> b.ship().toString()).orElse("terrain") + " state=" + episode.state()
                 + " pulses=" + episode.pulses() + " first=" + episode.first().callback() + " last="
                 + episode.last().callback() + " continuing=" + episode.continuing());
+        lines.add("authorization #664: " + episode.authorization().describe());
+        if (episode.b().isEmpty()) {
+            lines.add("ground #650: " + diagnostic.map(evidence -> GroundContactPolicy.classify(evidence.witness(),
+                    evidence.trace(), episode.authorization(), terrain.apply(evidence.witness())).describe())
+                    .orElse("unavailable (opening evidence not retained)"));
+        }
+        var grants = book.authorizations().grantsOf(ship, book.snapshot().tick());
+        lines.add("grants #664: " + (grants.isEmpty() ? "none held by " + ship : grants.size() + " held, cap="
+                + ContactAuthorizations.MAX_GRANTS_PER_SHIP));
+        for (var grant : grants) {
+            lines.add("  grant " + grant.cause() + " (" + grant.cause().kind() + ") scope=" + grant.scope()
+                    + " tolerance=" + grant.tolerance() + " m/s until-tick=" + grant.untilTick());
+        }
         book.snapshot().events().stream().filter(event -> event.episode().map(episode.id()::equals).orElse(false))
                 .reduce((first, last) -> last).ifPresent(event -> lines.add("last book event #647: " + event.kind()
                         + " tick=" + event.tick() + " detail=" + event.detail() + " event-cap="

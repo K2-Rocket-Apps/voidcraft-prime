@@ -22,6 +22,18 @@ class CollisionFixturesTest {
     }
 
     @Test
+    void groundPadsAreThreeFullCellsDeepSoAFastDropQualifies() {
+        for (String kind : new String[] {"stone", "bedrock", "dirt"}) {
+            var cells = CollisionFixtures.terrain(kind);
+            for (int y = -2; y <= 0; y++) {
+                int depth = y;
+                assertTrue(cells.stream().anyMatch(c -> c.cell().equals(new BlockCell(0, depth, 0))), kind + " " + y);
+            }
+            assertFalse(cells.stream().anyMatch(c -> c.cell().equals(new BlockCell(0, -3, 0))), kind);
+        }
+    }
+
+    @Test
     void allFixturesAreBoundedAndCellsAreUnique() {
         for (String kind : new String[] {"stone", "bedrock", "step", "ramp", "wall", "overhang", "thin", "water"}) {
             var cells = CollisionFixtures.terrain(kind);

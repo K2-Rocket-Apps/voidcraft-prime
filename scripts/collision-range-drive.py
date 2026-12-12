@@ -26,6 +26,53 @@ A1_CASES = ["a1-ground", "a1-slide", "a1-wall", "a1-thin", "a1-overworld-wall", 
 A2_CASES = ["a2-wall", "a2-ships", "a2-thin", "a2-ground", "a2-timescale"]
 # Issue #647 (A4): the real backend's witnesses feeding the contact episode book, no production damage.
 A4_CASES = ["a4-ground", "a4-ships"]
+# Issue #666 (B8): blocks removed from a coasting ship and from a ship resting on the ground, measured step by step.
+# Issue #650 (B3): each ground contact named by the classifier, judged from the live inspector.
+B3_CASES = ["b3-drop-stone-10", "b3-drop-stone-30", "b3-drop-stone-100", "b3-drop-dirt-30", "b3-drop-slab-10",
+            "b3-overhang-30", "b3-ramp-20", "b3-lateral-100"]
+B3_EXPECT = {"b3-drop-stone-10": ("FLOOR_IMPACT", "RIGID"), "b3-drop-stone-30": ("FLOOR_IMPACT", "RIGID"),
+             "b3-drop-stone-100": ("FLOOR_IMPACT", "RIGID"), "b3-drop-dirt-30": ("FLOOR_IMPACT", "SOFT"),
+             "b3-drop-slab-10": ("FLOOR_IMPACT", "PARTIAL"), "b3-overhang-30": ("OVERHEAD_IMPACT", "RIGID"),
+             "b3-ramp-20": ("SLOPE_IMPACT", "RIGID"), "b3-lateral-100": (None, None)}
+B8_CASES = [f"b8-{mode}-{kind}" for mode in ("coast", "contact") for kind in ("strake", "endeavour")]
+# Issue #651 (B4): the first live ground-crash damage. A hull dropped onto a pad with shipTerrainDamage on and a
+# calibration configured must lose blocks through P7/P8; a slow drop must lose none. The whole run is configured with
+# the gate on when any B4 case is named, so every ground case in that run can damage.
+B4_CASES = ["b4-drop-stone-10", "b4-drop-stone-40", "b4-drop-stone-80", "b4-drop-dirt-40", "b4-drop-stone-1"]
+# What each drop must leave: "crushed" cells destroyed, "dented" work committed to the keel without a destroyed cell
+# (Issue #677/D1: 10 m/s onto stone strains and dents plate, it does not punch it out), "none" nothing destroyed.
+B4_EXPECT_DAMAGE = {"b4-drop-stone-1": "none", "b4-drop-stone-10": "dented"}
+B4_CONFIG = ("version=1\ncaps.max_impact_speed=300\ngate.shipTerrainDamage=true\ncalibration.version=1\n"
+             "calibration.eu_per_rate=1\ncalibration.joules_per_rate=1000\n")
+# Issue #669 (C2): the first live ram. A plate hull runs into a second hull at rest in space with shipShipDamage on:
+# two plate hulls must both commit work in the same slices; plate into belt armor must put more on the plate; a 2 m/s
+# touch must commit nothing.
+# Real hulls (#651, #669): an Endeavour and a Strake built by `ship spawn`, shields stood down (`collide shields`).
+B4_HULL_CASES = ["b4-hull-endeavour-40", "b4-hull-strake-40"]
+C2_HULL_CASES = ["c2-hull-endeavour-10", "c2-hull-endeavour-30", "c2-hull-endeavour-100"]
+C2_CASES = ["c2-ram-plate-40", "c2-ram-armor-40", "c2-ram-plate-2", "c2-ram-claimed-40"]
+# Issue #676 (C9): a hull dropped onto stone and then driven along it: the slide must wear the keel (scrapes > 0 and
+# committed work), and the same hull resting afterwards must commit nothing more.
+# 12 m/s: plate on stone loses about 7 m/s^2 to friction, so she stops in about 10 m, inside the 33 m pad. At 30 m/s
+# (the first live run, 2026-12-12) she left the pad after 16 m and fell to the superflat floor below.
+C9_CASES = ["c9-slide-stone-12"]
+# Issue #676 (C9): a plate hull passed at 60 degrees across a second plate hull at rest in space: the oblique contact
+# slides, and both flanks must wear through the scrape path (scrapes > 0, work on both hulls).
+C9_SHIP_CASES = ["c9-graze-ships-30"]
+C9_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.scrapeDamage=true\n")
+# Issue #679 (D3): a plate hull with a main engine on its deck dropped onto stone with structuralShock on: the landing's
+# shock must cost the engine health (a "shock voidcraft:main_engine" outcome whose components fall) and the slice must
+# still conserve its work. The engine block stays: shock never removes a block.
+D3_CASES = ["d3-drop-engine-40"]
+# Issue #681 (D5): the real camera client stands on an Endeavour's bridge, held by her field, while she is dropped
+# onto the ground at about 40 m/s: the server must assess that player once for the pulse and apply a tier.
+D5_CASES = ["d5-crew-endeavour-40"]
+# Blueprint cells on her bridge deck (floor y = 1), as scripts/endeavour-planet-smoke.py stands players on them.
+ENDEAVOUR_BRIDGE = [(0, 2, 14), (1, 2, 14), (-1, 2, 14), (0, 2, 15), (1, 2, 13), (-1, 2, 13), (3, 2, 14),
+                    (-3, 2, 14), (0, 2, 10), (1, 2, 10), (-1, 2, 10), (3, 2, 10), (-3, 2, 10)]
+D3_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n",
+                              "gate.shipTerrainDamage=true\ngate.structuralShock=true\n")
+C2_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.shipShipDamage=true\n")
 
 
 class Server:
@@ -104,8 +151,10 @@ class Server:
 
 def main():
     cases = sys.argv[1:] or CASES
-    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES for case in cases):
-        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES))
+    known = CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + D3_CASES + B8_CASES + C2_CASES + C9_CASES \
+        + C9_SHIP_CASES + B4_HULL_CASES + C2_HULL_CASES + D5_CASES
+    if any(case not in known for case in cases):
+        raise ValueError("cases: " + " ".join(known))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
     if not 1 <= repeats <= 3:
         raise ValueError("COLLISION_REPEATS must be 1..3")
@@ -134,6 +183,7 @@ def main():
             raise RuntimeError("cannot find physicsBackend in " + str(core))
         core.write_text(text)
     server = None
+    recorder = None
     children = []
     reports = []
     evidence = []
@@ -144,7 +194,23 @@ def main():
         world = f"voidcraft-collision-{tag}"
         (RUN / "eula.txt").write_text("eula=true\n")
         (RUN / "config").mkdir(exist_ok=True)
-        if any(case in A2_CASES + A4_CASES for case in cases):
+        # Every gate a selected case needs, together: a mixed run (live run 48946904584) wrote only the first family's
+        # file, so D3 ran without structuralShock and its shock could never happen.
+        gates = []
+        if any(case in B4_CASES + B4_HULL_CASES + C2_CASES + C2_HULL_CASES + C9_CASES + C9_SHIP_CASES + D3_CASES
+               + D5_CASES for case in cases):
+            gates.append("gate.shipTerrainDamage=true")
+        if any(case in C2_CASES + C2_HULL_CASES + C9_SHIP_CASES for case in cases):
+            gates.append("gate.shipShipDamage=true")
+        if any(case in C9_CASES + C9_SHIP_CASES for case in cases):
+            gates.append("gate.scrapeDamage=true")
+        if any(case in D3_CASES for case in cases):
+            gates.append("gate.structuralShock=true")
+        if any(case in D5_CASES for case in cases):
+            gates.append("gate.crewEffects=true")
+        if gates:
+            collision_config.write_text(B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "\n".join(gates) + "\n"))
+        elif any(case in A2_CASES + A4_CASES for case in cases):
             collision_config.write_text("version=1\ncaps.max_impact_speed=300\n")
         # #644: COLLISION_WORLD_RESIDENCY=false turns off Voidcraft's own world-chunk tickets (ADR-0030), so a hull can
         # reach terrain nobody holds loaded. Default: as shipped.
@@ -161,6 +227,7 @@ def main():
         MANIFEST.update(path=OUT / f"feasibility-{tag}.json",
                         head={"environment": f"environment-{tag}.json", "serverLog": log.name})
         server = Server(log)
+        server.world_dir = RUN / world
         server.wait("For help, type", timeout=900)
         metadata["backendConfig"] = {p.name: p.read_text() for p in (RUN / "config/valkyrienskies").glob("*.toml")
                                      if p.name in ("vs-core-server.toml", "valkyrienskies-server.toml")}
@@ -180,14 +247,21 @@ def main():
                                              stdout=(OUT / f"xvfb-{tag}.log").open("w"), stderr=subprocess.STDOUT))
             camera = RUN / "collision-camera"
             camera.mkdir(exist_ok=True)
-            (camera / "options.txt").write_text("onboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:8\n")
+            (camera / "options.txt").write_text("onboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:8\n"
+                                               "tutorialStep:none\njoinedFirstServer:true\nchatVisibility:2\n"
+                                               "skipMultiplayerWarning:true\n")
             env = dict(os.environ, DISPLAY=display)
             children.append(subprocess.Popen(["./gradlew", "runClient", "--no-daemon", "--console=plain",
                                                "--args=--gameDir " + str(camera) + " --username CollisionCamera"
                                                f" --quickPlayMultiplayer 127.0.0.1:{port}"], cwd=ROOT, env=env,
                                               stdout=(OUT / f"camera-{tag}.log").open("w"), stderr=subprocess.STDOUT))
+            global CAMERA_LOG
+            CAMERA_LOG = OUT / f"camera-{tag}.log"
             server.wait("CollisionCamera joined the game", timeout=900)
             server.command("gamemode spectator CollisionCamera")
+            if os.environ.get("COLLISION_VIDEO") == "1":
+                time.sleep(15)  # let the client finish loading terrain before the first frame
+                recorder = FrameRecorder(display, OUT / f"crashes-{tag}.mp4", OUT / f"ffmpeg-{tag}.log")
         for repeat in range(repeats):
             for case in cases:
                 print(f"RUN {case} repeat={repeat + 1}/{repeats}", flush=True)
@@ -195,13 +269,34 @@ def main():
                 dimension = "minecraft:overworld" if case in ("drop", "rest") else "voidcraft:space"
                 server.command(f"execute in {dimension} run tp CollisionPilot 0 90 20")
                 if os.environ.get("COLLISION_CLIENT") == "1":
-                    server.command(f"execute in {dimension} run tp CollisionCamera 20 90 -20 45 15")
+                    server.command(f"execute in {CAMERA_DIMENSION.get(case, dimension)} run tp CollisionCamera "
+                                   + CAMERA_POSE.get(case, "20 90 -20 45 15"))
                 if case.startswith("a1-"):
                     feasibility(server, case, evidence)
                 elif case in A2_CASES:
                     a2_witness_cases(server, case, evidence)
                 elif case in A4_CASES:
                     a4_episode_cases(server, case, evidence, RUN / world / "voidcraft" / "collision")
+                elif case in B3_CASES:
+                    b3_ground_cases(server, case, evidence)
+                elif case in B8_CASES:
+                    b8_mass_cases(server, case, evidence)
+                elif case in C9_CASES:
+                    c9_slide_cases(server, case, evidence)
+                elif case in C9_SHIP_CASES:
+                    c9_graze_cases(server, case, evidence)
+                elif case in B4_CASES:
+                    b4_crash_cases(server, case, evidence)
+                elif case in B4_HULL_CASES:
+                    b4_hull_cases(server, case, evidence)
+                elif case in C2_HULL_CASES:
+                    c2_hull_cases(server, case, evidence)
+                elif case in D3_CASES:
+                    d3_shock_cases(server, case, evidence)
+                elif case in D5_CASES:
+                    d5_crew_cases(server, case, evidence)
+                elif case in C2_CASES:
+                    c2_ram_cases(server, case, evidence)
                 elif case in ("drop", "rest"):
                     server.collide("fixture stone 0 80 0", dimension, r"collision fixture=stone")
                     ship = server.hull(dimension=dimension, y=100)
@@ -223,10 +318,9 @@ def main():
                 if children[0].poll() is not None:
                     raise RuntimeError("physics activation participant exited")
                 if os.environ.get("COLLISION_CLIENT") == "1":
-                    from PIL import ImageGrab
                     frames = OUT / f"camera-{tag}"
                     frames.mkdir(exist_ok=True)
-                    ImageGrab.grab(xdisplay=display).save(frames / f"{case}-{repeat + 1}.png")
+                    grab_still(display, frames / f"{case}-{repeat + 1}.png")
         server.collide("reset", expect=r"collision reset .*remaining=0")
         server.command("stop")
         if server.process.wait(timeout=120) != 0:
@@ -238,6 +332,27 @@ def main():
             print("FEASIBILITY-MANIFEST " + str(manifest), flush=True)
         a2 = [row for row in evidence if row["label"].startswith("a2-")]
         witnesses_passed = judge_witnesses(a2) if a2 else True
+        b3 = [row for row in evidence if row["label"] in B3_CASES and "ground" in row]
+        if b3:
+            witnesses_passed = judge_ground(b3) and witnesses_passed
+        b4 = [row for row in evidence if row["label"] in B4_CASES + B4_HULL_CASES and "committed" in row]
+        if b4:
+            witnesses_passed = judge_crashes(b4) and witnesses_passed
+        d3 = [row for row in evidence if row["label"] in D3_CASES and "shocks" in row]
+        if d3:
+            witnesses_passed = judge_shocks(d3) and witnesses_passed
+        d5 = [row for row in evidence if row["label"] in D5_CASES and "felt" in row]
+        if d5:
+            witnesses_passed = judge_crew(d5) and witnesses_passed
+        c2 = [row for row in evidence if row["label"] in C2_CASES + C2_HULL_CASES and "committed" in row]
+        if c2:
+            witnesses_passed = judge_rams(c2) and witnesses_passed
+        c9 = [row for row in evidence if row["label"] in C9_CASES and "scrapes" in row]
+        if c9:
+            witnesses_passed = judge_scrapes(c9) and witnesses_passed
+        grazes = [row for row in evidence if row["label"] in C9_SHIP_CASES and "scrapes" in row]
+        if grazes:
+            witnesses_passed = judge_grazes(grazes) and witnesses_passed
         a4 = [row for row in evidence if row["label"] in A4_CASES]
         if a4:
             witnesses_passed = judge_episodes(a4) and witnesses_passed
@@ -254,6 +369,8 @@ def main():
             return result.returncode or int(not witnesses_passed)
         return int(not witnesses_passed)
     finally:
+        if recorder:
+            recorder.stop()
         if server and server.process.poll() is None:
             with contextlib.suppress(Exception):
                 server.command("voidcraftdev collide reset")
@@ -279,7 +396,67 @@ def main():
                 path.write_bytes(content)
 
 
+def ffmpeg_executable():
+    """A system ffmpeg, or the static binary the imageio-ffmpeg wheel ships (it has x11grab)."""
+    executable = shutil.which("ffmpeg")
+    if executable is None:
+        try:
+            import imageio_ffmpeg
+            executable = imageio_ffmpeg.get_ffmpeg_exe()
+        except ImportError as missing:
+            raise RuntimeError("COLLISION_CLIENT=1 needs ffmpeg or the imageio-ffmpeg package") from missing
+    return executable
+
+
+def grab_still(display, path):
+    """One frame of the camera client's X display, by ffmpeg's x11grab (no Python imaging library needed)."""
+    subprocess.run([ffmpeg_executable(), "-nostdin", "-y", "-loglevel", "error", "-f", "x11grab", "-i", display,
+                    "-frames:v", "1", str(path)], check=True, timeout=60)
+
+
+class FrameRecorder:
+    """COLLISION_VIDEO=1: films the camera client's X display with ffmpeg's x11grab into an H.264 file."""
+
+    RATE = 15
+
+    def __init__(self, display, video, log):
+        self.process = subprocess.Popen([ffmpeg_executable(), "-y", "-loglevel", "error", "-f", "x11grab",
+                                         "-framerate", str(self.RATE), "-i", display, "-vf",
+                                         "scale=1280:720", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+                                         "-pix_fmt", "yuv420p", str(video)], stdin=subprocess.PIPE,
+                                        stdout=log.open("w"), stderr=subprocess.STDOUT)
+
+    def stop(self):
+        # "q" asks ffmpeg to finish the file cleanly, so the MP4 gets its index.
+        with contextlib.suppress(Exception):
+            self.process.stdin.write(b"q")
+            self.process.stdin.flush()
+            self.process.wait(timeout=60)
+        if self.process.poll() is None:
+            self.process.terminate()
+            with contextlib.suppress(Exception):
+                self.process.wait(timeout=30)
+
+
 MANIFEST = {}
+# COLLISION_VIDEO=1 (with COLLISION_CLIENT=1): where the camera stands for each case, side-on to the impact.
+GROUND_VIEW = "-15 87 -9 facing 0 82 0"
+SHIP_VIEW = "-26 84 22 facing 0 80 24"
+WALL_VIEW = "-26 84 34 facing 0 80 36"
+CAMERA_POSE = {"drop": GROUND_VIEW, "rest": GROUND_VIEW, "a1-ground": GROUND_VIEW, "a2-ground": GROUND_VIEW,
+               "a4-ground": GROUND_VIEW, "a2-ships": SHIP_VIEW, "a4-ships": SHIP_VIEW,
+               **{case: SHIP_VIEW for case in C2_CASES + C9_SHIP_CASES}, "a1-ships": SHIP_VIEW,
+               "miss": SHIP_VIEW, "a2-wall": WALL_VIEW, "a2-thin": WALL_VIEW, "a1-wall": WALL_VIEW,
+               **{f"speed{v}": WALL_VIEW for v in (5, 10, 30, 100, 300)}}
+# Real hulls: side-on to an Endeavour or Strake dropped at z = 400, and to the ram between z = 250 and 450.
+HULL_GROUND_VIEW = "-70 -35 400 facing 0 -50 400"
+HULL_SHIP_VIEW = "-110 135 350 facing 0 120 350"
+CAMERA_POSE.update({case: HULL_GROUND_VIEW for case in B4_HULL_CASES + D5_CASES})
+CAMERA_POSE.update({case: HULL_SHIP_VIEW for case in C2_HULL_CASES})
+GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground", *B3_CASES, *B4_CASES, *D3_CASES, *C9_CASES,
+                *B4_HULL_CASES, *D5_CASES}
+CAMERA_POSE.update({case: GROUND_VIEW for case in B3_CASES + B4_CASES + D3_CASES + C9_CASES})
+CAMERA_DIMENSION = {case: "minecraft:overworld" for case in GROUND_CASES}
 
 
 def a1_record(server, evidence, label, request, ticks, dimension="voidcraft:space", during=None, pilot="0 90 20"):
@@ -303,6 +480,526 @@ def a1_spawned(server, kind, x, y, z):
     found = server.wait(r"spawned as ship#(\d+) at cell\((-?\d+), (-?\d+), (-?\d+)\)", offset, timeout=900)
     server.wait(r"lifecycle ship " + found[1] + r" ACTIVE", 0, timeout=60)
     return found[1], int(found[2]), int(found[3]), int(found[4])
+
+
+def b3_ground_cases(server, case, evidence):
+    """One contact against a range fixture in the overworld; the inspector's ground line names it."""
+    ground = "minecraft:overworld"
+    before = episodes(server)
+    parts = case.split("-")
+    speed = float(parts[-1])
+    if parts[1] == "drop":
+        server.collide(f"fixture {parts[2]} 0 80 0", ground, r"collision fixture=")
+        ship = server.hull(dimension=ground, y=100)
+        time.sleep(6)
+        a1_record(server, evidence, case, f"drop {ship} 10 -{speed:g}", 220, ground)
+    elif parts[1] == "overhang":
+        # The roof is 12 above the pad; a hull rising at speed strikes it from below.
+        server.collide("fixture overhang 0 80 0", ground, r"collision fixture=")
+        ship = server.hull(dimension=ground, y=84)
+        time.sleep(6)
+        a1_record(server, evidence, case, f"ram {ship} 0 110 0 {speed:g}", 200, ground)
+    elif parts[1] == "ramp":
+        server.collide("fixture ramp 0 80 0", ground, r"collision fixture=")
+        ship = server.hull(dimension=ground, z=-12, y=82)
+        time.sleep(6)
+        a1_record(server, evidence, case, f"ram {ship} 0 82 30 {speed:g}", 200, ground)
+    else:
+        # A 100 m/s pass 10 m over a stone pad: no ground contact may be invented.
+        server.collide("fixture stone 0 80 0", ground, r"collision fixture=")
+        ship = server.hull(dimension=ground, z=-40, y=91)
+        time.sleep(6)
+        a1_record(server, evidence, case, f"ram {ship} 0 91 60 {speed:g}", 120, ground)
+    new = {key: row for key, row in episodes(server).items() if key not in before
+           and "ship#" + str(ship) in (row["a"], row["b"]) and row["b"] == "terrain"}
+    named = {}
+    for key in new:
+        offset = server.command(f"voidcraftdev inspect collision {ship} {key}")
+        server.wait(r"closure #647:", offset, timeout=30)
+        output = "".join(server.lines[offset:])
+        match = re.search(r"ground #650: (\w+) facing=(\w+) surface=(\w+)", output)
+        named[key] = match.groups() if match else None
+    row = {"label": case, "ship": "ship#" + str(ship), "episodes": sorted(new), "ground": named}
+    evidence.append(row)
+    print("B3 " + json.dumps(row), flush=True)
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def crash_counters(server):
+    """The ground-crash driver's counters from `collision stats`: committed slices, joules and crushed cells."""
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    text = "".join(server.lines[offset:])
+    match = re.search(r"ground crash #651: committed=(\d+) joules=(\d+) cells=(\d+)", text)
+    return tuple(int(value) for value in match.groups()) if match else (0, 0, 0)
+
+
+def b4_crash_cases(server, case, evidence):
+    """Drop a hull onto a pad with ship-terrain damage on, then read what P7/P8 committed and the hull's blocks."""
+    ground = "minecraft:overworld"
+    _, _, surface, speed = case.split("-")
+    server.collide(f"fixture {surface} 0 80 0", ground, r"collision fixture=")
+    ship = server.hull(dimension=ground, y=100)
+    time.sleep(6)
+    before = crash_counters(server)
+    a1_record(server, evidence, case, f"drop {ship} 10 -{float(speed):g}", 260, ground)
+    time.sleep(3)
+    after = crash_counters(server)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joules=" in line]
+    row = {"label": case, "ship": "ship#" + str(ship), "committed": after[0] - before[0],
+           "joules": after[1] - before[1], "cells": after[2] - before[2], "outcomes": outcomes[-6:]}
+    evidence.append(row)
+    print("B4 " + json.dumps(row), flush=True)
+    time.sleep(4)  # hold the wreck in frame for the film
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def shields_down(server, ship, dimension):
+    """Stand a real hull's whole shield down as Tactical's ON/OFF control does: a bubble would take the blow."""
+    server.collide(f"shields {ship} off", dimension, r"collision shields ship=\S+ up=false")
+
+
+def b4_hull_cases(server, case, evidence):
+    """Drop a real Endeavour or Strake, shields down, onto the overworld ground; read what P7/P8 committed."""
+    ground = "minecraft:overworld"
+    _, _, kind, speed = case.split("-")
+    near = "-40 -40 400"
+    server.command(f"execute in {ground} run tp CollisionPilot {near}")
+    ship, _, _, _ = a1_spawned(server, kind, 0, -60, 400)
+    time.sleep(8)
+    shields_down(server, ship, ground)
+    # Her Helm's hover assist holds her weight (ADR-0064): left armed it caught the first live drop in mid-air and set
+    # her down at 10 m/s. Idle releases the stick with support off, as a pilot letting go does, so she falls.
+    server.command(f"voidcraftdev helm {ship} idle")
+    time.sleep(1)
+    before = crash_counters(server)
+    a1_record(server, evidence, case, f"drop {ship} 20 -{float(speed):g}", 300, ground, pilot=near)
+    time.sleep(3)
+    after = crash_counters(server)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joules=" in line]
+    row = {"label": case, "ship": "ship#" + str(ship), "committed": after[0] - before[0],
+           "joules": after[1] - before[1], "cells": after[2] - before[2], "outcomes": outcomes[-6:]}
+    evidence.append(row)
+    print("B4 " + json.dumps(row), flush=True)
+    time.sleep(4)  # hold the wreck in frame for the film
+    server.command("voidcraftdev ship despawn all")
+    time.sleep(3)
+
+
+def c2_hull_cases(server, case, evidence):
+    """Ram a real Endeavour into a real Strake at rest in space, both shields down; read what both committed."""
+    space = "voidcraft:space"
+    speed = int(case.split("-")[-1])
+    near = "-60 125 350"
+    rammer = spawned_in(server, "endeavour", 0, 120, 250, space)
+    target = spawned_in(server, "strake", 0, 120, 450, space)
+    time.sleep(8)
+    shields_down(server, rammer, space)
+    shields_down(server, target, space)
+    server.collide(f"target {target} stationary 0", space, r"collision target=")
+    before = ram_counters(server)
+    a1_record(server, evidence, case, f"ram {rammer} {target} {speed}", int(200 * 20 / speed) + 200, space,
+              pilot=near)
+    time.sleep(3)
+    after = ram_counters(server)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ship crash #669:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joulesA=" in line]
+    delta = [a - b for a, b in zip(after, before)]
+    row = {"label": case, "rammer": "ship#" + str(rammer), "target": "ship#" + str(target), "committed": delta[0],
+           "joulesA": delta[1], "joulesB": delta[2], "cellsA": delta[3], "cellsB": delta[4],
+           "outcomes": outcomes[-6:]}
+    evidence.append(row)
+    print("C2 " + json.dumps(row), flush=True)
+    time.sleep(4)
+    server.command("voidcraftdev ship despawn all")
+    time.sleep(3)
+
+
+def spawned_in(server, kind, x, y, z, dimension):
+    offset = server.command(f"execute in {dimension} run voidcraftdev ship spawn {kind} {x} {y} {z}")
+    found = server.wait(r"spawned as ship#(\d+) at cell", offset, timeout=900)
+    server.wait(r"lifecycle ship " + found[1] + r" ACTIVE", 0, timeout=60)
+    return found[1]
+
+
+def d3_shock_cases(server, case, evidence):
+    """Drop a plate hull carrying a main engine onto stone with structural shock on; read the engine's strikes."""
+    ground = "minecraft:overworld"
+    speed = case.split("-")[-1]
+    server.collide("fixture stone 0 80 0", ground, r"collision fixture=")
+    ship = server.hull(material="hull_plate_engine", dimension=ground, y=100)
+    # Live run 48945800745: discovering the engine stalled the server for about 15 s, so a drop 6 s after assembly
+    # landed inside the engine's load freeze (LOAD_FREEZE witnesses) and opened no episode. Wait it out.
+    time.sleep(30)
+    a1_record(server, evidence, case, f"drop {ship} 10 -{float(speed):g}", 260, ground)
+    time.sleep(3)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    time.sleep(1)
+    text = "".join(server.lines[offset:])
+    match = re.search(r"ground crash #651: committed=(\d+) joules=(\d+) cells=(\d+).*?shocks=(\d+) shockJoules=(\d+)",
+                      text)
+    committed, joules, cells, shocks, shock_joules = (int(v) for v in match.groups()) if match else (0, 0, 0, 0, 0)
+    strikes = [line.strip() for line in server.lines[offset:] if "shock voidcraft:main_engine" in line]
+    row = {"label": case, "ship": "ship#" + str(ship), "committed": committed, "joules": joules, "cells": cells,
+           "shocks": shocks, "shockJoules": shock_joules, "strikes": strikes[-4:]}
+    evidence.append(row)
+    print("D3 " + json.dumps(row), flush=True)
+    time.sleep(4)
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+CAMERA_LOG = None
+
+
+def camera_lines(pattern):
+    """Issue #684: the real client's own log lines matching `pattern` (empty without a camera client)."""
+    if CAMERA_LOG is None or not CAMERA_LOG.exists():
+        return []
+    return [line.strip() for line in CAMERA_LOG.read_text(errors="replace").splitlines() if re.search(pattern, line)]
+
+
+def d5_crew_cases(server, case, evidence):
+    """Stand the camera player on a falling Endeavour's bridge; the crash must reach them as a tier, once."""
+    ground = "minecraft:overworld"
+    speed = float(case.split("-")[-1])
+    if os.environ.get("COLLISION_CLIENT") != "1":
+        evidence.append({"label": case, "felt": [], "skipped": "needs COLLISION_CLIENT=1: a real client is held"})
+        print(f"D5 {case} skipped: no real client to stand aboard", flush=True)
+        return
+    near = "-40 -40 400"
+    server.command(f"execute in {ground} run tp CollisionPilot {near}")
+    ship, ox, oy, oz = a1_spawned(server, "endeavour", 0, -60, 400)
+    time.sleep(8)
+    shields_down(server, ship, ground)
+    server.command(f"voidcraftdev helm {ship} idle")
+    offset = server.command(f"voidcraftdev inspect ship {ship}")
+    frame = server.wait(r"modelAnchor=ModelPoint\[x=([-0-9.E]+), y=([-0-9.E]+), z=([-0-9.E]+)\], "
+                        r"worldAnchor=WorldPoint\[x=([-0-9.E]+), y=([-0-9.E]+), z=([-0-9.E]+)\]", offset, timeout=30)
+    model = [float(frame[i]) for i in (1, 2, 3)]
+    world = [float(frame[i]) for i in (4, 5, 6)]
+    origin = (ox, oy, oz)
+    stand = None
+    for cell in ENDEAVOUR_BRIDGE:
+        yard = [math.floor(model[i] + origin[i] + cell[i] + 0.5 - world[i]) for i in range(3)]
+
+        def test(dx, dy, dz, verb, block="minecraft:air"):
+            at = f"{yard[0] + dx} {yard[1] + dy} {yard[2] + dz}"
+            asked = server.command(f"execute in {ground} {verb} block {at} {block}")
+            found = server.wait(r"Test (passed|failed)", asked, timeout=10)
+            return found[1] == "passed"
+        if test(0, 0, 0, "if") and test(0, 1, 0, "if") and test(0, -1, 0, "unless"):
+            stand = (yard[0] + 0.5 - model[0], yard[1] - model[1] + 0.05, yard[2] + 0.5 - model[2])
+            break
+    if stand is None:
+        evidence.append({"label": case, "felt": [], "skipped": "no clear bridge cell"})
+        print(f"D5 {case}: no clear bridge cell to stand on", flush=True)
+        return
+    # Survival first: spectator or a flying creative player is not held to a hull; adventure takes the injury.
+    server.command("gamemode adventure CollisionCamera")
+
+    def board(srv):
+        srv.command(f"voidcraftdev planet board {ship} CollisionCamera {stand[0]:.2f} {stand[1]:.2f} {stand[2]:.2f}")
+
+    # Dropped from 40 m at 30 m/s: about 41 m/s at the ground, a second after the start, with her crew aboard.
+    mark = len(server.lines)
+    a1_record(server, evidence, case, f"drop {ship} 40 -{max(1.0, speed - 10):g}", 300, ground, during=board,
+              pilot=near)
+    time.sleep(3)
+    felt = [line.strip() for line in server.lines[mark:] if re.search(r"\bcrew ship#\d+ CollisionCamera ", line)]
+    boarded = [line.strip() for line in server.lines[mark:] if "boarded CollisionCamera" in line]
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"crew effects #681:", offset, timeout=30)
+    time.sleep(1)
+    counts = [line.strip() for line in server.lines[offset:] if "crew effects #681:" in line]
+    row = {"label": case, "ship": "ship#" + str(ship), "stand": stand, "boarded": boarded[-1:], "felt": felt,
+           "counts": counts[-1:], "camera": CAMERA_LOG is not None,
+           # E2 (#684): what the boarded player's own client heard and felt.
+           "jolts": camera_lines(r"collision jolt felt="), "audio": camera_lines(r"collision (audio|scrape) ")}
+    evidence.append(row)
+    print("D5 " + json.dumps(row), flush=True)
+    time.sleep(4)
+    server.command("gamemode spectator CollisionCamera")
+    server.command("voidcraftdev ship despawn all")
+    time.sleep(3)
+
+
+def judge_crew(rows):
+    ok = True
+    for row in rows:
+        if "skipped" in row:
+            print(f"FAIL {row['label']}: {row['skipped']}", flush=True)
+            ok = False
+            continue
+        tiers = [re.search(r"CollisionCamera (\w+) (\w+)", line) for line in row["felt"]]
+        tiers = [(m[1], m[2]) for m in tiers if m]
+        felt = [t for t in tiers if t[0] in ("STAGGER", "KNOCKDOWN", "INJURY")]
+        keys = [re.search(r"episode=(\S+) pulse=(\d+)", line) for line in row["felt"]]
+        good = bool(felt) and len(keys) == len({(k[1], k[2]) for k in keys if k})
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected the crash to reach the player on her bridge as"
+              f" a tier, once a pulse; tiers={tiers} boarded={row['boarded']} counts={row['counts']}", flush=True)
+        ok = ok and good
+        if row.get("camera"):
+            # E2 (#684): her client shook by what she felt (one jolt a tier the server sent) and heard the crash.
+            jolts = row.get("jolts", [])
+            audio = [line for line in row.get("audio", []) if "decision=" not in line and "cues=[" in line
+                     and "cues=[]" not in line]
+            sound = bool(jolts) and len(jolts) == len(felt) and bool(audio)
+            print(f"{'PASS' if sound else 'FAIL'} e2-{row['label']}: expected her client to shake once a felt tier"
+                  f" and to hear the crash; jolts={jolts[-3:]} audio={audio[-3:]}", flush=True)
+            ok = ok and sound
+    return ok
+
+
+def judge_shocks(rows):
+    ok = True
+    for row in rows:
+        fell = False
+        for line in row["strikes"]:
+            for before, after in re.findall(r"\d+:(\d+)->(\d+)", line):
+                fell = fell or int(after) < int(before)
+        good = row["shocks"] > 0 and row["shockJoules"] > 0 and fell and row["committed"] > 0
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected the engine shaken; shocks={row['shocks']}"
+              f" shockJoules={row['shockJoules']} committed={row['committed']} strikes={row['strikes']}", flush=True)
+        ok = ok and good
+    return ok
+
+
+def scrape_counters(server):
+    """The ground-crash driver's committed slices, joules, cells and scrapes."""
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    text = "".join(server.lines[offset:])
+    match = re.search(r"ground crash #651: committed=(\d+) joules=(\d+) cells=(\d+).*?scrapes=(\d+)", text)
+    return tuple(int(value) for value in match.groups()) if match else (0, 0, 0, 0)
+
+
+def c9_slide_cases(server, case, evidence):
+    """Drop a hull onto stone, then drive it along the pad: the slide must wear its keel, and rest must not."""
+    ground = "minecraft:overworld"
+    _, _, surface, speed = case.split("-")
+    server.collide(f"fixture {surface} 0 80 0", ground, r"collision fixture=")
+    ship = server.hull(dimension=ground, y=100)
+    time.sleep(6)
+    a1_record(server, evidence, case + "-settle", f"drop {ship} 1", 200, ground)
+    time.sleep(2)
+    before = scrape_counters(server)
+    # The range's launch moves her without a physics step, which A2 reads as a teleport and B6 answers with a soft
+    # recovery grant until she has been clear of contact for 10 steps (20 at least). Launched on the pad she never
+    # is, so the whole slide stayed soft and wore nothing (live run 48945800745). A real slide has no teleport: she
+    # is launched 2 m up, lands as an ordinary impact, and slides on in that episode, diagonally across the pad.
+    a1_record(server, evidence, case, f"ram {ship} -400 81.5 -400 {speed} offset 0 2 0", 260, ground)
+    time.sleep(3)
+    after = scrape_counters(server)
+    a1_record(server, evidence, case + "-rest", f"rest {ship}", 600, ground)
+    time.sleep(2)
+    rested = scrape_counters(server)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joules=" in line]
+    row = {"label": case, "ship": "ship#" + str(ship), "committed": after[0] - before[0],
+           "joules": after[1] - before[1], "cells": after[2] - before[2], "scrapes": after[3] - before[3],
+           "restCommitted": rested[0] - after[0], "outcomes": outcomes[-6:]}
+    evidence.append(row)
+    print("C9 " + json.dumps(row), flush=True)
+    time.sleep(4)
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def judge_scrapes(rows):
+    ok = True
+    for row in rows:
+        good = row["scrapes"] > 0 and row["committed"] > 0 and row["restCommitted"] == 0
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected the slide to wear the keel and rest to commit"
+              f" nothing; scrapes={row['scrapes']} committed={row['committed']} joules={row['joules']}"
+              f" restCommitted={row['restCommitted']}", flush=True)
+        ok = ok and good
+    return ok
+
+
+def ram_counters(server):
+    """The ship-crash driver's counters: committed slices, joules on each hull and crushed cells on each."""
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ship crash #669:", offset, timeout=30)
+    text = "".join(server.lines[offset:])
+    match = re.search(r"ship crash #669: committed=(\d+) joulesA=(\d+) joulesB=(\d+) cellsA=(\d+) cellsB=(\d+)", text)
+    return tuple(int(value) for value in match.groups()) if match else (0, 0, 0, 0, 0)
+
+
+def c2_ram_cases(server, case, evidence):
+    """Ram a plate hull into a second hull at rest in space, then read what both hulls committed."""
+    _, _, material, speed = case.split("-")
+    ship = server.hull()
+    target = server.hull(material="belt_armor" if material == "armor" else "hull_plate", z=40)
+    claims = server.world_dir / "voidcraft" / "damage-claims.txt"
+    if material == "claimed":
+        # Issue #670 (C3): the target at rest is claimed; the unclaimed rammer drove the contact. Only the rammer may
+        # be crushed, and the claimed hull must commit nothing.
+        claims.parent.mkdir(parents=True, exist_ok=True)
+        claims.write_text(f"ship.{target}=actor:1\n")
+        offset = server.command("voidcraft protection reload")
+        server.wait(r"(?i)reload|claims", offset, timeout=30)
+    time.sleep(6)
+    before = ram_counters(server)
+    audit_from = len(server.lines)
+    a1_record(server, evidence, case, f"ram {ship} {target} {speed}", int(1300 / int(speed)) + 120)
+    time.sleep(3)
+    after = ram_counters(server)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ship crash #669:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joulesA=" in line]
+    delta = [a - b for a, b in zip(after, before)]
+    row = {"label": case, "rammer": "ship#" + str(ship), "target": "ship#" + str(target), "committed": delta[0],
+           "joulesA": delta[1], "joulesB": delta[2], "cellsA": delta[3], "cellsB": delta[4],
+           "outcomes": outcomes[-6:],
+           "refusals": [line.strip() for line in server.lines[audit_from:] if "COLLISION_NOT_RESPONSIBLE" in line][:4]}
+    evidence.append(row)
+    print("C2 " + json.dumps(row), flush=True)
+    time.sleep(4)  # hold both wrecks in frame for the film
+    if material == "claimed":
+        claims.unlink(missing_ok=True)
+        server.command("voidcraft protection reload")
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def ship_scrapes(server):
+    """The ship-crash driver's scrape count."""
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ship crash #669:", offset, timeout=30)
+    match = re.search(r"ship crash #669:.* scrapes=(\d+)", "".join(server.lines[offset:]))
+    return int(match.group(1)) if match else 0
+
+
+def c9_graze_cases(server, case, evidence):
+    """Pass a plate hull at 60 degrees across a second plate hull at rest; both flanks must wear by scraping."""
+    speed = case.split("-")[-1]
+    ship = server.hull()
+    target = server.hull(material="hull_plate", z=40)
+    time.sleep(6)
+    before = ram_counters(server)
+    scrapes_before = ship_scrapes(server)
+    # Live run 48945800745: `graze` aims through the target's centre, so even at 60 degrees the hull met the target's
+    # face nearly head-on (closing 26 m/s along the normal) and was a ram. A scrape runs beside the flank instead: the
+    # plates are 7 m wide, so starting 10.2 m to port of the target's line leaves 3.2 m between the flanks, and a
+    # course 5 degrees across closes that after about 37 m, inside the target's length, at 30 sin 5 = 2.6 m/s while
+    # the hull slides on along it at about 30 m/s.
+    across = math.radians(5)
+    aim = f"{40 * math.sin(across):.3f} 80 {40 * math.cos(across):.3f}"
+    a1_record(server, evidence, case, f"ram {ship} {aim} {speed} offset -10.2 0 0", int(1300 / int(speed)) + 160)
+    time.sleep(3)
+    after = ram_counters(server)
+    delta = [a - b for a, b in zip(after, before)]
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ship crash #669:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joulesA=" in line]
+    row = {"label": case, "rammer": "ship#" + str(ship), "target": "ship#" + str(target), "committed": delta[0],
+           "joulesA": delta[1], "joulesB": delta[2], "cellsA": delta[3], "cellsB": delta[4],
+           "scrapes": ship_scrapes(server) - scrapes_before, "outcomes": outcomes[-8:]}
+    evidence.append(row)
+    print("C9 " + json.dumps(row), flush=True)
+    time.sleep(4)
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def judge_grazes(rows):
+    ok = True
+    for row in rows:
+        good = row["scrapes"] > 0 and row["joulesA"] > 0 and row["joulesB"] > 0
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected both flanks worn by a scrape; scrapes="
+              f"{row['scrapes']} joulesA={row['joulesA']} joulesB={row['joulesB']} cellsA={row['cellsA']}"
+              f" cellsB={row['cellsB']}", flush=True)
+        ok = ok and good
+    return ok
+
+
+def judge_rams(rows):
+    ok = True
+    for row in rows:
+        a, b = row["joulesA"], row["joulesB"]
+        if "claimed" in row["label"]:
+            protected = bool(row.get("refusals"))
+            good = row["committed"] > 0 and a > 0 and b == 0 and row["cellsB"] == 0 and protected
+            expected = "the rammer crushed, the claimed hull at rest refused COLLISION_NOT_RESPONSIBLE and untouched"
+        elif row["label"].endswith("-2"):
+            good, expected = row["committed"] == 0, "nothing committed"
+        elif "armor" in row["label"]:
+            # The rammer is made first, so it has the lower identity: A is the plate rammer and B the armor.
+            good, expected = row["committed"] > 0 and a > b, "the plate rammer takes more than the armor"
+        else:
+            good, expected = row["committed"] > 0 and a > 0 and b > 0, "both hulls commit work"
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected {expected}; committed={row['committed']}"
+              f" joulesA={a} joulesB={b} cellsA={row['cellsA']} cellsB={row['cellsB']}", flush=True)
+        ok = ok and good
+    return ok
+
+
+def judge_crashes(rows):
+    ok = True
+    for row in rows:
+        expect = B4_EXPECT_DAMAGE.get(row["label"], "crushed")
+        if expect == "crushed":
+            good = row["cells"] > 0 and row["committed"] > 0
+        elif expect == "dented":
+            good = row["committed"] > 0 and row["joules"] > 0
+        else:
+            good = row["cells"] == 0
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected {expect};"
+              f" committed={row['committed']} joules={row['joules']} cells={row['cells']}", flush=True)
+        ok = ok and good
+    return ok
+
+
+def judge_ground(rows):
+    ok = True
+    for row in rows:
+        kind, surface = B3_EXPECT[row["label"]]
+        named = [value for value in row["ground"].values() if value]
+        if kind is None:
+            good = not row["episodes"]
+            detail = f"episodes={row['episodes']}"
+        else:
+            good = any(value[0] == kind and value[2] == surface for value in named)
+            detail = f"named={named}"
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected {kind or 'no ground episode'}"
+              f"{' on ' + surface if surface else ''}; {detail}", flush=True)
+        ok = ok and good
+    return ok
+
+
+def b8_mass_cases(server, case, evidence):
+    """Remove 1, then 100, then 5,000 blocks (bow, then side) while the range records every physics step."""
+    _, mode, kind = case.split("-")
+    if mode == "coast":
+        dimension = "voidcraft:space"
+        offset = server.command(f"execute in {dimension} run voidcraftdev ship spawn {kind} 0 120 400")
+        ship = server.wait(r"spawned as ship#(\d+) at cell", offset, timeout=900)[1]
+        server.wait(r"lifecycle ship " + ship + r" ACTIVE", 0, timeout=60)
+        time.sleep(4)
+        server.collide(f"target {ship} away 5", dimension, r"collision target=")
+    else:
+        dimension = "minecraft:overworld"
+        ship, _, _, _ = a1_spawned(server, kind, 0, -60, 400)
+        time.sleep(8)  # settled on the ground: in contact for the whole recording
+
+    def removals(srv):
+        for count, face in ((1, "front"), (100, "front"), (5000, "side")):
+            time.sleep(3)
+            srv.collide(f"carve {ship} {count} {face}", dimension, r"collision carve ship=")
+
+    a1_record(server, evidence, case, f"rest {ship}", 300, dimension, during=removals, pilot="0 130 380")
+    server.command(f"voidcraftdev ship despawn all")
+    time.sleep(3)
 
 
 def a2_witness_cases(server, case, evidence):

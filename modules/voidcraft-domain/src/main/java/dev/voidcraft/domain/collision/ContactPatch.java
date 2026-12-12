@@ -93,6 +93,8 @@ public final class ContactPatch {
     private final WorldVector tangentialVelocity;
     private final double pressurePa;
     private final List<Path> paths;
+    /** Issue #676 (C9): a sliding contact's surface track, crushed in shear one surface layer deep. */
+    private final boolean scrape;
 
     /**
      * Binds server-measured manifold columns to the witness's pose and motion. A2's point witness alone supplies
@@ -105,11 +107,35 @@ public final class ContactPatch {
 
     public static ContactPatch capture(EpisodeRecord episode, int ordinal, ShipHandle target, CollisionWitness witness,
             double pressurePa, List<Column> columns, CollisionCaps caps) {
-        return new ContactPatch(episode, ordinal, target, witness, pressurePa, columns, caps.maxCellsPerPatch());
+        return new ContactPatch(episode, ordinal, target, witness, pressurePa, columns, caps.maxCellsPerPatch(), false);
+    }
+
+    /**
+     * Issue #676 (C9): a sliding contact's track at a later step of the same episode. It names the same pair and
+     * dimension, its witness is at or after the episode's first, and its columns are the surface cells entered along
+     * the track, each one cell deep: the work is spent in shear, surface first, never as a round hole.
+     *
+     * @param episode the episode the slide belongs to
+     * @param target the hull whose surface is worn
+     * @param witness the step's witness
+     * @param pressurePa the tangential (friction) pressure on the track
+     * @param columns the track's surface columns, each at most one cell deep
+     * @param caps the cell caps
+     * @return the track patch
+     */
+    public static ContactPatch scrape(EpisodeRecord episode, ShipHandle target, CollisionWitness witness,
+            double pressurePa, List<Column> columns, CollisionCaps caps) {
+        for (Column column : columns) {
+            if (column.depthMetres() > 1.0) {
+                throw new IllegalArgumentException("a scrape wears one surface layer at a time");
+            }
+        }
+        return new ContactPatch(episode, 0, target, witness, pressurePa, columns, caps.maxCellsPerPatch(), true);
     }
 
     private ContactPatch(EpisodeRecord admitted, int ordinal, ShipHandle target, CollisionWitness witness,
-            double pressurePa, List<Column> columns, int maxCells) {
+            double pressurePa, List<Column> columns, int maxCells, boolean scrape) {
+        this.scrape = scrape;
         this.episode = admitted.id();
         this.target = Objects.requireNonNull(target);
         CollisionWitness.Body a = witness.bodyA();
@@ -118,15 +144,16 @@ public final class ContactPatch {
         if (!episode.dimension().equals(witness.dimension())
                 || !admitted.a().equals(a.before().kinematics().ship())
                 || !admitted.b().equals(other) || ordinal < 0 || ordinal >= admitted.patches().size()
-                || episode.firstCallback() != a.after().callback()
+                || (scrape ? a.after().callback() < episode.firstCallback()
+                        : episode.firstCallback() != a.after().callback())
                 || !(pressurePa >= 0 && pressurePa <= Double.MAX_VALUE / 2)
                 || columns.isEmpty() || columns.size() > maxCells) {
             throw new IllegalArgumentException("invalid patch binding or geometry");
         }
         var anchor = admitted.patches().get(ordinal);
         BlockCell otherCell = b == null ? ((CollisionWitness.Terrain) witness.bodyB()).cell() : b.cell();
-        if (!anchor.cellA().equals(a.cell()) || !anchor.cellB().equals(otherCell)
-                || !anchor.world().equals(witness.point()) || !anchor.normal().equals(witness.normal())) {
+        if (!scrape && (!anchor.cellA().equals(a.cell()) || !anchor.cellB().equals(otherCell)
+                || !anchor.world().equals(witness.point()) || !anchor.normal().equals(witness.normal()))) {
             throw new IllegalArgumentException("witness does not match the episode patch");
         }
         boolean targetIsA = target.equals(a.before().kinematics().ship());
@@ -136,7 +163,8 @@ public final class ContactPatch {
         }
         CollisionWitness.Body otherBody = targetIsA ? b : a;
         this.source = otherBody == null ? ContactSource.terrain(witness.dimension(), otherCell)
-                : ContactSource.ship(witness.dimension(), otherBody.before().kinematics().ship());
+                : ContactSource.ship(witness.dimension(), otherBody.before().kinematics().ship(),
+                        ContactResponsibility.of(witness, targetIsA));
         this.ordinal = ordinal;
         this.frame = body.contactFrame();
         this.frameVersion = body.before().frameVersion();
@@ -245,4 +273,6 @@ public final class ContactPatch {
     public double pressurePa() { return pressurePa; }
     public List<Column> columns() { return paths.stream().map(Path::column).toList(); }
     List<Path> paths() { return paths; }
+    /** @return whether this is a slide's surface track (C9), crushed in shear */
+    public boolean scrape() { return scrape; }
 }

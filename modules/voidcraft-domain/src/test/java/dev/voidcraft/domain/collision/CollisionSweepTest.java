@@ -96,6 +96,24 @@ final class CollisionSweepTest {
         assertEquals(CollisionSweep.Status.UNSUPPORTED, CollisionSweep.first(fast, tip, wall, CELL).status());
     }
 
+    @Test
+    void aLongHullFallingWithAHairOfSpinStillHits() {
+        // Issue #651's live Strake drop: a keel cell 50 m from the centre of mass, falling 0.71 m a step, with the
+        // spin a resting hull keeps (micro-radians a step). The rotating path must resolve it as the translating one.
+        for (double spin : new double[] {0, 1.0e-9, 1.0e-7, 1.0e-5}) {
+            for (double height : new double[] {0.3, 0.05, 0.7}) {
+                var frame = new ShipFrame(DIMENSION, ModelPoint.ORIGIN, new WorldPoint(0, 1 + height, 0),
+                        Rotation.IDENTITY, 1);
+                var a = new CollisionSweep.Motion(frame, new ModelPoint(0.5, 4.0, 50.5), new WorldVector(0, -0.71, 0),
+                        new WorldVector(spin, spin * 0.3, spin * 0.1));
+                var ground = motion(0, 0, 0, WorldVector.ZERO, WorldVector.ZERO);
+                var hit = CollisionSweep.first(a, CELL, ground, CELL);
+                assertEquals(CollisionSweep.Status.HIT, hit.status(), "spin " + spin + " height " + height);
+                assertEquals(height / 0.71, hit.fraction(), 0.02, "spin " + spin + " height " + height);
+            }
+        }
+    }
+
     private static CollisionSweep.Motion motion(double x, double y, double z, WorldVector travel, WorldVector spin) {
         var frame = new ShipFrame(DIMENSION, ModelPoint.ORIGIN, new WorldPoint(x, y, z), Rotation.IDENTITY, 1);
         return new CollisionSweep.Motion(frame, ModelPoint.ORIGIN, travel, spin);
