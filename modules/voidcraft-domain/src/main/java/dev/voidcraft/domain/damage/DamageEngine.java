@@ -282,6 +282,28 @@ public final class DamageEngine implements ShipLifecycleListener {
         return contactPlanner;
     }
 
+    /**
+     * Issue #651 (B4): whether a defensive layer a contact would have to pass is up on this ship: a shield face that
+     * is enabled, not collapsed and holds charge, or hull polarization. Ground-crash damage is gated off while it is,
+     * because shield-against-body (#672) and polarization under impact (#674) are not in this build; a crash must not
+     * silently bypass either.
+     *
+     * @param ship the ship
+     * @return the layer that is up, or empty when contact would meet bare hull
+     */
+    public Optional<String> contactDefenseUp(ShipKey ship) {
+        var snapshot = shields.snapshot(Objects.requireNonNull(ship, "ship")).value();
+        if (snapshot.isPresent() && snapshot.get().regionList().stream()
+                .anyMatch(face -> !face.emitters().isEmpty() && face.capacity() > 0 && face.enabled()
+                        && !face.collapsed() && face.charge() > 0)) {
+            return Optional.of("shield");
+        }
+        if (hullFields.isPresent() && hullFields.get().polarizationPermille(ship) > 0) {
+            return Optional.of("hull polarization");
+        }
+        return Optional.empty();
+    }
+
     /** @return the resident contact view {@link #useContactView} installed, empty before it */
     public Optional<ContactCrushView> contactView() {
         return contactInputs.map(ContactInputs::view);

@@ -519,3 +519,64 @@ onto stone, at 30 m/s onto dirt and at 10 m/s onto a slab pad, drive one up into
 ramp at 20 m/s, and fly one 10 m over a pad at 100 m/s. The driver reads each new terrain episode's `ground #650`
 line from the live inspector and prints PASS/FAIL against the expected kind and surface, and that the pass opened
 no ground episode at all.
+
+## Ground-crash damage (Issue #651, B4)
+
+`GroundCrashDriver` (domain) is the one path by which a ship hitting the world's terrain damages her own hull. It
+consumes only work the episode book (A4) has already admitted, and it changes blocks only through the damage
+engine's contact ingress (B5, ADR-0177). It never calls `setBlock`, sends a blast sphere or casts a ray.
+
+**P7**, before the damage queue resolves, it takes at most four open terrain episodes with pending work per tick:
+
+1. It refuses while `shipTerrainDamage` is off, the dimension is switched off, or the episode is deferred, waiting
+   for settlement or ended.
+2. It refuses while a defensive layer is up. That means a shield face with emitters, capacity and charge
+   (enabled and not collapsed), or hull polarization (`DamageEngine.contactDefenseUp`). Contact through a shield
+   (#672) and polarization under impact (#674) are later slices. Until they land, a crash into a raised defense
+   deals nothing, so it can never reach the hull through it unnoticed.
+3. It measures the footprint (`GroundContactColumns`). The witnessed exterior cell and the eight cells beside it on
+   the contact plane are each clipped against the world cell beneath them, using both cells' resident collision
+   shapes (a slab is half a cell). This is done at the compression pose: the first-contact pose advanced by the
+   pre-contact point velocity for one physics step. A cell with air beneath it contributes nothing.
+4. It loads every column with the measured impact force spread over the measured area:
+   `pressure = effective normal mass × closing speed / step / area`. The effective mass is A3's trace value when
+   there is one, otherwise the body's mass. A heavier or faster hull therefore crushes more, and a broad keel
+   spreads the same blow thinner. Hull plate yields at 500 kPa on impact, so a soft touchdown yields nothing.
+5. It previews one bounded crush slice with the engine's own planner (`DamageEngine.contactPlanner()`, up to 256
+   scans and 64 mutations).
+6. It converts the slice's joules to EU through the one calibration (`MechanicalToGameEnergy`). Without a
+   calibration nothing is reserved or damaged.
+7. It reserves exactly the slice's joules under the cause `collision:<episode>:<slice>`, and admits the slice.
+
+**P8**, after the damage commit, it commits each admitted slice. It then acknowledges the slice `COMMITTED` with
+the joules consumed and the EU granted, and adopts the plan's next cursor. A refused commit is acknowledged
+`ROLLED_BACK`: the slice's work returns to pending and the cursor keeps its pre-preview frontier
+(`retryAfterRollback`).
+
+An episode whose patch finished, or that has no footprint, is not planned again. Its remaining work stays in the
+ledger until the book closes the episode.
+
+`/voidcraftdev collision stats` prints the line
+`ground crash #651: committed=… joules=… cells=… rolledBack=… cursors=… lastRefusal=…` and the last six outcomes.
+
+### Verification
+
+- `GroundContactColumnsTest`: a flat keel gives nine columns, a one-cell tip one, a ledge six, a slab its own half
+  cell, and a ship against a ship none.
+- `GroundCrashDriverIntegrationTest` (adapter-fake) runs the real `DamageEngine`, the real B2 planner and a real
+  episode book:
+  - a 20 t hull landing at 60 m/s loses keel blocks, and the slice's work is conserved and settled;
+  - later ticks carry the same episode on;
+  - without the gate or a calibration nothing is reserved;
+  - a raised shield gates the crash off;
+  - a 1.5 m/s touchdown crushes nothing.
+- Live: `COLLISION_CLIENT=1 COLLISION_VIDEO=1 scripts/collision-range-smoke.sh b4-drop-stone-40 b4-drop-stone-1 ...`
+  (see [`collision-range.md`](collision-range.md)).
+
+### Not yet covered
+
+- Contact through a raised shield or polarized hull: gated off, #672 and #674.
+- Ship-against-ship damage: C1 and C2.
+- Terrain deformation: B9.
+- The issue's material matrix, three hull sizes, two-client and restart acceptance: these are tracked on #651
+  itself.

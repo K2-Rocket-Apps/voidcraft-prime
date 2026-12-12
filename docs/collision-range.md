@@ -118,6 +118,17 @@ With `COLLISION_VIDEO=1` as well, the camera stands side-on to each case and the
 package ships). CI's `collision-video` job (Actions -> CI -> Run workflow, `collision_video`) runs exactly that on the
 shared runner and keeps the video as an artifact.
 
+### B4 ground-crash damage cases (#651)
+
+Naming any `b4-*` case writes `gate.shipTerrainDamage=true` and a calibration (1 EU per kJ) into the run's
+`config/voidcraft-collision.properties`. That file is restored on exit, and every ground case in the same run can
+then damage.
+
+Each case drops a range hull onto a pad in the overworld. The case reads `/voidcraftdev collision stats` before
+and after the drop, and its row records the slices committed, the joules and the cells crushed.
+`b4-drop-stone-1` must crush nothing. The others (`b4-drop-stone-10`, `-40`, `-80`, `b4-drop-dirt-40`) must
+crush at least one cell. The camera films the pad from the side.
+
 ### B8 mass feedback cases (#666)
 
 `b8-coast-strake`, `b8-coast-endeavour` (spawned in `voidcraft:space` and set coasting at 5 m/s) and

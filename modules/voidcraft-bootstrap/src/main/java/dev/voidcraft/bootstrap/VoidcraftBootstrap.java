@@ -1354,6 +1354,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
 
                         @Override
+                        public Optional<String> defenseUp(dev.voidcraft.model.ship.ShipHandle ship) {
+                            return crushEngine.contactDefenseUp(ship.ship());
+                        }
+
+                        @Override
                         public dev.voidcraft.model.damage.DamageResult<DamagePlan> admit(
                                 ContactDamageRequest request) {
                             return damageDriver.admitContact(request);

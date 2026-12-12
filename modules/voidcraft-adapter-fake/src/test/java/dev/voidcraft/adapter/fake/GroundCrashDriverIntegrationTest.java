@@ -145,6 +145,18 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void aRaisedDefenseGatesTheCrashOffInsteadOfReachingTheHullThroughIt() {
+        Rig rig = new Rig(config(true, true), 60, 20_000);
+        rig.defense = Optional.of("shield");
+        rig.crash();
+        rig.tick();
+        assertEquals(0, rig.episodeOrRecent().slices().size());
+        assertEquals(75, rig.world.placedBlocks(rig.ship).size());
+        assertTrue(rig.driver.describe().contains("shield up"), rig.driver.describe());
+        assertTrue(rig.engine.contactDefenseUp(rig.ship).isEmpty(), "the fixture hull carries no shield or field");
+    }
+
+    @Test
     void aSoftTouchdownBelowTheYieldPressureCrushesNothing() {
         Rig rig = new Rig(config(true, true), 1.5, 1_000);
         rig.crash();
@@ -167,6 +179,7 @@ class GroundCrashDriverIntegrationTest {
         final ComponentRegistry registry;
         Revision revision = new Revision(1, 1);
         long callback = 10;
+        Optional<String> defense = Optional.empty();
 
         Rig(CollisionConfig config, double speed, double mass) {
             this.config = config;
@@ -229,6 +242,11 @@ class GroundCrashDriverIntegrationTest {
                         @Override
                         public Optional<Long> frameVersion(ShipHandle target) {
                             return engine.boundFrameVersion(target);
+                        }
+
+                        @Override
+                        public Optional<String> defenseUp(ShipHandle target) {
+                            return defense.isEmpty() ? engine.contactDefenseUp(target.ship()) : defense;
                         }
 
                         @Override

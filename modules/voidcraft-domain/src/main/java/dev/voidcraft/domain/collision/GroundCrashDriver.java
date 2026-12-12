@@ -50,6 +50,10 @@ import java.util.function.Supplier;
  *   back so its work returns to pending for the next tick.</li>
  * </ol>
  *
+ * <p>A hull whose shield faces or hull polarization are up takes no ground-crash damage at all: the contact would
+ * have to pass that layer, and shield-against-body (#672) and polarization under impact (#674) are later slices. The
+ * request therefore always names both layers {@code NOT_CONSULTED}, truthfully, because nothing reaches them.
+ *
  * <p>Nothing here applies damage without {@link CollisionGate#SHIP_TERRAIN_DAMAGE}, the dimension's switch and a
  * configured calibration: a refused conversion plans nothing and reserves nothing. The pressure each column is loaded
  * with is the measured impact force (effective normal mass times closing speed over one physics step) spread over the
@@ -72,6 +76,12 @@ public final class GroundCrashDriver {
         Optional<ContactCrushView> view();
 
         Optional<Long> frameVersion(ShipHandle ship);
+
+        /**
+         * @param ship the crashed hull
+         * @return the defensive layer that is up (a charged shield face, hull polarization), empty for bare hull
+         */
+        Optional<String> defenseUp(ShipHandle ship);
 
         @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
         DamageResult<DamagePlan> admit(ContactDamageRequest request);
@@ -142,6 +152,14 @@ public final class GroundCrashDriver {
         var view = damage.view();
         if (planner.isEmpty() || view.isEmpty()) {
             lastRefusal = "the damage engine has no contact view";
+            return;
+        }
+        Optional<String> defense = damage.defenseUp(episode.a());
+        if (defense.isPresent()) {
+            // Shield-against-body (#672) and polarization under impact (#674) are later slices. Until they land, a
+            // crash into a raised defense deals nothing rather than reaching the hull through it.
+            lastRefusal = defense.get() + " up: contact through it is #672/#674";
+            finish(episode.id(), now, "gated: " + defense.get() + " up", 0);
             return;
         }
         ContactCrushPlanner.Cursor cursor = cursors.get(episode.id());
