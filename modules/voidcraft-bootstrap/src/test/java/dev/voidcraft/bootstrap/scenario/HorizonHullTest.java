@@ -103,4 +103,13 @@ class HorizonHullTest {
             }
         });
     }
+
+    @Test
+    void sheIsLetGoOnceSheIsWholeAndBeforeTheHelmFliesHer() {
+        var labels = SandboxScenario.horizonBuild().stream().map(ScenarioStep::label).toList();
+        int letGo = labels.indexOf("horizon-let-go");
+        int boarded = labels.indexOf("horizon-setup-engineer");
+        assertTrue(letGo > 0 && letGo < boarded,
+                "her streamed build's hold is released once she is whole, before her crew fly her: " + labels);
+    }
 }
