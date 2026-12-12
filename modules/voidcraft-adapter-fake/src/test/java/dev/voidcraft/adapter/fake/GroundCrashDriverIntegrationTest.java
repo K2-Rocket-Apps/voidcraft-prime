@@ -98,6 +98,8 @@ class GroundCrashDriverIntegrationTest {
         Rig rig = new Rig(config(true, true), 60, 20_000);
         var cues = new dev.voidcraft.domain.collision.CollisionCueBook();
         rig.driver.cues(cues);
+        var impacts = new java.util.ArrayList<dev.voidcraft.domain.collision.ImpactReport>();
+        rig.driver.useImpacts(impacts::add);
         rig.crash();
         EpisodeRecord before = rig.episode();
         long pending = before.ledger().pending();
@@ -126,6 +128,12 @@ class GroundCrashDriverIntegrationTest {
         assertEquals(-1, cue.normal().y(), 1e-9);
         assertTrue(cue.anchor().y() >= 0 && cue.anchor().y() < 3, "at the keel: " + cue.anchor());
         assertTrue(cues.drain().isEmpty(), "drained once");
+        // Issue #685 (E3): the Helm is answered once, through her keel, at the measured closing speed.
+        assertEquals(1, impacts.size(), impacts.toString());
+        var impact = impacts.get(0);
+        assertEquals(rig.handle.ship(), impact.ship());
+        assertEquals("IMPACT: VENTRAL HULL 60.0 m/s", impact.words());
+        assertEquals(after.ledger().consumed(), impact.joules());
     }
 
     private static CollisionConfig scrapes() {

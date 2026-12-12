@@ -1411,6 +1411,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             shipCrash.useAuditor(outcome -> collisionAudit.info("ram {} tick {}: {} joulesA={} joulesB={}"
                     + " cellsA={} cellsB={}", outcome.episode(), outcome.tick(), outcome.what(),
                     outcome.joulesA(), outcome.joulesB(), outcome.cellsA(), outcome.cellsB()));
+            // Issue #685 (E3): each hull's share of a committed slice, in the words its Helm is answered with.
+            java.util.function.Consumer<dev.voidcraft.domain.collision.ImpactReport> impactLine = report ->
+                    collisionAudit.info("impact {} {} episode={} joules={} cells={} tick={}", report.ship(),
+                            report.words(), report.episode().text(), report.joules(), report.cells(), report.tick());
+            groundCrash.useImpacts(impactLine);
+            shipCrash.useImpacts(impactLine);
             dev.voidcraft.domain.collision.ShipCrashDriver ramLines = shipCrash;
             contactEpisodes.useGroundCrash(() -> {
                 List<String> lines = new java.util.ArrayList<>();

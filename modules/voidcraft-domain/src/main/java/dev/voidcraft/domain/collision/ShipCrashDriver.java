@@ -567,12 +567,13 @@ public final class ShipCrashDriver {
                     }
                     record(now, slice.episode(), "committed " + result.detail(), result.consumedA(),
                             result.consumedB(), crushedA, crushedB);
-                    if (cues != null) {
-                        for (Part part : slice.parts()) {
-                            if (result.committed().contains(ship(slice.episode(), part.sideA()))) {
-                                long joules = part.sideA() ? result.consumedA() : result.consumedB();
+                    for (Part part : slice.parts()) {
+                        if (result.committed().contains(ship(slice.episode(), part.sideA()))) {
+                            long joules = part.sideA() ? result.consumedA() : result.consumedB();
+                            if (cues != null) {
                                 CollisionCueBook.of(part.contact(), joules, now).ifPresent(cues::offer);
                             }
+                            report(part.contact(), joules, now);
                         }
                     }
                     adopt(slice, result);
@@ -720,6 +721,27 @@ public final class ShipCrashDriver {
         restart(id);
         markFinished(id);
         record(now, id, why, 0, 0, 0, 0);
+    }
+
+    private java.util.function.Consumer<ImpactReport> impacts = report -> { };
+
+    /**
+     * Issue #685 (E3): each hull's share of every committed slice, as the words its Helm is answered with.
+     *
+     * @param impacts the observer; must not throw
+     */
+    public void useImpacts(java.util.function.Consumer<ImpactReport> impacts) {
+        this.impacts = Objects.requireNonNull(impacts, "impacts");
+    }
+
+    private void report(ContactDamagePlan contact, long joules, long now) {
+        ImpactReport.of(contact, joules, now).ifPresent(report -> {
+            try {
+                impacts.accept(report);
+            } catch (RuntimeException ignored) {
+                // A report is presentation; it never changes an outcome.
+            }
+        });
     }
 
     private java.util.function.Consumer<Outcome> auditor = outcome -> { };

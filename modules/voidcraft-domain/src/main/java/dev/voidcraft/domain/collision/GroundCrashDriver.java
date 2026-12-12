@@ -145,6 +145,27 @@ public final class GroundCrashDriver {
     private record Staged(EpisodeId episode, ContactDamagePlan contact, DamagePlan damage, SliceRef slice, long eu,
             int calibration) { }
 
+    private java.util.function.Consumer<ImpactReport> impacts = report -> { };
+
+    /**
+     * Issue #685 (E3): each hull's share of every committed slice, as the words its Helm is answered with.
+     *
+     * @param impacts the observer; must not throw
+     */
+    public void useImpacts(java.util.function.Consumer<ImpactReport> impacts) {
+        this.impacts = Objects.requireNonNull(impacts, "impacts");
+    }
+
+    private void report(ContactDamagePlan contact, long joules, long now) {
+        ImpactReport.of(contact, joules, now).ifPresent(report -> {
+            try {
+                impacts.accept(report);
+            } catch (RuntimeException ignored) {
+                // A report is presentation; it never changes an outcome.
+            }
+        });
+    }
+
     private CollisionCueBook cues;
     private final ContactEpisodeBook book;
     private final ContactSliceCoordinator coordinator;
@@ -484,6 +505,7 @@ public final class GroundCrashDriver {
                     if (cues != null) {
                         CollisionCueBook.of(slice.contact(), result.consumedA(), now).ifPresent(cues::offer);
                     }
+                    report(slice.contact(), result.consumedA(), now);
                     if (!slice.contact().shocks().isEmpty()) {
                         shockStrikes += slice.contact().shocks().size();
                         shockJoules += slice.contact().shocks().stream().mapToLong(st -> st.work().value()).sum();

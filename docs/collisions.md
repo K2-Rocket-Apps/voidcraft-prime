@@ -803,7 +803,14 @@ A committed collision slice (`DamageKind.CONTACT`) raises `HULL_CRUSHED` through
 `HULL_BREACH` event: WARNING when the slice crushed a block away, CAUTION when it only dented the hull, nothing for a
 slice of component shock alone. It names the first cell changed, lives 200 ticks and is announced to everyone aboard,
 so a crash's slices update one alert. The breach condition (`ShipConditionDerivation`) still holds while a crushed hull
-is open. Still to come under E3: the Helm's collision warning and `IMPACT:` result, hard landing and gear overload (B7),
+is open.
+
+Each hull's share of a committed slice is also an `ImpactReport` (`useImpacts` on both crash drivers), in the words its
+Helm is answered with, in the manner of a fire result: `IMPACT: FWD HULL 12.4 m/s`, or `SCRAPE: VENTRAL HULL 29.9 m/s`
+for a slide's track. The side is the face the blow came through (the patch's outward normal on her own axes, ties as
+the shield faces break them) and the speed the closing speed, or the slip for a scrape. The server logs each on
+`voidcraft/collision` as `impact ship#N <words> episode= joules= cells=`; delivering it to the Helm seat is next.
+Still to come under E3: the Helm's collision warning and the seat delivery of the `IMPACT:` result, hard landing and gear overload (B7),
 shield impact (C5), polarization depleted (C7), support disconnected (D2), and the Damage Control, Engineering and MSD
 rows.
 
