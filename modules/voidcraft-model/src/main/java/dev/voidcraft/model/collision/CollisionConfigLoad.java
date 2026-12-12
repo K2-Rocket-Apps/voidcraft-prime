@@ -1,5 +1,6 @@
 package dev.voidcraft.model.collision;
 
+import dev.voidcraft.model.gravity.DamperRatings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -78,6 +79,17 @@ public record CollisionConfigLoad(CollisionConfig config, Outcome outcome, Strin
                 + " (ceiling " + CollisionCaps.SPEED_CEILING + ")");
         lines.add("caps.shock_permille = " + caps.shockPermille() + origin("caps.shock_permille")
                 + " (ceiling " + CollisionCaps.SHOCK_CEILING + ")");
+        DamperRatings dampers = config.dampers();
+        lines.add("damper.standard_acceleration = " + dampers.standardAcceleration() + " m/s^2"
+                + origin("damper.standard_acceleration") + " (floor " + DamperRatings.ORDINARY_FLIGHT_FLOOR + ")");
+        lines.add("damper.capital_acceleration = " + dampers.capitalAcceleration() + " m/s^2"
+                + origin("damper.capital_acceleration") + " (floor " + DamperRatings.ORDINARY_FLIGHT_FLOOR + ")");
+        lines.add("damper.standard_pulse = " + dampers.standardPulse() + " m/s" + origin("damper.standard_pulse"));
+        lines.add("damper.capital_pulse = " + dampers.capitalPulse() + " m/s" + origin("damper.capital_pulse"));
+        lines.add("damper.recovery_permille = " + dampers.recoveryPermillePerSecond() + " a second"
+                + origin("damper.recovery_permille"));
+        lines.add("damper.transient_joules = " + dampers.transientJoulesPerMetrePerSecond() + " J per m/s"
+                + origin("damper.transient_joules"));
         lines.add(config.calibration().map(c -> "calibration = v" + c.version() + ": " + c.euPerRate() + " EU per "
                 + c.joulesPerRate() + " J, at most " + c.maxEuPerConversion() + " EU per conversion"
                 + origin("calibration.eu_per_rate")).orElse("calibration = none (default): conversion refuses"));
