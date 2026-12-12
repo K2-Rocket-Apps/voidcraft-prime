@@ -83,4 +83,15 @@ class SlideWorkTest {
         assertEquals(29_500, episode.entries().get(episode.entries().size() - 1).joules());
         assertEquals(1, book.snapshot().counts().getOrDefault(EventKind.SLIDE_PENDING, 0L));
     }
+
+    @Test
+    void anAdmittedImpactHandsItsHullOneCrewPulseOnce() {
+        // Issue #681 (D5): the crew aboard feel the hull's own measured change across the response.
+        var book = opened(SCRAPES);
+        var pulses = book.drainCrewPulses();
+        assertEquals(1, pulses.size(), pulses.toString());
+        assertEquals(A.ship(), pulses.get(0).ship());
+        assertEquals(1, pulses.get(0).pulse().pulse());
+        assertTrue(book.drainCrewPulses().isEmpty());
+    }
 }

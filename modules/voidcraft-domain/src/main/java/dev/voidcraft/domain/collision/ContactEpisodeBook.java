@@ -749,9 +749,11 @@ public final class ContactEpisodeBook {
                 return true;
             }
             admitPulse(opened, joules, basis, impacts.size(), at, config);
+            crewPulses(opened, selected);
             return true;
         }
         admitPulse(opened, best, basis, impacts.size(), at, config);
+        crewPulses(opened, selected);
         // Issue #676 (C9): a glancing first contact slides in the very step it opens. A graze that parts the hulls
         // in that step has no continuing step to admit it in, so its slip is admitted here, as the first slide.
         slide(opened, group, at, config);
@@ -804,6 +806,57 @@ public final class ContactEpisodeBook {
         }
         return new EpisodeRecord.Patch(a.cell(), a.point(), cellOfB(witness), Optional.empty(), witness.point(),
                 witness.normal());
+    }
+
+    /** Issue #681 (D5): the most crew pulses held between drains. */
+    public static final int MAX_CREW_PULSES = 256;
+
+    /**
+     * One hull's measured pulse, for the crew aboard her (Issue #681, D5).
+     *
+     * @param ship the hull
+     * @param handle her incarnation
+     * @param pulse what changed and where
+     * @param source the contact as her damage protection reads it (C3): a protected hull's crew take nothing
+     */
+    public record CrewPulse(ShipKey ship, ShipHandle handle, CrewJolt.Pulse pulse,
+            dev.voidcraft.model.damage.ContactSource source) {
+    }
+
+    private final Deque<CrewPulse> crewPulses = new ArrayDeque<>();
+
+    private void crewPulses(Live episode, CollisionWitness witness) {
+        if (episode.pulses <= 0 || !episode.entries.stream().anyMatch(entry -> entry.pulse() == episode.pulses
+                && entry.type() == EpisodeRecord.EntryType.IMPACT)) {
+            return;
+        }
+        if (witness.bodyB() instanceof CollisionWitness.Body other) {
+            queueCrewPulse(episode, witness.bodyA(), dev.voidcraft.model.damage.ContactSource.ship(
+                    witness.dimension(), other.before().kinematics().ship(), ContactResponsibility.of(witness, true)));
+            queueCrewPulse(episode, other, dev.voidcraft.model.damage.ContactSource.ship(witness.dimension(),
+                    witness.bodyA().before().kinematics().ship(), ContactResponsibility.of(witness, false)));
+        } else if (witness.bodyB() instanceof CollisionWitness.Terrain ground) {
+            queueCrewPulse(episode, witness.bodyA(),
+                    dev.voidcraft.model.damage.ContactSource.terrain(witness.dimension(), ground.cell()));
+        }
+    }
+
+    private void queueCrewPulse(Live episode, CollisionWitness.Body body,
+            dev.voidcraft.model.damage.ContactSource source) {
+        CrewJolt.Pulse.of(episode.id, episode.pulses, body).ifPresent(pulse -> {
+            if (crewPulses.size() >= MAX_CREW_PULSES) {
+                crewPulses.removeFirst();
+            }
+            ShipHandle handle = body.before().kinematics().ship();
+            crewPulses.addLast(new CrewPulse(handle.ship(), handle, pulse, source));
+        });
+    }
+
+    /** @return the pulses admitted since the last drain, oldest first, and forgets them */
+    public List<CrewPulse> drainCrewPulses() {
+        List<CrewPulse> drained = List.copyOf(crewPulses);
+        crewPulses.clear();
+        return drained;
     }
 
     private void admitPulse(Live episode, long joules, ContactTrace.Basis basis, int patchCount, Mark at,

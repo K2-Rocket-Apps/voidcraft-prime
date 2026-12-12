@@ -1,9 +1,11 @@
 package dev.voidcraft.domain.collision;
 
 import dev.voidcraft.domain.gravity.DamperCapacity;
+import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.collision.EpisodeId;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.ShipFrame;
 import java.util.Objects;
 
 /**
@@ -74,7 +76,7 @@ public final class CrewJolt {
      * @param centre the centre of mass, model coordinates
      * @param seconds the pulse's duration, above 0
      */
-    public record Pulse(EpisodeId episode, int pulse, ModelVector deltaVelocity, ModelVector deltaSpin,
+    public record Pulse(EpisodeId episode, long pulse, ModelVector deltaVelocity, ModelVector deltaSpin,
             ModelPoint centre, double seconds) {
 
         public Pulse {
@@ -85,6 +87,30 @@ public final class CrewJolt {
             if (!(seconds > 0) || !Double.isFinite(seconds)) {
                 throw new IllegalArgumentException("a pulse lasts a positive, finite time");
             }
+        }
+
+        /**
+         * The pulse one hull took in a witnessed contact: her velocity and spin across the response, on her own axes.
+         *
+         * @param episode the episode
+         * @param pulse its pulse ordinal
+         * @param body the hull's side of the witness
+         * @return the pulse, or empty when the samples are not consecutive in time
+         */
+        public static java.util.Optional<Pulse> of(EpisodeId episode, long pulse, CollisionWitness.Body body) {
+            var before = body.beforeResponse();
+            var after = body.after();
+            long steps = after.callback() - before.callback();
+            if (steps <= 0) {
+                return java.util.Optional.empty();
+            }
+            ShipFrame frame = after.kinematics().frame();
+            ModelVector dv = frame.toModel(after.kinematics().linearVelocityMetresPerSecond()
+                    .minus(before.kinematics().linearVelocityMetresPerSecond()));
+            ModelVector dw = frame.toModel(after.kinematics().angularVelocityRadiansPerSecond()
+                    .minus(before.kinematics().angularVelocityRadiansPerSecond()));
+            return java.util.Optional.of(new Pulse(episode, pulse, dv, dw,
+                    after.kinematics().mass().centreOfMassInModel(), steps * GroundContactColumns.STEP_SECONDS));
         }
 
         /**

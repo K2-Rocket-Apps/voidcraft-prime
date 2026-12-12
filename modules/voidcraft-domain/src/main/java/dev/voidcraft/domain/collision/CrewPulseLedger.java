@@ -17,7 +17,7 @@ public final class CrewPulseLedger {
     /** The most keys kept. */
     public static final int MAX_KEYS = 4096;
 
-    private record Key(EpisodeId episode, int pulse, UUID crew) {
+    private record Key(EpisodeId episode, long pulse, UUID crew) {
     }
 
     private final LinkedHashSet<Key> applied = new LinkedHashSet<>();
@@ -30,7 +30,7 @@ public final class CrewPulseLedger {
      * @param crew the crew member
      * @return true the first time, false ever after
      */
-    public boolean claim(EpisodeId episode, int pulse, UUID crew) {
+    public boolean claim(EpisodeId episode, long pulse, UUID crew) {
         Key key = new Key(Objects.requireNonNull(episode, "episode"), pulse, Objects.requireNonNull(crew, "crew"));
         if (!applied.add(key)) {
             return false;
