@@ -49,6 +49,9 @@ C2_CASES = ["c2-ram-plate-40", "c2-ram-armor-40", "c2-ram-plate-2", "c2-ram-clai
 # Issue #676 (C9): a hull dropped onto stone and then driven along it: the slide must wear the keel (scrapes > 0 and
 # committed work), and the same hull resting afterwards must commit nothing more.
 C9_CASES = ["c9-slide-stone-30"]
+# Issue #676 (C9): a plate hull passed at 60 degrees across a second plate hull at rest in space: the oblique contact
+# slides, and both flanks must wear through the scrape path (scrapes > 0, work on both hulls).
+C9_SHIP_CASES = ["c9-graze-ships-30"]
 C9_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.scrapeDamage=true\n")
 C2_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.shipShipDamage=true\n")
 
@@ -129,10 +132,10 @@ class Server:
 
 def main():
     cases = sys.argv[1:] or CASES
-    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES + C2_CASES + C9_CASES
-               for case in cases):
-        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES
-                                              + C2_CASES + C9_CASES))
+    known = CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES + C2_CASES + C9_CASES \
+        + C9_SHIP_CASES
+    if any(case not in known for case in cases):
+        raise ValueError("cases: " + " ".join(known))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
     if not 1 <= repeats <= 3:
         raise ValueError("COLLISION_REPEATS must be 1..3")
@@ -172,8 +175,8 @@ def main():
         world = f"voidcraft-collision-{tag}"
         (RUN / "eula.txt").write_text("eula=true\n")
         (RUN / "config").mkdir(exist_ok=True)
-        if any(case in C2_CASES for case in cases):
-            collision_config.write_text(C2_CONFIG + ("gate.scrapeDamage=true\n" if any(case in C9_CASES
+        if any(case in C2_CASES + C9_SHIP_CASES for case in cases):
+            collision_config.write_text(C2_CONFIG + ("gate.scrapeDamage=true\n" if any(case in C9_CASES + C9_SHIP_CASES
                                                                                        for case in cases) else ""))
         elif any(case in C9_CASES for case in cases):
             collision_config.write_text(C9_CONFIG)
@@ -250,6 +253,8 @@ def main():
                     b8_mass_cases(server, case, evidence)
                 elif case in C9_CASES:
                     c9_slide_cases(server, case, evidence)
+                elif case in C9_SHIP_CASES:
+                    c9_graze_cases(server, case, evidence)
                 elif case in B4_CASES:
                     b4_crash_cases(server, case, evidence)
                 elif case in C2_CASES:
@@ -301,6 +306,9 @@ def main():
         c9 = [row for row in evidence if row["label"] in C9_CASES and "scrapes" in row]
         if c9:
             witnesses_passed = judge_scrapes(c9) and witnesses_passed
+        grazes = [row for row in evidence if row["label"] in C9_SHIP_CASES]
+        if grazes:
+            witnesses_passed = judge_grazes(grazes) and witnesses_passed
         a4 = [row for row in evidence if row["label"] in A4_CASES]
         if a4:
             witnesses_passed = judge_episodes(a4) and witnesses_passed
@@ -393,7 +401,7 @@ SHIP_VIEW = "-26 84 22 facing 0 80 24"
 WALL_VIEW = "-26 84 34 facing 0 80 36"
 CAMERA_POSE = {"drop": GROUND_VIEW, "rest": GROUND_VIEW, "a1-ground": GROUND_VIEW, "a2-ground": GROUND_VIEW,
                "a4-ground": GROUND_VIEW, "a2-ships": SHIP_VIEW, "a4-ships": SHIP_VIEW,
-               **{case: SHIP_VIEW for case in C2_CASES}, "a1-ships": SHIP_VIEW,
+               **{case: SHIP_VIEW for case in C2_CASES + C9_SHIP_CASES}, "a1-ships": SHIP_VIEW,
                "miss": SHIP_VIEW, "a2-wall": WALL_VIEW, "a2-thin": WALL_VIEW, "a1-wall": WALL_VIEW,
                **{f"speed{v}": WALL_VIEW for v in (5, 10, 30, 100, 300)}}
 GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground", *B3_CASES, *B4_CASES, *C9_CASES}
@@ -592,6 +600,50 @@ def c2_ram_cases(server, case, evidence):
         claims.unlink(missing_ok=True)
         server.command("voidcraft protection reload")
     server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def ship_scrapes(server):
+    """The ship-crash driver's scrape count."""
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ship crash #669:", offset, timeout=30)
+    match = re.search(r"ship crash #669:.* scrapes=(\d+)", "".join(server.lines[offset:]))
+    return int(match.group(1)) if match else 0
+
+
+def c9_graze_cases(server, case, evidence):
+    """Pass a plate hull at 60 degrees across a second plate hull at rest; both flanks must wear by scraping."""
+    speed = case.split("-")[-1]
+    ship = server.hull()
+    target = server.hull(material="hull_plate", z=40)
+    time.sleep(6)
+    before = ram_counters(server)
+    scrapes_before = ship_scrapes(server)
+    a1_record(server, evidence, case, f"graze {ship} {target} {speed} 60", int(1300 / int(speed)) + 160)
+    time.sleep(3)
+    after = ram_counters(server)
+    delta = [a - b for a, b in zip(after, before)]
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ship crash #669:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joulesA=" in line]
+    row = {"label": case, "rammer": "ship#" + str(ship), "target": "ship#" + str(target), "committed": delta[0],
+           "joulesA": delta[1], "joulesB": delta[2], "cellsA": delta[3], "cellsB": delta[4],
+           "scrapes": ship_scrapes(server) - scrapes_before, "outcomes": outcomes[-8:]}
+    evidence.append(row)
+    print("C9 " + json.dumps(row), flush=True)
+    time.sleep(4)
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def judge_grazes(rows):
+    ok = True
+    for row in rows:
+        good = row["scrapes"] > 0 and row["joulesA"] > 0 and row["joulesB"] > 0
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected both flanks worn by a scrape; scrapes="
+              f"{row['scrapes']} joulesA={row['joulesA']} joulesB={row['joulesB']} cellsA={row['cellsA']}"
+              f" cellsB={row['cellsB']}", flush=True)
+        ok = ok and good
+    return ok
 
 
 def judge_rams(rows):
