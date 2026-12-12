@@ -598,10 +598,17 @@ def b4_hull_cases(server, case, evidence):
         row["impacts"] = [item for key, item in current.items() if key not in previous
                           and item["a"] == row["ship"] and item["b"] == "terrain" and item["pulses"]]
         trace = [json.loads(line) for line in (OUT / evidence[-1]["report"]).read_text().splitlines()]
-        speeds = [math.hypot(*r["velocity"]) for r in trace if r["type"] == "physics"]
+        end = trace[-1]
+        physics = [r for r in trace if r["type"] == "physics"]
+        row["complete"] = (end["type"] == "end" and end["reason"] == "complete" and end["ticks"] == 300
+                           and not any(end[key] for key in ("dropped", "contactsDropped", "writerDropped"))
+                           and all(b["step"] == a["step"] + 1 for a, b in zip(physics, physics[1:])))
+        row["balanced"] = "ledger-mismatches=0" in "".join(server.lines[offset:])
+        row["refused"] = any("refused" in line or "rolled back" in line for line in outcomes)
+        speeds = [math.hypot(*r["velocity"]) for r in physics]
         peak = max(range(len(speeds)), key=speeds.__getitem__)
         hit = next(i for i in range(1, len(speeds)) if speeds[i-1] > 70 and speeds[i] < speeds[i-1] - 1)
-        row.update(approach=speeds[hit-1], rebound=max(speeds[hit:]), peakStep=peak)
+        row.update(approach=speeds[hit-1], rebound=max(speeds[hit:]), peakStep=physics[peak]["step"])
     evidence.append(row)
     print("B4 " + json.dumps(row), flush=True)
     time.sleep(4)  # hold the wreck in frame for the film
@@ -761,7 +768,7 @@ def judge_crew(rows):
             continue
         tiers = [re.search(r"CollisionCamera (\w+) (\w+)", line) for line in row["felt"]]
         tiers = [(m[1], m[2]) for m in tiers if m]
-        felt = [t for t in tiers if t[0] in ("STAGGER", "KNOCKDOWN", "INJURY")]
+        felt = [t for t in tiers if t[0] in ("JOLT", "STAGGER", "KNOCKDOWN", "INJURY")]
         keys = [re.search(r"episode=(\S+) pulse=(\d+)", line) for line in row["felt"]]
         good = bool(felt) and len(keys) == len({(k[1], k[2]) for k in keys if k})
         print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected the crash to reach the player on her bridge as"
@@ -773,7 +780,7 @@ def judge_crew(rows):
             audio = [line for line in row.get("audio", []) if "decision=" not in line and "cues=[" in line
                      and "cues=[]" not in line]
             server_values = [float(m[1]) for line in row["felt"]
-                             if (m := re.search(r" (?:STAGGER|KNOCKDOWN|INJURY) .*felt=([0-9.]+)", line))]
+                             if (m := re.search(r" (?:JOLT|STAGGER|KNOCKDOWN|INJURY) .*felt=([0-9.]+)", line))]
             client_values = [float(m[1]) for line in jolts if (m := re.search(r"felt=([0-9.]+)", line))]
             sound = (bool(jolts) and len(jolts) == len(felt) and server_values == client_values
                      and any("collision audio CRUSH" in line and "ce-9223372036854775807-" not in line
@@ -982,7 +989,9 @@ def judge_crashes(rows):
         if row["label"] == "b4-bedrock-strake-80":
             impacts = row["impacts"]
             good = (good and row["committed"] >= 2 and len(impacts) == 1 and impacts[0]["pulses"] == 1
-                    and 0 < row["joules"] <= impacts[0]["generated"] and row["rebound"] <= row["approach"])
+                    and row["complete"] and row["balanced"] and not row["refused"]
+                    and 0 < row["joules"] == impacts[0]["consumed"] <= impacts[0]["generated"]
+                    and impacts[0]["reserved"] == 0 and row["rebound"] <= row["approach"])
         print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected {expect};"
               f" committed={row['committed']} joules={row['joules']} cells={row['cells']}", flush=True)
         ok = ok and good

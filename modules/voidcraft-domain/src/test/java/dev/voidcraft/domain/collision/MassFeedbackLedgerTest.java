@@ -137,6 +137,33 @@ class MassFeedbackLedgerTest {
     }
 
     @Test
+    void aGatedSlideCannotReplaceTheEarlierImpactBudget() {
+        ContactEpisodeBook book = book();
+        crushedOnce(book);
+        observe(book, lifted(A, 3, 5, 0.3), 4);
+        observe(book, report(impact(ontoGround(A, 6, 10.0))), 6);
+        observe(book, report(impact(EpisodeFixtures.sliding(A, 7, 30, 29, 9810))), 7);
+        assertEquals(1, events(book, EventKind.SLIDE_GATED));
+        long withSlide = generated(book);
+        observe(book, lifted(A, 9, 12, 0.3), 8);
+        observe(book, report(impact(ontoGround(A, 13, 9.0))), 9);
+        assertEquals(2, events(book, EventKind.CONTINUATION));
+        assertEquals(withSlide, generated(book));
+    }
+
+    @Test
+    void refusalAfterSeparationClearsTheProvisionalContinuation() {
+        ContactEpisodeBook book = book();
+        observe(book, report(impact(ontoGround(A, 1, 10.0))), 1);
+        EpisodeRecord episode = book.snapshot().open().get(0);
+        Reserved slice = assertInstanceOf(Reserved.class, book.reserve(episode.id(), FIRST_PULSE, 0, 2));
+        observe(book, lifted(A, 3, 5, 0.3), 4);
+        book.acknowledge(new Receipt(slice.slice(), Receipt.Outcome.REFUSED, 0, 0, FIRST_PULSE, 0, 0, 0), 5);
+        observe(book, report(impact(ontoGround(A, 6, 10.0))), 6);
+        assertEquals(2 * FIRST_PULSE, generated(book));
+    }
+
+    @Test
     void forgettingTheShipForgetsItsContinuation() {
         ContactEpisodeBook book = book();
         crushedOnce(book);

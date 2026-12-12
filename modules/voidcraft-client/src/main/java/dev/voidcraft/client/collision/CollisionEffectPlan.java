@@ -52,6 +52,11 @@ public final class CollisionEffectPlan {
         }
     }
 
+    /** Preserve impact location with non-flashing dust when flashes are reduced. */
+    public static Particle visible(Particle particle, boolean flashReduced) {
+        return flashReduced && particle == Particle.SPARK ? Particle.DUST : particle;
+    }
+
     private CollisionEffectPlan() {
     }
 

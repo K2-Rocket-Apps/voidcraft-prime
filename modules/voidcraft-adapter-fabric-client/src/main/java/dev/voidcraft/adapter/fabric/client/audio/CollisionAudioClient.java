@@ -183,7 +183,7 @@ public final class CollisionAudioClient {
         }
         CollisionVoiceGate.Decision decision = GATE.offer(key, event.band(), tick);
         if (plan.scrape() && plan.scrapeVolume() > 0
-                && (decision == CollisionVoiceGate.Decision.SOUND || GRINDS.containsKey(key))) {
+                && (decision != CollisionVoiceGate.Decision.DROPPED || GRINDS.containsKey(key))) {
             // Every scrape event keeps its grind alive, clustered or not; the gate only spares the one-shots.
             CollisionScrapeLoops.Touch touch = LOOPS.touch(key, tick, plan.scrapePitch(), plan.scrapeVolume());
             if (touch == CollisionScrapeLoops.Touch.STARTED) {
@@ -196,7 +196,7 @@ public final class CollisionAudioClient {
             } else if (touch == CollisionScrapeLoops.Touch.KEPT && GRINDS.containsKey(key)) {
                 Grind grind = GRINDS.get(key);
                 GRINDS.put(key, new Grind(grind.sound(), event.anchor().x(), event.anchor().y(),
-                        event.anchor().z(), grind.pitch()));
+                        event.anchor().z(), plan.scrapePitch()));
             }
             log("collision scrape {} ship={} episode=ce-{}-{} touch={} pitch={} volume={}", event.band(),
                     event.engineId(), event.generation(), event.ordinal(), touch,
@@ -296,8 +296,9 @@ public final class CollisionAudioClient {
             Vector3d at = transform.transformPosition(new Vector3d(grind.x(), grind.y(), grind.z()));
             double level = Math.min(1.0, AccessibilityHolder.get().scaleVolume(0.6) * settings.volume());
             if (level > 0) {
-                CombatAudioClient.play(client.level, new CuePlay(CombatCue.COLLISION_SCRAPE_END, (float) level,
-                        Math.max(0.6f, grind.pitch())), at.x, at.y, at.z);
+                CombatAudioClient.onShip(client.level, new CuePlay(CombatCue.COLLISION_SCRAPE_END, (float) level,
+                        Math.max(0.6f, grind.pitch())), stop.key().engineId(),
+                        new dev.voidcraft.model.space.ModelPoint(grind.x(), grind.y(), grind.z()), at);
             }
         });
     }

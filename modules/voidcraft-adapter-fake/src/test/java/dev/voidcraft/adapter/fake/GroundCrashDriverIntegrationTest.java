@@ -318,6 +318,10 @@ class GroundCrashDriverIntegrationTest {
         long consumed = 0;
         for (int tick = 0; tick < 12; tick++) {
             rig.tick();
+            // Simulate the surface index publishing in batches, one tick behind the commit.
+            if (tick % 2 == 1) {
+                rig.revision = new Revision(1, tick + 2);
+            }
             long now = rig.episodeOrRecent().ledger().consumed();
             assertTrue(now >= consumed);
             consumed = now;

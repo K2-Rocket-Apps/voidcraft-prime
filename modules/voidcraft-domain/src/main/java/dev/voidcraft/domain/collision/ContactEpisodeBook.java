@@ -1008,7 +1008,8 @@ public final class ContactEpisodeBook {
             PairKey pair = new PairKey(episode.id.a(), episode.id.b());
             live.remove(pair, episode);
             floor(pair, at);
-            if (!Double.isNaN(episode.closingSpeed) && episode.ledger.generated() > 0) {
+            if (!Double.isNaN(episode.closingSpeed) && episode.entries.stream()
+                    .anyMatch(entry -> entry.type() == EpisodeRecord.EntryType.IMPACT && entry.joules() > 0)) {
                 WorkLedger ledger = episode.ledger;
                 continuations.remove(pair);
                 continuations.put(pair, new Continuation(episode.id, episode.closingSpeed,
@@ -1472,7 +1473,13 @@ public final class ContactEpisodeBook {
 
     private void retireIfFinished(Live episode) {
         if (episode.state.terminal() && episode.ledger.reserved() == 0 && episodes.remove(episode.id) != null) {
-            live.remove(new PairKey(episode.id.a(), episode.id.b()), episode);
+            PairKey pair = new PairKey(episode.id.a(), episode.id.b());
+            live.remove(pair, episode);
+            // A reservation can be refused after separation. Do not let its provisional flag
+            // suppress a real crash, or clear the newer continuation of another episode.
+            if (episode.ledger.consumed() == 0) {
+                continuations.computeIfPresent(pair, (key, value) -> value.episode().equals(episode.id) ? null : value);
+            }
             EpisodeRecord record = episode.record();
             RecentDiagnostic item = new RecentDiagnostic(record, diagnostics.get(episode.id));
             remember(episode.id.a(), item);

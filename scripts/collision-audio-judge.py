@@ -18,8 +18,23 @@ def judge(text):
     require(r"collision audio SHIELD_CONTACT .*cues=\[COLLISION_SHIELD_CRACKLE")
     require(r"collision audio GEAR_FAILURE .*cues=\[COLLISION_GEAR_FAILURE")
     require(r"collision audio CRUSH SEVERE .*cues=\[COLLISION_IMPACT_SEVERE")
-    loop = require(r"collision scrape \w+ (ship=\d+ episode=ce-\d+-\d+) touch=STARTED")[1]
-    require(r"collision scrape end " + re.escape(loop) + r" cause=IDLE played=20 ticks")
+    require(r"collision audio SCRAPE .*cues=\[COLLISION_SCRAPE_START")
+    active = set()
+    stops = 0
+    for line in text.splitlines():
+        start = re.search(r"collision scrape \w+ (ship=\d+ episode=ce-\d+-\d+) touch=STARTED", line)
+        stop = re.search(r"collision scrape end (ship=\d+ episode=ce-\d+-\d+) cause=IDLE played=(\d+) ticks", line)
+        if start:
+            if start[1] in active or len(active) >= 2:
+                raise SystemExit("duplicate or excess scrape loop")
+            active.add(start[1])
+        if stop:
+            if stop[1] not in active or not 20 <= int(stop[2]) <= 200:
+                raise SystemExit("unexpected scrape stop")
+            active.remove(stop[1])
+            stops += 1
+    if active or not stops:
+        raise SystemExit("missing scrape stop")
     jolt = require(r"collision jolt felt=([\d.]+) tier=\d+ amplitude=([\d.]+) share=1.00")
     if abs(min(4, float(jolt[1])*0.12) - float(jolt[2])) > 0.002:
         raise SystemExit("jolt did not follow post-damper motion")

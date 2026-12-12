@@ -15,6 +15,15 @@ class CollisionEffectPlanTest {
     private static final ModelVector DOWN = new ModelVector(0, -1, 0);
 
     @Test
+    void reducedFlashReplacesOnlySparks() {
+        for (var particle : CollisionEffectPlan.Particle.values()) {
+            assertEquals(particle, CollisionEffectPlan.visible(particle, false));
+            assertEquals(particle == CollisionEffectPlan.Particle.SPARK ? CollisionEffectPlan.Particle.DUST : particle,
+                    CollisionEffectPlan.visible(particle, true));
+        }
+    }
+
+    @Test
     void noKindAndNoBandAsksForMoreThanTheCap() {
         for (CollisionCue.Kind kind : CollisionCue.Kind.values()) {
             for (CollisionCue.Band band : CollisionCue.Band.values()) {

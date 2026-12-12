@@ -259,7 +259,7 @@ public enum ShipAlertKind {
     /**
      * Issue #685 (E3), plan section 11.5's "external hull crushed": a collision committed damage to the hull, in a
      * crash with the ground or another ship. It names the first cell the slice changed and is raised once a slice, so
-     * one crash is one alert that updates. WARNING when a block was crushed away, CAUTION when the hull was only dented.
+     * one crash is one alert that updates. WARNING when a block was crushed away, CAUTION when the hull was dented.
      * Felt by everyone aboard. A crash is not called a breach: {@link #HULL_BREACH} stays the weapons' event, and the
      * breach condition still holds while a crushed hull is open.
      */

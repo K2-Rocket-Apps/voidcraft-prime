@@ -174,6 +174,8 @@ public final class GroundCrashDriver {
     private final GroundContactColumns columns;
     private final Damage damage;
     private final Map<EpisodeId, ContactCrushPlanner.Cursor> cursors = new LinkedHashMap<>();
+    /** A successful edit whose surface index has not published the new revision yet. */
+    private final Map<EpisodeId, ContactDamagePlan> awaitingSurface = new LinkedHashMap<>();
     /** Issue #679 (D3): the shock share each episode's first slice still owes, set aside from its crush. */
     private final Map<EpisodeId, Long> shockShares = new LinkedHashMap<>();
     private long shockStrikes;
@@ -272,6 +274,7 @@ public final class GroundCrashDriver {
             }
         }
         cursors.keySet().retainAll(open);
+        awaitingSurface.keySet().retainAll(open);
         finished.retainAll(open);
         scraped.keySet().retainAll(open);
         slideBase.keySet().retainAll(open);
@@ -371,6 +374,28 @@ public final class GroundCrashDriver {
             lastRefusal = defense.get() + " up: contact through it is #672/#674";
             finish(episode.id(), now, "gated: " + defense.get() + " up", 0);
             return;
+        }
+        ContactDamagePlan acknowledged = awaitingSurface.get(episode.id());
+        if (acknowledged != null) {
+            var current = view.get().revision(acknowledged.patch().target());
+            if (!current.isAvailable()) {
+                return;
+            }
+            var revision = current.orElseThrow();
+            if (revision.equals(acknowledged.revision()) && acknowledged.changes().stream()
+                    .anyMatch(change -> change.block().isPresent())) {
+                return;
+            }
+            awaitingSurface.remove(episode.id());
+            if (revision.equals(acknowledged.revision())) {
+                acknowledged.afterCommit(revision, episode).ifPresent(next -> cursors.put(episode.id(), next));
+            } else {
+                // More than one edit may have arrived. Recheck occlusion from the original local
+                // surface with only the committed plan's residual, never the entire episode balance.
+                var residual = planner.get().start(episode, acknowledged.patch(), acknowledged.revision(),
+                        acknowledged.remaining(), acknowledged.tangentialRemaining());
+                cursors.put(episode.id(), planner.get().reconcile(residual, revision));
+            }
         }
         ContactCrushPlanner.Cursor cursor = cursors.get(episode.id());
         if (cursor == null) {
@@ -602,27 +627,24 @@ public final class GroundCrashDriver {
 
     private void adopt(Staged slice) {
         var record = book.snapshot().open().stream().filter(open -> open.id().equals(slice.episode())).findFirst();
-        var view = damage.view();
-        if (record.isEmpty() || view.isEmpty()) {
-            cursors.remove(slice.episode());
+        cursors.remove(slice.episode());
+        if (record.isEmpty() || slice.contact().terminal()) {
+            finished.add(slice.episode());
             return;
         }
-        var revision = view.get().revision(slice.contact().patch().target());
-        if (!revision.isAvailable()) {
-            cursors.remove(slice.episode());
-            return;
-        }
-        try {
-            var next = slice.contact().afterCommit(revision.orElseThrow(), record.get());
-            if (next.isPresent()) {
-                cursors.put(slice.episode(), next.get());
-            } else {
-                cursors.remove(slice.episode());
-                finished.add(slice.episode());
+        var revision = damage.view().flatMap(view -> view.revision(slice.contact().patch().target()).value());
+        if (revision.isPresent()) {
+            try {
+                var next = slice.contact().afterCommit(revision.get(), record.get());
+                if (next.isPresent()) {
+                    cursors.put(slice.episode(), next.get());
+                    return;
+                }
+            } catch (IllegalArgumentException mismatch) {
+                // The next P7 must re-read the publication before advancing this committed patch.
             }
-        } catch (IllegalArgumentException unsettled) {
-            cursors.remove(slice.episode());
         }
+        awaitingSurface.put(slice.episode(), slice.contact());
     }
 
     private void retry(EpisodeId id, ContactCrushPlanner.Cursor cursor) {
