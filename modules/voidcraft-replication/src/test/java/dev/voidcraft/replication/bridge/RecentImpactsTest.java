@@ -50,4 +50,16 @@ class RecentImpactsTest {
         assertEquals(HelmImpactProjection.MAX_DECIS, HelmImpactProjection.decis(1e9));
         assertEquals(0, HelmImpactProjection.decis(Double.NaN));
     }
+
+    @Test
+    void aWarningIsSentWithoutItsContact() {
+        var result = dev.voidcraft.domain.collision.CollisionWarning.assess(new dev.voidcraft.model.space.WorldPoint(0,
+                100, 0), new dev.voidcraft.model.space.WorldVector(0, 0, 30), 5,
+                java.util.List.of(new dev.voidcraft.domain.collision.CollisionWarning.Contact(42,
+                        new dev.voidcraft.model.space.WorldPoint(0, 100, 200),
+                        new dev.voidcraft.model.space.WorldVector(0, 0, -10), 5)), java.util.List.of());
+        var sent = HelmWarnings.project(result);
+        assertEquals("COLLISION CONTACT 4.8 s 40.0 m/s", sent.words());
+        assertTrue(sent.shown());
+    }
 }

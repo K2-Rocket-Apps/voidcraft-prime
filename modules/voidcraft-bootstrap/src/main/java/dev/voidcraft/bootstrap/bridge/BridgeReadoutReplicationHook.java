@@ -160,7 +160,8 @@ public final class BridgeReadoutReplicationHook {
         this.sources = new BridgeReadoutSources(
                 alerts, helm, components, reactors, stations, registry, this::nameOf,
                 shields, hazards, repairs, Objects.requireNonNull(shieldPower, "shieldPower")::last,
-                decompression, breaches, condition, navigation, this::towOf, this::impactOf);
+                decompression, breaches, condition, navigation, this::towOf, this::impactOf,
+                this::warningOf);
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.systemsSources = Objects.requireNonNull(systemsSources, "systemsSources");
@@ -302,6 +303,23 @@ public final class BridgeReadoutReplicationHook {
 
     private Optional<dev.voidcraft.contract.bridge.HelmImpactProjection> impactOf(ShipKey ship) {
         return impacts.apply(ship);
+    }
+
+    private volatile java.util.function.Function<ShipKey,
+            Optional<dev.voidcraft.contract.bridge.HelmWarningProjection>> warnings = ship -> Optional.empty();
+
+    /**
+     * Gives each Helm its collision warning (Issue #685, E3), computed only for ships whose Helm is being answered.
+     *
+     * @param source each hull's warning, empty when none is computed
+     */
+    public void useWarnings(java.util.function.Function<ShipKey,
+            Optional<dev.voidcraft.contract.bridge.HelmWarningProjection>> source) {
+        this.warnings = Objects.requireNonNull(source, "source");
+    }
+
+    private Optional<dev.voidcraft.contract.bridge.HelmWarningProjection> warningOf(ShipKey ship) {
+        return warnings.apply(ship);
     }
 
     /**

@@ -3303,6 +3303,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (helmImpacts != null) {
             bridgeReadouts.useImpacts(helmImpacts::of);
         }
+        // Issue #685 (E3): each seated Helm is warned of what her own sensors hold and the ground along her velocity,
+        // computed once a tick per ship whose Helm is answered; the ground probe loads no chunk.
+        HullExtentSource helmExtent = HullExtentSource.ofShields(shieldSnapshots, NOMINAL_HULL_SIZE_METRES);
+        dev.voidcraft.domain.collision.HelmCollisionWatch helmWatch = new dev.voidcraft.domain.collision
+                .HelmCollisionWatch(ship -> helm.lastSample(ship).flatMap(sample -> {
+                    var handle = ships.directory().resolve(ship);
+                    if (!handle.isAvailable()) {
+                        return Optional.empty();
+                    }
+                    return ships.state().frameOf(handle.orElseThrow()).value()
+                            .map(frame -> new dev.voidcraft.domain.collision.HelmCollisionWatch.Own(frame.dimension(),
+                                    sample.position(), sample.linearVelocityMetresPerSecond(),
+                                    helmExtent.sizeMetres(ship).orElse(NOMINAL_HULL_SIZE_METRES) / 2));
+                }),
+                new dev.voidcraft.bootstrap.collision.SensedCollisionContacts(knowledge),
+                new dev.voidcraft.bootstrap.collision.WorldTerrainProbe(server));
+        bridgeReadouts.useWarnings(ship -> helmWatch.of(ship, server.getTickCount())
+                .map(dev.voidcraft.replication.bridge.HelmWarnings::project));
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(
