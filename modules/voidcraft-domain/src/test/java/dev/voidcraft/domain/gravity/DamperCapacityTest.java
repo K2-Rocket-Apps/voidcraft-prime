@@ -64,7 +64,7 @@ class DamperCapacityTest {
     }
 
     @Test
-    @DisplayName("a pulse within headroom and rating is absorbed; past either the rest reaches the crew")
+    @DisplayName("a pulse within headroom is absorbed whatever its peak; past it the rest reaches the crew")
     void pulseAgainstHeadroomAndRating() {
         DamperCapacity damper = DamperCapacity.of(ComponentGrade.STANDARD, 1.0, WHOLE, RATINGS);
 
@@ -77,10 +77,12 @@ class DamperCapacityTest {
         assertEquals(5.0, big.felt(), EPSILON);
         assertEquals(0.0, big.headroomAfter(), EPSILON);
 
-        DamperCapacity.Absorption sharp = damper.absorb(10.0, 300.0, damper.pulse(), 1.0);
-        assertEquals(1.0, sharp.absorbed(), EPSILON, "a tenth of a 300 m/s^2 pulse is within a 30 m/s^2 rating");
-        assertEquals(9.0, sharp.felt(), EPSILON);
-        assertEquals(270.0, sharp.feltPeak(), EPSILON);
+        DamperCapacity.Absorption sharp = damper.absorb(10.0, 600.0, damper.pulse(), 1.0);
+        assertTrue(sharp.none(), "a spike within headroom is taken whatever its peak");
+        DamperCapacity.Absorption over = damper.absorb(20.0, 1200.0, damper.pulse(), 1.0);
+        assertEquals(5.0, over.felt(), EPSILON);
+        assertEquals(300.0, over.feltPeak(), EPSILON, "the felt quarter of a 1,200 m/s^2 spike");
+        assertFalse(damper.holds(40.0), "a sustained 40 m/s^2 is past a 30 m/s^2 rating");
     }
 
     @Test

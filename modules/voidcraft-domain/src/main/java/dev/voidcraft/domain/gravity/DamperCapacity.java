@@ -11,8 +11,8 @@ import java.util.Objects;
  *
  * <p>A damper's capacity is its class's rating ({@link DamperRatings}) scaled by the fraction of its demand the
  * power solve served it and by its health fraction. An unpowered or destroyed generator has none, exactly as it
- * already holds nobody. A pulse spends headroom; what a pulse asks beyond the headroom, or beyond the acceleration
- * rating, reaches the crew. The pulse also draws a transient from the network; what the network does not serve of
+ * already holds nobody. A sustained acceleration within the rating is held entirely ({@link #holds}); a pulse spends
+ * headroom, and what it asks beyond the headroom reaches the crew. The pulse also draws a transient from the network; what the network does not serve of
  * that transient is not absorbed. No absorption is free.
  *
  * @param acceleration the acceleration it takes off its crew now, m/s^2
@@ -87,8 +87,10 @@ public record DamperCapacity(double acceleration, double pulse) {
         if (!any() || pulse == 0.0) {
             return new Absorption(0.0, pulse, peak, left);
         }
-        double share = peak <= acceleration ? 1.0 : acceleration / peak;
-        double absorbed = Math.min(pulse * share, left) * clamp(transientServed);
+        // A pulse is a spike: the headroom takes it whatever its peak. The acceleration rating is what a damper holds
+        // without end, a manoeuvre ({@link #holds}); scaling a pulse by it would make every crash, whose peak over a
+        // physics step is a thousand m/s^2, all but undamped, and the pulse capacity meaningless.
+        double absorbed = Math.min(pulse, left) * clamp(transientServed);
         double felt = pulse - absorbed;
         double feltPeak = peak * (felt / pulse);
         return new Absorption(absorbed, felt, feltPeak, left - absorbed);

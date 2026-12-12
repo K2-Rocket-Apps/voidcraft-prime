@@ -351,8 +351,9 @@ surface for no behaviour the generator cannot carry.
   none, exactly as it already holds nobody; a degraded or half-fed one damps less.
 - **Coverage.** The damper serving a point is the generator whose field holds it, the nearest when several do: the
   existing assignment (`ArtificialGravity.sourceAt`). Capacities do not add; the best placed one wins.
-- **Saturation and recovery.** A pulse spends headroom. What it asks beyond the headroom, or beyond the acceleration
-  rating in proportion, reaches the crew. Served headroom returns at `damper.recovery_permille` of the pulse capacity
+- **Saturation and recovery.** A sustained acceleration within the rating is held entirely. A pulse is a spike: it
+  spends headroom whatever its peak, and what it asks beyond the headroom reaches the crew. (Scaling a pulse by the
+  acceleration rating would leave every crash, whose peak over one physics step is a thousand m/s^2, all but undamped.) Served headroom returns at `damper.recovery_permille` of the pulse capacity
   a second. `DamperBook` keeps headroom per generator and recovers it lazily, from the tick it was last written, when it
   is next read: nothing runs per tick. Headroom is **not persisted**: a restart gives every damper full headroom,
   deliberately, because a pulse lasts a fraction of a second and a server down longer than a recovery would have
@@ -368,3 +369,26 @@ surface for no behaviour the generator cannot carry.
 - **Authority.** Server only. Nothing here is replicated; a client cannot read another ship's damper.
 
 Crew effects of what leaks through (D5, #681) are not part of this amendment.
+
+## Amendment 5: Where the hold leaks, issue #681 (2026-12-12)
+
+The decision above keeps the ship's motion out of the crew's simulation entirely. It stays true for every manoeuvre.
+A collision pulse is the one exception, and `CrewJolt` is the one place it is made (D-09, answered: crew feel what
+powered dampers cannot absorb).
+
+- **Input.** The hull's measured change of velocity over one pulse at the crew member's position, on her model axes:
+  the centre of mass's change plus the change of spin crossed with the lever arm, from P1 kinematics before and after
+  the pulse. Never speed, never damage. A change whose peak (size over the pulse's duration) is below 30 m/s^2 is a
+  manoeuvre, not a pulse, and is ignored; a hull at rest has no change.
+- **Damper first.** The damper serving the position (Amendment 4) absorbs what its headroom allows; the rest is felt.
+- **Posture and direction.** Seated in a command seat or console chair (ADR-0129) is restrained, at 0.35. Standing in
+  a field takes the part along the deck's normal in the legs, at 0.6, and the part across the deck in full. Aboard
+  with no field is weightless, at 1.5.
+- **Tiers.** The scaled felt change picks one: nothing (below 0.5 m/s), a camera jolt, a stagger (from 3 m/s), a
+  knockdown (from 8) or an injury (from 15), which takes 0.5 health a m/s above 15, at most 12. Placeholders, owner
+  tunable; the gameplay effect never depends on a client setting.
+- **Once a pulse.** `CrewPulseLedger` keys each effect by episode, pulse and player. It is not persisted: a pulse cannot
+  be replayed by a restart.
+- **The hold is not broken.** The effect is applied to a held player in the ship's frame: no teleport and no snap. A
+  player is never moved out of the hull by this feature.
+- **Behind `crewEffects`.** Nothing reaches a player unless the gate is on.
