@@ -161,7 +161,7 @@ public final class BridgeReadoutReplicationHook {
                 alerts, helm, components, reactors, stations, registry, this::nameOf,
                 shields, hazards, repairs, Objects.requireNonNull(shieldPower, "shieldPower")::last,
                 decompression, breaches, condition, navigation, this::towOf, this::impactOf,
-                this::warningOf);
+                this::warningOf, this::dampersOf);
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
         this.systemsSources = Objects.requireNonNull(systemsSources, "systemsSources");
@@ -320,6 +320,23 @@ public final class BridgeReadoutReplicationHook {
 
     private Optional<dev.voidcraft.contract.bridge.HelmWarningProjection> warningOf(ShipKey ship) {
         return warnings.apply(ship);
+    }
+
+    private volatile java.util.function.Function<ShipKey,
+            List<dev.voidcraft.contract.bridge.DamperRowProjection>> dampers = ship -> List.of();
+
+    /**
+     * Gives Engineering each hull's inertial dampers (Issue #682, D6).
+     *
+     * @param source each hull's damper rows, empty where she has none
+     */
+    public void useDampers(java.util.function.Function<ShipKey,
+            List<dev.voidcraft.contract.bridge.DamperRowProjection>> source) {
+        this.dampers = Objects.requireNonNull(source, "source");
+    }
+
+    private List<dev.voidcraft.contract.bridge.DamperRowProjection> dampersOf(ShipKey ship) {
+        return dampers.apply(ship);
     }
 
     /**

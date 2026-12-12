@@ -929,7 +929,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         if (book == null || adapter == null || running == null) {
                             return List.of();
                         }
-                        long tick = running.getTickCount();
+                        // The simulation tick, the clock crew effects spend headroom on (timescale slows both).
+                        long tick = adapter.tick().tick();
                         List<String> lines = new java.util.ArrayList<>();
                         lines.add("dampers #682: pulses=" + book.pulses() + " felt=" + book.saturated());
                         for (var handle : adapter.directory().activeShips()) {
@@ -3365,6 +3366,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.bootstrap.collision.WorldTerrainProbe(server));
         bridgeReadouts.useWarnings(ship -> helmWatch.of(ship, server.getTickCount())
                 .map(dev.voidcraft.replication.bridge.HelmWarnings::project));
+        // Issue #682 (D6): Engineering reads each generator's damper as the inspector does.
+        dev.voidcraft.domain.gravity.DamperBook damperRows = dampers;
+        if (damperRows != null) {
+            bridgeReadouts.useDampers(ship -> damperRows.view(ship, ships.tick().tick()).stream()
+                    .map(row -> {
+                        int pulse = dev.voidcraft.contract.bridge.DamperRowProjection.decis(row.capacity().pulse());
+                        return new dev.voidcraft.contract.bridge.DamperRowProjection(row.generator().value(),
+                                dev.voidcraft.contract.bridge.DamperRowProjection.decis(row.capacity().acceleration()),
+                                pulse, Math.min(pulse,
+                                        dev.voidcraft.contract.bridge.DamperRowProjection.decis(row.headroom())),
+                                dev.voidcraft.contract.bridge.DamperRowProjection.permille(row.served()),
+                                dev.voidcraft.contract.bridge.DamperRowProjection.permille(row.health()));
+                    }).toList());
+        }
         // Issue #161: the typed ship alerts, aggregated before they are projected, routed by the
         // station permission table, and delivered to seated crew and to crew standing aboard.
         ShipAlertReplicationHook shipAlertReplication = new ShipAlertReplicationHook(

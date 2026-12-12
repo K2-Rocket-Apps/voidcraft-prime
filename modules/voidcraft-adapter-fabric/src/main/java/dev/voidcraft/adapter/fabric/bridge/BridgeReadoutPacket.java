@@ -7,6 +7,7 @@ import dev.voidcraft.contract.bridge.DamageControlBreachRow;
 import dev.voidcraft.contract.bridge.DamageControlBulkheadRow;
 import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.DamageControlUnpoweredRow;
+import dev.voidcraft.contract.bridge.DamperRowProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
 import dev.voidcraft.contract.bridge.HelmImpactProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
@@ -405,6 +406,15 @@ public final class BridgeReadoutPacket {
             buf.writeInt(network.maxBreakerStress());
         }
         buf.writeInt(engineering.queuedTripCount());
+        buf.writeByte(engineering.dampers().size());
+        for (DamperRowProjection damper : engineering.dampers()) {
+            buf.writeLong(damper.generator());
+            buf.writeShort(damper.accelerationDecis());
+            buf.writeShort(damper.pulseDecis());
+            buf.writeShort(damper.headroomDecis());
+            buf.writeShort(damper.servedPermille());
+            buf.writeShort(damper.healthPermille());
+        }
     }
 
     private static EngineeringStationProjection readEngineering(FriendlyByteBuf buf) {
@@ -437,7 +447,14 @@ public final class BridgeReadoutPacket {
                     buf.readBoolean(),
                     buf.readInt()));
         }
-        return new EngineeringStationProjection(true, reactors, networks, buf.readInt());
+        int queued = buf.readInt();
+        int damperCount = boundedCount(buf, EngineeringStationProjection.MAX_DAMPERS);
+        List<DamperRowProjection> dampers = new ArrayList<>(damperCount);
+        for (int index = 0; index < damperCount; index++) {
+            dampers.add(new DamperRowProjection(buf.readLong(), buf.readUnsignedShort(), buf.readUnsignedShort(),
+                    buf.readUnsignedShort(), buf.readUnsignedShort(), buf.readUnsignedShort()));
+        }
+        return new EngineeringStationProjection(true, reactors, networks, queued, dampers);
     }
 
     // -------------------------------------------------------------------- crew

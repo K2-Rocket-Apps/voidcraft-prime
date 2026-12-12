@@ -149,6 +149,11 @@ public final class BridgeReadoutProjector {
         }
         EngineeringStationProjection engineeringProjection =
                 engineering.project(sources.reactors(), ship, observer.powerPermitted());
+        if (engineeringProjection.present()) {
+            // Issue #682 (D6): her dampers, beside her reactors, only for a seat already shown them.
+            engineeringProjection = engineeringProjection.withDampers(
+                    Objects.requireNonNull(sources.dampers().apply(ship), "dampers"));
+        }
         TacticalStationProjection tacticalProjection =
                 tactical.project(
                         sources.shields(), sources.shieldPower().apply(ship), ship, observer.shieldsPermitted());
