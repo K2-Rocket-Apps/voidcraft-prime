@@ -685,6 +685,13 @@ public final class ContactEpisodeBook {
                 selectedSolution = solution;
             }
         }
+        // The witness the work was measured on must be one of the episode's patches, or the crash drivers cannot
+        // bind a patch to it: a flat hull meets the ground with more cells than MAX_PATCHES, and the most loaded one
+        // is as likely past the cap as inside it. It takes the last kept slot; the opening patch stays first.
+        EpisodeRecord.Patch chosen = patch(selected);
+        if (!patches.contains(chosen)) {
+            patches.set(patches.size() - 1, chosen);
+        }
         EpisodeId id = new EpisodeId(opening.dimension(), pair.a, pair.b, generation, nextOrdinal++,
                 at.callback(), opening.bodyA().cell());
         Live opened = new Live(id, head.a, head.b, patches, at, tick);

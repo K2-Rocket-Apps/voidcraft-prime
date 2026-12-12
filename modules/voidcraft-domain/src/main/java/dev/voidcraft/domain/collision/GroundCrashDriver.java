@@ -392,7 +392,9 @@ public final class GroundCrashDriver {
         CollisionWitness witness = diagnostic.get().witness();
         List<ContactPatch.Column> measured = columns.measure(witness);
         if (measured.isEmpty()) {
-            finish(episode.id(), now, "no measured footprint", 0);
+            finish(episode.id(), now, "no measured footprint at " + witness.bodyA().cell() + " point "
+                    + witness.point() + " normal " + witness.normal() + " closing "
+                    + String.format(java.util.Locale.ROOT, "%.2f", witness.closingSpeed()), 0);
             return null;
         }
         var revision = view.revision(episode.a());

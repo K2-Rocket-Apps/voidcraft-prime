@@ -33,12 +33,18 @@ actor; it has another body and a motion. A claim's entitlement list cannot answe
    If both are refused nothing is crushed and the episode finishes. Admission and commit still ask the policy
    again, so a claim change between split and commit refuses the slice.
 4. Owners are read through `DamageProtectionRuntime.useOwners`, installed from the survival ownership book.
+5. **A towed ship answers for her tug.** `TractorSystem.tugsOf` names the ships holding her by an unbroken tractor
+   link (`DamageProtectionRuntime.useTugs`). A tug that is the other ship of the contact, or that has her own owner,
+   is ignored: she cannot be blamed on herself. With any other tug she did not drive the contact whatever her own
+   velocity: struck terrain refuses her damage when she is protected, and in a match her side is decided by the
+   tug's. Before step 2 of the list above.
 
 ## Consequences
 
 - A grief ram on a protected ship damages only the rammer.
 - Head-ons between protected strangers damage both, because both drove the contact.
-- Tow attribution (a towed ship counted as her tug's motion) is not modelled: the towed hull's own velocity decides.
+- Towing a protected stranger into a cliff or another hull does not crush her. The other hull is crushed only
+  when she herself drove the contact.
 - An invalid claims file still refuses every contact (`CLAIMS_FILE_INVALID`).
 
 ## Verification

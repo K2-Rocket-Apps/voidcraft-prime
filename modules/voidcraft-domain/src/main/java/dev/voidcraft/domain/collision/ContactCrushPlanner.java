@@ -300,8 +300,8 @@ public final class ContactCrushPlanner {
         private final Cursor before;
         private final Limits limits;
         private final TickStamp tick;
-        private final List<Allocation> wave;
-        private final List<Head> nextWave;
+        private List<Allocation> wave;
+        private List<Head> nextWave;
         private final List<Change> changes = new ArrayList<>();
         private int position;
         private int scanned;
@@ -326,6 +326,16 @@ public final class ContactCrushPlanner {
         }
 
         ContactDamagePlan run() {
+            while (true) {
+                ContactDamagePlan done = wave();
+                if (done != null) {
+                    return done;
+                }
+            }
+        }
+
+        /** One wave; {@code null} when a starved front was concentrated and the slice goes on. */
+        private ContactDamagePlan wave() {
             while (position < wave.size() && remaining > 0) {
                 if (scanned == limits.scans()) {
                     return finish(Stop.SCAN_LIMIT, false);
@@ -417,6 +427,17 @@ public final class ContactCrushPlanner {
             Stop stop = remaining == 0 ? Stop.WORK_EXHAUSTED
                     : nextWave.isEmpty() ? Stop.FRONT_STOPPED
                     : progress ? Stop.LAYER_BOUNDARY : Stop.NO_PROGRESS;
+            if (stop == Stop.NO_PROGRESS && nextWave.size() > 1) {
+                // A wide front (a flat hull meeting the ground) can split its work so thinly that no cell takes a
+                // whole integrity point. The load is the same; it goes to the leading half of the front, in the
+                // apportion order (first contact first), until some cell yields or one head is left.
+                List<Head> leading = List.copyOf(nextWave.subList(0, (nextWave.size() + 1) / 2));
+                wave = apportion(before.patch, leading, remaining);
+                nextWave = new ArrayList<>();
+                position = 0;
+                progress = false;
+                return null;
+            }
             if (stop == Stop.NO_PROGRESS) {
                 stops += nextWave.size();
             }

@@ -96,6 +96,25 @@ class ContactCrushPlannerTest {
     }
 
     @Test
+    void workTooThinForAWideFrontGoesToItsLeadingCells() {
+        // Split nine ways, a ninth of a plate's work dents no cell; the same load on the leading cell does.
+        Rig rig = new Rig(PLATE_J / 9, 1);
+        List<Column> columns = flat(rig, 9, 1);
+        var plan = rig.plan(rig.start(columns, PRESSURE, 0), WIDE);
+        assertEquals(1, plan.changes().size());
+        assertTrue(plan.spent().value() > 0);
+        assertConserved(plan);
+        Collections.reverse(columns);
+        assertEquals(plan.changes(), rig.plan(rig.start(columns, PRESSURE, 0), WIDE).changes(),
+                "the leading cells are chosen by contact order, not by list order");
+        // Work that could not dent even one cell stays an honest NO_PROGRESS.
+        Rig thin = new Rig(PLATE_J / 400, 1);
+        var none = thin.plan(thin.start(flat(thin, 9, 1), PRESSURE, 0), WIDE);
+        assertEquals(Stop.NO_PROGRESS, none.stop());
+        assertEquals(0, none.spent().value());
+    }
+
+    @Test
     void patchBindsTheCounterpartIncarnationOnEitherSide() {
         var a = EpisodeFixtures.ship(1);
         var b = EpisodeFixtures.ship(2);
