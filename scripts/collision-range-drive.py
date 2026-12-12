@@ -1179,6 +1179,9 @@ def a4_episode_cases(server, case, evidence, directory):
         MANIFEST["path"].write_text(json.dumps(dict(MANIFEST["head"], cases=evidence), indent=2) + "\n")
 
 
+SOFT_AUTHORIZATION = re.compile(r"authorization #664: (RECOVERY|SUPPORTED|CONTROLLED) ")
+
+
 def judge_episodes(rows):
     """Issue #647's live acceptance: one pulse per real impact, none from rest, accounted, and no file left."""
     passed = True
@@ -1192,14 +1195,29 @@ def judge_episodes(rows):
         mine = {k: v for k, v in row["rested"].items() if v["a"] == row["ship"] or v["b"] == row["ship"]}
         wanted = "terrain" if row["label"] == "a4-ground" else "ship#"
         pairs = {k: v for k, v in mine.items() if v["b"].startswith(wanted)}
-        check(pairs, f"{row['label']}: the real impact opened an episode ({sorted(pairs)})")
+        # Issue #664: a later gentle contact (a settle or a touch after the bounce) may open its own episode that
+        # the soft-contact grants classify as authorized (RECOVERY, SUPPORTED or CONTROLLED). It mints no pulse and
+        # no work, by design; the real impact is the episode with the pulse.
+        def soft(key):
+            inspection = row["inspections"].get(key)
+            return bool(inspection and SOFT_AUTHORIZATION.search(inspection["output"]))
+
+        impacts = {k: v for k, v in pairs.items() if v["pulses"] > 0 or not soft(k)}
+        check(impacts, f"{row['label']}: the real impact opened an episode ({sorted(impacts)} of {sorted(pairs)})")
         for key, episode in pairs.items():
             inspection = row["inspections"].get(key)
             check(inspection and not inspection["errors"],
                   f"{row['label']} {key}: inspector matches the retained ledger "
                   f"({inspection and inspection['errors']})")
-            check(episode["pulses"] == 1, f"{row['label']} {key}: exactly one impact pulse ({episode['pulses']})")
-            check(episode["generated"] > 0, f"{row['label']} {key}: A3 authorized work ({episode['generated']} J)")
+            if key in impacts:
+                check(episode["pulses"] == 1,
+                      f"{row['label']} {key}: exactly one impact pulse ({episode['pulses']})")
+                check(episode["generated"] > 0,
+                      f"{row['label']} {key}: A3 authorized work ({episode['generated']} J)")
+            else:
+                check(episode["generated"] == 0,
+                      f"{row['label']} {key}: an authorized soft contact (#664) minted no pulse and no work "
+                      f"({episode['pulses']} pulses, {episode['generated']} J)")
             landed = row["landed"].get(key)
             check(landed and landed["generated"] == episode["generated"],
                   f"{row['label']} {key}: rest after the impact minted nothing")
