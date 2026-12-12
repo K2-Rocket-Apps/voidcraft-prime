@@ -761,6 +761,11 @@ A hard impact shakes the machinery near it even where no block is crushed. With 
 pending work (default 20, ceiling 250) *before* the crush is planned, so crush plus shock never exceeds what the episode
 generated. `0` leaves the crash exactly as it is with the gate off.
 
+Issue #682 (D6) adds the inertial dampers' ratings to the same file: `damper.standard_acceleration` and
+`damper.capital_acceleration` (m/s^2, refused below the 24 m/s^2 ordinary-flight floor), `damper.standard_pulse` and
+`damper.capital_pulse` (m/s of velocity change), `damper.recovery_permille` (a second) and `damper.transient_joules`
+(per absorbed m/s). See [ADR-0079](decisions/0079-artificial-gravity-and-inertial-dampers.md) Amendment 4.
+
 `StructuralShock` spends that share in the same P7 plan and P8 commit as the crush (`ContactDamagePlan.withShock`):
 
 - the wave starts at the patch's exterior cells and travels breadth-first through **occupied cells only**, at most

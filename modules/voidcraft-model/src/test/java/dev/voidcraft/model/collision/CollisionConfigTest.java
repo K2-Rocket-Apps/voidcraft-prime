@@ -244,4 +244,22 @@ class CollisionConfigTest {
         assertEquals(CollisionGate.values().length, Arrays.stream(CollisionGate.values())
                 .filter(gate -> text.contains("gate." + gate.key() + " =")).count());
     }
+
+    @Test
+    void theDampersAreRatedFromTheFileAndNeverBelowOrdinaryFlight() {
+        CollisionConfig config = CollisionConfigParser.parse(file("damper.standard_acceleration", "35",
+                "damper.capital_pulse", "40", "damper.recovery_permille", "250"), Set.of());
+        assertEquals(35.0, config.dampers().standardAcceleration());
+        assertEquals(40.0, config.dampers().capitalPulse());
+        assertEquals(250, config.dampers().recoveryPermillePerSecond());
+        assertEquals(dev.voidcraft.model.gravity.DamperRatings.DEFAULTS.capitalAcceleration(),
+                config.dampers().capitalAcceleration());
+        assertTrue(refusal(file("damper.standard_acceleration", "19.6"), Set.of())
+                .contains("ordinary flight must never leak"));
+        assertTrue(refusal(file("damper.transient_joules", "-1"), Set.of()).contains("damper transient"));
+        String text = String.join("\n", CollisionConfigFiles.load(null, file("damper.standard_pulse", "12"),
+                "c.properties", Set.of()).describe());
+        assertTrue(text.contains("damper.standard_pulse = 12.0 m/s (file)"), text);
+        assertTrue(text.contains("damper.capital_acceleration = 40.0 m/s^2 (default) (floor 24.0)"), text);
+    }
 }

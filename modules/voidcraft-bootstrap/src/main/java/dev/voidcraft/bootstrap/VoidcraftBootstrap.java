@@ -502,6 +502,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** Issue #685 (E3): each hull's last collision, for its Helm; null until the collision drivers are wired. */
     private volatile dev.voidcraft.replication.bridge.RecentImpacts recentImpacts;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
+    /** Issue #682 (D6): every gravity generator's damper headroom; D5 puts collision pulses against it. */
+    private volatile dev.voidcraft.domain.gravity.DamperBook dampers;
     /** Issue #513's diagnostics: the server and adapter the gravity and residency lines read, while running. */
     private volatile net.minecraft.server.MinecraftServer gravityServer;
     private volatile VsShipAdapter residencyAdapter;
@@ -918,6 +920,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     }, () -> {
                         VsShipAdapter adapter = residencyAdapter;
                         return adapter == null ? List.of() : adapter.physicsResidencyReport();
+                    }, () -> {
+                        dev.voidcraft.domain.gravity.DamperBook book = dampers;
+                        VsShipAdapter adapter = residencyAdapter;
+                        net.minecraft.server.MinecraftServer running = gravityServer;
+                        if (book == null || adapter == null || running == null) {
+                            return List.of();
+                        }
+                        long tick = running.getTickCount();
+                        List<String> lines = new java.util.ArrayList<>();
+                        lines.add("dampers #682: pulses=" + book.pulses() + " felt=" + book.saturated());
+                        for (var handle : adapter.directory().activeShips()) {
+                            for (var row : book.view(handle.ship(), tick)) {
+                                lines.add("  ship#" + handle.ship().value() + " " + row.line());
+                            }
+                        }
+                        return lines;
                     }));
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                     dev.voidcraft.adapter.fabric.space.SpaceDevCommands.register(dispatcher,
@@ -3221,6 +3239,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
                                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
+        dev.voidcraft.domain.gravity.GravityPowerPort damperPower =
+                dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation);
+        dampers = new dev.voidcraft.domain.gravity.DamperBook(registry, damperPower,
+                () -> collisionConfig().dampers(),
+                dev.voidcraft.domain.gravity.DamperBook.TransientPort.proportionalTo(damperPower));
         dev.voidcraft.bootstrap.gravity.CrewGravityHook placing = crewGravity;
         // ADR-0107: the air a player breathes is the compartment their head is in, judged by
         // ADR-0034's pressure and oxygen; outside every compartment, the dimension's own air.
@@ -4878,6 +4901,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             matchRuntime = null;
             crewGravity = null;
+            dampers = null;
             gravityServer = null;
             residencyAdapter = null;
             emissive = null;
@@ -5174,6 +5198,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.seat.SeatRegistrations.uninstall();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            dampers = null;
             gravityServer = null;
             residencyAdapter = null;
             emissive = null;

@@ -328,3 +328,43 @@ coordinates, front inversion, fractional feet interpolation, near-plane obstruct
 The actual-client observer reads the main camera, published inverse view and actual local-player model matrices,
 and captures raw framebuffers. Exact executed results and limits are recorded in
 [the F5 verification record](../../verification/gravity-f5/README.md); tests alone are not visual evidence.
+
+## Amendment 4: Damper capacity, issue #682 (2026-12-12)
+
+The deck plating's inertial damper had no capacity: while a generator held a player, damping was total. A collision
+pulse (D5, #681) needs a number to compare against, so the damper gets one. It lives on the existing generator, not on
+a new block: the generator already is "the deck plating and inertial dampers", and a second block family would add
+surface for no behaviour the generator cannot carry.
+
+- **Rating by class.** `DamperRatings` (model, carried by `CollisionConfig`, keys `damper.*` in
+  `config/voidcraft-collision.properties`) rates each class: an acceleration it takes off its crew, m/s^2, and a pulse
+  capacity, the velocity change it can absorb before it saturates, m/s. A pulse is measured as velocity change so the
+  rating is independent of anybody's mass. The standard class covers standard and light; the capital rating covers
+  capital, supercapital and strategic. The values are placeholders (3 g and 15 m/s standard, 4 g and 25 m/s capital).
+- **Ordinary flight never leaks.** A rating below 24 m/s^2 refuses the whole configuration file. That floor is the
+  hardest acceleration any hull's Helm gets in the flight tables (the Halcyon's 20.0 m/s^2 up, `docs/halcyon.md`; the
+  Endeavour's full key asks 19.6, `docs/helm-console.md`; the Tempest's 14.3 forward, `docs/uss-tempest.md`) with a
+  fifth to spare. `DamperCapacityTest.ordinaryFlightNeverLeaks` holds every entry of those tables against both
+  classes.
+- **Hardware state.** `DamperCapacity.of` scales the class rating by the fraction of its demand the P5 allocation
+  served it (`GravityPowerPort.servedFraction`) and by its health fraction. An unpowered or destroyed generator has
+  none, exactly as it already holds nobody; a degraded or half-fed one damps less.
+- **Coverage.** The damper serving a point is the generator whose field holds it, the nearest when several do: the
+  existing assignment (`ArtificialGravity.sourceAt`). Capacities do not add; the best placed one wins.
+- **Saturation and recovery.** A pulse spends headroom. What it asks beyond the headroom, or beyond the acceleration
+  rating in proportion, reaches the crew. Served headroom returns at `damper.recovery_permille` of the pulse capacity
+  a second. `DamperBook` keeps headroom per generator and recovers it lazily, from the tick it was last written, when it
+  is next read: nothing runs per tick. Headroom is **not persisted**: a restart gives every damper full headroom,
+  deliberately, because a pulse lasts a fraction of a second and a server down longer than a recovery would have
+  refilled it anyway.
+- **No free absorption.** Every absorbed m/s asks the network for `damper.transient_joules` at once. The transient is
+  served in the proportion the network serves the generator's continuous load (`TransientPort.proportionalTo`); what
+  is not served is not absorbed. A transient drawn from storage of its own is not built; this is the bounded stand-in,
+  and a starved network still gives a starved damper.
+- **Published view.** `/voidcraftdev dampers` prints, for every loaded ship and generator, the acceleration it takes
+  off its crew now, its headroom against its pulse capacity, its served fraction and its health. Engineering's row is
+  E3's (#685) to draw from the same `DamperBook.View`; until it does, Lumen has nothing new to read, because Lumen reads
+  only what a console shows its seat (`docs/lumen.md`).
+- **Authority.** Server only. Nothing here is replicated; a client cannot read another ship's damper.
+
+Crew effects of what leaks through (D5, #681) are not part of this amendment.
