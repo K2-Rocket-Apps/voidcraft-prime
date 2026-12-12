@@ -513,12 +513,16 @@ barrier to another ship's hull, behind `gate.kineticShields`, per dimension, and
 - **Force.** Equal and opposite impulses along the shell's normal through both centres of mass, carried as the
   actuator frame's one-time `impulse` and applied on that frame's first physics step only. No restitution: the
   shield never gives energy back.
-- **Exemptions.** B6 controlled contacts within tolerance (bay launch and recovery, tractor DOCK, a new or
-  teleported ship's recovery window); a hull whose centre of mass is already inside a bubble that was not holding it.
+- **Exemptions.** B6 controlled contacts within tolerance only: a level tractor DOCK, bay recovery and a bay launch
+  against her own carrier. A spawn, teleport or pad grant never exempts a pair. A hull whose box already holds the
+  centre of a bubble that was not holding it is inside-origin and passes.
 - **Crush gating.** With the gate on, a ship-against-ship crush is refused only while the barrier is holding that
   pair (40 ticks of memory); a ground crush is never refused for a shield. Polarization still refuses both (#674).
-- **Bounds.** 1,024 pair tests and 32 resisted contacts a tick, 4,096 remembered faces; one resisted contact per
-  ship per tick.
+- **Order.** Contacts in a tick are resisted one after another on the velocities earlier impulses leave, starting
+  from a rotating ship, and an impulse is counted as applied until physics has observed it (two steps), so lag does
+  not push twice. A hull already through the shell is eased out at no more than 0.25 m/s. A face is remembered only
+  while it is holding.
+- **Bounds.** 1,024 pair tests and 32 resisted contacts a tick, 4,096 remembered faces.
 
 `collision stats` prints `kinetic shields #672: held= overloaded= exempt= face-down= refused= inside= pairs=
 truncated= uncalibrated= remembered=` and the last four contacts (`shield HELD ship#… face=… closing= joules= eu=
@@ -528,7 +532,8 @@ absorbed= impulse= remaining= intruder= tick=`).
 
 `KineticShieldBarrierTest`: the 10 m/s hold, overload and collapse of only the contact face, no rebound or energy
 gain, 2,000 ticks of low thrust, a face losing its charge, a lowered shield, the gate and calibration, inside origin,
-exemptions, separating or distant hulls, an impulse for its own tick only, the frequency match, and the Stage 1 table
+exemptions, separating or distant hulls, an impulse for its own tick only, the frequency match, a lagging server, a
+second hull behind a held one, a deep first contact, and the Stage 1 table
 in ADR-0179. `VsActuatorFrameExpiryTest` pins the impulse to the first step of a held frame.
 
 ### Not yet covered

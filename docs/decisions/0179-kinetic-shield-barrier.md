@@ -31,12 +31,16 @@ that wrench would be applied again on every held step.
    `PropulsionSystem.publish` fills it from an `ExternalWrenchSource` stamped for this tick, and the adapter applies it
    only on the first physics step that reads that frame version, as `impulse / Δt`
    (`VsActuatorFrameExpiry.firstStep`). A stalled server cannot repeat it. No new Valkyrien Skies call is added.
-3. **No energy is made.** One resisted contact per ship per tick, so two bubbles cannot cancel the same speed twice.
-   A hull that crept through the shell between ticks under steady thrust is eased out no faster than it was closing,
-   so its speed only falls.
-4. **Exemptions.** Issue #664's controlled contacts within tolerance pass (`ContactAuthorizations.classify` is not
-   `IMPACT`): bay launch, bay recovery, tractor DOCK, and a freshly created or teleported ship's recovery window. A
-   hull whose centre of mass is inside the bubble, and which the bubble was not already holding, is inside-origin and
+3. **No energy is made.** Contacts in one tick are resisted one after another, each seeing the velocity the earlier
+   impulses leave, so two bubbles cannot cancel the same speed twice and a third hull behind a held one is resisted
+   too. An impulse still in flight (staged but not yet observed by physics, for two physics steps) is counted as if
+   applied, so a lagging server that reads the old velocity again does not push twice. A hull that crept through the
+   shell between ticks under steady thrust is eased out at no more than 0.25 m/s and no faster than it was closing, so
+   its speed only falls and a deep first contact is never a bounce.
+4. **Exemptions.** Only Issue #664's controlled contacts within tolerance pass: a tractor DOCK with the ships level
+   (`Kind.CONTROLLED`), bay recovery, and a craft's `BAY_LAUNCH` against her own carrier. A spawn, teleport, dimension
+   change or pad grant (`RECOVERY`/`SUPPORTED`) softens a crash but never lets a hull through somebody else's bubble.
+   A hull whose box holds the bubble's centre, and which the bubble was not already holding, is inside-origin and
    passes.
 5. **Crush gating.** With `kineticShields` on for the dimension, a raised shield no longer keeps a crash off a hull
    by being up. Ship against ship, it keeps the crush off only while the barrier is holding that very hull
@@ -69,7 +73,25 @@ the defender's frame (0.091 for 10⁵ kg, 0.990 for 10⁸ kg). No row reverses o
 thrust for 2,000 ticks the hull rests on the shell. It slides round it frictionlessly and never gets past 0.9 of the
 radius, with no reversal (`lowThrustAgainstABubbleForTwoThousandTicks`).
 
+## Review fixes
+
+An independent review found a double push under server lag, an elastic depenetration, a held hull sheltering a
+second one, memory refreshed on a collapsed face, every soft grant (spawn, teleport, pad) exempting a pair, and a
+centre test that failed for a box straddling the bubble's centre. Each is fixed above and pinned by a test
+(`aLaggingServerDoesNotPushTwice`, `aDeepFirstContactIsNotABounce`, `aSecondHullIsResistedToo` and the exemption
+tests).
+
 ## Limits
+
+- An impulse is lost when a later frame overwrites it before physics reads it (the server ran two ticks between
+  physics steps). The next tick then resists the still-closing hull again from its observed velocity, so the hull is
+  stopped late, not let through.
+- The barrier works in server ticks; under `/voidcraftdev timescale` it runs only on admitted ticks while Valkyrien
+  Skies does not slow, so a slowed simulation resists less often.
+- A face holding at least the contact's energy always drains at least 1 EU; very slow contacts are not free but are
+  cheap.
+- The in-process tests move bodies with their own integrator; `FakeShipWorld` ignores the impulse component.
+- The defender is treated as free to move; a defender held by a clamp or a pad still receives half the impulse.
 
 - The intruder is her occupied box's nearest point, not her hull surface: a concave hull can be held a little early.
 - Only the bubble face is resisted. Shield against shield is #673; polarization under impact is #674.

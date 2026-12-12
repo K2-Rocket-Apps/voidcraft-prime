@@ -80,10 +80,15 @@ class KineticShieldBarrierTest {
             banks.put(A.ship(), KineticShieldBarrierTest.bank(capacity, capacity));
         }
 
+        /** Further hulls beyond A and B. */
+        final List<ShipHandle> extra = new java.util.ArrayList<>();
+        /** Physics steps so far: three a tick, as at 60 Hz. */
+        long step = 1;
+
         void place(ShipHandle ship, WorldPoint at, WorldVector velocity, double mass) {
             ShipFrame frame = new ShipFrame(SPACE, ModelPoint.ORIGIN, at, Rotation.IDENTITY, 1);
             kinematics.put(ship, new ShipKinematics(ship, frame, new MassProperties(mass,
-                    new ModelPoint(0.5, 0.5, 0.5)), INERTIA, velocity, WorldVector.ZERO, new TickStamp(1), 1));
+                    new ModelPoint(0.5, 0.5, 0.5)), INERTIA, velocity, WorldVector.ZERO, new TickStamp(1), step));
         }
 
         WorldVector velocity(ShipHandle ship) {
@@ -114,6 +119,7 @@ class KineticShieldBarrierTest {
 
         /** Moves both bodies one tick and applies the impulses the barrier staged, as the physics thread would. */
         void advance(TickStamp tick, WorldVector pushOnB) {
+            step += 3;
             for (ShipHandle ship : List.of(A, B)) {
                 ShipKinematics k = kinematics.get(ship);
                 double mass = k.mass().massKg();
@@ -131,7 +137,9 @@ class KineticShieldBarrierTest {
 
         @Override
         public List<ShipHandle> active() {
-            return List.of(A, B);
+            List<ShipHandle> all = new java.util.ArrayList<>(List.of(A, B));
+            all.addAll(extra);
+            return all;
         }
 
         @Override
@@ -196,6 +204,51 @@ class KineticShieldBarrierTest {
             total += 0.5 * scene.kinematics.get(ship).mass().massKg() * v * v;
         }
         return total;
+    }
+
+    @Test
+    @DisplayName("review: a lagging server that re-reads the old velocity does not resist the same closing twice")
+    void aLaggingServerDoesNotPushTwice() {
+        Scene scene = new Scene(1.0e9, 0.05, -10.0);
+        scene.barrier.step(new TickStamp(1));
+        double drained = 1.0e9 - scene.east().charge();
+        assertTrue(drained > 0);
+        // The physics thread has not run: the next tick observes the same step and the same velocity.
+        scene.barrier.step(new TickStamp(2));
+        assertTrue(scene.barrier.externalWrench(B, new TickStamp(2)).isEmpty(), "no second impulse");
+        assertEquals(drained, 1.0e9 - scene.east().charge(), "no second drain");
+        assertEquals(1, scene.barrier.recent().size());
+        // Tick 2's frame overwrote tick 1's before physics read it, so the impulse was never applied: once physics
+        // has moved on past its window, the hull still closing is resisted again rather than let through.
+        scene.advance(new TickStamp(2), WorldVector.ZERO);
+        scene.barrier.step(new TickStamp(3));
+        assertEquals(2, scene.barrier.recent().size(), "a lost impulse is resisted again, not lost for good");
+    }
+
+    @Test
+    @DisplayName("review: a hull the bubble is holding does not let a second hull through, nor shelter it")
+    void aSecondHullIsResistedToo() {
+        Scene scene = new Scene(1.0e9, 0.05, -1.0);
+        ShipHandle c = new ShipHandle(new ShipKey(3L), ShipEpoch.INITIAL);
+        scene.place(c, new WorldPoint(-RADIUS - 1.05 + SHELL_X - RADIUS, -0.5, -0.5), new WorldVector(30.0, 0, 0),
+                MASS_B);
+        scene.extra.add(c);
+        scene.barrier.step(new TickStamp(1));
+        assertTrue(scene.barrier.externalWrench(B, new TickStamp(1)).isPresent(), "the first hull is held");
+        assertTrue(scene.barrier.externalWrench(c, new TickStamp(1)).isPresent(),
+                "the second, at 30 m/s, is resisted as well: " + scene.barrier.recent());
+        assertTrue(scene.barrier.holds(A.ship(), c.ship(), 1));
+        assertFalse(scene.barrier.holds(A.ship(), new ShipKey(99), 1), "nothing it never held");
+    }
+
+    @Test
+    @DisplayName("review: a deep first contact is stopped, not thrown back")
+    void aDeepFirstContactIsNotABounce() {
+        Scene scene = new Scene(1.0e9, -0.4, -20.0);
+        scene.barrier.step(new TickStamp(1));
+        KineticShieldBarrier.Contact contact = scene.barrier.recent().get(0);
+        assertEquals(KineticShieldBarrier.Result.HELD, contact.result());
+        assertTrue(contact.remaining() >= -KineticShieldBarrier.MAX_EASE, "eased out slowly at most: " + contact);
     }
 
     @Test

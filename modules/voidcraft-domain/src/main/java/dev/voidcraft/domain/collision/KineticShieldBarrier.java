@@ -32,13 +32,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -66,13 +64,16 @@ import java.util.function.Supplier;
  * <p><b>The force.</b> The impulse {@code mu (v - v')} is applied along the normal at both centres of mass, equal and
  * opposite, as each ship's {@code ActuatorFrame} one-time impulse: the physics thread applies it on the first step it
  * reads the frame and never again, so a late game thread cannot repeat it (an ordinary frame is held for up to
- * fifteen steps). Applied at the centres of mass it adds no spin. One resisted contact per ship per tick, so two
- * bubbles cannot both cancel the same closing speed.
+ * fifteen steps). Applied at the centres of mass it adds no spin. Contacts in one tick are resisted one after another,
+ * each seeing the velocity the earlier impulses leave, and an impulse still in flight to the physics thread is counted
+ * until physics has observed it, so a lagging server neither cancels the same closing speed twice nor lets a second
+ * hull through behind the first.
  *
- * <p><b>Exemptions.</b> Issue #664's controlled contacts within their tolerance pass: a craft launching from or being
- * recovered into her carrier's bay, and a tractor DOCK. Frequency matching applies as it does to a weapon (ADR-0161
- * D2, which supersedes the issue's section 3.10): the hull meets the bubble at her own raised face's frequency, and the
- * bypassed share passes; a hull with no raised face meets it unmatched. A cloaked ship has no shield (ADR-0148) and so
+ * <p><b>Exemptions.</b> Only Issue #664's controlled contacts within their tolerance pass: a craft launching from or
+ * recovered into her carrier's bay (against that carrier only) and a level tractor DOCK. A teleport, a spawn or a pad
+ * grant does not. Frequency matching applies as it does to a weapon (ADR-0161 D2, which supersedes the issue's section
+ * 3.10): the hull meets the bubble at her own raised face's frequency, and the bypassed share passes; a hull with no
+ * raised face meets it unmatched. A cloaked ship has no shield (ADR-0148) and so
  * no barrier; she is still solid to Valkyrien Skies.
  *
  * <p>Server only; nothing a client sends reaches it. Bounded: at most {@link #MAX_PAIRS_PER_TICK} pair tests and
@@ -86,6 +87,16 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
     public static final double LOOKAHEAD_SECONDS = 0.1;
     /** Below this closing speed (m/s) a hull resting on a bubble is not pushed. */
     public static final double MIN_CLOSING = 0.05;
+    /**
+     * The fastest a held hull that crept through the shell is eased back out, m/s. Never faster than it was closing,
+     * and never a bounce: a deep first contact is stopped, not thrown back.
+     */
+    public static final double MAX_EASE = 0.25;
+    /**
+     * Physics steps after the one observed when an impulse was staged during which it is counted as still on its way:
+     * the step that consumes the frame can be the second after the observation.
+     */
+    public static final long IMPULSE_IN_FLIGHT_STEPS = 2;
     /** Pair tests a tick. */
     public static final int MAX_PAIRS_PER_TICK = 1_024;
     /** Resisted contacts a tick. */
@@ -240,7 +251,7 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
                 a.kinematics().frame().toWorld(a.kinematics().mass().centreOfMassInModel()));
         return ShieldClassifier.classifyLocalPoint(own.get().geometry(), towardDefender)
                 .map(side -> own.get().regions().get(side))
-                .filter(face -> face != null && face.enabled() && !face.emitters().isEmpty())
+                .filter(face -> face != null && face.enabled() && !face.collapsed() && !face.emitters().isEmpty())
                 .map(face -> ShieldFrequencyMath.clampDeciGhz(ShieldFrequencyMath.toDeciGhz(face.frequency())));
     }
 
@@ -263,12 +274,17 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
 
     private record Remembered(ShieldRegion region, long tick) { }
 
+    /** What a ship's staged impulses will change her velocity by, and the observation they were staged against. */
+    private record InFlight(long observedStep, WorldVector velocity) { }
+
     private record Geometry(ShieldRegion region, WorldVector normal, ModelPoint localContact, double closing,
             boolean touching, boolean inside, double depth) { }
 
     private final World world;
     private final Supplier<CollisionConfig> config;
     private final Map<ShipHandle, ModelVector> impulses = new HashMap<>();
+    /** Velocity changes staged but not yet seen in a physics observation, per ship (review finding: lag). */
+    private final Map<ShipHandle, InFlight> inFlight = new HashMap<>();
     private final Map<PairKey, Remembered> remembered = new LinkedHashMap<>();
     private final Deque<Contact> recent = new ArrayDeque<>();
     private TickStamp stamped = new TickStamp(0L);
@@ -321,25 +337,36 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
             world.bank(ship.ship()).filter(bank -> bank.regionList().stream().anyMatch(KineticShieldBarrier::resists))
                     .ifPresent(bank -> banks.put(ship, bank));
         }
-        Set<ShipHandle> engaged = new HashSet<>();
+        // A ship's impulses staged on an earlier tick count as already applied until a physics observation after
+        // the step that consumed them: a lagging server re-reading the old velocity must not resist the same closing
+        // speed twice.
+        inFlight.entrySet().removeIf(entry -> {
+            Body body = bodies.get(entry.getKey());
+            return body == null || body.kinematics().physTickIndex()
+                    > entry.getValue().observedStep() + IMPULSE_IN_FLIGHT_STEPS;
+        });
+        Map<ShipHandle, WorldVector> staged = new HashMap<>();
+        inFlight.forEach((ship, flight) -> staged.put(ship, flight.velocity()));
+        List<ShipHandle> defenders = rotated(new ArrayList<>(banks.keySet()), now);
+        List<ShipHandle> intruders = rotated(new ArrayList<>(ships), now);
         int tests = 0;
         int contacts = 0;
-        for (Map.Entry<ShipHandle, ShieldBankSnapshot> entry : banks.entrySet()) {
-            ShipHandle defender = entry.getKey();
+        for (ShipHandle defender : defenders) {
+            ShieldBankSnapshot bank = banks.get(defender);
             Body a = bodies.get(defender);
             if (a == null || !current.allows(CollisionGate.KINETIC_SHIELDS, a.kinematics().frame().dimension())) {
                 continue;
             }
-            for (ShipHandle intruder : ships) {
+            for (ShipHandle intruder : intruders) {
                 if (intruder.equals(defender) || !bodies.containsKey(intruder)) {
+                    continue;
+                }
+                Body b = bodies.get(intruder);
+                if (!a.kinematics().frame().dimension().equals(b.kinematics().frame().dimension())) {
                     continue;
                 }
                 if (tests >= MAX_PAIRS_PER_TICK || contacts >= MAX_CONTACTS_PER_TICK) {
                     truncated++;
-                    break;
-                }
-                Body b = bodies.get(intruder);
-                if (!a.kinematics().frame().dimension().equals(b.kinematics().frame().dimension())) {
                     continue;
                 }
                 tests++;
@@ -347,7 +374,10 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
                 PairKey pair = new PairKey(defender.ship(), intruder.ship());
                 Remembered last = remembered.get(pair);
                 boolean wasHeld = last != null && now - last.tick <= HOLD_MEMORY_TICKS;
-                Optional<Geometry> found = contact(entry.getValue(), a, b, wasHeld);
+                // Sequential impulses: each pair is judged on the velocities the impulses already staged will give,
+                // so two bubbles never both cancel one closing speed, and one bubble can hold several hulls.
+                WorldVector relative = velocity(b, staged.get(intruder)).minus(velocity(a, staged.get(defender)));
+                Optional<Geometry> found = contact(bank, a, b, relative, wasHeld);
                 if (found.isEmpty()) {
                     continue;
                 }
@@ -360,26 +390,52 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
                 if (!geometry.touching) {
                     continue;
                 }
-                remember(pair, geometry.region, now);
                 // Through the shell, any closing at all is resisted; short of it, only a real approach.
                 boolean tooSlow = geometry.depth > 0.0 ? !(geometry.closing > 0.0) : geometry.closing < MIN_CLOSING;
-                if (tooSlow || engaged.contains(defender) || engaged.contains(intruder)) {
+                if (tooSlow) {
+                    if (wasHeld) {
+                        remember(pair, geometry.region, now);
+                    }
                     continue;
                 }
                 contacts++;
-                Contact outcome = resist(defender, intruder, entry.getValue(), a, b, geometry, energy,
-                        calibration.get(), tick);
-                if (outcome.result() == Result.HELD || outcome.result() == Result.OVERLOADED) {
-                    engaged.add(defender);
-                    engaged.add(intruder);
+                Contact outcome = resist(defender, intruder, bank, a, b, geometry, energy, calibration.get(), tick,
+                        staged);
+                if (outcome.result() == Result.HELD) {
+                    remember(pair, geometry.region, now);
+                } else {
+                    // Only a bubble that held a hull holds it off: through a face that is down, overloaded or
+                    // exempt, the hull is through, and a later recovered face does not count it as outside.
+                    remembered.remove(pair);
                 }
                 record(outcome);
             }
         }
+        staged.forEach((ship, velocity) -> {
+            Body body = bodies.get(ship);
+            InFlight earlier = inFlight.get(ship);
+            if (body != null && (earlier == null || !earlier.velocity().equals(velocity))) {
+                inFlight.put(ship, new InFlight(body.kinematics().physTickIndex(), velocity));
+            }
+        });
+    }
+
+    private static WorldVector velocity(Body body, WorldVector staged) {
+        WorldVector observed = body.kinematics().linearVelocityMetresPerSecond();
+        return staged == null ? observed : observed.plus(staged);
+    }
+
+    /** Starts the list at a different place each tick, so a cap never starves the same ships for good. */
+    private static <T> List<T> rotated(List<T> list, long now) {
+        if (list.size() > 1) {
+            java.util.Collections.rotate(list, (int) Math.floorMod(now, (long) list.size()));
+        }
+        return list;
     }
 
     private Contact resist(ShipHandle defender, ShipHandle intruder, ShieldBankSnapshot bank, Body a, Body b,
-            Geometry geometry, MechanicalToGameEnergy energy, CollisionCalibration calibration, TickStamp tick) {
+            Geometry geometry, MechanicalToGameEnergy energy, CollisionCalibration calibration, TickStamp tick,
+            Map<ShipHandle, WorldVector> staged) {
         long now = tick.tick();
         double closing = geometry.closing;
         ShieldRegionState face = bank.regions().get(geometry.region);
@@ -404,7 +460,8 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
                 return new Contact(defender.ship(), intruder.ship(), geometry.region, closing, joules, 0, 0, 0.0,
                         closing, Result.REFUSED, now);
             }
-            eu = granted.eu();
+            // A hold is never free: a contact worth less than one EU still costs one.
+            eu = Math.max(1L, granted.eu());
         }
         int spend = (int) Math.min(Integer.MAX_VALUE, eu);
         int absorbed = 0;
@@ -424,8 +481,9 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
         double remaining;
         if (whole) {
             // A held hull already a little through the shell (it crept in under steady thrust between ticks) is
-            // eased back out, never faster than it was closing: its speed only falls, so no energy is made.
-            remaining = -Math.min(closing, geometry.depth / TICK_SECONDS);
+            // eased back out, never faster than it was closing and never faster than MAX_EASE: its speed only falls,
+            // so no energy is made, and a deep first contact is stopped rather than thrown back.
+            remaining = -Math.min(Math.min(closing, MAX_EASE), geometry.depth / TICK_SECONDS);
         } else {
             long absorbedJoules = Math.min(joules, MechanicalToGameEnergy.joulesFor(calibration, absorbed));
             remaining = remainingSpeed(closing, mu, absorbedJoules);
@@ -434,6 +492,8 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
         WorldVector push = geometry.normal.scaled(impulse);
         add(intruder, b.kinematics().frame(), push);
         add(defender, a.kinematics().frame(), push.scaled(-1.0));
+        staged.merge(intruder, push.scaled(1.0 / b.kinematics().mass().massKg()), WorldVector::plus);
+        staged.merge(defender, push.scaled(-1.0 / a.kinematics().mass().massKg()), WorldVector::plus);
         Result result = whole ? Result.HELD : Result.OVERLOADED;
         if (whole) {
             held++;
@@ -451,7 +511,8 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
     /**
      * Where B's hull meets A's bubble, if it does or will within the lookahead.
      */
-    private static Optional<Geometry> contact(ShieldBankSnapshot bank, Body a, Body b, boolean wasHeld) {
+    private static Optional<Geometry> contact(ShieldBankSnapshot bank, Body a, Body b, WorldVector relative,
+            boolean wasHeld) {
         ShipFrame frameA = a.kinematics().frame();
         ShipFrame frameB = b.kinematics().frame();
         if (!frameA.isUnitScale() || !frameB.isUnitScale()) {
@@ -462,8 +523,6 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
         BlockRegion extent = b.extent();
         ModelPoint low = new ModelPoint(extent.min().x(), extent.min().y(), extent.min().z());
         ModelPoint high = new ModelPoint(extent.max().x() + 1.0, extent.max().y() + 1.0, extent.max().z() + 1.0);
-        WorldVector relative = b.kinematics().linearVelocityMetresPerSecond()
-                .minus(a.kinematics().linearVelocityMetresPerSecond());
         double reach = Math.max(bubble.radii().x(), Math.max(bubble.radii().y(), bubble.radii().z()))
                 + 0.5 * high.minus(low).length() + relative.length() * LOOKAHEAD_SECONDS;
         WorldPoint centreB = frameB.toWorld(b.kinematics().mass().centreOfMassInModel());
@@ -475,6 +534,12 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
                     true, 0.0));
         }
         ModelPoint toward = frameB.toModel(centre);
+        if (toward.x() >= low.x() && toward.x() <= high.x() && toward.y() >= low.y() && toward.y() <= high.y()
+                && toward.z() >= low.z() && toward.z() <= high.z()) {
+            // Her box holds the bubble's centre: whatever the hull's shape, there is no outside to push her toward.
+            return Optional.of(new Geometry(ShieldRegion.values()[0], WorldVector.ZERO, bubble.centre(), 0.0, false,
+                    true, 0.0));
+        }
         ModelPoint nearest = new ModelPoint(clamp(toward.x(), low.x(), high.x()), clamp(toward.y(), low.y(), high.y()),
                 clamp(toward.z(), low.z(), high.z()));
         ModelPoint inA = frameA.toModel(frameB.toWorld(nearest));

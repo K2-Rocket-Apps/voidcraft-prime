@@ -1501,9 +1501,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         @Override
                         public boolean exempt(ShipKey defender, ShipKey intruder, double closing,
                                 double tiltDegrees, long now) {
-                            return barrierGrants.classify(defender, Optional.of(intruder), closing,
-                                    java.util.OptionalDouble.of(tiltDegrees), now).kind()
-                                    != dev.voidcraft.model.collision.ContactAuthorization.Kind.IMPACT;
+                            // Only a dock or a bay launch against her own carrier passes: a teleport, a spawn or a
+                            // pad never lets a hull through somebody else's bubble.
+                            dev.voidcraft.model.collision.ContactAuthorization grant = barrierGrants.classify(
+                                    defender, Optional.of(intruder), closing,
+                                    java.util.OptionalDouble.of(tiltDegrees), now);
+                            return grant.kind() == dev.voidcraft.model.collision.ContactAuthorization.Kind.CONTROLLED
+                                    || grant.cause()
+                                            == dev.voidcraft.model.collision.ContactAuthorization.Cause.BAY_LAUNCH;
                         }
                     }, this::collisionConfig);
             // Issue #683 (E1): both drivers offer each committed slice as a presentation cue.
