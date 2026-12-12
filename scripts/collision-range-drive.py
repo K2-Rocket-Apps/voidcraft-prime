@@ -612,7 +612,9 @@ def d3_shock_cases(server, case, evidence):
     speed = case.split("-")[-1]
     server.collide("fixture stone 0 80 0", ground, r"collision fixture=")
     ship = server.hull(material="hull_plate_engine", dimension=ground, y=100)
-    time.sleep(6)
+    # Live run 48945800745: discovering the engine stalled the server for about 15 s, so a drop 6 s after assembly
+    # landed inside the engine's load freeze (LOAD_FREEZE witnesses) and opened no episode. Wait it out.
+    time.sleep(30)
     a1_record(server, evidence, case, f"drop {ship} 10 -{float(speed):g}", 260, ground)
     time.sleep(3)
     offset = server.command("voidcraftdev collision stats")
@@ -664,7 +666,11 @@ def c9_slide_cases(server, case, evidence):
     a1_record(server, evidence, case + "-settle", f"drop {ship} 1", 200, ground)
     time.sleep(2)
     before = scrape_counters(server)
-    a1_record(server, evidence, case, f"ram {ship} 0 81.5 -400 {speed}", 260, ground)
+    # The range's launch moves her without a physics step, which A2 reads as a teleport and B6 answers with a soft
+    # recovery grant until she has been clear of contact for 10 steps (20 at least). Launched on the pad she never
+    # is, so the whole slide stayed soft and wore nothing (live run 48945800745). A real slide has no teleport: she
+    # is launched 2 m up, lands as an ordinary impact, and slides on in that episode, diagonally across the pad.
+    a1_record(server, evidence, case, f"ram {ship} -400 81.5 -400 {speed} offset 0 2 0", 260, ground)
     time.sleep(3)
     after = scrape_counters(server)
     a1_record(server, evidence, case + "-rest", f"rest {ship}", 600, ground)
@@ -756,7 +762,14 @@ def c9_graze_cases(server, case, evidence):
     time.sleep(6)
     before = ram_counters(server)
     scrapes_before = ship_scrapes(server)
-    a1_record(server, evidence, case, f"graze {ship} {target} {speed} 60", int(1300 / int(speed)) + 160)
+    # Live run 48945800745: `graze` aims through the target's centre, so even at 60 degrees the hull met the target's
+    # face nearly head-on (closing 26 m/s along the normal) and was a ram. A scrape runs beside the flank instead: the
+    # plates are 7 m wide, so starting 10.2 m to port of the target's line leaves 3.2 m between the flanks, and a
+    # course 5 degrees across closes that after about 37 m, inside the target's length, at 30 sin 5 = 2.6 m/s while
+    # the hull slides on along it at about 30 m/s.
+    across = math.radians(5)
+    aim = f"{40 * math.sin(across):.3f} 80 {40 * math.cos(across):.3f}"
+    a1_record(server, evidence, case, f"ram {ship} {aim} {speed} offset -10.2 0 0", int(1300 / int(speed)) + 160)
     time.sleep(3)
     after = ram_counters(server)
     delta = [a - b for a, b in zip(after, before)]
