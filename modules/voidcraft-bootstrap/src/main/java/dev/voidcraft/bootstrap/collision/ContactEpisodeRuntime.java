@@ -273,21 +273,21 @@ public final class ContactEpisodeRuntime {
     public void writeAll(long tick) {
         lastWrite = tick;
         long started = System.nanoTime();
-        boolean failed = false;
+        boolean anyFailed = false;
         for (ContactEpisodeBook.ShardWrite write : book.drainDirty()) {
             try {
                 bytesWritten += store.write(write);
                 book.written(write);
             } catch (IOException | RuntimeException failed) {
                 writeFailures++;
-                failed = true;
+                anyFailed = true;
                 book.writeFailed(write);
                 LOGGER.error("Voidcraft contact episodes of {} could not be saved; tried again next write: {}",
                         write.ship(), failed.toString());
             }
         }
         lastWriteNanos = System.nanoTime() - started;
-        if (!failed) {
+        if (!anyFailed) {
             // The book's saved ledger now holds every boot-time settlement: the journal need not answer them again.
             for (var key : bootEntries) {
                 try {
