@@ -1029,6 +1029,15 @@
       }
     ]
   },
+  "combat.collision_gear_failure": {
+    "subtitle": "subtitles.voidcraft.combat.collision_gear_failure",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_gear_failure",
+        "attenuation_distance": 96
+      }
+    ]
+  },
   "combat.collision_landing_thud": {
     "subtitle": "subtitles.voidcraft.combat.collision_landing_thud",
     "sounds": [

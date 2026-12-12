@@ -3054,6 +3054,7 @@
   "subtitles.voidcraft.combat.collision_scrape_end": "Scrape ends",
   "subtitles.voidcraft.combat.collision_shield_crackle": "Shield crackles on contact",
   "subtitles.voidcraft.combat.collision_field_thrum": "Hull field absorbs",
+  "subtitles.voidcraft.combat.collision_gear_failure": "Landing gear buckles",
   "subtitles.voidcraft.combat.collision_landing_thud": "Hull lands hard",
   "subtitles.voidcraft.combat.transporter_core_hum": "Transporter core hums",
   "subtitles.voidcraft.combat.transporter_sensor_scan": "Transporter scans",

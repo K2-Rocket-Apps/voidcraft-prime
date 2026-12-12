@@ -52,6 +52,11 @@ public final class CollisionEffectPlan {
         }
     }
 
+    /** Preserve impact location with non-flashing dust when flashes are reduced. */
+    public static Particle visible(Particle particle, boolean flashReduced) {
+        return flashReduced && particle == Particle.SPARK ? Particle.DUST : particle;
+    }
+
     private CollisionEffectPlan() {
     }
 
@@ -66,7 +71,7 @@ public final class CollisionEffectPlan {
             case SCRAPE -> Math.min(MAX_PER_EVENT, SCRAPE_SAMPLES + 2 * band.ordinal());
             case BREACH -> 6;
             case CONTACT_CUE -> 2;
-            case SHIELD_CONTACT, FIELD_ABSORB -> 0;
+            case SHIELD_CONTACT, FIELD_ABSORB, STRUCTURAL_LOAD, GEAR_FAILURE -> 0;
         };
     }
 

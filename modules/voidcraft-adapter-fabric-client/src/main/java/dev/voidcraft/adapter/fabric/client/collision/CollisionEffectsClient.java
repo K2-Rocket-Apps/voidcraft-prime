@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.collision;
 
 import dev.voidcraft.adapter.fabric.client.audio.CollisionAudioClient;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
 import dev.voidcraft.adapter.fabric.collision.CollisionEventNetworking;
@@ -111,7 +112,7 @@ public final class CollisionEffectsClient {
     }
 
     private static ParticleOptions particle(CollisionEffectPlan.Particle particle) {
-        return switch (particle) {
+        return switch (CollisionEffectPlan.visible(particle, AccessibilityHolder.get().flashReduced())) {
             case SPARK -> ParticleTypes.ELECTRIC_SPARK;
             case DUST -> ParticleTypes.LARGE_SMOKE;
             case PUFF -> ParticleTypes.CLOUD;

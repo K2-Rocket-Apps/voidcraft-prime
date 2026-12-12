@@ -60,6 +60,8 @@ class ContactSliceCoordinatorTest {
 
     /** Thrown at a fault point: the server stopped there. */
     private static final class Crash extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         Crash(FaultPoint point) {
             super(point.name());
         }

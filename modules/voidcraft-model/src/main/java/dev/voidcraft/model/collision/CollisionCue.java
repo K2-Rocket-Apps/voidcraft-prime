@@ -64,7 +64,11 @@ public record CollisionCue(ShipKey ship, EpisodeId episode, Kind kind, ModelPoin
         /** A shield bubble took the body (C5/C6). */
         SHIELD_CONTACT,
         /** Polarized plating absorbed the blow (C7). */
-        FIELD_ABSORB;
+        FIELD_ABSORB,
+        /** Sustained mechanical load, without a fracture. */
+        STRUCTURAL_LOAD,
+        /** Confirmed failure of landing gear, never inferred from impact intensity. */
+        GEAR_FAILURE;
 
         /** @return whether the effect is decorative and dropped first under pressure (section 15.4) */
         public boolean decorative() {

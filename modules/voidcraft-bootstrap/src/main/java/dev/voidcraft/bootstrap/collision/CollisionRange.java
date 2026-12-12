@@ -33,6 +33,7 @@ public final class CollisionRange {
     private final Gson gson = new Gson();
     private final List<CompletableFuture<Path>> reports = new ArrayList<>();
     private CollisionReportWriter writer;
+    private ModelPoint reference;
     private List<CollisionBodyPort.Body> bodies = List.of();
     private int duration = 400;
     private int ticks;
@@ -170,6 +171,11 @@ public final class CollisionRange {
                 port.struckFace(selected.get(i), axis, i == 0 ? direction : -direction);
                 port.blocks(selected.get(i));
             }
+            reference = null;
+            if (kind.equals("rest")) {
+                BlockCell cell = port.referenceCell(selected.get(0));
+                reference = new ModelPoint(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
+            }
             last = "range-" + Instant.now().toEpochMilli() + "-" + runs + ".jsonl";
             writer = new CollisionReportWriter(directory.resolve(last));
         } catch (IOException | RuntimeException failure) {
@@ -213,6 +219,11 @@ public final class CollisionRange {
                 row.put("epoch", sample.ship().epoch().value());
                 var at = sample.frame().worldAnchor();
                 row.put("position", new double[] {at.x(), at.y(), at.z()});
+                if (reference != null) {
+                    WorldPoint fixed = sample.frame().toWorld(reference);
+                    row.put("reference", new double[] {fixed.x(), fixed.y(), fixed.z()});
+                    row.put("referenceModel", new double[] {reference.x(), reference.y(), reference.z()});
+                }
                 var rotation = sample.frame().rotation();
                 row.put("rotation", new double[] {rotation.x(), rotation.y(), rotation.z(), rotation.w()});
                 var v = sample.linearVelocityMetresPerSecond();

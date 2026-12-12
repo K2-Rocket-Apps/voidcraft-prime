@@ -28,6 +28,14 @@ final class CollisionScrapeLoopsTest {
     }
 
     @Test
+    void aQuieterScrapeReplacesThePreviousLevel() {
+        CollisionScrapeLoops loops = new CollisionScrapeLoops();
+        loops.touch(A, 1, 1f, 0.7f);
+        loops.touch(A, 2, 1f, 0.2f);
+        assertEquals(0.2f, loops.playing().get(A).volume());
+    }
+
+    @Test
     void aLoopKeptAliveForeverStillEnds() {
         CollisionScrapeLoops loops = new CollisionScrapeLoops();
         loops.touch(A, 0, 1f, 0.5f);

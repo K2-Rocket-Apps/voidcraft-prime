@@ -125,7 +125,7 @@ public record CombatCueProfile(
             case COLLISION_BUMP, COLLISION_FIELD_THRUM -> 32;
             case COLLISION_SCRAPE_START, COLLISION_SCRAPE_LOOP, COLLISION_SCRAPE_END, COLLISION_SHIELD_CRACKLE -> 48;
             case COLLISION_IMPACT_MODERATE -> 64;
-            case COLLISION_IMPACT_HEAVY, COLLISION_CRUSH, COLLISION_LANDING_THUD -> 96;
+            case COLLISION_IMPACT_HEAVY, COLLISION_CRUSH, COLLISION_LANDING_THUD, COLLISION_GEAR_FAILURE -> 96;
             case COLLISION_IMPACT_SEVERE -> 128;
         };
     }
@@ -341,7 +341,7 @@ public record CombatCueProfile(
             case COLLISION_IMPACT_SEVERE -> new CombatCueProfile(1.0, 0.6, 81, 1, 2);
             // Crush and tear 1.60 s -> 54 ticks; landing thud 1.20 s -> 41.
             case COLLISION_CRUSH -> new CombatCueProfile(0.9, 0.6, 55, 1, 2);
-            case COLLISION_LANDING_THUD -> new CombatCueProfile(1.0, 0.6, 41, 1, 2);
+            case COLLISION_LANDING_THUD, COLLISION_GEAR_FAILURE -> new CombatCueProfile(1.0, 0.6, 41, 1, 2);
             // Scrape bite 0.40 s -> 14 ticks; release 0.60 s -> 20.
             case COLLISION_SCRAPE_START -> new CombatCueProfile(0.7, 0.6, 14, 2, 3);
             case COLLISION_SCRAPE_END -> new CombatCueProfile(0.6, 0.6, 21, 2, 3);

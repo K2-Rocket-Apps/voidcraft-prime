@@ -235,6 +235,15 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     }
 
     @Override
+    public BlockCell referenceCell(Body body) {
+        requireThread();
+        BlockPos at = census.get(body.ship()).keySet().stream()
+                .min(java.util.Comparator.<BlockPos>comparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ)
+                        .thenComparingInt(BlockPos::getY)).orElseThrow();
+        return new BlockCell(at.getX(), at.getY(), at.getZ());
+    }
+
+    @Override
     public Blocks blocks(Body body) {
         requireThread();
         ServerLevel level = level(body.frame().dimension());

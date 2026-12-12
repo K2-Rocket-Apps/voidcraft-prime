@@ -108,6 +108,8 @@ public final class CollisionSoundPlan {
         Builder plan = new Builder(vantage, config, volume);
         double metal = material.pitch();
         switch (kind) {
+            case STRUCTURAL_LOAD -> plan.add(CombatCue.STRUCTURAL_GROAN, weight(band), 1.0);
+            case GEAR_FAILURE -> plan.add(CombatCue.COLLISION_GEAR_FAILURE, weight(band), metal);
             case CONTACT_CUE -> plan.add(CombatCue.COLLISION_BUMP, 0.5, metal);
             case CRUSH -> {
                 boolean ground = against == CollisionCue.Against.GROUND;
