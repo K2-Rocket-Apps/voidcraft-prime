@@ -56,7 +56,9 @@ public final class CollisionWitnessTracker {
         MEASURED, OUT_OF_ENVELOPE, NO_RESPONSE, UNEXPLAINED_RESPONSE, BODY_FROZEN, LOAD_FREEZE, STALE_INCARNATION,
         STALE_FRAME, STEP_GAP, TELEPORTED, UNLOADED, CROSS_DIMENSION, HIGH_ANGULAR_SPEED, MISSING_PHYSICS,
         INITIAL_OVERLAP, SWEEP_UNRESOLVED, PARTIAL_SHAPE, UNMODELLED_FORCES, BUDGET, OVERRUN, TOUCHING, SEPARATED,
-        SUPPORT_LOST, SLEEPING, UNREACHED_GEOMETRY
+        SUPPORT_LOST, SLEEPING, UNREACHED_GEOMETRY,
+        /** Issue #676 (C9): a hull sliding on supporting ground: no new contact, measured slip and support. */
+        SLIDING
     }
 
     public record Result(Classification classification, Reason reason, long callback, ShipHandle bodyA,
@@ -647,6 +649,9 @@ public final class CollisionWitnessTracker {
         private Reason contactWithoutHit;
         private WorldVector firstOverlapNormal;
         private Cell supportHull;
+        /** Issue #676 (C9): the first overlapping cells of a ship pair, where a flank slide is witnessed. */
+        private Cell overlapA;
+        private Cell overlapB;
         private Cell supportWorld;
         private double firstFraction = Double.POSITIVE_INFINITY;
 
@@ -703,6 +708,8 @@ public final class CollisionWitnessTracker {
                             contactWithoutHit = Reason.INITIAL_OVERLAP;
                             if (firstOverlapNormal == null) {
                                 firstOverlapNormal = sweep.normal();
+                                overlapA = left;
+                                overlapB = right;
                             }
                             if (b == null && sweep.normal().y() > 0.98 && sweep.separation() > -0.08
                                     && right.geometry.shape() == CollisionGeometryPort.Shape.FULL_CELL) {
@@ -769,6 +776,13 @@ public final class CollisionWitnessTracker {
                 work.add(a, b, Classification.UNAVAILABLE, failure);
                 return;
             }
+            if (b == null && supportWorld != null && !patches.isEmpty()) {
+                // Issue #676 (C9): a keel resting a few centimetres into a flat floor meets the side of the next floor
+                // cell of the same layer as it slides. That seam is the floor she is riding on, not an obstacle: a
+                // real step's top is above the supporting layer and is kept.
+                int floor = supportWorld.at.y();
+                patches.removeIf(patch -> Math.abs(patch.sweep.normal().y()) < 0.02 && patch.b.at.y() == floor);
+            }
             if (contactWithoutHit == Reason.INITIAL_OVERLAP) {
                 if (b != null && matched.isEmpty()) {
                     patches.clear();
@@ -780,6 +794,16 @@ public final class CollisionWitnessTracker {
                 boolean atRest = rest(a) && (b == null || rest(b));
                 if (atRest && supportWorld != null) {
                     rememberSupport(a, supportHull, supportWorld);
+                }
+                if (!atRest) {
+                    Optional<CollisionWitness> slide = b == null
+                            ? supportWorld == null ? Optional.empty() : sliding(a, supportHull, supportWorld)
+                            : overlapA == null ? Optional.empty()
+                            : slidingPair(a, b, overlapA, overlapB, firstOverlapNormal);
+                    if (slide.isPresent()) {
+                        work.add(a, b, Classification.VALIDATED, Reason.SLIDING, slide.get());
+                        return;
+                    }
                 }
                 work.add(a, b, atRest ? Classification.NON_DAMAGING_REST : Classification.UNCERTAIN_DEFERRED,
                         atRest ? Reason.TOUCHING : Reason.INITIAL_OVERLAP);
@@ -1026,6 +1050,93 @@ public final class CollisionWitnessTracker {
         var first = body.before.sample().kinematics();
         WorldVector pointOffset = point.minus(body.motion.frame(fraction).toWorld(body.motion.pivot()));
         return first.linearVelocityMetresPerSecond().plus(first.angularVelocityRadiansPerSecond().cross(pointOffset));
+    }
+
+    /** Issue #676 (C9): the slowest slip a sliding witness reports, m/s; below it a hull is creeping or at rest. */
+    static final double SLIDE_MIN_SPEED = 0.5;
+    /** Issue #676 (C9): the fastest a sliding hull may move along the support normal, m/s; faster is an impact. */
+    static final double SLIDE_MAX_NORMAL_SPEED = 1.0;
+    /**
+     * Issue #676 (C9): a sliding witness's closing speed when the hull is not approaching the ground at all. A witness
+     * must close; this floor puts no measurable impact work on the episode (the impact solution scales with its
+     * square), so the work a slide admits is its measured sliding work alone.
+     */
+    static final double SLIDE_CLOSING_FLOOR = 1.0e-3;
+    /** Issue #676 (C9): the ground must hold up at least half the hull's weight over the step for a slide. */
+    static final double SLIDE_SUPPORT_FRACTION = 0.5;
+    /** Standard gravity, m/s^2: the scale of the support a resting or sliding hull's ground supplies. */
+    static final double STANDARD_GRAVITY = 9.80665;
+
+    /**
+     * Issue #676 (C9): a hull already resting its keel on a full ground cell keeps sliding along it. No cell newly
+     * meets the ground, so the sweep reports only the standing overlap; the contact is witnessed from that overlap,
+     * the hull's measured slip at the contact and its measured support response (the ground holding up at least half
+     * her weight).
+     * A hull lifting off, falling in, creeping or unsupported is not a slide.
+     */
+    private static Optional<CollisionWitness> sliding(Body a, Cell hull, Cell ground) {
+        if (a.before.fixed()) {
+            return Optional.empty();
+        }
+        WorldVector normal = new WorldVector(0, 1, 0);
+        WorldPoint point = new WorldPoint(ground.at.x() + 0.5, ground.at.y() + 1.0, ground.at.z() + 0.5);
+        WorldVector velocity = pointVelocity(a, point, 0);
+        double normalSpeed = velocity.dot(normal);
+        double slip = velocity.minus(normal.scaled(normalSpeed)).length();
+        if (slip < SLIDE_MIN_SPEED || Math.abs(normalSpeed) > SLIDE_MAX_NORMAL_SPEED
+                || a.deltaVelocity.dot(normal) <= SLIDE_SUPPORT_FRACTION * STANDARD_GRAVITY * a.before.deltaSeconds()) {
+            return Optional.empty();
+        }
+        var frame = a.motion.frame(0);
+        var sample = a.before.sample();
+        var body = new CollisionWitness.Body(sample, sample, a.after.sample(), frame, hull.at, frame.toModel(point),
+                frame.toModel(normal), velocity,
+                Optional.of(a.deltaVelocity.scaled(sample.kinematics().mass().massKg())));
+        return Optional.of(new CollisionWitness(frame.dimension(), body,
+                new CollisionWitness.Terrain(ground.at, ground.geometry.stateId()), point, normal, 0,
+                Math.max(SLIDE_CLOSING_FLOOR, -normalSpeed), Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                a.engine, CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0));
+    }
+
+    /** Issue #676 (C9): the least separating response two sliding hulls must show over a step, m/s. */
+    static final double SLIDE_PAIR_RESPONSE = 0.01;
+
+    /**
+     * Issue #676 (C9): two hulls already overlapping flank to flank keep sliding past each other. The contact is
+     * witnessed at the midpoint of the first overlapping cells, along the overlap's normal (B to A), from their
+     * measured relative slip there and a measured separating response: the engine pushing them apart is the normal
+     * force. Approaching or parting faster than {@link #SLIDE_MAX_NORMAL_SPEED} is not a slide.
+     */
+    private static Optional<CollisionWitness> slidingPair(Body a, Body b, Cell cellA, Cell cellB, WorldVector normal) {
+        if (a.before.fixed() && b.before.fixed()) {
+            return Optional.empty();
+        }
+        var frameA = a.motion.frame(0);
+        var frameB = b.motion.frame(0);
+        WorldPoint centreA = frameA.toWorld(cellA.at.centreInModel());
+        WorldPoint centreB = frameB.toWorld(cellB.at.centreInModel());
+        WorldPoint point = centreA.plus(centreB.minus(centreA).scaled(0.5));
+        WorldVector velocityA = pointVelocity(a, point, 0);
+        WorldVector velocityB = pointVelocity(b, point, 0);
+        WorldVector relative = velocityA.minus(velocityB);
+        double normalSpeed = relative.dot(normal);
+        double slip = relative.minus(normal.scaled(normalSpeed)).length();
+        double separating = a.deltaVelocity.minus(b.deltaVelocity).dot(normal);
+        if (slip < SLIDE_MIN_SPEED || Math.abs(normalSpeed) > SLIDE_MAX_NORMAL_SPEED
+                || separating <= SLIDE_PAIR_RESPONSE) {
+            return Optional.empty();
+        }
+        var sampleA = a.before.sample();
+        var sampleB = b.before.sample();
+        var bodyA = new CollisionWitness.Body(sampleA, sampleA, a.after.sample(), frameA, cellA.at,
+                frameA.toModel(point), frameA.toModel(normal), velocityA, a.before.fixed() ? Optional.empty()
+                        : Optional.of(a.deltaVelocity.scaled(sampleA.kinematics().mass().massKg())));
+        var bodyB = new CollisionWitness.Body(sampleB, sampleB, b.after.sample(), frameB, cellB.at,
+                frameB.toModel(point), frameB.toModel(normal), velocityB, b.before.fixed() ? Optional.empty()
+                        : Optional.of(b.deltaVelocity.scaled(sampleB.kinematics().mass().massKg())));
+        return Optional.of(new CollisionWitness(frameA.dimension(), bodyA, bodyB, point, normal, 0,
+                Math.max(SLIDE_CLOSING_FLOOR, -normalSpeed), Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                a.engine, CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0));
     }
 
     private static CollisionWitness.Body witnessBody(Body swept, Body response, BlockCell cell,

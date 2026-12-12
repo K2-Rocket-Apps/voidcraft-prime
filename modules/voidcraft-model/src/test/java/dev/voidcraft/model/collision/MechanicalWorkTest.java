@@ -28,8 +28,12 @@ class MechanicalWorkTest {
         assertTrue(overload.yielded());
         assertEquals(Joules.ZERO, overload.consumed());
         assertEquals(Long.MAX_VALUE, overload.remaining().value());
-        assertFalse(resolve(new MechanicalWork.Load(SHEAR, DYNAMIC, 49, 1), 12, 12, 500_000).yielded());
+        // Issue #676 (C9): a sliding (dynamic shear) load abrades at any nominal pressure; work decides how much. A
+        // static shear load still has to reach the shear yield, and an unloaded slide does nothing.
+        assertTrue(resolve(new MechanicalWork.Load(SHEAR, DYNAMIC, 1, 1), 12, 12, 500_000).yielded());
         assertEquals(0, resolve(new MechanicalWork.Load(SHEAR, DYNAMIC, 50, 1), 12, 12, 500_000).after());
+        assertFalse(resolve(new MechanicalWork.Load(SHEAR, STATIC, 49, 1), 12, 12, 500_000).yielded());
+        assertFalse(resolve(new MechanicalWork.Load(SHEAR, DYNAMIC, 0, 1), 12, 12, 500_000).yielded());
         assertFalse(resolve(new MechanicalWork.Load(COMPRESSION, DYNAMIC, 75 * Double.MIN_VALUE, Double.MIN_VALUE),
                 12, 12, 500_000).yielded());
         assertFalse(resolve(new MechanicalWork.Load(COMPRESSION, DYNAMIC, Double.MAX_VALUE, Double.MAX_VALUE),

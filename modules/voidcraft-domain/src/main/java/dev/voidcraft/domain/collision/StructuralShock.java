@@ -24,13 +24,13 @@ import java.util.Set;
 /**
  * Issue #679 (D3): the structural shock of one pulse, spent on the health of the components near the contact.
  *
- * <p>The shock is an explicit share of the pulse's work, reserved before the crush is planned, so crush plus shock never
- * exceeds the episode's pending joules. It travels breadth-first from the contact's exterior cells through occupied
- * cells only, at most {@link #MAX_RADIUS} steps and {@link #MAX_CELLS} cells, in a fixed order. Each cell passes on a
- * share of what reached it: {@link #RIB_TRANSMISSION} through a structural rib or bulkhead, {@link #TRANSMISSION}
- * through anything else, and nothing across air, so a gap stops it. A component cell takes integrity points by its
- * block's sensitivity and its own crush work per point, never its last point: shock alone removes no block. Each
- * strike's joules come out of what is left of the share, nearest first, so the share is never exceeded.
+ * <p>The shock is an explicit share of the pulse's work, reserved before the crush is planned, so crush plus shock
+ * never exceeds the episode's pending joules. It travels breadth-first from the contact's exterior cells through
+ * occupied cells only, at most {@link #MAX_RADIUS} steps and {@link #MAX_CELLS} cells, in a fixed order. Each cell
+ * passes on a share of what reached it: {@link #RIB_TRANSMISSION} through a structural rib or bulkhead, {@link
+ * #TRANSMISSION} through anything else, and nothing across air, so a gap stops it. A component cell takes integrity
+ * points by its block's sensitivity and its own crush work per point, never its last point: shock alone removes no
+ * block. Each strike's joules come out of what is left of the share, nearest first, so the share is never exceeded.
  */
 @CalledOn(ThreadRole.GAME)
 public final class StructuralShock {

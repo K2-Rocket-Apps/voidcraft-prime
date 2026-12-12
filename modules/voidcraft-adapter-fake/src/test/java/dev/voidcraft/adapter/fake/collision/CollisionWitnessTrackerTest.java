@@ -184,6 +184,78 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void aHullSlidingOnTheGroundIsWitnessedFromItsSlipAndSupport() {
+        // Issue #676 (C9): the keel rests a centimetre into a floor and slides along it at 10 m/s. No cell newly meets
+        // the ground, so only the standing overlap is seen; the ground holding her up makes it a slide.
+        geometry.floor = true;
+        double g = 9.80665;
+        offer(1, List.of(slideBody(1, 0, 10, g)));
+        offer(2, List.of(slideBody(2, 0.5, 9.8, g)));
+        run();
+        assertTrue(tracker.latest().counts().containsKey(Reason.SLIDING), tracker.latest()::toString);
+        var witness = onlyWitness();
+        assertEquals(new WorldVector(0, 1, 0), witness.normal());
+        assertEquals(CollisionWitness.Geometry.TERRAIN, witness.bodyB().geometry());
+        assertEquals(10, witness.bodyA().preContactPointVelocity().x(), 1e-9);
+        assertEquals(100 * g * 0.05, witness.bodyA().derivedImpulse().orElseThrow().y(), 1e-6);
+        var measured = dev.voidcraft.domain.collision.SlideMeasure.of(witness);
+        assertTrue(measured.work(dev.voidcraft.domain.collision.SlideMeasure.NOMINAL_FRICTION) > 0, measured::toString);
+    }
+
+    @Test
+    void twoHullsSlidingFlankToFlankAreWitnessedFromTheirSlipAndSeparatingResponse() {
+        // Issue #676 (C9): A runs along +z at 10 m/s with her +x flank two centimetres into B's -x flank; the engine
+        // pushes them apart by 0.1 m/s each over the step.
+        var other = world.directory().resolve(world.addShip(pairFrame(0.98, 0), MASS, Map.of(HULL, PLATE)))
+                .orElseThrow();
+        surfaces.demand(other.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        offer(1, List.of(pairBody(ship, 1, 0, 0, 10, 0), pairBody(other, 1, 0.98, 0, 0, 0)));
+        offer(2, List.of(pairBody(ship, 2, 0, 0.5, 10, -0.1), pairBody(other, 2, 0.98, 0, 0, 0.1)));
+        run();
+        assertTrue(tracker.latest().counts().containsKey(Reason.SLIDING), tracker.latest()::toString);
+        var witness = onlyWitness();
+        assertEquals(new WorldVector(-1, 0, 0), witness.normal());
+        assertInstanceOf(CollisionWitness.Body.class, witness.bodyB());
+        var measured = dev.voidcraft.domain.collision.SlideMeasure.of(witness);
+        assertEquals(10, measured.slipSpeed(), 1e-9);
+        assertTrue(measured.normalForceNewtons() > 0, measured::toString);
+    }
+
+    private static ShipFrame pairFrame(double x, double z) {
+        return new ShipFrame(SPACE, ModelPoint.ORIGIN, new WorldPoint(x, 0, z), Rotation.IDENTITY, 1);
+    }
+
+    /** A body at {@code (x, 0, z)} moving at {@code vz} along z, whose x velocity is {@code vx} after its step. */
+    private CollisionStepRing.Body pairBody(ShipHandle handle, long step, double x, double z, double vz, double vx) {
+        var kinematics = new ShipKinematics(handle, pairFrame(x, z), MASS, INERTIA, new WorldVector(vx, 0, vz),
+                WorldVector.ZERO, new TickStamp(1), step);
+        var sample = new CollisionWitness.Sample(kinematics, ActuatorGeneration.INITIAL, 1, step, step);
+        return new CollisionStepRing.Body(sample, 0.05, false, false, false, false, geometry.motionGeneration,
+                Optional.of(WorldVector.ZERO));
+    }
+
+    @Test
+    void aHullOnTheGroundThatIsNotHeldUpIsNoSlide() {
+        // No gravity known, no velocity lost: nothing measurably held her up, so the overlap stays unexplained.
+        geometry.floor = true;
+        offer(1, List.of(slideBody(1, 0, 10, 0)));
+        offer(2, List.of(slideBody(2, 0.5, 10, 0)));
+        run();
+        assertReason(Reason.INITIAL_OVERLAP);
+    }
+
+    /** A body a centimetre into the floor at {@code x}, moving at {@code vx}, under {@code gravity} m/s^2. */
+    private CollisionStepRing.Body slideBody(long step, double x, double vx, double gravity) {
+        var frame = new ShipFrame(SPACE, ModelPoint.ORIGIN, new WorldPoint(x, -0.01, 0), Rotation.IDENTITY, 1);
+        var kinematics = new ShipKinematics(ship, frame, MASS, INERTIA, new WorldVector(vx, 0, 0),
+                WorldVector.ZERO, new TickStamp(1), step);
+        var sample = new CollisionWitness.Sample(kinematics, ActuatorGeneration.INITIAL, 1, step, step);
+        return new CollisionStepRing.Body(sample, 0.05, false, false, false, false, geometry.motionGeneration,
+                Optional.of(new WorldVector(0, -gravity, 0)));
+    }
+
+    @Test
     void initialOverlapAndLostResidencyCannotProduceAWitness() {
         offer(1, 1.3, 10);
         offer(2, 1.25, -1);
@@ -274,6 +346,8 @@ final class CollisionWitnessTrackerTest {
 
     private static final class Geometry implements CollisionGeometryPort {
         private boolean resident = true;
+        /** Issue #676 (C9): a floor of full cells at y = -1 under the hull, x from -4 to 4. */
+        private boolean floor;
         private long motionGeneration = 1;
 
         @Override
@@ -281,12 +355,16 @@ final class CollisionWitnessTrackerTest {
             if (!resident) {
                 return ShipResult.unavailable(FaultCode.REGION_NOT_RESIDENT);
             }
+            if (floor) {
+                return ShipResult.of(List.of(BlockRegion.between(new BlockCell(-4, -1, 0), new BlockCell(4, -1, 0))));
+            }
             return ShipResult.of(query.contains(WALL) ? List.of(BlockRegion.of(WALL)) : List.of());
         }
 
         @Override
         public Cell terrainCell(DimensionKey dimension, BlockCell cell) {
-            return new Cell(cell.equals(WALL) ? Shape.FULL_CELL : Shape.EMPTY, 1);
+            boolean ground = floor && cell.y() == -1 && cell.z() == 0 && Math.abs(cell.x()) <= 4;
+            return new Cell(cell.equals(WALL) || ground ? Shape.FULL_CELL : Shape.EMPTY, 1);
         }
 
         @Override

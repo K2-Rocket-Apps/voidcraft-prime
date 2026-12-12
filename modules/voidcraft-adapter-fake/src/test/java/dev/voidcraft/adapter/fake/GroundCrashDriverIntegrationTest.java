@@ -165,6 +165,23 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void aBellySlideUnderItsOwnWeightStillWearsTheKeel() {
+        // Issue #676 (C9), live finding 2026-12-12: a hull sliding on flat stone presses on it with her weight alone.
+        Rig rig = new Rig(scrapes(), 1.5, 20_000);
+        rig.crash();
+        for (int tick = 0; tick < 4; tick++) {
+            rig.tick();
+        }
+        int intact = rig.state.integrityCount(rig.ship);
+        for (int step = 0; step < 40; step++) {
+            rig.slide(12 - step * 0.25, 11.75 - step * 0.25, 20_000 * 9.81 * 0.05);
+            rig.tick();
+        }
+        assertTrue(!rig.driver.describe().contains("scrapes=0"), rig.driver.describe() + " " + rig.driver.recent());
+        assertTrue(rig.state.integrityCount(rig.ship) > intact, "the keel wore: " + rig.driver.recent());
+    }
+
+    @Test
     void capitalArmorWearsLessThanPlateForTheSameSlide() {
         long plate = keelLoss(PLATE);
         long armor = keelLoss(new BlockTypeId("voidcraft", "capital_armor"));

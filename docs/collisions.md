@@ -651,6 +651,41 @@ lastRefusal=`, then each episode's split (`split <rule> retained= pressure= joul
   into a resting plate hull (both must commit), into a belt-armour hull (the plate rammer must take more) and at
   2 m/s (nothing commits), judged from `collision stats`.
 
+## Scrapes and glancing blows (Issue #676, C9)
+
+With `gate.scrapeDamage=true`, a contact that keeps sliding does sliding work every step it slips, and that work wears
+the surface it slides over (`W_slide`, master plan §3.4).
+
+- **The witness.** A hull resting on a full ground cell (or two hulls already overlapping flank to flank) meets no new
+  cell as it slides, so the swept test sees only the standing overlap. `CollisionWitnessTracker` witnesses that as a
+  `VALIDATED` result with reason `SLIDING` when the measured slip at the contact is at least 0.5 m/s, motion along the
+  normal is under 1 m/s, and the engine's measured response holds them together: the ground supporting at least half
+  the hull's weight over the step, or a separating response of at least 0.01 m/s between two hulls. The keel's own
+  overlap of the next cell of the same floor layer is that floor, not an obstacle; a step whose top is above the layer
+  is kept. A sliding witness's closing speed is a 1 mm/s floor, so it puts no measurable impact work on an episode.
+- **The work.** `ContactEpisodeBook` admits each slipping step's `SlideMeasure` (friction 0.45 times the measured normal
+  force times the slip over the step, capped at the pair's measured tangential energy loss) as a rolling `SLIDE` ledger
+  entry. No slip, no work; a resting hull under static friction admits nothing.
+- **The wear.** `GroundCrashDriver` (and `ShipCrashDriver` for pairs) plans a scrape patch over the surface columns under
+  the contact and spends the admitted work in shear (`MechanicalWork.Mode.SHEAR`). A sliding surface touches only at its
+  asperity tips, whose real contact pressure is at yield whatever the nominal pressure (Archard), so any loaded slide
+  abrades; the work and each cell's shear work decide how much, surface layer first.
+
+### Verification
+
+- `CollisionWitnessTrackerTest`: a keel sliding a centimetre into a floor is witnessed from its slip and support; one not
+  held up is not; two hulls sliding flank to flank are witnessed from their slip and separating response.
+- `GroundCrashDriverIntegrationTest`: a hard belly slide wears only the keel layer and balances the ledger; a slide under
+  the hull's own weight still wears the keel; capital armour wears less than plate; a hull resting without slip is never
+  scraped.
+- Live: `scripts/collision-range-smoke.sh c9-slide-stone-12 c9-graze-ships-30`. The first live run (2026-12-12) found
+  both gaps above: no sliding witness at all (every step was an initial overlap or a seam "hit"), and at 30 m/s the
+  hull left the 33 m pad, so the slide case runs at 12 m/s.
+
+### Not yet covered
+
+Frictional heat: hull cells have no thermal seam, so frictional work warms nothing (a named gap, as the issue allows).
+
 ## Collision events and effects (Issue #683, E1)
 
 A committed collision is drawn on the struck hull, from authoritative outcomes only.

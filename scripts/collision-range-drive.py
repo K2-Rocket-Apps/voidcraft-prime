@@ -50,7 +50,9 @@ B4_CONFIG = ("version=1\ncaps.max_impact_speed=300\ngate.shipTerrainDamage=true\
 C2_CASES = ["c2-ram-plate-40", "c2-ram-armor-40", "c2-ram-plate-2", "c2-ram-claimed-40"]
 # Issue #676 (C9): a hull dropped onto stone and then driven along it: the slide must wear the keel (scrapes > 0 and
 # committed work), and the same hull resting afterwards must commit nothing more.
-C9_CASES = ["c9-slide-stone-30"]
+# 12 m/s: plate on stone loses about 7 m/s^2 to friction, so she stops in about 10 m, inside the 33 m pad. At 30 m/s
+# (the first live run, 2026-12-12) she left the pad after 16 m and fell to the superflat floor below.
+C9_CASES = ["c9-slide-stone-12"]
 # Issue #676 (C9): a plate hull passed at 60 degrees across a second plate hull at rest in space: the oblique contact
 # slides, and both flanks must wear through the scrape path (scrapes > 0, work on both hulls).
 C9_SHIP_CASES = ["c9-graze-ships-30"]
