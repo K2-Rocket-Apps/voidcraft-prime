@@ -173,6 +173,9 @@ class PropulsionSystemTest {
             state.centreOfMass = new ModelPoint(7.5, 8.5, 8.5);
             system.requestAcceleration(ship, forward);
             var after = bindAndSolve(nextTick()).orElseThrow();
+            // PropulsionInspector reads this committed solution for inspect flight.
+            assertEquals(after, system.solutionOf(key).orElseThrow());
+            assertEquals(tick, after.tick());
             assertEquals(60.0, after.demand().forceNewtons().z(), 1e-9);
             assertEquals(60.0, after.allocation().achieved().forceNewtons().z(), 1e-4);
             assertEquals(0.0, after.allocation().achieved().torqueNewtonMetres().length(), 1e-4);

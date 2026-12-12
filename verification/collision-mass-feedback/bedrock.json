@@ -1,0 +1,33 @@
+{
+    "label": "b4-bedrock-strake-80",
+    "ship": "ship#1",
+    "committed": 3,
+    "joules": 120000000,
+    "cells": 6,
+    "outcomes": [
+        "tick=302 episode=ce-1-1 committed committed (APPLIED) joules=40000000 eu=40000 cells=2",
+        "tick=304 episode=ce-1-1 committed committed (APPLIED) joules=40000000 eu=40000 cells=2",
+        "tick=307 episode=ce-1-1 committed committed (APPLIED) joules=40000000 eu=40000 cells=2"
+    ],
+    "impacts": [
+        {
+            "where": "open",
+            "dimension": "overworld",
+            "a": "ship#1",
+            "b": "terrain",
+            "state": "PARTIALLY_PENDING",
+            "pulses": 1,
+            "continuing": 0,
+            "patches": 8,
+            "separated": true,
+            "generated": 6694382729,
+            "pending": 6574382729,
+            "reserved": 0,
+            "consumed": 120000000,
+            "released": {}
+        }
+    ],
+    "approach": 78.6830526014577,
+    "rebound": 37.02904301865726,
+    "peakStep": 2
+}

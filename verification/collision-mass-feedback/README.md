@@ -21,3 +21,11 @@ A return within 40 ticks while the original removal is pending, reserved or cons
 the increase in closing energy. A zero-work return keeps the original deadline. A missing pose does
 not prove separation. The next-bound propulsion test changes the mass from 1,000 to 600 kg and moves
 the centre by 1 m. At 0.1 m/s² the demanded thrust falls from 100 to 60 N with no net torque.
+
+The [bedrock run](bedrock.json) recorded one 6,694,382,729 J pulse. Three commits removed two
+cells each and spent 120,000,000 J in total. The ship separated with the remainder pending and
+nothing reserved. Its last approach speed was 78.68 m/s. The fastest subsequent sample was
+37.03 m/s. The judge also checks for missing samples, refused edits and ledger mismatches.
+
+The flight regression checks the committed solution read by PropulsionInspector for lines 2–4 of
+`inspect flight`, including the tick stamp after the carve.
