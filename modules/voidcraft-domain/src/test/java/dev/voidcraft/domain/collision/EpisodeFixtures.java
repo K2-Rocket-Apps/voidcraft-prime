@@ -123,6 +123,31 @@ final class EpisodeFixtures {
                 CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
     }
 
+    /**
+     * Issue #676 (C9): ship {@code a} slides along the ground at y = 64 at {@code slip} m/s in +x, pressed down with
+     * {@code normalImpulse} N s over the step, and leaves it at {@code slipAfter} m/s.
+     */
+    static CollisionWitness sliding(ShipHandle a, long callback, double slip, double slipAfter, double normalImpulse) {
+        ShipFrame frame = frame(SPACE, 0, 64, 0);
+        MassProperties mass = new MassProperties(MASS, new ModelPoint(0.5, 0.5, 0.5));
+        // Gravity presses a sliding hull into the ground every step: a small closing speed, as A2 measures it.
+        WorldVector velocity = new WorldVector(slip, -0.5, 0);
+        CollisionWitness.Sample before = new CollisionWitness.Sample(new ShipKinematics(a, frame, mass, INERTIA,
+                velocity, WorldVector.ZERO, new TickStamp(1), callback), ActuatorGeneration.INITIAL, 1, callback,
+                callback);
+        CollisionWitness.Sample after = new CollisionWitness.Sample(new ShipKinematics(a, frame, mass, INERTIA,
+                new WorldVector(slipAfter, 0, 0), WorldVector.ZERO, new TickStamp(1), callback + 1),
+                ActuatorGeneration.INITIAL, 1, callback + 1, callback + 1);
+        CollisionWitness.Body body = new CollisionWitness.Body(before, before, after, frame, new BlockCell(0, 0, 0),
+                new ModelPoint(0.5, 0, 0.5), new ModelVector(0, 1, 0), velocity,
+                Optional.of(new WorldVector(0, normalImpulse, 0)));
+        WorldPoint point = frame.toWorld(body.point());
+        return new CollisionWitness(SPACE, body, new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), point,
+                new WorldVector(0, 1, 0), 0.5, 0.5, Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                new CollisionWitness.Engine("fake", "test"),
+                CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
+    }
+
     static CollisionWitness ontoGround(ShipHandle a, long callback, double speed) {
         return ontoGround(a, callback, speed, 0, 0, new BlockCell(0, 0, 0));
     }

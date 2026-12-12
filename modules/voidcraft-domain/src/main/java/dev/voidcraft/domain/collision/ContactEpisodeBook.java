@@ -117,7 +117,11 @@ public final class ContactEpisodeBook {
         /** Issue #664 (B6): a grant applied but the closing speed exceeded its tolerance: an impact. */
         AUTHORIZATION_EXCEEDED,
         /** Issue #664 (B6): a server system or A2 granted a soft contact. */
-        AUTHORIZATION_GRANTED
+        AUTHORIZATION_GRANTED,
+        /** Issue #676 (C9): a continuing contact slipped this step and its measured sliding work was admitted. */
+        SLIDE_PENDING,
+        /** Issue #676 (C9): sliding work was measured but the scrapeDamage gate is off; released. */
+        SLIDE_GATED
     }
 
     /** One line of the backpressure trace. */
@@ -622,6 +626,7 @@ public final class ContactEpisodeBook {
                     cancel(episode, EpisodeReason.AUTHORIZATION_ENDED, Mark.NONE);
                     return openEpisode(pair, group, head, at, config);
                 }
+                slide(episode, group, at, config);
                 if (!impacts.isEmpty()) {
                     episode.continuing += impacts.size();
                     event(EventKind.PULSE_SUPPRESSED, episode.id, 0,
@@ -821,6 +826,48 @@ public final class ContactEpisodeBook {
             event(EventKind.PULSE_BACKPRESSURE, episode.id, pending, "pending caps are full; refused, not queued");
         } else {
             event(EventKind.PULSE_PENDING, episode.id, pending, "pulse " + episode.pulses + " pending");
+        }
+        durable(episode);
+    }
+
+    /**
+     * Issue #676 (C9): a continuing contact that slipped this step does sliding work, measured from A2's witness alone
+     * (slip, measured normal impulse, measured tangential energy loss). It is the one case where a continuing contact
+     * legitimately admits new work every step: zero slip, or nothing measurably lost, admits nothing, so a resting hull
+     * under static friction never does. Soft (authorized) contacts admit no slide either.
+     */
+    private void slide(Live episode, List<Fact> group, Mark at, CollisionConfig config) {
+        if (episode.authorization.kind().soft()) {
+            return;
+        }
+        long best = 0;
+        for (Fact fact : group) {
+            if (fact.witness.isPresent()) {
+                best = Math.max(best, SlideMeasure.of(fact.witness.orElseThrow()).work(SlideMeasure.NOMINAL_FRICTION));
+            }
+        }
+        if (best <= 0) {
+            return;
+        }
+        WorkLedger admitted = episode.ledger.admit(best, config.caps().maxJoulesPerEpisode()).orElse(null);
+        if (admitted == null) {
+            event(EventKind.LEDGER_MISMATCH, episode.id, best, "slide admission arithmetic refused");
+            return;
+        }
+        long capped = admitted.released(ReleaseReason.EPISODE_CAP) - episode.ledger.released(ReleaseReason.EPISODE_CAP);
+        episode.ledger = admitted;
+        episode.pulses++;
+        if (episode.entries.size() < EpisodeRecord.MAX_ENTRIES) {
+            episode.entries.add(new EpisodeRecord.Entry(EpisodeRecord.EntryType.SLIDE, episode.pulses, at, best,
+                    capped, ContactTrace.Basis.MEASURED_BELOW_IDEAL, group.size()));
+        }
+        episode.progressTick = tick;
+        long kept = best - capped;
+        if (!config.allows(CollisionGate.SCRAPE_DAMAGE, episode.id.dimension())) {
+            episode.ledger = episode.ledger.release(kept, ReleaseReason.GATE_OFF).orElseThrow();
+            event(EventKind.SLIDE_GATED, episode.id, kept, "gate " + CollisionGate.SCRAPE_DAMAGE.key() + " is off");
+        } else {
+            event(EventKind.SLIDE_PENDING, episode.id, kept, "slide " + episode.pulses + " pending");
         }
         durable(episode);
     }
