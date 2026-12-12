@@ -470,7 +470,7 @@ public final class TacticalReadinessProjector {
             ready += isReady ? 1 : 0;
             bearing += isBearing ? 1 : 0;
             readyBearing += isReady && isBearing ? 1 : 0;
-            if (mountGrade.ordinal() > grade.ordinal() || mounts == 1) {
+            if (mountGrade.sizeRank() > grade.sizeRank() || mounts == 1) {
                 grade = mountGrade;
             }
             heat = Math.max(heat, mountHeat - mountHeat % TacticalReadinessProjection.DISPLAY_STEP_PERMILLE);

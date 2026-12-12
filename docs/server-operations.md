@@ -87,6 +87,60 @@ clear headroom. The match runtime additionally checks the spawn layout,
 shipyard, reserved content, and crash-recovery sweep. Wait for
 `match arena ready` before starting a match.
 
+## Save failures
+
+Every Voidcraft store under `<world>/voidcraft/` writes a staging file and
+renames it over the old one through `FileReplace`. On Windows, a rename can be
+refused for a few milliseconds while antivirus, the search indexer or a
+backup or sync client holds the file. `FileReplace` retries such a refusal for
+at most 31 ms in total. On Linux it does not retry, because a refused rename
+there is a permission or disk fault.
+
+A save that still fails never stops the server. The reactor and shield
+persisters keep the ship's state dirty and retry it with a back-off. Every
+other per-tick persister runs inside `PersistenceGuard`, which logs
+`Voidcraft <state> could not be saved (failure N in a row)`, keeps the pending
+state, and retries after 20, 40, 80, 160, 320 and then at most every 600
+ticks. When a save succeeds after a failure, it logs `saved again`. If the
+error repeats, check the disk space, the folder's permissions and any
+antivirus exclusion for the world folder.
+
+## Collision configuration
+
+`config/voidcraft-collision.properties` holds the collision gates, caps and the joule-to-EU calibration (Issue #660;
+reference in [`collisions.md`](collisions.md)). It is optional. Without it every gate is off and collisions do nothing.
+Read the `Collisions:` line at boot (logger `voidcraft/collision`): it says whether collisions are `ON` or `OFF`, which
+gates are on, whether a calibration is present, and why. A missing, unreadable, corrupt, oversized or newer-version
+file, an unknown key, a value above a ceiling, or a gate turned on before its behaviour exists leaves collisions
+**off** and says so; the server keeps running. `-Dvoidcraft.collision=off` switches collisions off for the run whatever
+the file says.
+
+| Key | Default and allowed values |
+|---|---|
+| `version` | `1`. A newer number refuses the file. |
+| `gate.<name>` | `false`. Names: `shipTerrainDamage`, `shipShipDamage`, `terrainDeformation`, `kineticShields`, `shieldOnShield`, `scrapeDamage`, `structuralShock`, `crewEffects`, `collisionVfx`. `true` is refused until the behaviour exists. |
+| `dimension.overworld`, `dimension.space` | `true`. No other dimension ever has collisions. |
+| `caps.max_joules_per_episode`, `caps.max_cells_per_patch`, `caps.max_pending_per_ship`, `caps.max_pending_server`, `caps.max_impact_speed` | Placeholders, bounded by fixed ceilings. |
+| `calibration.version`, `calibration.eu_per_rate`, `calibration.joules_per_rate`, `calibration.max_eu` | None: conversion refuses. One EU never equals one joule. |
+
+A Fleet Battle match turns collision gates off whatever this file says. `/voidcraftdev collision config` shows the
+effective values and where each came from, and `... config reload` re-reads the file.
+
+## Planet transitions
+
+Issue #41 ([ADR-0170](decisions/0170-production-planet-handoff.md)): a pilot asks to enter or leave Earth's orbit from
+a Helm console (`/helm orbit`), and the server decides. `config/voidcraft-planets.properties` is optional:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Admit requests. `false` (or `-Dvoidcraft.planets=off`) refuses them all by name; a transfer the last run left unresolved still recovers. |
+| `autobind` | `true` | Bind Earth to the Overworld on the first tick its frame is known, once. A binding is frozen when made (ADR-0163 D1). |
+
+`/vcadmin planet status` shows the journal, the transfer in flight, the queue, the last answers with their refusals,
+the switches and where they came from, and the measured costs; `/vcadmin planet compat <ship>` shows how each
+system's state would cross for one ship. Both are read only. A quarantined transfer (ADR-0163 D5) keeps the world
+closed until an operator resolves it by hand; nothing here unquarantines.
+
 ## Run a match
 
 All `/vcadmin` subcommands use `voidcraft.admin.operator` with vanilla

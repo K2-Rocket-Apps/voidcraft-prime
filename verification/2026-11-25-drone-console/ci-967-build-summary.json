@@ -1,0 +1,225 @@
+{
+  "repository": "K2-Rocket-Apps/voidcraft-prime",
+  "pullRequest": 805,
+  "headSha": "60e19d1499bad7a2d1b2eaf1d8d828b004fc4388",
+  "runId": 45591055285,
+  "runNumber": 967,
+  "jobId": 139125171884,
+  "jobName": "Build, checks, and unit tests",
+  "conclusion": "success",
+  "jobUrl": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45591055285/job/139125171884",
+  "gradle": {
+    "result": "BUILD SUCCESSFUL",
+    "duration": "40m 41s",
+    "tasks": 93,
+    "executed": 80,
+    "fromCache": 13
+  },
+  "compilation": {
+    "rootMain": "passed",
+    "rootClient": "passed",
+    "allRequiredModules": "passed"
+  },
+  "architecture": {
+    "source": {
+      "modules": 14,
+      "sourceFiles": 5040,
+      "resourceFiles": 750,
+      "sourceLines": 881898,
+      "references": 90387,
+      "violations": 0
+    },
+    "bytecode": {
+      "classRoots": 10,
+      "violations": 0
+    },
+    "format": {
+      "findings": 0
+    }
+  },
+  "javaTests": {
+    "totals": {
+      "suites": 1837,
+      "tests": 11501,
+      "passed": 11496,
+      "skipped": 5,
+      "failures": 0,
+      "errors": 0
+    },
+    "fresh": {
+      "tests": 9201,
+      "passed": 9196,
+      "skipped": 5,
+      "failures": 0,
+      "errors": 0
+    },
+    "fromCache": {
+      "tests": 2300,
+      "passed": 2300,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    "cachedTestTasks": [
+      "voidcraft-build-tools:test",
+      "voidcraft-contract:test",
+      "voidcraft-model:test"
+    ],
+    "changedAreaFocusedTestsWereFresh": true,
+    "fromCacheByModule": {
+      "voidcraft-build-tools": 246,
+      "voidcraft-contract": 194,
+      "voidcraft-model": 1860
+    }
+  },
+  "skipExplanation": {
+    "count": 5,
+    "reason": "Unchanged Windows-only tests skipped on the Linux runner; checked in source at this exact published head.",
+    "cases": [
+      {
+        "class": "dev.voidcraft.client.lumen.services.LocalRuntimeServiceTest",
+        "method": "only its programs, without the core wheel's libraries anywhere, is not an install on Windows",
+        "reason": {},
+        "module": "root"
+      },
+      {
+        "class": "dev.voidcraft.persistence.shield.FileShieldStoreWindowsTest",
+        "method": "lockedDestinationPreservesBytesThenRecoversWhenHandleCloses(Path)",
+        "reason": {},
+        "module": "voidcraft-persistence"
+      },
+      {
+        "class": "dev.voidcraft.persistence.shield.FileShieldStoreWindowsTest",
+        "method": "stagingWriterIsClosedBeforeReplacement(Path)",
+        "reason": {},
+        "module": "voidcraft-persistence"
+      },
+      {
+        "class": "dev.voidcraft.persistence.shield.FileShieldStoreWindowsTest",
+        "method": "readOnlyDestinationIsRetainedUntilPermissionsRecover(Path)",
+        "reason": {},
+        "module": "voidcraft-persistence"
+      },
+      {
+        "class": "dev.voidcraft.persistence.shield.FileShieldStoreWindowsTest",
+        "method": "staleLockedLegacyTempDoesNotPreventSaving(Path)",
+        "reason": {},
+        "module": "voidcraft-persistence"
+      }
+    ]
+  },
+  "focusedFreshTests": {
+    "DecompressionStatePacketTest": {
+      "tests": 8,
+      "passed": 8,
+      "fromCache": false,
+      "path": "test-results/test/TEST-dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionStatePacketTest.xml"
+    },
+    "DecompressionDeliveryIntegrationTest": {
+      "tests": 4,
+      "passed": 4,
+      "fromCache": false,
+      "path": "test-results/test/TEST-dev.voidcraft.bootstrap.atmosphere.DecompressionDeliveryIntegrationTest.xml"
+    },
+    "DroneBayPumpTest": {
+      "tests": 6,
+      "passed": 6,
+      "fromCache": false,
+      "path": "test-results/test/TEST-dev.voidcraft.bootstrap.drone.DroneBayPumpTest.xml"
+    },
+    "NullstarDroneRepairIntegrationTest": {
+      "tests": 1,
+      "passed": 1,
+      "fromCache": false,
+      "path": "subprojects/voidcraft-application/test-results/test/TEST-dev.voidcraft.application.weapon.NullstarDroneRepairIntegrationTest.xml"
+    },
+    "DroneAutomaticDeploymentTest": {
+      "tests": 10,
+      "passed": 10,
+      "fromCache": false,
+      "path": "subprojects/voidcraft-domain/test-results/test/TEST-dev.voidcraft.domain.drone.DroneAutomaticDeploymentTest.xml"
+    },
+    "DroneBayTrafficTest": {
+      "tests": 5,
+      "passed": 5,
+      "fromCache": false,
+      "path": "subprojects/voidcraft-domain/test-results/test/TEST-dev.voidcraft.domain.drone.DroneBayTrafficTest.xml"
+    },
+    "DecompressionProjectorTest": {
+      "tests": 7,
+      "passed": 7,
+      "fromCache": false,
+      "path": "subprojects/voidcraft-replication/test-results/test/TEST-dev.voidcraft.replication.atmosphere.DecompressionProjectorTest.xml"
+    },
+    "DecompressionReplicationCoordinatorTest": {
+      "tests": 6,
+      "passed": 6,
+      "fromCache": false,
+      "path": "subprojects/voidcraft-replication/test-results/test/TEST-dev.voidcraft.replication.atmosphere.DecompressionReplicationCoordinatorTest.xml"
+    }
+  },
+  "nonfatalDiagnostic": {
+    "type": "org.cadixdev.mercury.shadow.org.eclipse.jdt.core.compiler.InvalidInputException: Invalid_Character_Constant",
+    "task": "remapSourcesJar",
+    "note": "The same source-remapping diagnostic was recorded in prior successful CI966. No source path is given. The task and build succeeded; this evidence does not attribute the diagnostic to these changes."
+  },
+  "artifact": {
+    "id": 15013907685,
+    "name": "build-reports",
+    "bytes": 24943508,
+    "sha256": "ea7eca0b3f662a19acc535314d7b1d38406a93c970d8d135af6627a5c51bc7f6",
+    "sha256VerifiedAgainstGitHub": true,
+    "url": "https://github.com/K2-Rocket-Apps/voidcraft-prime/actions/runs/45591055285/artifacts/15013907685"
+  },
+  "scope": "Completed full build evidence only. Dedicated-server Bastion and later standard gates are collected independently.",
+  "changedAreaFreshSuites": [
+    {
+      "suite": "DecompressionStatePacketTest",
+      "tests": 8,
+      "passed": 8,
+      "report": "test-results/test/TEST-dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionStatePacketTest.xml"
+    },
+    {
+      "suite": "DecompressionDeliveryIntegrationTest",
+      "tests": 4,
+      "passed": 4,
+      "report": "test-results/test/TEST-dev.voidcraft.bootstrap.atmosphere.DecompressionDeliveryIntegrationTest.xml"
+    },
+    {
+      "suite": "DroneBayPumpTest",
+      "tests": 6,
+      "passed": 6,
+      "report": "test-results/test/TEST-dev.voidcraft.bootstrap.drone.DroneBayPumpTest.xml"
+    },
+    {
+      "suite": "NullstarDroneRepairIntegrationTest",
+      "tests": 1,
+      "passed": 1,
+      "report": "subprojects/voidcraft-application/test-results/test/TEST-dev.voidcraft.application.weapon.NullstarDroneRepairIntegrationTest.xml"
+    },
+    {
+      "suite": "DroneAutomaticDeploymentTest",
+      "tests": 10,
+      "passed": 10,
+      "report": "subprojects/voidcraft-domain/test-results/test/TEST-dev.voidcraft.domain.drone.DroneAutomaticDeploymentTest.xml"
+    },
+    {
+      "suite": "DroneBayTrafficTest",
+      "tests": 5,
+      "passed": 5,
+      "report": "subprojects/voidcraft-domain/test-results/test/TEST-dev.voidcraft.domain.drone.DroneBayTrafficTest.xml"
+    },
+    {
+      "suite": "DecompressionProjectorTest",
+      "tests": 7,
+      "passed": 7,
+      "report": "subprojects/voidcraft-replication/test-results/test/TEST-dev.voidcraft.replication.atmosphere.DecompressionProjectorTest.xml"
+    },
+    {
+      "suite": "DecompressionReplicationCoordinatorTest",
+      "tests": 6,
+      "passed": 6,
+      "report": "subprojects/voidcraft-replication/test-results/test/TEST-dev.voidcraft.replication.atmosphere.DecompressionReplicationCoordinatorTest.xml"
+    }
+  ]
+}

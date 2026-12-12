@@ -13,6 +13,7 @@ import dev.voidcraft.domain.ship.ShieldFieldLookup;
 import dev.voidcraft.domain.ship.ShipSegmentSweep;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -40,12 +41,14 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.thread.CalledIn;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.weapon.EntityImpactPort;
+import dev.voidcraft.model.weapon.FlakTuning;
 import dev.voidcraft.model.weapon.WeaponExtension;
 import dev.voidcraft.model.weapon.WeaponFault;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
@@ -100,6 +103,12 @@ public final class WeaponSystem {
     private final List<WeaponShotObserver> shotObservers = new ArrayList<>();
     private long fireHookFailures;
     private Optional<NullstarLaunch> nullstarLaunch = Optional.empty();
+    private Optional<FlakLaunch> flakLaunch = Optional.empty();
+    /** Issue #716: Barrage shells paid for at commit and due to leave the barrel on a later tick. */
+    private final List<ScheduledShell> scheduledShells = new ArrayList<>();
+    private long scheduledShellsLost;
+    /** A scheduled shell this many ticks overdue belongs to a ship no longer resolved, and is dropped. */
+    private static final long STALE_SHELL_TICKS = 40;
     private long shotObserverFailures;
 
     /**
@@ -204,6 +213,94 @@ public final class WeaponSystem {
      */
     public void useNullstarLaunch(NullstarLaunch launch) {
         this.nullstarLaunch = Optional.of(Objects.requireNonNull(launch, "launch"));
+    }
+
+    /**
+     * Wires flak cannons to the projectile registry (Issue #716). Until called, a flak mount refuses
+     * every fire with {@code FLAK_UNWIRED} rather than paying for a shell nothing would launch.
+     *
+     * @param launch the flak launch wiring
+     */
+    public void useFlakLaunch(FlakLaunch launch) {
+        this.flakLaunch = Optional.of(Objects.requireNonNull(launch, "launch"));
+    }
+
+    /**
+     * A Capital flak cannon's Barrage (Issue #716): three real shells, committed now through exactly the
+     * checks one shot is (origin, stealth gate, operating state, arc, charge, heat, cooldown, own-hull
+     * interlock), paid for with {@link FlakTuning#barrage}'s three shots of energy, four of heat and
+     * two and a half cooldowns. The first shell leaves this tick's P7, the others
+     * {@link FlakTuning#BARRAGE_STAGGER_TICKS} and twice that later, from wherever the barrel is then.
+     *
+     * @param origin who is asking; only {@link WeaponCommandOrigin#SERVER} is honored
+     * @param ship the commanding ship
+     * @param weapon the cannon
+     * @param aimDirectionModel the requested ship-local aim
+     * @param principal the seat's resolved server actor
+     * @param sequence the command's sequence
+     * @param tick the committing tick
+     * @return empty on success, or a named fault; a non-capital or non-flak mount is refused
+     */
+    public WeaponResult<Void> requestFlakBarrage(
+            WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
+            ModelVector aimDirectionModel, StationAttackPrincipal principal, long sequence, TickStamp tick) {
+        DamageProvenance provenance = Objects.requireNonNull(principal, "principal").provenance();
+        return requestFire(origin, ship, weapon, aimDirectionModel, Optional.of(provenance), sequence, tick,
+                OwnHullInterlock.ENFORCED, true);
+    }
+
+    /**
+     * A Barrage with no resolved actor, as {@link #requestFire(WeaponCommandOrigin, ShipHandle,
+     * ComponentKey, ModelVector, long, TickStamp)} is to a single shot.
+     *
+     * @param origin who is asking
+     * @param ship the commanding ship
+     * @param weapon the cannon
+     * @param aimDirectionModel the requested ship-local aim
+     * @param sequence the command's sequence
+     * @param tick the committing tick
+     * @return empty on success, or a named fault
+     */
+    public WeaponResult<Void> requestFlakBarrage(
+            WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
+            ModelVector aimDirectionModel, long sequence, TickStamp tick) {
+        return requestFire(origin, ship, weapon, aimDirectionModel, Optional.empty(), sequence, tick,
+                OwnHullInterlock.ENFORCED, true);
+    }
+
+    /**
+     * Issue #716: a flak cannon's line toward its seat's designation, turned in to its arc, so a designated
+     * target outside the arc is fired at along the arc's nearest edge rather than refused. A Barrage is turned
+     * in to its narrower arc, inside which every one of its three shells stays in the cannon's arc. The arc
+     * check in {@code requestFire} then passes by construction, with a tenth of a degree to spare for rounding.
+     *
+     * @param cannon the flak cannon's record
+     * @param line the ship-local line from the cannon toward the designation
+     * @param barrage whether it is for a Barrage
+     * @return the line to fire along; the line itself when the cannon is not a flak cannon
+     */
+    public ModelVector flakAimToward(ComponentRecord cannon, ModelVector line, boolean barrage) {
+        Objects.requireNonNull(cannon, "cannon");
+        Objects.requireNonNull(line, "line");
+        if (!(cannon.extension().orElse(null) instanceof WeaponExtension extension)
+                || extension.kind() != WeaponKind.FLAK) {
+            return line;
+        }
+        WeaponTuning tuning = tuningFor(cannon, extension);
+        long arc = barrage ? barrageArcMilliDegrees(tuning) : tuning.arcToleranceMilliDegrees();
+        return FlakAim.clamp(line, cannon.placement().forward(), arc / 1000.0 - 0.1);
+    }
+
+    /** The arc a Barrage's centre line must keep inside for its outer shells to stay in the cannon's arc. */
+    private static long barrageArcMilliDegrees(WeaponTuning tuning) {
+        return tuning.arcToleranceMilliDegrees()
+                - Math.round(Math.toDegrees(Math.atan(Math.hypot(1.0, 0.5)
+                        * Math.tan(Math.toRadians(FlakTuning.BARRAGE_SPREAD_DEGREES)))) * 1000.0);
+    }
+
+    /** @return Barrage shells dropped because their cannon or ship was gone when they came due */
+    public long scheduledShellsLost() {
+        return scheduledShellsLost;
     }
 
     /** Installs the authoritative ordinary-world collision adapter before the first tick. */
@@ -387,6 +484,13 @@ public final class WeaponSystem {
             WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
             ModelVector aimDirectionModel, Optional<DamageProvenance> provenance,
             long sequence, TickStamp tick, OwnHullInterlock requested) {
+        return requestFire(origin, ship, weapon, aimDirectionModel, provenance, sequence, tick, requested, false);
+    }
+
+    private WeaponResult<Void> requestFire(
+            WeaponCommandOrigin origin, ShipHandle ship, ComponentKey weapon,
+            ModelVector aimDirectionModel, Optional<DamageProvenance> provenance,
+            long sequence, TickStamp tick, OwnHullInterlock requested, boolean barrage) {
         Objects.requireNonNull(requested, "interlock");
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(ship, "ship");
@@ -429,7 +533,25 @@ public final class WeaponSystem {
         if (nullstar && nullstarLaunch.isEmpty()) {
             return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.WEAPON_UNKNOWN, "NULLSTAR_UNWIRED"));
         }
-        WeaponResult<WeaponState> fired = WeaponPowerHeatMath.fire(extension.state(), tuning);
+        boolean flak = extension.kind() == WeaponKind.FLAK;
+        if (flak && flakLaunch.isEmpty()) {
+            return WeaponResult.unavailable(new WeaponFault(WeaponFaultCode.WEAPON_UNKNOWN, "FLAK_UNWIRED"));
+        }
+        if (barrage && !(flak && FlakTuning.barrageAllowed(record.grade()))) {
+            return WeaponResult.unavailable(new WeaponFault(
+                    WeaponFaultCode.WEAPON_UNKNOWN, "BARRAGE_REQUIRES_CAPITAL_FLAK"));
+        }
+        // The outer Barrage shells fly up to BARRAGE_SPREAD_DEGREES off the commanded aim, so the
+        // commanded aim must sit that far inside the arc for every shell to stay within it.
+        long barrageArc = barrageArcMilliDegrees(tuning);
+        if (barrage && angleMilliDegrees > barrageArc) {
+            return WeaponResult.unavailable(new WeaponFault(
+                    WeaponFaultCode.OUT_OF_ARC, angleMilliDegrees + "/" + barrageArc + " (barrage)"));
+        }
+        // Issue #716: a Barrage is refused or paid for by the same arithmetic one shot is, at three
+        // shots' energy, four shots' heat and a longer cooldown.
+        WeaponResult<WeaponState> fired = WeaponPowerHeatMath.fire(
+                extension.state(), barrage ? FlakTuning.barrage(tuning) : tuning);
         if (!fired.isAvailable()) {
             return WeaponResult.unavailable(fired.fault().orElseThrow());
         }
@@ -449,7 +571,8 @@ public final class WeaponSystem {
         // or spinal mount only when the caller asks (a bank fire). Traced last, after every cheaper
         // refusal, so a cooling mount is never traced at all.
         // A Nullstar is interlocked the same way: its round must leave through open space.
-        OwnHullInterlock interlock = (extension.kind() == WeaponKind.PHASER_ARRAY || nullstar)
+        // Issue #716: so is a flak shell, which would otherwise burst against her own plating.
+        OwnHullInterlock interlock = (extension.kind() == WeaponKind.PHASER_ARRAY || nullstar || flak)
                 && requested == OwnHullInterlock.OFF
                 ? OwnHullInterlock.ENFORCED
                 : requested;
@@ -465,7 +588,7 @@ public final class WeaponSystem {
         pendingFires.computeIfAbsent(ship.ship(), ignored -> new ArrayList<>())
                 .add(new PendingFire(ship, weapon, aimDirectionModel, tuning.maxRangeCells(),
                         extension.frequencyDeciGhz(), tuning.shotEnergyCost(), sequence,
-                        provenance, interlock.guarded(), lock));
+                        provenance, interlock.guarded(), lock, barrage));
         fireGate.fired(ship.ship(), weapon);
         return WeaponResult.available(null);
     }
@@ -499,6 +622,7 @@ public final class WeaponSystem {
     public List<DamageResult<QueuedDamage>> resolveFire(ShipHandle ship, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(tick, "tick");
+        launchDueShells(ship, tick);
         List<PendingFire> queued = pendingFires.remove(ship.ship());
         if (queued == null || queued.isEmpty()) {
             return List.of();
@@ -534,13 +658,29 @@ public final class WeaponSystem {
                 continue;
             }
             WeaponExtension extension = extensionOf(record);
+            if (extension.kind() == WeaponKind.FLAK) {
+                // No instant ray: the shot energy paid at request time rides a physical shell.
+                launchFlak(ship, frame, record, fire, tick);
+                continue;
+            }
             if (extension.kind() == WeaponKind.NULLSTAR) {
                 // No instant ray: the shot EU paid at request time rides the round, and its
                 // contact hands it to the Nullstar detonation (ProjectileSystem's contact hook).
-                nullstarLaunch.ifPresent(launch -> launch.launch(
+                if (nullstarLaunch.isEmpty()) {
+                    notifyLost(ship, fire, tick);
+                    continue;
+                }
+                var admitted = nullstarLaunch.orElseThrow().launch(
                         ship.ship(), fire.weapon(), record.grade(), frame.dimension(),
                         record.placement().toWorld(frame), frame.toWorld(fire.aimDirectionModel()),
-                        fire.lock(), fire.sequence(), fire.provenance(), tick));
+                        fire.lock(), fire.sequence(), fire.provenance(), tick);
+                if (admitted.isAvailable()) {
+                    notifyProjectileLaunched(admitted.orElseThrow());
+                } else {
+                    // The resource cost was paid, but no round exists. Resolve the command now
+                    // through the existing lost-shot policy instead of leaving it to time out.
+                    notifyLost(ship, fire, tick);
+                }
                 continue;
             }
             ModelPoint originModel = record.placement().cell().centreInModel();
@@ -764,6 +904,18 @@ public final class WeaponSystem {
         }
     }
 
+    private void notifyProjectileLaunched(dev.voidcraft.model.projectile.ProjectileState round) {
+        for (WeaponShotObserver observer : shotObservers) {
+            try {
+                observer.onProjectileLaunched(round);
+            } catch (RuntimeException failed) {
+                if (shotObserverFailures < Long.MAX_VALUE) {
+                    shotObserverFailures++;
+                }
+            }
+        }
+    }
+
     private static ModelPoint lerp(ModelPoint from, ModelPoint to, double fraction) {
         return new ModelPoint(
                 from.x() + (to.x() - from.x()) * fraction,
@@ -825,6 +977,96 @@ public final class WeaponSystem {
      * The tuning one mount runs: its kind's, in its class (Issue #271). A standard mount gets
      * exactly {@link WeaponTuning#forKind(dev.voidcraft.model.weapon.WeaponKind)}.
      */
+    /**
+     * Launches one committed flak shot (Issue #716): the single shell, or a Barrage's first shell with
+     * the other two scheduled. The fuse is set once, from the centre shell's line of fire, and the
+     * outer shells' headings and fuses are offset from it in the ship's own frame.
+     */
+    private void launchFlak(ShipHandle ship, ShipFrame frame, ComponentRecord record, PendingFire fire,
+            TickStamp tick) {
+        if (flakLaunch.isEmpty()) {
+            return;
+        }
+        FlakLaunch launch = flakLaunch.orElseThrow();
+        ModelVector aim = unitModel(fire.aimDirectionModel());
+        WorldPoint centre = record.placement().toWorld(frame);
+        WorldVector heading = unitWorld(frame.toWorld(aim));
+        WorldPoint muzzle = FlakLaunch.muzzle(record.grade(), centre, heading);
+        int fuse = launch.fuseFor(ship.ship(), record.grade(), frame.dimension(), muzzle, heading);
+        if (!fire.barrage()) {
+            launch.launch(ship.ship(), fire.weapon(), record.grade(), frame.dimension(), muzzle, heading, fuse,
+                    0, false, fire.sequence(), fire.provenance(), tick);
+            return;
+        }
+        for (FlakTuning.BarrageShell shell : FlakTuning.of(record.grade()).barrageShells(aim, fuse)) {
+            if (shell.delayTicks() == 0) {
+                WorldVector shellHeading = unitWorld(frame.toWorld(shell.heading()));
+                launch.launch(ship.ship(), fire.weapon(), record.grade(), frame.dimension(),
+                        FlakLaunch.muzzle(record.grade(), centre, shellHeading), shellHeading, shell.fuseMetres(),
+                        shell.index(), true, fire.sequence(), fire.provenance(), tick);
+            } else {
+                scheduledShells.add(new ScheduledShell(ship.ship(), fire.weapon(), record.grade(), shell.heading(),
+                        shell.fuseMetres(), tick.tick() + shell.delayTicks(), shell.index(), fire.sequence(),
+                        fire.provenance()));
+            }
+        }
+    }
+
+    /**
+     * Launches this ship's Barrage shells that have come due, from the barrel's position and heading
+     * in the ship's frame <em>this</em> tick. A shell whose cannon has since been destroyed or gone
+     * inoperative is lost, its energy unrefunded, exactly as a queued shot is.
+     */
+    private void launchDueShells(ShipHandle ship, TickStamp tick) {
+        if (scheduledShells.isEmpty() || flakLaunch.isEmpty()) {
+            return;
+        }
+        ShipResult<ShipFrame> frameResult = null;
+        for (java.util.Iterator<ScheduledShell> it = scheduledShells.iterator(); it.hasNext(); ) {
+            ScheduledShell shell = it.next();
+            if (tick.tick() - shell.dueTick() > STALE_SHELL_TICKS) {
+                // Its ship left the world (no P7 resolves it any more): drop it rather than keep it.
+                it.remove();
+                if (scheduledShellsLost < Long.MAX_VALUE) {
+                    scheduledShellsLost++;
+                }
+                continue;
+            }
+            if (!shell.ship().equals(ship.ship()) || shell.dueTick() > tick.tick()) {
+                continue;
+            }
+            it.remove();
+            if (frameResult == null) {
+                frameResult = shipState.frameOf(ship);
+            }
+            ComponentResult<ComponentRecord> lookup = components.get(shell.weapon(), ship.ship());
+            if (!frameResult.isAvailable() || !lookup.isAvailable()
+                    || (lookup.orElseThrow().operatingState() != ComponentOperatingState.OPERATIONAL
+                    && lookup.orElseThrow().operatingState() != ComponentOperatingState.DEGRADED)) {
+                if (scheduledShellsLost < Long.MAX_VALUE) {
+                    scheduledShellsLost++;
+                }
+                continue;
+            }
+            ShipFrame frame = frameResult.orElseThrow();
+            ComponentRecord record = lookup.orElseThrow();
+            WorldVector heading = unitWorld(frame.toWorld(shell.aimModel()));
+            WorldPoint muzzle = FlakLaunch.muzzle(shell.grade(), record.placement().toWorld(frame), heading);
+            flakLaunch.orElseThrow().launch(ship.ship(), shell.weapon(), shell.grade(), frame.dimension(), muzzle,
+                    heading, shell.fuseMetres(), shell.index(), true, shell.sequence(), shell.provenance(), tick);
+        }
+    }
+
+    private static ModelVector unitModel(ModelVector vector) {
+        double length = vector.length();
+        return length > 0.0 ? vector.scaled(1.0 / length) : vector;
+    }
+
+    private static WorldVector unitWorld(WorldVector vector) {
+        double length = vector.length();
+        return length > 0.0 ? vector.scaled(1.0 / length) : vector;
+    }
+
     private static WeaponTuning tuningFor(ComponentRecord record, WeaponExtension extension) {
         return WeaponTuning.forKind(extension.kind(), record.grade());
     }
@@ -842,6 +1084,13 @@ public final class WeaponSystem {
     private record PendingFire(
             ShipHandle source, ComponentKey weapon, ModelVector aimDirectionModel, int maxRangeCells,
             int frequencyDeciGhz, int shotEnergyCost, long sequence,
-            Optional<DamageProvenance> provenance, boolean interlocked, Optional<TargetRef> lock) {
+            Optional<DamageProvenance> provenance, boolean interlocked, Optional<TargetRef> lock,
+            boolean barrage) {
+    }
+
+    /** A paid-for Barrage shell waiting for its stagger tick (Issue #716). */
+    private record ScheduledShell(
+            ShipKey ship, ComponentKey weapon, ComponentGrade grade, ModelVector aimModel, int fuseMetres,
+            long dueTick, int index, long sequence, Optional<DamageProvenance> provenance) {
     }
 }

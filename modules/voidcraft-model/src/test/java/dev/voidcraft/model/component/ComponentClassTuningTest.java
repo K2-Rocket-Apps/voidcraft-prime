@@ -242,12 +242,31 @@ class ComponentClassTuningTest {
         assertEquals(4800, capitalSurvey.baseRangeMetres());
         assertEquals(4, capitalSurvey.targetsPerArray());
         assertEquals(ScanTier.DEEP, capitalSurvey.bestTier());
-        for (ComponentGrade grade : ComponentGrade.values()) {
+        for (ComponentGrade grade : ComponentGrade.throughCapital()) {
             SensorArrayTuning classed = survey.inClass(grade);
             assertEquals(survey.powerDrawWatts(), classed.powerDrawWatts(), grade.name());
             assertEquals(survey.heatPerSweep(), classed.heatPerSweep(), grade.name());
             assertEquals(survey.coolingPerTick(), classed.coolingPerTick(), grade.name());
             assertEquals(survey.baseArcDegrees(), classed.baseArcDegrees(), grade.name());
+        }
+
+        // ADR-0174, the owner's targets: search 3,600 / 7,200 m and survey 9,600 / 19,200 m, at three and six
+        // times the standard reach, three and four times the targets, and the draw and heat that reach costs.
+        assertEquals(3600, search.inClass(ComponentGrade.SUPERCAPITAL).baseRangeMetres());
+        assertEquals(7200, search.inClass(ComponentGrade.STRATEGIC).baseRangeMetres());
+        assertEquals(9600, survey.inClass(ComponentGrade.SUPERCAPITAL).baseRangeMetres());
+        assertEquals(19200, survey.inClass(ComponentGrade.STRATEGIC).baseRangeMetres());
+        assertEquals(6, survey.inClass(ComponentGrade.SUPERCAPITAL).targetsPerArray());
+        assertEquals(8, survey.inClass(ComponentGrade.STRATEGIC).targetsPerArray());
+        for (SensorArrayTuning hardware : java.util.List.of(search, survey)) {
+            SensorArrayTuning superCap = hardware.inClass(ComponentGrade.SUPERCAPITAL);
+            SensorArrayTuning strategic = hardware.inClass(ComponentGrade.STRATEGIC);
+            assertEquals(hardware.powerDrawWatts() * 4, superCap.powerDrawWatts());
+            assertEquals(hardware.powerDrawWatts() * 10, strategic.powerDrawWatts());
+            assertEquals(hardware.heatPerSweep() * 2, superCap.heatPerSweep());
+            assertEquals(hardware.coolingPerTick() * 3, strategic.coolingPerTick());
+            assertEquals(hardware.baseArcDegrees(), strategic.baseArcDegrees(), "an array keeps its arc");
+            assertEquals(hardware.bestTier(), strategic.bestTier());
         }
     }
 
@@ -285,10 +304,21 @@ class ComponentClassTuningTest {
         assertEquals(360, capitalDecoy.powerDrawWatts());
         for (ComponentGrade grade : ComponentGrade.values()) {
             EwarEmitterTuning classed = jammer.inClass(grade);
-            assertEquals(jammer.baseRangeMetres(), classed.baseRangeMetres());
             assertEquals(jammer.heatPerTick(), classed.heatPerTick());
             assertEquals(jammer.coolingPerTick(), classed.coolingPerTick());
         }
+        for (ComponentGrade grade : ComponentGrade.throughCapital()) {
+            assertEquals(jammer.baseRangeMetres(), jammer.inClass(grade).baseRangeMetres());
+        }
+        // ADR-0174: above capital a strength is already capped, so the class buys reach, at six and twelve
+        // times the standard draw.
+        EwarEmitterTuning superJammer = jammer.inClass(ComponentGrade.SUPERCAPITAL);
+        EwarEmitterTuning strategicJammer = jammer.inClass(ComponentGrade.STRATEGIC);
+        assertEquals(3000, superJammer.baseRangeMetres());
+        assertEquals(4500, strategicJammer.baseRangeMetres());
+        assertEquals(1000, strategicJammer.baseStrengthPermille());
+        assertEquals(1440, superJammer.powerDrawWatts());
+        assertEquals(2880, strategicJammer.powerDrawWatts());
 
         SpoofTuning spoof = SpoofTuning.DEFAULT;
         assertEquals(spoof.launchIntervalTicks(), spoof.launchIntervalTicksFor(ComponentGrade.STANDARD));

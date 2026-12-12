@@ -633,8 +633,7 @@ public final class ReactorThermalSystem
             PowerNetworkAggregates aggregates = published.aggregates().get(network);
             boolean evaluated = OverloadMath.overloadEvaluated(
                     aggregates.conduitCount(), aggregates.breakerCount());
-            int rating = OverloadMath.networkRating(
-                    aggregates.conduitCount(), aggregates.breakerCount(), tuning);
+            int rating = OverloadMath.networkRating(aggregates, tuning);
             PowerNetworkFlow flow = allocated == null
                     ? null
                     : allocated.flow(network).orElse(null);

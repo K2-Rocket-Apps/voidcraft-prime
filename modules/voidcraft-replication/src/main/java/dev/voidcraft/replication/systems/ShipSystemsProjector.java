@@ -121,7 +121,8 @@ public final class ShipSystemsProjector {
                         record.placement().cell(),
                         healthOf(record),
                         record.operatingState(),
-                        allocation.flatMap(view -> shareOf(view, record.key())).map(ShipSystemsProjector::feedOf)));
+                        allocation.flatMap(view -> shareOf(view, record.key())).map(ShipSystemsProjector::feedOf),
+                        record.grade()));
             }
         }
         List<SystemsReactorRow> reactors = new ArrayList<>();

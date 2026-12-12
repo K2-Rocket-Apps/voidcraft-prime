@@ -538,6 +538,34 @@ public final class ContactPlotPanel {
             AccessibilityConfig config,
             int page,
             boolean compact) {
+        return render(surface, x, y, prepared, locks, tick, config, page, compact, false);
+    }
+
+    /**
+     * Draws the legend, and the plot unless the caller draws its own picture in the plot's square: the HUD's
+     * miniature holotank (Issue #505), which places the same contacts from the same report.
+     *
+     * @param plotElsewhere whether the plot's square is the caller's
+     * @return the height the panel used
+     */
+    public static int render(
+            Surface surface,
+            int x,
+            int y,
+            Prepared prepared,
+            LockTracker locks,
+            long tick,
+            AccessibilityConfig config,
+            int page,
+            boolean compact,
+            boolean plotElsewhere) {
+        int shown = Math.floorMod(page, prepared.pages());
+        if (plotElsewhere) {
+            int legendHeight = compact
+                    ? drawCompactLegend(surface, x + LEGEND_X, y, prepared, config)
+                    : drawLegend(surface, x + LEGEND_X, y, prepared, config, shown);
+            return Math.max(PLOT_SIZE, legendHeight);
+        }
         ContactPlot plot = prepared.plot;
         int centreX = x + MARGIN + RADIUS;
         int centreY = y + MARGIN + RADIUS;

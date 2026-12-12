@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "result": "FAIL",
+  "scope": "Real Minecraft 1.20.1 / Fabric / Valkyrien Skies 2.4.11 dedicated-server experiment using a local compiled-class overlay; not packaged CI qualification.",
+  "publishedOverlayHead": "f55857b5f0d8763f5c361067d269b0ff1d7f7e97",
+  "parent": {
+    "workflowRun": 45591055285,
+    "mergeCommit": "a53b4943afcdc298fec04af120ea98b68e359405",
+    "artifactId": 15013218749,
+    "artifactName": "voidcraft-prime-jar",
+    "artifactZipSha256": "5e3e4fe0b2714c9b1412b1b75249da1e343b8544bb45e77d1e6fe45ed4cbdfe8",
+    "packagedJarSha256": "e28691b822ef45ec66cd1561dddfc2eed55c2ec5ff5ec94037d57fe61a81cc13"
+  },
+  "provenance": {
+    "verifiedProductionSources": 97,
+    "verifiedCompiledClasses": 275,
+    "unchangedParentEntries": 7918,
+    "runtimeOverlayJarSha256": "71efe6aa7e63cadd1990466dd1fd79c1e90f6da6ee54097d3462fc55baecb413",
+    "method": "Published-head Java17 sources/classes and runtime remapping were independently hash checked. Relative to the preceding failed 8a393529 experiment, only RepairDroneSystem and its nested class payloads changed. Published mission commands and all judges were unchanged."
+  },
+  "overworld": {
+    "result": "PASS",
+    "startTick": 280,
+    "completionTick": 3100,
+    "namedTargetsRestored": 6,
+    "paidRepairTasks": 12,
+    "consumed": {
+      "voidcraft:hull_plating": 12
+    },
+    "pendingRepairTasks": 0,
+    "emptyQueueTicks": [
+      3080,
+      3100
+    ],
+    "physicallyDockedDrones": 6,
+    "mechanicalLaunches": 12,
+    "mechanicalRecoveries": 12,
+    "minimumBatteryPercent": 75,
+    "minimumHealth": 250,
+    "wire": {
+      "samples": 150,
+      "maxEncodedBytes": 1875,
+      "maxTasks": 12,
+      "maxOmittedTasks": 0
+    }
+  },
+  "vacuum": {
+    "result": "FAIL",
+    "startTick": 3320,
+    "firstAdriftTick": 12590,
+    "failureObservedThroughTick": 12640,
+    "failedDrone": 19,
+    "failedBay": 3,
+    "state": "DISABLED_ADRIFT",
+    "health": 250,
+    "firstDisplayedZeroFleetBatteryTick": 12530,
+    "pendingRepairTasks": 1,
+    "namedTargetsRestored": 5,
+    "paidRepairTasks": 11,
+    "consumed": {
+      "voidcraft:hull_plating": 11
+    },
+    "mechanicalLaunchesThroughObservation": 13,
+    "mechanicalRecoveriesThroughObservation": 9,
+    "maxSimultaneouslyAway": 6,
+    "wire": {
+      "samples": 475,
+      "maxEncodedBytes": 2047,
+      "maxTasks": 14,
+      "maxOmittedTasks": 0
+    },
+    "pressureSubgate": {
+      "result": "PASS",
+      "completedLaunchesWithSingleLongHold": 13,
+      "positiveTransferTickRange": [
+        1265,
+        1359
+      ],
+      "interlockThresholdPascals": 5000,
+      "actualRatedFlowMolesPerTick": 2,
+      "conservationAndTargetDirectionChecked": true
+    }
+  },
+  "chainedRecoveryTimeline": [
+    {
+      "tick": 6801,
+      "event": "Drone 19 / bay 3 completes its first physical recovery. A second mission is admitted at about 69% charge; second physical launch runs 6888–8423 with 1298 positive pressure-transfer ticks."
+    },
+    {
+      "tick": 8820,
+      "event": "Drone 19 is observed returning after its second paid repair, with 62% battery, reported reserve margin +20 seconds, and estimated return 1856 ticks."
+    },
+    {
+      "tick": 8980,
+      "event": "Drone 19 is held at a checked pose outside bay 4, whose owner drone 20 is physically recovering. The held pose and owner obstruction remain unchanged through tick 10160; battery declines from 60% to 40%."
+    },
+    {
+      "tick": 9260,
+      "event": "First observed negative reported reserve margin for this return: -1 second, at 55% battery. This alone does not establish inability to complete the physical return."
+    },
+    {
+      "tick": 10179,
+      "event": "Bay 4 completes its recovery, which ran 8619–10179 with 1332 actual positive pressure-transfer ticks. Drone 19 resumes its return."
+    },
+    {
+      "tick": 10360,
+      "event": "Drone 19 has escaped to another checked hold outside bay 1 and remains there through tick 11840 while owner drone 17 recovers; battery declines from 37% to 12%."
+    },
+    {
+      "tick": 11851,
+      "event": "Bay 1 completes its recovery, which ran 10333–11851 with 1291 actual positive pressure-transfer ticks. Drone 19 can resume again."
+    },
+    {
+      "tick": 11979,
+      "event": "Drone 19 finally begins its own bay 3 recovery. Its inner refill first transfers gas at tick 12078."
+    },
+    {
+      "tick": 12530,
+      "event": "The fleet first displays 0% minimum battery. Rounded battery display is not proof of exact exhaustion."
+    },
+    {
+      "tick": 12590,
+      "event": "Per-tick fleet first records ADRIFT; the next navigation sample identifies drone 19 DISABLED_ADRIFT with health 250. Its own recovery remains incomplete after 497 positive refill ticks: chamber 38217.02 Pa, cabin 103160.71 Pa, interlock threshold 5000 Pa."
+    }
+  ],
+  "interpretation": {
+    "cause": "Source-backed inference: after checked escape from a constrained bay volume, yieldTraffic retains bayYieldOwner and holds unconditionally until that owner finishes. Drone 19 sequentially waits for two existing recovery cycles before beginning its own refill. These cumulative waits exhaust its charge. The navigator has no request-scoped full-bay avoidance, so it never searches around the still-active owner.",
+    "scopeOfProof": "The live trace establishes the owner-lifetime holds and exhaustion; it does not itself prove a collision-free alternative route. That requires the subsequent avoidance regression and unchanged real replay.",
+    "reserveMarginMeaning": "The reported margin subtracts the configured reserve and estimated return cost. A negative margin means the reserve target is lost, not by itself that remaining charge cannot cover the physical return. Actual charge exhaustion is established by the later DISABLED_ADRIFT transition.",
+    "gateOutcome": "The unchanged full repair queue, exact target/material and healthy-return gates reject the vacuum phase. Successful pressure work and the completed Overworld phase do not make the run pass."
+  },
+  "server": {
+    "exitCode": 0,
+    "cleanShutdownObserved": true,
+    "watchdogOrPhysicsBacklogLines": 0,
+    "crashReports": 0,
+    "timedOut": false
+  },
+  "rawEvidence": {
+    "directory": "/workspace/scratch/d4fe1033e56f/verification-work/local-overlay-return-priority",
+    "independentReportSha256": "debb31642365534fcd0a7ec5a89d82dcd2a0f993830710e85cb9bdb6d75b6ace",
+    "serverLogSha256": "f185d17dcff7af5a739dfe5ad059a83cd9b906ec947c0718c7c972e1912d2d45",
+    "csvAndLogHashes": "independent-rejudge.json/inputSha256",
+    "provenance": "independent-provenance.json; unchanged parent artifact also verified in ../local-overlay/independent-parent-artifact.json"
+  }
+}

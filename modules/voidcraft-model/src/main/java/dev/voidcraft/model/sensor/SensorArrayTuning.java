@@ -125,6 +125,48 @@ public record SensorArrayTuning(
                     heatLimit,
                     powerDrawWatts,
                     minimumHealthPermille);
+            // ADR-0174: the two classes above capital reach three and six times as far and pay for it in
+            // draw and heat; cooling rises with heat so every mode's duty cycle still closes.
+            case SUPERCAPITAL, STRATEGIC -> new SensorArrayTuning(
+                    ComponentGrade.scale(baseRangeMetres, rangePermille(grade), 1),
+                    baseArcDegrees,
+                    bestTier,
+                    baseRevisitIntervalTicks,
+                    ComponentGrade.scale(targetsPerArray, targetsPermille(grade), 1),
+                    deepScanTicks,
+                    ComponentGrade.scale(heatPerSweep, thermalPermille(grade), 1),
+                    ComponentGrade.scale(coolingPerTick, thermalPermille(grade), 1),
+                    ComponentGrade.scale(heatLimit, thermalPermille(grade), 1),
+                    ComponentGrade.scale(powerDrawWatts, powerPermille(grade), 1),
+                    minimumHealthPermille);
+        };
+    }
+
+    /**
+     * An array's heat per sweep, cooling and heat limit in a class, in thousandths of the hardware's own.
+     *
+     * @param grade the class
+     * @return 1000 through capital, 2000 supercapital, 3000 strategic
+     */
+    public static int thermalPermille(ComponentGrade grade) {
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT, STANDARD, CAPITAL -> 1000;
+            case SUPERCAPITAL -> 2000;
+            case STRATEGIC -> 3000;
+        };
+    }
+
+    /**
+     * An array's power draw in a class, in thousandths of the hardware's own.
+     *
+     * @param grade the class
+     * @return 1000 through capital, 4000 supercapital, 10000 strategic
+     */
+    public static int powerPermille(ComponentGrade grade) {
+        return switch (Objects.requireNonNull(grade, "grade")) {
+            case LIGHT, STANDARD, CAPITAL -> 1000;
+            case SUPERCAPITAL -> 4000;
+            case STRATEGIC -> 10000;
         };
     }
 
@@ -132,13 +174,15 @@ public record SensorArrayTuning(
      * How far an array of a class reaches, in thousandths of the standard array's reach.
      *
      * @param grade the class
-     * @return 600 light, 1000 standard, 1500 capital
+     * @return 600 light, 1000 standard, 1500 capital, 3000 supercapital, 6000 strategic
      */
     public static int rangePermille(ComponentGrade grade) {
         return switch (Objects.requireNonNull(grade, "grade")) {
             case LIGHT -> 600;
             case STANDARD -> 1000;
             case CAPITAL -> 1500;
+            case SUPERCAPITAL -> 3000;
+            case STRATEGIC -> 6000;
         };
     }
 
@@ -146,13 +190,15 @@ public record SensorArrayTuning(
      * How many targets an array of a class holds, in thousandths of the standard array's count.
      *
      * @param grade the class
-     * @return 500 light, 1000 standard, 2000 capital
+     * @return 500 light, 1000 standard, 2000 capital, 3000 supercapital, 4000 strategic
      */
     public static int targetsPermille(ComponentGrade grade) {
         return switch (Objects.requireNonNull(grade, "grade")) {
             case LIGHT -> 500;
             case STANDARD -> 1000;
             case CAPITAL -> 2000;
+            case SUPERCAPITAL -> 3000;
+            case STRATEGIC -> 4000;
         };
     }
 }

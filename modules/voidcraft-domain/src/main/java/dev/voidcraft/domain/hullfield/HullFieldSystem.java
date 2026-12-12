@@ -123,7 +123,10 @@ public final class HullFieldSystem
     /** Heat an emitter gains a tick while overcharged (power level 4) and restoring charge. */
     public static final int OVERCHARGE_HEAT_PER_TICK = 3;
 
-    /** Energy a section absorbs for each point of heat it puts into the emitters covering it. */
+    /**
+     * Energy a section absorbs for each point of heat it puts into the emitters covering it, for the original
+     * three classes ({@code HullFieldTuning.impactHeatDivisor}; ADR-0174 raises it above capital).
+     */
     public static final int IMPACT_ENERGY_PER_HEAT = 20;
 
     /** Device load, in thousandths of its rating, above which a cloaking device heats. */
@@ -134,6 +137,13 @@ public final class HullFieldSystem
 
     /** How far an impact may be from an exterior cell and still be on it. */
     public static final int IMPACT_REACH_BLOCKS = 2;
+
+    /**
+     * The most emitters one hull's coverage is coordinated over: each takes one bit of a cell's coverage mask. An
+     * emitter fitted beyond these covers nothing, and is presented to clients as offline so none draws it covering
+     * (Issue #600).
+     */
+    public static final int MAX_COVERING_EMITTERS = 63;
 
     private static final int[][] FACES = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1},
@@ -396,6 +406,8 @@ public final class HullFieldSystem
 
     private final Map<ShipKey, Ship> ships = new LinkedHashMap<>();
     private java.util.function.Predicate<ShipKey> stealthForbidden = ship -> false;
+    private java.util.function.BiFunction<ShipKey, StealthMode, Optional<HullFieldFaultCode>> stealthRefused =
+            (ship, mode) -> Optional.empty();
     private final Map<ShipKey, Presented> presented = new HashMap<>();
     private final Map<ShipKey, HullFieldSnapshot> pendingInstall = new LinkedHashMap<>();
     private final Set<ShipKey> retired = new LinkedHashSet<>();
@@ -494,6 +506,18 @@ public final class HullFieldSystem
         this.stealthForbidden = Objects.requireNonNull(rule, "rule");
     }
 
+    /**
+     * Refuses a request to raise a stealth field, by name, where another system forbids it now (Issue #43, the owner's
+     * ruling: a ship in warp may not raise her cloak). Unlike {@link #forbidStealthWhere}, a field already up is left
+     * alone. Composition-root wiring, before the first tick.
+     *
+     * @param rule the fault a ship's request for a mode is refused with now, or empty to allow it
+     */
+    public void refuseStealthWhere(
+            java.util.function.BiFunction<ShipKey, StealthMode, Optional<HullFieldFaultCode>> rule) {
+        this.stealthRefused = Objects.requireNonNull(rule, "rule");
+    }
+
     public Result<StealthMode> setStealth(ShipHandle ship, StealthMode mode, TickStamp tick) {
         Objects.requireNonNull(mode, "mode");
         Ship state = live(ship, tick);
@@ -514,6 +538,10 @@ public final class HullFieldSystem
         if (stealthForbidden.test(state.handle.ship())) {
             // A Fleet Battle allows neither camouflage nor the cloak; anywhere else (survival) both are allowed.
             return refuseStealth(state, HullFieldFaultCode.MATCH_FORBIDS);
+        }
+        Optional<HullFieldFaultCode> refused = stealthRefused.apply(state.handle.ship(), mode);
+        if (refused.isPresent()) {
+            return refuseStealth(state, refused.get());
         }
         if (state.phase == StealthPhase.RECOVERY || state.phase == StealthPhase.DISENGAGING) {
             return refuseStealth(state, HullFieldFaultCode.IN_RECOVERY);
@@ -740,7 +768,7 @@ public final class HullFieldSystem
         }
         int slot = 0;
         for (Emitter emitter : state.emitters.values()) {
-            emitter.slot = slot < 63 ? slot++ : -1;
+            emitter.slot = slot < MAX_COVERING_EMITTERS ? slot++ : -1;
             emitter.covered = Set.of();
             emitter.coveredCells = 0;
             emitter.sectionCells.clear();
@@ -1412,8 +1440,10 @@ public final class HullFieldSystem
             section.lastHitTick = now;
             List<Emitter> covering = state.emitters.values().stream()
                     .filter(e -> e.online() && e.sectionCells.getOrDefault(region, 0) > 0).toList();
-            int heat = planned.absorbed() / IMPACT_ENERGY_PER_HEAT;
             for (Emitter emitter : covering) {
+                // ADR-0174: each emitter's class sets how much of an absorbed hit becomes its heat; the original
+                // three keep IMPACT_ENERGY_PER_HEAT.
+                int heat = planned.absorbed() / emitter.tuning.impactHeatDivisor();
                 emitter.extraHeat += Math.max(heat > 0 ? 1 : 0, heat / covering.size());
             }
             if (!planned.stealthed()) {
@@ -2208,8 +2238,10 @@ public final class HullFieldSystem
         }
         List<HullFieldPresentation.Emitter> emitters = new ArrayList<>();
         for (Emitter emitter : state.emitters.values()) {
+            // Lit as the server counts it: online, polarized, and holding a coverage slot (HullFieldSystem#reached).
             emitters.add(new HullFieldPresentation.Emitter(emitter.cell, emitter.tuning.grade(),
-                    emitter.online() && state.polarize, state.polarize ? emitter.activationTick : -1,
+                    emitter.online() && state.polarize && emitter.slot >= 0,
+                    state.polarize ? emitter.activationTick : -1,
                     emitter.tuning.coverageRadiusBlocks()));
         }
         List<HullFieldPresentation.Field> fields = new ArrayList<>();

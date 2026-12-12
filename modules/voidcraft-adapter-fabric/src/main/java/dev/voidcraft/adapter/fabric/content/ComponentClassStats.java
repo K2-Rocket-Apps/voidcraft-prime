@@ -11,6 +11,7 @@ import dev.voidcraft.model.launcher.MagazineTuning;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.pointdefense.PointDefenseTuning;
 import dev.voidcraft.model.power.PowerBlockRatings;
+import dev.voidcraft.model.presentation.EnergyFormat;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.propulsion.ThrusterRatings;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
@@ -71,6 +72,20 @@ public final class ComponentClassStats {
         return weapon(WeaponKind.NULLSTAR, grade);
     }
 
+    /**
+     * A flak cannon (Issue #716): its half-arc, shell energy and burst radius, reach, and charge
+     * draw, from the same tunings the server fires it with.
+     */
+    public static ComponentClassTooltip flakCannon(ComponentGrade grade) {
+        WeaponTuning tuning = WeaponTuning.forKind(WeaponKind.FLAK, grade);
+        dev.voidcraft.model.weapon.FlakTuning flak = dev.voidcraft.model.weapon.FlakTuning.of(grade);
+        return tooltip(grade,
+                stat("tooltip.voidcraft.stat.half_arc", tuning.arcToleranceMilliDegrees() / 1000),
+                stat("tooltip.voidcraft.stat.flak_shell", flak.shellEnergy(), flak.burstRadiusCells()),
+                stat("tooltip.voidcraft.stat.range_blocks", flak.maxRangeMetres()),
+                stat("tooltip.voidcraft.stat.charge_watts", tuning.chargeRateWattsPerTick()));
+    }
+
     private static ComponentClassTooltip weapon(WeaponKind kind, ComponentGrade grade) {
         WeaponTuning tuning = WeaponTuning.forKind(kind, grade);
         return tooltip(grade,
@@ -106,9 +121,12 @@ public final class ComponentClassStats {
                     LauncherTuning.forKind(MunitionKind.MISSILE, grade).launchPowerWatts()));
         } else {
             MunitionKind only = torpedo ? MunitionKind.TORPEDO : MunitionKind.MISSILE;
-            stats.add(stat(grade == ComponentGrade.CAPITAL
-                    ? "tooltip.voidcraft.stat.chambers_heavy_torpedo"
-                    : "tooltip.voidcraft.stat.chambers_missile"));
+            stats.add(stat(switch (grade) {
+                case CAPITAL -> "tooltip.voidcraft.stat.chambers_heavy_torpedo";
+                case SUPERCAPITAL -> "tooltip.voidcraft.stat.chambers_siege_torpedo";
+                case STRATEGIC -> "tooltip.voidcraft.stat.chambers_strategic_torpedo";
+                case LIGHT, STANDARD -> "tooltip.voidcraft.stat.chambers_missile";
+            }));
             stats.add(stat("tooltip.voidcraft.stat.watts", LauncherTuning.forKind(only, grade).launchPowerWatts()));
         }
         return tooltip(grade, stats);
@@ -146,8 +164,14 @@ public final class ComponentClassStats {
     public static ComponentClassTooltip reactorCore(ComponentGrade grade) {
         List<Component> stats = new ArrayList<>();
         stats.add(stat("tooltip.voidcraft.stat.output_watts", PowerBlockRatings.reactorCoreWatts(grade)));
-        if (grade != ComponentGrade.STANDARD) {
-            stats.add(stat("tooltip.voidcraft.stat.coolable"));
+        switch (grade) {
+            case LIGHT, CAPITAL -> stats.add(stat("tooltip.voidcraft.stat.coolable"));
+            // ADR-0174: the two larger cores are coolable only up to a continuous line below full output.
+            case SUPERCAPITAL, STRATEGIC -> stats.add(stat("tooltip.voidcraft.stat.coolable_line",
+                    coolableLinePercent(grade)));
+            case STANDARD -> {
+                // ADR-0017's warp-core profile, unchanged (#241)
+            }
         }
         return tooltip(grade, stats);
     }
@@ -166,6 +190,14 @@ public final class ComponentClassStats {
         }
         if (!ShieldEmitterSupport.canOvercharge(grade)) {
             stats.add(stat("tooltip.voidcraft.stat.no_overcharge"));
+        }
+        if (grade.aboveCapital()) {
+            dev.voidcraft.model.shield.ShieldTuning shields = dev.voidcraft.model.shield.ShieldTuning.defaults();
+            long nominal = (long) shields.perEmitterCapacityWattTicks()
+                    * ShieldEmitterSupport.weightPermille(grade) / 1000L;
+            long overcharged = nominal * shields.maxOverchargePermille() / 1000L;
+            stats.add(stat("tooltip.voidcraft.stat.shield_capacity", EnergyFormat.grouped(nominal),
+                    EnergyFormat.grouped(overcharged)));
         }
         return tooltip(grade, stats);
     }
@@ -191,6 +223,13 @@ public final class ComponentClassStats {
             stats.add(stat("tooltip.voidcraft.stat.life_support", factor(LifeSupportMath.capacityPermille(grade))));
         }
         return tooltip(grade, stats);
+    }
+
+    /** A warp coil (ADR-0171): its charging and sustaining draw and its speed against the standard coil. */
+    public static ComponentClassTooltip warpCoil(ComponentGrade grade) {
+        var tuning = dev.voidcraft.model.warp.WarpCoilRatings.tuningFor(grade);
+        return tooltip(grade, stat("tooltip.voidcraft.stat.warp_coil", tuning.chargeWatts(), tuning.sustainWatts(),
+                factor((int) Math.round(tuning.speedFactor() * 1000))));
     }
 
     /** An artificial-gravity generator: its field's reach and its draw (ADR-0079). */
@@ -270,8 +309,23 @@ public final class ComponentClassStats {
         List<Component> stats = ewar(grade);
         if (grade == ComponentGrade.CAPITAL) {
             stats.add(stat("tooltip.voidcraft.stat.decoy_rate"));
+        } else if (grade.aboveCapital()) {
+            stats.add(stat("tooltip.voidcraft.stat.decoy_rate_times", grade == ComponentGrade.SUPERCAPITAL ? 3 : 4));
         }
         return tooltip(grade, stats);
+    }
+
+    /**
+     * The share of a supercapital or strategic core's declared output its cooling sheds continuously, from the
+     * same profile the reactor runs (ADR-0174).
+     */
+    static int coolableLinePercent(ComponentGrade grade) {
+        dev.voidcraft.model.power.ReactorProfile profile =
+                dev.voidcraft.model.power.ReactorTuning.defaults().profileFor(PowerBlockRatings.reactorCoreWatts(grade),
+                        grade);
+        long sheddable = (long) profile.coolingRemovalPerTick() - profile.idleHeatPerTick();
+        long atFull = (long) PowerBlockRatings.reactorCoreWatts(grade) * profile.heatPerHundredWatts() / 100L;
+        return (int) Math.min(100L, sheddable * 100L / atFull);
     }
 
     private static List<Component> ewar(ComponentGrade grade) {

@@ -1,0 +1,13 @@
+[01:28:50] [Server thread/INFO] (voidcraft/f5-witness) F5WITNESS fixture ship=4 feet=BlockPos{x=-28669951, y=140, z=12290050} generators=2
+[01:28:51] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=36 view=THIRD_PERSON_BACK
+[01:28:54] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS physical ship phase=36 measuredSpeed=30.681046409048452 m/s
+[01:28:55] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS physical ship phase=36 measuredSpeed=30.681046409048452 m/s
+[01:28:55] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=36 group=12 view=THIRD_PERSON_BACK frames=89 models=89
+[01:28:55] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=37 view=THIRD_PERSON_FRONT
+[01:28:59] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS physical ship phase=37 measuredSpeed=46.05541090272509 m/s
+[01:29:00] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=37 group=12 view=THIRD_PERSON_FRONT frames=90 models=90
+[01:29:00] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=38 view=FIRST_PERSON
+[01:29:04] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS physical ship phase=38 measuredSpeed=31.719956818464606 m/s
+[01:29:04] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS physical ship phase=38 measuredSpeed=31.719956818464606 m/s
+[01:29:05] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=38 group=12 view=FIRST_PERSON frames=90 models=0
+[01:29:05] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS DONE GPU=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2

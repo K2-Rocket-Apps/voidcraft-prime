@@ -19,6 +19,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.drone.DroneCommand;
 import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
@@ -285,6 +286,8 @@ class FleetScenarioIntegrationTest {
                 new ScenarioRegistry().register(new FleetScenario()), harness.systems, stage);
         ScenarioRun run = fighting(harness, manager, stage, 1);
         ShipKey endeavour = run.context().ship(FleetScenario.ENDEAVOUR).key();
+        // This drill measures how long an unrepaired ship stays out. Its newly fitted drone waits for a crew order.
+        assertTrue(harness.drones.command(endeavour, new DroneCommand.SetAuto(false)).isEmpty());
         List<ComponentRecord> armament = new java.util.ArrayList<>(
                 harness.registry.byCapability(endeavour, WeaponTypes.WEAPON_MOUNT));
         armament.addAll(harness.registry.byCapability(endeavour, LauncherTypes.LAUNCHER_CAPABILITY));

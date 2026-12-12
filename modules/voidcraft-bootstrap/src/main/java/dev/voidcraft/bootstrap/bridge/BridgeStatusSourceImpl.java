@@ -178,7 +178,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     public Optional<int[]> engineeringStatus(ShipKey ship) {
         Optional<ReactorThermalView> last = reactors.last(ship);
         if (last.isEmpty() || last.get().reactors().isEmpty()) {
-            return Optional.empty();
+            return emergencyOnly(ship);
         }
         ReactorThermalView view = last.get();
         return Optional.of(engineeringStatusOf(ship, view, view.reactors().values().iterator().next()));
@@ -188,13 +188,14 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     public Optional<int[]> engineeringStatus(ShipKey ship, long reactor) {
         Optional<ReactorThermalView> last = reactors.last(ship);
         if (last.isEmpty()) {
-            return Optional.empty();
+            return emergencyOnly(ship);
         }
         ReactorThermalView view = last.get();
         return view.reactors().entrySet().stream()
                 .filter(entry -> entry.getKey().value() == reactor)
                 .findFirst()
-                .map(entry -> engineeringStatusOf(ship, view, entry.getValue()));
+                .map(entry -> engineeringStatusOf(ship, view, entry.getValue()))
+                .or(() -> emergencyOnly(ship));
     }
 
     /**
@@ -253,7 +254,38 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         out[BridgeStationBlockEntity.ENG_IDX_HEAT_WARNING_PERMILLE] = word(status.warningHeatPermille());
         out[BridgeStationBlockEntity.ENG_IDX_HEAT_CRITICAL_PERMILLE] = word(status.criticalHeatPermille());
         out[BridgeStationBlockEntity.ENG_IDX_ALARM_CAUSE] = status.alarmCause().ordinal();
+        putEmergency(ship, out);
         return out;
+    }
+
+    private Optional<int[]> emergencyOnly(ShipKey ship) {
+        if (emergencyPower == null || emergencyPower.status(ship).equals(
+                dev.voidcraft.model.power.EmergencyPowerStatus.OFF)) {
+            return Optional.empty();
+        }
+        int[] out = new int[BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE];
+        putEmergency(ship, out);
+        return Optional.of(out);
+    }
+
+    private void putEmergency(ShipKey ship, int[] out) {
+        if (emergencyPower != null) {
+            var emergency = emergencyPower.status(ship);
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_MODE] = emergency.mode().ordinal();
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_PHASE] = emergency.phase().ordinal();
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OPERATIONS] = word(emergency.operations());
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_STARVED] = word(emergency.starved());
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CLOSED] = word(emergency.autoClosed());
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OVERRIDES] = word(emergency.manualOverrides());
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_NETWORKS] = word(emergency.networks());
+            out[BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CANDIDATES] = word(emergency.candidates());
+        }
+    }
+
+    private dev.voidcraft.domain.power.EmergencyPowerController emergencyPower;
+
+    public void attachEmergencyPower(dev.voidcraft.domain.power.EmergencyPowerController controller) {
+        emergencyPower = java.util.Objects.requireNonNull(controller, "controller");
     }
 
     /** A status word is one menu slot, which vanilla carries as a signed short on a dedicated server. */
@@ -288,6 +320,11 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
      */
     public void attachEngagements(dev.voidcraft.application.automation.EngageAllAutomation engagements) {
         this.engagements = java.util.Objects.requireNonNull(engagements, "engagements");
+    }
+
+    @Override
+    public boolean engageNullstarEnabled(ShipKey ship) {
+        return engagements != null && engagements.nullstarEnabled(ship);
     }
 
     @Override
@@ -365,6 +402,9 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         out[BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT] = degradedActuatorCount(ship);
         out[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         out[BridgeStationBlockEntity.HELM_IDX_THROTTLE_PERMILLE] = helm.throttleOf(ship).permille();
+        if (helm.verticalOf(ship) == dev.voidcraft.model.helm.HoverVertical.FINE) {
+            out[BridgeStationBlockEntity.HELM_IDX_ASSISTS] |= BridgeStationBlockEntity.HELM_ASSIST_FINE_HOVER;
+        }
         out[BridgeStationBlockEntity.HELM_IDX_POWER] = BridgeStationBlockEntity.packPower(helm.distributionOf(ship));
         writeAutopilot(out, helm.autopilotOf(ship));
         return Optional.of(out);
@@ -557,6 +597,19 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         List<Long> keys = new ArrayList<>();
         for (var record : ArmamentSlots.weapons(components, ship)) {
             if (record.typeId().equals(dev.voidcraft.domain.weapon.WeaponTypes.NULLSTAR_MOUNT)) {
+                keys.add(record.key().value());
+            }
+        }
+        return List.copyOf(keys);
+    }
+
+    @Override
+    public List<Long> capitalFlakMountComponentKeys(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        List<Long> keys = new ArrayList<>();
+        for (var record : ArmamentSlots.weapons(components, ship)) {
+            if (record.typeId().equals(dev.voidcraft.domain.weapon.WeaponTypes.FLAK_MOUNT)
+                    && dev.voidcraft.model.weapon.FlakTuning.barrageAllowed(record.grade())) {
                 keys.add(record.key().value());
             }
         }

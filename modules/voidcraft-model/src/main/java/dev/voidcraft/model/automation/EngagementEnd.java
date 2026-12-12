@@ -74,6 +74,8 @@ public enum EngagementEnd {
             case MANUAL_INPUT -> Optional.of(MANUAL_HELM);
             case CONTROL_LOST -> Optional.of(CONTROL_LOST);
             case SHIP_UNLOADED -> Optional.of(SHIP_UNLOADED);
+            // ADR-0171: the crew took her to warp; whatever the automation was flying, it no longer has her.
+            case WARP -> Optional.of(CONTROL_LOST);
             case COMMANDED_OFF -> Optional.empty();
         };
     }

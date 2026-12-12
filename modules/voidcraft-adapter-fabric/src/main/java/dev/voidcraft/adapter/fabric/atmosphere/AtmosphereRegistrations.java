@@ -27,12 +27,15 @@ public final class AtmosphereRegistrations {
     /** Issue #271's classes: half and four times a standard unit's gas and watts. */
     public static final Block LIFE_SUPPORT_UNIT_LIGHT_BLOCK = lifeSupport(2.25f, 7.0f, ComponentGrade.LIGHT);
     public static final Block LIFE_SUPPORT_UNIT_CAPITAL_BLOCK = lifeSupport(4.5f, 13.5f, ComponentGrade.CAPITAL);
+    public static final Block LIFE_SUPPORT_UNIT_SUPERCAPITAL_BLOCK =
+            lifeSupport(4.5f, 13.5f, ComponentGrade.SUPERCAPITAL);
+    public static final Block LIFE_SUPPORT_UNIT_STRATEGIC_BLOCK = lifeSupport(4.5f, 13.5f, ComponentGrade.STRATEGIC);
     public static final Block BULKHEAD_PLATING_BLOCK = block(
             MapColor.COLOR_GRAY, 5.0f, 12.0f, SoundType.METAL);
     public static final Block VIEWPORT_PANEL_BLOCK = block(
             MapColor.COLOR_LIGHT_BLUE, 2.0f, 6.0f, SoundType.GLASS);
-    public static final Block ATMOSPHERE_VENT_BLOCK = block(
-            MapColor.COLOR_LIGHT_GRAY, 2.0f, 6.0f, SoundType.METAL);
+    public static final Block ATMOSPHERE_VENT_BLOCK = new dev.voidcraft.adapter.fabric.audio.AmbientBlock(
+            blockProperties(MapColor.COLOR_LIGHT_GRAY, 2.0f, 6.0f, SoundType.METAL));
 
     /**
      * Issue #129's airlock controller: an ordinary solid machine block.
@@ -60,6 +63,8 @@ public final class AtmosphereRegistrations {
         registerBlock(AtmosphereIds.AIRLOCK_CONTROLLER, AIRLOCK_CONTROLLER_BLOCK);
         registerBlock(AtmosphereIds.LIFE_SUPPORT_UNIT_LIGHT, LIFE_SUPPORT_UNIT_LIGHT_BLOCK);
         registerBlock(AtmosphereIds.LIFE_SUPPORT_UNIT_CAPITAL, LIFE_SUPPORT_UNIT_CAPITAL_BLOCK);
+        registerBlock(AtmosphereIds.LIFE_SUPPORT_UNIT_SUPERCAPITAL, LIFE_SUPPORT_UNIT_SUPERCAPITAL_BLOCK);
+        registerBlock(AtmosphereIds.LIFE_SUPPORT_UNIT_STRATEGIC, LIFE_SUPPORT_UNIT_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(PRESSURE_DOOR_BLOCK);
             entries.accept(BLAST_DOOR_BLOCK);
@@ -70,6 +75,8 @@ public final class AtmosphereRegistrations {
             entries.accept(AIRLOCK_CONTROLLER_BLOCK);
             entries.accept(LIFE_SUPPORT_UNIT_LIGHT_BLOCK);
             entries.accept(LIFE_SUPPORT_UNIT_CAPITAL_BLOCK);
+            entries.accept(LIFE_SUPPORT_UNIT_SUPERCAPITAL_BLOCK);
+            entries.accept(LIFE_SUPPORT_UNIT_STRATEGIC_BLOCK);
         });
     }
 

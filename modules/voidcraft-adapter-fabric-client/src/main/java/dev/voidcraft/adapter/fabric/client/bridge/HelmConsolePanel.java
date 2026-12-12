@@ -100,6 +100,8 @@ public final class HelmConsolePanel {
     static final int POWER_FACTOR_WIDTH = 40;
     static final int POWER_PIP_GAP = 2;
     static final int POWER_BALANCE_WIDTH = 70;
+    /** How much wider than BALANCE the FINE HOVER key is, for its longer label. */
+    static final int FINE_HOVER_EXTRA = 10;
 
     private HelmConsolePanel() {
     }
@@ -172,6 +174,16 @@ public final class HelmConsolePanel {
     }
 
     /**
+     * The NAV page's STAR MAP key (Issue #42, ADR-0169 D7), under the keypad's chat hint: it opens the Helm's star map
+     * over the console. It is this screen's own and sends no menu button.
+     *
+     * @return its slot, relative to the panel's top-left corner
+     */
+    public static Slot starMapKey() {
+        return new Slot(RIGHT_X, CHAT_HINT_Y + ROW + 1, COLUMN_WIDTH, BUTTON_HEIGHT);
+    }
+
+    /**
      * The keys drawn on one page, besides the common ones.
      *
      * @param page the page
@@ -224,6 +236,10 @@ public final class HelmConsolePanel {
         }
         keys.add(new Placed("voidcraft.helm.power.balance", HelmNavKeys.POWER_BALANCE, new Slot(
                 RIGHT_X + COLUMN_WIDTH - POWER_BALANCE_WIDTH, POWER_TOP, POWER_BALANCE_WIDTH, BUTTON_HEIGHT)));
+        // ADR-0064 Amendment 1: beside BALANCE, under the attitude keys, on the page whose Up and Down it changes.
+        keys.add(new Placed(HelmNavKeys.FINE_HOVER.translationKey(), HelmNavKeys.FINE_HOVER.buttonId(), new Slot(
+                RIGHT_X + COLUMN_WIDTH - 2 * POWER_BALANCE_WIDTH - GAP - FINE_HOVER_EXTRA, POWER_TOP,
+                POWER_BALANCE_WIDTH + FINE_HOVER_EXTRA, BUTTON_HEIGHT)));
         return List.copyOf(keys);
     }
 

@@ -62,6 +62,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `./gradlew checkForceEvidence` | the committed Issue #11 force/torque/backend evidence still satisfies its acceptance criteria |
   | `./gradlew test` (`ClientAssetCompletenessTest`) | every registered `voidcraft:` block/item has a resolvable blockstate/model and lang key, and every `CombatCue` has a registered sound event, a `sounds.json` entry, a subtitle, and valid mono Ogg files ([`docs/combat-audio.md`](docs/combat-audio.md)) |
   | `scripts/dedicated-server-smoke.sh` | headless server boots, loads the mod, and shuts down cleanly |
+  | `scripts/collision-range-smoke.sh [case ...]` | Issue #659/A6's real collision range: drop, 10,000-tick rest, miss, 5/10/30/100/300 m/s, three repetitions with variance; `collision-range-judge.py` refuses incomplete/overflowed traces. `COLLISION_CLIENT=1` adds a real Xvfb camera (free display >=101). `scripts/gate-failure-experiments.sh --collision-only` halves the real launch in a disposable source copy and requires measured-speed failure. Shares Gradle outputs: run nothing else meanwhile; see [`docs/collision-range.md`](docs/collision-range.md) |
   | `scripts/client-smoke.sh` | development client starts under Xvfb without errors |
   | `scripts/shield-boundary-tnt-smoke.sh` | Issue #267/#410's live two-ship block-built TNT acceptance, with one real client under Xvfb: moving external TNT stops at a charged bubble once, successive contacts collapse the face, a later blast reaches roof stone, inside-bubble TNT bypasses charge, and the client's framebuffer changes at impact (CI runs it as `shield-boundary-tnt-live`; [ADR-0108](docs/decisions/0108-shield-contact-and-world-block-impacts.md)) |
   | `scripts/world-block-weapons-smoke.sh` | Issue #410's dedicated-server and real-client check: a beam removes one ordinary glass world block, an unbreakable bedrock wall stops the next shot intact, and both authoritative tracer endpoints land at the wall. |
@@ -76,11 +77,17 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/match-loop-smoke.sh` | Issue #313's live acceptance for the production match runtime ([ADR-0122](docs/decisions/0122-production-match-runtime.md)): a dedicated server started **without** `-Dvoidcraft.devCommands`, two consecutive matches started with `vcadmin match start` at the console, using the operator config file, each going STAGING -> COUNTDOWN -> LIVE -> ENDED (a time-limit DRAW) -> RESETTING -> IDLE by itself, with no reset problem, no ship active and `forceload query` back to its baseline after each; PASS/FAIL per assertion in `build/reports/runtime/match-loop-smoke.txt` |
   | `scripts/match-block-guard-smoke.sh` | Issue #314's live check of the match block guard ([ADR-0123](docs/decisions/0123-match-sides-crew-gated-consoles-and-side-claims.md) D5), on a dedicated server with `-Dvoidcraft.devCommands`: `/voidcraftdev match guardprobe` has a server-side Fabric `FakePlayer` in Survival break, place stone, pour water and light fire through `ServerPlayerGameMode.destroyBlock`, `useItemOn` and `BucketItem.emptyContents`, so the real callbacks and mixins decide. With no match an arena cell and a control cell outside it take all four; while a match is LIVE all four are refused in the arena and on both match ships, and the control still takes them; after the reset the arena takes them again. PASS/FAIL per assertion in `build/reports/runtime/match-block-guard-smoke.txt` |
   | `scripts/arena-crash-recovery-smoke.sh` | Issue #315's live acceptance for the fixed match arena ([ADR-0124](docs/decisions/0124-fixed-match-arena-reset-and-crash-sweep.md)), judged by `scripts/arena-crash-recovery-judge.py`: a match in `voidcraft:space` (no pads, side B turned bow-to-bow by `/vs teleport`) killed with `kill -KILL` mid-match after tagged crew stand-ins were summoned; on the next boot the crash sweep's line names both ships, the forced chunks and both stand-ins, and `forceload query`, the engine's `voidcraft-match-*` ships and the crew count are all empty; then ten matches each reset "verified clean" with the world folder's growth recorded; then (`fly`, developer flag) a ship flown out of a small play volume is warned, counted out after 10 s and the match ends on it, and #294 is re-run for a spawned Endeavour. `ARENA_PHASES` picks `crash`, `recover`, `fly`; `ARENA_CLIENT=1` adds one real client under Xvfb to the `fly` boot |
+  | `scripts/crew-speed-smoke.sh` | Issue #513's live check ([ADR-0079](docs/decisions/0079-artificial-gravity-and-inertial-dampers.md) Amendment 1) on a dedicated server with one real client under Xvfb (`:84`), judged by `scripts/crew-speed-judge.py` with PASS/FAIL per hull: each hull in `CREW_SPEED_SHIPS` is spawned in `voidcraft:space`, the client boards her beside a gravity generator and walks her deck with the movement keys while the Helm drives her through `CREW_SPEED_SPEEDS` (25 to 250 m/s, with a turn), and no release may happen until every generator is removed under way, which must release with `NO_FIELD`. `CREW_SPEED_POSE=off` is the before half. Shares Gradle's build outputs: run nothing else meanwhile ([`verification/issue-513-crew-speed/`](verification/issue-513-crew-speed/README.md)) |
   | `scripts/multiplayer-ship-sync-smoke.sh` | [ADR-0145](docs/decisions/0145-one-valkyrien-skies-identity-per-player-across-respawns.md)'s live acceptance with **two real clients** under Xvfb (`:93`, `:92`), on a dedicated server or (`SHIP_SYNC_HOST=integrated`) with client A hosting its own world opened to LAN, judged by `scripts/multiplayer-ship-sync-judge.py` with PASS/FAIL per assertion. It replays the 2026-10-30 playtest: ships spawned in `voidcraft:space`, a player suffocated in vacuum twice and `/kill`ed once (each time respawned in the overworld and `/tp`'d back), three never-seen ships despawned in one tick, a dimension round trip, and a reconnect followed by another death. Harness-only mixins log every ship create and remove the server sends and every one each client applies. At 13 checks each client must hold exactly what it was sent and no ship of another dimension, and no client may log a duplicate create or an unknown-ship delta. `SHIP_SYNC_WITHOUT_FIX=1` takes the fix's two mixins out for the before half ([`verification/multiplayer-ship-sync/`](verification/multiplayer-ship-sync/README.md)) |
   | `scripts/multiplayer-ship-columns-smoke.sh` | [ADR-0146](docs/decisions/0146-every-player-sent-the-same-ship-data-delta.md)'s live acceptance with **two real clients** under Xvfb (`:91`, `:90`), with client A hosting its own world opened to LAN (default) or on a dedicated server (`SHIP_COLUMNS_HOST=dedicated`), judged by `scripts/multiplayer-ship-columns-judge.py` with PASS/FAIL per assertion. B spawns an Endeavour, A a Strake and B a second Strake beside both players; at the check each client's census of every ship (active chunk columns, blocks and their digest, solid columns not drawn, shipyard box) must equal the server's, each client's first create of a ship must predate her growth (so a run cannot pass without exercising the defect), and a witness on VS's network pass (`Et.i()`) must show players diffed for the same ships sent the same bytes (length and CRC32). Each ship is checked and photographed beside both players. `SHIP_COLUMNS_WITHOUT_FIX=1` takes the fix's mixin out for the before half ([`verification/multiplayer-ship-columns/`](verification/multiplayer-ship-columns/README.md)) |
   | `scripts/automation-console-smoke.sh` | ADR-0147's live check of the Automation Console on a dedicated server over two boots: Return Fire switched off per ship, a starter rule added, switched on and RUN, its ALL STOP pressed from a server seat at the cascade hull's own Helm and applied, and the rules and switches back from `<world>/voidcraft/automation/` after a restart, the file deleted once the ship is back to every switch on and no rules. Waiting for a pilot, a hit-triggered rule and match suspension are `ShipAutomationIntegrationTest` |
   | `scripts/torpedo-cascade-smoke.sh` | a real torpedo, fired through the Tactical station pipeline on four dedicated-server boots, breaches Issue #31's hull, isolates its forward power run, closes its blast door, and survives restarts — including one mid-cascade — with nothing lost or repeated ([ADR-0055](docs/decisions/0055-live-fire-server-seats-and-the-cascade-rig.md)) |
   | `scripts/bug-recorder-smoke.sh` | Issue #607's live acceptance for the Bug Recorder ([ADR-0159](docs/decisions/0159-bug-recorder-and-replay.md)), on a dedicated server with one real client under Xvfb (`:89`) driven by `verification/bug-recorder/RecorderDriver.java.txt`, judged by `scripts/bug-recorder-judge.py` with PASS/FAIL per assertion: the Endeavour's Tactical and Helm presses and a fixture plate's Tactical presses recorded through the recorder screen's own buttons, each press joined to the console it reached, its submit and its drain; a marked incident; the exported ZIP's files and no chat; the recording replayed and compared; the Detailed scope's menu data; a deopped player refused the server trace; frame and tick percentiles off, Normal and Detailed. `BUG_REPLAY=<recording.json>` replays a given file instead. Shares Gradle's build outputs: run nothing else meanwhile |
+  | `python3 scripts/protected-jar-live.py` | not part of `build`: Issue #702's protected jar run the way a jar is run (a packaged dedicated server and Loom's production client, never `runServer`/`runClient`), beside the unprotected jar: ship systems and a flight on a fixture hull; `scenario dogfight` fought by a protected client against a protected and an unprotected server, with the protected jar's mixins applied to exactly the unprotected jar's targets; Sodium and Iris; pre-obfuscation V1/V2/V3 crew fixtures decoded through the mapping and a ReTrace; a Vineflower decompilation; and the Tempest's whole-tick cost. See [`verification/protected-jar/README.md`](verification/protected-jar/README.md) |
+  | `./gradlew verifyProtectedJar` | not part of `build`: Issue #702's protected jar (`protectedJar`: ProGuard, rename only, after `remapJar`, against the intermediary Minecraft widened as at run time) checked against its input by `scripts/protected-jar-check.py`: resources byte-identical, every inventory class kept as its rule says, most classes and methods renamed, no local variable tables, line numbers and reflective attributes kept ([`docs/obfuscation.md`](docs/obfuscation.md), [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md)). The mapping in `build/obfuscation/` is private |
+  | `python3 scripts/check-player-download.py <jar> --sha256 <hex>` | not part of `build`: whether one jar may be served to players (Issue #702 stage 4): its SHA-256 is the tested one, it is a `-protected.jar` with no source and no mapping, carries `META-INF/LICENSE`, and most classes are renamed. The protected jar passes; the unprotected and sources jars fail. See [`docs/obfuscation-release.md`](docs/obfuscation-release.md) |
+  | `python3 scripts/planet-transition-smoke.py --round-trip` | Issue #39's live planet transition acceptance ([ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)), on a dedicated server with **two real clients** under Xvfb (`:86`, `:85`), judged by `python3 scripts/planet-transition-judge.py round-trip` with PASS/FAIL per assertion: a two-deck powered hull with two chests is captured from Earth's upper orbit into the Overworld and released back to space twice (one native move each, engine and hull census agreeing on the owner, component/power/cargo digests matching, velocities surviving the move, one ship identity, cargo and crew inventories exactly once), lands by ordinary physics, leaves B behind in space and on the surface, and places A, offline during the ascent, aboard when A rejoins. `--fault-matrix` kills the server with SIGKILL at every durable stage and judges recovery (`... fault-matrix`); `--boot-guard` checks corrupt and newer journals keep the world closed (`... boot-guard`). The client witness is copied in for the run: run nothing else under Gradle meanwhile. See [`verification/issue-39-planets/runtime/README.md`](verification/issue-39-planets/runtime/README.md) |
+  | `python scripts/planet-visuals-live.py [--scenario cap-disc\|cubes-off]` | Issue #40's live acceptance for planet visuals ([ADR-0168](docs/decisions/0168-planet-category-visuals-lod-and-diagnostics.md)), on **whatever display and GPU the machine has, Windows or Linux** (not Xvfb; run it where a real GPU is): one real client with its own singleplayer world, the showcase pack ([`verification/issue-40-planets/showcase-pack.json`](verification/issue-40-planets/showcase-pack.json)) loaded as operator content, and a witness that aims, shoots and sends commands. PASS/FAIL per assertion from the client's own log: the GL renderer (a software one is flagged); every showcase body aimed at and its frame not blank; `/voidcraftsky` naming every surface category; Gaia simple, then full, then larger at 1,200, 400 and 120 km; Luna and Jove full as cubes close up; looking straight up culls bodies as off screen; standing 150 km from Gaia on the line from Glare culls Glare as occluded; the external (third-person) view shows the same tiers and turn; the server's `space bodies` naming nine bodies and refusing no look; a real resource reload with a wrong-size map on the pack list, named once per load and ignored; and a frame-rate sample with vsync off. `--scenario cap-disc` (`-Dvoidcraft.space.bodyDetail=disc`) and `--scenario cubes-off` (`-Dvoidcraft.space.cubeBodies=off`) check the setting paths and print their frame rates beside the full one. `--keep` writes 960-pixel JPEGs under `verification/issue-40-planets/live/<tag>/`. It installs the witness for the run and removes it, and shares Gradle's outputs: run nothing else meanwhile. Results are in [`verification/issue-40-planets/README.md`](verification/issue-40-planets/README.md) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
   | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco and the 244,000-block USS Tempest built, fitted and boarded through `scenario sandbox ship cosco` and `... ship tempest` ([`docs/uss-cosco.md`](docs/uss-cosco.md), [`docs/uss-tempest.md`](docs/uss-tempest.md)) |
 
@@ -97,9 +104,32 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   otherwise and would need a superseding record to match. When a record demands a
   review that did not happen, say so and name what the work *was* reviewed by;
   never relabel a same-family review as cross-model to close a checklist item.
+- **Every new feature is checked for Lumen** (owner's rule, 2026-11-28). When a change adds or changes something
+  a crew member can do or read at a console (a station command kind, a console page, a status a console shows),
+  decide in the same change whether Lumen, the ship computer, should be able to do or read it too. If it should,
+  add the tool in the same pull request: an action is exactly the station command a console key already sends,
+  through `ConsoleActionTool` (so the seat's role, lease, claims and every consent the feature needs, such as a
+  crew member's agreement, the Captain's authorization or a server config switch, still decide it), and a read
+  shows only what that console shows its own seat. Add a `voidcraft_manual` topic when the feature needs
+  explaining, and keep the catalog under `LumenReply.MAX_TOOLS` by giving a family one tool with a choice rather
+  than one tool per key. If Lumen should not have it (for example it bypasses a person's consent, or reveals what
+  the crew cannot see), say why in the pull request. See [`docs/lumen.md`](docs/lumen.md) ("Tools").
 - Profile before claiming a performance improvement. Include fixture, hardware/runtime context, before/after measurements, percentiles, allocation/network data where relevant, and the profiler or harness used.
 - For asynchronous work, prove that snapshots are immutable or safely owned, budgets are bounded, cancellation/staleness is handled, and world mutation returns to the authoritative server thread.
 - Validate client-only and dedicated-server paths separately whenever rendering, networking, classloading, native libraries, or environment detection is involved.
+- **Owner's rule (2026-11-29): anything that touches the operating system must be double- and triple-checked to work
+  on both Windows and Linux.** That covers files and directories (fsync, directory channels, atomic moves, locks,
+  path case, separators, reserved names), processes, native libraries, sockets and environment detection. The owner
+  plays on Windows; every live rig here runs on Linux. ADR-0170 A6 is why: `DurablePlanetFile` forced a directory
+  with `FileChannel.open(dir, READ)`, which Windows refuses, so on Windows Earth, Luna and Mars never bound and no
+  ship ever crossed, while every Linux test and live run passed. For such a change:
+  - write Java tests that exercise the Windows behaviour (inject the exception Windows throws, e.g.
+    `AccessDeniedException` from opening a directory) and the Linux behaviour, as `DurablePlanetFileWindowsTest` does;
+  - run the whole test suite (`./gradlew build`), not only the new tests;
+  - follow the existing cross-platform pattern rather than inventing one (every other store already tolerates the
+    missing directory force on Windows);
+  - say plainly in the pull request which platforms were actually run, and ask the owner for a Windows run when
+    none was.
 - Reuse the `voidcraft-prime-shared-runner` concurrency group on self-hosted workflows until `docs/RUNNERS.md` records an approved capacity change. Do not run untrusted fork code on the persistent runner pool.
 
 ## Documentation and project state
@@ -117,6 +147,35 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `/vcadmin`, and match health records.
 
 ## Developer tooling
+
+- **Repair drone navigation** (#803): [the runtime contract and live matrix](docs/drone-navigation.md) describes
+  bounded planning, shape/world collision, retained jobs, traffic and console diagnostics. Use
+  [`verification/repair-drone-live/bastion/README.md`](verification/repair-drone-live/bastion/README.md) for the
+  selected-ship material-and-redock witness. A passed judge fixture or compiled witness is not live acceptance.
+
+- **Adaptive viewscreen verification** (#626): `python3 verification/issue-626-adaptive-viewscreens/capture.py`
+  checks native picture sizes, GL state, pass on/off samples and 50 preset transitions using an isolated compiled
+  client copy. Generate normal client launch metadata first and run no Gradle work during capture. See
+  [`verification/issue-626-adaptive-viewscreens/README.md`](verification/issue-626-adaptive-viewscreens/README.md);
+  the owner deferred real GPU qualification to a local laptop agent, so #626 remains open for it.
+
+- **Hull surface index** (#661/A8, [ADR-0164](docs/decisions/0164-hull-surface-index.md)): `HullSurfaceIndex` answers
+  which cells of a demanded hull near a ship-local box are occupied and exterior, exact on every hull (Cosco included),
+  `UNKNOWN`/`STALE` when it does not know. Consumers act only on `CURRENT`. `/voidcraftdev surface <ship> demand|query`
+  and `inspect surface <ship>`; see [`docs/dev-commands.md`](docs/dev-commands.md). Capital measurements are
+  `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`).
+
+- **Collision range** (#659/A6): `/voidcraftdev collide` builds its own terrain/material fixtures, launches or observes
+  one/two ships and records raw physics steps and bounded block digests. Reset owns only its fixtures, ships and new
+  chunk tickets. [Commands, limits and evidence](docs/collision-range.md); no damage, no A2 witness and no capital
+  claim while #599 is open. `CollisionBodyPort` is the developer seam; engine types remain in `VsCollisionBodies`.
+
+- **Engine contact feasibility** (#644/A1, [ADR-0166](docs/decisions/0166-engine-contact-feasibility.md)): range
+  recordings are schema 3 and carry the engine's own `@VsBeta` collision events raw (`VsNativeContacts`, listeners
+  only while a case records). Krunch Classic, the default, reports none; no backend reports an impulse.
+  `scripts/collision-range-smoke.sh a1-...` runs the feasibility cases (`COLLISION_BACKEND=KRUNCH_JOLT|KRUNCH_PHYSX`,
+  `COLLISION_WORLD_RESIDENCY=false`); `scripts/collision-feasibility-analyze.py` prints every ADR number, and
+  `--compare` two runs. Evidence: `verification/collision-feasibility/`. Same Gradle rule as the range.
 
 - `python scripts/helm-camera-smoke.py --prepare` runs Issue #518's real-client moving-hull camera checks;
   `--negative` reproduces the unchecked eye in generated classes only. Run without concurrent Gradle work.
@@ -407,7 +466,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `scripts/capital-rest-pose.sh <cosco|tempest> [runs]` reads either hull's rest pose from a real dedicated server over
   N boots and fails outside a 1.0 degree tolerance; `-Dvoidcraft.scenario.drydockClamp=off` (`CAPITAL_REST_CLAMP=off`)
   restores the free release it was measured against. `docs/uss-tempest.md` ("Her rest pose") has the numbers.
-  `CapitalHullBound.CELLS` (2,000,000) is the one shared voxel-bound cutoff for ADR-0082's aerodynamics rule, for every hull.
+  ADR-0082 Amendment 3 applies the same performance rule to every hull: `CapitalHullBound.CELLS` (2,000,000)
+  bounding cells or `WORKLOAD_BLOCKS` (150,000) known occupied blocks. Streamed construction announces its
+  materialized workload before writes; a plain persisted marker and the supported load event protect replacement
+  controllers before their first physics frame. Existing unmarked hulls use a bounded resident lower-bound count;
+  incomplete reads remain retryable, and cached chunk identities are released on qualification or unload.
   Since Issue #338 (ADR-0082 Amendment 2) the adapter also empties, up to 32,768 events or 2 ms a tick per ship and
   never while the engine's own step could still be taking them (it waits for the physics callback to fire four times
   after the disable), the block-change queue Valkyrien Skies keeps filling on a capital hull's disabled drag
@@ -594,6 +657,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`SPACE_VISUALS_PROPS`, `SPACE_VISUALS_TAG`), and `python3 scripts/space-visual-scale.py` checks every visual radius
   against the approved apparent sizes. See [`docs/space-visuals-plan.md`](docs/space-visuals-plan.md) and
   [ADR-0126](docs/decisions/0126-space-visuals-presentation-and-cube-celestials.md).
+- `/voidcraftdev ship space <here|id> [x y z]` (Issue #745) sends a ship and every player standing aboard her to
+  `voidcraft:space` through the planet transfer's fenced native move and crew placement (`DevSpaceRelocation`,
+  `VsShipAdapter.beginDeveloperRelocation`); `ship overworld <here|id> [x y z]` brings her back (by default to where
+  she left), and `ship space status` says how either went. No journal, so no crash recovery. See
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Sending a ship to space and back"). `scripts/ship-space-smoke.sh` is its live
+  check with one real client under Xvfb (`:83`), judged by `scripts/ship-space-judge.py`; same Gradle rule.
 - `/voidcraftdev space go [x y z]` puts the player who runs it in `voidcraft:space` (the default arrival is in front of the
   default pack's Cradle), and vanilla's `/execute in minecraft:overworld run tp @s ...` brings them back.
 - `/voidcraftdev space content status|reload` and `/voidcraftdev space objects near|inspect` (Issue #38,
@@ -765,6 +834,21 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `<game dir>/voidcraft/bug-reports/`, and Replay Latest (or `-Dvoidcraft.bugReplay=<file>`) plays a recording back
   through the client's own paths and writes `replay-comparison.md`, never claiming determinism. When the owner
   reports a hard-to-reproduce bug, ask for that ZIP first.
+- **Obfuscation inventory** (Issue #702, [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md),
+  [`docs/obfuscation.md`](docs/obfuscation.md)): `obfuscation/voidcraft.pro` and the generated
+  `obfuscation/compatibility-inventory.pro` are the ProGuard rules for the protected jar. `ObfuscationInventoryTest`
+  (part of `build`) fails when a new mixin, crew record, Lumen-rendered record or screen is not in the inventory;
+  run `./gradlew writeObfuscationInventory` and review the diff.
+- **Recorded sound set** ([`docs/combat-audio.md`](docs/combat-audio.md), "The recorded sound set"): the flak, phaser,
+  beam, spinal, Nullstar, hull-impact and alert cues are layered from CC0 recordings by
+  `python3 scripts/render-recorded-sounds.py <sources>` ([`docs/audio-sources.md`](docs/audio-sources.md) lists every
+  pack and file; a new source must be CC0 and recorded there). The samples they replaced stay under `sounds/classic/`
+  for the menu's **Use old sounds** switch (`SoundSet`, `SoundSetHolder`). Shield cues are the owner's to choose and
+  were not changed. The owner judges sound by ear: do not present a measurement as proof a sound is right.
+  The ship's standing and mechanical sounds are `ShipSoundscapeClient` (three `LoopMixer`s: machines, turret motors,
+  Nullstars in flight). A machine block is heard because its client display tick reports it (`ShipAmbience`,
+  `AmbientBlock`), a door or airlock because the server sends `voidcraft:ship_cue` (`ShipCuePacket`), and any sound
+  at a block on a ship must go through `ShipPoints`: shipyard coordinates are out of everyone's earshot.
 - When you add developer-only tooling like this (diagnostic commands, fixture harnesses, debug
   flags), document it in `docs/` and add a short pointer here so the next contributor sees it
   exists without having to rediscover it from source.
@@ -920,9 +1004,113 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   puts them on her roof as a player does, placed by hand (ADR-0048 Amendment 1); `--placed none --expect-dorsal
   report` records where unplaced ones go. It needs `build/endeavour-roof.csv` from `EndeavourShieldStackingTest`. Run nothing else
   under Gradle meanwhile.
+- **Collision witnesses** (Issue #645, A2, [collision reference](docs/collisions.md)): P1 drains bounded dimension
+  callbacks and P3 checks swept occupied cells against resident geometry and the measured body response. The existing
+  range's `a2-*` cases verify the witness. [ADR-0166](docs/decisions/0166-engine-contact-feasibility.md) records
+  the backend measurements and the restrictions on damage.
+- **Collision configuration** (Issue #660, A7, [`docs/collisions.md`](docs/collisions.md)): `CollisionConfig` is the one
+  object every collision issue reads: nine gates (all off until their behaviour lands, `CollisionGate.IMPLEMENTED`),
+  per-dimension switches, caps with ceilings in code, and the one joule-to-EU boundary, `MechanicalToGameEnergy`
+  (refuses until `config/voidcraft-collision.properties` carries a calibration; never 1:1; rounds toward less damage).
+  `-Dvoidcraft.collision=off` is the kill switch; a bad file leaves collisions off. `/voidcraftdev collision config
+  [reload]` prints the effective values and their origins; `scripts/collision-config-smoke.sh` boots a dedicated server
+  with a missing, corrupt, newer-version and premature-gate file and the kill switch. An implementing issue adds its
+  gate to `CollisionGate.IMPLEMENTED`; nothing may convert joules to EU except `MechanicalToGameEnergy`.
+- **Contact mathematics** (Issue #646, A3, [`docs/collisions.md`](docs/collisions.md)): `ContactMath` is the pure
+  kernel for one contact patch (point velocities, effective mass, ideal impulse, joule ledger, authorized crush work)
+  and `ContactWorkBudget` the shared A+B ceiling. Model-axes inertia, B-to-A normal, fixed bodies at inverse mass zero.
+  `python3 scripts/collision-contact-golden.py` recomputes its golden values in exact rationals.
+- **Contact episodes** (Issue #647, A4, [ADR-0169](docs/decisions/0169-contact-episodes-work-ledger-and-the-two-ship-coordinator.md),
+  [`docs/collisions.md`](docs/collisions.md)): `ContactEpisodeBook` turns A2's witnesses into one impact pulse per real
+  crash (separation only on measured poses), keeps each episode's integer joule ledger, and saves live episodes in
+  `<world>/voidcraft/collision/ship-<key>.episodes`. P7 `reserve` and P8 `acknowledge` are the only way work is consumed;
+  a later damage issue must use them, not a contact cache of its own. `/voidcraftdev collision episodes [trace]` prints
+  it; `scripts/collision-range-smoke.sh a4-ground a4-ships` is its live check (same Gradle rule as the range).
+- **Collision diagnostics** (Issue #662, A9): `/voidcraftdev inspect collision <ship> [episode]` and
+  `/voidcraftdev collision stats [reset]` read bounded retained evidence, work ledgers and the server tick sample;
+  collision lifecycle events join the Bug Recorder trace. See [Reading a collision](docs/dev-commands.md#reading-a-collision).
+- **Structural shock** (Issue #679, D3, [`docs/collisions.md`](docs/collisions.md)): `gate.structuralShock` and
+  `caps.shock_permille` reserve a share of a ground crash's first slice for `StructuralShock`, which costs nearby
+  components health in the same P7/P8 transaction and never removes a block. `scripts/collision-range-smoke.sh
+  d3-drop-engine-40` is its live case (same Gradle rule as the range).
+- **Collision events** (Issue #683, E1, [`docs/collisions.md`](docs/collisions.md)): committed crush and scrape slices
+  become `CollisionCue`s (`CollisionCueBook`, 64 a tick), sent on `voidcraft:collision_event` (`CollisionEventWire`, 16
+  a packet) to players within 160 m who are not kept out by stealth, and drawn by `CollisionEffectsClient` from the
+  shared hull-spark budget. `-Dvoidcraft.collisionVfx=off` draws none; `collision stats` prints what was sent.
+- **Kinetic shields** (Issue #672, C5, [ADR-0179](docs/decisions/0179-kinetic-shield-barrier.md)): with
+  `gate.kineticShields` on, `KineticShieldBarrier` (P8) drains a charged bubble face against another hull's closing
+  energy and stops or slows it with a one-time `ActuatorFrame.impulse`, applied on the frame's first physics step only.
+  `collision stats` prints its counters and last contacts. Any new kinetic effect on a ship rides that impulse, never
+  a per-tick wrench a stalled server would repeat.
+- **Planet transitions** (Issue #39, [ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)):
+  `/voidcraftdev planet bind-earth|park|board|approach|where|status|cancel` drives the staged space-to-surface prototype
+  (`PlanetRuntime` over `PlanetTransferCoordinator`); `-Dvoidcraft.planet.faultPause=<stage>` holds a transfer at a
+  durable point for a crash test. See [`docs/dev-commands.md`](docs/dev-commands.md) ("Planet transitions").
+- **Production planet handoff** (Issue #41, [ADR-0170](docs/decisions/0170-production-planet-handoff.md)): a pilot asks
+  with `/helm orbit enter [<face> <u> <v>]|leave|cancel` (`voidcraft:nav.planet_transition`; automation and #42/#43
+  submit the same command from a server seat, `/voidcraftdev planet request <ship> ...`); `PlanetTransitionValidator`
+  refuses by name. Insertion from 290 km, every surface-world ship classified and released by climbing, non-player
+  passengers by UUID, the arrival walk, `TransferCompatibility` participants (`planet compat`, `/vcadmin planet
+  compat`), crew-only progress on `voidcraft:planet_transition`, `config/voidcraft-planets.properties`.
+  `python3 scripts/planet-transition-smoke.py --production` judged by `... judge.py production`; same Gradle rule.
+- **Endeavour-class planet crossings** ([ADR-0170](docs/decisions/0170-production-planet-handoff.md) Amendment 1):
+  the hull limit is 4,096 blocks in 16 shipyard columns (all three Endeavours cross; the Strake does not), hover climbs
+  and sinks on `ClearAirCorridor`'s curve above a world's build height + 256 m (up to 200 m/s; `inspect flight` 1a's
+  `climbLimit=`), and an arrived hull is held still (`VsShipAdapter.holdForCrew`, `crew-hold.properties`) until the
+  players she carries have changed dimension and her artificial gravity holds them. `python3 scripts/endeavour-planet-smoke.py` flies all three
+  up and down with two real clients and restarts (judged by `scripts/endeavour-planet-judge.py`); `--faults` kills an
+  Endeavour at six durable stages (`... judge.py faults`). Same Gradle rule. See
+  [`verification/endeavour-planet/README.md`](verification/endeavour-planet/README.md).
+  `verification/planet-ascent-helm/capture.sh` flies her up from her Helm console in a singleplayer client
+  (`ASCENT_STALL=<ms>` adds client frame hitches), the case that left the owner behind (A5). Same Gradle rule.
+- **Navigation** (Issue #42, [ADR-0169](docs/decisions/0169-navigation-destinations-routes-and-helm-map.md),
+  [`docs/navigation.md`](docs/navigation.md)): `data/voidcraft/navigation/charts.json` (and an operator's
+  `<world>/voidcraft/navigation-charts.json`) is the Galaxy-to-Surface hierarchy over the celestial registry;
+  `NavigationService` holds the catalog, every ship's charts and her confirmed route (`navigation.dat`). Routes are
+  planned only on the server from the ship's own charts; `nav.set_route` confirms one under the Helm lease, and
+  #43 reads it through `RoutePlanBook.check`. The Helm's NAV page opens the star map (`HelmNavigationMapScreen`,
+  channels `voidcraft:nav_map_request`, `nav_route`, `nav_map`). `/voidcraftdev nav status|reload|where|route|plan|chart`
+  reads and drives it ([`docs/dev-commands.md`](docs/dev-commands.md), "Navigation").
+  `verification/issue-42-star-map/capture.sh` is the real-client check of the star map (Xvfb; run nothing else under
+  Gradle meanwhile), judged by its `judge.py`.
+- **Warp drive** (Issue #43, [ADR-0171](docs/decisions/0171-warp-drive-state-machine-transit-and-hazards.md),
+  [`docs/warp.md`](docs/warp.md)): `WarpMachine` (pure) decides, `WarpRuntime` carries out two fenced native moves
+  through a subspace corridor at (5.6M, 128, 5.6M), journalled in `<world>/voidcraft/warp/warp.dat` and recovered by
+  observation. Orders are `warp.helm|engineering|command` station commands: the warp panel (Helm NAV, Engineering, the
+  Captain's W) and `/warp <order>`. `/voidcraftdev warp status | <ship> inspect|arm|confirm|engage|abort|resume|return|
+  hazard <kind>` and `/voidcraftdev ship jump`; `config/voidcraft-warp.properties`; hazards in
+  `data/voidcraft/warp/hazards.json` with an operator overlay. `VsClientDragGuard` keeps VS's client dragger from moving
+  a player placed aboard a teleported hull. `python3 verification/issue-43-warp/live/warp_live.py` (dedicated server)
+  and `verification/warp-visuals/capture.sh` (`WARP_VISUALS_UI=1`: every order through the panels) are the live
+  checks; run nothing else under Gradle meanwhile. `python3 scripts/render-warp-sounds.py` and
+  `scripts/render-warp-blocks.py` regenerate the cues and the coil models.
+  The emergency override (ADR-0171 Amendment 5) is `/warp emergency`, the panels' held EMERGENCY WARP key, Lumen's
+  `warp_emergency` and `/voidcraftdev warp <ship> emergency`. The tunnel and screen effects (Amendment 6) are
+  prototyped in `verification/warp-visuals/prototype/index.html`, which opens in a browser.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
+- `scripts/ship-launch-repro.sh` (Issue #599, [ADR-0167](docs/decisions/0167-actuator-frames-expire-on-a-stalled-server.md))
+  flies hulls on a dedicated server with `-Dvoidcraft.flightTrace=true` (`VsFlightRecorder`: per physics step, the
+  velocity change nothing applied explains) in `LAUNCH_MODE` `programme`, `soak`, `stall`, `fire`, `ram` or `owner`, optionally
+  with a riding real client (`LAUNCH_CLIENT=1`); `/voidcraftdev stall <ms>` stalls the server on purpose and
+  `-Dvoidcraft.actuatorFrameSteps=0` restores the old unbounded frame hold for a before-and-after. Copy the script
+  under `build/` before running it if you will edit it meanwhile. See
+  [`verification/issue-599-ship-launch/README.md`](verification/issue-599-ship-launch/README.md).
+- **Crew gravity under way** (Issue #513, ADR-0079 Amendment 1): a held player's client reports their feet in the
+  ship's frame (`voidcraft:crew_gravity_pose`) and the server judges the field there, not from a world position read
+  through its newer transform. Every release is logged on `voidcraft/gravity` with its cause;
+  `/voidcraftdev gravity` and `/voidcraftdev residency` print the holds and each ship's physics residency budget;
+  `-Dvoidcraft.gravity.pose=off` is the before half of `scripts/crew-speed-smoke.sh`.
+  `/voidcraftdev dampers` (Issue #682, ADR-0079 Amendment 4) prints each generator's inertial damper: rated
+  acceleration and pulse headroom by class, served power and health (`DamperBook`, `damper.*` collision config keys).
+- **The holographic Tactical console** (Issue #505, [ADR-0135](docs/decisions/0135-tactical-v3-target-page.md)
+  Amendment 3): `TacticalHoloScreen` is what a Tactical console opens: Battlespace, Target, Weapons, Defense and View
+  pages drawn as CPU-projected holograms (`HoloPen`, `HoloSolids`) from the seat's own projections. Its View page and
+  the Target page's TRACK CAM look out through the ship's own exterior cameras under the main viewer's rules
+  (`HoloExteriorView`). `-Dvoidcraft.tactical.layout=classic` (forwarded to `runClient`) opens the classic console,
+  which harnesses that click it by position pass. `verification/tactical-holo/capture.sh` is the real-client tour; run
+  nothing else under Gradle meanwhile. See [`docs/tactical-console.md`](docs/tactical-console.md).
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).

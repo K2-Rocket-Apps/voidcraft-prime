@@ -7,11 +7,11 @@ saucer/nacelle copy. Record: [ADR-0122](decisions/0122-uss-strake-redesign.md).
 | | |
 |---|---|
 | Id | `strake` |
-| Blocks | **10,791** (`StrakeHullTest`; 10,782 before the Lumen computer fit-out, 10,784 before the Automation Console, 10,785 before the Defense Console, 10,786 before the transporter fit-out) |
+| Blocks | **10,729** (`StrakeHullTest`; 10,782 before the Lumen computer fit-out, 10,784 before the Automation Console, 10,785 before the Defense Console, 10,786 before the transporter fit-out, 10,791 before the twin drone bays) |
 | Class | STANDARD systems (Issue #271): no capital block, no light combat fit |
 | Shape | Spear bow, swept delta wings ending in blade nacelles, sculpted white command blister, dorsal fin |
 | Extent (ship-local) | x -20..20, y 0..14, z -47..52 (about 99 m long, 41 m across the nacelles) |
-| Mass (block-weighed, 1,000 kg a block) | 10,791 t (10,791,000 kg) |
+| Mass (block-weighed, 1,000 kg a block) | 10,729 t (10,729,000 kg) |
 | Crew consoles | 8 seats: Captain, Helm, Tactical, Operations, Science, Damage Control, Engineering (bridge and aft); with the viewscreen console and the Computer Station, 10 bridge and engineering consoles in all; and the Transporter Operations console in the main hall |
 
 ## What she looks like
@@ -77,7 +77,7 @@ Now:
 4. `Builder.verify` throws if any equipment cell was overwritten by a later pass.
 
 Tests: `StrakeHullTest` (every load has a face-adjacent node *on the network that reaches a reactor*, no conduit is an
-island, the breaker is in series, no mount faces a wall, the interior is two sealed rooms each with life support, every
+island, the breaker is in series, no mount faces a wall, the crew hull and crew airlock retain life support while either drone launch chamber vents, every
 console and the airlock can be walked to, the sightline is clear, she is not a filled box and fits her arena),
 `StrakeReadinessIntegrationTest` (production discovery: shields charge, no load isolated, condition NOMINAL, the beam
 charges) and `StrakeSystemsIntegrationTest` (she lifts off, hovers, flies, stops, turns and strafes under gravity; her
@@ -112,7 +112,7 @@ See `docs/decisions/0122-uss-strake-redesign.md` and the pull request's report f
   (`reactors_one_room`, `life_support_one_room`) therefore fail, as they do for the Endeavour. Splitting them with
   automatic blast doors needs the scripted Damage Control step the Cosco's sandbox runs.
 - She is a heavy hull: 8 main engines give her about 1.9 m/s^2 forward, her turns are slow (STANDARD 250 kN thrusters
-  on a 10,791,000 kg body), and she carries no hangar, jammer, decoy or spinal mount.
+  on a 10,729,000 kg body), and she carries no hangar, jammer, decoy or spinal mount.
 
 ## Real-client evidence and the large-hull rendering fix
 

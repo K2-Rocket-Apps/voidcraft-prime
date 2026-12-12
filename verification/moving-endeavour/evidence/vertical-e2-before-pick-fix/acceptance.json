@@ -1,0 +1,35 @@
+{
+  "passed": false,
+  "speeds": [
+    {
+      "target": 100,
+      "measured": 110.00012829537972,
+      "placements": 5,
+      "inventory": 2,
+      "consoles": 12,
+      "discovered": 13
+    },
+    {
+      "target": 0,
+      "measured": 0.0,
+      "placements": 10,
+      "inventory": 10,
+      "consoles": 13,
+      "discovered": 13
+    }
+  ],
+  "turn": null,
+  "fullpower_peak": {
+    "peak": 346.694,
+    "max_tilt_degrees": 13.33,
+    "samples": 111
+  },
+  "findings": [
+    "Hull tilted 13.33 degrees in vertical flight, over 10",
+    "100 m/s incomplete exact-cell placement or inventory proof",
+    "100 m/s missing an installed Endeavour console",
+    "100 m/s incomplete console renewal, control or departure proof",
+    "Action trace contains an explicit failure or unverified UI/path gap",
+    "Client aim, neighbors or single-item consumption not verified for every placement"
+  ]
+}

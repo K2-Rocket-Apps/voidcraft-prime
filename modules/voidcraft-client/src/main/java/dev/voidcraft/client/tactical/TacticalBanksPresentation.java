@@ -88,7 +88,7 @@ public final class TacticalBanksPresentation {
             ConsoleText noReport = ConsoleText.of("voidcraft.tactical.banks.no_report");
             TacticalBanksView.Command waiting = new TacticalBanksView.Command(false, noReport);
             return new TacticalBanksView(header, targetState, false, List.of(), noReport, List.of(), 0,
-                    waiting, waiting, waiting, waiting, answer);
+                    waiting, waiting, waiting, waiting, answer, waiting);
         }
         TacticalReadinessProjection report = readiness.get();
         List<TacticalBanksView.BankRow> banks = new ArrayList<>(report.banks().size());
@@ -152,7 +152,32 @@ public final class TacticalBanksPresentation {
                 new TacticalBanksView.Command(!report.pointDefense().isEmpty() || report.omittedPointDefense() > 0,
                         ConsoleText.of(report.pointDefense().isEmpty() ? "voidcraft.tactical.banks.point_defense.none"
                                 : "voidcraft.tactical.banks.point_defense.all")),
-                answer);
+                answer,
+                barrageCommand(report.weapons()));
+    }
+
+    /**
+     * The BARRAGE key (Issue #716): live while a Capital flak cannon is ready to fire one; otherwise it says whether
+     * the ship has none or why its Capital cannons are holding. Light and Standard cannons never Barrage.
+     *
+     * @param weapons the readiness report's weapon mounts
+     * @return the key
+     */
+    static TacticalBanksView.Command barrageCommand(List<WeaponMountReadiness> weapons) {
+        boolean carried = false;
+        for (WeaponMountReadiness weapon : weapons) {
+            if (weapon.kind() == dev.voidcraft.model.weapon.WeaponKind.FLAK
+                    && dev.voidcraft.model.weapon.FlakTuning.barrageAllowed(weapon.grade())) {
+                carried = true;
+                if (weapon.ready()) {
+                    return new TacticalBanksView.Command(true,
+                            ConsoleText.of("voidcraft.tactical.banks.barrage.tooltip"));
+                }
+            }
+        }
+        return new TacticalBanksView.Command(false, ConsoleText.of(carried
+                ? "voidcraft.tactical.banks.barrage.holding"
+                : "voidcraft.tactical.banks.barrage.none"));
     }
 
     /**

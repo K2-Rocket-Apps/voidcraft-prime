@@ -387,6 +387,11 @@ public final class BastionHull {
     /** Cloaking devices: 8, rooms A (D4) and B (D5). */
     public static final List<BlockCell> CLOAKS = cloaks();
     public static final List<BlockCell> GRAVITY_GENERATORS = gravity();
+    /**
+     * Her warp drive (Issue #43, ADR-0171 D2): eight CAPITAL warp coils along the walls of decks 1 and 3 beside the
+     * aft gravity generators, two each side, fed from the ship-wide conduit tree like every other system.
+     */
+    public static final List<BlockCell> WARP_COILS = warpCoils();
     public static final List<BlockCell> LIFE_SUPPORT_UNITS = lifeSupport();
     /** Computer cores A/B (D1) and C/D (D5, secondary engineering). */
     public static final List<BlockCell> COMPUTER_CORES = List.of(new BlockCell(16, 30, 8), new BlockCell(-17, 30, 8),
@@ -436,12 +441,25 @@ public final class BastionHull {
         return List.copyOf(out);
     }
 
+    private static List<BlockCell> warpCoils() {
+        List<BlockCell> out = new ArrayList<>();
+        for (int i : new int[] {0, 2}) {
+            for (int z : new int[] {-42, -44}) {
+                out.add(new BlockCell(17, FLOORS[i] + 1, z));
+                out.add(new BlockCell(-18, FLOORS[i] + 1, z));
+            }
+        }
+        return List.copyOf(out);
+    }
+
     private static List<BlockCell> lifeSupport() {
         List<BlockCell> out = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             out.add(new BlockCell(22, FLOORS[i] + 1, -30));
             out.add(new BlockCell(-23, FLOORS[i] + 1, 0));
         }
+        // The isolated maintenance hall has its own supply. Only this room touches the aft overhead unit.
+        out.add(new BlockCell(0, 33, -91));
         return List.copyOf(out);
     }
 
@@ -675,6 +693,7 @@ public final class BastionHull {
         b.fittings();
         b.power = BastionPower.route(b);
         b.bridgeDressing();
+        PresetDroneBays.BASTION.install(b.ship);
         b.nameDecks();
         return b;
     }
@@ -1152,6 +1171,11 @@ public final class BastionHull {
             for (BlockCell c : GRAVITY_GENERATORS) {
                 fit(c, GRAVITY, null, "gravity generator", true);
             }
+            for (BlockCell c : WARP_COILS) {
+                fit(c, dev.voidcraft.domain.component.GradedBlocks.variant(
+                        dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK,
+                        dev.voidcraft.model.component.ComponentGrade.CAPITAL), null, "warp coil", true);
+            }
             for (BlockCell c : LIFE_SUPPORT_UNITS) {
                 fit(c, LIFE_SUPPORT, null, "life support", true);
             }
@@ -1242,6 +1266,7 @@ public final class BastionHull {
                 ThrusterTypes.MANEUVERING_THRUSTER, count("thruster_capital"),
                 HullCameraTypes.HULL_CAMERA, count("hull_camera"),
                 GravityGeneratorTypes.GENERATOR, GRAVITY_GENERATORS.size(),
+                dev.voidcraft.domain.warp.WarpCoilTypes.COIL, WARP_COILS.size(),
                 AtmosphereTypes.LIFE_SUPPORT, LIFE_SUPPORT_UNITS.size(),
                 AtmosphereTypes.AIRLOCK_CONTROLLER, 2,
                 ComputerCoreTypes.CORE, COMPUTER_CORES.size(),

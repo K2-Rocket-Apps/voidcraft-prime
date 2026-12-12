@@ -1,0 +1,136 @@
+package dev.voidcraft.domain.warp;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Everything the warp state machine is told about one ship on one tick (ADR-0171 D4), gathered by the runtime from
+ * committed state: her route, her drive, her reactors, her condition and where she is. The machine decides only from
+ * this record and its own, so every guard and every transition is a pure function a test can drive.
+ *
+ * @param enabled whether the operator allows warp
+ * @param route the route's status and the warp leg it offers from where she is
+ * @param drive her warp coils
+ * @param core her reactors
+ * @param navigationOk whether her Helm, computer core and search sensors are intact
+ * @param critical whether her condition is critical (ADR-0068)
+ * @param destroyed whether she is destroyed or mission killed (ADR-0121); an ordinary warp is refused for either
+ * @param speedMetresPerSecond her speed through space
+ * @param inSpace whether she is in open space (the space dimension, not a surface world)
+ * @param inGravityWell whether she is inside a body's approach radius
+ * @param blockers the names of systems holding state that cannot go to warp
+ * @param policyHold whether a match or scenario holds her
+ * @param destinationAvailable whether the leg's far end can take her now (registry, arrival clear, corridor slot)
+ * @param bubbleFull whether more is inside her bubble than a warp carries
+ * @param missionKilledOnly whether {@code destroyed} is only a mission kill (ADR-0121's MISSION_KILLED: weapons,
+ *     propulsion or power capability lost) and not her terminal destruction. ADR-0171 Amendment 5: an emergency warp
+ *     overrides a mission kill, never a destruction. False whenever {@code destroyed} is false.
+ */
+public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
+        boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
+        List<String> blockers, boolean policyHold, boolean destinationAvailable,
+        boolean bubbleFull, boolean missionKilledOnly) {
+
+    public WarpFacts {
+        Objects.requireNonNull(route, "route");
+        Objects.requireNonNull(drive, "drive");
+        Objects.requireNonNull(core, "core");
+        blockers = List.copyOf(Objects.requireNonNull(blockers, "blockers"));
+        if (!Double.isFinite(speedMetresPerSecond) || speedMetresPerSecond < 0) {
+            throw new IllegalArgumentException("speed must be finite and non-negative");
+        }
+        if (missionKilledOnly && !destroyed) {
+            throw new IllegalArgumentException("a mission kill is one kind of out-of-the-fight");
+        }
+    }
+
+    /**
+     * The facts as they were before ADR-0171 Amendment 5: {@code destroyed} is taken as her terminal destruction, so
+     * an emergency warp is refused for it too.
+     */
+    public WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
+            boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
+            List<String> blockers, boolean policyHold, boolean destinationAvailable, boolean bubbleFull) {
+        this(enabled, route, drive, core, navigationOk, critical, destroyed, speedMetresPerSecond, inSpace,
+                inGravityWell, blockers, policyHold, destinationAvailable, bubbleFull, false);
+    }
+
+    /** @return whether she is destroyed outright (ADR-0121's terminal DESTROYED), which nothing overrides */
+    public boolean wrecked() {
+        return destroyed && !missionKilledOnly;
+    }
+
+    /** The confirmed route, as {@code RoutePlanBook.check} answers it, and the warp leg it offers from here. */
+    public enum RouteStatus { NONE, CURRENT, STALE, SUPERSEDED }
+
+    /**
+     * @param status the route's status
+     * @param warpLeg the route's warp leg starting at the system she is in, if it has one
+     * @param hasWarpLeg whether the route has any warp leg at all (so a missing one here means she is elsewhere)
+     */
+    public record RouteFact(RouteStatus status, Optional<WarpLeg> warpLeg, boolean hasWarpLeg) {
+        public RouteFact {
+            Objects.requireNonNull(status, "status");
+            Objects.requireNonNull(warpLeg, "warpLeg");
+        }
+
+        public static RouteFact none() {
+            return new RouteFact(RouteStatus.NONE, Optional.empty(), false);
+        }
+    }
+
+    /**
+     * Her warp coils this tick.
+     *
+     * @param coils intact coils
+     * @param damaged coils below full health or not operational
+     * @param chargeWatts what the coils demand while charging
+     * @param sustainWatts what they demand in transit
+     * @param servedWatts what the allocator served them on the last solve
+     * @param coolingMicroPerTick how much coil heat (millionths of the limit) her coolant sheds a tick
+     * @param heatMicroAtRated how much coil heat a tick served the full charge watts adds (millionths of the limit);
+     *     a tick served less adds the same share of it
+     * @param requiredWattTicks the field a full charge holds for the leg she would fly (her drive model's)
+     * @param transitTicks how long the leg's transit lasts (her drive model's)
+     */
+    public record DriveFacts(int coils, int damaged, long chargeWatts, long sustainWatts, long servedWatts,
+            long coolingMicroPerTick, long heatMicroAtRated, long requiredWattTicks, long transitTicks) {
+        public DriveFacts {
+            if (coils < 0 || damaged < 0 || chargeWatts < 0 || sustainWatts < 0 || servedWatts < 0
+                    || coolingMicroPerTick < 0 || heatMicroAtRated < 0 || requiredWattTicks < 0
+                    || transitTicks < 0) {
+                throw new IllegalArgumentException("drive facts are non-negative");
+            }
+        }
+
+        public static DriveFacts none() {
+            return new DriveFacts(0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+
+        /**
+         * ADR-0171 Amendment 5: the coils that can drive a warp. A damaged coil still counts in {@link #coils()} (it
+         * is a coil, and an ordinary warp is held for it), but it contributes nothing to the draw, the field or the
+         * bubble, so an emergency warp counts only these.
+         *
+         * @return intact coils at full health and operating
+         */
+        public int functional() {
+            return Math.max(0, coils - damaged);
+        }
+    }
+
+    /**
+     * Her reactors this tick.
+     *
+     * @param producing whether any reactor is producing
+     * @param overheated whether any reactor is past its warning heat
+     * @param coolingFailed whether any reactor's cooling is damaged
+     * @param scrammed whether a reactor scrammed this tick (a transit drops out)
+     */
+    public record CoreFacts(boolean producing, boolean overheated, boolean coolingFailed, boolean scrammed) {
+        public static CoreFacts offline() {
+            return new CoreFacts(false, false, false, false);
+        }
+    }
+}

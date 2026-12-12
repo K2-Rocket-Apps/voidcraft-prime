@@ -1,0 +1,40 @@
+
+Thanks for using JUnit! Support its development at https://junit.org/sponsoring
+
+╷
+├─ JUnit Jupiter ✔
+│  └─ ProjectileClientStateTest ✔
+│     ├─ the clock advances monotonically and reset leaves it alone ✔
+│     ├─ impact, miss, and intercept each leave the exact authoritative position and no g... ✔
+│     ├─ every munition family crosses the real wire and lands on the round's track ✔
+│     ├─ a terminal event drops the identity with the track, so a re-minted id cannot inh... ✔
+│     ├─ a launch event opens a flight the snapshot stream then keeps updating ✔
+│     ├─ every flight-ending event drops the round's track but is itself remembered ✔
+│     ├─ an event-kind ordinal this client does not know is dropped instead of throwing ✔
+│     ├─ a munition ordinal this client does not know drops the identity, never the round ✔
+│     ├─ two snapshots across the wire interpolate against the client clock ✔
+│     ├─ acceptEvent reports whether the moment was committed, which is what gates its so... ✔
+│     ├─ a terminal event the store refuses forgets nothing, so a malformed packet cannot... ✔
+│     ├─ a munition ordinal riding a moment that is not a launch is ignored ✔
+│     ├─ a snapshot is stamped with the client tick it arrived on ✔
+│     ├─ reset drops everything, so a reconnecting client starts from nothing ✔
+│     ├─ a null payload is ignored rather than thrown out of the network thread ✔
+│     ├─ a round whose launch this client never heard is still drawn, as the default fami... ✔
+│     ├─ the tick clock drops a round whose sender has been silent for the stale bound ✔
+│     └─ a snapshot that crossed the real wire lands in the client's track store ✔
+├─ JUnit Vintage ✔
+└─ JUnit Platform Suite ✔
+
+Test run finished after 600 ms
+[         4 containers found      ]
+[         0 containers skipped    ]
+[         4 containers started    ]
+[         0 containers aborted    ]
+[         4 containers successful ]
+[         0 containers failed     ]
+[        18 tests found           ]
+[         0 tests skipped         ]
+[        18 tests started         ]
+[         0 tests aborted         ]
+[        18 tests successful      ]
+[         0 tests failed          ]

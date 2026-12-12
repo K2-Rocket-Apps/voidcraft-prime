@@ -87,12 +87,19 @@ Ship API, and cost nothing when nobody is aboard.
 
 **D2. The server decides who is held.** `CrewGravityService.held` holds a player when both are true:
 - their feet are in a live field;
-- a solid block of that ship lies within three cells under those feet, along the *ship's* down.
+- the player's 0.6-block collision footprint overlaps a movement collision top of that ship
+  within the bounded three-cell search under those feet, along the *ship's* down.
 
 The second condition is ADR-0006's claim-is-not-occupancy rule: a player beside the hull, inside a
-generator's reach but over nothing, is not aboard. "Solid" is the Ship API's `BlockSample.solid`,
-which the Valkyrien Skies adapter reports for every block that is not air. The client's own deck
-check uses the same rule, "not air", so the two never disagree about a floor torch or a sign.
+generator's reach but over nothing, is not aboard. The Ship API's `collisionShape` reads the
+native movement shape, separately from `BlockSample.solid`'s occupancy and sealing semantics.
+Slabs, stairs and other partial blocks support only their actual shape; torches, signs and fluids
+do not become floors. Server and client share `DeckSupport` and read the same native movement
+shape with the empty collision context; the client reads it within its own adapter boundary.
+The search visits at most sixteen cells, including adjacent columns when the body overlaps a
+seam or edge. Support ends when the whole footprint leaves, rather than when its centre does.
+Unreadable cells remain unknown, preserving the existing bounded hold grace; the client also
+waits for every chunk touched by the footprint before simulating movement there.
 
 The feet are found from the eye, `eyeHeight` along the ship's down, because a held player stands
 along the ship's up.
@@ -178,10 +185,10 @@ positions is VS's default (`enableMovementChecks = false`), exactly as for any p
     remote models is follow-up work.
   - Mobs, items and projectiles keep world physics.
   - Fluids aboard are treated as air by the held simulation.
-  - The third-person camera stays world-upright.
+  - Originally the third-person camera stayed world-upright; Amendment 3 supersedes this for the local player.
   - **VS drag.** VS's own drag still runs at the end of the client tick for up to 25 ticks after
     boarding. The camera is placed from the ship-space state, so first person is smooth, but the
-    third-person model can stutter in that window.
+    third-person model could stutter in that window. Amendment 3 uses local feet for the local F5 model too.
   - A very fast roll can rubber-band, because the server evaluates membership only every other
     tick.
 - **Cost.** Every online player gets one aboard lookup (`shipCarrying`) every other tick. A player
@@ -189,3 +196,207 @@ positions is VS's default (`enableMovementChecks = false`), exactly as for any p
   client: one AABB collision per tick for the local player, and none of it while not held.
 - A generator is an Engineering load like an array (`PowerAllocationSystem.isLoad`). It sheds in
   the NORMAL band by default, and Engineering can raise it.
+
+## Amendment 1 (Issue #513, 2026-11-17) — the hold is judged from the feet in her frame
+
+**What happened.** The owner was left behind by the USS Tempest at about 185 m/s, fell off the USS Cosco under
+way, and, on the Endeavour, was flung out while walking her deck at about 50 m/s. `scripts/crew-speed-smoke.sh`
+reproduced it on a dedicated server with a real client walking the Endeavour's bridge: at 38.8 m/s the server
+released the walker with the cause `NO_DECK`, from their world position, and the client re-boarded and was released
+again several times a second.
+
+**Why.** D3 and D4's held player is simulated in her frame and placed in the world through the client's own view of
+her transform. That view lags the server's by the round trip (Valkyrien Skies' client interpolation plus the network).
+The server then read the world position back into her frame through its *current* transform, so it found the feet
+her speed times that lag aft of where they stood. At 40 m/s and about four ticks that is eight metres, which is off
+the Endeavour's bridge. D5's note that "the server's acceptance of client-computed positions is VS's default" was
+true. But Valkyrien Skies' own ship-relative position packet, which would have hidden the lag, is sent only for
+25 ticks after a player last *collided* with a deck. A held player never collides, because their movement is
+Voidcraft's own.
+
+**Decision.**
+- **D6. The client reports its feet in her frame.** After each movement packet, a held client sends
+  `voidcraft:crew_gravity_pose`: the ship's engine id and its feet in her frame. The server believes a report only
+  for the ship it last told that client holds them. The report must also lie within
+  `CrewGravityService.POSE_SLACK_METRES` (16 m) plus her speed at those feet over `POSE_LAG_SECONDS` (2 s) of the
+  world position the client sent. Her speed at the feet counts both her linear velocity and her turn about her
+  centre of mass. This adds no trust: the server already takes the client's world position as sent, because
+  Valkyrien Skies turns movement checks off. A believed report, fresher than `CrewGravityHook.POSE_FRESH_TICKS`
+  (10), decides the hold: D2's own rule (a live field, a deck under the feet) applied at those feet. For an existing
+  hold with a trusted local anchor, a missing fresh report uses D9's bounded unavailable-frame grace, while still
+  checking floor and power at that anchor. It does not synthesize movement or authorize an interaction. A player
+  without such a hold is evaluated from their world position.
+- **D7. The server places a held player where she has them.** Each tick, the server's copy of a held player with a
+  fresh report is put where her current transform puts their feet, below the eye as the client places them. Station
+  reach, compartments and occupancy therefore see the player on her deck, not a lag behind it. While Voidcraft places
+  that player, Valkyrien Skies' drag of them is forgotten (`VsEntityDragging.forget`), so the two never both carry
+  them. The placed position runs ahead of the one the client sends by her motion over the lag. Vanilla's movement
+  handler would read the height between the two as a fall, so its fall check is skipped for a held player
+  (`ServerGamePacketListenerGravityMixin`). A held player never took fall damage anyway: their fall distance was
+  already cleared every tick.
+- **D8. A server move names the point in her frame.** After any position packet the server sends a held player
+  (`ServerGamePacketListenerGravityMixin`), their client is also told the point in her frame where they were put.
+  A turbolift's arrival already did this. Without it, the client re-boarded from the world point through its lagging
+  transform.
+- **D9. Unknown is not empty.** `CrewGravityService` answers a `Verdict`. A frame or deck that cannot be read is
+  `FRAME_UNAVAILABLE` or `DECK_UNREADABLE`, and a hold already in place is kept through ten such evaluations in a row
+  (about a second, `CrewHoldDecision`). After that it is released as `UNREADABLE`. `NO_FIELD`, `NO_DECK`, a ship no
+  longer active (`SHIP_GONE`), and a spectating, riding, sleeping or gliding player (`PLAYER_STATE`) release at once.
+  On the client, a ship transform missing for up to ten ticks is waited out with the player held where they stand.
+- **D10. Every release names its cause.** The server logs each one on `voidcraft/gravity`, at most once a second per
+  player at INFO and otherwise at DEBUG, with the cause, the feet, whether they came from a report or the world
+  position, the world position and her speed. The client logs its own releases (`SERVER_RELEASED`, `FELL_OFF`,
+  `TRANSFORM_MISSING`, `PLAYER_STATE`). `/voidcraftdev gravity` prints the counters and each player's last release.
+  `-Dvoidcraft.gravity.pose=off` ignores the reports, the grace and D8, which is the behaviour before this amendment,
+  for a before-and-after run.
+
+**Consequences.**
+- Walking off her, a destroyed floor, a dead or destroyed generator, and a ship that leaves the loaded set still
+  release, as before: the report's feet are judged by the same rule. A client that lies about its feet can only claim
+  a deck within the lag allowance of where it already says it is.
+- Cost: one 32-byte serverbound packet a tick per held player, and one frame and kinematics read when it arrives. The
+  server adds one frame read per held player per tick to place them. D2's footprint support search reads at most
+  sixteen cells per evaluation.
+- If an operator turns Valkyrien Skies' movement checks on, D7's placement and the client's own world position differ
+  by the lag. Vanilla's "moved too quickly" check then sees that difference. This is untested, and high-speed walking
+  was already corrected under those checks.
+- Other players still see a held crewmate through the server's position, now placed on her deck by the server's
+  transform, and draw it through their own lagging view of her. Rotating and ship-relative interpolation of remote
+  models remain follow-up work.
+- Verification: `CrewGravityUnderWayTest` reproduces the mechanism at 50, 100, 200 and 250 m/s against the fake
+  world's real frame and block ports. `CrewHoldDecisionTest` covers the grace and the causes, and
+  `CrewGravityPosePacketTest` covers the wire. `scripts/crew-speed-smoke.sh` is the live run;
+  [`verification/issue-513-crew-speed/`](../../verification/issue-513-crew-speed/README.md) records its results.
+
+
+## Amendment 2: Ship-relative interaction, issue #734
+
+Implemented by [PR #735](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/735).
+A held first-person player's render camera and Minecraft's pick use the same interpolated eye and look.
+The pick scope is thread-local and restored after nested calls. The integrated server never reads a client's
+render pose. Vanilla and Valkyrien Skies retain obstruction selection, reach and authoritative use handling.
+
+Minecraft also has a final block-use gate, `ServerPlayer.distanceToSqr(blockCentre) < 64`. The pinned VS
+adapter transforms the target through the latest ship pose while a movement packet can have restored an
+older player world position. `ServerPlayerHeldUseReachMixin` replaces only that distance calculation for
+held crew on a managed hull. It uses the same fresh validated local feet, rejects unavailable held context,
+and verifies the target record is active in the player's dimension. World targets, unmanaged hulls and
+unheld players use the original engine calculation. The eight-metre server limit, pending-teleport gate,
+hit-point validation, permissions, build height and game-mode use pipeline remain in place. A bytecode
+contract pins this late check and its unchanged limit against Minecraft 1.20.1.
+
+Physical stations measure their existing four-metre range using a fresh validated local player position.
+`CrewInteractionPoses` starts from server-owned boarding or placement, accepts at most 0.8 metres per server
+tick with a two-metre burst, and expires an interaction sample after four ticks. A held player with an invalid,
+stale or different-ship sample fails closed. Teleports, correction failures and lifecycle changes invalidate
+the anchor. Ordinary unheld and seated players retain the existing world-space path. Opening, renewal and
+commands share this proximity port; leases and permissions are unchanged.
+
+`DeckSupport` is the common client/server footprint predicate described in D2. A delayed pose report can
+preserve an established hold for the existing ten unavailable evaluations, while a known absent floor or
+unpowered field still releases immediately. This grace supplies no fresh station authorization.
+
+Tests include `CrewGravityPickingTest` (including another thread), `CrewInteractionPosesTest`,
+`VsPlayerInteractionPoseTest`, `DeckSupportTest`, `VsBlockCollisionShapesTest`, `CrewGravityLedgerTest` and
+`CrewHoldDecisionTest`. Real-client evidence and limitations are in
+[the moving Endeavour record](../../verification/moving-endeavour/README.md).
+
+## Amendment 3: Local F5 presentation, issue #742 (2026-11-26)
+
+The owner's request extends the deck-relative first-person frame to rear and front F5 and the local avatar.
+This does not change D2 membership, the movement simulation, server authority or collision hitboxes.
+
+- **Camera:** rear F5 uses the held first-person eye and a four-block rear boom. Front F5 reverses local yaw and
+  pitch before composing with the ship quaternion. Both use the same local-feet interpolation and render frame
+  as first person. The existing inverse-ship view transform and inverse-view publication apply to both.
+- **Obstruction:** the boom is swept through the existing render-transform visual-shape camera adapter, including
+  the carrying hull, other loaded ships and static world. It retracts on obstruction or initial overlap, with
+  near-plane clearance. A clear segment restores the normal four-block distance.
+- **Avatar:** only the local held player's main-world draw is scoped. Its model stack starts at the real render
+  feet and rotates with the ship, before vanilla body yaw. Renderer-only local yaw/pitch inputs keep the head,
+  armor and held items in that frame. The crouch offset rotates with the deck. Local F5 phaser muzzle presentation
+  follows that same model transform; authoritative firing rays and other players are unchanged.
+- **Isolation:** no entity position/rotation is temporarily or permanently rewritten. Inventory previews and
+  secondary cameras keep their own paths. Helm and seated chase views retain priority and the existing mounted
+  camera repair hook. The most recent server release disables presentation before the next travel tick.
+- **Remaining limits:** remote avatars still draw world-upright, while the local torso follows local look directly
+  instead of vanilla's world-coordinate torso lag. World-space shadows, flame and debug-hitbox drawing remain
+  vanilla. Water/lava, mobs and other entities retain the original limitations.
+
+Pure geometry and collision tests cover level, 90/180-degree roll, pitch, combined attitudes, moving/large
+coordinates, front inversion, fractional feet interpolation, near-plane obstruction and held equipment points.
+The actual-client observer reads the main camera, published inverse view and actual local-player model matrices,
+and captures raw framebuffers. Exact executed results and limits are recorded in
+[the F5 verification record](../../verification/gravity-f5/README.md); tests alone are not visual evidence.
+
+## Amendment 4: Damper capacity, issue #682 (2026-12-12)
+
+The deck plating's inertial damper had no capacity: while a generator held a player, damping was total. A collision
+pulse (D5, #681) needs a number to compare against, so the damper gets one. It lives on the existing generator, not on
+a new block: the generator already is "the deck plating and inertial dampers", and a second block family would add
+surface for no behaviour the generator cannot carry.
+
+- **Rating by class.** `DamperRatings` (model, carried by `CollisionConfig`, keys `damper.*` in
+  `config/voidcraft-collision.properties`) rates each class: an acceleration it takes off its crew, m/s^2, and a pulse
+  capacity, the velocity change it can absorb before it saturates, m/s. A pulse is measured as velocity change so the
+  rating is independent of anybody's mass. The standard class covers standard and light; the capital rating covers
+  capital, supercapital and strategic. The values are placeholders (3 g and 15 m/s standard, 4 g and 25 m/s capital).
+- **Ordinary flight never leaks.** A rating below 24 m/s^2 refuses the whole configuration file. That floor is the
+  hardest acceleration any hull's Helm gets in the flight tables (the Halcyon's 20.0 m/s^2 up, `docs/halcyon.md`; the
+  Endeavour's full key asks 19.6, `docs/helm-console.md`; the Tempest's 14.3 forward, `docs/uss-tempest.md`) with a
+  fifth to spare. `DamperCapacityTest.ordinaryFlightNeverLeaks` holds every entry of those tables against both
+  classes.
+- **Hardware state.** `DamperCapacity.of` scales the class rating by the fraction of its demand the P5 allocation
+  served it (`GravityPowerPort.servedFraction`) and by its health fraction. An unpowered or destroyed generator has
+  none, exactly as it already holds nobody; a degraded or half-fed one damps less.
+- **Coverage.** The damper serving a point is the generator whose field holds it, the nearest when several do: the
+  existing assignment (`ArtificialGravity.sourceAt`). Capacities do not add; the best placed one wins.
+- **Saturation and recovery.** A sustained acceleration within the rating is held entirely. A pulse is a spike: it
+  spends headroom whatever its peak, and what it asks beyond the headroom reaches the crew. (Scaling a pulse by the
+  acceleration rating would leave every crash, whose peak over one physics step is a thousand m/s^2, all but undamped.) Served headroom returns at `damper.recovery_permille` of the pulse capacity
+  a second. `DamperBook` keeps headroom per generator and recovers it lazily, from the tick it was last written, when it
+  is next read: nothing runs per tick. Headroom is **not persisted**: a restart gives every damper full headroom,
+  deliberately, because a pulse lasts a fraction of a second and a server down longer than a recovery would have
+  refilled it anyway.
+- **No free absorption.** Every absorbed m/s asks the network for `damper.transient_joules` at once. The transient is
+  served in the proportion the network serves the generator's continuous load (`TransientPort.proportionalTo`); what
+  is not served is not absorbed. A transient drawn from storage of its own is not built; this is the bounded stand-in,
+  and a starved network still gives a starved damper.
+- **Published view.** `/voidcraftdev dampers` prints, for every loaded ship and generator, the acceleration it takes
+  off its crew now, its headroom against its pulse capacity, its served fraction and its health. Engineering's row is
+  E3's (#685) to draw from the same `DamperBook.View`; until it does, Lumen has nothing new to read, because Lumen reads
+  only what a console shows its seat (`docs/lumen.md`).
+- **Authority.** Server only. Nothing here is replicated; a client cannot read another ship's damper.
+
+Crew effects of what leaks through (D5, #681) are not part of this amendment.
+
+## Amendment 5: Where the hold leaks, issue #681 (2026-12-12)
+
+The decision above keeps the ship's motion out of the crew's simulation entirely. It stays true for every manoeuvre.
+A collision pulse is the one exception, and `CrewJolt` is the one place it is made (D-09, answered: crew feel what
+powered dampers cannot absorb).
+
+- **Input.** The hull's measured change of velocity over one pulse at the crew member's position, on her model axes:
+  the centre of mass's change plus the change of spin crossed with the lever arm, from P1 kinematics before and after
+  the pulse. Never speed, never damage. A change whose peak (size over the pulse's duration) is below 30 m/s^2 is a
+  manoeuvre, not a pulse, and is ignored; a hull at rest has no change.
+- **Damper first.** The damper serving the position (Amendment 4) absorbs what its headroom allows; the rest is felt.
+- **Posture and direction.** Seated in a command seat or console chair (ADR-0129) is restrained, at 0.35. Standing in
+  a field takes the part along the deck's normal in the legs, at 0.6, and the part across the deck in full. Aboard
+  with no field is weightless, at 1.5.
+- **Tiers.** The scaled felt change picks one: nothing (below 0.5 m/s), a camera jolt, a stagger (from 3 m/s), a
+  knockdown (from 8) or an injury (from 15), which takes 0.5 health a m/s above 15, at most 12. Placeholders, owner
+  tunable; the gameplay effect never depends on a client setting.
+- **Once a pulse.** `CrewPulseLedger` keys each effect by episode, pulse and player. It is not persisted: a pulse cannot
+  be replayed by a restart.
+- **The hold is not broken.** The effect is applied to a held player in the ship's frame: no teleport and no snap. A
+  player is never moved out of the hull by this feature.
+- **Behind `crewEffects`.** Nothing reaches a player unless the gate is on.
+- **One damper charge a field.** `CrewEffects` charges a damper once per pulse: the first crew member its field holds
+  spends its headroom, and everyone else in that field feels the same share of their own change, because a field damps
+  the room, not each body in it.
+- **As built.** `CrewEffectsHook` drains the episode book's crew pulses after P8, so only admitted pulses (the gate,
+  the dimension and damage protection all allowing them) reach anyone. A player the field holds stands at the feet
+  the hold accepted; one riding a seat on her sits; one aboard and held by nothing floats. A stagger is two seconds
+  of Slowness II, a knockdown three of Slowness IV, Weakness and Nausea, and an injury a knockdown plus vanilla
+  "flew into a wall" damage. Each assessment is logged on `voidcraft/collision` as `crew <ship> <player> <tier> ...`.

@@ -175,28 +175,20 @@ class SweptContactFuseTest {
     }
 
     @Test
-    @DisplayName("an unarmed round that meets another ship's hull stops there as a dud: no warhead, no pass-through")
-    void anUnarmedRoundMeetingAHullIsADud() {
+    @DisplayName("an unarmed round that meets another ship's hull at point blank detonates there, not a dud")
+    void anUnarmedRoundMeetingAHullDetonates() {
         // Arms after 20 ticks or 24 m; at 8 m/tick from x=84 it meets the hull on tick 2, 16 m out,
-        // before either. Before ADR-0067 it skipped every contact test and flew straight through the hull.
+        // before either. The arming delay guards only the launcher's own hull, so another ship's hull met
+        // this close still takes the warhead: before 2026-11-21 it ended as a dud, which played as every
+        // weapon at close range vanishing into thin air.
         spawn(1L, 8, 84.0, 20);
 
-        List<ProjectileState> seen = new ArrayList<>();
-        for (long tick = 1; tick <= 30; tick++) {
-            tickAll(new TickStamp(tick));
-            var live = projectiles.get(new ProjectileKey(1L));
-            if (live.isAvailable()) {
-                seen.add(live.orElseThrow());
-            }
-        }
+        long detonatedAt = flyUntilImpact(30);
 
-        assertTrue(impacts.isEmpty(), "an unarmed fuse must not detonate");
-        assertEquals(1, duds.size(), "the round ended as exactly one dud");
-        assertEquals(TARGET_SHIP, duds.get(0).struck(), "on the hull it met");
-        assertEquals(HULL_NEAR_CELL_CENTRE_X, duds.get(0).point().x(), 1e-9, "at that hull's near cell");
+        assertTrue(detonatedAt > 0 && detonatedAt <= 2, "it detonated on the tick it met the hull");
+        assertTrue(duds.isEmpty(), "no dud");
+        assertEquals(HULL_NEAR_CELL_CENTRE_X, impacts.get(0).position().x(), 1e-9, "at that hull's near cell");
         assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable(), "and it is gone, not flying on");
-        assertTrue(seen.stream().allMatch(state -> state.position().x() < HULL_FAR_FACE_X),
-                "it never flew past the hull");
     }
 
     @Test

@@ -9,6 +9,10 @@ import dev.voidcraft.bootstrap.weapon.FireResultReplicationHook;
 import dev.voidcraft.contract.bugreport.BugRecorderCodec;
 import dev.voidcraft.contract.bugreport.BugTraceEvent;
 import dev.voidcraft.diagnostics.bugreport.ServerBugTrace;
+import dev.voidcraft.diagnostics.bugreport.CollisionBugTrace;
+import dev.voidcraft.domain.collision.ContactEpisodeBook;
+import dev.voidcraft.domain.damage.ContactDamageRequest;
+import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.SessionKey;
@@ -116,6 +120,7 @@ public final class BugRecorderService {
 
     private void control(ServerPlayer player, BugRecorderCodec.Control control) {
         UUID id = player.getUUID();
+        trace.reauthorize(id, authorized(server, player));
         switch (control.op()) {
             case START -> {
                 ServerBugTrace.Scope scope = control.value() == 1 ? ServerBugTrace.Scope.DETAILED
@@ -148,6 +153,31 @@ public final class BugRecorderService {
         }
     }
 
+    /** Record collision lifecycle events for operators whose server trace is still authorized. */
+    public void collision(ContactEpisodeBook.Event event) {
+        if (!trace.anyRecording()) {
+            return;
+        }
+        CollisionBugTrace.event(event, now()).ifPresent(this::recordAuthorizedCollision);
+    }
+
+    public void contactDamage(DamagePlan plan, ContactDamageRequest request) {
+        if (trace.anyRecording()) {
+            recordAuthorizedCollision(CollisionBugTrace.damage(plan, request, now()));
+        }
+    }
+
+    private void recordAuthorizedCollision(BugTraceEvent event) {
+        for (UUID id : trace.recordingPlayers()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player == null) {
+                trace.forget(id);
+            } else if (trace.reauthorize(id, authorized(server, player))) {
+                trace.record(id, event);
+            }
+        }
+    }
+
     /** End of every server tick: log lines, a per-second tick sample, and each recording player's batch. */
     public void endTick() {
         if (!trace.anyRecording()) {
@@ -177,11 +207,14 @@ public final class BugRecorderService {
         trace.endTick();
         for (UUID player : trace.withQueued()) {
             ServerPlayer online = server.getPlayerList().getPlayer(player);
-            List<BugTraceEvent> batch = trace.nextBatch(player, tick);
             if (online == null) {
                 trace.forget(player);
                 continue;
             }
+            if (!trace.reauthorize(player, authorized(server, online))) {
+                continue;
+            }
+            List<BugTraceEvent> batch = trace.nextBatch(player, tick);
             try {
                 BugRecorderNetworking.send(online, batch);
             } catch (RuntimeException failed) {

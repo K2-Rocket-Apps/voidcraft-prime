@@ -4,13 +4,15 @@
 # Every other script here runs the server through Loom's `runServer`, which only
 # works inside this checkout. A real host — the R710 reference server ADR-0003
 # registers — needs what a player's server would have: Fabric's server launcher,
-# the remapped Voidcraft jar, and the exact pinned Fabric API and Valkyrien Skies
-# jars beside it in mods/. This builds that directory and nothing else; it never
+# the remapped Voidcraft jar, and the exact pinned Fabric API, Valkyrien Skies and
+# GeckoLib (ADR-0173) jars beside it in mods/. This builds that directory and nothing else; it never
 # writes eula.txt, because accepting the EULA is the operator's act.
 #
 # Usage: scripts/package-dedicated-server.sh [output-dir]
 #   default output: build/server-dist
 # Then on the host:  cd server-dist && ./start.sh
+# VOIDCRAFT_JAR=<jar> packages that Voidcraft jar instead of building the remapped one: Issue #702's
+# protected jar is packaged this way, so what is tested is that exact file.
 #   VOIDCRAFT_HEAP (default 12G, ADR-0003's reference heap), VOIDCRAFT_DEV_COMMANDS=true
 #   (registers /voidcraftdev) and VOIDCRAFT_JVM_ARGS are read by start.sh, which writes the
 #   JVM's pid to server.pid.
@@ -43,6 +45,7 @@ minecraft_version="$(property minecraft_version)"
 loader_version="$(property loader_version)"
 fabric_api_version="$(property fabric_api_version)"
 vs_version="$(property vs_version)"
+geckolib_version="$(property geckolib_version)"
 mod_version="$(property mod_version)"
 archives_base_name="$(property archives_base_name)"
 # Fabric's server launcher only bootstraps the loader; its version does not reach the game. It is
@@ -51,17 +54,21 @@ archives_base_name="$(property archives_base_name)"
 installer_version="1.1.2"
 launcher_sha256="b98ca33a4b6ced602c141ac01e8c0e05ba9eacaad4b2a75b2f90bf943c67a3f1"
 
-for value in minecraft_version loader_version fabric_api_version vs_version mod_version archives_base_name; do
+for value in minecraft_version loader_version fabric_api_version vs_version geckolib_version mod_version archives_base_name; do
     if [ -z "${!value}" ]; then
         echo "gradle.properties has no ${value}" >&2
         exit 1
     fi
 done
 
-echo "==> building the remapped Voidcraft jar"
-./gradlew remapJar --no-daemon --console=plain -q
-
-voidcraft_jar="build/libs/${archives_base_name}-${mod_version}.jar"
+if [ -n "${VOIDCRAFT_JAR:-}" ]; then
+    voidcraft_jar="$(realpath "${VOIDCRAFT_JAR}")"
+    echo "==> packaging the given Voidcraft jar ${voidcraft_jar}"
+else
+    echo "==> building the remapped Voidcraft jar"
+    ./gradlew remapJar --no-daemon --console=plain -q
+    voidcraft_jar="build/libs/${archives_base_name}-${mod_version}.jar"
+fi
 [ -f "${voidcraft_jar}" ] || { echo "missing ${voidcraft_jar}" >&2; exit 1; }
 
 # The pinned jars Gradle already verified against gradle/verification-metadata.xml.
@@ -73,8 +80,10 @@ find_jar() {
 }
 fabric_api_jar="$(find_jar net.fabricmc.fabric-api fabric-api "${fabric_api_version}")"
 vs_jar="$(find_jar org.valkyrienskies valkyrienskies-120-fabric "${vs_version}")"
+geckolib_jar="$(find_jar software.bernie.geckolib geckolib-fabric-1.20.1 "${geckolib_version}")"
 [ -n "${fabric_api_jar}" ] || { echo "fabric-api ${fabric_api_version} is not in the Gradle cache; run ./gradlew build first" >&2; exit 1; }
 [ -n "${vs_jar}" ] || { echo "valkyrienskies ${vs_version} is not in the Gradle cache; run ./gradlew build first" >&2; exit 1; }
+[ -n "${geckolib_jar}" ] || { echo "geckolib ${geckolib_version} is not in the Gradle cache; run ./gradlew build first" >&2; exit 1; }
 
 echo "==> assembling ${output}"
 rm -rf "${output}"
@@ -82,6 +91,7 @@ mkdir -p "${output}/mods"
 cp "${voidcraft_jar}" "${output}/mods/"
 cp "${fabric_api_jar}" "${output}/mods/"
 cp "${vs_jar}" "${output}/mods/"
+cp "${geckolib_jar}" "${output}/mods/"
 
 launcher_url="https://meta.fabricmc.net/v2/versions/loader/${minecraft_version}/${loader_version}/${installer_version}/server/jar"
 curl -fsSL -o "${output}/fabric-server-launch.jar" "${launcher_url}"

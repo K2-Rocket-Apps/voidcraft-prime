@@ -31,6 +31,10 @@ public final class StationCommandKinds {
     public static final StationCommandKind POWER_REQUEST_BREAKER = new StationCommandKind(
             "voidcraft", "power.request_breaker", CommandDomain.POWER, CommandDisposition.ACTION);
 
+    /** Engineering's optional automatic emergency restoration policy. */
+    public static final StationCommandKind POWER_SET_EMERGENCY_MODE = new StationCommandKind(
+            "voidcraft", "power.set_emergency_mode", CommandDomain.POWER, CommandDisposition.DESIRED_STATE);
+
     /** A pressure or blast door request from a Damage Control station. */
     public static final StationCommandKind ATMOSPHERE_REQUEST_DOOR = new StationCommandKind(
             "voidcraft", "atmosphere.request_door", CommandDomain.DAMAGE_CONTROL,
@@ -259,6 +263,14 @@ public final class StationCommandKinds {
             "voidcraft", "helm.set_throttle", CommandDomain.FLIGHT, CommandDisposition.ACTION);
 
     /**
+     * How hover flies Up and Down (ADR-0064 Amendment 1): FULL power or the FINE 10 m/s hover. FLIGHT, beside the
+     * throttle it sits with, and an action: a toggle is meaningful only against where the mode stands when it drains,
+     * so two presses in one tick are two toggles.
+     */
+    public static final StationCommandKind HELM_SET_VERTICAL_MODE = new StationCommandKind(
+            "voidcraft", "helm.set_vertical_mode", CommandDomain.FLIGHT, CommandDisposition.ACTION);
+
+    /**
      * The Helm's power distribution (task #35, ADR-0098): how her power is divided between engines, shields and
      * weapons, in pips. FLIGHT, beside the throttle it sits with on the Helm's flight page, and an action: a
      * family set and the others rebalanced is a step from where they stood, as a throttle step is.
@@ -276,6 +288,34 @@ public final class StationCommandKinds {
             "voidcraft", "nav.set_autopilot", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
 
     /**
+     * A planet transition the Helm asks for (Issue #41, ADR-0170): enter orbit, leave orbit or cancel. NAVIGATION,
+     * beside the autopilot, and an action: each press is one request, judged and answered by the planet runtime,
+     * and a repeat of one already in hand is answered as a duplicate rather than queued twice.
+     */
+    public static final StationCommandKind NAV_PLANET_TRANSITION = new StationCommandKind(
+            "voidcraft", "nav.planet_transition", CommandDomain.NAVIGATION, CommandDisposition.ACTION);
+
+    /**
+     * The Helm's warp orders (Issue #43, ADR-0171 D4): arm the confirmed route's warp leg, engage, abort, and after a
+     * drop-out resume or return along the same lane. NAVIGATION, an action: each press is one order the warp runtime
+     * judges and answers by name, and a repeat of one already in hand is answered, not queued twice. On a ship where
+     * nobody sits at Engineering or in the Captain's chair, the Helm also confirms through this kind.
+     */
+    public static final StationCommandKind WARP_HELM = new StationCommandKind(
+            "voidcraft", "warp.helm", CommandDomain.NAVIGATION, CommandDisposition.ACTION);
+
+    /**
+     * Engineering's warp orders (ADR-0171 D4): confirm the drive may engage, or abort (in transit, an emergency
+     * drop-out). POWER, beside the reactors whose output the field is.
+     */
+    public static final StationCommandKind WARP_ENGINEERING = new StationCommandKind(
+            "voidcraft", "warp.engineering", CommandDomain.POWER, CommandDisposition.ACTION);
+
+    /** The Captain's warp orders (ADR-0171 D4): confirm, or abort. COMMAND. */
+    public static final StationCommandKind WARP_COMMAND = new StationCommandKind(
+            "voidcraft", "warp.command", CommandDomain.COMMAND, CommandDisposition.ACTION);
+
+    /**
      * The Helm seat's own navigation target: a contact it holds, or none (Issue #283, ADR-0077).
      *
      * <p>A NAVIGATION kind of its own rather than Tactical's {@link #TARGETING_SELECT}, which is in
@@ -286,6 +326,14 @@ public final class StationCommandKinds {
      */
     public static final StationCommandKind NAV_SET_TARGET = new StationCommandKind(
             "voidcraft", "nav.set_target", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * The ship's confirmed route: confirm one to a charted destination, or clear it (Issue #42, ADR-0169 D6).
+     * NAVIGATION, so the Helm's seat holds it as it holds the autopilot. Desired state: the last of two orders
+     * drained in one tick is the route that stands.
+     */
+    public static final StationCommandKind NAV_SET_ROUTE = new StationCommandKind(
+            "voidcraft", "nav.set_route", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
 
     /**
      * ENGAGE ALL on or off (ADR-0087): hand the ship's Helm and Tactical to the engagement automation,
@@ -501,6 +549,66 @@ public final class StationCommandKinds {
     public static final StationCommandKind SHIELD_OPEN_TRANSPORT_WINDOW = new StationCommandKind(
             "voidcraft", "shield.open_transport_window", CommandDomain.SHIELDS, CommandDisposition.ACTION);
 
+    /**
+     * A Capital flak cannon's Barrage (Issue #716): three real shells from one press. Tactical's WEAPONS-domain
+     * action, the same pipeline and the same mount target as a single fire request; the weapon system refuses it
+     * for any mount that is not a Capital flak cannon. No bank key, FIRE ALL or ENGAGE ALL ever sends it.
+     */
+    public static final StationCommandKind WEAPON_REQUEST_BARRAGE = new StationCommandKind(
+            "voidcraft", "weapon.request_barrage", CommandDomain.WEAPONS, CommandDisposition.ACTION);
+
+    /** Turns automatic drone dispatch on or off (drone spec section 14). */
+    public static final StationCommandKind DRONE_SET_AUTO = new StationCommandKind(
+            "voidcraft", "drone.set_auto", CommandDomain.DAMAGE_CONTROL, CommandDisposition.DESIRED_STATE);
+
+    /** Chooses which of the six repair tiers automatic dispatch serves (drone spec section 14). */
+    public static final StationCommandKind DRONE_SET_PRIORITY = new StationCommandKind(
+            "voidcraft", "drone.set_priority", CommandDomain.DAMAGE_CONTROL, CommandDisposition.DESIRED_STATE);
+
+    /** Sets the drone policy, launch weight, backlog and battery reserve (drone spec section 14). */
+    public static final StationCommandKind DRONE_SET_BEHAVIOR = new StationCommandKind(
+            "voidcraft", "drone.set_behavior", CommandDomain.DAMAGE_CONTROL, CommandDisposition.DESIRED_STATE);
+
+    /** Launches one docked drone onto the best open task it may do (drone spec section 14). */
+    public static final StationCommandKind DRONE_LAUNCH = new StationCommandKind(
+            "voidcraft", "drone.launch", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Recalls one drone to its bay (drone spec section 14). */
+    public static final StationCommandKind DRONE_RECALL = new StationCommandKind(
+            "voidcraft", "drone.recall", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Recalls every drone to its bay (drone spec section 14). */
+    public static final StationCommandKind DRONE_RECALL_ALL = new StationCommandKind(
+            "voidcraft", "drone.recall_all", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Orders an emergency fleet recall under the Captain's COMMAND authority. */
+    public static final StationCommandKind COMMAND_RECALL_DRONES = new StationCommandKind(
+            "voidcraft", "command.recall_drones", CommandDomain.COMMAND, CommandDisposition.ACTION);
+
+    /** Sends one drone to one repair task (drone spec section 14). */
+    public static final StationCommandKind DRONE_ASSIGN_TASK = new StationCommandKind(
+            "voidcraft", "drone.assign_task", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Holds one drone where it is (drone spec section 14). */
+    public static final StationCommandKind DRONE_PAUSE = new StationCommandKind(
+            "voidcraft", "drone.pause", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Lets a paused drone carry on (drone spec section 14). */
+    public static final StationCommandKind DRONE_RESUME = new StationCommandKind(
+            "voidcraft", "drone.resume", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Orders a replacement drone from a bay, paid from the bay locker (drone spec section 14). */
+    public static final StationCommandKind DRONE_FABRICATE = new StationCommandKind(
+            "voidcraft", "drone.fabricate", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Cancels a bay's fabrication order and refunds it in full (drone spec section 14). */
+    public static final StationCommandKind DRONE_CANCEL_FABRICATION = new StationCommandKind(
+            "voidcraft", "drone.cancel_fabrication", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
+    /** Services one docked drone back to full hull (drone spec section 14). */
+    public static final StationCommandKind DRONE_SERVICE = new StationCommandKind(
+            "voidcraft", "drone.service", CommandDomain.DAMAGE_CONTROL, CommandDisposition.ACTION);
+
     private StationCommandKinds() {
     }
 
@@ -514,6 +622,7 @@ public final class StationCommandKinds {
                 HELM_SET_INTENT,
                 POWER_SET_PRIORITY,
                 POWER_REQUEST_BREAKER,
+                POWER_SET_EMERGENCY_MODE,
                 ATMOSPHERE_REQUEST_DOOR,
                 ATMOSPHERE_REQUEST_AIRLOCK,
                 ATMOSPHERE_REQUEST_OVERRIDE,
@@ -580,6 +689,26 @@ public final class StationCommandKinds {
                 TRANSPORTER_SELECT_DEPLOYMENT,
                 TRANSPORTER_SELECT_STATION,
                 TRANSPORTER_SELECT_BEACON,
-                TRANSPORTER_EXTRACT_BEACON);
+                TRANSPORTER_EXTRACT_BEACON,
+                WEAPON_REQUEST_BARRAGE,
+                NAV_PLANET_TRANSITION,
+                NAV_SET_ROUTE,
+                HELM_SET_VERTICAL_MODE,
+                WARP_HELM,
+                WARP_ENGINEERING,
+                WARP_COMMAND,
+                DRONE_SET_AUTO,
+                DRONE_SET_PRIORITY,
+                DRONE_SET_BEHAVIOR,
+                DRONE_LAUNCH,
+                DRONE_RECALL,
+                DRONE_RECALL_ALL,
+                COMMAND_RECALL_DRONES,
+                DRONE_ASSIGN_TASK,
+                DRONE_PAUSE,
+                DRONE_RESUME,
+                DRONE_FABRICATE,
+                DRONE_CANCEL_FABRICATION,
+                DRONE_SERVICE);
     }
 }

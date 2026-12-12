@@ -82,10 +82,11 @@ class ShieldBoundaryTest {
     }
 
     @Test
-    @DisplayName("a ship standing inside a long hull's bubble but outside her field box is stopped at the box face")
-    void aCloseShipInsideTheBubbleTipIsStillOutside() {
+    @DisplayName("a ship inside a long hull's visible bubble fires from inside her shield and reaches her hull")
+    void aCloseShipInsideTheBubbleTipReachesTheHull() {
         // A capital hull's field: 266 x 156 x 523 m. Her bubble reaches ~190 m past her bow; a
-        // ship 70 m off it is inside the bubble and outside the hull.
+        // ship 70 m off it is inside the bubble. The bubble is the shield players see, and there is
+        // no second, invisible surface at her field box to stop that ship's fire (Amendment 3).
         ShieldFieldGeometry capital = new ShieldFieldGeometry(ModelPoint.ORIGIN, new ModelVector(133, 78, 261.5),
                 1.0e-9, 8.0, ShieldInteriorPolicy.CLASSIFY_BY_INCOMING, ShieldOutsidePolicy.CLASSIFY,
                 ShieldRegion.DEFAULT_TIE_ORDER);
@@ -96,24 +97,24 @@ class ShieldBoundaryTest {
         var crossing = ShieldBoundary.externalCrossing(capital, IDENTITY, corvette, new WorldPoint(0, 0, 250));
 
         assertTrue(crossing.isAvailable());
-        ShieldClassification hit = crossing.orElseThrow().orElseThrow();
-        assertEquals(ShieldRegion.FORWARD, hit.region());
-        assertEquals(261.5, hit.localImpact().z(), 1.0e-9);
+        assertTrue(crossing.orElseThrow().isEmpty(), "no shield face is charged");
     }
 
     @Test
-    @DisplayName("primed TNT in the visible bubble gap bypasses while a weapon still meets the box")
-    void physicalTntInsideTheVisibleTipBypassesTheWeaponBoxRule() {
+    @DisplayName("a ship just outside a long hull's bubble is stopped on the bubble, where it is drawn")
+    void aShipOutsideTheBubbleIsStoppedOnTheBubble() {
         ShieldFieldGeometry capital = new ShieldFieldGeometry(ModelPoint.ORIGIN, new ModelVector(133, 78, 261.5),
                 1.0e-9, 8.0, ShieldInteriorPolicy.CLASSIFY_BY_INCOMING, ShieldOutsidePolicy.CLASSIFY,
                 ShieldRegion.DEFAULT_TIE_ORDER);
-        WorldPoint insideBubbleOutsideBox = new WorldPoint(0, 0, 331.5);
-        WorldPoint target = new WorldPoint(0, 0, 250);
+        ShieldBubbleShape bubble = ShieldBubbleShape.around(capital);
+        double skin = bubble.centre().z() + bubble.radii().z();
+        WorldPoint corvette = new WorldPoint(0, 0, skin + 30);
 
-        assertTrue(ShieldBoundary.externalCrossing(
-                capital, IDENTITY, insideBubbleOutsideBox, target).orElseThrow().isPresent());
-        assertTrue(ShieldBoundary.externalCrossing(
-                capital, IDENTITY, insideBubbleOutsideBox, target, true).orElseThrow().isEmpty());
+        var crossing = ShieldBoundary.externalCrossing(capital, IDENTITY, corvette, new WorldPoint(0, 0, 250));
+
+        ShieldClassification hit = crossing.orElseThrow().orElseThrow();
+        assertEquals(ShieldRegion.FORWARD, hit.region());
+        assertEquals(skin, hit.localImpact().z(), 1.0e-6, "entered at the bubble's skin, not her field box");
     }
 
     @Test

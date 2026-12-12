@@ -191,6 +191,7 @@ final class NetworkIndex {
         int demand = 0;
         int conduits = 0;
         int breakers = 0;
+        int trunkBonus = 0;
         for (PowerNodeId id : group) {
             PowerNode node = graph.node(id).orElse(null);
             if (node == null || !node.conducting()) {
@@ -200,12 +201,17 @@ final class NetworkIndex {
                 case GENERATOR -> generation = Math.addExact(generation, node.declaredCapacity());
                 case STORAGE -> storage = Math.addExact(storage, node.declaredCapacity());
                 case CONSUMER -> demand = Math.addExact(demand, node.declaredCapacity());
-                case CONDUIT -> conduits++;
+                case CONDUIT -> {
+                    conduits++;
+                    // A conduit's declared capacity is zero for a plain conduit and its rating bonus for a graded
+                    // trunk cell (ADR-0174 D7).
+                    trunkBonus = Math.addExact(trunkBonus, node.declaredCapacity());
+                }
                 case BREAKER -> breakers++;
             }
         }
         return new PowerNetworkAggregates(
-                network, generation, storage, demand, conduits, breakers, group.size());
+                network, generation, storage, demand, conduits, breakers, group.size(), trunkBonus);
     }
 
     private PowerIsolationCause isolationCause(PowerGraph graph, PowerNode node) {

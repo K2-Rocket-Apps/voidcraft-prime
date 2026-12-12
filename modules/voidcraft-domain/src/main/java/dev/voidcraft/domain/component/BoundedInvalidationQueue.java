@@ -102,23 +102,30 @@ public final class BoundedInvalidationQueue {
 
     /** Offers a region event without the queue's whole-ship overload fallback. */
     public OfferResult offerRegion(TopologyInvalidation incoming) {
+        return offerRegionAfter(incoming, () -> { });
+    }
+
+    /**
+     * Reserves the exact region before executing a synchronous game-thread mutation, publishing the queued
+     * event only after the mutation returns. The mutation may fail and must not edit this queue.
+     */
+    public OfferResult offerRegionAfter(TopologyInvalidation incoming, Runnable mutation) {
         Objects.requireNonNull(incoming, "incoming");
+        Objects.requireNonNull(mutation, "mutation");
         if (incoming.wholeShip() || incoming.region().isEmpty()) {
             throw new IllegalArgumentException("an exact region offer must carry only a region");
         }
-        TopologyInvalidation compatible = null;
         for (TopologyInvalidation existing : queued) {
             if (!existing.wholeShip() && canCoalesce(existing, incoming)) {
-                compatible = existing;
-                break;
+                var combined = merge(existing, incoming, false);
+                mutation.run();
+                queued.remove(existing);
+                queued.addLast(combined);
+                return OfferResult.COALESCED;
             }
         }
-        if (compatible != null) {
-            queued.remove(compatible);
-            queued.addLast(merge(compatible, incoming, false));
-            return OfferResult.COALESCED;
-        }
         if (queued.size() < capacity) {
+            mutation.run();
             queued.addLast(incoming);
             maxObserved = Math.max(maxObserved, queued.size());
             return OfferResult.ADDED;

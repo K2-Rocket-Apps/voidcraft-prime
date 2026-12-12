@@ -1,0 +1,125 @@
+ASCENTTOUR harness installed mode=console
+ASCENTTOUR creating a superflat world
+ASCENTTOUR command /gamerule doDaylightCycle false
+ASCENTTOUR command /gamerule doMobSpawning false
+ASCENTTOUR command /time set noon
+ASCENTTOUR command /tp @s 0 -60 0 0 0
+ASCENTTOUR command /voidcraftdev ship spawn endeavour 0 -60 30
+ASCENTTOUR found Endeavour ship 4 origin=(-28669952,128,12290047)
+ASCENTTOUR step survival
+ASCENTTOUR command /gamemode survival
+ASCENTTOUR step stand
+ASCENTTOUR command /tp @s -1.500 -57.000 93.200 -0.00 40.75
+ASCENTTOUR step open
+ASCENTTOUR use BlockPos{x=-28669954, y=130, z=12290063} -> SUCCESS screen=none
+ASCENTTOUR step throttle-click
+ASCENTTOUR SLIDER click at 1.0 handled=true
+ASCENTTOUR step throttle-release
+ASCENTTOUR SLIDER release at 1.0 handled=true
+ASCENTTOUR HELM throttle=1000 token=1
+ASCENTTOUR step up
+ASCENTTOUR KEY voidcraft.helm.up pressed
+ASCENTTOUR step flight-view
+ASCENTTOUR HELM throttle=1000 token=1
+ASCENTTOUR shot 00-under-way
+ASCENTTOUR flight set; watching
+ASCENTTOUR STALL 1000 ms at y=44068
+ASCENTTOUR WATCH t=120.0 dim=minecraft:overworld pos=(-13.2, 44068.4, -883.3) vy=0.0 toHelm=4.1 shipsNear=1 nearestShip=12.1 screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44068
+Issue #513: the local player was let go: TRANSFORM_MISSING from ship 4 at feet (-28669953.50, 130.00, 12290062.20)
+ASCENTTOUR STALL 1000 ms at y=44221
+Issue #513: gravity released Player585: UNREADABLE at tick 3050 from ship 4: feet (-28669953.50, 130.00, 12290062.20) from waiting for report, world (-13.20, 44221.32, -884.67), her speed 500.1 m/s
+ASCENTTOUR WATCH t=121.0 dim=minecraft:overworld pos=(-13.2, 44221.3, -884.7) vy=264.9 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44339
+ASCENTTOUR STALL 1000 ms at y=44428
+PLANET planet transfer ASCEND admitted for ship 1
+ASCENTTOUR WATCH t=122.0 dim=minecraft:overworld pos=(-13.2, 44428.2, -885.3) vy=150.8 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44494
+PLANET-ROSTER ship=1 players=0 passengers=0 []
+ASCENTTOUR STALL 1000 ms at y=44540
+ASCENTTOUR WATCH t=123.0 dim=minecraft:overworld pos=(-13.2, 44540.2, -885.4) vy=74.6 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44571
+ASCENTTOUR STALL 1000 ms at y=44589
+ASCENTTOUR WATCH t=124.0 dim=minecraft:overworld pos=(-13.2, 44588.9, -885.4) vy=23.7 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44596
+ASCENTTOUR STALL 1000 ms at y=44595
+PLANET planet transfer 1 ASCEND ended DESTINATION in 6894 ms
+PLANET-COST transfer=1 direction=ASCEND outcome=DESTINATION admitToInvokeTicks=34 invokeToTerminalTicks=30 nativeMs=155.68262 scopedSaveMs=545.492744 journalBytes=198 wallMs=6897.197721
+ASCENTTOUR WATCH t=125.0 dim=minecraft:overworld pos=(-13.2, 44595.4, -885.4) vy=-10.2 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44587
+ASCENTTOUR STALL 1000 ms at y=44574
+ASCENTTOUR WATCH t=126.0 dim=minecraft:overworld pos=(-13.2, 44573.6, -885.4) vy=-32.9 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44555
+ASCENTTOUR STALL 1000 ms at y=44533
+ASCENTTOUR WATCH t=127.0 dim=minecraft:overworld pos=(-13.2, 44533.1, -885.4) vy=-48.0 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44508
+ASCENTTOUR STALL 1000 ms at y=44480
+ASCENTTOUR WATCH t=128.0 dim=minecraft:overworld pos=(-13.2, 44479.9, -885.4) vy=-58.1 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44450
+ASCENTTOUR STALL 1000 ms at y=44418
+ASCENTTOUR WATCH t=129.0 dim=minecraft:overworld pos=(-13.2, 44418.4, -885.4) vy=-64.9 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44385
+ASCENTTOUR STALL 1000 ms at y=44351
+ASCENTTOUR WATCH t=130.0 dim=minecraft:overworld pos=(-13.2, 44351.2, -885.4) vy=-69.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44316
+ASCENTTOUR STALL 1000 ms at y=44280
+ASCENTTOUR WATCH t=131.0 dim=minecraft:overworld pos=(-13.2, 44280.4, -885.4) vy=-72.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44244
+ASCENTTOUR STALL 1000 ms at y=44207
+ASCENTTOUR WATCH t=132.0 dim=minecraft:overworld pos=(-13.2, 44207.0, -885.4) vy=-74.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44170
+ASCENTTOUR STALL 1000 ms at y=44132
+ASCENTTOUR WATCH t=133.0 dim=minecraft:overworld pos=(-13.2, 44131.9, -885.4) vy=-75.7 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44094
+ASCENTTOUR STALL 1000 ms at y=44056
+ASCENTTOUR WATCH t=134.0 dim=minecraft:overworld pos=(-13.2, 44055.8, -885.4) vy=-76.6 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR STALL 1000 ms at y=44017
+ASCENTTOUR WATCH t=135.0 dim=minecraft:overworld pos=(-13.2, 43978.8, -885.4) vy=-77.2 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=136.0 dim=minecraft:overworld pos=(-13.2, 43901.4, -885.4) vy=-77.6 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=137.0 dim=minecraft:overworld pos=(-13.2, 43823.7, -885.4) vy=-77.9 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=138.0 dim=minecraft:overworld pos=(-13.2, 43745.8, -885.4) vy=-78.0 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=139.0 dim=minecraft:overworld pos=(-13.2, 43667.6, -885.4) vy=-78.2 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=140.0 dim=minecraft:overworld pos=(-13.2, 43589.4, -885.4) vy=-78.2 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=141.0 dim=minecraft:overworld pos=(-13.2, 43511.2, -885.4) vy=-78.3 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=142.0 dim=minecraft:overworld pos=(-13.2, 43432.9, -885.4) vy=-78.3 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=143.0 dim=minecraft:overworld pos=(-13.2, 43354.5, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=144.0 dim=minecraft:overworld pos=(-13.2, 43276.2, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=145.0 dim=minecraft:overworld pos=(-13.2, 43197.8, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=146.0 dim=minecraft:overworld pos=(-13.2, 43119.4, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=147.0 dim=minecraft:overworld pos=(-13.2, 43041.0, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=148.0 dim=minecraft:overworld pos=(-13.2, 42962.6, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=149.0 dim=minecraft:overworld pos=(-13.2, 42884.2, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=150.0 dim=minecraft:overworld pos=(-13.2, 42805.8, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=151.0 dim=minecraft:overworld pos=(-13.2, 42727.4, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=152.0 dim=minecraft:overworld pos=(-13.2, 42649.0, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=153.0 dim=minecraft:overworld pos=(-13.2, 42570.6, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=154.0 dim=minecraft:overworld pos=(-13.2, 42492.2, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=155.0 dim=minecraft:overworld pos=(-13.2, 42413.8, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=156.0 dim=minecraft:overworld pos=(-13.2, 42335.4, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=157.0 dim=minecraft:overworld pos=(-13.2, 42257.0, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=158.0 dim=minecraft:overworld pos=(-13.2, 42178.6, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=159.0 dim=minecraft:overworld pos=(-13.2, 42100.2, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=160.0 dim=minecraft:overworld pos=(-13.2, 42021.8, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=161.0 dim=minecraft:overworld pos=(-13.2, 41943.4, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=162.0 dim=minecraft:overworld pos=(-13.2, 41865.0, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=163.0 dim=minecraft:overworld pos=(-13.2, 41786.6, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=164.0 dim=minecraft:overworld pos=(-13.2, 41708.2, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=165.0 dim=minecraft:overworld pos=(-13.2, 41629.8, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=166.0 dim=minecraft:overworld pos=(-13.2, 41551.4, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=167.0 dim=minecraft:overworld pos=(-13.2, 41473.0, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=168.0 dim=minecraft:overworld pos=(-13.2, 41394.6, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=169.0 dim=minecraft:overworld pos=(-13.2, 41316.2, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=170.0 dim=minecraft:overworld pos=(-13.2, 41237.8, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=171.0 dim=minecraft:overworld pos=(-13.2, 41159.4, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=172.0 dim=minecraft:overworld pos=(-13.2, 41081.0, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=173.0 dim=minecraft:overworld pos=(-13.2, 41002.6, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=174.0 dim=minecraft:overworld pos=(-13.2, 40924.2, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=175.0 dim=minecraft:overworld pos=(-13.2, 40845.8, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=176.0 dim=minecraft:overworld pos=(-13.2, 40767.4, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=177.0 dim=minecraft:overworld pos=(-13.2, 40689.0, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=178.0 dim=minecraft:overworld pos=(-13.2, 40610.6, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=179.0 dim=minecraft:overworld pos=(-13.2, 40532.2, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR WATCH t=180.0 dim=minecraft:overworld pos=(-13.2, 40453.8, -885.4) vy=-78.4 toHelm=NO_SHIP shipsNear=0 nearestShip=none screen=HelmConsoleScreen
+ASCENTTOUR LEFT BEHIND: no ship within 2 km of the player in the Overworld for 60 s
+ASCENTTOUR DONE spaceTicks=0 watchTicks=3600
+ASCENTTOUR command /voidcraftdev gravity

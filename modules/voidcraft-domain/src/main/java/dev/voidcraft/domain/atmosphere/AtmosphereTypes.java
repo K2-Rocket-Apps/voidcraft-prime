@@ -78,6 +78,10 @@ public final class AtmosphereTypes {
     /** A crew door. Authors a {@link #DOOR} component; graded ordinary. */
     public static final BlockTypeId PRESSURE_DOOR = new BlockTypeId("voidcraft", "pressure_door");
 
+    /** A mechanically coupled bay hatch cell, controlled by its bay drive. */
+    public static final BlockTypeId BAY_LEAF_BLOCK = new BlockTypeId("voidcraft", "drone_bay_leaf");
+    public static final ComponentTypeId BAY_LEAF = new ComponentTypeId("voidcraft", "atmosphere/bay_leaf");
+
     /** A blast door. Authors a {@link #DOOR} component; graded bulkhead. */
     public static final BlockTypeId BLAST_DOOR = new BlockTypeId("voidcraft", "blast_door");
 
@@ -129,7 +133,7 @@ public final class AtmosphereTypes {
      * @return true for the door type
      */
     public static boolean isAtmosphereType(ComponentTypeId typeId) {
-        return DOOR.equals(typeId);
+        return DOOR.equals(typeId) || BAY_LEAF.equals(typeId);
     }
 
     /** The descriptor for the door type: required extension, locatable by capability query. */
@@ -158,6 +162,8 @@ public final class AtmosphereTypes {
      */
     public static void registerInto(ComponentTypeCatalog catalog) {
         catalog.register(doorDescriptor());
+        catalog.register(ComponentTypeDescriptor.withRequiredExtension(
+                BAY_LEAF, Set.of(DOOR_CONTROLLABLE), new DoorExtensionCodec(BAY_LEAF)));
         catalog.register(lifeSupportDescriptor());
         catalog.register(airlockDescriptor());
     }

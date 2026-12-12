@@ -42,7 +42,9 @@ public final class LargeHullWitness implements ClientModInitializer {
     private static final String HULL = System.getProperty("voidcraft.hullWitnessShip", "strake");
     private static final AtomicReference<Census> SERVER = new AtomicReference<>();
     private static final AtomicReference<Target> TARGET = new AtomicReference<>();
-    private static final String[] SHOTS = {"starboard-high", "port-high", "bow-quarter", "dorsal"};
+    private static final String[] SHOTS = HULL.equals("aeternum")
+            ? new String[] {"starboard-high", "port-high", "bow-quarter", "dorsal", "ventral", "bow", "stern"}
+            : new String[] {"starboard-high", "port-high", "bow-quarter", "dorsal"};
     private static Phase phase = Phase.TITLE;
     private static int delay;
     private static int elapsed;
@@ -56,7 +58,8 @@ public final class LargeHullWitness implements ClientModInitializer {
 
     private enum Phase { TITLE, JOIN, BUILD, FIND, VERIFY, AIM, SHOT, EXIT }
     private record Target(long id, AABBi extent) { }
-    private record Census(int blocks, String digest, Set<String> solid, Set<String> active) {
+    private record Census(int blocks, String digest, Set<String> solid, Set<String> active,
+            java.util.Map<String, String> cells) {
         Census { solid = Set.copyOf(solid); active = Set.copyOf(active); }
     }
 
@@ -188,10 +191,14 @@ public final class LargeHullWitness implements ClientModInitializer {
                             && authoritative.digest().equals(clientCensus.digest())
                             && authoritative.solid().equals(clientCensus.solid())
                             && authoritative.active().equals(clientCensus.active()) && missing.isEmpty()
-                            && authoritative.blocks() == expectedBlocks();
+                            && validBlockCount(authoritative.blocks());
                     if (!pass && retries++ < 20) {
+                        // Retake both sides together: a powered ship's conduits change their presentation-only load
+                        // band as the server commits it, so a fresh client census against the first server census
+                        // would compare two moments, not two copies (ADR-0174's live runs found exactly that).
                         extent = new AABBi(ValkyrienSkies.getShipById(mc.level, id).getShipAABB());
-                        clientCensus = census(mc.level, id, extent);
+                        clientCensus = null;
+                        SERVER.set(null);
                         delay = 20;
                         return;
                     }
@@ -199,6 +206,21 @@ public final class LargeHullWitness implements ClientModInitializer {
                             pass ? "PASS" : "FAIL", HULL, authoritative.blocks(), clientCensus.blocks(),
                             authoritative.active().size(), clientCensus.active().size(), missing);
                     LOG.info("HULLWITNESS SHA256 server={} client={}", authoritative.digest(), clientCensus.digest());
+                    if (!authoritative.digest().equals(clientCensus.digest())) {
+                        // ADR-0174 run: name the cells whose state the two sides disagree on, so a mismatch is
+                        // diagnosable rather than a bare digest.
+                        int shown = 0;
+                        for (var cell : authoritative.cells().entrySet()) {
+                            String client = clientCensus.cells().get(cell.getKey());
+                            if (!cell.getValue().equals(client) && shown++ < 12) {
+                                LOG.error("HULLWITNESS DIFF {} server={} client={}", cell.getKey(), cell.getValue(),
+                                        client);
+                            }
+                        }
+                        LOG.error("HULLWITNESS DIFFS {}", authoritative.cells().entrySet().stream()
+                                .filter(cell -> !cell.getValue().equals(clientCensus.cells().get(cell.getKey())))
+                                .count());
+                    }
                     if (!pass) {
                         // Keep photographing the actual failure for the before evidence, then exit with FAIL in the log.
                         LOG.error("HULLWITNESS MEMBERSHIP server={} client={}", authoritative.active(), clientCensus.active());
@@ -237,7 +259,22 @@ public final class LargeHullWitness implements ClientModInitializer {
     }
 
     private static int minimumLength() {
-        return switch (HULL) { case "cosco" -> 523; case "tempest" -> 259; case "strake" -> 99; default -> 35; };
+        return switch (HULL) {
+            case "cosco" -> 523;
+            case "tempest" -> 259;
+            case "thessaly" -> 239;
+            case "aeternum" -> 220;
+            // Her bound is 200 cells, but her blocks span about 188 along Z (the pods reach +-94).
+            case "concordance" -> 150;
+            case "strake" -> 99;
+            default -> 35;
+        };
+    }
+
+    private static boolean validBlockCount(int blocks) {
+        // Aeternum is a new generator: retain the measured count in the witness log.
+        // The blueprint tests separately enforce the exact inventory and block budget.
+        return HULL.equals("aeternum") ? blocks >= 150_000 && blocks <= 200_000 : blocks == expectedBlocks();
     }
 
     private static int expectedBlocks() {
@@ -247,6 +284,13 @@ public final class LargeHullWitness implements ClientModInitializer {
             case "tempest" -> 243_707 + 49;
             case "strake" -> 10_782;
             case "endeavour" -> 2_410;
+            // Measured live on 2026-11-28: the refits stand 26 more blocks than the Endeavour once spawned.
+            case "endeavour4", "endeavour5" -> 2_436;
+            // ADR-0174's original hulls, measured live on 2026-11-28: each is her streamed hull with its magazines;
+            // the Thessaly's count also keeps the assembler's 49-block plate, as the Cosco's and Tempest's do; the
+            // Concordance's count has no plate in it.
+            case "thessaly" -> 234_646 + 49;
+            case "concordance" -> 147_283;
             default -> throw new IllegalArgumentException(HULL);
         };
     }
@@ -266,6 +310,7 @@ public final class LargeHullWitness implements ClientModInitializer {
         }
         ship.getActiveChunksSet().forEach((x, z) -> active.add(x + "," + z));
         int blocks = 0;
+        java.util.Map<String, String> cells = new java.util.HashMap<>();
         for (int cx = box.minX() >> 4; cx <= (box.maxX() - 1) >> 4; cx++) {
             for (int cz = box.minZ() >> 4; cz <= (box.maxZ() - 1) >> 4; cz++) {
                 var chunk = level.getChunkSource().getChunk(cx, cz, ChunkStatus.FULL, false);
@@ -285,6 +330,8 @@ public final class LargeHullWitness implements ClientModInitializer {
                                     solid.add(cx + "," + cz);
                                     String cell = x + "," + y + "," + z + "="
                                             + section.getBlockState(x & 15, y & 15, z & 15) + "\n";
+                                    cells.put(x + "," + y + "," + z,
+                                            String.valueOf(section.getBlockState(x & 15, y & 15, z & 15)));
                                     digest.update(cell.getBytes(StandardCharsets.UTF_8));
                                 }
                             }
@@ -293,7 +340,7 @@ public final class LargeHullWitness implements ClientModInitializer {
                 }
             }
         }
-        return new Census(blocks, HexFormat.of().formatHex(digest.digest()), solid, active);
+        return new Census(blocks, HexFormat.of().formatHex(digest.digest()), solid, active, cells);
     }
 
     private static void aim(Minecraft mc, int view) {
@@ -301,7 +348,8 @@ public final class LargeHullWitness implements ClientModInitializer {
         double span = Math.max(extent.maxX() - extent.minX(), extent.maxZ() - extent.minZ());
         Vector3d look = new Vector3d((extent.minX() + extent.maxX()) / 2.0,
                 (extent.minY() + extent.maxY()) / 2.0, (extent.minZ() + extent.maxZ()) / 2.0);
-        double[][] offsets = {{-0.55, 0.32, 0.06}, {0.55, 0.32, 0.06}, {-0.42, 0.25, 0.7}, {0.02, 0.9, 0.0}};
+        double[][] offsets = {{-0.55, 0.32, 0.06}, {0.55, 0.32, 0.06}, {-0.42, 0.25, 0.7},
+                {0.02, 0.9, 0.0}, {0.02, -0.9, 0.0}, {0.0, 0.12, 0.95}, {0.0, 0.12, -0.95}};
         Vector3d from = new Vector3d(look).add(offsets[view][0] * span, offsets[view][1] * span,
                 offsets[view][2] * span);
         ship.getRenderTransform().getShipToWorld().transformPosition(from);

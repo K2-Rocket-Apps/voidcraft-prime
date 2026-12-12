@@ -103,6 +103,33 @@ class PowerAllocationSystemTest {
     }
 
     @Test
+    void droneBayUsesItsOwnServedGraphWattsAndAccountsForConcurrentLoads() {
+        ShipKey ship = admit(1);
+        register(ship, PowerTypes.GENERATOR, cell(0), 32, 64);
+        var feed = register(ship, PowerTypes.CONSUMER, cell(1), 2, 64);
+        drain(ship);
+        var bay = new dev.voidcraft.model.drone.DroneBaySite(new dev.voidcraft.model.drone.DroneBayId(1),
+                dev.voidcraft.model.component.ComponentGrade.CAPITAL, cell(1), cell(2), Optional.of(feed.key()));
+        var drive = new dev.voidcraft.domain.drone.DroneBayPower(allocation);
+        TickStamp tick = stamp();
+        allocation.solve(handle(ship), tick);
+        assertTrue(drive.draw(ship, bay, 2, tick));
+        assertFalse(drive.draw(ship, bay, 20, tick));
+        drive.declareDemand(handle(ship));
+        tick = stamp();
+        allocation.solve(handle(ship), tick);
+        assertTrue(drive.draw(ship, bay, 20, tick));
+        assertFalse(drive.draw(ship, bay, 15, tick), "one 20 W share may not fund two operations");
+        drive.declareDemand(handle(ship));
+        tick = stamp();
+        var result = allocation.solve(handle(ship), tick).orElseThrow();
+        var share = result.consumers().get(dev.voidcraft.model.power.PowerNodeId.ofComponent(feed.key()));
+        assertEquals(35, share.demand());
+        assertTrue(share.served() <= 32);
+        assertFalse(drive.draw(ship, bay, 35, tick));
+    }
+
+    @Test
     @DisplayName("engineering priority sheds the lower band first")
     void priorityCommandShedsLowerBand() {
         ShipKey ship = admit(2);

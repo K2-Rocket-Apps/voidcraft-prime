@@ -168,19 +168,33 @@ The Voidcraft deploy agent no longer needs a push CI run: it accepts a successfu
 `workflow_dispatch` run of `ci.yml` on that exact commit. A merge of a stale PR has neither, so the agent
 waits up to two hours for a manual CI run on that commit and then rejects the release.
 
-Two properties are worth keeping when this workflow changes:
+Releases are primarily responsible for building, verifying, and publishing artifacts rather than unnecessarily
+repeating the full CI test suite. Two properties are preserved:
 
-- **Green by construction.** The job runs the full `./gradlew build` — formatting,
-  both architecture gates, the dependency pin check, and every module's tests —
-  before it publishes anything, so a jar can only be released from a tree that
-  passed them.
-- **Warm cache, shared with CI.** Both the CI build and the release build pass
-  `--build-cache`, and the runner identity's `~/.gradle` holds the cache, so the
-  release build of a commit CI already built reuses CI's task outputs (inputs are
-  hashed, so a hit means the identical inputs passed the same gate) and takes
-  seconds instead of a second full build. The cost is that a release is no longer a
-  continuous cold-cache check; `scripts/fresh-clone-build.sh` remains that check
-  (see the cache policy below). Run it after any dependency change.
+- **Verified by construction (exact tree + complete CI).** The release workflow runs
+  `scripts/check-ci-verification.py`, which authorises the fast path only when:
+  1. a successful `ci.yml` run left a run-associated `ci-checkout-provenance` Actions artifact whose
+     recorded `checkout_tree` equals the release commit's tree (recorded by CI after `actions/checkout`,
+     cross-checked against the Actions API for run id, attempt, repository, workflow path and head_sha —
+     never against mutable PR `merge_commit_sha` / `pull_requests[]`); and
+  2. every mandatory CI job on that run completed successfully (repository integrity; build/checks/unit tests;
+     dedicated-server smoke; client/hull evidence; shield-boundary live TNT; protected jar).
+  On that path the release runs `./gradlew assemble verifyClientOnlyPackaging verifySelectedPins`, then
+  `verifyProtectedJar` and `scripts/check-player-download.py`, skipping duplicate execution of the 600+ unit
+  tests and format/architecture gates CI already ran.
+- **Honest fallback (Gradle gates ≠ complete CI).** If provenance is missing/expired/untrusted, the tree
+  does not match, any mandatory job is incomplete, the API fails, or `force_full_build` is set, the release
+  falls back to `./gradlew build`. That is the **full Gradle build** (unit tests and in-process gates) plus
+  the usual release packaging checks — it is **not** a re-run of the separate CI integration jobs
+  (dedicated-server smoke, client evidence, shield-boundary TNT, protected-jar live). Releases without a
+  matching complete CI run remain supported (direct pushes, manual dispatches, emergency publishes); they
+  carry that reduced verification guarantee rather than being refused. Prefer a green `ci.yml` run on the
+  exact tree before publishing when those integration jobs matter.
+- **Warm cache, shared with CI.** Both CI and release builds pass `--build-cache`, and the runner identity's
+  `~/.gradle` holds the cache, so the release build of a commit CI already built reuses task outputs (inputs are
+  hashed, so a hit means the identical inputs passed the same gate) and takes seconds. The cost is that a release
+  is no longer a continuous cold-cache check; `scripts/fresh-clone-build.sh` remains that check (see the cache
+  policy below). Run it after any dependency change.
 
 A fork guard (`if: github.repository == 'K2-Rocket-Apps/voidcraft-prime'`) stops a
 copy of this repository attempting to publish from itself.

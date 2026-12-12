@@ -78,6 +78,251 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
+    private dev.voidcraft.bootstrap.collision.CollisionRange collisionRange;
+    private java.util.function.Supplier<dev.voidcraft.bootstrap.planet.PlanetRuntime> planets = () -> null;
+
+    public void attachPlanet(java.util.function.Supplier<dev.voidcraft.bootstrap.planet.PlanetRuntime> runtime) {
+        planets = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    @Override
+    public List<String> planet(String request) {
+        dev.voidcraft.bootstrap.planet.PlanetRuntime runtime = planets.get();
+        if (runtime == null) { throw new DevCommandGatewayException("planet transfers are not composed"); }
+        String[] words = request.trim().split("\\s+");
+        if (words.length >= 3 && words[0].equalsIgnoreCase("request")) {
+            return List.of(planetRequest(words));
+        }
+        return runtime.execute(request);
+    }
+
+    /**
+     * {@code planet request <ship> enter-orbit [<face> <u> <v>] | leave-orbit | cancel [body=<earth|luna|mars>]}, for
+     * Earth unless a body is named (ADR-0176): Issue #41's
+     * production request, submitted through the ship's own Helm station from a server seat (ADR-0170 D1), so the
+     * station pipeline, the handler and the planet runtime decide it exactly as they decide a seated pilot's press.
+     */
+    private String planetRequest(String[] all) {
+        dev.voidcraft.model.celestial.CelestialKey body = dev.voidcraft.bootstrap.planet.PlanetRuntime.bodyNamed(all);
+        String[] words = dev.voidcraft.bootstrap.planet.PlanetRuntime.withoutBody(all);
+        dev.voidcraft.model.ship.ShipKey key = new dev.voidcraft.model.ship.ShipKey(Long.parseLong(words[1]));
+        ShipHandle ship = ctx.shipDirectory().resolve(key).value().orElseThrow(
+                () -> new DevCommandGatewayException("no active ship " + key.value()));
+        String word = words[2].toLowerCase(java.util.Locale.ROOT);
+        dev.voidcraft.model.planet.PlanetTransition.Intent intent = switch (word) {
+            case "enter-orbit", "enter" -> dev.voidcraft.model.planet.PlanetTransition.Intent.ENTER_ORBIT;
+            case "leave-orbit", "leave" -> dev.voidcraft.model.planet.PlanetTransition.Intent.LEAVE_ORBIT;
+            case "cancel" -> dev.voidcraft.model.planet.PlanetTransition.Intent.CANCEL;
+            default -> throw new DevCommandGatewayException("expected enter-orbit, leave-orbit or cancel");
+        };
+        Optional<dev.voidcraft.model.planet.PlanetTransition.Target> target = Optional.empty();
+        if (words.length >= 6) {
+            target = Optional.of(new dev.voidcraft.model.planet.PlanetTransition.Target(
+                    dev.voidcraft.model.planet.CubeFace.valueOf(words[3].toUpperCase(java.util.Locale.ROOT)),
+                    Double.parseDouble(words[4]), Double.parseDouble(words[5])));
+        }
+        var payload = new dev.voidcraft.model.station.CommandPayload.PlanetTransitionPayload(intent, body, target);
+        return translating(() -> ctx.stationCommands().planetTransition(ctx, ship, new ActorKey(1L), payload));
+    }
+
+    private java.util.function.Supplier<dev.voidcraft.bootstrap.warp.WarpRuntime> warps = () -> null;
+
+    /** Issue #43: {@code warp}. */
+    public void attachWarp(java.util.function.Supplier<dev.voidcraft.bootstrap.warp.WarpRuntime> runtime) {
+        warps = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    @Override
+    public List<String> warp(String request) {
+        dev.voidcraft.bootstrap.warp.WarpRuntime runtime = warps.get();
+        if (runtime == null) {
+            throw new DevCommandGatewayException("warp is not composed");
+        }
+        String[] words = request.trim().isEmpty() ? new String[0] : request.trim().split("\\s+");
+        if (words.length == 0 || words[0].equals("status")) {
+            return runtime.status();
+        }
+        if (words.length < 2) {
+            throw new DevCommandGatewayException("expected: warp status | <ship> inspect|arm|confirm|engage|abort|"
+                    + "resume|return|hazard");
+        }
+        dev.voidcraft.model.ship.ShipKey key = new dev.voidcraft.model.ship.ShipKey(Long.parseLong(words[0]));
+        ShipHandle ship = ctx.shipDirectory().resolve(key).value().orElseThrow(
+                () -> new DevCommandGatewayException("no active ship " + key.value()));
+        String word = words[1].toLowerCase(java.util.Locale.ROOT);
+        if (word.equals("inspect")) {
+            return dev.voidcraft.bootstrap.warp.WarpInspection.lines(runtime, key);
+        }
+        if (word.equals("hazard")) {
+            if (words.length < 3) {
+                throw new DevCommandGatewayException("expected: warp <ship> hazard"
+                        + " turbulence|drag|interdiction|disclose [magnitude]");
+            }
+            dev.voidcraft.domain.warp.WarpHazards.Kind kind = dev.voidcraft.domain.warp.WarpHazards.Kind.valueOf(
+                    words[2].toUpperCase(java.util.Locale.ROOT));
+            int magnitude = words.length > 3 ? Integer.parseInt(words[3]) : switch (kind) {
+                case TURBULENCE -> 250_000;
+                case DRAG -> 40;
+                case INTERDICTION, DISCLOSE -> 0;
+            };
+            return List.of(runtime.fireHazardNow(key, kind, magnitude));
+        }
+        dev.voidcraft.model.warp.Warp.Intent intent = switch (word) {
+            case "arm" -> dev.voidcraft.model.warp.Warp.Intent.ARM;
+            case "confirm" -> dev.voidcraft.model.warp.Warp.Intent.CONFIRM;
+            case "engage" -> dev.voidcraft.model.warp.Warp.Intent.ENGAGE;
+            case "abort" -> dev.voidcraft.model.warp.Warp.Intent.ABORT;
+            case "resume" -> dev.voidcraft.model.warp.Warp.Intent.RESUME;
+            case "return" -> dev.voidcraft.model.warp.Warp.Intent.RETURN;
+            case "emergency" -> dev.voidcraft.model.warp.Warp.Intent.EMERGENCY;
+            default -> throw new DevCommandGatewayException("expected inspect, arm, confirm, engage, abort, resume,"
+                    + " return or emergency");
+        };
+        // ADR-0171 Amendment 5: the emergency override is the Captain's when the ship has a Captain's console, else the
+        // Helm's (which the runtime accepts only while nobody sits in the Captain's chair). A server seat is no one
+        // sitting there.
+        if (intent == dev.voidcraft.model.warp.Warp.Intent.EMERGENCY) {
+            boolean captain = ctx.stations().stationsOf(key).stream().anyMatch(station -> station.role().equals(
+                    dev.voidcraft.model.station.StationRoles.CAPTAIN));
+            var emergency = captain ? dev.voidcraft.model.station.StationCommandKinds.WARP_COMMAND
+                    : dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
+            return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L), emergency,
+                    new dev.voidcraft.model.station.CommandPayload.WarpPayload(intent))));
+        }
+        // Confirm is Engineering's when the ship has an Engineering console, else the Helm's (a one-seat ship).
+        boolean engineering = intent == dev.voidcraft.model.warp.Warp.Intent.CONFIRM
+                && ctx.stations().stationsOf(key).stream().anyMatch(station -> station.role().equals(
+                        dev.voidcraft.model.station.StationRoles.ENGINEERING));
+        var kind = engineering ? dev.voidcraft.model.station.StationCommandKinds.WARP_ENGINEERING
+                : dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
+        var payload = new dev.voidcraft.model.station.CommandPayload.WarpPayload(intent);
+        return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L), kind, payload)));
+    }
+
+    private java.util.function.Supplier<dev.voidcraft.bootstrap.navigation.NavigationRuntime> navigations = () -> null;
+
+    /** Issue #42: {@code nav}. */
+    public void attachNavigation(java.util.function.Supplier<dev.voidcraft.bootstrap.navigation.NavigationRuntime>
+            runtime) {
+        navigations = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    @Override
+    public List<String> nav(String request) {
+        dev.voidcraft.bootstrap.navigation.NavigationRuntime runtime = navigations.get();
+        if (runtime == null) {
+            throw new DevCommandGatewayException("navigation is not composed");
+        }
+        return runtime.command(request.trim().isEmpty() ? new String[0] : request.trim().split("\\s+"));
+    }
+
+    private dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation spaceRelocation;
+
+    /** Issue #745: {@code ship space}. */
+    public void attachSpaceRelocation(dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation relocation) {
+        spaceRelocation = Objects.requireNonNull(relocation, "relocation");
+    }
+
+    @Override
+    public List<String> shipSpace(ShipHandle ship, Optional<WorldPoint> anchor) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(anchor, "anchor");
+        if (spaceRelocation == null) { throw new DevCommandGatewayException("ship relocation is not composed"); }
+        try { return spaceRelocation.send(ship.ship(), anchor); }
+        catch (IllegalStateException refused) { throw new DevCommandGatewayException(refused.getMessage()); }
+    }
+
+    @Override
+    public List<String> shipOverworld(ShipHandle ship, Optional<WorldPoint> anchor) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(anchor, "anchor");
+        if (spaceRelocation == null) { throw new DevCommandGatewayException("ship relocation is not composed"); }
+        try { return spaceRelocation.bringBack(ship.ship(), anchor); }
+        catch (IllegalStateException refused) { throw new DevCommandGatewayException(refused.getMessage()); }
+    }
+
+    @Override
+    public List<String> shipJump(ShipHandle ship, WorldPoint anchor) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(anchor, "anchor");
+        if (spaceRelocation == null) { throw new DevCommandGatewayException("ship relocation is not composed"); }
+        try { return spaceRelocation.jump(ship.ship(), anchor); }
+        catch (IllegalStateException refused) { throw new DevCommandGatewayException(refused.getMessage()); }
+    }
+
+    @Override
+    public List<String> shipSpaceStatus() {
+        if (spaceRelocation == null) { throw new DevCommandGatewayException("ship relocation is not composed"); }
+        return spaceRelocation.status();
+    }
+
+    private dev.voidcraft.bootstrap.collision.CollisionConfigHolder collisionConfig;
+
+    public void attachCollisionConfig(dev.voidcraft.bootstrap.collision.CollisionConfigHolder holder) {
+        collisionConfig = Objects.requireNonNull(holder, "holder");
+    }
+
+    @Override
+    public List<String> collisionConfig(boolean reload) {
+        if (collisionConfig == null) {
+            throw new DevCommandGatewayException("collision configuration is not composed");
+        }
+        if (reload) {
+            collisionConfig.reload();
+            collisionConfig.logBootLine();
+        }
+        return collisionConfig.current().describe();
+    }
+
+    private java.util.function.Supplier<dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime> contactEpisodes =
+            () -> null;
+
+    public void attachContactEpisodes(
+            java.util.function.Supplier<dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime> episodes) {
+        contactEpisodes = Objects.requireNonNull(episodes, "episodes");
+    }
+
+    @Override
+    public List<String> collisionEpisodes(boolean trace) {
+        dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime episodes = contactEpisodes.get();
+        if (episodes == null) {
+            throw new DevCommandGatewayException("contact episodes are not composed (their store did not open)");
+        }
+        return trace ? episodes.trace() : episodes.describe();
+    }
+
+    @Override
+    public List<String> inspectCollision(ShipKey ship, Optional<String> episode) {
+        var episodes = contactEpisodes.get();
+        if (episodes == null) {
+            throw new DevCommandGatewayException("contact episodes are not composed (their store did not open)");
+        }
+        return episodes.inspect(ship, episode, collisionConfig == null
+                ? dev.voidcraft.model.collision.CollisionConfig.OFF : collisionConfig.config());
+    }
+
+    @Override
+    public List<String> collisionStats(boolean reset) {
+        var episodes = contactEpisodes.get();
+        if (episodes == null) {
+            throw new DevCommandGatewayException("contact episodes are not composed (their store did not open)");
+        }
+        return episodes.stats(reset);
+    }
+
+    public void attachCollision(dev.voidcraft.bootstrap.collision.CollisionRange range) {
+        collisionRange = range;
+    }
+
+    @Override
+    public List<String> collide(String request, DimensionKey dimension) {
+        if (collisionRange == null) { throw new DevCommandGatewayException("collision range is not composed"); }
+        try { return collisionRange.execute(request, dimension); }
+        catch (IllegalArgumentException | IllegalStateException refused) {
+            throw new DevCommandGatewayException(refused.getMessage());
+        }
+    }
+
     @Override
     public List<String> shipSpawnKinds() {
         return spawns.kinds();
@@ -334,6 +579,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "crew" -> DevCrew.inspect(crewOf(), ship.ship(), ctx.tick());
             case "automation" -> DevAutomation.inspect(ctx, ship.ship());
             case "defense" -> DevDefense.inspect(ctx, ship.ship());
+            case "surface" -> DevSurface.inspect(ctx, ship.ship());
             case "transporter" -> DevTransporter.inspect(ctx, ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
@@ -381,6 +627,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String helmVertical(ShipHandle ship, ActorKey actor, String mode) {
+        return translating(() -> DevMutations.helmVertical(ctx, ship, actor, mode));
+    }
+
+    @Override
     public String helmPower(ShipHandle ship, ActorKey actor, String family, int pips) {
         return translating(() -> DevMutations.helmPower(ctx, ship, actor, family, pips));
     }
@@ -393,6 +644,16 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     @Override
     public String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target) {
         return translating(() -> ctx.stationCommands().fire(ctx, ship, actor, mount, target));
+    }
+
+    @Override
+    public String barrage(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target) {
+        return translating(() -> ctx.stationCommands().barrage(ctx, ship, actor, mount, target));
+    }
+
+    @Override
+    public String aim(ShipHandle ship, ComponentKey mount, ShipHandle target) {
+        return translating(() -> ctx.stationCommands().aim(ctx, ship, mount, target));
     }
 
     @Override
@@ -419,6 +680,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     @Override
     public String defense(ShipHandle ship, ActorKey actor, String verb, String arguments) {
         return translating(() -> DevDefense.run(ctx, ship, verb, arguments));
+    }
+
+    @Override
+    public String surface(ShipHandle ship, String verb, String arguments) {
+        return translating(() -> DevSurface.run(ctx, ship, verb, arguments));
     }
 
     @Override

@@ -52,6 +52,8 @@ class CopiedBlockStateTest {
                 "flight_style", "6", "flight_comparison", "true"));
         assertEquals(Map.of("flight_style", "6", "flight_comparison", "true"),
                 CopiedBlockState.carried(BREAKER, both).values());
+        var core = new BlockTypeId("voidcraft", "ship_assembly_core");
+        assertEquals(Map.of(), CopiedBlockState.carried(core, BlockProperties.of(Map.of("status", "4"))).values());
     }
 
     @Test

@@ -77,7 +77,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class BridgeStationBlockEntity extends BlockEntity implements MenuProvider {
 
     /** Engineering's status array size. */
-    public static final int ENGINEERING_STATUS_SIZE = 22;
+    public static final int ENGINEERING_STATUS_SIZE = 30;
     /** Science's status array size: which array it commands and whether it commands them all. */
     public static final int SCIENCE_STATUS_SIZE = 4;
     /**
@@ -90,7 +90,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * Tactical's status array size: presence, the ship's alert, and ENGAGE ALL's state (ADR-0087). The
      * rest of this console's readout is per observer, not per hull, and travels its own channels.
      */
-    public static final int TACTICAL_STATUS_SIZE = 2 + EngageAllWords.WORDS;
+    public static final int TACTICAL_STATUS_SIZE = 3 + EngageAllWords.WORDS;
     /**
      * The width of the one status array every console's menu syncs: the widest role's words, then the
      * main viewer's ({@link #VIEWER_IDX}).
@@ -151,6 +151,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int ENG_IDX_HEAT_CRITICAL_PERMILLE = 20;
     /** The {@code ReactorAlarmCause} ordinal behind the alarm. */
     public static final int ENG_IDX_ALARM_CAUSE = 21;
+    public static final int ENG_IDX_EMERGENCY_MODE = 22;
+    public static final int ENG_IDX_EMERGENCY_PHASE = 23;
+    public static final int ENG_IDX_EMERGENCY_OPERATIONS = 24;
+    public static final int ENG_IDX_EMERGENCY_STARVED = 25;
+    public static final int ENG_IDX_EMERGENCY_CLOSED = 26;
+    public static final int ENG_IDX_EMERGENCY_OVERRIDES = 27;
+    public static final int ENG_IDX_EMERGENCY_NETWORKS = 28;
+    public static final int ENG_IDX_EMERGENCY_CANDIDATES = 29;
 
     /** Which sensor array the Science console commands, 1-based, 0 with none. */
     public static final int SCI_IDX_SELECTED = 1;
@@ -192,6 +200,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * linear damping and weight support. Existing bits retain their legacy meanings.
      */
     public static final int HELM_IDX_ASSISTS = 21;
+    /**
+     * The bit of {@link #HELM_IDX_ASSISTS} that says her hover flies Up and Down on the FINE 10 m/s climb rather than
+     * at full power (ADR-0064 Amendment 1). Above the seven assist flags' bits.
+     */
+    public static final int HELM_ASSIST_FINE_HOVER = 0x80;
     /** Actuators excluded for {@code ActuatorExclusionReason.DESTROYED}. */
     public static final int HELM_IDX_EXCL_DESTROYED = 22;
     /** Actuators excluded for {@code ActuatorExclusionReason.INOPERATIVE}. */
@@ -287,6 +300,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int TAC_IDX_SHIP_ALERT = 1;
     /** Where ENGAGE ALL's state starts on the Tactical console ({@link EngageAllWords}, ADR-0087). */
     public static final int TAC_IDX_ENGAGE = 2;
+    /** Automatic Nullstar opt-in status, synchronized with all Tactical consoles. */
+    public static final int TAC_IDX_NULLSTAR_AUTO = TAC_IDX_ENGAGE + EngageAllWords.WORDS;
 
     /** {@code voidcraft:reactor.scram} through button id 1. */
     public static final int BUTTON_REACTOR_SCRAM = 1;
@@ -318,6 +333,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * every one back ON ({@code voidcraft:transporter.set_enabled}, POWER domain).
      */
     public static final int BUTTON_ENGINEERING_TRANSPORTERS = 8;
+    public static final int BUTTON_ENGINEERING_EMERGENCY_BASE = 90;
     /**
      * The Captain's console: authorize involuntary transport for 60 s (ADR-0156 D5). Below the main viewer's ids, as
      * every role's id is, and within a signed byte, which is all vanilla's button packet carries.
@@ -395,10 +411,19 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_TACTICAL_FIRE_ALL = 104;
     /**
      * NULLSTAR, button id 40 (ADR-0151): launch every Nullstar launcher on the ship, and nothing else. It is
-     * the only console key that launches a Nullstar; FIRE ALL (104), the Banks page and ENGAGE ALL (108)
+     * the manual launch key; FIRE ALL (104) and the Banks page
      * leave Nullstar mounts out, since they belong to no bank ({@link TacticalFirePresets#nullstarLaunch}).
      */
     public static final int BUTTON_TACTICAL_NULLSTAR_LAUNCH = 40;
+    /** Toggle automatic Nullstar firing during ENGAGE ALL. */
+    public static final int BUTTON_TACTICAL_NULLSTAR_AUTO = 51;
+
+    /**
+     * BARRAGE, button id 50 (Issue #716): a Capital Barrage from every Capital flak cannon on the ship, and nothing
+     * else ({@link TacticalFirePresets#flakBarrage}). FIRE ALL (104), the Banks page and ENGAGE ALL (108) never send
+     * a Barrage. 50 is Engineering's shield-allocation base on the Engineering page; ids are dispatched by page.
+     */
+    public static final int BUTTON_TACTICAL_FLAK_BARRAGE = 50;
 
     /** One preset overcharge target, no overcharge: {@link CommandPayload.ShieldOverchargePayload}. */
     private static final int OVERCHARGE_NOMINAL_PERMILLE = 1000;
@@ -830,6 +855,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         for (int index = 0; index < EngageAllWords.WORDS; index++) {
             target.set(TAC_IDX_ENGAGE + index, engage[index]);
         }
+        target.set(TAC_IDX_NULLSTAR_AUTO, source.engageNullstarEnabled(shipKey) ? 1 : 0);
         for (int index = TACTICAL_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
             target.set(index, 0);
         }
@@ -957,6 +983,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 && gateway.leaseOf(session.get())
                         .filter(lease -> lease.station().equals(host.station().orElseThrow()))
                         .isPresent();
+    }
+
+    /** Crew-only console data follows the station's active session, lease and physical context. */
+    public Optional<ShipKey> attendedShip(Player player) {
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        return gateway != null && session.isPresent() && holdsLease(player) && gateway.sessionInContext(session.get())
+                ? boundShip() : Optional.empty();
     }
 
     /**
@@ -1327,13 +1361,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // Helm or Tactical role, not only the two the automation sits at.
         boolean engageKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
         boolean pursueKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_PURSUE;
+        boolean nullstarAutoKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_NULLSTAR_AUTO;
         // The key's order is the ship's state as it stands before this press can change it (ADR-0100), read here.
         boolean engageRunning = engageKey && engageActive();
         // ADR-0106: the PURSUE key reads DISENGAGE only while a pursuit runs; pressed while ENGAGE ALL fights
         // everything, it takes the console back and orders the pursuit instead.
         boolean pursuitRunning = pursueKey && engageActive() && engageRules()
                 .filter(rules -> rules == dev.voidcraft.model.automation.EngagementRules.PURSUIT).isPresent();
-        if (viewerRequest.isEmpty() && !engageKey && !pursueKey) {
+        if (viewerRequest.isEmpty() && !engageKey && !pursueKey && !nullstarAutoKey) {
             host.takeControls(gateway, session.get(), false, now);
         }
         if (viewerRequest.isPresent()) {
@@ -1354,6 +1389,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         } else if (page.equals(StationRoles.HELM)) {
             acknowledgement = handleHelmButton(
                     gateway, session.get(), handle.get(), buttonId, now, player, serverLevel);
+        } else if (nullstarAutoKey) {
+            acknowledgement = Optional.of(gateway.submit(new CommandEnvelope(session.get(),
+                    NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.WEAPON_SET_ENGAGE_ALL, handle.get(),
+                    host.station().orElseThrow(), new CommandTarget.OnShip(handle.get().ship()),
+                    new CommandPayload.EngageAllNullstarTogglePayload()), now));
         } else if (pursueKey && !pursuitRunning && !designatesSomething(session.get(), handle.get())) {
             // Nothing to pursue: say so, and take nothing from ENGAGE ALL by pressing it.
             player.displayClientMessage(Component.translatable("message.voidcraft.console.pursue_no_target"), true);
@@ -1435,6 +1475,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 handleShieldAllocationButton(gateway, session, handle, buttonId, now);
         if (allocation.isPresent()) {
             return allocation;
+        }
+        int emergencyMode = buttonId - BUTTON_ENGINEERING_EMERGENCY_BASE;
+        var emergencyModes = dev.voidcraft.model.power.EmergencyPowerMode.values();
+        if (emergencyMode >= 0 && emergencyMode < emergencyModes.length) {
+            return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
+                    StationCommandKinds.POWER_SET_EMERGENCY_MODE, handle, host.station().orElseThrow(),
+                    new CommandTarget.OnShip(handle.ship()),
+                    new CommandPayload.EmergencyPowerModePayload(emergencyModes[emergencyMode])), now));
         }
         if (buttonId == BUTTON_ENGINEERING_TRANSPORTERS) {
             // Any installation not in standby: stand them all by; all in standby: bring them all back.
@@ -1595,6 +1643,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.HELM_SET_THROTTLE,
                     new CommandPayload.HelmThrottlePayload(set.getAsInt(), false)));
         }
+        // ADR-0064 Amendment 1: FINE HOVER toggles Up and Down between full power and the 10 m/s hover.
+        if (buttonId == HelmNavKeys.VERTICAL_MODE) {
+            return Optional.of(submit(gateway, session, handle, now, StationCommandKinds.HELM_SET_VERTICAL_MODE,
+                    CommandPayload.HelmVerticalPayload.toggle()));
+        }
         // ADR-0098: the power distribution's pips, and BALANCE.
         Optional<HelmNavKeys.PowerSetting> power = HelmNavKeys.powerSet(buttonId);
         if (power.isPresent() || buttonId == HelmNavKeys.POWER_BALANCE) {
@@ -1665,6 +1718,43 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             Player player, StationCommandKind kind, CommandPayload payload) {
         if (!role.equals(StationRoles.HELM) || !(level instanceof ServerLevel serverLevel)
                 || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        CommandAcknowledgement ack = submit(gateway, session.get(), handle.get(), tick(serverLevel), kind, payload);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        return Optional.of(ack);
+    }
+
+    /**
+     * Submits a warp order (Issue #43, ADR-0171 D4) as this console's own seat: the Helm's {@code warp.helm},
+     * Engineering's {@code warp.engineering}, the Captain's {@code warp.command}. Stages 0 to 10 decide it against this
+     * seat's role, claims and lease, exactly as a key press.
+     *
+     * @param player the seated operator
+     * @param payload the order
+     * @return the submission's answer, empty when this console gives no warp orders or the player holds no session here
+     */
+    public Optional<CommandAcknowledgement> submitWarp(Player player, CommandPayload.WarpPayload payload) {
+        StationCommandKind kind;
+        if (role.equals(StationRoles.HELM)) {
+            kind = dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
+        } else if (role.equals(StationRoles.ENGINEERING)) {
+            kind = dev.voidcraft.model.station.StationCommandKinds.WARP_ENGINEERING;
+        } else if (role.equals(StationRoles.CAPTAIN)) {
+            kind = dev.voidcraft.model.station.StationCommandKinds.WARP_COMMAND;
+        } else {
+            return Optional.empty();
+        }
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
             return Optional.empty();
         }
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
@@ -1902,6 +1992,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                                 ? TacticalFirePresets.weaponFire(source, ship, 1)
                                 : TacticalFirePresets.launch(source, session, ship, role, 1));
             }
+            case BUTTON_TACTICAL_FLAK_BARRAGE -> {
+                Optional<CommandAcknowledgement> last = Optional.empty();
+                for (TacticalFirePresets.Press press : TacticalFirePresets.flakBarrage(source, ship)) {
+                    Optional<CommandAcknowledgement> ack =
+                            firePress(gateway, session, handle, ship, now, player, serverLevel, press);
+                    last = ack.isPresent() ? ack : last;
+                }
+                return last;
+            }
             case BUTTON_TACTICAL_NULLSTAR_LAUNCH -> {
                 Optional<CommandAcknowledgement> last = Optional.empty();
                 for (TacticalFirePresets.Press press : TacticalFirePresets.nullstarLaunch(source, ship)) {
@@ -2042,7 +2141,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @param code the pipeline's refusal
      * @return the text shown to the operator
      */
-    static Component refusalText(dev.voidcraft.model.station.StationFaultCode code) {
+    public static Component refusalText(dev.voidcraft.model.station.StationFaultCode code) {
         String name = code.name().toLowerCase(java.util.Locale.ROOT);
         return Component.translatableWithFallback("message.voidcraft.console.refusal." + name, name.replace('_', ' '));
     }
@@ -2081,6 +2180,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
             FireMount mount = refused.reason().equals(TacticalFirePresets.NO_WEAPON_MOUNT)
                     || refused.reason().equals(TacticalFirePresets.NO_NULLSTAR_MOUNT)
+                    || refused.reason().equals(TacticalFirePresets.NO_BARRAGE_MOUNT)
                     ? FireMount.WEAPON
                     : FireMount.LAUNCHER;
             FireRefusal reason = refused.reason().equals(TacticalFirePresets.NO_DESIGNATION)
@@ -2111,7 +2211,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return;
         }
         FireMount mount;
-        if (ack.kind().equals(StationCommandKinds.WEAPON_REQUEST_FIRE)) {
+        if (ack.kind().equals(StationCommandKinds.WEAPON_REQUEST_FIRE)
+                || ack.kind().equals(StationCommandKinds.WEAPON_REQUEST_BARRAGE)) {
             mount = FireMount.WEAPON;
         } else if (ack.kind().equals(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH)) {
             mount = FireMount.LAUNCHER;

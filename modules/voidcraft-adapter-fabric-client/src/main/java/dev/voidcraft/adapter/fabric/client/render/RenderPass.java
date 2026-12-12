@@ -66,7 +66,7 @@ public final class RenderPass {
     public static int viewportHeightPixels() {
         RenderTarget target = secondaryTarget;
         if (target != null) {
-            return target.height;
+            return target.viewHeight;
         }
         return Minecraft.getInstance().getWindow().getHeight();
     }

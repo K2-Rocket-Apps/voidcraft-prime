@@ -63,6 +63,9 @@ public final class ScienceHud {
     /** The height the plot used on the frame just drawn, read back out of the managed draw. */
     private static int plotHeight;
 
+    /** Real pixels per HUD unit this frame, which the holotank's pen draws in. */
+    private static double unit = 1.0;
+
     /** Where this frame's plot goes, and under which settings: what {@link #DRAW_PLOT} reads. */
     private static int plotX;
     private static int plotY;
@@ -81,7 +84,7 @@ public final class ScienceHud {
      */
     private static final Runnable DRAW_PLOT = () -> plotHeight = ContactPlotPanel.render(surface, plotX, plotY,
             prepared, ScienceClientState.locks(), ScienceClientState.tick(), plotAccessibility,
-            ContactPlotPaging.page(), HudLayout.density() == HudLayout.Density.COMPACT);
+            ContactPlotPaging.page(), HudLayout.density() == HudLayout.Density.COMPACT, true);
 
     private ScienceHud() {
     }
@@ -97,7 +100,8 @@ public final class ScienceHud {
             return;
         }
         // ADR-0094: drawn at the size it has at GUI scale 2 at most, so it never fills a large-scale screen.
-        HudLayout.push(graphics);
+        float factor = HudLayout.push(graphics);
+        unit = client.getWindow().getGuiScale() * factor;
         try {
             draw(graphics, client);
         } finally {
@@ -149,6 +153,10 @@ public final class ScienceHud {
             plotX = x;
             plotY = y;
             plotAccessibility = accessibility;
+            // The Tactical console's own holotank, small, in the plot's square (Issue #505): the legend beside it
+            // is the plot's, so its words and its order are unchanged.
+            dev.voidcraft.adapter.fabric.client.bridge.HudHoloTank.draw(graphics, client, x, y,
+                    ContactPlotPanel.PLOT_SIZE, unit, accessibility);
             // One managed batch: the plot is hundreds of one-pixel fills, and outside a managed draw
             // every fill and every string flushes the GUI buffer on its own.
             graphics.drawManaged(DRAW_PLOT);

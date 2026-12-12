@@ -1,5 +1,7 @@
 package dev.voidcraft.model.damage;
 
+import dev.voidcraft.model.ship.ShipHandle;
+
 /**
  * The server's grief-protection, ownership, and salvage gate.
  *
@@ -16,7 +18,17 @@ package dev.voidcraft.model.damage;
 public interface ProtectionPolicy {
 
     /** Allows every hit. A test fixture only; production composition must install a real policy. */
-    ProtectionPolicy ALLOW_ALL = hit -> ProtectionVerdict.ALLOW;
+    ProtectionPolicy ALLOW_ALL = new ProtectionPolicy() {
+        @Override
+        public ProtectionVerdict evaluate(DamageHit hit) {
+            return ProtectionVerdict.ALLOW;
+        }
+
+        @Override
+        public ProtectionVerdict evaluateContact(ShipHandle target, DamageProvenance provenance) {
+            return ProtectionVerdict.ALLOW;
+        }
+    };
 
     /**
      * Decide whether P7 may resolve this hit at all.
@@ -26,6 +38,13 @@ public interface ProtectionPolicy {
      */
     ProtectionVerdict evaluate(DamageHit hit);
 
+    String COLLISION_POLICY_UNCONFIGURED = "COLLISION_POLICY_UNCONFIGURED";
+
+    /** Collision policy is opt-in, independent of every existing weapon grant. */
+    default ProtectionVerdict evaluateContact(ShipHandle target, DamageProvenance provenance) {
+        return ProtectionVerdict.deny(COLLISION_POLICY_UNCONFIGURED);
+    }
+
     /**
      * A policy that denies every hit with one reason. Useful for a protected region fixture.
      *
@@ -34,6 +53,16 @@ public interface ProtectionPolicy {
      */
     static ProtectionPolicy denyAll(String reason) {
         ProtectionVerdict denial = ProtectionVerdict.deny(reason);
-        return hit -> denial;
+        return new ProtectionPolicy() {
+            @Override
+            public ProtectionVerdict evaluate(DamageHit hit) {
+                return denial;
+            }
+
+            @Override
+            public ProtectionVerdict evaluateContact(ShipHandle target, DamageProvenance provenance) {
+                return denial;
+            }
+        };
     }
 }

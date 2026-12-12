@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "result": "BASELINE_FAIL",
+  "scope": "Actual Java 17 domain lifecycle against exact published d45 production classes, with controlled partial-block airspace and a port using production DroneBayTravel. This is not a Minecraft run or an attribution of the missing CI976 attempt 2 loss row.",
+  "publishedHead": "d45b66c47e64b8430ee52fb4e9cbda86c8b1baeb",
+  "verifiedProductionSources": 97,
+  "verifiedProductionClasses": 274,
+  "scenario": {
+    "fleetSize": 1,
+    "class": "CAPITAL",
+    "initialState": "RETURN_APPROACH",
+    "bayDesign": "BASTION",
+    "initialPose": [
+      0.1,
+      0.5,
+      0.9
+    ],
+    "physicalMouth": [
+      1,
+      0.5,
+      1
+    ],
+    "cellCentre": [
+      0.5,
+      0.5,
+      0.5
+    ],
+    "clearAdjacentWaypoint": [
+      1.5,
+      0.5,
+      0.5
+    ],
+    "collisionCell": [
+      0,
+      0,
+      2
+    ],
+    "collisionShape": [
+      0.4375,
+      0,
+      0.5625,
+      0.5,
+      1,
+      0.625
+    ],
+    "health": 250,
+    "initialBattery": 10800000,
+    "heldMaterial": "voidcraft:hull_plating",
+    "heldCount": 1,
+    "otherDrones": 0,
+    "pressureDelayTicks": 0
+  },
+  "assertedGeometry": {
+    "startToCellCentre": "CLEAR",
+    "mouthBody": "CLEAR",
+    "startToPhysicalMouth": "BLOCKED",
+    "startToDetour": "CLEAR",
+    "detourToPhysicalMouth": "CLEAR",
+    "physicalMouthToDock": "CLEAR"
+  },
+  "observed": {
+    "firstRouteTick": 1,
+    "firstBlockedConnectorTick": 2,
+    "actualMovementSamples": 0,
+    "replansAtLoss": 2914,
+    "firstAdriftTick": 6000,
+    "lostState": "DISABLED_ADRIFT",
+    "batteryAtLoss": 0,
+    "healthAtLoss": 250,
+    "recoveryMoves": 0,
+    "heldAtLoss": 1,
+    "lockerAtLoss": 0,
+    "traceRows": 6001
+  },
+  "rootCause": "Ordinary homeward planning validates the target cell centre and uses generic departure selection, but movement substitutes the even-width physical mouth. The same-cell route therefore repeatedly plans successfully and fails the actual body sweep, while a clear adjacent detour remains unused. Finite battery is eventually exhausted.",
+  "correction": "Use the physical arrival in the Request before target-aware departure selection, preserve it through startingAt, and wait when no checked departure is available. Existing swept collision, traffic, battery and cumulative failed-plan rules remain in effect.",
+  "limits": [
+    "The exact lost drone, tick and cause of CI976 attempt 2 remain unobserved because that attempt did not retain its raw loss row.",
+    "The regression requires eventual exact physical docking through all 208 mechanical recovery steps and material return; the old code reaches no recovery step.",
+    "Post-fix tests are intentionally deferred until publication."
+  ],
+  "evidence": {
+    "directory": "/workspace/scratch/d4fe1033e56f/verification-work/ordinary-return-endpoint/baseline-v1",
+    "traceSha256": "02505e97dad80fd6fcfbb4f5186f10aa425a7d73065e85e31aa5099c82a20d96",
+    "junitSha256": "1e4226dab1dbfee501a9887300b65b7ebd5c54c1ebfac76a106946c0ee1fc6c8",
+    "metadataSha256": "09e7a993549340438d5b420fc07da8324c633286818988a148399120d6bb3167",
+    "originalProductionSourceSha256": "9b92da729e197767f74b0944ce11ef28d92f8c2484d315b7ed9e91919d30e13c"
+  }
+}

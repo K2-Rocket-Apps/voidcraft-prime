@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "result": "FAIL",
+  "scope": "Real Minecraft 1.20.1 / Fabric / Valkyrien Skies 2.4.11 dedicated-server experiment using a local compiled-class overlay; not packaged CI qualification.",
+  "publishedOverlayHead": "29717de370649d6b2bd42b289f9e1f14f7457545",
+  "parent": {
+    "workflowRun": 45591055285,
+    "mergeCommit": "a53b4943afcdc298fec04af120ea98b68e359405",
+    "artifactId": 15013218749,
+    "artifactName": "voidcraft-prime-jar",
+    "artifactZipSha256": "5e3e4fe0b2714c9b1412b1b75249da1e343b8544bb45e77d1e6fe45ed4cbdfe8",
+    "packagedJarSha256": "e28691b822ef45ec66cd1561dddfc2eed55c2ec5ff5ec94037d57fe61a81cc13"
+  },
+  "provenance": {
+    "verifiedProductionSources": 97,
+    "verifiedCompiledClasses": 275,
+    "unchangedParentEntries": 7918,
+    "runtimeOverlayJarSha256": "0cf1ebf9a169e453caf20dde3c07fbaaf913a6f422be0247ae9b4cc924c5ff5a",
+    "method": "Source and class payloads matched the published Java17 seal. Relative to the failed 461c55b0 experiment, only RepairDroneSystem and its nested class payloads changed. Mission judges, Java launch arguments, other runtime dependencies and observer payloads were unchanged; the runner changed only its isolated directory."
+  },
+  "overworld": {
+    "result": "PASS",
+    "startTick": 280,
+    "completedTick": 3040,
+    "namedTargetsRestored": 6,
+    "paidRepairTasks": 12,
+    "consumed": {
+      "voidcraft:hull_plating": 12
+    },
+    "pendingRepairTasks": 0,
+    "physicallyDocked": 6,
+    "faults": 0,
+    "wire": {
+      "samples": 147,
+      "maxEncodedBytes": 1431,
+      "maxTasks": 12,
+      "maxOmittedTasks": 0
+    }
+  },
+  "vacuum": {
+    "result": "FAIL",
+    "reason": "The original 900-second deadline expired because two fully charged, physically docked drones retained BATTERY_LOW. The strict requirement for 20 consecutive docked observations with zero faults remained unsatisfied.",
+    "timedOut": true,
+    "startTick": 3260,
+    "recordedFailureFrontierTick": 21260,
+    "rawObservedThroughTick": 21300,
+    "lastPaidRepairTick": 14125,
+    "firstCompleteQueueEmptyTick": 14140,
+    "firstAllSixPhysicalDocksAfterQueueEmptyTick": 15771,
+    "firstFleetBatteryDisplay100PercentTick": 16314,
+    "namedTargetsRestored": 6,
+    "paidRepairTasks": 12,
+    "consumed": {
+      "voidcraft:hull_plating": 12
+    },
+    "pendingRepairTasks": 0,
+    "mechanicalLaunches": 15,
+    "mechanicalRecoveries": 15,
+    "physicallyDockedAtLastObservation": 6,
+    "finalDockPoseMismatches": 0,
+    "maxSimultaneouslyAway": 6,
+    "minimumObservedBatteryPercent": 25,
+    "minimumHealth": 250,
+    "adriftObserved": false,
+    "destroyedObserved": false,
+    "finalFleetFaults": 2,
+    "wire": {
+      "samples": 911,
+      "maxEncodedBytes": 1551,
+      "maxTasks": 14,
+      "maxOmittedTasks": 0
+    },
+    "pressureWitness": {
+      "strictJudgePassed": true,
+      "qualifiedCompletedLaunches": 15,
+      "singleHoldPositiveTransferTicksMin": 1192,
+      "singleHoldPositiveTransferTicksMax": 1279,
+      "openingThresholdPascals": 5000,
+      "verification": "Each qualifying launch has one continuing outer-pressure hold with more than 600 actual positive gas-transfer samples, measured chamber/cabin conservation, final chamber pressure at or below the real interlock threshold, later mechanism movement and physical launch completion."
+    }
+  },
+  "staleFaults": {
+    "17": {
+      "bay": 1,
+      "finalState": "DOCKED_IDLE",
+      "finalBatteryPercent": 100,
+      "finalHealth": 250,
+      "finalHeldMaterials": 0,
+      "finalTask": 0,
+      "fault": "BATTERY_LOW",
+      "bayFault": "NONE",
+      "powered": true,
+      "fullChargeIdleFirstObservedTick": 11460,
+      "unambiguouslyStaleAfterEmptyQueueTick": 14140
+    },
+    "18": {
+      "bay": 2,
+      "finalState": "DOCKED_IDLE",
+      "finalBatteryPercent": 100,
+      "finalHealth": 250,
+      "finalHeldMaterials": 0,
+      "finalTask": 0,
+      "fault": "BATTERY_LOW",
+      "bayFault": "NONE",
+      "powered": true,
+      "fullChargeIdleFirstObservedTick": 11700,
+      "unambiguouslyStaleAfterEmptyQueueTick": 14140
+    }
+  },
+  "rootCause": {
+    "observed": "All six named panels and all 12 space repair tasks were restored and paid, the complete repair queue emptied, every drone physically redocked, and all later reached DOCKED_IDLE at full charge. Drones 17 and 18 continued to expose BATTERY_LOW until shutdown.",
+    "source": "Published RepairDroneSystem.charge only clears NO_POWER during charging or at full capacity. Once no tasks remain, no successful dispatch replaces the old battery refusal.",
+    "qualification": "The earlier full-charge rows occurred while other tasks remained and may include fresh mission-admission refusals; the no-task interval establishes the stale status. No battery exhaustion, physical return failure, watchdog death or VS physics backlog was observed."
+  },
+  "shutdown": {
+    "serverExit": 0,
+    "cleanStopObserved": true,
+    "fatalOrPhysicsBacklogLines": 0,
+    "crashReports": 0
+  },
+  "evidence": {
+    "rawDirectory": "/workspace/scratch/d4fe1033e56f/verification-work/local-overlay-yield-refresh",
+    "independentRejudgeSha256": "7e31c34decf3ee35715e5877164dbde1cf952451c583d5cc32fb9f0049be9e96",
+    "independentProvenanceSha256": "d863c1315ed5fb18da729d66e78e78507ef20b29eedd16e1c3912c778d37bcd4",
+    "inputSha256": {
+      "summary.json": "e1a3dd82461ad4eeb167c9776b0477703459a3ea23dcec22f5c10c5920fe3d58",
+      "provenance.json": "9fd3a2c687f52026dd128cda02e08a78cc04d05eded68993698dcd8d8190027e",
+      "server.log": "c5c40a8321ad5518c502aa3b51a279bf9de1b83e9dbf57388d4721cc95db6f58",
+      "run/bay-pump.csv": "940fcc05551a89b7d69c50a7a98ca59e40386863e4762be307541c8bb0a18c24",
+      "run/decompression-wire.csv": "7169761383af4281af83a0240a82e545dc6999ff8f85f039368dfb744d5f7dd1",
+      "run/drone-navigation.csv": "6d6f7fc62198aa43d5d6998703a2715542f51727e08fd5f16429b2d2553d6ee4",
+      "run/fleet-ticks.csv": "eade1ec2e2a82a26909572835fb337f789613f0104c60d9afecb228d9de45453",
+      "run/panels.csv": "40eb4703b1b937ad885fe139202ff250ada05a6103869202ba7630b07b9b4ba2",
+      "run/repair-consumption.csv": "53ec6c59f4c0f34709d50d0865958d7ec92434d5d113ea681b09d5b3f759457f",
+      "run/space-arrival.csv": "d1f7ccaa646082e1bc801ba60ce812f0dbf8829036de2d13eb040aa4c8c75fd8",
+      "run/exercise-space.json": "5da4586203cc8b5f505421cbf77b411f12ff1e6b1c1311b9ce9f396d5acf22c4",
+      "run/exercise.json": "650cccb51d9a687c45512e945f8e45a180fda046353581f99ec6131a4f443f01"
+    }
+  }
+}

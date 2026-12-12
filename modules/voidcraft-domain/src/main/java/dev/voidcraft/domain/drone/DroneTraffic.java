@@ -1,0 +1,76 @@
+package dev.voidcraft.domain.drone;
+
+import dev.voidcraft.model.drone.DroneAirframeBounds;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/** Conservative swept body reservations. Inputs are model-space poses on the same carrier. */
+final class DroneTraffic {
+    private static final double GAP = .10;
+
+    private DroneTraffic() {}
+
+    static boolean conflicts(ModelPoint from, ModelPoint to, DroneAirframeBounds body,
+            ModelPoint otherFrom, ModelPoint otherTo, DroneAirframeBounds other) {
+        double radius = body.radius() + GAP;
+        double otherRadius = other.radius();
+        return overlaps(Math.min(from.x(), to.x()) - radius, Math.max(from.x(), to.x()) + radius,
+                        Math.min(otherFrom.x(), otherTo.x()) - otherRadius,
+                        Math.max(otherFrom.x(), otherTo.x()) + otherRadius)
+                && overlaps(Math.min(from.y(), to.y()) - body.below() - GAP,
+                        Math.max(from.y(), to.y()) + body.above() + GAP,
+                        Math.min(otherFrom.y(), otherTo.y()) - other.below(),
+                        Math.max(otherFrom.y(), otherTo.y()) + other.above())
+                && overlaps(Math.min(from.z(), to.z()) - radius, Math.max(from.z(), to.z()) + radius,
+                        Math.min(otherFrom.z(), otherTo.z()) - otherRadius,
+                        Math.max(otherFrom.z(), otherTo.z()) + otherRadius);
+    }
+
+    static boolean intersects(ModelPoint from, ModelPoint to, DroneAirframeBounds body, BlockRegion region) {
+        double radius = body.radius() + GAP;
+        return overlaps(Math.min(from.x(), to.x()) - radius, Math.max(from.x(), to.x()) + radius,
+                        region.min().x(), region.max().x() + 1.0)
+                && overlaps(Math.min(from.y(), to.y()) - body.below() - GAP,
+                        Math.max(from.y(), to.y()) + body.above() + GAP, region.min().y(), region.max().y() + 1.0)
+                && overlaps(Math.min(from.z(), to.z()) - radius, Math.max(from.z(), to.z()) + radius,
+                        region.min().z(), region.max().z() + 1.0);
+    }
+
+    /** Axis-aligned exits may leave an occupied reservation but must never enter another active bay's region. */
+    static List<ModelPoint> exits(ModelPoint from, DroneAirframeBounds body, List<BlockRegion> regions) {
+        List<BlockRegion> occupied = regions.stream().filter(r -> intersects(from, from, body, r)).toList();
+        if (occupied.isEmpty()) {
+            return List.of(from);
+        }
+        double lowX = from.x(), highX = from.x(), lowY = from.y(), highY = from.y();
+        double lowZ = from.z(), highZ = from.z();
+        double gap = GAP + .01;
+        for (BlockRegion region : occupied) {
+            lowX = Math.min(lowX, region.min().x() - body.radius() - gap);
+            highX = Math.max(highX, region.max().x() + 1.0 + body.radius() + gap);
+            lowY = Math.min(lowY, region.min().y() - body.above() - gap);
+            highY = Math.max(highY, region.max().y() + 1.0 + body.below() + gap);
+            lowZ = Math.min(lowZ, region.min().z() - body.radius() - gap);
+            highZ = Math.max(highZ, region.max().z() + 1.0 + body.radius() + gap);
+        }
+        List<ModelPoint> goals = new ArrayList<>(List.of(new ModelPoint(lowX, from.y(), from.z()),
+                new ModelPoint(highX, from.y(), from.z()), new ModelPoint(from.x(), lowY, from.z()),
+                new ModelPoint(from.x(), highY, from.z()), new ModelPoint(from.x(), from.y(), lowZ),
+                new ModelPoint(from.x(), from.y(), highZ)));
+        goals.removeIf(goal -> !clearExit(from, goal, body, regions));
+        goals.sort(Comparator.comparingDouble(goal -> goal.minus(from).length()));
+        return goals;
+    }
+
+    static boolean clearExit(ModelPoint from, ModelPoint goal, DroneAirframeBounds body, List<BlockRegion> regions) {
+        return regions.stream().noneMatch(region -> intersects(goal, goal, body, region)
+                || intersects(from, goal, body, region) && !intersects(from, from, body, region));
+    }
+
+    private static boolean overlaps(double min, double max, double otherMin, double otherMax) {
+        return min < otherMax && max > otherMin;
+    }
+}

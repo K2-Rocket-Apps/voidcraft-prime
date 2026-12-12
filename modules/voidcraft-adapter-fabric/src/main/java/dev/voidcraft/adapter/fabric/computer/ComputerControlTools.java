@@ -42,7 +42,7 @@ final class ComputerControlTools {
 
     /** The console names a speaker may use, in {@link ComputerConsoles#OFFERED} order. */
     static final List<String> CONSOLES = List.of("helm", "tactical", "operations", "engineering", "science",
-            "damage_control");
+            "damage_control", "transporter", "defense", "automation");
 
     private ComputerControlTools() {
     }
@@ -62,6 +62,9 @@ final class ComputerControlTools {
             case "engineering" -> StationRoles.ENGINEERING;
             case "science" -> StationRoles.SCIENCE;
             case "damage_control" -> StationRoles.DAMAGE_CONTROL;
+            case "transporter" -> StationRoles.TRANSPORTER;
+            case "defense" -> StationRoles.DEFENSE;
+            case "automation" -> StationRoles.AUTOMATION;
             default -> throw new IllegalArgumentException("no console named '" + name + "'");
         };
     }

@@ -233,6 +233,7 @@ public final class ViewerControlPanel {
     private void drawPreview(GuiGraphics graphics, Font font, Rect preview, Optional<ViewerStatus> status,
             Optional<Long> shipId, AccessibilityConfig config) {
         graphics.fill(preview.x() - 1, preview.y() - 1, preview.right() + 1, preview.bottom() + 1, PREVIEW_FRAME);
+        shipId.ifPresent(id -> ViewscreenRenderer.requestShip(id, preview.width(), preview.height()));
         Optional<ViewscreenRenderTargets.Picture> texture = shipId.isPresent()
                 && status.map(viewer -> viewer.signal().ordinal() >= 2).orElse(false)
                 ? ViewscreenRenderer.pictureForShip(shipId.get())

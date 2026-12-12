@@ -18,19 +18,30 @@ import java.util.Objects;
  * @param sourceTick the server tick whose committed state produced this frame
  * @param generation the actuator set the force was computed from; a stale one is rejected under R6
  * @param wrench the net force and torque on ship axes
+ * @param impulse a one-time linear impulse (N s, in its force half) and angular impulse (N m s, in its torque half) on
+ *     ship axes about the centre of mass, applied on the first physics step this frame is read and never again
+ *     (Issue #672: a shield bubble's resistance must not repeat when the game thread is late with the next frame)
  */
 public record ActuatorFrame(
         ShipHandle ship,
         long frameVersion,
         TickStamp sourceTick,
         ActuatorGeneration generation,
-        Wrench wrench) {
+        Wrench wrench,
+        Wrench impulse) {
+
+    /** A frame with no one-time impulse. */
+    public ActuatorFrame(ShipHandle ship, long frameVersion, TickStamp sourceTick, ActuatorGeneration generation,
+            Wrench wrench) {
+        this(ship, frameVersion, sourceTick, generation, wrench, Wrench.ZERO);
+    }
 
     public ActuatorFrame {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(sourceTick, "sourceTick");
         Objects.requireNonNull(generation, "generation");
         Objects.requireNonNull(wrench, "wrench");
+        Objects.requireNonNull(impulse, "impulse");
         if (frameVersion <= 0L) {
             throw new IllegalArgumentException("frame version must be positive, got " + frameVersion);
         }

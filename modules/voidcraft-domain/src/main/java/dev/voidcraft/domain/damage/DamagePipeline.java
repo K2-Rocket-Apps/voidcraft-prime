@@ -1,6 +1,9 @@
 package dev.voidcraft.domain.damage;
 
+import dev.voidcraft.domain.collision.ContactCrushView;
+import dev.voidcraft.domain.collision.ContactDamagePlan;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -15,9 +18,11 @@ import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageFault;
 import dev.voidcraft.model.damage.DamageFaultCode;
 import dev.voidcraft.model.damage.DamageHit;
+import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOccupant;
 import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.EnergyAccount;
 import dev.voidcraft.model.damage.ExplosionVolume;
@@ -48,6 +53,7 @@ import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.topology.InvalidationTopic;
+import dev.voidcraft.model.topology.TopologyInvalidation;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -103,6 +109,7 @@ public final class DamagePipeline {
     private final Set<Long> invalidatedHitIds = new LinkedHashSet<>();
     /** Exact tick-local hits behind admitted plans; never sourced from a P8 caller's plan copy. */
     private final Map<DamagePlan, DamageHit> admittedHits = new IdentityHashMap<>();
+    private final Map<DamagePlan, ContactAdmission> admittedContacts = new IdentityHashMap<>();
     private Optional<BoundView> bound = Optional.empty();
     private Optional<DamageCommit> lastCommit = Optional.empty();
     private List<BodyInterception.Share> lastPersonnel = List.of();
@@ -278,6 +285,7 @@ public final class DamagePipeline {
         stagedPlans.clear();
         invalidatedHitIds.clear();
         admittedHits.clear();
+        admittedContacts.clear();
     }
 
     /**
@@ -306,6 +314,10 @@ public final class DamagePipeline {
         if (!hull.handle().equals(hit.ship())) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.EPOCH_SUPERSEDED, hit.ship()));
         }
+        if (!admittedContacts.isEmpty()) {
+            return DamageResult.unavailable(DamageFault.of(
+                    DamageFaultCode.BUDGET_DEFERRED, hit.ship(), "CONTACT_PENDING"));
+        }
         // Replay is checked before the rate budget so that a flood of replayed packets is charged
         // as replay and cannot spend the rate the legitimate hits of this tick need (D10).
         long lastSeen = lastSeenSequence.getOrDefault(hit.ship().ship().value(), 0L);
@@ -316,7 +328,7 @@ public final class DamagePipeline {
         if (!rate.isAvailable()) {
             return DamageResult.unavailable(rate.fault().orElseThrow());
         }
-        ProtectionVerdict verdict = protection.evaluate(hit);
+        ProtectionVerdict verdict = evaluateProtection(hit);
         if (!verdict.allowed()) {
             // The denial consumes the sequence so a retry cannot bypass the hook by replaying.
             lastSeenSequence.put(hit.ship().ship().value(), hit.sequence());
@@ -361,6 +373,128 @@ public final class DamagePipeline {
         return admitted;
     }
 
+    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
+    DamageResult<DamagePlan> resolveContact(ContactDamageRequest request, ContactCrushView view,
+            MechanicalCellDamage mechanical, TickStamp tick) {
+        ShipHandle ship = request.ship();
+        var rate = admission.tryResolve(ship);
+        if (!rate.isAvailable()) {
+            return DamageResult.unavailable(rate.fault().orElseThrow());
+        }
+        if (!stagedPlans.isEmpty()) {
+            return DamageResult.unavailable(DamageFault.of(
+                    DamageFaultCode.BUDGET_DEFERRED, ship, "CONTACT_REQUIRES_COMMITTED_HULL"));
+        }
+        ContactDamagePlan patch = request.plan();
+        if (patch.deferred()) {
+            return DamageResult.unavailable(contactFault(ship, patch.stop(), Optional.empty()));
+        }
+        if (patch.changes().isEmpty() && patch.shocks().isEmpty()) {
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, ship, "CONTACT_READ_ONLY"));
+        }
+        if (patch.scannedCells() > config.maxScanCellsPerHit()
+                || patch.mutationUnits() > admission.budget().maxSinglePlan()) {
+            return DamageResult.unavailable(DamageFault.of(
+                    DamageFaultCode.BUDGET_DEFERRED, ship, "CONTACT_SLICE_EXCEEDS_ADMISSION"));
+        }
+        ContactAdmission context = new ContactAdmission(request, view, mechanical);
+        Optional<DamageFault> fault = validateContact(context, tick);
+        if (fault.isPresent()) {
+            return DamageResult.unavailable(fault.orElseThrow());
+        }
+
+        var integrity = new ArrayList<BlockIntegrityChange>(patch.changes().size());
+        var mutations = new ArrayList<BlockMutation>();
+        var strikes = new ArrayList<ComponentStrike>();
+        var affectedMaterials = new LinkedHashSet<dev.voidcraft.model.damage.MaterialId>();
+        var proposals = new ArrayList<SecondaryProposal>();
+        var dirty = new ArrayList<BlockCell>(patch.changes().size());
+        var emptied = new LinkedHashSet<BlockCell>();
+        for (var change : patch.changes()) {
+            BlockIntegrityChange cell = change.integrity();
+            MaterialProfile profile = catalog.profileOf(cell.type());
+            integrity.add(cell);
+            change.block().ifPresent(mutations::add);
+            strikes.addAll(change.components());
+            affectedMaterials.add(profile.id());
+            dirty.add(cell.cell());
+            if (cell.destroyed()) {
+                if (change.block().orElseThrow() instanceof BlockMutation.RemoveBlock) {
+                    emptied.add(cell.cell());
+                }
+                offerSecondary(proposals, cell.cell(), profile.secondary(), patch.causeRef());
+            }
+        }
+        // Issue #679 (D3): the pulse's structural shock, carried in the same transaction: component health through its
+        // cell's integrity, never the cell's last point, so no block is removed by it.
+        for (var shock : patch.shocks()) {
+            BlockIntegrityChange cell = shock.integrity();
+            integrity.add(cell);
+            strikes.addAll(shock.components());
+            affectedMaterials.add(catalog.profileOf(cell.type()).id());
+            dirty.add(cell.cell());
+        }
+        if (!damageState.canApplyIntegrity(ship.ship(), integrity)) {
+            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.STATE_CAPACITY, ship));
+        }
+        SplitObservation split = emptied.isEmpty() ? uncut()
+                : StructuralPartition.observe(cell -> hull.sample(cell).map(BlockSample::solid),
+                        emptied, config.partitionVisitBudget()).orElseThrow();
+        int eu = request.hullEnergy();
+        EnergyAccount account = new EnergyAccount(eu, 0, 0, eu, 0, eu, 0, 0);
+        long sequence = damageState.nextAttemptSequence(ship.ship());
+        var plan = new DamagePlan(DamagePlan.SCHEMA_VERSION, ship, sequence, sequence, DamageKind.CONTACT,
+                patch.causeRef(), mutations, strikes, integrity, List.copyOf(affectedMaterials), account, split,
+                dirty, proposals, patch.truncated());
+        DamageResult<DamagePlan> admitted = admission.admit(plan);
+        if (admitted.isAvailable()) {
+            if (plan.truncated()) {
+                admission.countTruncated();
+            }
+            stage(plan);
+            admittedContacts.put(plan, context);
+        }
+        return admitted;
+    }
+
+    private Optional<DamageFault> validateContact(ContactAdmission context, TickStamp tick) {
+        ContactDamageRequest request = context.request();
+        ShipHandle ship = request.ship();
+        ProtectionVerdict verdict = protection.evaluateContact(ship, request.provenance());
+        if (!verdict.allowed()) {
+            return Optional.of(DamageFault.of(DamageFaultCode.PROTECTED, ship, verdict.reason()));
+        }
+        if (bound.isEmpty() || !bound.orElseThrow().ship().equals(ship)
+                || bound.orElseThrow().frameVersion() != request.frameVersion()
+                || !bound.orElseThrow().frame().dimension().equals(request.plan().patch().source().dimension())
+                || !bound.orElseThrow().frame().isUnitScale()) {
+            return Optional.of(DamageFault.of(DamageFaultCode.INVALID_HIT, ship, "CONTACT_FRAME_CHANGED"));
+        }
+        return request.plan().revalidate(context.view(), context.mechanical(), tick)
+                .map(refusal -> contactFault(ship, refusal.stop(), refusal.cell()));
+    }
+
+    private static DamageFault contactFault(ShipHandle ship, ContactDamagePlan.Stop stop, Optional<BlockCell> cell) {
+        DamageFaultCode code = switch (stop) {
+            case WRONG_INCARNATION -> DamageFaultCode.EPOCH_SUPERSEDED;
+            case NONRESIDENT -> DamageFaultCode.REGION_NOT_RESIDENT;
+            case PROTECTED -> DamageFaultCode.PROTECTED;
+            case SCAN_LIMIT, MUTATION_LIMIT, TICK_LIMIT, STALE_REVISION, CHANGED_PROFILE, WORK_UNAVAILABLE ->
+                    DamageFaultCode.BUDGET_DEFERRED;
+            case LAYER_BOUNDARY, FRONT_STOPPED, NO_PROGRESS, WORK_EXHAUSTED -> DamageFaultCode.INVALID_HIT;
+        };
+        return DamageFault.of(code, ship, "CONTACT_" + stop + cell.map(value -> " " + value).orElse(""));
+    }
+
+    private ProtectionVerdict evaluateProtection(DamageHit hit) {
+        var source = hit.provenance().filter(provenance -> provenance.contact().isPresent());
+        return source.isPresent() ? protection.evaluateContact(hit.ship(), source.orElseThrow())
+                : protection.evaluate(hit);
+    }
+
+    private record ContactAdmission(ContactDamageRequest request, ContactCrushView view,
+            MechanicalCellDamage mechanical) { }
+
     /**
      * Commit an admitted P7 plan. Whole or not at all.
      *
@@ -371,12 +505,62 @@ public final class DamagePipeline {
      */
     @CalledIn(TickPhase.P8_COMMIT)
     public DamageResult<DamageCommit> commit(DamageOrigin origin, DamagePlan plan, TickStamp tick) {
+        return commit(origin, plan, tick, null);
+    }
+
+    /**
+     * Issue #668 (C1): every check {@link #commitContact} makes before it mutates anything, and nothing else: no
+     * invalidation, no budget, no state. A plan that passes can still be refused only by the block adapter itself or
+     * the invalidation queue while it applies.
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    Optional<DamageFault> preflightContact(DamagePlan plan, TickStamp tick) {
+        Objects.requireNonNull(plan, "plan");
+        if (plan.kind() != DamageKind.CONTACT || invalidatedHitIds.contains(plan.hitId())
+                || !admission.isAdmitted(plan) || !admission.isNextToCommit(plan)) {
+            return Optional.of(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, plan.ship(), "CONTACT_NOT_ADMITTED"));
+        }
+        if (!hull.loaded()) {
+            return Optional.of(DamageFault.of(DamageFaultCode.SHIP_NOT_LOADED, plan.ship()));
+        }
+        if (!hull.handle().equals(plan.ship())) {
+            return Optional.of(DamageFault.of(hull.handle().ship().equals(plan.ship().ship())
+                    ? DamageFaultCode.EPOCH_SUPERSEDED : DamageFaultCode.CROSS_OWNER, plan.ship()));
+        }
+        if (plan.sequence() <= lastCommittedSequence.getOrDefault(plan.ship().ship().value(), 0L)) {
+            return Optional.of(DamageFault.of(DamageFaultCode.STALE_SEQUENCE, plan.ship()));
+        }
+        ContactAdmission contact = admittedContacts.get(plan);
+        if (contact == null) {
+            return Optional.of(DamageFault.of(DamageFaultCode.INVALID_HIT, plan.ship()));
+        }
+        var refusal = validateContact(contact, tick);
+        if (refusal.isPresent()) {
+            return refusal;
+        }
+        if (!damageState.canApplyIntegrity(plan.ship().ship(), plan.integrityChanges())) {
+            return Optional.of(DamageFault.of(DamageFaultCode.STATE_CAPACITY, plan.ship()));
+        }
+        return Optional.empty();
+    }
+
+    @CalledIn(TickPhase.P8_COMMIT)
+    DamageResult<DamageCommit> commitContact(DamagePlan plan, TickStamp tick, BoundedInvalidationQueue invalidations) {
+        return commit(DamageOrigin.SERVER, plan, tick, Objects.requireNonNull(invalidations));
+    }
+
+    private DamageResult<DamageCommit> commit(DamageOrigin origin, DamagePlan plan, TickStamp tick,
+            BoundedInvalidationQueue contactInvalidations) {
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(tick, "tick");
         if (origin != DamageOrigin.SERVER) {
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.UNAUTHORIZED_ORIGIN, plan.ship()));
+        }
+        if ((plan.kind() == DamageKind.CONTACT) != (contactInvalidations != null)) {
+            return DamageResult.unavailable(DamageFault.of(
+                    DamageFaultCode.INVALID_HIT, plan.ship(), "CONTACT_REQUIRES_ENGINE_COMMIT"));
         }
         if (invalidatedHitIds.contains(plan.hitId())) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, plan.ship()));
@@ -408,29 +592,57 @@ public final class DamagePipeline {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, plan.ship()));
         }
         DamageHit admittedHit = admittedHits.get(plan);
-        if (admittedHit == null) {
-            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, plan.ship()));
-        }
-        ProtectionVerdict currentProtection = protection.evaluate(admittedHit);
-        if (!currentProtection.allowed()) {
-            invalidateFrom(plan);
-            return DamageResult.unavailable(DamageFault.of(
-                    DamageFaultCode.PROTECTED, plan.ship(), "CLAIM_CHANGED"));
+        ContactAdmission contact = admittedContacts.get(plan);
+        Optional<DamageProvenance> provenance;
+        if (plan.kind() == DamageKind.CONTACT) {
+            if (contact == null) {
+                return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, plan.ship()));
+            }
+            var refusal = validateContact(contact, tick);
+            if (refusal.isPresent()) {
+                invalidateFrom(plan);
+                return DamageResult.unavailable(refusal.orElseThrow());
+            }
+            if (!damageState.canApplyIntegrity(plan.ship().ship(), plan.integrityChanges())) {
+                invalidateFrom(plan);
+                return DamageResult.unavailable(DamageFault.of(DamageFaultCode.STATE_CAPACITY, plan.ship()));
+            }
+            provenance = Optional.of(contact.request().provenance());
+        } else {
+            if (admittedHit == null) {
+                return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, plan.ship()));
+            }
+            if (!evaluateProtection(admittedHit).allowed()) {
+                invalidateFrom(plan);
+                return DamageResult.unavailable(DamageFault.of(
+                        DamageFaultCode.PROTECTED, plan.ship(), "CLAIM_CHANGED"));
+            }
+            provenance = admittedHit.provenance();
         }
         Optional<DamageCommit> previousCommit = lastCommit;
         long previousVersion = invalidationVersion;
         List<Undo> undo = new ArrayList<>(plan.mutationUnits());
-        DamageCommit committed;
+        long nextVersion = Math.incrementExact(previousVersion);
+        DamageCommit committed = new DamageCommit(plan, tick, DamageFanOut.topics(plan), plan.split());
         try {
-            applyPlan(plan, tick, undo);
+            if (contactInvalidations == null) {
+                applyPlan(plan, tick, undo);
+            } else {
+                var invalidation = invalidationFor(committed, nextVersion).orElseThrow();
+                var offered = contactInvalidations.offerRegionAfter(invalidation, () -> applyPlan(plan, tick, undo));
+                if (offered == BoundedInvalidationQueue.OfferResult.REJECTED) {
+                    throw new LiveDamageHull.CommitRefused(
+                            DamageFault.of(DamageFaultCode.TOPOLOGY_DEFERRED, plan.ship()));
+                }
+            }
             lastCommittedSequence.put(shipId, plan.sequence());
-            invalidationVersion++;
-            committed = new DamageCommit(plan, tick, DamageFanOut.topics(plan), plan.split());
+            invalidationVersion = nextVersion;
             lastCommit = Optional.of(committed);
             admission.markCommitted(plan);
             stagedUndo.remove(plan.hitId());
             stagedPlans.remove(plan.hitId());
         } catch (LiveDamageHull.CommitRefused refused) {
+            rollback(undo, tick);
             invalidateFrom(plan);
             lastCommittedSequence.put(shipId, lastCommitted);
             lastCommit = previousCommit;
@@ -441,8 +653,12 @@ public final class DamagePipeline {
             // rollback never costs a copy of the ship, and every published field is restored too —
             // an escape that left lastCommit advanced would report a commit that did not happen.
             rollback(undo, tick);
-            invalidateAfter(plan);
-            unstage(plan.hitId());
+            if (contact == null) {
+                invalidateAfter(plan);
+                unstage(plan.hitId());
+            } else {
+                invalidateFrom(plan);
+            }
             lastCommittedSequence.put(shipId, lastCommitted);
             lastCommit = previousCommit;
             invalidationVersion = previousVersion;
@@ -451,8 +667,17 @@ public final class DamagePipeline {
         // Publication follows the authoritative commit and cannot turn it back into a refusal.
         // A bounded journal failure is visible degradation, never a phantom event for rolled-back
         // state and never a reason to apply the physical mutation twice on restart.
-        journal(committed, tick, admittedHit);
         admittedHits.remove(plan);
+        admittedContacts.remove(plan);
+        if (contact != null && hull instanceof LiveDamageHull live) {
+            for (Undo entry : undo) {
+                if (entry instanceof Undo.Live applied) {
+                    long failures = live.publish(applied.undo());
+                    publicationFailures += Math.min(failures, Long.MAX_VALUE - publicationFailures);
+                }
+            }
+        }
+        journal(committed, tick, provenance, contact);
         return DamageResult.of(committed);
     }
 
@@ -482,21 +707,24 @@ public final class DamagePipeline {
      * @param committed the commit proof, which must be this pipeline's most recent
      * @return the obligation, or empty when the plan changed no cell
      */
-    public Optional<dev.voidcraft.model.topology.TopologyInvalidation> invalidationFor(
-            DamageCommit committed) {
+    public Optional<TopologyInvalidation> invalidationFor(DamageCommit committed) {
         Objects.requireNonNull(committed, "committed");
         if (!lastCommit.map(committed::equals).orElse(false)) {
             throw new IllegalArgumentException(
                     "invalidationFor answers only for the most recent commit");
         }
+        return invalidationFor(committed, invalidationVersion);
+    }
+
+    private static Optional<TopologyInvalidation> invalidationFor(DamageCommit committed, long revision) {
         DamagePlan plan = committed.plan();
-        return plan.dirtyRegion().map(region -> new dev.voidcraft.model.topology.TopologyInvalidation(
+        return plan.dirtyRegion().map(region -> new TopologyInvalidation(
                 plan.ship().ship(),
                 Optional.of(region),
                 Optional.empty(),
                 false,
                 dev.voidcraft.model.topology.InvalidationSource.COMMITTED_BLOCK_MUTATION,
-                invalidationVersion,
+                revision,
                 committed.topics(),
                 committed.tick(),
                 java.util.OptionalLong.of(plan.sequence()),
@@ -521,7 +749,13 @@ public final class DamagePipeline {
         int maxScan = config.maxScanCellsPerHit();
         List<BlockCell> cells;
         boolean geometryClipped;
-        if (hit.kind().enumeratesVolume()) {
+        if (hit.kind().enumeratesVolume() && hit.blastShell().isPresent()) {
+            // One band of the ball (a Nullstar splash pulse): sampled exactly as the whole ball is, nearest first
+            // under the same scan cap, but starting where the producer's earlier pulses left off.
+            dev.voidcraft.model.damage.BlastShell shell = hit.blastShell().orElseThrow();
+            cells = ExplosionVolume.cells(origin.containingCell(), hit.blastRadiusCells(), shell, maxScan);
+            geometryClipped = ExplosionVolume.shellCellCount(shell) > cells.size();
+        } else if (hit.kind().enumeratesVolume()) {
             cells = ExplosionVolume.cells(origin.containingCell(), hit.blastRadiusCells(), maxScan);
             // The ball is bigger than what we were allowed to sample: cells inside the blast were
             // never looked at, and the plan must say so rather than report a complete resolve.
@@ -628,17 +862,8 @@ public final class DamagePipeline {
                     // still conducts, so counting it as a cut would report a false split.
                     emptied.add(cell);
                 }
-                if (hit.kind().mayProposeSecondary() && profile.secondary().detonates()) {
-                    // Clamped to the server's configured cap: a proposal whose radius this server
-                    // would refuse at INVALID_HIT is a proposal nobody could ever submit.
-                    SecondaryBlast declared = profile.secondary();
-                    SecondaryBlast offered =
-                            declared.radiusCells() <= config.maxBlastRadiusCells()
-                                    ? declared
-                                    : new SecondaryBlast(config.maxBlastRadiusCells(), declared.energy());
-                    if (offered.detonates()) {
-                        proposals.add(new SecondaryProposal(cell, offered, hit.causeRef()));
-                    }
+                if (hit.kind().mayProposeSecondary()) {
+                    offerSecondary(proposals, cell, profile.secondary(), hit.causeRef());
                 }
             }
             if (!cellStrikes.isEmpty()) {
@@ -697,6 +922,16 @@ public final class DamagePipeline {
                 truncated));
     }
 
+    private void offerSecondary(List<SecondaryProposal> proposals, BlockCell cell, SecondaryBlast declared,
+            String causeRef) {
+        if (declared.detonates()) {
+            int radius = Math.min(declared.radiusCells(), config.maxBlastRadiusCells());
+            if (radius > 0) {
+                proposals.add(new SecondaryProposal(cell, new SecondaryBlast(radius, declared.energy()), causeRef));
+            }
+        }
+    }
+
     private DamagePlan emptyPlan(DamageHit hit, EnergyAccount shield) {
         SplitObservation intact = uncut();
         return new DamagePlan(
@@ -721,7 +956,8 @@ public final class DamagePipeline {
         List<ComponentStrike> found = List.of();
         for (DamageOccupant occupant : hull.occupantsAt(cell)) {
             ComponentHealth before = pendingHealth.getOrDefault(occupant.key(), occupant.health());
-            ComponentHealth after = nextHealth(before, strike);
+            ComponentHealth after = ComponentStrike.healthAfterCellDamage(
+                    before, strike.integrityRemoved(), strike.destroyed());
             if (after.current() == before.current()) {
                 continue;
             }
@@ -788,6 +1024,7 @@ public final class DamagePipeline {
             unstage(affected.hitId());
             admission.markDiscarded(affected);
             admittedHits.remove(affected);
+            admittedContacts.remove(affected);
             if (index > first) {
                 invalidatedHitIds.add(affected.hitId());
             }
@@ -845,14 +1082,16 @@ public final class DamagePipeline {
     }
 
     private void applyPlan(DamagePlan plan, TickStamp tick, List<Undo> undo) {
+        if (plan.kind() == DamageKind.CONTACT && hull instanceof LiveDamageHull live) {
+            // Stage reversible in-memory changes first. The atomic block batch is the last fallible write.
+            applyIntegrity(plan, undo);
+            undo.add(new Undo.Live(live.apply(plan, tick), tick));
+            return;
+        }
         if (hull instanceof LiveDamageHull live) {
             LiveDamageHull.LiveUndo applied = live.apply(plan, tick);
             undo.add(new Undo.Live(applied, tick));
-            List<DamageState.IntegrityUndo> integrity =
-                    damageState.applyIntegrity(plan.ship().ship(), plan.integrityChanges());
-            if (!integrity.isEmpty()) {
-                undo.add(new Undo.Integrity(plan.ship().ship(), integrity));
-            }
+            applyIntegrity(plan, undo);
             return;
         }
         for (BlockMutation mutation : plan.mutations()) {
@@ -869,6 +1108,10 @@ public final class DamagePipeline {
                     .ifPresent(before -> undo.add(new Undo.Health(strike.key(), before)));
             hull.applyHealth(strike.key(), strike.healthAfter());
         }
+        applyIntegrity(plan, undo);
+    }
+
+    private void applyIntegrity(DamagePlan plan, List<Undo> undo) {
         List<DamageState.IntegrityUndo> integrity =
                 damageState.applyIntegrity(plan.ship().ship(), plan.integrityChanges());
         if (!integrity.isEmpty()) {
@@ -910,7 +1153,8 @@ public final class DamagePipeline {
     private record PendingIntegrity(BlockTypeId type, int maximum, int remaining) {
     }
 
-    private void journal(DamageCommit committed, TickStamp tick, DamageHit admittedHit) {
+    private void journal(DamageCommit committed, TickStamp tick, Optional<DamageProvenance> provenance,
+            ContactAdmission contact) {
         if (journal.isEmpty()) {
             return;
         }
@@ -919,21 +1163,23 @@ public final class DamagePipeline {
             journal.get().append(new BoundedCausalJournal.Draft(
                     plan.ship().ship(),
                     tick,
-                    CausalKind.WEAPON_HIT,
+                    contact == null ? CausalKind.WEAPON_HIT : CausalKind.CONTACT_DAMAGE,
                     plan.causeRef(),
                     InvalidationTopic.DAMAGE_TOPOLOGY,
                     plan.dirtyRegion(),
                     Optional.empty(),
                     0L,
                     plan.sequence(),
-                    new CausalOutcome.WeaponHit(
+                    contact == null ? new CausalOutcome.WeaponHit(
                             plan.hitId(),
                             plan.sequence(),
                             plan.energy().incoming(),
                             plan.energy().residual(),
                             plan.kind(),
-                            admittedHit.provenance()),
-                    JOURNAL_CONSUMERS,
+                            provenance) : new CausalOutcome.ContactDamage(plan.hitId(), plan.energy().incoming(),
+                                    contact.request().shield().name(), contact.request().hullField().name(),
+                                    provenance.orElseThrow().contact().orElseThrow()),
+                    contact == null ? JOURNAL_CONSUMERS : Set.of(CausalConsumer.DIAGNOSTIC),
                     CausalSeverity.INFO));
             journal.get().append(new BoundedCausalJournal.Draft(
                     plan.ship().ship(),
@@ -951,7 +1197,7 @@ public final class DamagePipeline {
                             plan.mutationUnits(),
                             plan.partition(),
                             plan.dirtyCells().size(),
-                            admittedHit.provenance()),
+                            provenance),
                     JOURNAL_CONSUMERS,
                     plan.partition() == PartitionVerdict.CONNECTED
                             ? CausalSeverity.INFO
@@ -971,14 +1217,6 @@ public final class DamagePipeline {
             return new BlockMutation.RemoveBlock(cell);
         }
         return new BlockMutation.SetBlock(cell, remnant);
-    }
-
-    private static ComponentHealth nextHealth(ComponentHealth before, CellStrike strike) {
-        if (strike.destroyed()) {
-            return before.withCurrent(0);
-        }
-        int next = Math.max(0, before.current() - strike.integrityRemoved());
-        return before.withCurrent(next);
     }
 
     private static ModelVector toModel(ShipFrame frame, WorldVector incoming) {

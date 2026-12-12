@@ -25,7 +25,8 @@ import org.junit.jupiter.params.provider.EnumSource;
  * built as the sandbox builds her, against
  * a corvette dead ahead of her bow and a torpedo boat off her starboard bow. Each is laid on her skin on
  * its own side and level with it, not on the arena floor far below her rim. She stages with the player
- * at her main bridge's Tactical console; on the start the corvettes open fire and her shields take it.
+ * at her main bridge's Tactical console; on the start the corvettes open fire. They stand inside her shield
+ * bubble, so since ADR-0064 Amendment 3 their fire reaches her hull, not her shields.
  */
 @Tag("capital")
 class FleetCoscoIntegrationTest {
@@ -87,13 +88,17 @@ class FleetCoscoIntegrationTest {
         // Every corvette is watched too: none of their fire may land on a corvette, its own or another's.
         ctx.systems().damage().watch(ahead.key());
         ctx.systems().damage().watch(bow.key());
+        ctx.systems().damage().watch(cosco.key());
         manager.startStaged("fleet");
         harness.runUntil(manager, 40, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), run.failure());
-        // They fire in turn, and her shields take it.
-        harness.runUntil(manager, 1_600, () -> read.shieldTally(cosco.key()).hits() >= 2);
-        assertTrue(read.shieldTally(cosco.key()).hits() >= 2, "the corvettes' fire reached her shields: "
+        // They fire in turn from inside her bubble (ADR-0064 Amendment 3): it reaches her hull, and her shields
+        // are never charged with it.
+        harness.runUntil(manager, 1_600, () -> read.damage(cosco.key()).cellsDamaged() >= 1);
+        assertTrue(read.damage(cosco.key()).cellsDamaged() >= 1, "the corvettes' fire reached her hull: "
                 + read.shieldSummary(cosco.key()) + "\n" + String.join("\n", stage.announcements()));
+        assertEquals(0, read.shieldTally(cosco.key()).hits(),
+                "fire from inside her bubble never touched her shields: " + read.shieldSummary(cosco.key()));
         // ADR-0090: the torpedo boat launches only at her, and nothing the corvettes fire lands on a
         // corvette, its own hull and shields or the other's.
         harness.runUntil(manager, 600, () -> false);

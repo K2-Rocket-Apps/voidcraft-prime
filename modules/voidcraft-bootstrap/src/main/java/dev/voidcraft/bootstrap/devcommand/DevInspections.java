@@ -223,8 +223,12 @@ public final class DevInspections {
         ShipResult<ShipFrame> where = shipState.frameOf(handle);
         lines.add("1a nav: lever=" + helm.throttlePermille() / 10.0 + "% " + helm.autopilot()
                 + " power=" + helmCommands.distributionOf(ship)
+                + " vertical=" + helmCommands.verticalOf(ship)
                 + " env=" + (where.isAvailable()
-                        ? dev.voidcraft.model.helm.FlightEnvironment.of(where.orElseThrow().dimension()) : "UNKNOWN"));
+                        ? dev.voidcraft.model.helm.FlightEnvironment.of(where.orElseThrow().dimension()) : "UNKNOWN")
+                // ADR-0170 Amendment 1: the vertical rate Up and Down fly here, raised in clear air.
+                + " climbLimit=" + helmInspector.verticalLimitOf(ship)
+                        .map(limit -> String.format(java.util.Locale.ROOT, "%.1fm/s", limit)).orElse("unknown"));
         propulsionInspector.inspect(ship).ifPresentOrElse(propulsion -> {
             lines.add("2 demand: " + propulsion.requested() + " (tick " + propulsion.tick() + ")");
             lines.add("3 allocation: outcome=" + propulsion.outcome()

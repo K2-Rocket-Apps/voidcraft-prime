@@ -1,0 +1,56 @@
+diff --git a/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java b/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java
+index eb7b83996..8c379c6bc 100644
+--- a/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java
++++ b/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java
+@@ -74,6 +74,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
+ 
+     @Override
+     public void onInitializeClient() {
++        RendererMatrixWitness.register();
++        dev.voidcraft.adapter.fabric.client.seat.SoloPilot.register();
++        dev.voidcraft.adapter.fabric.client.seat.holo.RigMeasure.register();
+         dev.voidcraft.adapter.fabric.client.model.StaticMeshModels.register();
+         DecompressionClientNetworking.registerAll();
+         // Issue #160's decompression presentation: the venting particle renderer and the
+diff --git a/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/seat/holo/SeatCanopyHud.java b/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/seat/holo/SeatCanopyHud.java
+index 748a3ccd5..4b4e2e46c 100644
+--- a/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/seat/holo/SeatCanopyHud.java
++++ b/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/seat/holo/SeatCanopyHud.java
+@@ -44,10 +44,14 @@ public final class SeatCanopyHud {
+     }
+ 
+     private static void render(GuiGraphics graphics, float tickDelta) {
+-        if (!draw(graphics)) {
++long rigStart = RigMeasure.hudStart();
++        try {
++        if (RigMeasure.hidden() || !draw(graphics)) {
+             SeatScreenHud.notDrawn();
+         }
+         wayOut(graphics);
++    
++        } finally { RigMeasure.hudEnd(rigStart); }
+     }
+ 
+     /**
+diff --git a/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/seat/holo/SeatHoloRenderer.java b/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/seat/holo/SeatHoloRenderer.java
+index f46803a82..30f1c8911 100644
+--- a/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/seat/holo/SeatHoloRenderer.java
++++ b/modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/seat/holo/SeatHoloRenderer.java
+@@ -184,6 +184,8 @@ public final class SeatHoloRenderer {
+     }
+ 
+     private static void render(WorldRenderContext context) {
++long rigStart = RigMeasure.worldStart();
++        try {
+         if (RenderPass.secondary()) {
+             return;
+         }
+@@ -314,6 +316,8 @@ public final class SeatHoloRenderer {
+                     RenderSystem.getProjectionMatrix(), keel, HULL_LENGTH, (float) (0.32 * look.hull()) * flicker,
+                     look.hull());
+         }
++    
++        } finally { RigMeasure.worldEnd(rigStart); }
+     }
+ 
+     // ------------------------------------------------------------------ inputs

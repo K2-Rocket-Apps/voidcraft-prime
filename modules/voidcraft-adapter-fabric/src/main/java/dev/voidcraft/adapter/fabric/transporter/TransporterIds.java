@@ -16,6 +16,8 @@ public final class TransporterIds {
 
     /** The capital transporter core. */
     public static final ResourceLocation CORE_CAPITAL = id("transporter_core_capital");
+    public static final ResourceLocation CORE_SUPERCAPITAL = id("transporter_core_supercapital");
+    public static final ResourceLocation CORE_STRATEGIC = id("transporter_core_strategic");
 
     /** The transporter pad. */
     public static final ResourceLocation PAD = id("transporter_pad");
@@ -28,6 +30,8 @@ public final class TransporterIds {
 
     /** The capital pattern buffer. */
     public static final ResourceLocation BUFFER_CAPITAL = id("pattern_buffer_capital");
+    public static final ResourceLocation BUFFER_SUPERCAPITAL = id("pattern_buffer_supercapital");
+    public static final ResourceLocation BUFFER_STRATEGIC = id("pattern_buffer_strategic");
 
     /** The transporter inhibitor (ADR-0152 Amendment 9). */
     public static final ResourceLocation INHIBITOR = id("transporter_inhibitor");
@@ -37,10 +41,14 @@ public final class TransporterIds {
 
     /** The capital transport inhibitor (plan section 5.8). */
     public static final ResourceLocation INHIBITOR_CAPITAL = id("transporter_inhibitor_capital");
+    public static final ResourceLocation INHIBITOR_SUPERCAPITAL = id("transporter_inhibitor_supercapital");
+    public static final ResourceLocation INHIBITOR_STRATEGIC = id("transporter_inhibitor_strategic");
     /** The standard holographic projector table (plan section 5.7). */
     public static final ResourceLocation PROJECTOR = id("holo_projector");
     /** The capital holographic projector table. */
     public static final ResourceLocation PROJECTOR_CAPITAL = id("holo_projector_capital");
+    public static final ResourceLocation PROJECTOR_SUPERCAPITAL = id("holo_projector_supercapital");
+    public static final ResourceLocation PROJECTOR_STRATEGIC = id("holo_projector_strategic");
 
     /** The communicator (ADR-0152 Amendment 8). */
     public static final ResourceLocation COMMUNICATOR = id("communicator");
@@ -70,7 +78,8 @@ public final class TransporterIds {
      * @return whether it is a transporter core of any class
      */
     public static boolean isCore(ResourceLocation key) {
-        return CORE.equals(key) || CORE_LIGHT.equals(key) || CORE_CAPITAL.equals(key);
+        return CORE.equals(key) || CORE_LIGHT.equals(key) || CORE_CAPITAL.equals(key)
+                || CORE_SUPERCAPITAL.equals(key) || CORE_STRATEGIC.equals(key);
     }
 
     private TransporterIds() {

@@ -230,12 +230,32 @@ class LauncherFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SELECT_STATION));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_SELECT_BEACON));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRANSPORTER_EXTRACT_BEACON));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_REQUEST_BARRAGE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_PLANET_TRANSITION));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WARP_HELM));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WARP_ENGINEERING));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.WARP_COMMAND));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_SET_AUTO));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_SET_PRIORITY));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_SET_BEHAVIOR));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_LAUNCH));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_RECALL));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_RECALL_ALL));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.COMMAND_RECALL_DRONES));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_ASSIGN_TASK));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_PAUSE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_RESUME));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_FABRICATE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_CANCEL_FABRICATION));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_SERVICE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_ROUTE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new ViewerRequestHandler(new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
         // Issue #283 declares the Helm's throttle and two NAVIGATION kinds; this suite submits none,
         // so these stand in only to satisfy start()'s "every declared kind has a handler" invariant.
         bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_THROTTLE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_POWER_DISTRIBUTION));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.HELM_SET_VERTICAL_MODE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TARGETING_SET_TRACKS));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.COMMAND_CLAIM_CONSOLE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_AUTOPILOT));
@@ -243,6 +263,8 @@ class LauncherFireHandlerTest {
         // ADR-0119: tractor designations exist globally, but this suite does not exercise them.
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SELECT_TARGET));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_RELEASE_TARGET));
+        // #976 declares Engineering's emergency power mode; this suite submits none.
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.POWER_SET_EMERGENCY_MODE));
         bus.start();
 
         protocol.observe(handle);

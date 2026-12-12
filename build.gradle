@@ -82,6 +82,19 @@ allprojects {
                 includeGroup("net.fabricmc.fabric-api")
             }
         }
+        // ADR-0173: GeckoLib 4 and the mclib library it nests, from GeckoLib's own Cloudsmith Maven.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "GeckoLib"
+                    url = "https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/"
+                }
+            }
+            filter {
+                includeGroup("software.bernie.geckolib")
+                includeGroup("com.eliotlash.mclib")
+            }
+        }
         exclusiveContent {
             forRepository {
                 maven {
@@ -259,6 +272,8 @@ sourceSets {
             file("modules/voidcraft-bootstrap/src/test/java"),
             file("modules/voidcraft-client/src/test/java")
         ])
+        // Adapter fixtures must accompany the platform tests compiled by this root project.
+        resources.srcDir(file("modules/voidcraft-adapter-vs/src/test/resources"))
     }
 }
 
@@ -276,6 +291,11 @@ tasks.named("test", Test) {
     useJUnitPlatform {
         excludeTags("capital", "live", "registry")
     }
+    // Every class of the root source set shares this one JVM, and dozens of them (the Cosco and Tempest generator's
+    // own tests, untagged) each plan a million-block hull. Gradle's default for a test worker is 512 MB, which left so
+    // little room that CI ran out of heap in DrydockSupportsTest's third Cosco plan on a change that added no memory of
+    // its own (PR #755). The capital task keeps its own 4 GB for the scenario-scale runs.
+    maxHeapSize = "2g"
 }
 
 // A test tagged "registry" reopens Minecraft's frozen built-in registries and runs Voidcraft's production registration
@@ -379,6 +399,11 @@ dependencies {
         exclude group: "teamreborn", module: "energy"
     }
 
+    // ADR-0173: GeckoLib 4 is a normal external Fabric mod, installed beside Valkyrien Skies and
+    // Fabric API. modImplementation only — never include(...): no GeckoLib class may ship inside
+    // the Voidcraft jar (checkNoBundledGeckoLib asserts it), and fabric.mod.json depends on it.
+    modImplementation("software.bernie.geckolib:geckolib-fabric-1.20.1:${project.geckolib_version}")
+
     // Public Valkyrien Skies Core types appear in public Valkyrien Skies
     // signatures. Valkyrien Skies embeds Core at runtime; this compile-only
     // dependency makes the contract explicit without duplicating it at runtime.
@@ -419,7 +444,8 @@ processResources {
         minecraft_version     : project.minecraft_version,
         loader_version        : project.loader_version,
         fabric_api_version    : project.fabric_api_version,
-        vs_version            : project.vs_version
+        vs_version            : project.vs_version,
+        geckolib_version      : project.geckolib_version
     ]
     inputs.properties(expansions)
     filesMatching("fabric.mod.json") {
@@ -456,6 +482,7 @@ apply from: rootProject.file("gradle/conformance-evidence.gradle")
 apply from: rootProject.file("gradle/identity-persistence-evidence.gradle")
 apply from: rootProject.file("gradle/force-evidence.gradle")
 apply from: rootProject.file("gradle/weapon-combat-evidence.gradle")
+apply from: rootProject.file("gradle/obfuscation.gradle")
 
 // Issue #424: keep editor sources and committed client assets in lockstep. The Python
 // exporter uses only the standard library and never runs inside Minecraft.
@@ -484,6 +511,12 @@ tasks.register("checkTransporterBlocks", Exec) {
     commandLine "python3", "scripts/render-transporter-blocks.py", "--check"
 }
 
+tasks.register("checkWarpBlocks", Exec) {
+    group = "verification"
+    description = "Fails when the warp coils' textures, models or blockstates differ from their script."
+    commandLine "python3", "scripts/render-warp-blocks.py", "--check"
+}
+
 tasks.register("checkTransporterConsole", Exec) {
     group = "verification"
     description = "Fails when the Transporter Operations console's assets differ from their script."
@@ -502,7 +535,8 @@ tasks.register("checkAssetPipeline", Exec) {
     description = "Fails when committed client assets differ from their Blockbench sources."
     dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry"), tasks.named("checkCommandChairs"),
             tasks.named("checkComputerBlocks"), tasks.named("checkTransporterBlocks"),
-            tasks.named("checkTransporterConsole"), tasks.named("checkTransporterEffects")
+            tasks.named("checkTransporterConsole"), tasks.named("checkTransporterEffects"),
+            tasks.named("checkWarpBlocks")
     commandLine "python3", "scripts/asset_pipeline.py", "verify"
 }
 
@@ -524,3 +558,22 @@ tasks.register("checkBridgeScreens", Exec) {
 tasks.named("check") {
     dependsOn tasks.named("checkBridgeScreens")
 }
+
+// Issue #659: negative collision evidence is part of build, not an optional script-only assertion.
+tasks.register("checkCollisionRangeJudge", Exec) {
+    group = "verification"
+    description = "Checks collision judge negatives (lost samples, overflow, changed digest, wrong speed)."
+    commandLine "python3", "-m", "unittest", "scripts/test_collision_range_judge.py", \
+            "scripts/test_collision_audio_judge.py", "scripts/test_collision_mass_feedback.py"
+}
+tasks.named("check") { dependsOn tasks.named("checkCollisionRangeJudge") }
+
+// Release CI-reuse gate: exact-tree provenance matching must stay correct, or releases
+// could skip Gradle tests against untested code. Lightweight stdlib unittest only.
+tasks.register("testCheckCiVerification", Exec) {
+    group = "verification"
+    description = "Runs scripts/test_check_ci_verification.py (release CI-reuse / provenance gate)."
+    commandLine "python3", "-m", "unittest", "discover", "-s", "scripts", \
+            "-p", "test_check_ci_verification.py", "-v"
+}
+tasks.named("check") { dependsOn tasks.named("testCheckCiVerification") }

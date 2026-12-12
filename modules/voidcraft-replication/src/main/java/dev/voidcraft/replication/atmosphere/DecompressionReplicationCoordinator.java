@@ -1,6 +1,7 @@
 package dev.voidcraft.replication.atmosphere;
 
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
+import dev.voidcraft.contract.atmosphere.DecompressionWireBudget;
 import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.domain.atmosphere.DecompressionViewSource;
 import dev.voidcraft.model.ship.ShipKey;
@@ -22,8 +23,17 @@ import java.util.Set;
  */
 public final class DecompressionReplicationCoordinator {
 
+    /** This channel's aggregate allowance per observer in one publish, including revocations. */
+    public static final int MAX_OBSERVER_BYTES = DecompressionWireBudget.MAX_ENCODED_BYTES;
+    private static final System.Logger LOGGER =
+            System.getLogger(DecompressionReplicationCoordinator.class.getName());
+    private static final long FAILURE_WARNING_NANOS = 5_000_000_000L;
+
     private final DecompressionProjector projector = new DecompressionProjector();
     private final Map<ObserverShip, Delivered> delivered = new LinkedHashMap<>();
+    private final Map<ObserverShip, DecompressionShipProjection> pending = new LinkedHashMap<>();
+    private long nextFailureWarning;
+    private boolean failureReported;
 
     /** Publish one complete P9 entitlement frame. */
     public void publish(
@@ -49,20 +59,38 @@ public final class DecompressionReplicationCoordinator {
                 retained.add(key);
                 Delivered previous = delivered.get(key);
                 if (previous != null && sameContent(previous.projection(), projection)) {
+                    pending.remove(key);
                     continue;
                 }
-                long transportVersion = previous == null ? 1L : Math.incrementExact(previous.version());
-                DecompressionShipProjection versioned = withTransportVersion(projection, transportVersion);
-                if (sink.send(observer.id(), ship, versioned)) {
-                    delivered.put(key, new Delivered(transportVersion, projection));
+                // Replacing the latest state must not move deferred work behind a busy ship.
+                pending.put(key, projection);
+            }
+        }
+        pending.keySet().retainAll(retained);
+        Map<Long, Integer> spent = new LinkedHashMap<>();
+        // Revocations are sent before new state so a full update cannot delay a role-loss erase.
+        for (ObserverShip stale : new ArrayList<>(delivered.keySet())) {
+            if (!retained.contains(stale)
+                    && reserve(spent, stale.observerId(), DecompressionWireBudget.CLEAR_BYTES)) {
+                if (clear(sink, stale)) {
+                    delivered.remove(stale);
                 }
             }
         }
-        for (ObserverShip stale : new ArrayList<>(delivered.keySet())) {
-            if (!retained.contains(stale)) {
-                if (sink.clear(stale.observerId(), stale.ship())) {
-                    delivered.remove(stale);
-                }
+        for (ObserverShip key : new ArrayList<>(pending.keySet())) {
+            DecompressionShipProjection projection = pending.get(key);
+            if (!reserve(spent, key.observerId(), DecompressionWireBudget.encodedBytes(projection))) {
+                continue;
+            }
+            Delivered previous = delivered.get(key);
+            long version = previous == null ? 1L : Math.incrementExact(previous.version());
+            pending.remove(key);
+            if (send(sink, key, withTransportVersion(projection, version))) {
+                delivered.put(key, new Delivered(version, projection));
+            } else {
+                // Charge attempts conservatively and rotate failures so one unavailable pair
+                // cannot starve another ship for this observer. No failed version is acknowledged.
+                pending.put(key, projection);
             }
         }
     }
@@ -70,11 +98,63 @@ public final class DecompressionReplicationCoordinator {
     /** Forget one disconnected observer so reconnect is a full current-state delivery. */
     public void disconnect(long observerId) {
         delivered.keySet().removeIf(key -> key.observerId() == observerId);
+        pending.keySet().removeIf(key -> key.observerId() == observerId);
     }
 
     /** Retained pairs, exposed for bounded diagnostics and tests. */
     public int retainedPairs() {
         return delivered.size();
+    }
+
+    /**
+     * Immutable snapshot of ships still held by any observer, including erases not yet queued.
+     * One pass and an allocation bounded by delivered pairs; the transport retains each routing
+     * identity until its final erase or disconnect without rescanning every pair for every ship.
+     */
+    public Set<ShipKey> retainedShips() {
+        Set<ShipKey> ships = new LinkedHashSet<>();
+        for (ObserverShip key : delivered.keySet()) {
+            ships.add(key.ship());
+        }
+        return Set.copyOf(ships);
+    }
+
+    private static boolean reserve(Map<Long, Integer> spent, long observer, int bytes) {
+        int used = spent.getOrDefault(observer, 0);
+        if (bytes > MAX_OBSERVER_BYTES - used) {
+            return false;
+        }
+        spent.put(observer, used + bytes);
+        return true;
+    }
+
+    private boolean send(Sink sink, ObserverShip key, DecompressionShipProjection projection) {
+        try {
+            return sink.send(key.observerId(), key.ship(), projection);
+        } catch (RuntimeException failure) {
+            reportFailure(key, failure);
+            return false;
+        }
+    }
+
+    private boolean clear(Sink sink, ObserverShip key) {
+        try {
+            return sink.clear(key.observerId(), key.ship());
+        } catch (RuntimeException failure) {
+            reportFailure(key, failure);
+            return false;
+        }
+    }
+
+    private void reportFailure(ObserverShip key, RuntimeException failure) {
+        long now = System.nanoTime();
+        if (!failureReported || now - nextFailureWarning >= 0L) {
+            failureReported = true;
+            nextFailureWarning = now + FAILURE_WARNING_NANOS;
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "Decompression delivery deferred for observer " + key.observerId()
+                            + " ship " + key.ship() + "; the current state will be retried", failure);
+        }
     }
 
     private static List<Observer> unique(List<Observer> observers) {

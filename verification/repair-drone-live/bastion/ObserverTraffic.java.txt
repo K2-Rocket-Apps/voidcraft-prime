@@ -1,0 +1,44 @@
+package dev.voidcraft.evidence.drone.mixin;
+
+import dev.voidcraft.evidence.drone.FleetObserver;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.*;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Counts the vanilla per-drone play payload including packet ID, excluding framing and transport compression. */
+@Mixin(value = ClientPacketListener.class, remap = false)
+abstract class ObserverTraffic {
+    private void record(int id, Packet<?> packet) {
+        var mc = Minecraft.getInstance();
+        if (mc.isSameThread() && mc.level != null) {
+            FleetObserver.observePacket(mc.level.getEntity(id), packet);
+        }
+    }
+
+    @Inject(method="handleSetEntityData", at=@At("HEAD"))
+    private void data(ClientboundSetEntityDataPacket p, CallbackInfo ci) { record(p.id(), p); }
+
+    @Inject(method="handleSetEntityMotion", at=@At("HEAD"))
+    private void motion(ClientboundSetEntityMotionPacket p, CallbackInfo ci) { record(p.getId(), p); }
+
+    @Inject(method="handleTeleportEntity", at=@At("HEAD"))
+    private void teleport(ClientboundTeleportEntityPacket p, CallbackInfo ci) { record(p.getId(), p); }
+
+    @Inject(method="handleMoveEntity", at=@At("HEAD"))
+    private void move(ClientboundMoveEntityPacket p, CallbackInfo ci) {
+        var mc = Minecraft.getInstance();
+        if (mc.isSameThread() && mc.level != null) FleetObserver.observePacket(p.getEntity(mc.level), p);
+    }
+
+    @Inject(method="handleEntityEvent", at=@At("HEAD"))
+    private void event(ClientboundEntityEventPacket p, CallbackInfo ci) {
+        var mc = Minecraft.getInstance();
+        if (mc.isSameThread() && mc.level != null) FleetObserver.observePacket(p.getEntity(mc.level), p);
+    }
+}

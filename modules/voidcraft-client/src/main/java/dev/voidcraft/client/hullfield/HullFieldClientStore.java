@@ -30,8 +30,11 @@ public final class HullFieldClientStore {
 
     /** The most ships whose state is held. */
     public static final int MAX_SHIPS = 128;
-    /** The most moments being drawn at once. */
-    public static final int MAX_EFFECTS = 96;
+    /**
+     * The most moments being drawn at once. Each lasts {@link #EFFECT_TICKS}, so this holds more than eight a tick of
+     * sustained fire; the renderer draws them in batches on the GPU, so none is dropped for its own cost (Issue #600).
+     */
+    public static final int MAX_EFFECTS = 256;
     /** How long a moment is drawn. */
     public static final int EFFECT_TICKS = 30;
     /** How long a state the server stopped refreshing is kept: the server sends one every 40 ticks. */

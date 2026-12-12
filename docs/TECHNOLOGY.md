@@ -130,6 +130,16 @@ Voidcraft gameplay may use only the approved public API exposed through its adap
   `voidcraft:decompression_state` codec/transport; the client retains only newer server versions.
   See [ADR-0035](decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md).
 
+### Cross-dimension ship moves (Issue #39, ADR-0163)
+
+Valkyrien Skies 2.4.11's only cross-dimension move is `vs teleport`: opaque, blocking (17-410 ms measured for a
+119-block hull) and not atomic with Minecraft's or Voidcraft's saves. Measured live against the pinned jar: it builds
+the destination body from a zero-velocity pose on a later game tick (repaired once by `VsTransferReload`), its entity
+dragger applies a teleported hull's jump to whoever last stood on her (cleared by `VsEntityDragging`), it maps
+shipyard entity queries onto the hull's world box, it loads a ship after a restart only near a player or while her own
+chunks hold tickets, and the cleared source shipyard can reach disk before the destination unless the touched levels
+are saved in the move's tick. Each is pinned by ADR-0163's live rig, and an upgrade must re-run it.
+
 ## Upgrade policy
 
 Dependency upgrades are their own issues. An upgrade must cite official sources, update the API inventory, run the complete smoke/contract matrix, compare performance fixtures, test save migration, and record a rollback path. No agent may silently replace pinned versions while implementing an unrelated feature.

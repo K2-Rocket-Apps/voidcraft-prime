@@ -1,0 +1,76 @@
+PASS fault points were exercised -- ['ADMITTED', 'PREPARING', 'FENCED', 'CHECKPOINTING', 'INTENT_DURABLE', 'INVOKING', 'RECONCILING', 'DESTINATION_READY', 'SAVED', 'TERMINAL', 'SAVE_PARTIAL']
+PASS ADMITTED: the server was held exactly at the fault point -- FAULT ADMITTED reached=ADMITTED
+PASS ADMITTED: killed with SIGKILL
+PASS ADMITTED: recovery proved one owner -- FAULT ADMITTED recovery=PLANET planet transfer 1 DESCEND ended SOURCE
+PASS ADMITTED: exactly one hull after recovery -- SHIPS ADMITTED-after ship#1@4 (hull now in voidcraft:space)
+PASS ADMITTED: 13 diamond exactly once after recovery -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS ADMITTED: 5 iron exactly once after recovery -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS ADMITTED: the shipyard passenger exactly once after recovery (Issue #41) -- PASSENGER ADMITTED-after voidcraft:space=1 minecraft:overworld=0
+PASS PREPARING: the server was held exactly at the fault point -- FAULT PREPARING reached=PREPARING
+PASS PREPARING: killed with SIGKILL
+PASS PREPARING: recovery proved one owner -- FAULT PREPARING recovery=PLANET planet transfer 2 DESCEND ended SOURCE
+PASS PREPARING: exactly one hull after recovery -- SHIPS PREPARING-after ship#1@4 (hull now in voidcraft:space)
+PASS PREPARING: 13 diamond exactly once after recovery -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS PREPARING: 5 iron exactly once after recovery -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS PREPARING: the shipyard passenger exactly once after recovery (Issue #41) -- PASSENGER PREPARING-after voidcraft:space=1 minecraft:overworld=0
+PASS FENCED: the server was held exactly at the fault point -- FAULT FENCED reached=FENCED
+PASS FENCED: killed with SIGKILL
+PASS FENCED: recovery proved one owner -- FAULT FENCED recovery=PLANET planet transfer 3 DESCEND ended SOURCE
+PASS FENCED: exactly one hull after recovery -- SHIPS FENCED-after ship#1@5 (hull now in voidcraft:space)
+PASS FENCED: 13 diamond exactly once after recovery -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS FENCED: 5 iron exactly once after recovery -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS FENCED: the shipyard passenger exactly once after recovery (Issue #41) -- PASSENGER FENCED-after voidcraft:space=1 minecraft:overworld=0
+PASS CHECKPOINTING: the server was held exactly at the fault point -- FAULT CHECKPOINTING reached=CHECKPOINTING
+PASS CHECKPOINTING: killed with SIGKILL
+PASS CHECKPOINTING: recovery proved one owner -- FAULT CHECKPOINTING recovery=PLANET planet transfer 4 DESCEND ended SOURCE
+PASS CHECKPOINTING: exactly one hull after recovery -- SHIPS CHECKPOINTING-after ship#1@5 (hull now in voidcraft:space)
+PASS CHECKPOINTING: 13 diamond exactly once after recovery -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS CHECKPOINTING: 5 iron exactly once after recovery -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS CHECKPOINTING: the shipyard passenger exactly once after recovery (Issue #41) -- PASSENGER CHECKPOINTING-after voidcraft:space=1 minecraft:overworld=0
+PASS INTENT_DURABLE: the server was held exactly at the fault point -- FAULT INTENT_DURABLE reached=INTENT_DURABLE
+PASS INTENT_DURABLE: killed with SIGKILL
+PASS INTENT_DURABLE: recovery proved one owner -- FAULT INTENT_DURABLE recovery=PLANET planet transfer 5 DESCEND ended SOURCE
+PASS INTENT_DURABLE: exactly one hull after recovery -- SHIPS INTENT_DURABLE-after ship#1@5 (hull now in voidcraft:space)
+PASS INTENT_DURABLE: 13 diamond exactly once after recovery -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS INTENT_DURABLE: 5 iron exactly once after recovery -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS INTENT_DURABLE: the shipyard passenger exactly once after recovery (Issue #41) -- PASSENGER INTENT_DURABLE-after voidcraft:space=1 minecraft:overworld=0
+PASS INVOKING: the server was held exactly at the fault point -- FAULT INVOKING reached=INVOKING
+PASS INVOKING: killed with SIGKILL
+PASS INVOKING: recovery proved one owner -- FAULT INVOKING recovery=PLANET planet transfer 6 DESCEND ended SOURCE
+PASS INVOKING: exactly one hull after recovery -- SHIPS INVOKING-after ship#1@5 (hull now in voidcraft:space)
+PASS INVOKING: 13 diamond exactly once after recovery -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS INVOKING: 5 iron exactly once after recovery -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS INVOKING: the shipyard passenger exactly once after recovery (Issue #41) -- PASSENGER INVOKING-after voidcraft:space=1 minecraft:overworld=0
+PASS RECONCILING: the server was held exactly at the fault point -- FAULT RECONCILING reached=RECONCILING
+PASS RECONCILING: killed with SIGKILL
+PASS RECONCILING: recovery proved one owner -- FAULT RECONCILING recovery=PLANET planet transfer 7 DESCEND ended DESTINATION
+PASS RECONCILING: exactly one hull after recovery -- SHIPS RECONCILING-after ship#1@5 (hull now in minecraft:overworld)
+PASS RECONCILING: 13 diamond exactly once after recovery -- {'voidcraft:space': 0, 'minecraft:overworld': 13}
+PASS RECONCILING: 5 iron exactly once after recovery -- {'voidcraft:space': 0, 'minecraft:overworld': 5}
+PASS RECONCILING: the shipyard passenger exactly once after recovery (Issue #41) -- PASSENGER RECONCILING-after voidcraft:space=0 minecraft:overworld=1
+PASS DESTINATION_READY: the server was held exactly at the fault point -- FAULT DESTINATION_READY reached=DESTINATION_READY
+PASS DESTINATION_READY: killed with SIGKILL
+PASS DESTINATION_READY: recovery proved one owner -- FAULT DESTINATION_READY recovery=PLANET planet transfer 8 ASCEND ended DESTINATION
+PASS DESTINATION_READY: exactly one hull after recovery -- SHIPS DESTINATION_READY-after ship#1@5 (hull now in voidcraft:space)
+PASS DESTINATION_READY: 13 diamond exactly once after recovery -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS DESTINATION_READY: 5 iron exactly once after recovery -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS DESTINATION_READY: the shipyard passenger exactly once after recovery (Issue #41) -- PASSENGER DESTINATION_READY-after voidcraft:space=1 minecraft:overworld=0
+PASS SAVED: the server was held exactly at the fault point -- FAULT SAVED reached=SAVED
+PASS SAVED: killed with SIGKILL
+PASS SAVED: recovery proved one owner -- FAULT SAVED recovery=PLANET planet transfer 9 DESCEND ended DESTINATION
+PASS SAVED: exactly one hull after recovery -- SHIPS SAVED-after ship#1@5 (hull now in minecraft:overworld)
+PASS SAVED: 13 diamond exactly once after recovery -- {'voidcraft:space': 0, 'minecraft:overworld': 13}
+PASS SAVED: 5 iron exactly once after recovery -- {'voidcraft:space': 0, 'minecraft:overworld': 5}
+PASS SAVED: the shipyard passenger exactly once after recovery (Issue #41) -- PASSENGER SAVED-after voidcraft:space=0 minecraft:overworld=1
+PASS TERMINAL: the server was held exactly at the fault point -- FAULT TERMINAL reached=TERMINAL
+PASS TERMINAL: killed with SIGKILL
+PASS TERMINAL: recovery proved one owner -- FAULT TERMINAL recovery=PLANET planet transfer 10 ASCEND ended DESTINATION
+PASS TERMINAL: exactly one hull after recovery -- SHIPS TERMINAL-after ship#1@5 (hull now in voidcraft:space)
+PASS TERMINAL: 13 diamond exactly once after recovery -- {'voidcraft:space': 13, 'minecraft:overworld': 0}
+PASS TERMINAL: 5 iron exactly once after recovery -- {'voidcraft:space': 5, 'minecraft:overworld': 0}
+PASS TERMINAL: the shipyard passenger exactly once after recovery (Issue #41) -- PASSENGER TERMINAL-after voidcraft:space=1 minecraft:overworld=0
+PASS SAVE_PARTIAL: the server was held exactly at the fault point -- FAULT SAVE_PARTIAL reached=SAVE_PARTIAL
+PASS SAVE_PARTIAL: killed with SIGKILL
+PASS SAVE_PARTIAL: a half-saved world is quarantined, and the next boot is refused -- FAULT SAVE_PARTIAL recovery=QUARANTINE | FAULT SAVE_PARTIAL next boot=VOIDCRAFT_PLANET_STARTUP_REFUSED UNRESOLVED: planet ownership is quarantined; startup cannot silently release it
+PASS no fault left ownership uncontained
+75/75 passed

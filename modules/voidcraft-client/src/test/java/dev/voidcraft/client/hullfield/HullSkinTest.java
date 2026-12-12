@@ -75,8 +75,8 @@ class HullSkinTest {
     }
 
     @Test
-    @DisplayName("distance from an emitter grows along the surface and wraps round the corner")
-    void surfaceDistance() {
+    @DisplayName("distance from an emitter is the server's: centre to centre, the front reaching the far side last")
+    void serverDistance() {
         // An emitter in the room under the middle of the top face.
         HullSkin skin = HullSkin.build(hollowCube(false), List.<int[]>of(new int[] {102, 68, -38}));
         float nearest = Float.MAX_VALUE;
@@ -84,7 +84,11 @@ class HullSkinTest {
         float bottom = 0;
         for (int face = 0; face < skin.size(); face++) {
             float d = skin.distance(0, face);
-            assertTrue(d < HullSkin.UNREACHED, "every face is reached");
+            assertTrue(d < HullSkin.UNREACHED, "an emitter given no radius reaches every face");
+            double dx = skin.x(face) - 102;
+            double dy = skin.y(face) - 68;
+            double dz = skin.z(face) + 38;
+            assertEquals(Math.sqrt(dx * dx + dy * dy + dz * dz), d, 1e-5, "HullFieldSystem#distance, cell to cell");
             nearest = Math.min(nearest, d);
             if (skin.direction(face) == 2) {
                 top = Math.max(top, d);
@@ -93,8 +97,115 @@ class HullSkinTest {
                 bottom = Math.max(bottom, d);
             }
         }
-        assertTrue(nearest < 1.5f, "the cell beside the emitter is nearly at zero: " + nearest);
-        assertTrue(bottom > top, "the bottom is further round the hull than any of the top: " + bottom + " " + top);
-        assertTrue(bottom >= 5.0f, "and further than straight through her: " + bottom);
+        assertTrue(nearest <= 1.0f, "the cell beside the emitter is nearly at zero: " + nearest);
+        assertTrue(bottom > top, "the bottom is reached after any of the top: " + bottom + " " + top);
+    }
+
+    @Test
+    @DisplayName("an emitter covers exactly the cells within its radius, a cell on the radius included")
+    void radiusIsTheServers() {
+        HullSkin.Emitter emitter = new HullSkin.Emitter(0, 0, 0, 5);
+        assertEquals(5.0f, HullSkin.distance(emitter, 3, 4, 0), 1e-6, "on the radius: covered (ExteriorShell#within)");
+        assertEquals(HullSkin.UNREACHED, HullSkin.distance(emitter, 3, 4, 1), "just beyond: not covered");
+        assertEquals(HullSkin.UNREACHED, HullSkin.distance(new HullSkin.Emitter(0, 0, 0, 0), 1, 0, 0));
+        assertEquals(0.0f, HullSkin.distance(new HullSkin.Emitter(0, 0, 0, 0), 0, 0, 0));
+        // Shipyard coordinates: millions of blocks out, still exact.
+        HullSkin.Emitter far = new HullSkin.Emitter(28_000_000, 64, -28_000_000, 64);
+        assertEquals(64.0f, HullSkin.distance(far, 28_000_064, 64, -28_000_000), 1e-6);
+    }
+
+    @Test
+    @DisplayName("Issue #600: a capital hull keeps every exterior face, end to end; nothing stops part-way along her")
+    void aCapitalHullIsNeverCut() {
+        // A 40 x 20 x 400 hollow hull, 400 blocks long, with machinery (ribs) standing in her rooms.
+        int sx = 40;
+        int sy = 20;
+        int sz = 400;
+        boolean[] solid = new boolean[sx * sy * sz];
+        for (int z = 0; z < sz; z++) {
+            for (int y = 0; y < sy; y++) {
+                for (int x = 0; x < sx; x++) {
+                    boolean wall = x == 0 || y == 0 || z == 0 || x == sx - 1 || y == sy - 1 || z == sz - 1;
+                    // Ribs every fourth block along her, inside: interior structure, never skin.
+                    boolean rib = (z % 4 == 0) && (x == 2 || x == sx - 3) && y > 0 && y < sy - 1;
+                    solid[x + sx * (y + sy * z)] = wall || rib;
+                }
+            }
+        }
+        HullSkin.Snapshot base = new HullSkin.Snapshot(0, 0, 0, sx, sy, sz, solid, new int[solid.length]);
+        HullSkin skin = HullSkin.build(base, List.of());
+        int closed = 2 * (sx * sy + sx * sz + sy * sz);
+        assertEquals(closed, skin.size(), "every outer face, none of her rooms' or her machinery's");
+        assertFalse(skin.cut());
+        assertEquals(0, skin.faceMinZ());
+        assertEquals(sz - 1, skin.faceMaxZ(), "the skin reaches her far end");
+        // Twenty emitters along her spine, each reaching 32 blocks: every face is covered by one of them.
+        List<int[]> spine = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            spine.add(new int[] {sx / 2, sy / 2, i * (sz - 1) / 19, 32});
+        }
+        HullSkin covered = HullSkin.build(base, spine);
+        for (int face = 0; face < covered.size(); face++) {
+            boolean reached = false;
+            for (int e = 0; e < covered.emitters(); e++) {
+                reached |= covered.distance(e, face) < HullSkin.UNREACHED;
+            }
+            assertTrue(reached, "face " + face + " at z=" + covered.z(face) + " is covered by no emitter");
+        }
+    }
+
+    @Test
+    @DisplayName("Issue #600: a box short of her is caught at its pad, on the side she runs past it")
+    void aShortBoxIsCaught() {
+        boolean[] closed = hollowCube(false).solid();
+        // The cube fills its own box wall to wall: read as a padded box, every side's pad holds hull.
+        boolean[] all = HullSkin.padHolds(closed, 6, 6, 6);
+        for (boolean side : all) {
+            assertTrue(side);
+        }
+        // Properly padded (one cell of air all round), nothing is caught.
+        int s = 8;
+        boolean[] padded = new boolean[s * s * s];
+        for (int z = 1; z < s - 1; z++) {
+            for (int y = 1; y < s - 1; y++) {
+                for (int x = 1; x < s - 1; x++) {
+                    padded[x + s * (y + s * z)] = closed[(x - 1) + 6 * ((y - 1) + 6 * (z - 1))];
+                }
+            }
+        }
+        assertEquals(List.of(false, false, false, false, false, false), asList(HullSkin.padHolds(padded, s, s, s)));
+        // Her bow pokes through the +z pad only.
+        padded[3 + s * (3 + s * (s - 1))] = true;
+        assertEquals(List.of(false, false, false, false, false, true), asList(HullSkin.padHolds(padded, s, s, s)));
+    }
+
+    private static List<Boolean> asList(boolean[] flags) {
+        List<Boolean> out = new java.util.ArrayList<>();
+        for (boolean flag : flags) {
+            out.add(flag);
+        }
+        return out;
+    }
+
+    @Test
+    @DisplayName("Issue #600: a skin of more faces than the old 60,000 cap builds whole")
+    void moreThanTheOldCap() {
+        // Separate blocks, each with all six faces exposed: 200 x 60 = 12,000 of them, 72,000 faces.
+        int sx = 400;
+        int sy = 2;
+        int sz = 120;
+        boolean[] solid = new boolean[sx * sy * sz];
+        int pillars = 0;
+        for (int z = 0; z < sz; z += 2) {
+            for (int x = 0; x < sx; x += 2) {
+                solid[x + sx * (0 + sy * z)] = true;
+                pillars++;
+            }
+        }
+        HullSkin skin = HullSkin.build(new HullSkin.Snapshot(0, 0, 0, sx, sy, sz, solid, new int[solid.length]),
+                List.of());
+        assertEquals(pillars * 6, skin.size());
+        assertTrue(skin.size() > 60_000);
+        assertEquals(sz - 2, skin.faceMaxZ(), "the last row is in the skin");
     }
 }

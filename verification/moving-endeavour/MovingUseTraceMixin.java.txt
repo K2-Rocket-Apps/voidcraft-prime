@@ -1,0 +1,82 @@
+package dev.voidcraft.adapter.fabric.gravity.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerPlayerGameMode;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Temporary observation only: each operation returns the original result unchanged. */
+@Mixin(ServerGamePacketListenerImpl.class)
+public abstract class MovingUseTraceMixin {
+    @Shadow public ServerPlayer player;
+    @Shadow private Vec3 awaitingPositionFromClient;
+
+    @Inject(method = "handleUseItem", at = @At("HEAD"))
+    private void usedInAir(net.minecraft.network.protocol.game.ServerboundUseItemPacket packet, CallbackInfo ci) {
+        if (player.getGameProfile().getName().equals("CrewWalker")) {
+            LoggerFactory.getLogger("moving-endeavour").info("MOVING SERVER_USE AIR seq={} thread={}",
+                    packet.getSequence(), Thread.currentThread().getName());
+        }
+    }
+
+    @Inject(method = "handleUseItemOn", at = @At("HEAD"))
+    private void arrived(ServerboundUseItemOnPacket packet, CallbackInfo ci) {
+        if (player.getGameProfile().getName().equals("CrewWalker")) {
+            LoggerFactory.getLogger("moving-endeavour").info("MOVING SERVER_USE ARRIVED seq={} thread={}",
+                    packet.getSequence(), Thread.currentThread().getName());
+        }
+    }
+
+    @Inject(method = "handleUseItemOn", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread("
+                    + "Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;"
+                    + "Lnet/minecraft/server/level/ServerLevel;)V", shift = At.Shift.AFTER))
+    private void received(ServerboundUseItemOnPacket packet, CallbackInfo ci) {
+        if (player.getGameProfile().getName().equals("CrewWalker")) {
+            LoggerFactory.getLogger("moving-endeavour").info(
+                    "MOVING SERVER_USE PACKET seq={} cell={} hit={} teleportPending={} world={}",
+                    packet.getSequence(), packet.getHitResult().getBlockPos(), packet.getHitResult().getLocation(),
+                    awaitingPositionFromClient != null, player.position());
+        }
+    }
+
+    @WrapOperation(method = "handleUseItemOn", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerPlayer;distanceToSqr(DDD)D"))
+    private double distance(ServerPlayer actor, double x, double y, double z, Operation<Double> original) {
+        double value = original.call(actor, x, y, z);
+        if (actor.getGameProfile().getName().equals("CrewWalker")) {
+            LoggerFactory.getLogger("moving-endeavour").info(
+                    "MOVING SERVER_USE DIST cell=({},{},{}) squared={} accepted={}", x, y, z, value, value < 64);
+        }
+        return value;
+    }
+
+    @WrapOperation(method = "handleUseItemOn", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerPlayerGameMode;useItemOn("
+                    + "Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;"
+                    + "Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;"
+                    + "Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;"))
+    private InteractionResult result(ServerPlayerGameMode game, ServerPlayer actor, Level level, ItemStack stack,
+            InteractionHand hand, BlockHitResult hit, Operation<InteractionResult> original) {
+        InteractionResult result = original.call(game, actor, level, stack, hand, hit);
+        if (actor.getGameProfile().getName().equals("CrewWalker")) {
+            LoggerFactory.getLogger("moving-endeavour").info(
+                    "MOVING SERVER_USE RESULT cell={} result={}", hit.getBlockPos(), result);
+        }
+        return result;
+    }
+}

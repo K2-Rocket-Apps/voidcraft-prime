@@ -1,0 +1,32 @@
+{
+  "fire": {
+    "max_tick_bytes": 190,
+    "mean_kib_per_second": 0.375390625,
+    "observer": "SkirmishObserver",
+    "p95_kib_per_second": 1.134765625,
+    "p95_tick_bytes": 190,
+    "packets": 322,
+    "ticks": 910,
+    "total_payload_bytes": 23064
+  },
+  "idle": {
+    "max_tick_bytes": 1919,
+    "mean_kib_per_second": 0.009093997035573122,
+    "observer": "SkirmishObserver",
+    "p95_kib_per_second": 0.0,
+    "p95_tick_bytes": 0,
+    "packets": 124,
+    "ticks": 5063,
+    "total_payload_bytes": 2356
+  },
+  "join": {
+    "max_tick_bytes": 26110,
+    "mean_kib_per_second": 1.1770833333333333,
+    "observer": "SkirmishObserver",
+    "p95_kib_per_second": 3.2353515625,
+    "p95_tick_bytes": 0,
+    "packets": 342,
+    "ticks": 483,
+    "total_payload_bytes": 32544
+  }
+}

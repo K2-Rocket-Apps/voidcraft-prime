@@ -31,6 +31,8 @@ public final class BridgeStationBridge {
             Optional<dev.voidcraft.model.hullfield.HullFieldReport>> defenseViews;
     private static volatile java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
             dev.voidcraft.contract.automation.AutomationConsoleView> automationViews;
+    private static volatile java.util.function.BiFunction<dev.voidcraft.model.ship.ShipKey,
+            dev.voidcraft.contract.navigation.NavMapRequest, dev.voidcraft.contract.navigation.NavMapView> navMaps;
 
     private BridgeStationBridge() {
     }
@@ -104,6 +106,27 @@ public final class BridgeStationBridge {
     public static void installAutomationViews(java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
             dev.voidcraft.contract.automation.AutomationConsoleView> installedViews) {
         automationViews = Objects.requireNonNull(installedViews, "installedViews");
+    }
+
+    /**
+     * Installs what a Helm seat's navigation map is shown (Issue #42, ADR-0169 D7): one ship's charts projected for
+     * one request, built on the server. Called once per server start.
+     *
+     * @param installedMaps the projector
+     */
+    public static void installNavMaps(java.util.function.BiFunction<dev.voidcraft.model.ship.ShipKey,
+            dev.voidcraft.contract.navigation.NavMapRequest, dev.voidcraft.contract.navigation.NavMapView>
+            installedMaps) {
+        navMaps = Objects.requireNonNull(installedMaps, "installedMaps");
+    }
+
+    /**
+     * @return the Helm map projector, empty between server runs or when navigation did not start
+     */
+    public static Optional<java.util.function.BiFunction<dev.voidcraft.model.ship.ShipKey,
+            dev.voidcraft.contract.navigation.NavMapRequest, dev.voidcraft.contract.navigation.NavMapView>>
+            navMaps() {
+        return Optional.ofNullable(navMaps);
     }
 
     /**
@@ -181,6 +204,7 @@ public final class BridgeStationBridge {
         courseKeeping = null;
         shipComputers = null;
         automationViews = null;
+        navMaps = null;
         defenseViews = null;
         // The diagnostics suppressor remembers each console's last reported cause so a re-derived
         // binding does not log twenty identical lines a second. Those memories belong to one server

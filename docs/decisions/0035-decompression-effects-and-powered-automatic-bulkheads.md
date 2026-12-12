@@ -176,3 +176,40 @@ record does not relabel a development workstation as that host.
 | NPC damage-control execution | A later crew issue consuming the shared task hooks |
 | Decorative suction particles without a retained source | Rejected: presentation must not imply flow the server did not resolve |
 | Absolute tick or bandwidth compliance | ADR-0003 `ref-server`; no host is registered yet |
+
+## Amendment — Issue #797: rich task context must fit the actual packet budget
+
+The 2026-11-25 drone-console crash on build `2bef40a08f85b702aee321a9224ed40d6256f065`
+followed the capital bay opening its inner hatch. The fatal exception was the decompression
+encoder's 8 KiB check, not a pathfinding exception. Its row caps admitted 64 rich task records
+whose six text fields and three list counts were absent from the original maximum-wire fixture.
+The previous D5 byte measurement is historical; the current sparse-context control is 6,319 bytes.
+A fully populated legal ASCII fixture is 17,199 bytes and reproduces the exact exception using
+the original encoder and the real Minecraft `FriendlyByteBuf`.
+
+`DecompressionWireBudget` now owns byte accounting for the unchanged wire shape, including UTF-8
+length prefixes. Accounting is exact for well-formed text and conservative for malformed UTF-16
+surrogate sequences that Netty replaces more compactly than the JDK encoder.
+Sources and bulkhead rows are kept first; their maximum fixed footprint is
+3,247 bytes. Tasks retain the longest fitting prefix in the existing `DamageControlWork.ORDER`
+provided by the merged production view. The omitted-task count includes both count-cap and
+byte-cap omissions. No task is removed from the authoritative repair, hazard, or atmosphere
+systems. The projector applies this limit before change detection, and payload construction
+also enforces it for direct transport callers. The 8 KiB packet limit and schema are unchanged.
+
+The decompression coordinator separately limits this channel to 8 KiB per observer per publish,
+including 9-byte revocation messages. This is a channel allowance, not a measurement of all
+other replication channels combined. Revocations precede state. Deferred pairs retain their
+queue position while their latest state replaces an older pending snapshot; unsuccessful
+attempts rotate behind other pending pairs. Only successful sends advance the transport version.
+Role loss and disconnect discard pending state. A transient transport exception is retried and
+warned at most once per five seconds per coordinator, instead of escaping the server tick.
+
+`DecompressionStatePacketTest` now exercises fully populated 32-character fields, three occupied
+context lists, and actual round trips. With maximum source and bulkhead rows, the retained task
+counts and measured bytes are: ASCII 22 / 8,043; three-byte UTF-8 text 8 / 8,063; supplementary
+characters 12 / 8,167. It also retains the sparse control and checks malformed incoming packets.
+`DecompressionDeliveryIntegrationTest` runs the production projector and coordinator through the
+actual codec for two simulated recipients, aggregate budgets, fair deferral, exception/false
+retries, unchanged-state coalescing, entitlement revocation, and preservation of all server tasks.
+These are executable in-process checks, not a claim of a live two-client Minecraft run.

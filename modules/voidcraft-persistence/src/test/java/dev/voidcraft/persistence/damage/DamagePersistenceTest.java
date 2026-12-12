@@ -72,6 +72,42 @@ class DamagePersistenceTest {
     }
 
     @Test
+    void collidingBodySurvivesRestartOnAQueuedReactiveSecondary() {
+        var codec = new DamageCodec();
+        var dimension = new dev.voidcraft.model.space.DimensionKey("minecraft", "overworld");
+        var other = new ShipHandle(new ShipKey(676), new ShipEpoch(2));
+        var cell = new BlockCell(0, 0, 0);
+        for (var source : List.of(dev.voidcraft.model.damage.ContactSource.ship(dimension, other),
+                dev.voidcraft.model.damage.ContactSource.terrain(dimension, cell))) {
+            var provenance = dev.voidcraft.model.damage.DamageProvenance.collision(source);
+            var blast = new DamageRequest(HANDLE, 1, WorldPoint.ORIGIN, WorldPoint.ORIGIN, Optional.empty(), 40, 10,
+                    DamageKind.SECONDARY_BLAST, DamageIngress.INTERNAL_SECONDARY, 1, 0,
+                    "collision:ce-1-1:1/secondary", 1, Optional.of(provenance));
+            var queued = new QueuedDamage(1, blast, ModelPoint.ORIGIN, ModelPoint.ORIGIN,
+                    Optional.empty(), Optional.of(cell), 2, 0);
+            var snapshot = new DamageStateSnapshot(DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1, 2, 2, 0, 0,
+                    List.of(), List.of(queued));
+            byte[] current = codec.encode(snapshot);
+            assertEquals(7, java.nio.ByteBuffer.wrap(current).getInt(Long.BYTES));
+            assertEquals(snapshot, codec.decode(current));
+            assertThrows(UnsupportedDamageSchemaException.class, () -> readWithVersionSixGate(current));
+
+            // Reframing with an older schema must not drop an unknown source and authorize the blast.
+            byte[] body = java.util.Arrays.copyOfRange(current, Long.BYTES + Integer.BYTES, current.length);
+            assertThrows(CorruptDamageDataException.class, () -> codec.decode(DamageCodec.frame(6, body)));
+        }
+    }
+
+    private static DamageStateSnapshot readWithVersionSixGate(byte[] bytes) {
+        // The previous reader rejected unsupported versions before reading any queue entries.
+        int version = java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES);
+        if (version < 1 || version > 6) {
+            throw new UnsupportedDamageSchemaException("unsupported damage schema " + version);
+        }
+        return new DamageCodec().decode(bytes);
+    }
+
+    @Test
     void queuedBlastRetainsItsSeparateDetonationCentreAcrossRestart() {
         WorldPoint impact = new WorldPoint(12, 20, 30);
         WorldPoint origin = new WorldPoint(0, 20, 30);
@@ -97,6 +133,69 @@ class DamagePersistenceTest {
             assertEquals(Optional.of(detonation), restored.queued().get(0).request().blastCentre());
             assertArrayEquals(bytes, codec.encode(restored));
         }
+    }
+
+    @Test
+    void queuedSplashBandSurvivesARestartAndAVersionFiveFileReadsAsAWholeBall() {
+        WorldPoint impact = new WorldPoint(12, 20, 30);
+        WorldPoint origin = new WorldPoint(0, 20, 30);
+        WorldPoint centre = new WorldPoint(20, 20, 30);
+        DamageCodec codec = new DamageCodec();
+        DamageRequest pulse = new DamageRequest(
+                HANDLE, 13L, impact, origin, Optional.empty(), 10_000, 400,
+                DamageKind.BLAST, DamageIngress.PRIMARY, 16, 0, "nullstar:projectile#1", 1L, Optional.empty(),
+                Optional.of(centre), Optional.of(new dev.voidcraft.model.damage.BlastShell(37, 49)));
+        DamageStateSnapshot queued = new DamageStateSnapshot(
+                DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L, 2L, 1L, 0L,
+                List.of(), List.of(new QueuedDamage(
+                        1L, pulse, new ModelPoint(12, 20, 30),
+                        new ModelPoint(0, 20, 30), Optional.empty(), Optional.empty(), 1L, 0,
+                        Optional.of(new ModelPoint(20, 20, 30)))));
+
+        byte[] bytes = codec.encode(queued);
+        DamageStateSnapshot restored = codec.decode(bytes);
+
+        assertEquals(queued, restored);
+        assertEquals(Optional.of(new dev.voidcraft.model.damage.BlastShell(37, 49)),
+                restored.queued().get(0).request().blastShell());
+        assertEquals(Optional.of(new ModelPoint(20, 20, 30)), restored.queued().get(0).localBlastCentre());
+        assertArrayEquals(bytes, codec.encode(restored));
+
+        // The same request written by version 5 carries no band and reads as a blast over its whole ball.
+        DamageRequest whole = new DamageRequest(
+                HANDLE, 13L, impact, origin, Optional.empty(), 10_000, 400,
+                DamageKind.BLAST, DamageIngress.PRIMARY, 16, 0, "nullstar:projectile#1", 1L, Optional.empty(),
+                Optional.of(centre));
+        DamageStateSnapshot wholeQueued = new DamageStateSnapshot(
+                DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L, 2L, 1L, 0L,
+                List.of(), List.of(new QueuedDamage(
+                        1L, whole, new ModelPoint(12, 20, 30),
+                        new ModelPoint(0, 20, 30), Optional.empty(), Optional.empty(), 1L, 0)));
+        byte[] current = codec.encode(wholeQueued);
+        // Version 6 appends one boolean (false: no band) after the version 5 fields of each queued request.
+        byte[] v5Body = versionFiveBody(current);
+        DamageStateSnapshot fromV5 = codec.decode(DamageCodec.frame(5, v5Body));
+        assertTrue(fromV5.queued().get(0).request().blastShell().isEmpty());
+        assertEquals(wholeQueued, fromV5);
+    }
+
+    /**
+     * Re-encodes a one-entry version-6 file as version 5 by dropping the two "absent" flags version 6 added: the
+     * queued entry's ship-local blast centre (the body's last byte) and its request's band. After the band flag come
+     * the entry's local impact and origin (24 bytes each), two absent-optional flags, its eligible tick and its attempt
+     * count: 62 bytes.
+     */
+    private static byte[] versionFiveBody(byte[] framedV6) {
+        int header = Long.BYTES + Integer.BYTES; // checksum, version
+        byte[] body = java.util.Arrays.copyOfRange(framedV6, header, framedV6.length);
+        assertEquals(0, body[body.length - 1], "the absent ship-local blast centre");
+        byte[] trimmed = java.util.Arrays.copyOf(body, body.length - 1);
+        int flag = trimmed.length - 62 - 1;
+        assertEquals(0, trimmed[flag], "the band flag of a whole-ball request");
+        byte[] out = new byte[trimmed.length - 1];
+        System.arraycopy(trimmed, 0, out, 0, flag);
+        System.arraycopy(trimmed, flag + 1, out, flag, trimmed.length - flag - 1);
+        return out;
     }
 
     @Test

@@ -38,6 +38,13 @@ public record TransporterTuning(ComponentGrade grade, int pads, double rangeMetr
     public static final TransporterTuning CAPITAL = new TransporterTuning(
             ComponentGrade.CAPITAL, 4, 4_096, 16, 80, 250, 1_500, 12_000, 4_000, 8_000, 6, 6, 3_000, 160);
 
+    /** The SUPERCAPITAL core (ADR-0174): six pads, 8,192 m. */
+    public static final TransporterTuning SUPERCAPITAL = new TransporterTuning(
+            ComponentGrade.SUPERCAPITAL, 6, 8_192, 20, 160, 500, 3_000, 24_000, 5_000, 16_000, 5, 12, 6_000, 140);
+    /** The STRATEGIC core (ADR-0174): eight pads, 16,384 m. */
+    public static final TransporterTuning STRATEGIC = new TransporterTuning(
+            ComponentGrade.STRATEGIC, 8, 16_384, 24, 320, 1_000, 6_000, 48_000, 6_000, 32_000, 4, 24, 12_000, 120);
+
     public TransporterTuning {
         Objects.requireNonNull(grade, "grade");
         if (pads < 1 || !(rangeMetres > 0) || !Double.isFinite(rangeMetres) || bindingRadius < 1 || idleWatts < 0
@@ -57,6 +64,8 @@ public record TransporterTuning(ComponentGrade grade, int pads, double rangeMetr
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
             case CAPITAL -> CAPITAL;
+            case SUPERCAPITAL -> SUPERCAPITAL;
+            case STRATEGIC -> STRATEGIC;
         };
     }
 }

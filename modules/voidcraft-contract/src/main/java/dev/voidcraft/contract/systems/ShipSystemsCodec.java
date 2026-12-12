@@ -42,8 +42,11 @@ import java.util.Optional;
  */
 public final class ShipSystemsCodec {
 
-    /** The format version this build writes, and the only one it reads. */
-    public static final int VERSION = 3;
+    /**
+     * The format version this build writes, and the only one it reads. Version 4 (ADR-0174) appends each
+     * component row's class as its stable wire code, so the consoles can name a supercapital or strategic part.
+     */
+    public static final int VERSION = 4;
 
     /** The largest offset from the origin one cell may sit at, on any axis. */
     public static final int MAXIMUM_SPAN = 65_535;
@@ -92,6 +95,7 @@ public final class ShipSystemsCodec {
                     out.writeShort(feed.servedPermille());
                     out.writeByte(feed.shed().ordinal());
                 }
+                out.writeByte(row.grade().wireCode());
             }
             out.writeByte(projection.shields().size());
             for (SystemsShieldFace face : projection.shields()) {
@@ -202,7 +206,10 @@ public final class ShipSystemsCodec {
                     power = Optional.of(new SystemsPowerFeed(
                             demand, served, constant(PowerShedReason.values(), in.readUnsignedByte())));
                 }
-                components.add(new SystemsComponentRow(type, cell, health, state, power));
+                int code = in.readUnsignedByte();
+                ComponentGrade grade = ComponentGrade.fromWireCode(code)
+                        .orElseThrow(() -> new IllegalArgumentException("unknown component class " + code));
+                components.add(new SystemsComponentRow(type, cell, health, state, power, grade));
             }
             int shieldCount = requireCount(in.readUnsignedByte(), ShieldRegion.values().length);
             List<SystemsShieldFace> shields = new ArrayList<>(shieldCount);

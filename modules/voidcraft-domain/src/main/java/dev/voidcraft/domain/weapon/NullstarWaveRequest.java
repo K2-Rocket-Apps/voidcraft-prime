@@ -7,6 +7,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.weapon.NullstarLedger;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.ship.ShipKey;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -17,10 +18,29 @@ import java.util.Optional;
  *
  * @param pool the pool at hand-off, for diagnostics; the ledger remains authoritative
  * @param provenance who fired, for protection checks and kill credit
+ * @param conduit the struck ship, when the wave starts inside her after her own splash: her cells carry the wave
+ *     through her structure to whatever lies beyond (the ground under a landed hull) instead of walling it in, and
+ *     she is not splashed again by it
+ * @param spared a ship the wave strikes nothing of: the launcher of a round that detonated before it armed
  */
 public record NullstarWaveRequest(
         ProjectileKey key, ComponentGrade grade, DimensionKey dimension, BlockCell origin, long pool,
-        NullstarLedger ledger, Optional<DamageProvenance> provenance) {
+        NullstarLedger ledger, Optional<DamageProvenance> provenance, Optional<ShipKey> conduit,
+        Optional<ShipKey> spared) {
+
+    /** A wave that spares no ship. */
+    public NullstarWaveRequest(
+            ProjectileKey key, ComponentGrade grade, DimensionKey dimension, BlockCell origin, long pool,
+            NullstarLedger ledger, Optional<DamageProvenance> provenance, Optional<ShipKey> conduit) {
+        this(key, grade, dimension, origin, pool, ledger, provenance, conduit, Optional.empty());
+    }
+
+    /** A wave with no conduit: ground contact, or a struck ship already gone. */
+    public NullstarWaveRequest(
+            ProjectileKey key, ComponentGrade grade, DimensionKey dimension, BlockCell origin, long pool,
+            NullstarLedger ledger, Optional<DamageProvenance> provenance) {
+        this(key, grade, dimension, origin, pool, ledger, provenance, Optional.empty());
+    }
 
     public NullstarWaveRequest {
         Objects.requireNonNull(key, "key");
@@ -29,6 +49,8 @@ public record NullstarWaveRequest(
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(ledger, "ledger");
         Objects.requireNonNull(provenance, "provenance");
+        Objects.requireNonNull(conduit, "conduit");
+        Objects.requireNonNull(spared, "spared");
         if (pool < 0) {
             throw new IllegalArgumentException("pool must not be negative");
         }

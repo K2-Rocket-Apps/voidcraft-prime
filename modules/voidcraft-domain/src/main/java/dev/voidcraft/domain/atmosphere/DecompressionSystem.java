@@ -78,6 +78,13 @@ public final class DecompressionSystem
     private final ShipStatePort shipState;
     private final DecompressionEntityPort entities;
     private final DecompressionTuning tuning;
+    private final ExteriorAirPort exteriorAir;
+    private java.util.function.BiPredicate<ShipKey, BlockCell> mechanicalInterlock = (ship, cell) -> true;
+
+    /** The fitted bay's interior hatch may open only while its outside leaves are sealed and at rest. */
+    public void setMechanicalInterlock(java.util.function.BiPredicate<ShipKey, BlockCell> interlock) {
+        mechanicalInterlock = Objects.requireNonNull(interlock, "interlock");
+    }
     private final Map<ShipKey, ShipWork> ships = new LinkedHashMap<>();
 
     public DecompressionSystem(
@@ -89,6 +96,22 @@ public final class DecompressionSystem
             ShipStatePort shipState,
             DecompressionEntityPort entities,
             DecompressionTuning tuning) {
+        this(components, topology, topologyMutations, atmosphere, allocation, shipState, entities,
+                tuning, ExteriorAirPort.VACUUM);
+    }
+
+    /** As above, with the pressure outside the vacuum-facing doors supplied (open air when landed). */
+    public DecompressionSystem(
+            ComponentRegistry components,
+            CompartmentTopologySource topology,
+            DoorMutationPort topologyMutations,
+            CompartmentAtmosphereSystem atmosphere,
+            PowerAllocationSystem allocation,
+            ShipStatePort shipState,
+            DecompressionEntityPort entities,
+            DecompressionTuning tuning,
+            ExteriorAirPort exteriorAir) {
+        this.exteriorAir = Objects.requireNonNull(exteriorAir, "exteriorAir");
         this.components = Objects.requireNonNull(components, "components");
         this.topology = Objects.requireNonNull(topology, "topology");
         this.topologyMutations = Objects.requireNonNull(topologyMutations, "topologyMutations");
@@ -155,11 +178,29 @@ public final class DecompressionSystem
         }
         if (command == DoorControlCommand.OPEN) {
             PressureInterlock interlock = interlockAt(ship.ship(), record, false);
-            if (interlock.refused()) {
+            if (interlock.refused() || !mechanicalInterlock.test(ship.ship(), record.placement().cell())) {
                 return DoorRequestResult.refused(DoorRequestFault.PRESSURE_INTERLOCK);
             }
         }
-        work.requests.add(new DoorRequest(door, command, tick, false, false));
+        work.requests.add(new DoorRequest(door, command, tick, false, false, null));
+        return DoorRequestResult.accepted();
+    }
+
+    /** Stage one leaf of a bay drive. Its motor is supplied at the common bay consumer. */
+    public DoorRequestResult requestBayLeaf(ShipHandle ship, ComponentKey door, DoorControlCommand command,
+            ComponentKey drive, TickStamp tick) {
+        var work = live(ship);
+        ComponentRecord record = components.get(door, ship.ship()).value().orElse(null);
+        if (work == null || record == null || !AtmosphereTypes.BAY_LEAF.equals(record.typeId())) {
+            return DoorRequestResult.refused(DoorRequestFault.COMPONENT_UNKNOWN);
+        }
+        if (work.requests.stream().anyMatch(request -> request.door().equals(door))) {
+            return DoorRequestResult.accepted();
+        }
+        if (work.requests.size() >= tuning.maximumBulkheadActionsPerShip()) {
+            return DoorRequestResult.refused(DoorRequestFault.QUEUE_FULL);
+        }
+        work.requests.add(new DoorRequest(door, command, tick, false, false, drive));
         return DoorRequestResult.accepted();
     }
 
@@ -202,7 +243,8 @@ public final class DecompressionSystem
         if (!AtmosphereTypes.DOOR.equals(record.typeId())) {
             return DoorRequestResult.refused(DoorRequestFault.NOT_A_DOOR);
         }
-        if (open && interlockAt(ship.ship(), record, false).refused()) {
+        if (open && (interlockAt(ship.ship(), record, false).refused()
+                || !mechanicalInterlock.test(ship.ship(), record.placement().cell()))) {
             return DoorRequestResult.refused(DoorRequestFault.PRESSURE_INTERLOCK);
         }
         DoorControlCommand command = open ? DoorControlCommand.OPEN : DoorControlCommand.CLOSE;
@@ -216,7 +258,7 @@ public final class DecompressionSystem
         if (work.requests.size() >= tuning.maximumBulkheadActionsPerShip()) {
             return DoorRequestResult.refused(DoorRequestFault.QUEUE_FULL);
         }
-        work.requests.add(new DoorRequest(door, command, tick, false, true));
+        work.requests.add(new DoorRequest(door, command, tick, false, true, null));
         return DoorRequestResult.accepted();
     }
 
@@ -234,7 +276,7 @@ public final class DecompressionSystem
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(door, "door");
         ComponentResult<ComponentRecord> found = components.get(door, ship);
-        if (!found.isAvailable() || !AtmosphereTypes.DOOR.equals(found.orElseThrow().typeId())) {
+        if (!found.isAvailable() || !AtmosphereTypes.isAtmosphereType(found.orElseThrow().typeId())) {
             return PressureInterlock.notEvaluated();
         }
         return interlockAt(ship, found.orElseThrow(), false);
@@ -254,7 +296,7 @@ public final class DecompressionSystem
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(door, "door");
         ComponentResult<ComponentRecord> found = components.get(door, ship);
-        if (!found.isAvailable() || !AtmosphereTypes.DOOR.equals(found.orElseThrow().typeId())) {
+        if (!found.isAvailable() || !AtmosphereTypes.isAtmosphereType(found.orElseThrow().typeId())) {
             return false;
         }
         CompartmentConnection connection =
@@ -306,7 +348,10 @@ public final class DecompressionSystem
         if (work.requests.size() >= tuning.maximumBulkheadActionsPerShip()) {
             return DoorRequestResult.refused(DoorRequestFault.QUEUE_FULL);
         }
-        work.requests.add(new DoorRequest(door, DoorControlCommand.OPEN, tick, true, false));
+        if (!mechanicalInterlock.test(ship.ship(), found.orElseThrow().placement().cell())) {
+            return DoorRequestResult.refused(DoorRequestFault.PRESSURE_INTERLOCK);
+        }
+        work.requests.add(new DoorRequest(door, DoorControlCommand.OPEN, tick, true, false, null));
         return DoorRequestResult.accepted();
     }
 
@@ -324,7 +369,7 @@ public final class DecompressionSystem
         for (DoorRequest request : work.requests) {
             // An override is a hand crank and declares nothing; an automatic policy change moves no
             // motor by itself. Everything else is a commanded movement, so it reserves.
-            if (request.command() != DoorControlCommand.AUTOMATIC && !request.override()) {
+            if (request.command() != DoorControlCommand.AUTOMATIC && !request.override() && request.drive() == null) {
                 demand.add(request.door());
             }
         }
@@ -554,12 +599,13 @@ public final class DecompressionSystem
             return new SourceBatch(List.of(), false);
         }
         work.sourceCursor = active.nextCursor();
+        double exterior = work.handle == null ? 0.0 : exteriorAir.pressurePascals(work.handle);
         for (ConnectionId id : active.ids()) {
             CompartmentConnection connection = view.connections().get(id);
             if (connection == null || !connection.open()) {
                 continue;
             }
-            PressureSides sides = pressureSides(view.ship(), connection);
+            PressureSides sides = pressureSides(view.ship(), connection, exterior);
             if (sides == null || sides.gradient() < tuning.minimumPressureGradientPascals()) {
                 continue;
             }
@@ -684,7 +730,7 @@ public final class DecompressionSystem
                         case AUTOMATIC -> BulkheadOutcome.AUTOMATIC_ARMED;
                     };
             applyDoorDecision(
-                    ship, frame, view, record, before, desired, success, request.override(),
+                    ship, frame, view, record, before, desired, success, request.override(), request.drive(),
                     statuses, nextDemand, working, work);
         }
         work.requests.clear();
@@ -720,7 +766,7 @@ public final class DecompressionSystem
                         before,
                         before.withOpen(false),
                         BulkheadOutcome.AUTOMATIC_CLOSED,
-                        false,
+                        false, null,
                         statuses,
                         nextDemand,
                         working,
@@ -740,7 +786,7 @@ public final class DecompressionSystem
             DoorExtension before,
             DoorExtension desired,
             BulkheadOutcome success,
-            boolean override,
+            boolean override, ComponentKey drive,
             List<BulkheadStatus> statuses,
             Set<ComponentKey> nextDemand,
             Map<ComponentKey, DoorExtension> working,
@@ -752,7 +798,10 @@ public final class DecompressionSystem
         // demand and cannot be refused for want of watts. It is still refused by a destroyed door,
         // because a crank turns a mechanism that is no longer there.
         int demand = movement && !override ? tuning.bulkheadMotorWatts() : 0;
-        int served = servedWatts(ship.ship(), record.key(), demand);
+        int served = drive == null ? servedWatts(ship.ship(), record.key(), demand)
+                : allocation.last(ship.ship()).map(supply -> supply.consumers().get(
+                        dev.voidcraft.model.power.PowerNodeId.ofComponent(drive)))
+                        .map(share -> Math.min(demand, share.served())).orElse(0);
         // A door whose cluster the topology did not publish opens with no decision, and that is
         // deliberate rather than a gap. A published cluster needs at least two sides; one that has
         // fewer is a door with air on one side and structure on the other, so opening it moves no
@@ -762,6 +811,7 @@ public final class DecompressionSystem
                 ? DoorInterlock.evaluate(
                         connection,
                         endpoint -> pressureOf(ship.ship(), endpoint),
+                        exteriorAir.pressurePascals(ship),
                         tuning.pressureInterlockThresholdPascals(),
                         override)
                 : PressureInterlock.notEvaluated();
@@ -774,7 +824,8 @@ public final class DecompressionSystem
         } else if (movement && unavailable(record.operatingState())) {
             accepted = before;
             outcome = BulkheadOutcome.DAMAGED;
-        } else if (interlock.refused()) {
+        } else if (interlock.refused()
+                || opening && !mechanicalInterlock.test(ship.ship(), record.placement().cell())) {
             // The authoritative decision, retaken against this tick's clean topology and the gas
             // solve that matches it. The P3 intake answered from the last published solve so a
             // console heard at once; this is the one that decides whether the aperture moves.
@@ -783,12 +834,16 @@ public final class DecompressionSystem
         } else if (demand > 0 && served < demand) {
             accepted = before;
             outcome = BulkheadOutcome.UNPOWERED;
-            nextDemand.add(record.key());
+            if (drive == null) {
+                nextDemand.add(record.key());
+            }
         } else if (demand > 0 && desired.open() == false
                 && entities.bulkheadObstructed(ship, frame, record.placement().cell())) {
             accepted = before;
             outcome = BulkheadOutcome.OBSTRUCTED;
-            nextDemand.add(record.key());
+            if (drive == null) {
+                nextDemand.add(record.key());
+            }
         }
         working.put(record.key(), accepted);
         DoorExtension original = (DoorExtension) record.extension().orElseThrow();
@@ -833,9 +888,14 @@ public final class DecompressionSystem
         if (connection == null) {
             return PressureInterlock.notEvaluated();
         }
+        ShipWork work = ships.get(ship);
+        double exterior = work == null || work.handle == null
+                ? 0.0
+                : exteriorAir.pressurePascals(work.handle);
         return DoorInterlock.evaluate(
                 connection,
                 endpoint -> pressureOf(ship, endpoint),
+                exterior,
                 tuning.pressureInterlockThresholdPascals(),
                 override);
     }
@@ -954,11 +1014,17 @@ public final class DecompressionSystem
         work.failedOriginals.clear();
     }
 
-    private PressureSides pressureSides(ShipKey ship, CompartmentConnection connection) {
+    /**
+     * The high side and the gradient of one aperture. The exterior side of a vacuum-facing one is
+     * at {@code exteriorPascals}: zero in space, the atmosphere when landed. Gas only ever leaves,
+     * as in the flow solve, so a room at or under the exterior has no gradient and no source.
+     */
+    private PressureSides pressureSides(
+            ShipKey ship, CompartmentConnection connection, double exteriorPascals) {
         CompartmentId high = null;
         CompartmentId low = null;
         double highPressure = -1.0;
-        double lowPressure = connection.vacuum() ? 0.0 : Double.POSITIVE_INFINITY;
+        double lowPressure = connection.vacuum() ? exteriorPascals : Double.POSITIVE_INFINITY;
         for (CompartmentId endpoint : connection.endpoints()) {
             Optional<CompartmentAtmosphereStatus> status = atmosphere.status(ship, endpoint);
             if (status.isEmpty()) {
@@ -985,7 +1051,7 @@ public final class DecompressionSystem
 
     private ComponentRecord door(ShipKey ship, ComponentKey key) {
         ComponentResult<ComponentRecord> found = components.get(key, ship);
-        if (!found.isAvailable() || !AtmosphereTypes.DOOR.equals(found.orElseThrow().typeId())) {
+        if (!found.isAvailable() || !AtmosphereTypes.isAtmosphereType(found.orElseThrow().typeId())) {
             return null;
         }
         return found.orElseThrow();
@@ -1141,7 +1207,7 @@ public final class DecompressionSystem
      */
     private record DoorRequest(
             ComponentKey door, DoorControlCommand command, TickStamp received, boolean override,
-            boolean presence) {
+            boolean presence, ComponentKey drive) {
     }
 
     private record PressureSides(

@@ -119,6 +119,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final Map<ShipKey, JournalKey> lastJournaled = new LinkedHashMap<>();
     private ExternalWrenchSource external = ExternalWrenchSource.NONE;
+    private ExternalWrenchSource impulses = ExternalWrenchSource.NONE;
 
     /**
      * @param components the live registry actuators are discovered from
@@ -145,6 +146,18 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
      */
     public void useExternalWrenches(ExternalWrenchSource source) {
         this.external = Objects.requireNonNull(source, "source");
+    }
+
+    /**
+     * Installs the source of one-time impulses (Issue #672: a shield bubble resisting a hull). The answer's wrench is
+     * read as an impulse, N s and N m s, and published as {@link ActuatorFrame#impulse}, which the physics thread
+     * applies once, on the first step it reads the frame. A composition root installs it once, before the first tick;
+     * the default is {@link ExternalWrenchSource#NONE}.
+     *
+     * @param source the impulse source, stamped like an external wrench
+     */
+    public void useExternalImpulses(ExternalWrenchSource source) {
+        this.impulses = Objects.requireNonNull(source, "source");
     }
 
     /**
@@ -296,6 +309,8 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
      * thruster against 250,000 tonnes and climbed on at 9.8 m/s through All Stop and Down, live. An engine the
      * maneuver admits is unaffected. Under gravity the support is her weight, and nothing changes: a dorsal main
      * engine's cone never admits an overworld hover's maneuver either, so there she flies as she did without one.
+     * The one exception under gravity is a support that points down (ADR-0064 Amendment 1): only a FULL HOVER braking
+     * a climb harder than gravity does asks for one, and the engines that push down are admitted for it.
      *
      * <p>A hold below {@link #HOLD_ADMISSION_METRES_PER_SECOND_SQUARED} admits nothing, so a hull at rest does not
      * light and drop those engines on the noise in her velocity.
@@ -309,7 +324,8 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     static ActuatorFeasibility admittedForTheHold(ActuatorFeasibility reduced, List<ActuatorSample> samples,
             ModelVector support, ShipFrame frame) {
         if (support.length() < HOLD_ADMISSION_METRES_PER_SECOND_SQUARED
-                || FlightEnvironment.of(frame.dimension()) != FlightEnvironment.SPACE
+                || !(FlightEnvironment.of(frame.dimension()) == FlightEnvironment.SPACE
+                        || pointsDown(support, frame))
                 || !reduced.exclusions().containsValue(ActuatorExclusionReason.ALIGNMENT_EXCLUDED)) {
             return reduced;
         }
@@ -328,6 +344,15 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         }
         feasible.sort(Comparator.comparingLong(actuator -> actuator.descriptor().key().value()));
         return new ActuatorFeasibility(feasible, exclusions);
+    }
+
+    /**
+     * Whether a support acceleration points below the world's horizontal: under gravity, the Helm's full-power hover
+     * asking her to brake a climb harder than gravity does (ADR-0064 Amendment 1). Under gravity a support pointing up
+     * is her weight, and nothing about it changes.
+     */
+    private static boolean pointsDown(ModelVector support, ShipFrame frame) {
+        return frame.toWorld(support).y() < -HOLD_ADMISSION_METRES_PER_SECOND_SQUARED;
     }
 
     /** The least hold, in m/s^2, that admits a main engine for it ({@link #admittedForTheHold}). */
@@ -452,7 +477,11 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
                     ? solution.generation()
                     : generations.getOrDefault(key, ActuatorGeneration.INITIAL);
             long version = frameVersions.merge(key, 1L, Long::sum);
-            ActuatorFrame frame = new ActuatorFrame(ship, version, tick, generation, wrench);
+            Wrench impulse = impulses.externalWrench(ship, tick)
+                    .filter(stamped -> stamped.freshFor(ship, tick))
+                    .map(ExternalWrenchSource.ExternalWrench::wrench)
+                    .orElse(Wrench.ZERO);
+            ActuatorFrame frame = new ActuatorFrame(ship, version, tick, generation, wrench, impulse);
             // Retained so the published half of the flight chain is observable. One immutable
             // frame per active ship, replaced each tick and dropped on retirement, which is the
             // same boundedness frameVersions already has. Without it a developer could see the

@@ -66,7 +66,11 @@ final class ReadTools {
                         Set.of(), false, ToolSchema.none(), this::overview),
                 tool("helm_status", "Read the Helm's flight picture as the Helm console shows it: speed and"
                         + " attitude, control authority, degraded thrusters and why, the selected navigation target"
-                        + " and tow state.", Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION), true,
+                        + " and tow state, the hull's last collision (lastImpact: IMPACT or SCRAPE, the face, what"
+                        + " took it and the speed, for ten seconds) and the collision warning (warning: CAUTION or"
+                        + " COLLISION from a sensed contact or the ground ahead, the time to it and closing speed;"
+                        + " TERRAIN NO DATA where the ground ahead is not loaded).",
+                        Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION), true,
                         ToolSchema.none(), (caller, args) -> readout(caller, "helm", BridgeReadoutProjection::helm,
                                 readout -> readout.helm().present(), "FLIGHT")),
                 tool("autopilot_status", "Read what the autopilot is doing: mode, status (en route, arrived, tracking,"
@@ -74,8 +78,11 @@ final class ReadTools {
                         + " go.", Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION), true, ToolSchema.none(),
                         this::autopilot),
                 tool("engineering_status", "Read the Engineering console's power picture: each reactor's mode, output"
-                        + " and target, heat and coolant, alarms and their causes, and each network's load and"
-                        + " overload.", Set.of(CommandDomain.POWER), true, ToolSchema.none(),
+                        + " and target, heat and coolant, alarms and their causes, each network's load and"
+                        + " overload, and each gravity generator's inertial damper (dampers: what it takes off the"
+                        + " crew in tenths of m/s2, how much of a crash pulse it can still absorb against its full"
+                        + " pulse in tenths of m/s, its power and health in thousandths).",
+                        Set.of(CommandDomain.POWER), true, ToolSchema.none(),
                         (caller, args) -> readout(caller, "engineering", BridgeReadoutProjection::engineering,
                                 readout -> readout.engineering().present(), "POWER")),
                 tool("shield_status", "Read the six shield faces: whether each is raised, its charge, whether it has"
@@ -117,10 +124,11 @@ final class ReadTools {
                                 "DAMAGE_CONTROL")),
                 tool("systems_overview", "Read the whole-ship systems display the Captain's console shows: components"
                         + " and their condition, shield faces, power summary, reactors, compartments with pressure"
-                        + " and oxygen, breaches and hull damage. Ask for one section at a time on a large ship.",
+                        + " and oxygen, breaches, hull damage and hull defense. Ask for one section at a time on a"
+                        + " large ship.",
                         Set.of(CommandDomain.COMMAND), true, ToolSchema.object()
                                 .choice("section", "which part", List.of("summary", "components", "shields", "power",
-                                        "reactors", "compartments", "breaches", "damage"), false)
+                                        "reactors", "compartments", "breaches", "damage", "defense"), false)
                                 .integer("limit", "most rows to return, default 24", 1, 48, false).build(),
                         this::systems),
                 tool("combat_status", "Read the ship's ENGAGE ALL automation as the Tactical console shows it: phase,"
@@ -350,6 +358,7 @@ final class ReadTools {
             case "breaches" -> body.put("breaches", RecordJson.render(projection.breaches(), limits))
                     .put("omitted", projection.omittedBreaches());
             case "damage" -> body.put("damage", RecordJson.render(projection.damage(), limits));
+            case "defense" -> body.put("defense", RecordJson.render(projection.defense(), limits));
             default -> body
                     .put("power", RecordJson.render(projection.power(), limits))
                     .put("shields", RecordJson.render(projection.shields(), limits))

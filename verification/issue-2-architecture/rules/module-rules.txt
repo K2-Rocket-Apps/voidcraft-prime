@@ -193,6 +193,28 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.util.serializati
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.chunk_tracking.ShipActiveChunksSet
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Ft
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.shadow.Fr
+# ADR-0163 / Issue #39: exact pinned world/joint index, read-only constraint refusal within the adapter.
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Et
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Ek
+# ADR-0163: one owned transfer's native body-creation frame preserves its already-authored velocities.
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.FC
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.shadow.Hg
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.game.ships.ShipPhysicsData
+# ADR-0163: a crew member placed aboard a teleported hull forgets the ship she last stood on, or VS's entity dragger
+# applies the whole teleport to her as motion (VsEntityDragging; the two exact classes only).
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.EntityDraggingInformation
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider
+# ADR-0171 / Issue #43: the same two classes on the client, where the dragger moved a player placed aboard a warped
+# hull by the whole jump a second time (VsClientDragGuard).
+permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.util.EntityDraggingInformation
+permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider
+# Qualification constructs real joints and round-trips the engine's command conversion; tests only.
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSFixedJoint
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSJointMaxForceTorque
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSJointPose
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSJointAndId
+permit-test voidcraft-adapter-vs   org.valkyrienskies.mod.common.command.arguments.RelativeValue
+permit-test voidcraft-adapter-vs   org.valkyrienskies.mod.common.command.arguments.RelativeVector3
 # ADR-0146: every player tracking a ship is sent the same ship-data delta. The fix wraps two calls in the server ship
 # world's network pass (Et, the mixin's target, named in its @Mixin string): the codec diff (Fq) and the create path's
 # ServerShipInternal.asShipDataCommon() (returning ShipDataCommon), where it resets the ship's (Es) encoder (Fs) to a
@@ -218,6 +240,13 @@ permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.hooks.VSGameEve
 permit voidcraft-adapter-vs-client org.valkyrienskies.core.util.events.EventEmitterImpl
 # VsShipHide reaches the Sodium render-list map by the duck method's name; the contract test names the duck to pin it.
 permit-test voidcraft-adapter-vs-client org.valkyrienskies.mod.mixinducks.mod_compat.sodium.RenderSectionManagerDuck
+# ADR-0064 Amendment 1: a client crosshair pick judges each ship by where she is drawn. Valkyrien Skies'
+# clipIncludeShips casts through a client ship's render transform but filters ships by her newest world box, which a
+# fast vertical climb carries metres clear of the ray. RaycastRenderBoundsMixin names its target and the two call sites
+# it wraps (VSGameUtilsKt.getShipsIntersecting, Ship.getWorldAABB) by string; VsPickBoundsContractTest pins both
+# against 2.4.11.
+permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.world.RaycastUtilsKt
+permit voidcraft-adapter-vs-client org.valkyrienskies.mod.common.VSGameUtilsKt
 # Issue #324, ADR-0002: read-only boot preflight copies the two active server distances into plain values.
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreConfig
 permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreConfig$Server
@@ -225,6 +254,23 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreCon
 # raw VS object returned to a caller moves VS operations outside the adapter
 # without any module naming a VS package.
 signature-forbid * org.valkyrienskies         VS_IN_PUBLIC_SIGNATURE
+
+# --------------------------------------------------------------------------
+# GeckoLib containment (ADR-0173)
+# --------------------------------------------------------------------------
+# GeckoLib 4 is an external runtime animation mod. Only the Fabric adapters may
+# name it: the server adapter for animatable block entities and entities, the
+# client adapter for models and renderers. Domain, model, contract, application,
+# persistence, replication, the VS adapters, the client presentation module and
+# the composition root never see it.
+forbid * software.bernie.geckolib GECKOLIB_OUTSIDE_FABRIC_ADAPTER
+forbid * com.eliotlash.mclib      GECKOLIB_OUTSIDE_FABRIC_ADAPTER
+permit voidcraft-adapter-fabric        software.bernie.geckolib
+permit voidcraft-adapter-fabric-client software.bernie.geckolib
+# GeckoLib's models and renderers are client-only; the server adapter would
+# classload them on a dedicated server.
+forbid voidcraft-adapter-fabric software.bernie.geckolib.renderer CLIENT_TYPE_ON_SERVER
+forbid voidcraft-adapter-fabric software.bernie.geckolib.model    CLIENT_TYPE_ON_SERVER
 
 # --------------------------------------------------------------------------
 # Minecraft and Fabric containment
@@ -258,6 +304,8 @@ forbid voidcraft-client                net.minecraft.server SERVER_TYPE_IN_CLIEN
 forbid voidcraft-adapter-fabric-client net.minecraft.server SERVER_TYPE_IN_CLIENT
 forbid voidcraft-adapter-vs-client     net.minecraft.server SERVER_TYPE_IN_CLIENT
 # Static console mesh preparation reads shared resource interfaces; it never reads a server world.
+# PackType is the shared resource enum; CLIENT_RESOURCES registers the viewscreen reload boundary (#626).
+permit voidcraft-adapter-fabric-client net.minecraft.server.packs.PackType
 permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.ResourceManager
 permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.Resource
 # ... and the mirror image: a server-side module that names client-only types

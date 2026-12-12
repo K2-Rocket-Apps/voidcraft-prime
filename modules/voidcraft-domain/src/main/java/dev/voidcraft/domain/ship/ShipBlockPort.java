@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.ship;
 
+import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockSection;
@@ -64,6 +65,19 @@ public interface ShipBlockPort {
     }
 
     /**
+     * Gives the backend the occupied workload of an already materialized construction plan, before its
+     * first section is committed. This prepares scale-dependent engine work; it writes no block and grants
+     * no mutation permission. The count is the full planned hull, not a repeated section or mutation count.
+     * Backends without such preparation keep their existing behavior.
+     *
+     * @return whether the current incarnation accepted the advisory
+     */
+    default boolean prepareConstruction(ShipHandle ship, long occupiedBlocks) {
+        if (occupiedBlocks < 0) { throw new IllegalArgumentException("negative construction workload"); }
+        return true;
+    }
+
+    /**
      * The largest region {@link #sampleRegion} will answer for, in cells.
      *
      * <p>ADR-0003 owns the number. This port owns the fact that there is one, that it is visible
@@ -84,6 +98,17 @@ public interface ShipBlockPort {
      *     chunks, or another fault
      */
     ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell);
+
+    /**
+     * Movement collision geometry of one resident cell, relative to its cell origin.
+     * Empty means no movement collision, distinct from an unreadable cell. A native adapter must
+     * override this to report actual partial shapes; occupancy in {@link BlockSample#solid()} is
+     * deliberately unchanged. The default supports simple adapters whose solid blocks are full cubes.
+     * Like {@link #sample}, this must refuse rather than load a missing chunk.
+     */
+    default ShipResult<List<BlockCollisionBox>> collisionShape(ShipHandle ship, BlockCell cell) {
+        return sample(ship, cell).map(sample -> sample.solid() ? List.of(BlockCollisionBox.FULL_CELL) : List.of());
+    }
 
     /**
      * What a bounded region of ship-local cells contains.

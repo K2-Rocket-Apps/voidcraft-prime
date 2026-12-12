@@ -14,7 +14,6 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
-import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.hazard.HazardKind;
 import dev.voidcraft.model.hazard.CombustionConditions;
@@ -111,13 +110,20 @@ public final class HazardSystem implements
     public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(tick, "tick");
+        double ignition = switch (plan.kind()) {
+            case BLAST -> 0.9;
+            case RAY, SECONDARY_BLAST -> 0.55;
+            case CONTACT -> 0;
+        };
+        if (ignition == 0) {
+            return;
+        }
         ShipWork work = ships.computeIfAbsent(plan.ship().ship(), ignored -> new ShipWork());
         if (work.lifecycle != ShipLifecycleState.ACTIVE) {
             return;
         }
         List<BlockCell> cells = plan.dirtyCells().stream().distinct().sorted(CELL_ORDER)
                 .limit(tuning.maxIgnitionsPerCommit()).toList();
-        double ignition = plan.kind() == DamageKind.BLAST ? 0.9 : 0.55;
         for (BlockCell cell : cells) {
             if (canIgnite(work, plan.ship().ship(), cell)) {
                 ignite(work, cell, ignition, plan.causeRef(), tick);
@@ -222,6 +228,16 @@ public final class HazardSystem implements
         Objects.requireNonNull(cell, "cell");
         ShipWork work = ships.get(ship);
         return work != null && work.lifecycle == ShipLifecycleState.ACTIVE && work.fires.containsKey(cell);
+    }
+
+    /** Whether the retained fire at this cell is strong enough to damage machinery this tick. */
+    public boolean damagesMachineryAt(ShipKey ship, BlockCell cell) {
+        ShipWork work = ships.get(ship);
+        if (work == null || work.lifecycle != ShipLifecycleState.ACTIVE) {
+            return false;
+        }
+        HazardState fire = work.fires.get(cell);
+        return fire != null && fire.severity() >= tuning.minimumSpreadSeverity();
     }
 
     /**

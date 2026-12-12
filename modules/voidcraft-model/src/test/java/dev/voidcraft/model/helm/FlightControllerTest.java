@@ -208,7 +208,8 @@ class FlightControllerTest {
         assertEquals(G - GAINS.dampingLinearPerSecond() * 3, rising.supportMetresPerSecondSquared().y(), 1e-9,
                 "the climb is damped out by carrying less than her weight");
         assertEquals(ModelVector.ZERO, rising.linearMetresPerSecondSquared(), "and forward speed is left to coast");
-        // Climbing faster than gravity alone would stop: the lift lets go, it never pushes down.
+        // Climbing faster than gravity alone would stop: the lift lets go, it never pushes down. That is FINE HOVER,
+        // every Helm's default; only FULL asks whatever pushes down to brake (ADR-0064 Amendment 1).
         AccelerationRequest soaring = FlightController.demand(stop,
                 kinematics(new WorldVector(0, 36, 0), WorldVector.ZERO), GAINS, Optional.empty());
         assertEquals(ModelVector.ZERO, soaring.supportMetresPerSecondSquared(), soaring.toString());

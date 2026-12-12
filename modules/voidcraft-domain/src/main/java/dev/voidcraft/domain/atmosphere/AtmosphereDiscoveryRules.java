@@ -51,18 +51,21 @@ public final class AtmosphereDiscoveryRules {
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
         registerDoor(catalog, AtmosphereTypes.PRESSURE_DOOR);
         registerDoor(catalog, AtmosphereTypes.BLAST_DOOR);
+        registerDoor(catalog, AtmosphereTypes.BAY_LEAF_BLOCK);
         registerLifeSupport(catalog);
         registerAirlockController(catalog);
     }
 
     private static void registerDoor(ComponentDiscoveryCatalog catalog, BlockTypeId block) {
-        catalog.register(block, AtmosphereTypes.DOOR, TOPICS, sample -> Optional.of(
+        var type = block.equals(AtmosphereTypes.BAY_LEAF_BLOCK) ? AtmosphereTypes.BAY_LEAF : AtmosphereTypes.DOOR;
+        DoorExtension closed = type.equals(AtmosphereTypes.BAY_LEAF) ? DoorExtension.LEAF_CLOSED : DoorExtension.CLOSED;
+        catalog.register(block, type, TOPICS, sample -> Optional.of(
                 new DiscoveredComponent(
-                        AtmosphereTypes.DOOR,
+                        type,
                         new ComponentPlacement(sample.cell(), DEFAULT_FORWARD),
                         DEFAULT_HEALTH,
                         ComponentOperatingState.OPERATIONAL,
-                        Optional.of(DoorExtension.CLOSED))));
+                        Optional.of(closed))));
     }
 
     /**

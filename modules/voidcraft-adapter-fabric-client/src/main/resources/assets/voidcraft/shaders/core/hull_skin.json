@@ -1,0 +1,23 @@
+{
+    "blend": {
+        "func": "add",
+        "srcrgb": "1",
+        "dstrgb": "1"
+    },
+    "vertex": "voidcraft:hull_skin",
+    "fragment": "voidcraft:hull_skin",
+    "attributes": [
+        "Position",
+        "Color"
+    ],
+    "samplers": [
+        { "name": "Sampler0" }
+    ],
+    "uniforms": [
+        { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "Now", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "Fade", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "Lift", "type": "float", "count": 1, "values": [ 0.03 ] }
+    ]
+}

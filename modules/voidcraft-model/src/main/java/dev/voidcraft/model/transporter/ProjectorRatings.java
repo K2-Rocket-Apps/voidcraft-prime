@@ -31,7 +31,10 @@ public record ProjectorRatings(int watts, int width, int height, int minimumLod)
     public static ProjectorRatings of(ComponentGrade grade) {
         return switch (Objects.requireNonNull(grade, "grade")) {
             case CAPITAL -> new ProjectorRatings(90, 3, 3, 0);
-            default -> new ProjectorRatings(40, 3, 2, 1);
+            // ADR-0174: the same finest-detail volume as capital, held at a higher draw for its denser hologram.
+            case SUPERCAPITAL -> new ProjectorRatings(160, 3, 3, 0);
+            case STRATEGIC -> new ProjectorRatings(280, 3, 3, 0);
+            case LIGHT, STANDARD -> new ProjectorRatings(40, 3, 2, 1);
         };
     }
 }

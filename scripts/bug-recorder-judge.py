@@ -5,6 +5,7 @@ Reads the reports the real client wrote (copied to <out>/reports), the client lo
 <out>/checks.txt and exits non-zero when any assertion failed.
 """
 import json
+import hashlib
 import pathlib
 import re
 import sys
@@ -22,9 +23,49 @@ def kinds(recording, kind):
     return [event for event in recording["events"] if event["kind"] == kind]
 
 
+def collision_zip_evidence(path):
+    """Return the joined ZIP evidence, or None when an expected event is missing."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            recording = json.loads(archive.read("recording.json"))
+            steps = archive.read("steps.md").decode("utf-8")
+        events = recording["events"]
+        for index, opened in enumerate(events):
+            if opened.get("kind") != "server.collision_open":
+                continue
+            fields = opened.get("fields", {})
+            identity = fields.get("episode")
+            if not identity or not fields.get("ship_a") or not fields.get("ship_b"):
+                continue
+            helm = any(event.get("kind") == "server.button"
+                       and event.get("fields", {}).get("console") == "voidcraft:helm"
+                       and event.get("fields", {}).get("ship")
+                       and event.get("server_tick", -1) <= opened.get("server_tick", -1)
+                       for event in events[:index])
+            for closed in events[index + 1:]:
+                if (closed.get("kind") == "server.collision_close"
+                        and closed.get("fields", {}).get("episode") == identity
+                        and closed.get("fields", {}).get("ship_a") == fields["ship_a"]
+                        and closed.get("fields", {}).get("ship_b") == fields["ship_b"]
+                        and closed.get("server_tick", -1) >= opened.get("server_tick", 0)
+                        and helm and "Helm" in steps and identity in steps
+                        and "server collision open" in steps and "server collision close" in steps):
+                    return {"episode": identity, "ship_a": fields["ship_a"], "ship_b": fields["ship_b"],
+                            "open_tick": opened["server_tick"], "close_tick": closed["server_tick"],
+                            "zip_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return None
+    return None
+
+
+def collision_zip_valid(path):
+    return collision_zip_evidence(path) is not None
+
+
 def main():
     out = pathlib.Path(sys.argv[1])
     external = "--external" in sys.argv
+    collision_only = "--collision-only" in sys.argv
     reports = out / "reports"
     client_log = (out / "client.log").read_text(errors="replace") if (out / "client.log").exists() else ""
     server_log = (out / "server.log").read_text(errors="replace") if (out / "server.log").exists() else ""
@@ -62,7 +103,8 @@ def main():
         presses = kinds(recording, "server.button")
         submits = kinds(recording, "server.submit")
         drains = kinds(recording, "server.drain")
-        check(len(buttons) >= 7, "seven or more console presses recorded on the client", str(len(buttons)))
+        if not collision_only:
+            check(len(buttons) >= 7, "seven or more console presses recorded on the client", str(len(buttons)))
         complete = 0
         for button in buttons:
             action = button["action"]
@@ -75,7 +117,8 @@ def main():
               "%d of %d" % (complete, len(buttons)))
         ships = {p["fields"]["ship"] for p in presses}
         consoles = {p["fields"]["console"] for p in presses}
-        check(len(ships) >= 2, "presses reached two ships", str(sorted(ships)))
+        if not collision_only:
+            check(len(ships) >= 2, "presses reached two ships", str(sorted(ships)))
         check({"voidcraft:tactical", "voidcraft:helm"} <= consoles, "Tactical and Helm consoles", str(sorted(consoles)))
         check(bool(kinds(recording, "server.fire_result")), "a fire result was recorded",
               str(len(kinds(recording, "server.fire_result"))))
@@ -92,6 +135,15 @@ def main():
         check("the beam fires and the console says HIT" in summary and "nothing obvious happened" in summary,
               "summary.md puts expected beside observed")
         check("Steps copied to the clipboard" in client_log, "Copy Reproduction Steps reached the clipboard")
+        if collision_only:
+            evidence = collision_zip_evidence(zips[0]) if zips else None
+            check(evidence is not None,
+                  "the ZIP co-records a real collision and Helm presses (causation is not asserted)",
+                  json.dumps(evidence, sort_keys=True) if evidence else "missing joined ZIP evidence")
+    if collision_only:
+        check("Server trace refused" in client_log, "a deopped player is refused the server trace")
+        finish(out, checks)
+        return
     chat = [str(path) for path in reports.rglob("*") if path.is_file() and path.suffix != ".zip"
             and "[CHAT]" in path.read_text(errors="replace")]
     check(not chat, "no chat line in any report", str(chat))

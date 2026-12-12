@@ -103,6 +103,25 @@ public record PointDefenseTuning(
     }
 
     /**
+     * A supercapital mount (ADR-0174): reaches 96 m over a 110-degree half-field and engages every 5 ticks,
+     * cooled at 6 a tick, at 1,200 W an engagement.
+     *
+     * @return the supercapital tuning
+     */
+    public static PointDefenseTuning supercapital() {
+        return new PointDefenseTuning(96, 110000, 5, 30, 6, 120, 240, 360, 1200, 650);
+    }
+
+    /**
+     * A strategic mount (ADR-0174): 128 m over a 130-degree half-field, every 4 ticks, at 3,200 W.
+     *
+     * @return the strategic tuning
+     */
+    public static PointDefenseTuning strategic() {
+        return new PointDefenseTuning(128, 130000, 4, 30, 8, 140, 280, 420, 3200, 700);
+    }
+
+    /**
      * The tuning every mount of one class shares. {@link ComponentGrade#STANDARD} is exactly
      * {@link #defaults()}.
      *
@@ -115,6 +134,8 @@ public record PointDefenseTuning(
             case LIGHT -> light();
             case STANDARD -> defaults();
             case CAPITAL -> capital();
+            case SUPERCAPITAL -> supercapital();
+            case STRATEGIC -> strategic();
         };
     }
 

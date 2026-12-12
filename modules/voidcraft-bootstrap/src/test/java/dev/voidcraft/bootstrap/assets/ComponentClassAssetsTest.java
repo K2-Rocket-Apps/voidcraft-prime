@@ -86,7 +86,9 @@ class ComponentClassAssetsTest {
             PointDefenseIds.class, PropulsionIds.class, PowerIds.class, ShieldIds.class, SensorIds.class,
             AtmosphereIds.class, EwarIds.class, HullIds.class, GravityIds.class, TractorIds.class,
             dev.voidcraft.adapter.fabric.defense.DefenseIds.class,
-            dev.voidcraft.adapter.fabric.transporter.TransporterIds.class);
+            dev.voidcraft.adapter.fabric.transporter.TransporterIds.class,
+            dev.voidcraft.adapter.fabric.warp.WarpIds.class,
+            dev.voidcraft.adapter.fabric.repair.RepairIds.class);
 
     private static Map<BlockTypeId, Set<ComponentGrade>> families() {
         Map<BlockTypeId, Set<ComponentGrade>> families = new LinkedHashMap<>();
@@ -94,6 +96,7 @@ class ComponentClassAssetsTest {
         families.put(WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES);
         families.put(WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES);
         families.put(WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, WeaponTypes.NULLSTAR_GRADES);
+        families.put(WeaponTypes.FLAK_CANNON_BLOCK, WeaponTypes.FLAK_GRADES);
         families.put(LauncherTypes.LAUNCHER_MOUNT_BLOCK, LauncherTypes.GRADES);
         families.put(LauncherTypes.MAGAZINE_BLOCK, LauncherTypes.GRADES);
         families.put(PointDefenseTypes.MOUNT_BLOCK, PointDefenseTypes.GRADES);
@@ -109,6 +112,8 @@ class ComponentClassAssetsTest {
         families.put(EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.GRADES);
         families.put(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.GRADES);
         families.put(GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
+        families.put(dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK,
+                dev.voidcraft.domain.warp.WarpCoilTypes.GRADES);
         families.put(TractorTypes.EMITTER_BLOCK, TractorTypes.GRADES);
         families.put(dev.voidcraft.domain.hullfield.HullFieldTypes.EMITTER_BLOCK,
                 dev.voidcraft.domain.hullfield.HullFieldTypes.GRADES);
@@ -122,6 +127,8 @@ class ComponentClassAssetsTest {
                 dev.voidcraft.domain.transporter.TransporterTypes.INHIBITOR_GRADES);
         families.put(dev.voidcraft.domain.transporter.TransporterTypes.PROJECTOR_BLOCK,
                 dev.voidcraft.domain.transporter.TransporterTypes.PROJECTOR_GRADES);
+        // ADR-0174 D7: the power trunk, built in standard, supercapital and strategic.
+        families.put(PowerTypes.CONDUIT_BLOCK, PowerTypes.TRUNK_GRADES);
         return families;
     }
 
@@ -145,13 +152,15 @@ class ComponentClassAssetsTest {
                 }
             }
         }
+        // Every class word, read by the one rule (ADR-0174 D3), not by two hard-coded suffixes.
         Set<String> declaredVariants = registered.stream()
-                .filter(path -> path.endsWith("_light") || path.endsWith("_capital"))
+                .filter(path -> ComponentGrade.ofVariantPath(path) != ComponentGrade.STANDARD)
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(48, expectedVariants.size(), "twenty-two families in two classes; spinal mounts, gravity "
-                + "generators, pattern buffers and projector tables in one");
+        assertEquals(110, expectedVariants.size(), "twenty-four families in four classes (the warp coil, ADR-0171, "
+                + "among them); spinal mounts, gravity generators, pattern buffers and projector tables in three; "
+                + "the power trunk in two (ADR-0174)");
     }
 
     @Test
@@ -168,6 +177,7 @@ class ComponentClassAssetsTest {
         LauncherDiscoveryRules.registerInto(discovery);
         PointDefenseDiscoveryRules.registerInto(discovery);
         GravityGeneratorDiscoveryRules.registerInto(discovery);
+        dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(discovery);
         TractorDiscoveryRules.registerInto(discovery);
         dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(discovery);
         dev.voidcraft.domain.transporter.TransporterDiscoveryRules.registerInto(discovery);
@@ -203,8 +213,8 @@ class ComponentClassAssetsTest {
         Set<String> registered = registeredPaths();
         try (Stream<Path> files = Files.list(Path.of(root.toURI()))) {
             List<String> orphans = files.map(path -> path.getFileName().toString())
-                    .filter(name -> name.endsWith("_light.json") || name.endsWith("_capital.json"))
                     .map(name -> name.substring(0, name.length() - ".json".length()))
+                    .filter(path -> ComponentGrade.ofVariantPath(path) != ComponentGrade.STANDARD)
                     .filter(path -> !registered.contains(path))
                     .sorted()
                     .toList();

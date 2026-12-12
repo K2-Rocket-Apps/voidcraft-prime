@@ -43,6 +43,8 @@ import java.util.function.Consumer;
  *       stalled — stops rather than flying on forever, holds for {@link #HOLD_TICKS}, and is then
  *       dropped by {@link #expire} as stale ({@link #STALE_AFTER_TICKS} after its latest sample),
  *       so nothing is drawn frozen in the sky indefinitely.
+ *   <li><b>Known launch</b>: a fresh launch position is the first interpolation point until a
+ *       second snapshot arrives. Its body starts at that known point, never at invented pre-launch travel.
  *   <li><b>One sample only</b> (a round that entered interest mid-flight): there is nothing to
  *       interpolate between, so the round is drawn from velocity extrapolation alone — starting one
  *       cadence behind the sample along its own velocity, exactly where a previous sample would
@@ -223,6 +225,12 @@ public final class ProjectileTracks {
     private final Map<Long, Integer> pendingMunitionKinds = new LinkedHashMap<>();
 
     /**
+     * Bounded first-launch identities. Position anchors expire or are consumed by a first sample;
+     * the first-arrival marker remains so a delayed duplicate cannot renew an obsolete birth point.
+     */
+    private final Map<Long, Launch> knownLaunches = new LinkedHashMap<>();
+
+    /**
      * Records one periodic in-flight trajectory update, stamped with the client tick it arrived on.
      *
      * <p>Non-finite coordinates are dropped rather than stored. The decode this feeds is defensive
@@ -259,7 +267,15 @@ public final class ProjectileTracks {
         Track existing = tracks.get(projectileVisualId);
         Track updated;
         if (existing == null) {
-            updated = Track.fresh(projectileVisualId, adoptPendingMunitionKind(projectileVisualId), sample);
+            Launch launch = knownLaunches.get(projectileVisualId);
+            Optional<Sample> birth = launch != null && launch.usableAt(arrivalTick)
+                    ? Optional.of(new Sample(launch.worldX(), launch.worldY(), launch.worldZ(),
+                            velocityX, velocityY, velocityZ, launch.arrivalTick()))
+                    : Optional.empty();
+            if (launch != null) {
+                knownLaunches.put(projectileVisualId, launch.withoutAnchor());
+            }
+            updated = Track.fresh(projectileVisualId, adoptPendingMunitionKind(projectileVisualId), sample, birth);
         } else {
             if (arrivalTick < existing.latest().arrivalTick()) {
                 return false;
@@ -270,6 +286,38 @@ public final class ProjectileTracks {
         }
         tracks.put(projectileVisualId, updated);
         enforceTrackCap();
+        return true;
+    }
+
+    /**
+     * Records a known launch without creating a body before the first snapshot. A fresh launch
+     * supplies the first interpolation point, so an accelerating round cannot be backprojected
+     * behind its birth position. A late or repeated launch may teach identity but never rewinds an
+     * existing track. The wire owner identifies LAUNCH and supplies its client arrival tick.
+     *
+     * @return true when the finite launch was stored
+     */
+    public boolean observeLaunch(long projectileVisualId, int eventKindOrdinal, int munitionKindOrdinal,
+            double worldX, double worldY, double worldZ, long arrivalTick) {
+        if (!recordEvent(projectileVisualId, eventKindOrdinal, worldX, worldY, worldZ)) {
+            return false;
+        }
+        Track existing = tracks.get(projectileVisualId);
+        knownLaunches.putIfAbsent(projectileVisualId,
+                new Launch(worldX, worldY, worldZ, arrivalTick, existing == null));
+        Iterator<Long> oldestFirst = knownLaunches.keySet().iterator();
+        while (knownLaunches.size() > MAX_TRACKS && oldestFirst.hasNext()) {
+            oldestFirst.next();
+            oldestFirst.remove();
+        }
+        if (existing != null) {
+            // Causal events, like snapshots, refresh the existing least-recently-updated policy.
+            tracks.remove(projectileVisualId);
+            tracks.put(projectileVisualId, existing.withMunitionKind(
+                    learnedMunitionKind(existing.munitionKindOrdinal(), munitionKindOrdinal)));
+            return true;
+        }
+        rememberPendingMunitionKind(projectileVisualId, munitionKindOrdinal);
         return true;
     }
 
@@ -326,12 +374,8 @@ public final class ProjectileTracks {
             double worldX,
             double worldY,
             double worldZ) {
-        if (!finite(worldX, worldY, worldZ)) {
+        if (!recordEvent(projectileVisualId, eventKindOrdinal, worldX, worldY, worldZ)) {
             return false;
-        }
-        recentEvents.addLast(new CausalEvent(projectileVisualId, eventKindOrdinal, worldX, worldY, worldZ));
-        while (recentEvents.size() > MAX_RECENT_EVENTS) {
-            recentEvents.removeFirst();
         }
         Track existing = tracks.get(projectileVisualId);
         if (existing == null) {
@@ -345,6 +389,18 @@ public final class ProjectileTracks {
         return true;
     }
 
+    private boolean recordEvent(long projectileVisualId, int eventKindOrdinal,
+            double worldX, double worldY, double worldZ) {
+        if (!finite(worldX, worldY, worldZ)) {
+            return false;
+        }
+        recentEvents.addLast(new CausalEvent(projectileVisualId, eventKindOrdinal, worldX, worldY, worldZ));
+        while (recentEvents.size() > MAX_RECENT_EVENTS) {
+            recentEvents.removeFirst();
+        }
+        return true;
+    }
+
     /**
      * Drops one round's track, for a moment that ended its flight.
      *
@@ -353,6 +409,7 @@ public final class ProjectileTracks {
     public void forget(long projectileVisualId) {
         tracks.remove(projectileVisualId);
         pendingMunitionKinds.remove(projectileVisualId);
+        knownLaunches.remove(projectileVisualId);
     }
 
     /**
@@ -389,13 +446,15 @@ public final class ProjectileTracks {
      * meantime, and {@link Track#expired} is public so a caller on the {@link #forEachTrack} path
      * can refuse it too.
      *
-     * <p>Tracks only. A munition identity parked for a round that has no track is left alone, on
-     * purpose — see {@link #pendingMunitionKinds} for why, and what does drop one.
+     * <p>Tracks and pending birth anchors expire. A munition identity parked for a round that has
+     * no track is left alone — see {@link #pendingMunitionKinds} for why, and what does drop one.
      *
      * @param clientTick the current client tick
      */
     public void expire(long clientTick) {
         tracks.values().removeIf(track -> track.expired(clientTick));
+        knownLaunches.replaceAll((key, launch) -> clientTick - launch.arrivalTick() >= STALE_AFTER_TICKS
+                ? launch.withoutAnchor() : launch);
     }
 
     /**
@@ -468,6 +527,7 @@ public final class ProjectileTracks {
         tracks.clear();
         recentEvents.clear();
         pendingMunitionKinds.clear();
+        knownLaunches.clear();
     }
 
     private void enforceTrackCap() {
@@ -519,6 +579,16 @@ public final class ProjectileTracks {
         return Double.isFinite(a) && Double.isFinite(b) && Double.isFinite(c);
     }
 
+    private record Launch(double worldX, double worldY, double worldZ, long arrivalTick, boolean hasAnchor) {
+        private boolean usableAt(long tick) {
+            return hasAnchor && tick >= arrivalTick && tick - arrivalTick < STALE_AFTER_TICKS;
+        }
+
+        private Launch withoutAnchor() {
+            return hasAnchor ? new Launch(0, 0, 0, arrivalTick, false) : this;
+        }
+    }
+
     /**
      * One authoritative trajectory sample and the client tick it arrived on.
      *
@@ -555,7 +625,7 @@ public final class ProjectileTracks {
      *     never told; it is held for the life of the track so a renderer knows what it is drawing
      *     for the whole flight rather than only at the moment it was told
      * @param latest the most recent sample
-     * @param previous the sample before it, empty until a second one has arrived
+     * @param previous the sample before it, or the fresh known launch point for the first segment
      * @param correctionX the x the drawn position was ahead of the new segment's start by, at arrival
      * @param correctionY the y the drawn position was ahead of the new segment's start by, at arrival
      * @param correctionZ the z the drawn position was ahead of the new segment's start by, at arrival
@@ -732,9 +802,21 @@ public final class ProjectileTracks {
 
         /** A track for a round nothing was known about until this sample. */
         private static Track fresh(long projectileVisualId, int munitionKindOrdinal, Sample sample) {
-            return new Track(projectileVisualId, munitionKindOrdinal, sample, Optional.empty(),
+            return fresh(projectileVisualId, munitionKindOrdinal, sample, Optional.empty());
+        }
+
+        private static Track fresh(long projectileVisualId, int munitionKindOrdinal, Sample sample,
+                Optional<Sample> birth) {
+            return new Track(projectileVisualId, munitionKindOrdinal, sample, birth,
                     0.0, 0.0, 0.0, CORRECTION_WINDOW_TICKS, 0.0, 0.0, 1.0, false)
                     .withHeadingFrom(sample);
+        }
+
+        private Track withMunitionKind(int learned) {
+            return learned == munitionKindOrdinal ? this
+                    : new Track(projectileVisualId, learned, latest, previous,
+                            correctionX, correctionY, correctionZ, correctionTicks,
+                            headingX, headingY, headingZ, pinned);
         }
 
         /**

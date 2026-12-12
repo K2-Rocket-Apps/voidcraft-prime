@@ -346,7 +346,9 @@ public final class HelmConsolePresentation {
             targetState = ConsoleState.WARNING;
         }
         return new HelmNavView(
-                ConsoleText.of("voidcraft.console.permille_percent", nav.throttlePermille() / 10),
+                nav.fineHover()
+                        ? ConsoleText.of("voidcraft.helm.throttle.fine", nav.throttlePermille() / 10)
+                        : ConsoleText.of("voidcraft.console.permille_percent", nav.throttlePermille() / 10),
                 nav.throttlePermille(),
                 ConsoleText.of("voidcraft.helm.altitude_line", tenths(nav.altitudeMetres()),
                         signedTenths(nav.verticalSpeedMetresPerSecond())),
@@ -480,6 +482,7 @@ public final class HelmConsolePresentation {
             case EMERGENCY_STOP -> "voidcraft.helm.autopilot.release.emergency_stop";
             case CONTROL_LOST -> "voidcraft.helm.autopilot.release.control_lost";
             case SHIP_UNLOADED -> "voidcraft.helm.autopilot.release.ship_unloaded";
+            case WARP -> "voidcraft.helm.autopilot.release.warp";
         });
     }
 

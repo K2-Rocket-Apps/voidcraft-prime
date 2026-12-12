@@ -15,6 +15,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -48,7 +49,7 @@ public final class ScenarioCrewRoster {
 
     private final Map<ActorKey, ShipKey> crew = new LinkedHashMap<>();
     private final Map<ActorKey, Map<BlockTypeId, Integer>> lockers = new HashMap<>();
-    private final Map<RepairActionKey, RepairMaterial> escrow = new HashMap<>();
+    private final Map<RepairActionKey, List<RepairMaterial>> escrow = new HashMap<>();
     private int consumed;
     private int refunded;
 
@@ -170,8 +171,15 @@ public final class ScenarioCrewRoster {
             @Override
             public Optional<RepairReservation> reserve(RepairActionKey action, RepairToolId tool,
                     RepairMaterial material) {
-                return isCrew(action.actor()) ? reserveFromLocker(action, material) : players.reserve(action, tool,
-                        material);
+                return isCrew(action.actor()) ? reserveFromLocker(action, List.of(material))
+                        : players.reserve(action, tool, material);
+            }
+
+            @Override
+            public Optional<RepairReservation> reserve(RepairActionKey action, RepairToolId tool,
+                    List<RepairMaterial> materials) {
+                return isCrew(action.actor()) ? reserveFromLocker(action, materials)
+                        : players.reserve(action, tool, materials);
             }
 
             @Override
@@ -185,11 +193,12 @@ public final class ScenarioCrewRoster {
 
             @Override
             public void refund(RepairReservation reservation) {
-                RepairMaterial material = escrow.remove(reservation.action());
-                if (material != null) {
+                List<RepairMaterial> materials = escrow.remove(reservation.action());
+                if (materials != null) {
                     if (isCrew(reservation.action().actor())) {
-                        lockers.computeIfAbsent(reservation.action().actor(), ignored -> new HashMap<>())
-                                .merge(material.type(), material.count(), Integer::sum);
+                        Map<BlockTypeId, Integer> locker =
+                                lockers.computeIfAbsent(reservation.action().actor(), ignored -> new HashMap<>());
+                        materials.forEach(material -> locker.merge(material.type(), material.count(), Integer::sum));
                     }
                     refunded++;
                 } else if (!isCrew(reservation.action().actor())) {
@@ -199,14 +208,20 @@ public final class ScenarioCrewRoster {
         };
     }
 
-    private Optional<RepairReservation> reserveFromLocker(RepairActionKey action, RepairMaterial material) {
+    private Optional<RepairReservation> reserveFromLocker(RepairActionKey action, List<RepairMaterial> materials) {
         Map<BlockTypeId, Integer> locker = lockers.getOrDefault(action.actor(), Map.of());
-        int held = locker.getOrDefault(material.type(), 0);
-        if (held < material.count() || escrow.containsKey(action)) {
+        if (escrow.containsKey(action)) {
             return Optional.empty();
         }
-        lockers.get(action.actor()).put(material.type(), held - material.count());
-        escrow.put(action, material);
+        for (RepairMaterial material : materials) {
+            if (locker.getOrDefault(material.type(), 0) < material.count()) {
+                return Optional.empty();
+            }
+        }
+        for (RepairMaterial material : materials) {
+            lockers.get(action.actor()).merge(material.type(), -material.count(), Integer::sum);
+        }
+        escrow.put(action, List.copyOf(materials));
         return Optional.of(new RepairReservation(action));
     }
 }

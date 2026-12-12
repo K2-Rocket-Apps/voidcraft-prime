@@ -65,7 +65,13 @@ class ShipApiSurfaceTest {
             "ShipProximityPort.evaluate",
             "ShipStatePort.frameOf",
             "ShipStatePort.kinematicsOf",
-            "ShipStructureListener.onStructureChanged");
+            "ShipStructureListener.onStructureChanged",
+            // Issue #39, ADR-0163: the planet transfer's engine boundary (lifecycle in P0, world work in P8).
+            "ShipTransferPort.fence",
+            "ShipTransferPort.inspect",
+            "ShipTransferPort.moveOnce",
+            "ShipTransferPort.release",
+            "ShipTransferPort.resume");
 
     /**
      * Every compiled type in the port package, <b>including nested ones</b>.

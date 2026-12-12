@@ -631,6 +631,19 @@ public final class SpaceRuntime {
     }
 
     /**
+     * Every celestial body as the sky draws it, for {@code space bodies} (Issue #40).
+     *
+     * @param x the asking position's x
+     * @param y the asking position's y
+     * @param z the asking position's z
+     * @return display lines
+     */
+    public List<String> bodies(double x, double y, double z) {
+        return service.bodyReport(new WorldPoint(x, y, z), celestialTick(server).tick()).stream()
+                .map(LogText::safe).toList();
+    }
+
+    /**
      * One server tick. Called every server tick, ahead of ADR-0059's slow-motion gate, from the
      * hulls' and players' positions as the server holds them now.
      *
@@ -817,6 +830,18 @@ public final class SpaceRuntime {
                         gameTick);
             }
         }
+    }
+
+    /**
+     * A planet's authoritative frame in the space dimension at one tick (Issue #39's transfer prototype).
+     *
+     * @param body the body
+     * @param tick the server tick
+     * @return its frame and drawn extents, or empty when it is unknown or unplaced
+     */
+    public java.util.Optional<dev.voidcraft.replication.space.SpaceSkyService.PlanetGeometry> planetGeometry(
+            CelestialKey body, long tick) {
+        return service.planetGeometry(body, dev.voidcraft.adapter.fabric.space.SpaceDimension.KEY, tick);
     }
 
     /**
@@ -1102,6 +1127,29 @@ public final class SpaceRuntime {
     /** The celestial clock: the overworld's game time, which survives a restart. */
     private static TickStamp celestialTick(MinecraftServer server) {
         return new TickStamp(server.overworld().getGameTime());
+    }
+
+    /** @return the celestial registry, for navigation to read (ADR-0169 D2) */
+    public dev.voidcraft.domain.space.CelestialRegistry registry() {
+        return service.registry();
+    }
+
+    /**
+     * @param key a body
+     * @return its admitted look, for the Helm map's drawing (ADR-0169 D7)
+     */
+    public Optional<dev.voidcraft.model.celestial.BodyLook> lookOf(CelestialKey key) {
+        return Optional.ofNullable(service.admittedLooks().get(key));
+    }
+
+    /** @return where bodies are, as navigation reads them (ADR-0169 D5) */
+    public dev.voidcraft.domain.navigation.NavigationSpace navigationSpace() {
+        return dev.voidcraft.domain.navigation.NavigationSpace.of(service.registry(), service.layout());
+    }
+
+    /** @return the celestial tick now: the overworld's game time, as the sky and the registry read it */
+    public long celestialTickNow() {
+        return celestialTick(server).tick();
     }
 
     /**

@@ -1,0 +1,73 @@
+package dev.voidcraft.evidence.drone.mixin;
+
+import dev.voidcraft.adapter.fabric.atmosphere.DecompressionStatePacket;
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
+import dev.voidcraft.contract.component.ObserverRelation;
+import dev.voidcraft.evidence.drone.WitnessSelection;
+import dev.voidcraft.model.atmosphere.DecompressionShipView;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.replication.atmosphere.DecompressionProjector;
+import io.netty.buffer.Unpooled;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Optional;
+import net.minecraft.network.FriendlyByteBuf;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Encodes the real carrier's Damage Control projection even on a headless test server. */
+@Mixin(value = DecompressionReplicationHook.class, remap = false)
+abstract class DecompressionWireTrace {
+    @Shadow @Final private VsShipAdapter ships;
+    @Shadow protected abstract Optional<DecompressionShipView> mergedView(ShipKey ship);
+    @Unique private final DecompressionProjector witnessProjector = new DecompressionProjector();
+    @Unique private BufferedWriter wireEvidence;
+
+    @Inject(method = "publish", at = @At("RETURN"))
+    private void witness(Iterable<ShipHandle> activeShips, CallbackInfo ci) {
+        ShipKey ship = WitnessSelection.active;
+        long tick = ships.tick().tick();
+        if (ship == null || tick % 20 != 0 || ships.engineIdFor(ship).isEmpty()) {
+            return;
+        }
+        var projection = witnessProjector.project(this::mergedView, ship, ObserverRelation.OWNER, true);
+        if (!projection.available()) {
+            return;
+        }
+        long engineId = ships.engineIdFor(ship).orElseThrow();
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            DecompressionStatePacket.write(buffer, DecompressionStatePacket.Payload.state(engineId, projection));
+            int bytes = buffer.readableBytes();
+            var decoded = DecompressionStatePacket.read(buffer);
+            if (bytes > DecompressionStatePacket.MAX_ENCODED_BYTES || buffer.readableBytes() != 0
+                    || decoded.shipId() != engineId || decoded.projection().isEmpty()
+                    || decoded.projection().orElseThrow().tasks().size() != projection.tasks().size()
+                    || decoded.projection().orElseThrow().omittedTaskCount() != projection.omittedTaskCount()) {
+                throw new IllegalStateException("Live Damage Control packet failed its wire contract");
+            }
+            if (wireEvidence == null) {
+                wireEvidence = Files.newBufferedWriter(Path.of("decompression-wire.csv"));
+                wireEvidence.write("run,ship,tick,bytes,tasks,omittedTasks,bulkheads,sources\n");
+            }
+            wireEvidence.write(WitnessSelection.run + "," + ship.value() + "," + tick + "," + bytes + ","
+                    + projection.tasks().size() + "," + projection.omittedTaskCount() + ","
+                    + projection.bulkheads().size() + "," + projection.sources().size() + "\n");
+            wireEvidence.flush();
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        } finally {
+            buffer.release();
+        }
+    }
+}

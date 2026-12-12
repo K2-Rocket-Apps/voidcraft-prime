@@ -25,5 +25,8 @@ public enum AutopilotRelease {
     CONTROL_LOST,
 
     /** The ship left the active set: unloaded, fenced, or the server restarted. */
-    SHIP_UNLOADED
+    SHIP_UNLOADED,
+
+    /** The warp drive engaged (ADR-0171): a bubble flies no course, and she drops out with the stick centred. */
+    WARP
 }

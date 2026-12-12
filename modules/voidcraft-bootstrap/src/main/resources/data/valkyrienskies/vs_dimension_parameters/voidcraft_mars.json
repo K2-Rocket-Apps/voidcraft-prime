@@ -1,0 +1,11 @@
+{
+  "dimensionId": "minecraft:dimension:voidcraft:mars",
+  "maxYPos": 1024,
+  "seaLevel": 64,
+  "gravity": [
+    0.0,
+    -3.79,
+    0.0
+  ],
+  "priority": 0
+}

@@ -4,6 +4,7 @@ import dev.voidcraft.application.station.LeaseYield;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.domain.automation.EngagementOrders;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.firecontrol.ArmamentSlots;
 import dev.voidcraft.domain.firecontrol.FireResultLedger;
 import dev.voidcraft.domain.firecontrol.WeaponBankIndex;
 import dev.voidcraft.domain.helm.HelmSystem;
@@ -33,6 +34,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.firecontrol.AimMode;
 import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSelector;
+import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.firecontrol.WeaponBank;
@@ -427,6 +429,11 @@ public final class EngageAllAutomation implements LeaseYield {
     // Reading
     // -----------------------------------------------------------------
 
+    /** Whether Tactical has opted this ship into automatic Nullstar launches. */
+    public boolean nullstarEnabled(ShipKey ship) {
+        return ports.orders().nullstarEnabled(ship);
+    }
+
     /**
      * What one ship's automation is doing.
      *
@@ -547,6 +554,11 @@ public final class EngageAllAutomation implements LeaseYield {
             answers.append(ports.fireResults().salvoOf(running.tactical, sequence)
                     .map(EngageAllAutomation::describe).orElse("seq " + sequence + " unanswered"));
         });
+        if (running.flakPressed >= 0) {
+            answers.append(answers.length() == 0 ? "" : "; ").append("FLAK ");
+            answers.append(ports.fireResults().salvoOf(running.tactical, running.flakPressed)
+                    .map(EngageAllAutomation::describe).orElse("seq " + running.flakPressed + " unanswered"));
+        }
         lines.add(String.format(Locale.ROOT, "  fire: %d energy volleys (%s) and %d torpedo salvo presses, %d"
                 + " presses answered that nothing could fire yet; last answers %s", running.firePresses,
                 running.energyFamilies.isEmpty() ? "no energy mount" : running.energyFamilies, running.salvoPresses,
@@ -681,6 +693,7 @@ public final class EngageAllAutomation implements LeaseYield {
                     + tacticalLease.fault().orElseThrow().code() + ")");
             return;
         }
+        ports.orders().setEngaging(ship, true);
         ended.remove(ship);
         engagement.decide(now, (pursued.isPresent()
                 ? "PURSUE & DESTROY ship#" + pursued.orElseThrow().value()
@@ -713,6 +726,7 @@ public final class EngageAllAutomation implements LeaseYield {
             return;
         }
         engagements.remove(engagement.ship.ship());
+        ports.orders().setEngaging(engagement.ship.ship(), false);
         engagement.decide(now, "stood down, " + end + ": " + reason);
         ports.gateway().release(engagement.tactical, now);
         ports.gateway().release(engagement.helm, now);
@@ -1087,7 +1101,11 @@ public final class EngageAllAutomation implements LeaseYield {
             return;
         }
         EngagementDoctrine doctrine = engagement.doctrine;
-        if (doctrine != null && !engagement.energyFamilies.isEmpty()
+        // Issue #716: a flak cannon is in no bank, so no family press below names it; it is pressed by its own slot.
+        List<ComponentKey> flak = ports.banks().flakMountsOf(engagement.ship.ship());
+        List<ComponentKey> nullstars = ports.orders().nullstarEnabled(engagement.ship.ship())
+                ? ports.banks().nullstarMountsOf(engagement.ship.ship()) : List.of();
+        if (doctrine != null && (!engagement.energyFamilies.isEmpty() || !flak.isEmpty() || !nullstars.isEmpty())
                 && now.tick() - engagement.lastFired >= FIRE_EVERY_TICKS) {
             engagement.lastFired = now.tick();
             engagement.firePresses++;
@@ -1102,6 +1120,24 @@ public final class EngageAllAutomation implements LeaseYield {
                         StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
                         new CommandPayload.BankFirePayload(new BankSelector.Family(family), spread),
                         Purpose.FIRE, now));
+            }
+            for (ComponentKey mount : nullstars) {
+                ports.registry().get(mount, engagement.ship.ship()).value().ifPresent(record ->
+                        submit(engagement, engagement.tactical, engagement.tacticalStation,
+                                StationCommandKinds.WEAPON_REQUEST_FIRE, new CommandTarget.OnComponent(mount),
+                                new CommandPayload.WeaponFireRequestPayload(record.placement().forward()),
+                                Purpose.FIRE, now));
+            }
+            // The planner fires each cannon at the designation or a tracked contact its arc holds, and answers for
+            // it when none does, exactly as for a beam.
+            for (ComponentKey cannon : flak) {
+                int slot = ArmamentSlots.slotOf(ports.registry(), engagement.ship.ship(), FireMount.WEAPON, cannon);
+                if (slot > 0) {
+                    engagement.flakPressed = submit(engagement, engagement.tactical, engagement.tacticalStation,
+                            StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, onShip(engagement),
+                            new CommandPayload.BankFirePayload(new BankSelector.Mount(FireMount.WEAPON, slot), spread),
+                            Purpose.FIRE, now);
+                }
             }
         }
         // A pursuit waits for its one target to lie past a torpedo's arming run; a TRACKED salvo does not, because
@@ -1347,6 +1383,8 @@ public final class EngageAllAutomation implements LeaseYield {
         final ActorKey actor;
         /** Each bank family's last press, by its command's sequence, for {@code inspect combat}. */
         final Map<BankFamily, Long> pressed = new EnumMap<>(BankFamily.class);
+        /** The last flak cannon's press, by its command's sequence, for {@code inspect combat} (Issue #716). */
+        long flakPressed = -1L;
         final SessionKey tactical;
         final SessionKey helm;
         final StationId tacticalStation;

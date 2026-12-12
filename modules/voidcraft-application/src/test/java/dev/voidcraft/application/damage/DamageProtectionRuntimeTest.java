@@ -24,6 +24,21 @@ class DamageProtectionRuntimeTest {
     Path temporary;
 
     @Test
+    void aClaimProtectsAShipThatDidNotDriveTheContact() {
+        var runtime = new DamageProtectionRuntime(temporary.resolve("claims.txt"), UnclaimedShips.OPEN);
+        var target = new ShipHandle(new ShipKey(12), ShipEpoch.INITIAL);
+        var other = new ShipHandle(new ShipKey(13), ShipEpoch.INITIAL);
+        var source = dev.voidcraft.model.damage.ContactSource.ship(
+                new dev.voidcraft.model.space.DimensionKey("minecraft", "overworld"), other);
+        var provenance = DamageProvenance.collision(source);
+        assertEquals(Optional.of(other.ship()), provenance.sourceShip());
+        assertEquals("ALLOW", runtime.policy().evaluateContact(target, provenance).reason());
+        runtime.fileClaims().replace(java.util.Map.of(target.ship(),
+                new DamageClaim(DamageProvenance.ENVIRONMENT_ACTOR, java.util.Set.of())));
+        assertEquals("COLLISION_NOT_RESPONSIBLE", runtime.policy().evaluateContact(target, provenance).reason());
+    }
+
+    @Test
     void liveCompositionStaysClosedUntilAnOperatorInstallsAValidProvider() throws Exception {
         Path file = temporary.resolve("damage-claims.txt");
         DamageProtectionRuntime runtime = new DamageProtectionRuntime(file);

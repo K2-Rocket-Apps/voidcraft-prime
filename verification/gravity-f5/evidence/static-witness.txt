@@ -1,0 +1,77 @@
+[01:21:13] [Server thread/INFO] (voidcraft/f5-witness) F5WITNESS fixture ship=4 feet=BlockPos{x=-28669951, y=140, z=12290050} generators=2
+[01:21:13] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=0 view=THIRD_PERSON_BACK
+[01:21:16] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS auxiliary camera isolation
+[01:21:16] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS release packet handler before next travel tick
+[01:21:18] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=0 group=0 view=THIRD_PERSON_BACK frames=89 models=89
+[01:21:18] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=1 view=THIRD_PERSON_FRONT
+[01:21:23] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=1 group=0 view=THIRD_PERSON_FRONT frames=90 models=90
+[01:21:23] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=2 view=FIRST_PERSON
+[01:21:25] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS normal mouse turn yaw=30.0 pitch=-15.0
+[01:21:28] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=2 group=0 view=FIRST_PERSON frames=90 models=0
+[01:21:28] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=3 view=THIRD_PERSON_BACK
+[01:21:33] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=3 group=1 view=THIRD_PERSON_BACK frames=89 models=89
+[01:21:33] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=4 view=THIRD_PERSON_FRONT
+[01:21:38] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=4 group=1 view=THIRD_PERSON_FRONT frames=90 models=90
+[01:21:38] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=5 view=FIRST_PERSON
+[01:21:43] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=5 group=1 view=FIRST_PERSON frames=90 models=0
+[01:21:43] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=6 view=THIRD_PERSON_BACK
+[01:21:48] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=6 group=2 view=THIRD_PERSON_BACK frames=89 models=89
+[01:21:48] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=7 view=THIRD_PERSON_FRONT
+[01:21:53] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=7 group=2 view=THIRD_PERSON_FRONT frames=89 models=89
+[01:21:53] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=8 view=FIRST_PERSON
+[01:21:58] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=8 group=2 view=FIRST_PERSON frames=90 models=0
+[01:21:58] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=9 view=THIRD_PERSON_BACK
+[01:22:03] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=9 group=3 view=THIRD_PERSON_BACK frames=90 models=90
+[01:22:03] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=10 view=THIRD_PERSON_FRONT
+[01:22:08] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=10 group=3 view=THIRD_PERSON_FRONT frames=90 models=90
+[01:22:08] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=11 view=FIRST_PERSON
+[01:22:13] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=11 group=3 view=FIRST_PERSON frames=90 models=0
+[01:22:13] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=12 view=THIRD_PERSON_BACK
+[01:22:18] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=12 group=4 view=THIRD_PERSON_BACK frames=89 models=89
+[01:22:18] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=13 view=THIRD_PERSON_FRONT
+[01:22:23] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=13 group=4 view=THIRD_PERSON_FRONT frames=90 models=90
+[01:22:23] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=14 view=FIRST_PERSON
+[01:22:28] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=14 group=4 view=FIRST_PERSON frames=90 models=0
+[01:22:28] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=15 view=THIRD_PERSON_BACK
+[01:22:33] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=15 group=5 view=THIRD_PERSON_BACK frames=89 models=89
+[01:22:33] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=16 view=THIRD_PERSON_FRONT
+[01:22:38] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=16 group=5 view=THIRD_PERSON_FRONT frames=89 models=89
+[01:22:38] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=17 view=FIRST_PERSON
+[01:22:43] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=17 group=5 view=FIRST_PERSON frames=90 models=0
+[01:22:43] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=18 view=THIRD_PERSON_BACK
+[01:22:48] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=18 group=6 view=THIRD_PERSON_BACK frames=89 models=0
+[01:22:48] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=19 view=THIRD_PERSON_FRONT
+[01:22:53] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=19 group=6 view=THIRD_PERSON_FRONT frames=90 models=0
+[01:22:53] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=20 view=FIRST_PERSON
+[01:22:58] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=20 group=6 view=FIRST_PERSON frames=89 models=0
+[01:22:58] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=21 view=THIRD_PERSON_BACK
+[01:23:03] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=21 group=7 view=THIRD_PERSON_BACK frames=90 models=90
+[01:23:03] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=22 view=THIRD_PERSON_FRONT
+[01:23:08] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=22 group=7 view=THIRD_PERSON_FRONT frames=89 models=89
+[01:23:08] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=23 view=FIRST_PERSON
+[01:23:13] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=23 group=7 view=FIRST_PERSON frames=90 models=0
+[01:23:13] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=24 view=THIRD_PERSON_BACK
+[01:23:18] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=24 group=8 view=THIRD_PERSON_BACK frames=89 models=89
+[01:23:18] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=25 view=THIRD_PERSON_FRONT
+[01:23:23] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=25 group=8 view=THIRD_PERSON_FRONT frames=89 models=89
+[01:23:23] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=26 view=FIRST_PERSON
+[01:23:28] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=26 group=8 view=FIRST_PERSON frames=89 models=0
+[01:23:28] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=27 view=THIRD_PERSON_BACK
+[01:23:33] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=27 group=9 view=THIRD_PERSON_BACK frames=89 models=89
+[01:23:33] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=28 view=THIRD_PERSON_FRONT
+[01:23:38] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=28 group=9 view=THIRD_PERSON_FRONT frames=90 models=90
+[01:23:38] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=29 view=FIRST_PERSON
+[01:23:43] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=29 group=9 view=FIRST_PERSON frames=89 models=0
+[01:23:43] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=30 view=THIRD_PERSON_BACK
+[01:23:48] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=30 group=10 view=THIRD_PERSON_BACK frames=90 models=90
+[01:23:48] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=31 view=THIRD_PERSON_FRONT
+[01:23:53] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=31 group=10 view=THIRD_PERSON_FRONT frames=89 models=89
+[01:23:53] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=32 view=FIRST_PERSON
+[01:23:58] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=32 group=10 view=FIRST_PERSON frames=90 models=0
+[01:23:58] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=33 view=THIRD_PERSON_BACK
+[01:24:03] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=33 group=11 view=THIRD_PERSON_BACK frames=89 models=89
+[01:24:03] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=34 view=THIRD_PERSON_FRONT
+[01:24:08] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=34 group=11 view=THIRD_PERSON_FRONT frames=90 models=90
+[01:24:08] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS stage=35 view=FIRST_PERSON
+[01:24:13] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS PASS phase=35 group=11 view=FIRST_PERSON frames=90 models=0
+[01:24:13] [Render thread/INFO] (voidcraft/f5-witness) F5WITNESS DONE GPU=NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2

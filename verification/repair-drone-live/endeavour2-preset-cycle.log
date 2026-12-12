@@ -1,0 +1,204 @@
+> forceload add 112 -48 192 112
+[18:29:46] [Server thread/INFO] (Minecraft) Marked [7, -3] chunks in minecraft:overworld from [7, -3] to [12, 7] to be force loaded
+> voidcraftdev ship spawn endeavour2 144 -60 0
+[18:29:48] [Server thread/INFO] (Minecraft) Spawning the Endeavour 2 as spawned ship 2: surveying for clear ground beside you. The scenario, if one is running, is not touched.
+[18:29:48] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step survey: find an empty arena and keep it loaded
+[18:29:48] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Arena: x=144 y=-59 z=48 (33 x 61 blocks, pads at y=-60; 0 chunks kept loaded)
+[18:29:48] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step e2--endeavour-pad: lay a packed-ice pad
+[18:29:49] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step endeavour-2-assemble: Valkyrien Skies to assemble Endeavour 2's plate and Voidcraft to discover it
+[18:29:51] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 2149.5 ms from step survey to endeavour-2-assemble
+[18:29:51] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 3 DISCOVERED
+[18:29:59] [Server thread/INFO] (voidcraft/ownership) lifecycle ship 3 ACTIVE
+[18:30:00] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Endeavour 2 assembled as Endeavour 2=ship#3, plate centre cell(-28661760, 128, 12290047)
+[18:30:00] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step endeavour-2-fit: fit Endeavour 2 with its blocks
+[18:30:00] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Endeavour 2: committed 2388 blocks at hull origin cell(-28661760, 128, 12290047)
+[18:30:00] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step endeavour-2-discovered: discovery to author Endeavour 2's components and consoles
+[18:30:00] [Server thread/INFO] (voidcraft-scenario) [SPAWN] slow tick: 1371.7 ms from step endeavour-2-assemble to endeavour-2-discovered
+[18:30:03] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Endeavour 2 shipyard narrowed from 49 chunks to 8
+[18:30:03] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step e2--endeavour-drone-bays: commission the repair bays
+[18:30:03] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step e2--endeavour-built: announce the ship
+[18:30:03] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Endeavour 2 built: 2388 blocks, 375 components discovered, 11 consoles bound
+[18:30:03] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step e2--setup-engineer: Endeavour 2's crew take their stations
+[18:30:03] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Endeavour 2: crew at helm, engineering
+[18:30:03] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step e2--endeavour-cores: Endeavour 2's engineer to cap every warp core at 450 W (#241)
+[18:30:03] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Endeavour 2: engineer left 4 warp cores at their full rating; none is a standard core that needs a cap (#241, #271)
+[18:30:03] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step e2--endeavour-vertical: Endeavour 2's setup pilot to set her Helm to full-power vertical (ADR-0064 Amendment 1)
+[18:30:05] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Endeavour 2: Up and Down fly at full power; FINE HOVER on her Helm is the 10 m/s hover
+[18:30:05] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step e2--setup-engineer-leaves: stand the setup engineer down
+[18:30:05] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Endeavour 2: the setup engineer stood down; every console is free
+[18:30:05] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step airlock: find the airlock controllers
+[18:30:05] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step spawned: report the spawn
+[18:30:05] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Endeavour 2 spawned as ship#3 at cell(144, -59, 48): 375 components discovered. Her starboard airlock cycles as you walk up to it; every console is free. /voidcraftdev ship despawn 2 takes her away.
+[18:30:05] [Server thread/INFO] (voidcraft-scenario) [SPAWN] Crews at stations. Phase: RUNNING
+> voidcraftdev drones 3
+[18:30:05] [Server thread/INFO] (voidcraft-scenario) [SPAWN] step stands: Endeavour 2 is yours; /voidcraftdev ship despawn 2 takes her away
+[18:30:05] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:05] [Server thread/INFO] (Minecraft) bay drive ticks=7 window=1200 peakActive=0 p50Us=5.56 p95Us=441.64 p99Us=441.64 maxUs=441.64
+[18:30:05] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> data get block -28661757 131 12290033 Items
+[18:30:06] [Server thread/INFO] (Minecraft) -28661757, 131, 12290033 has the following block data: [{Slot: 0b, id: "voidcraft:hull_plating", Count: 32b}, {Slot: 1b, id: "voidcraft:capital_hull_plate", Count: 64b}, {Slot: 2b, id: "voidcraft:capital_hull_plate", Count: 64b}, {Slot: 3b, id: "voidcraft:capital_armor", Count: 32b}, {Slot: 4b, id: "voidcraft:power_conduit", Count: 64b}, {Slot: 5b, id: "voidcraft:component_parts", Count: 64b}, {Slot: 6b, id: "voidcraft:console_parts", Count: 24b}, {Slot: 7b, id: "voidcraft:coolant_conduit", Count: 40b}, {Slot: 8b, id: "voidcraft:fire_suppressant", Count: 32b}, {Slot: 9b, id: "voidcraft:emergency_cable", Count: 16b}]
+> voidcraft protection reload
+[18:30:07] [Server thread/INFO] (Minecraft) Damage claims applied from ./voidcraft-repair-drone-verification/./voidcraft/damage-claims.txt
+> execute if block -28661760 137 12290060 voidcraft:capital_hull_plate
+[18:30:08] [Server thread/INFO] (Minecraft) Test failed
+> gamemode spectator DroneCam
+> time set noon
+> tp DroneCam 155.0 -48.9 31.4 facing 149.5 -52.5 35.5
+[18:30:10] [Server thread/INFO] (Minecraft) Set the time to 6000
+[18:30:10] [Server thread/INFO] (Minecraft) Teleported DroneCam to 155.000000, -48.900000, 31.400000
+> voidcraftdev defense 3 strike dorsal 2400 0
+[18:30:14] [Server thread/INFO] (Minecraft) strike DORSAL cell cell(-28661760, 137, 12290060): damage hit at WorldPoint[x=144.5000035152881, y=-48.900018630474214, z=61.500017448050684]: queued 1 at local cell(-28661760, 138, 12290060) for the next P7/P8 damage resolve
+> voidcraftdev inspect condition 3
+[18:30:15] [Server thread/INFO] (Minecraft) condition: CRITICAL at tick 16050, 2 cause(s)
+[18:30:15] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28661760, 137, 12290060)]]
+[18:30:15] [Server thread/INFO] (Minecraft)   WARNING HULL_DAMAGED ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28661760, 137, 12290060)]]
+[18:30:15] [Server thread/INFO] (Minecraft) unpowered (intact, not fed; no repair task): 0
+[18:30:15] [Server thread/INFO] (Minecraft) damage control tasks: 1
+[18:30:15] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28661760, 137, 12290060) severity 1.00
+> voidcraftdev drones 3
+[18:30:21] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:21] [Server thread/INFO] (Minecraft) bay drive ticks=264 window=1200 peakActive=0 p50Us=3.23 p95Us=11.99 p99Us=218.69 maxUs=441.64
+[18:30:21] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:22] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:22] [Server thread/INFO] (Minecraft) bay drive ticks=280 window=1200 peakActive=0 p50Us=3.23 p95Us=11.99 p99Us=218.69 maxUs=441.64
+[18:30:22] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:24] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:24] [Server thread/INFO] (Minecraft) bay drive ticks=292 window=1200 peakActive=0 p50Us=3.21 p95Us=14.33 p99Us=218.69 maxUs=441.64
+[18:30:24] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:25] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:25] [Server thread/INFO] (Minecraft) bay drive ticks=301 window=1200 peakActive=0 p50Us=3.21 p95Us=11.99 p99Us=175.57 maxUs=441.64
+[18:30:25] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:26] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:26] [Server thread/INFO] (Minecraft) bay drive ticks=321 window=1200 peakActive=0 p50Us=3.19 p95Us=10.69 p99Us=175.57 maxUs=441.64
+[18:30:26] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:27] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:27] [Server thread/INFO] (Minecraft) bay drive ticks=345 window=1200 peakActive=0 p50Us=3.12 p95Us=10.69 p99Us=175.57 maxUs=441.64
+[18:30:27] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:28] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:28] [Server thread/INFO] (Minecraft) bay drive ticks=363 window=1200 peakActive=0 p50Us=3.05 p95Us=10.69 p99Us=175.57 maxUs=441.64
+[18:30:28] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:29] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:29] [Server thread/INFO] (Minecraft) bay drive ticks=376 window=1200 peakActive=0 p50Us=3.01 p95Us=10.69 p99Us=175.57 maxUs=441.64
+[18:30:29] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:31] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:31] [Server thread/INFO] (Minecraft) bay drive ticks=395 window=1200 peakActive=0 p50Us=2.99 p95Us=9.85 p99Us=175.57 maxUs=441.64
+[18:30:31] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:32] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:32] [Server thread/INFO] (Minecraft) bay drive ticks=417 window=1200 peakActive=0 p50Us=2.98 p95Us=9.85 p99Us=46.71 maxUs=441.64
+[18:30:32] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:33] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:33] [Server thread/INFO] (Minecraft) bay drive ticks=446 window=1200 peakActive=0 p50Us=2.92 p95Us=8.14 p99Us=46.71 maxUs=441.64
+[18:30:33] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:34] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:34] [Server thread/INFO] (Minecraft) bay drive ticks=462 window=1200 peakActive=0 p50Us=2.95 p95Us=8.14 p99Us=152.92 maxUs=441.64
+[18:30:34] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:35] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:35] [Server thread/INFO] (Minecraft) bay drive ticks=477 window=1200 peakActive=0 p50Us=2.95 p95Us=10.69 p99Us=170.75 maxUs=441.64
+[18:30:35] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:36] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:36] [Server thread/INFO] (Minecraft) bay drive ticks=490 window=1200 peakActive=0 p50Us=2.95 p95Us=9.85 p99Us=170.75 maxUs=441.64
+[18:30:36] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:37] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:37] [Server thread/INFO] (Minecraft) bay drive ticks=504 window=1200 peakActive=0 p50Us=2.95 p95Us=8.87 p99Us=163.94 maxUs=441.64
+[18:30:37] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:38] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:38] [Server thread/INFO] (Minecraft) bay drive ticks=520 window=1200 peakActive=0 p50Us=2.95 p95Us=8.87 p99Us=170.42 maxUs=441.64
+[18:30:38] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:39] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:39] [Server thread/INFO] (Minecraft) bay drive ticks=534 window=1200 peakActive=0 p50Us=2.95 p95Us=8.87 p99Us=170.42 maxUs=441.64
+[18:30:39] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:40] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:40] [Server thread/INFO] (Minecraft) bay drive ticks=553 window=1200 peakActive=0 p50Us=2.92 p95Us=8.14 p99Us=170.42 maxUs=441.64
+[18:30:40] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:41] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:41] [Server thread/INFO] (Minecraft) bay drive ticks=568 window=1200 peakActive=0 p50Us=2.92 p95Us=8.66 p99Us=170.42 maxUs=441.64
+[18:30:41] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:43] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:43] [Server thread/INFO] (Minecraft) bay drive ticks=579 window=1200 peakActive=0 p50Us=2.92 p95Us=10.69 p99Us=174.22 maxUs=441.64
+[18:30:43] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:44] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:44] [Server thread/INFO] (Minecraft) bay drive ticks=593 window=1200 peakActive=0 p50Us=2.92 p95Us=9.85 p99Us=174.22 maxUs=441.64
+[18:30:44] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:45] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:45] [Server thread/INFO] (Minecraft) bay drive ticks=617 window=1200 peakActive=0 p50Us=2.90 p95Us=11.27 p99Us=170.75 maxUs=441.64
+[18:30:45] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:46] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional.empty
+[18:30:46] [Server thread/INFO] (Minecraft) bay drive ticks=637 window=1200 peakActive=0 p50Us=2.90 p95Us=11.99 p99Us=170.75 maxUs=441.64
+[18:30:46] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:47] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional[MATERIAL_MISSING]
+[18:30:47] [Server thread/INFO] (Minecraft) bay drive ticks=661 window=1200 peakActive=0 p50Us=2.89 p95Us=11.27 p99Us=170.75 maxUs=441.64
+[18:30:47] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=1 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:48] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=250 fault=Optional[MATERIAL_MISSING]
+[18:30:48] [Server thread/INFO] (Minecraft) bay drive ticks=671 window=1200 peakActive=0 p50Us=2.90 p95Us=11.27 p99Us=170.75 maxUs=441.64
+[18:30:48] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=1 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:49] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=POWERING_UP pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional[RepairTaskId[value=5]] held=1 battery=100 health=250 fault=Optional.empty
+[18:30:49] [Server thread/INFO] (Minecraft) bay drive ticks=683 window=1200 peakActive=0 p50Us=2.92 p95Us=11.99 p99Us=170.75 maxUs=441.64
+[18:30:49] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:50] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=POWERING_UP pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional[RepairTaskId[value=5]] held=1 battery=100 health=250 fault=Optional.empty
+[18:30:50] [Server thread/INFO] (Minecraft) bay drive ticks=701 window=1200 peakActive=0 p50Us=2.95 p95Us=11.27 p99Us=170.42 maxUs=441.64
+[18:30:50] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:51] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional[RepairTaskId[value=5]] held=1 battery=100 health=250 fault=Optional.empty
+[18:30:51] [Server thread/INFO] (Minecraft) bay drive ticks=704 window=1200 peakActive=0 p50Us=2.96 p95Us=11.27 p99Us=170.42 maxUs=441.64
+[18:30:51] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:52] [Server thread/INFO] (voidcraft/drone-bay) ship#3 bay#1 LAUNCH stroke=0/104 NO_POWER drive feed Optional[component#1060]
+[18:30:52] [Server thread/INFO] (voidcraft/drone-bay) ship#3 bay#1 LAUNCH stroke=1/104 moving 1
+[18:30:52] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86617545E7, y=130.5, z=1.22900345E7] task=Optional[RepairTaskId[value=5]] held=1 battery=100 health=250 fault=Optional.empty
+[18:30:52] [Server thread/INFO] (Minecraft) bay drive ticks=712 window=1200 peakActive=1 p50Us=2.97 p95Us=19.14 p99Us=255.30 maxUs=8414.72
+[18:30:52] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:52] [Server thread/INFO] (voidcraft/drone-bay) ship#3 bay#1 LAUNCH stroke=19/104 BAY_BUSY outer hatch
+[18:30:52] [Server thread/INFO] (voidcraft/drone-bay) ship#3 bay#1 LAUNCH stroke=19/104 BAY_INTERLOCK outer hatch NOT_EVALUATED differential~0kPa
+[18:30:52] [Server thread/INFO] (voidcraft/drone-bay) ship#3 bay#1 LAUNCH stroke=20/104 moving 20
+[18:30:53] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86617545E7, y=130.5335720048862, z=1.22900345E7] task=Optional[RepairTaskId[value=5]] held=1 battery=100 health=250 fault=Optional.empty
+[18:30:53] [Server thread/INFO] (Minecraft) bay drive ticks=730 window=1200 peakActive=1 p50Us=2.99 p95Us=118.99 p99Us=468.91 maxUs=8414.72
+[18:30:53] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:54] [Server thread/INFO] (voidcraft/drone-bay) ship#3 bay#1 LAUNCH stroke=40/104 moving 40
+[18:30:54] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86617545E7, y=131.3134257643264, z=1.22900345E7] task=Optional[RepairTaskId[value=5]] held=1 battery=100 health=250 fault=Optional.empty
+[18:30:54] [Server thread/INFO] (Minecraft) bay drive ticks=752 window=1200 peakActive=1 p50Us=3.03 p95Us=170.75 p99Us=860.29 maxUs=8414.72
+[18:30:54] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:54] [Server thread/INFO] (voidcraft/drone-bay) ship#3 bay#1 LAUNCH stroke=60/104 moving 60
+[18:30:55] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86617545E7, y=133.19738417037954, z=1.22900345E7] task=Optional[RepairTaskId[value=5]] held=1 battery=100 health=250 fault=Optional.empty
+[18:30:55] [Server thread/INFO] (Minecraft) bay drive ticks=775 window=1200 peakActive=1 p50Us=3.06 p95Us=181.01 p99Us=1049.93 maxUs=8414.72
+[18:30:55] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 3
+[18:30:56] [Server thread/INFO] (voidcraft/drone-bay) ship#3 bay#1 LAUNCH stroke=80/104 moving 80
+[18:30:56] [Server thread/INFO] (voidcraft/drone-bay) ship#3 bay#1 LAUNCH stroke=84/104 BAY_BUSY outer hatch
+[18:30:56] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=PREFLIGHT pose=ModelPoint[x=-2.86617545E7, y=135.5, z=1.22900345E7] task=Optional[RepairTaskId[value=5]] held=1 battery=100 health=250 fault=Optional.empty
+[18:30:56] [Server thread/INFO] (Minecraft) bay drive ticks=794 window=1200 peakActive=1 p50Us=3.12 p95Us=249.07 p99Us=1469.29 maxUs=8414.72
+[18:30:56] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+[18:30:56] [Server thread/INFO] (voidcraft/drone-bay) ship#3 bay#1 LAUNCH stroke=100/104 moving 100
+> voidcraftdev drones 3
+[18:30:56] [Server thread/INFO] (voidcraft/drone-bay) ship#3 bay#1 LAUNCH stroke=104/104 moving 104
+[18:30:57] [Server thread/INFO] (Minecraft) drone Endeavour 2 1 grade=CAPITAL bay=1 state=TRANSIT pose=ModelPoint[x=-2.866175456E7, y=135.5, z=1.22900345E7] task=Optional[RepairTaskId[value=5]] held=1 battery=99 health=250 fault=Optional.empty
+[18:30:57] [Server thread/INFO] (Minecraft) bay drive ticks=815 window=1200 peakActive=1 p50Us=3.17 p95Us=371.81 p99Us=1469.29 maxUs=8414.72
+[18:30:57] [Server thread/INFO] (Minecraft) fleet ship#3 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false

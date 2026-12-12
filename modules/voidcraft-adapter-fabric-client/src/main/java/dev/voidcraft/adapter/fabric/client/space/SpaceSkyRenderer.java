@@ -14,9 +14,11 @@ import dev.voidcraft.client.space.SkyDraw;
 import dev.voidcraft.client.space.SkyScene;
 import dev.voidcraft.client.space.SkySceneCache;
 import dev.voidcraft.client.space.SkySettings;
+import dev.voidcraft.client.space.ViewCone;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import net.fabricmc.fabric.api.client.rendering.v1.DimensionRenderingRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -24,6 +26,7 @@ import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,6 +64,8 @@ public final class SpaceSkyRenderer {
     /** How opaque a glowing disc's corona is where it leaves the disc, before a pulse scales it. */
     private static final float CORONA_ALPHA = 0.55f;
     private static final double AMBIENT = 0.2;
+    /** How much the plain disc's edge is lifted above its night side. */
+    private static final double LIMB = 0.3;
 
     private static final SkySceneCache SCENES = new SkySceneCache();
 
@@ -149,37 +154,28 @@ public final class SpaceSkyRenderer {
                 tesselator.end();
             }
 
-            // ADR-0126 D4: stars, planets and moons as themselves, farthest first.
+            // ADR-0126 D4: stars, planets and moons as themselves, farthest first. The frame's order is the drawing
+            // order: the bodies the sky did not present come before the presented ones (behind them) and every other
+            // glyph after, so each run of glyphs between two celestials is one batch drawn in its place.
             List<SkyDraw> glyphs = new ArrayList<>();
-            CelestialPass celestials = new CelestialPass(pose, settings, frame);
+            CelestialPass celestials = new CelestialPass(pose, settings, frame, viewCone(pose, context));
             for (int i = emitted; i < draws.size(); i++) {
                 SkyDraw draw = draws.get(i);
                 if (draw instanceof SkyDraw.Celestial celestial) {
+                    glyphs(buffer, tesselator, pose, glyphs, basis, seconds);
                     if (!celestials.draw(celestial)) {
-                        glyphs.add(celestial.fallback());
+                        // In its place in the farthest-first order, at the pose the decision judged it by: a small
+                        // far body must not land on top of a nearer cube.
+                        disc(buffer, tesselator, pose, celestials.fallbackFor(celestial), basis, seconds);
                     }
                 } else {
                     glyphs.add(draw);
                 }
             }
-            celestials.finish();
-
-            if (!glyphs.isEmpty()) {
-                RenderSystem.setShader(GameRenderer::getPositionColorShader);
-                RenderSystem.defaultBlendFunc();
-                buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-                try {
-                    for (SkyDraw draw : glyphs) {
-                        if (draw instanceof SkyDraw.Point point) {
-                            triangles(buffer, pose, point, basis);
-                        } else if (draw instanceof SkyDraw.Disc disc) {
-                            disc(buffer, pose, disc, basis, disc.opacityFactor(seconds));
-                        }
-                    }
-                } finally {
-                    tesselator.end();
-                }
-            }
+            celestials.finish(SkyProjectionClientState.current());
+            glyphs(buffer, tesselator, pose, glyphs, basis, seconds);
+            // Issue #43, ADR-0171 D9: the crew's warp stretch and tunnel over the sky, from the warp records alone.
+            dev.voidcraft.adapter.fabric.client.warp.WarpClient.drawSky(pose, seconds);
         } finally {
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             RenderSystem.depthMask(true);
@@ -188,6 +184,73 @@ public final class SpaceSkyRenderer {
             RenderSystem.disableBlend();
             poses.popPose();
         }
+    }
+
+    /** Draws a run of glyphs as one batch, in order, and empties the run. */
+    private static void glyphs(BufferBuilder buffer, Tesselator tesselator, Matrix4f pose, List<SkyDraw> glyphs,
+            Basis basis, double seconds) {
+        if (glyphs.isEmpty()) {
+            return;
+        }
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.defaultBlendFunc();
+        buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        try {
+            for (SkyDraw draw : glyphs) {
+                if (draw instanceof SkyDraw.Point point) {
+                    triangles(buffer, pose, point, basis);
+                } else if (draw instanceof SkyDraw.Disc disc) {
+                    disc(buffer, pose, disc, basis, disc.opacityFactor(seconds));
+                }
+            }
+        } finally {
+            tesselator.end();
+            glyphs.clear();
+        }
+    }
+
+    /** One plain disc as a batch of its own, so it can be drawn between two cubes. */
+    private static void disc(BufferBuilder buffer, Tesselator tesselator, Matrix4f pose, SkyDraw.Disc disc,
+            Basis basis, double seconds) {
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.defaultBlendFunc();
+        buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        try {
+            disc(buffer, pose, disc, basis, disc.opacityFactor(seconds));
+        } finally {
+            tesselator.end();
+        }
+    }
+
+    /** The picture's four corners in normalised device coordinates, on the far plane. */
+    private static final float[][] NDC_CORNERS = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}};
+
+    /**
+     * What the camera sees, as the cone round its look direction that holds its frustum: the forward direction is
+     * the third row of the sky's view rotation, negated, and the cone is the widest of the picture's four corners
+     * unprojected through the whole projection. Vanilla multiplies the hurt tilt, the view bob and the nausea spin and
+     * stretch into the projection, so reading only its two scales could cull a body at the edge of a distorted view.
+     */
+    private static Optional<ViewCone> viewCone(Matrix4f view, WorldRenderContext context) {
+        Matrix4f inverse = new Matrix4f(context.projectionMatrix());
+        if (!Float.isFinite(inverse.determinant()) || inverse.determinant() == 0.0f) {
+            return Optional.empty();
+        }
+        inverse.invert();
+        // View-space points, not world vectors: they stay plain numbers until ViewCone has turned them into angles.
+        double[][] corners = new double[NDC_CORNERS.length][];
+        Vector3f corner = new Vector3f();
+        for (int i = 0; i < NDC_CORNERS.length; i++) {
+            inverse.transformProject(NDC_CORNERS[i][0], NDC_CORNERS[i][1], 1.0f, corner);
+            corners[i] = new double[] {corner.x(), corner.y(), corner.z()};
+        }
+        double length = Math.sqrt((double) view.m02() * view.m02() + (double) view.m12() * view.m12()
+                + (double) view.m22() * view.m22());
+        if (!(length > 1.0e-6)) {
+            return Optional.empty();
+        }
+        WorldVector forward = new WorldVector(-view.m02() / length, -view.m12() / length, -view.m22() / length);
+        return Optional.of(ViewCone.containing(forward, corners));
     }
 
     /** Latitude and longitude steps of the backdrop's sphere. */
@@ -390,7 +453,8 @@ public final class SpaceSkyRenderer {
         }
         double z = Math.sqrt(Math.max(0.0, 1.0 - x * x - y * y));
         double lambert = Math.max(0.0, x * lightRight + y * lightUp + z * lightToward);
-        double brightness = AMBIENT + (1.0 - AMBIENT) * lambert;
+        // A faint lit limb, so a body seen from its night side is a dark ball with an edge, not a hole in the sky.
+        double brightness = Math.min(1.0, AMBIENT + (1.0 - AMBIENT) * lambert + LIMB * (1.0 - z));
         int r = (int) Math.round(((rgb >> 16) & 0xFF) * brightness);
         int g = (int) Math.round(((rgb >> 8) & 0xFF) * brightness);
         int b = (int) Math.round((rgb & 0xFF) * brightness);

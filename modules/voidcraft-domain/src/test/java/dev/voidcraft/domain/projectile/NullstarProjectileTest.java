@@ -54,6 +54,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+/*
+ * ADR-0174 D6: the 250,000 EU round these cases were written against was the capital round; the owner reduced capital
+ * to 100,000 and gave the same round, unchanged, to the strategic class, so the cases follow the round.
+ */
 /** A Nullstar round hands its budget to the contact hook; it never submits a BLAST request. */
 class NullstarProjectileTest {
 
@@ -105,18 +109,20 @@ class NullstarProjectileTest {
     @Test
     void contactCallsHookNotBlastSubmit() {
         DamageProvenance attacker = DamageProvenance.automation(new dev.voidcraft.model.actor.ActorKey(7L), OWNER);
-        spawn(ProjectileTuning.nullstarUnguided(ComponentGrade.CAPITAL), Optional.empty(), 98.0, 0, attacker);
+        spawn(ProjectileTuning.nullstarUnguided(ComponentGrade.STRATEGIC), Optional.empty(), 98.0, 0, attacker);
 
         List<?> submitted = tick(21L);
 
         assertTrue(submitted.isEmpty(), "a Nullstar never submits its own BLAST request");
         assertEquals(1, contacts.size());
         Contact contact = contacts.get(0);
-        assertEquals(ComponentGrade.CAPITAL, contact.grade());
+        assertEquals(ComponentGrade.STRATEGIC, contact.grade());
         assertEquals(250_000, contact.budget());
         assertEquals(Optional.of(TARGET), contact.struck().map(ShipHandle::ship));
         assertEquals(Optional.of(attacker), contact.provenance());
         assertEquals(99.5, contact.impact().x(), 1e-9);
+        assertTrue(contact.context().sparedLauncher().isEmpty(), "armed: nothing is spared");
+        assertTrue(contact.context().fromInsideField(), "it met her hull with no shield face crossed");
         assertTrue(contact.velocity().x() > 0.0);
         assertEquals(1, impacts.size());
         assertFalse(impacts.get(0).worldBlock());
@@ -144,14 +150,18 @@ class NullstarProjectileTest {
     }
 
     @Test
-    void unarmedNullstarAtWorldBlockIsStillADud() {
+    void unarmedNullstarAtANearWorldBlockDetonates() {
         terrain.solidAt(-500.0);
         spawn(ProjectileTuning.nullstarUnguided(ComponentGrade.STANDARD), Optional.empty(), -501.5, 0, null);
 
         tick(1L);
 
-        assertTrue(contacts.isEmpty());
-        assertTrue(terrain.explosions.isEmpty());
+        assertEquals(1, contacts.size(), "a block 1.5 m ahead on the first tick still takes the warhead");
+        assertEquals(Optional.of(OWNER), contacts.get(0).context().sparedLauncher(),
+                "it went off before it armed, so its wave spares the ship that fired it");
+        assertEquals(new WorldPoint(-500.0, 0.5, 0.5), contacts.get(0).impact());
+        assertTrue(contacts.get(0).struck().isEmpty());
+        assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable());
     }
 
     @Test
@@ -182,7 +192,7 @@ class NullstarProjectileTest {
     void homingTurnRateIsCapped() {
         world.registerShip(FAR_TARGET, new WorldPoint(0, 0, 300), WorldVector.ZERO);
         guidance = (observer, target, tick) -> LockQualityView.of(target, LockQuality.FULL, tick);
-        ProjectileTuning capital = ProjectileTuning.nullstar(ComponentGrade.CAPITAL);
+        ProjectileTuning capital = ProjectileTuning.nullstar(ComponentGrade.STRATEGIC);
         spawn(capital, Optional.of(new TargetRef(FAR_TARGET)), 0.0, 0, null);
 
         tick(1L);
@@ -198,11 +208,11 @@ class NullstarProjectileTest {
     void tuningsCarryTheApprovedBudgetsAndFlight() {
         assertEquals(20_000, ProjectileTuning.nullstar(ComponentGrade.LIGHT).warhead().energy());
         assertEquals(60_000, ProjectileTuning.nullstar(ComponentGrade.STANDARD).warhead().energy());
-        assertEquals(250_000, ProjectileTuning.nullstar(ComponentGrade.CAPITAL).warhead().energy());
+        assertEquals(250_000, ProjectileTuning.nullstar(ComponentGrade.STRATEGIC).warhead().energy());
         assertEquals(2_500,
-                ProjectileTuning.nullstar(ComponentGrade.CAPITAL).propulsion().maxTurnMilliDegreesPerTick());
-        assertEquals(576, ProjectileTuning.nullstar(ComponentGrade.CAPITAL).propulsion().maxRangeMetres());
-        assertEquals(20, ProjectileTuning.nullstar(ComponentGrade.CAPITAL).warhead().armDelayTicks());
+                ProjectileTuning.nullstar(ComponentGrade.STRATEGIC).propulsion().maxTurnMilliDegreesPerTick());
+        assertEquals(576, ProjectileTuning.nullstar(ComponentGrade.STRATEGIC).propulsion().maxRangeMetres());
+        assertEquals(20, ProjectileTuning.nullstar(ComponentGrade.STRATEGIC).warhead().armDelayTicks());
         assertEquals(ProjectileTuning.nullstar(ComponentGrade.LIGHT),
                 ProjectileTuning.launchedBy(MunitionKind.NULLSTAR, ComponentGrade.LIGHT));
         assertTrue(ProjectileTuning.nullstarGrade(ProjectileTuning.heavyTorpedoDefaults()).isEmpty());
@@ -223,8 +233,22 @@ class NullstarProjectileTest {
     private List<?> tick(long value) {
         system = new ProjectileSystem(projectiles, guidance, world, world, world,
                 damage, world, ShieldFieldLookup.none(), terrain);
-        system.useNullstarHook((key, grade, budget, dimension, impact, velocity, struck, provenance, tick) ->
-                contacts.add(new Contact(grade, budget, impact, velocity, struck, provenance)));
+        system.useNullstarHook(new NullstarContactHook() {
+            @Override
+            public void onContact(ProjectileKey key, ComponentGrade grade, int budget, DimensionKey dimension,
+                    WorldPoint impact, WorldVector velocity, Optional<ShipHandle> struck,
+                    Optional<DamageProvenance> provenance, TickStamp tick) {
+                onContact(key, grade, budget, dimension, impact, velocity, struck, provenance, tick,
+                        NullstarContactHook.Context.ORDINARY);
+            }
+
+            @Override
+            public void onContact(ProjectileKey key, ComponentGrade grade, int budget, DimensionKey dimension,
+                    WorldPoint impact, WorldVector velocity, Optional<ShipHandle> struck,
+                    Optional<DamageProvenance> provenance, TickStamp tick, NullstarContactHook.Context context) {
+                contacts.add(new Contact(grade, budget, impact, velocity, struck, provenance, context));
+            }
+        });
         system.addEffectHook(new ProjectileEffectHook() {
             @Override
             public void onImpact(ProjectileImpactEvent event) {
@@ -243,7 +267,7 @@ class NullstarProjectileTest {
     }
 
     private record Contact(ComponentGrade grade, int budget, WorldPoint impact, WorldVector velocity,
-            Optional<ShipHandle> struck, Optional<DamageProvenance> provenance) {
+            Optional<ShipHandle> struck, Optional<DamageProvenance> provenance, NullstarContactHook.Context context) {
     }
 
     private static final class TestWorldBlocks implements WorldBlockImpactPort {

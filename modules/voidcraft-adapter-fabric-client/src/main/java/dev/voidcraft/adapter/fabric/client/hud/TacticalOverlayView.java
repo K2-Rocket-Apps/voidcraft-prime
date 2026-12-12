@@ -28,6 +28,8 @@ public final class TacticalOverlayView {
     private ScienceProjection decodedReport;
     private OverlayContacts contacts = OverlayContacts.EMPTY;
     private final OverlayFrame frame = new OverlayFrame();
+    /** Whether the selected contact's bracket and ring are left to the caller's own reticle (Issue #505). */
+    private boolean reticleElsewhere;
     private TacticalOverlayPanel.Prepared prepared;
     private GuiOverlaySurface surface;
 
@@ -49,7 +51,7 @@ public final class TacticalOverlayView {
                     drawTick, drawAccessibility, drawReservedBottom);
         } else {
             TacticalOverlayPanel.renderCompact(surface, drawLeft, drawTop, drawWidth, drawHeight, frame, prepared,
-                    drawLocks, drawTick, drawAccessibility, drawReservedTop);
+                    drawLocks, drawTick, drawAccessibility, drawReservedTop, reticleElsewhere);
         }
     };
 
@@ -145,6 +147,16 @@ public final class TacticalOverlayView {
         drawAccessibility = accessibility;
         // Hundreds of one-pixel fills: outside a managed draw each would flush the GUI buffer on its own.
         graphics.drawManaged(draw);
+    }
+
+    /**
+     * Leaves the selected contact's bracket and lock ring, in the compact layout, to a reticle the caller draws
+     * over the same frame (the main viewscreen's, Issue #505).
+     *
+     * @param elsewhere whether the caller draws it
+     */
+    public void reticleElsewhere(boolean elsewhere) {
+        reticleElsewhere = elsewhere;
     }
 
     /**

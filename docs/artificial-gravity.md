@@ -18,8 +18,10 @@ Design and authority rules are in
   for **40 W**. The USS Cosco carries sixty, two in each pressure zone.
 - Fit two or more on a long ship, on different power buses. If one is destroyed or browns out,
   another still covers the deck.
-- A player is held only while standing over the ship's own deck, within three blocks of it, inside
-  a served generator's field.
+- A player is held only while their collision footprint overlaps the ship's own deck, within the
+  three-cell downward search, inside a served generator's field. Slabs and stairs use their real
+  collision shapes. The field lets go once the whole footprint leaves an edge; torches, signs
+  and fluids do not count as deck.
 
 ## What you will see
 
@@ -28,12 +30,78 @@ Design and authority rules are in
 | Stepping aboard | "Artificial gravity: you are standing on the deck" appears. The deck becomes down; walk, jump, sprint, climb stairs and ladders, or fly in Creative, all relative to the ship. |
 | The ship banks, pitches or turns | Your view tilts with her. You stay standing on the deck. |
 | The ship accelerates | You feel nothing; the dampers absorb it. |
+| F5 rear or front view | Your camera and your own avatar stand along the ship's up. The front view reverses your look within the deck frame. Nearby hull or world blocks shorten the normal four-block camera boom. |
 | A generator is destroyed or unpowered and no other covers you | "Artificial gravity lost" appears. You are back under the world's gravity, with the velocity you had, and slide on a tilted deck. |
 | Walking out an airlock onto open hull | While there is hull under your feet and a field reaches you, you stay on it, like magnetic boots. Step off and you fall normally. |
+
+## Under way
+
+The field holds you at any speed she flies. Your client tells the server where your feet are on her deck every
+tick. The server judges the field from that, not from your world position, which your client works out from its
+own slightly old picture of where she is. Before this fix (Issue #513), walking the deck at speed got you released
+and flung, from about 40 m/s on the Endeavour. See ADR-0079 Amendment 1.
+
+The field still lets you go when you walk off her, when her floor under you is destroyed, when no served generator
+reaches you, and when she is unloaded. A deck or frame that cannot be read for a moment is waited out for about a
+second.
+
+## Inertial dampers (Issue #682)
+
+The same generator carries the ship's inertial damper ([ADR-0079](decisions/0079-artificial-gravity-and-inertial-dampers.md)
+Amendment 4). Ordinary flight never gets through it: every class is rated above the hardest acceleration any hull's
+Helm can give. A crash is different. A damper takes up to its rated acceleration off its crew and absorbs a pulse up to
+its headroom (by default 15 m/s of velocity change for a standard generator, 25 m/s capital), and the rest reaches the
+crew. Headroom comes back at a tenth of the capacity a second while the generator is fed, so a second hit straight
+after the first is damped less.
+
+Capacity scales with the share of its power the generator is served and with its health: a half-fed or half-wrecked
+generator damps half as hard, and an unpowered or destroyed one, which already holds nobody, damps nothing. The damper
+that serves a crew member is the one whose field holds them; two fields overlapping do not add up. Headroom is not
+saved: after a restart every damper is full.
+
+`/voidcraftdev dampers` prints every generator's damper on every loaded ship.
+
+## Crew effects of a crash (Issue #681)
+
+With `gate.crewEffects=true` in `config/voidcraft-collision.properties`, what a hull's dampers cannot absorb of a
+crash reaches the players aboard her (ADR-0079 Amendment 5). Seated crew feel about a third of it, crew standing in a
+field feel the part across the deck in full and the part into the deck at 0.6, and crew aboard with no field feel
+half as much again. The felt change picks a tier: a jolt from 0.5 m/s (nothing yet; E2 adds the shake), a stagger from
+3 m/s (Slowness II), a knockdown from 8 m/s (Slowness IV, Weakness and Nausea) and an injury from 15 m/s (a knockdown
+and up to 12 health). Nobody is moved or teleported. Each player is assessed once a pulse; `collision stats` prints the
+tier counts on its `crew effects #681` line, and the server log has one `crew ...` line on `voidcraft/collision` for
+each assessment.
+
+## Diagnostics
+
+- Every release is logged on `voidcraft/gravity` with its cause: `NO_DECK`, `NO_FIELD`, `NOT_ABOARD`, `SHIP_GONE`,
+  `PLAYER_STATE`, `UNREADABLE` or `OTHER_SHIP`. The line includes your feet in her frame, whether they came from
+  your client's report or your world position, your world position, and her speed. The client logs its own releases
+  on the same logger.
+- `/voidcraftdev gravity` (developer commands, permission level 4) prints how many reports were believed, refused and
+  ignored, how many holds the grace kept, every release by cause, and each online player's hold and last release.
+- `-Dvoidcraft.gravity.pose=off` (forwarded by `runServer`) ignores the reports, as before the fix, for a
+  before-and-after run.
+- `scripts/crew-speed-smoke.sh` is the live check: a real client walks a fast ship's deck
+  ([`verification/issue-513-crew-speed/`](../verification/issue-513-crew-speed/README.md)).
 
 ## Limits
 
 - Other players see you standing world-upright at your spot on the deck. Only your own view tilts.
 - Water and lava aboard behave as air while the field holds you.
-- Third-person view stays world-upright.
+- Your own F5 avatar follows the deck; other clients still see a world-upright avatar. Torso yaw follows the held
+  look directly, without vanilla's world-space torso lag. Vanilla shadows, fire and debug hitbox drawing retain
+  their world-space behavior; the simulation hitbox is unchanged.
 - Mobs, dropped items and projectiles are not affected by the field.
+
+## Third-person rendering
+
+Issue [#742](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/742) extends the first-person render frame to
+both F5 views. The camera and avatar use interpolated ship-local feet through the ship's render transform. The
+simulated entity's base is deliberately one world eye-height below the held eye and cannot serve as the avatar's
+deck origin. Only the local avatar's model stack and angle inputs are changed, including its armor and held-item
+layers. Inventory previews and secondary hull cameras keep their own rendering paths.
+
+The Helm and seated chase views retain priority. A server release disables the gravity render pose immediately,
+including between the release packet and the next movement tick. No physics, membership or hitbox rule changes.
+See [verification and remaining evidence](../verification/gravity-f5/README.md).

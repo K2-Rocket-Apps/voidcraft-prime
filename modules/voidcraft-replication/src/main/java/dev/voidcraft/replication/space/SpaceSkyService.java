@@ -34,7 +34,9 @@ import dev.voidcraft.domain.space.TransitionRecoveryReport;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.celestial.CelestialBody;
 import dev.voidcraft.model.celestial.BodyLook;
+import dev.voidcraft.model.celestial.BodyPresentation;
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.celestial.CelestialProjection;
 import dev.voidcraft.model.celestial.LodPolicy;
 import dev.voidcraft.model.celestial.SpaceLod;
 import dev.voidcraft.model.celestial.SystemDescriptor;
@@ -58,6 +60,8 @@ import dev.voidcraft.model.space.SpaceResult;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.celestial.OrbitElements;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -113,6 +117,7 @@ public final class SpaceSkyService {
     private final ContentInterest contentInterest;
     private final AppearanceTable appearances = new AppearanceTable();
     private final LookTable looks = new LookTable();
+    private List<ContentCatalog.Refusal> lookRefusals = List.of();
     private List<VisualClearance.KeepClear> keepClear = List.of();
     private final LodPolicy lodPolicy;
     private final SpaceInterestManager interest;
@@ -444,6 +449,7 @@ public final class SpaceSkyService {
         VisualClearance.Admission clearance = VisualClearance.admit(contents.looks(), registry, layout,
                 newCatalog.regions(), newCatalog.curated(), keepClear);
         looks.replace(clearance.looks());
+        lookRefusals = clearance.refusals();
         refusals.addAll(clearance.refusals());
         this.catalog = Optional.of(newCatalog);
         this.planner = newPlanner;
@@ -600,6 +606,79 @@ public final class SpaceSkyService {
     }
 
     /**
+     * A planet's authoritative body frame in the space dimension at one tick (Issue #39): its world centre, its
+     * analytic orbital velocity (never a difference of metre-rounded positions), its spin, and its drawn half-extent
+     * and atmosphere in world metres from its admitted look. Empty when the body is unknown, unplaced, or has no
+     * anchored ancestor. A moon's velocity includes its planet's (ADR-0176 D5a).
+     *
+     * @param key the body
+     * @param dimension the space dimension the frame is expressed in
+     * @param tick the server tick
+     * @return the frame and extents
+     */
+    public Optional<PlanetGeometry> planetGeometry(CelestialKey key, DimensionKey dimension, long tick) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(dimension, "dimension");
+        Optional<CelestialBody> found = registry.body(key);
+        if (found.isEmpty() || found.orElseThrow().orbit().isEmpty()) {
+            return Optional.empty();
+        }
+        CelestialBody body = found.orElseThrow();
+        OrbitElements orbit = body.orbit().orElseThrow();
+        Optional<SystemDescriptor> system = registry.system(body.system());
+        SpaceResult<WorldPoint> centre = registry.worldPositionOf(key, tick, layout);
+        if (system.isEmpty() || !centre.isAvailable()) {
+            return Optional.empty();
+        }
+        long compression = system.orElseThrow().metresPerWorldMetre();
+        BodyLook look = looks.of(key, body.kind());
+        double radius = (double) look.drawnRadiusMetres(body.radiusMetres()) / compression;
+        double atmosphere = radius * look.atmosphereThicknessPermille() / 1_000.0;
+        Optional<WorldVector> velocity = orbitalVelocity(body, tick, compression, 0);
+        if (velocity.isEmpty()) {
+            return Optional.empty();
+        }
+        var frame = dev.voidcraft.domain.planet.PlanetTransforms.spinningFrame(
+                key, dimension, tick, centre.orElseThrow(), velocity.orElseThrow(), look);
+        return Optional.of(new PlanetGeometry(frame, radius, atmosphere));
+    }
+
+    /**
+     * A body's analytic velocity in world metres a second: its own orbit's plus its parent's, down to an anchored body
+     * (ADR-0176 D5a: a moon's frame follows its planet). Empty for an unknown or unplaced parent, or a chain deeper
+     * than any real system's.
+     */
+    private Optional<WorldVector> orbitalVelocity(CelestialBody body, long tick, long compression, int depth) {
+        if (body.isAnchored()) {
+            return Optional.of(new WorldVector(0, 0, 0));
+        }
+        if (body.orbit().isEmpty() || depth > 4) {
+            return Optional.empty();
+        }
+        OrbitElements orbit = body.orbit().orElseThrow();
+        Optional<CelestialBody> parent = registry.body(orbit.parent());
+        if (parent.isEmpty()) {
+            return Optional.empty();
+        }
+        return orbitalVelocity(parent.orElseThrow(), tick, compression, depth + 1).map(parentVelocity ->
+                dev.voidcraft.domain.planet.PlanetTransforms.orbitVelocity(orbit, tick, compression, parentVelocity));
+    }
+
+    /**
+     * One body's frame and drawn extents in world metres.
+     *
+     * @param frame the body frame at the tick
+     * @param radiusMetres the drawn cube's half-extent
+     * @param atmosphereMetres the drawn atmosphere's thickness above a face
+     */
+    public record PlanetGeometry(dev.voidcraft.model.planet.PlanetFrames.BodyFrame frame, double radiusMetres,
+            double atmosphereMetres) {
+        public PlanetGeometry {
+            Objects.requireNonNull(frame, "frame");
+        }
+    }
+
+    /**
      * What the server knows about one key: a region, a type, a curated object, or a procedural object
      * (planned afresh from the pin, never invented), with its distance and level of detail from a
      * position, and an explanation when the key does not name anything.
@@ -614,6 +693,86 @@ public final class SpaceSkyService {
         Objects.requireNonNull(from, "from");
         return catalog.map(content -> ContentInspector.inspect(inspectionState(), content, key, from))
                 .orElse(List.of("space content is not running"));
+    }
+
+    /**
+     * Every celestial body as the sky draws it (Issue #40's diagnostics), for {@code space bodies}: where it is,
+     * how it is turned and at what game time, what it would look like from a position and at which level of detail,
+     * and whether its look was admitted or refused, with the reason. It reads the registry and the look table and
+     * changes nothing.
+     *
+     * @param from where the observer is
+     * @param tick the server tick
+     * @return display lines, one body per line
+     */
+    public List<String> bodyReport(WorldPoint from, long tick) {
+        Objects.requireNonNull(from, "from");
+        List<String> lines = new ArrayList<>();
+        lines.add("celestial bodies at tick " + tick + ", seen from (" + Math.round(from.x()) + ", "
+                + Math.round(from.y()) + ", " + Math.round(from.z()) + "); looks are admitted or refused by "
+                + "VisualClearance, and a refused look is drawn at the true radius");
+        // What the server would really tell an observer there: the sectors it considers, the visibility floor and the
+        // per-sky caps all apply, so this asks the interest manager instead of re-deriving a part of its answer.
+        Map<CelestialKey, CelestialProjection> told = new HashMap<>();
+        SpaceResult<dev.voidcraft.domain.space.InterestSet> sky = interest.project(from, radiusSectors, tick);
+        if (sky.isAvailable()) {
+            for (CelestialProjection projection : sky.orElseThrow().bodies()) {
+                told.put(projection.key(), projection);
+            }
+        }
+        for (CelestialBody body : registry.bodies()) {
+            lines.add(bodyLine(body, from, tick, told.get(body.key())));
+        }
+        for (ContentCatalog.Refusal refusal : lookRefusals) {
+            lines.add("look refused: " + refusal.key() + " " + refusal.code() + ": " + refusal.detail());
+        }
+        return lines;
+    }
+
+    private String bodyLine(CelestialBody body, WorldPoint from, long tick, CelestialProjection sent) {
+        BodyLook look = looks.of(body.key(), body.kind());
+        String declared = looks.all().containsKey(body.key()) ? "look admitted" : lookRefusals.stream()
+                .anyMatch(refusal -> refusal.key().equals(body.key())) ? "look REFUSED, drawn at the true radius"
+                : "no look declared, plain";
+        StringBuilder line = new StringBuilder(body.key().toString()).append(" ").append(body.kind())
+                .append(" ").append(look.category().id()).append(" (").append(declared).append("): ");
+        SpaceResult<WorldPoint> at = registry.worldPositionOf(body.key(), tick, layout);
+        if (!at.isAvailable()) {
+            return line.append("not placeable in the space dimension at this tick").toString();
+        }
+        WorldPoint centre = at.orElseThrow();
+        long compression = registry.system(body.system()).map(SystemDescriptor::metresPerWorldMetre).orElse(1L);
+        double radius = (double) look.drawnRadiusMetres(body.radiusMetres()) / compression;
+        double distance = centre.minus(from).length();
+        line.append(String.format(java.util.Locale.ROOT, "frame centre (%.0f, %.0f, %.0f) m, drawn radius %.0f m",
+                centre.x(), centre.y(), centre.z(), radius));
+        if (look.rotationPeriodTicks() > 0) {
+            double turned = 2.0 * Math.PI * (Math.floorMod(tick + look.rotationPhaseTicks(),
+                    look.rotationPeriodTicks()) / (double) look.rotationPeriodTicks());
+            line.append(String.format(java.util.Locale.ROOT, ", spin %d ticks a turn, tilt %d mrad, turned %.3f rad",
+                    look.rotationPeriodTicks(), look.axialTiltMilliradians(), turned));
+        } else {
+            line.append(", does not turn");
+        }
+        // The wire carries the night side in steps of 25 permille, and that is what a client draws.
+        line.append(String.format(java.util.Locale.ROOT, ", night %d permille (a client draws %d)",
+                look.nightLightPermille(), BodyPresentation.of(look, new WorldVector(0.0, 1.0, 0.0), 0.0, 0.0,
+                        Optional.empty(), 0).nightLight() * BodyLook.NIGHT_LIGHT_STEP_PERMILLE));
+        if (!(distance > 0.0) || !(radius > 0.0)) {
+            return line.append("; coincides with the observer").toString();
+        }
+        double angular = Math.atan2(radius, distance);
+        line.append(String.format(java.util.Locale.ROOT, "; %.2f degrees across from here, ",
+                2.0 * Math.toDegrees(angular)));
+        if (sent == null) {
+            line.append("NOT told to an observer there (outside the sectors the server considers, or below the "
+                    + "visibility floor)");
+        } else {
+            line.append("told as ").append(sent.lod()).append(sent.presentation()
+                    .map(presentation -> ", presented (depth rank " + presentation.depthRank() + ")")
+                    .orElse(", not presented (a sky presents its seven largest)"));
+        }
+        return line.toString();
     }
 
     private ContentInspector.State inspectionState() {
@@ -1098,6 +1257,17 @@ public final class SpaceSkyService {
                 state.centreY(), state.centreZ(), world, maxCells, catalog.get().band());
         return new AuditReport(true, audit.refused() ? "the object's box is over the limit of " + maxCells + " cells"
                 : "", record, Optional.of(audit));
+    }
+
+    /**
+     * The celestial registry, for navigation to read (ADR-0169 D2): its catalog is built from it and its routes are
+     * planned over its pure ephemeris. Read only, on the server thread; nothing but this service writes it.
+     *
+     * @return the registry
+     */
+    public CelestialRegistry registry() {
+        requireBooted();
+        return registry;
     }
 
     /** @return what a world save should hold now */

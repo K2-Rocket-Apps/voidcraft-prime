@@ -84,6 +84,7 @@ public final class EndeavourTwoHull {
         family(table, WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES);
         family(table, WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES);
         family(table, WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, WeaponTypes.NULLSTAR_GRADES);
+        family(table, WeaponTypes.FLAK_CANNON_BLOCK, WeaponTypes.FLAK_GRADES);
         family(table, LauncherTypes.LAUNCHER_MOUNT_BLOCK, LauncherTypes.GRADES);
         family(table, LauncherTypes.MAGAZINE_BLOCK, LauncherTypes.GRADES);
         family(table, PointDefenseTypes.MOUNT_BLOCK, PointDefenseTypes.GRADES);
@@ -97,6 +98,8 @@ public final class EndeavourTwoHull {
         family(table, SensorTypes.SURVEY_ARRAY_BLOCK, SensorTypes.GRADES);
         family(table, AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, AtmosphereTypes.LIFE_SUPPORT_GRADES);
         family(table, GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
+        family(table, dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK,
+                dev.voidcraft.domain.warp.WarpCoilTypes.GRADES);
         family(table, HullFieldTypes.EMITTER_BLOCK, HullFieldTypes.GRADES);
         family(table, CloakingDeviceTypes.DEVICE_BLOCK, CloakingDeviceTypes.GRADES);
         family(table, ComputerCoreTypes.CORE_BLOCK, ComputerCoreTypes.GRADES);

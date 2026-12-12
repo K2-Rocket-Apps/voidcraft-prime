@@ -78,6 +78,12 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         ENDEAVOUR("endeavour", SandboxScenario.ENDEAVOUR, new ArenaPlan(-16, 16, -24, 36, 24)),
         /** Endeavour 2: the Endeavour with everything with a capital twin refitted to CAPITAL. */
         ENDEAVOUR_2("endeavour2", EndeavourTwoHull.SHIP_NAME, new ArenaPlan(-16, 16, -24, 36, 24)),
+        /** Endeavour 3: all graded equipment replaced with STANDARD. */
+        ENDEAVOUR_3("endeavour3", EndeavourThreeHull.SHIP_NAME, new ArenaPlan(-16, 16, -24, 36, 24)),
+        /** Endeavour 4: every graded system refitted SUPERCAPITAL (ADR-0174). */
+        ENDEAVOUR_4("endeavour4", EndeavourFourHull.SHIP_NAME, new ArenaPlan(-16, 16, -24, 36, 24)),
+        /** Endeavour 5: every graded system refitted STRATEGIC (ADR-0174). */
+        ENDEAVOUR_5("endeavour5", EndeavourFiveHull.SHIP_NAME, new ArenaPlan(-16, 16, -24, 36, 24)),
         /** The sandbox's shielded target drone, with its one beam turret. */
         DRONE("drone", SandboxScenario.DRONE, new ArenaPlan(-10, 10, -8, 8, 16)),
         /** The USS Strake: ~10k-block STANDARD blade escort with phasers and a tractor. */
@@ -87,7 +93,14 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         /** The USS Tempest (Issue #337): the capital sister ship, streamed in as the sandbox streams her. */
         TEMPEST("tempest", HullProfile.TEMPEST.shipKey(), CoscoSandbox.hullArena(HullProfile.TEMPEST)),
         /** The USS Bastion: the capital assault warship, streamed in a section at a time as the Tempest is. */
-        BASTION("bastion", BastionHull.SHIP_NAME, SandboxScenario.BASTION_ARENA);
+        BASTION("bastion", BastionHull.SHIP_NAME, SandboxScenario.BASTION_ARENA),
+        /** The four-deck STANDARD multipurpose cruiser. */
+        HORIZON("horizon", HorizonHull.SHIP_NAME, new ArenaPlan(-25, 25, -48, 45, 30)),
+        /** The USS Thessaly: ADR-0174's original supercapital line-breaker. */
+        THESSALY("thessaly", ThessalyHull.SHIP_NAME, SandboxScenario.THESSALY_ARENA),
+        /** The USS Concordance: ADR-0174's original strategic flagship. */
+        CONCORDANCE("concordance", ConcordanceHull.SHIP_NAME, SandboxScenario.CONCORDANCE_ARENA),
+        AETERNUM("aeternum", AeternumFrame.NAME, SandboxScenario.AETERNUM_ARENA);
 
         final String id;
         final String shipName;
@@ -106,6 +119,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
 
     private final ScenarioSystems systems;
     private final ScenarioStage stage;
+    private final HangarService hangars;
     private final Map<Integer, Spawned> spawned = new LinkedHashMap<>();
     private int nextRun = 1;
     private long ticks;
@@ -137,6 +151,11 @@ public final class ShipSpawnService implements DevShipSpawnControl {
      * @param stage the world, whose ship creation and deletion a spawn uses
      */
     public ShipSpawnService(ScenarioSystems systems, ScenarioStage stage) {
+        this(systems, stage, null);
+    }
+
+    public ShipSpawnService(ScenarioSystems systems, ScenarioStage stage, HangarService hangars) {
+        this.hangars = hangars;
         this.systems = Objects.requireNonNull(systems, "systems");
         this.stage = Objects.requireNonNull(stage, "stage");
     }
@@ -441,7 +460,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
      * A spawn's steps. The switch over {@link Kind} has no default: a kind added without a build is a
      * compile error here, not a drone built under another kind's name.
      */
-    private static List<ScenarioStep> steps(Kind kind, int number, ScenarioRun run) {
+    private List<ScenarioStep> steps(Kind kind, int number, ScenarioRun run) {
         List<ScenarioStep> steps = new ArrayList<>();
         Standing standing = switch (kind) {
             case ENDEAVOUR -> {
@@ -464,6 +483,36 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 yield new Standing("Endeavour 2 is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
             }
+            case ENDEAVOUR_3 -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip ship = new CrewedShip(EndeavourThreeHull.SHIP_NAME);
+                SandboxScenario.Keeper keeper = SandboxScenario.endeavourThreeKeeper();
+                run.monitor(keeper::observe);
+                steps.addAll(SandboxScenario.endeavourThree(ship));
+                steps.add(keeper.find(ship));
+                yield new Standing("Endeavour 3 is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
+            }
+            case ENDEAVOUR_4 -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip ship = new CrewedShip(EndeavourFourHull.SHIP_NAME);
+                SandboxScenario.Keeper keeper = SandboxScenario.refitKeeper(EndeavourFourHull.SHIP_NAME);
+                run.monitor(keeper::observe);
+                steps.addAll(SandboxScenario.endeavourFour(ship));
+                steps.add(keeper.find(ship));
+                yield new Standing("Endeavour 4 is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
+            }
+            case ENDEAVOUR_5 -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip ship = new CrewedShip(EndeavourFiveHull.SHIP_NAME);
+                SandboxScenario.Keeper keeper = SandboxScenario.refitKeeper(EndeavourFiveHull.SHIP_NAME);
+                run.monitor(keeper::observe);
+                steps.addAll(SandboxScenario.endeavourFive(ship));
+                steps.add(keeper.find(ship));
+                yield new Standing("Endeavour 5 is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
+            }
             case STRAKE -> {
                 steps.add(ScenarioBuild.survey(RINGS));
                 CrewedShip strake = new CrewedShip(SandboxScenario.STRAKE);
@@ -475,6 +524,16 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 steps.add(keeper.find(strake));
                 yield new Standing("the Strake is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
+            }
+            case HORIZON -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip horizon = new CrewedShip(HorizonHull.SHIP_NAME);
+                SandboxScenario.Keeper keeper = SandboxScenario.horizonKeeper();
+                run.monitor(keeper::observe);
+                steps.addAll(SandboxScenario.horizonBuild());
+                steps.add(keeper.find(horizon));
+                yield new Standing("the Horizon is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Board through her starboard airlock; every console is free.", "her");
             }
             case DRONE -> {
                 steps.add(ScenarioBuild.survey(RINGS));
@@ -513,6 +572,30 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 steps.add(keeper.find(bastion));
                 yield new Standing("the Bastion is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Her D4 airlocks cycle as you walk up to them; every console is free.", "her");
+            }
+            case THESSALY, CONCORDANCE -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                String shipName = kind == Kind.THESSALY ? ThessalyHull.SHIP_NAME : ConcordanceHull.SHIP_NAME;
+                CrewedShip ship = new CrewedShip(shipName);
+                SandboxScenario.Keeper keeper = SandboxScenario.originalKeeper(shipName);
+                run.monitor(keeper::observe);
+                steps.addAll(kind == Kind.THESSALY ? SandboxScenario.thessaly(ship)
+                        : SandboxScenario.concordance(ship));
+                steps.add(ScenarioBuild.keepGroundLoaded());
+                steps.add(keeper.find(ship));
+                yield new Standing(shipName + " is yours; /voidcraftdev ship despawn " + number + " takes her away",
+                        " Her airlocks cycle as you walk up to them; every console is free.", "her");
+            }
+            case AETERNUM -> {
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip ship = new CrewedShip(AeternumFrame.NAME);
+                SandboxScenario.Keeper keeper = SandboxScenario.originalKeeper(ship.name());
+                run.monitor(keeper::observe);
+                steps.addAll(SandboxScenario.aeternum(ship, hangars));
+                steps.add(ScenarioBuild.keepGroundLoaded());
+                steps.add(keeper.find(ship));
+                yield new Standing(ship.name() + " is yours; /voidcraftdev ship despawn " + number
+                        + " takes her away", " Three bridges, four electrical buses and two shuttle bays.", "her");
             }
             case TEMPEST -> {
                 HullProfile profile = HullProfile.TEMPEST;

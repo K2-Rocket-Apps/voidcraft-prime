@@ -1,0 +1,33 @@
+{
+  "preset": "endeavour3",
+  "ship": 4,
+  "worldOrigin": [
+    0,
+    -59,
+    272
+  ],
+  "damage": "developer exterior blast",
+  "target": "-28657664 137 12290060",
+  "initialStores": {
+    "barrels": [
+      236
+    ],
+    "locker": 0,
+    "aboard": 0
+  },
+  "finalStores": {
+    "barrels": [
+      235
+    ],
+    "locker": 0,
+    "aboard": 0
+  },
+  "consumed": 1,
+  "returnSamples": [
+    {
+      "state": "DOCKED_IDLE",
+      "drone": "Endeavour 3 1 grade=STANDARD bay=1 state=DOCKED_IDLE pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=100 health=100 fault=Optional.empty"
+    }
+  ],
+  "launchEvidence": "endeavour3-preset-cycle.log"
+}

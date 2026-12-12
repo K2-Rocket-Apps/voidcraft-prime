@@ -37,6 +37,11 @@ public final class HullRegistrations {
      */
     public static final Block CAPITAL_ARMOR_BLOCK = block(MapColor.COLOR_GRAY, 18.0f, 36.0f);
     public static final Block CAPITAL_HULL_PLATE_BLOCK = block(MapColor.COLOR_LIGHT_GRAY, 8.0f, 18.0f);
+    /** ADR-0174: harder to mine, as each is harder to cut. */
+    public static final Block SUPERCAPITAL_ARMOR_BLOCK = block(MapColor.COLOR_GRAY, 24.0f, 48.0f);
+    public static final Block SUPERCAPITAL_HULL_PLATE_BLOCK = block(MapColor.COLOR_LIGHT_GRAY, 11.0f, 24.0f);
+    public static final Block STRATEGIC_ARMOR_BLOCK = block(MapColor.COLOR_BLACK, 32.0f, 64.0f);
+    public static final Block STRATEGIC_HULL_PLATE_BLOCK = block(MapColor.COLOR_GRAY, 14.0f, 30.0f);
 
     /** Issue #271's lettering paint: {@code hull_plate}'s strength, near-black and off-white. */
     public static final Block HULL_MARKING_BLOCK = block(MapColor.COLOR_BLACK, 5.0f, 12.0f);
@@ -60,6 +65,10 @@ public final class HullRegistrations {
         register(HullIds.LIGHT_STRIP, LIGHT_STRIP_BLOCK);
         register(HullIds.CAPITAL_ARMOR, CAPITAL_ARMOR_BLOCK);
         register(HullIds.CAPITAL_HULL_PLATE, CAPITAL_HULL_PLATE_BLOCK);
+        register(HullIds.SUPERCAPITAL_ARMOR, SUPERCAPITAL_ARMOR_BLOCK);
+        register(HullIds.SUPERCAPITAL_HULL_PLATE, SUPERCAPITAL_HULL_PLATE_BLOCK);
+        register(HullIds.STRATEGIC_ARMOR, STRATEGIC_ARMOR_BLOCK);
+        register(HullIds.STRATEGIC_HULL_PLATE, STRATEGIC_HULL_PLATE_BLOCK);
         register(HullIds.HULL_MARKING, HULL_MARKING_BLOCK);
         register(HullIds.HULL_MARKING_LIGHT, HULL_MARKING_LIGHT_BLOCK);
     }

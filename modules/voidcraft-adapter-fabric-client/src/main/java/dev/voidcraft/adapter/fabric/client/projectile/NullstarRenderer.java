@@ -87,7 +87,10 @@ public final class NullstarRenderer {
         double size = switch (fx.grade) {
             case LIGHT -> 4.0;
             case STANDARD -> 7.0;
-            case CAPITAL -> 12.0;
+            case CAPITAL -> 10.0;
+            // ADR-0174: the two larger rounds flash wider, as the capital round did before it was reduced.
+            case SUPERCAPITAL -> 14.0;
+            case STRATEGIC -> 18.0;
         };
         var rot = context.camera().rotation();
         org.joml.Vector3f left = new org.joml.Vector3f(1, 0, 0).rotate(rot);

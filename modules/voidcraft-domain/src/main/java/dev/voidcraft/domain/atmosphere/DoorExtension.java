@@ -22,7 +22,8 @@ import java.util.Objects;
  * @param open whether gas currently crosses the door
  * @param controlMode the durable crew-selected control policy
  */
-public record DoorExtension(boolean open, DoorControlMode controlMode) implements ComponentExtension {
+public record DoorExtension(boolean open, DoorControlMode controlMode, ComponentTypeId typeId)
+        implements ComponentExtension {
 
     /** Schema version 2: one position byte and one control-mode byte. */
     public static final int SCHEMA_VERSION = 2;
@@ -31,7 +32,17 @@ public record DoorExtension(boolean open, DoorControlMode controlMode) implement
     public static final DoorExtension CLOSED =
             new DoorExtension(false, DoorControlMode.MANUAL_CLOSED);
 
+    public static final DoorExtension LEAF_CLOSED =
+            new DoorExtension(false, DoorControlMode.MANUAL_CLOSED, AtmosphereTypes.BAY_LEAF);
+
+    public DoorExtension(boolean open, DoorControlMode controlMode) {
+        this(open, controlMode, AtmosphereTypes.DOOR);
+    }
+
     public DoorExtension {
+        if (!AtmosphereTypes.isAtmosphereType(typeId)) {
+            throw new IllegalArgumentException("unexpected aperture type " + typeId);
+        }
         Objects.requireNonNull(controlMode, "controlMode");
         if (controlMode == DoorControlMode.MANUAL_OPEN && !open) {
             throw new IllegalArgumentException("manual-open control mode requires an open door");
@@ -39,11 +50,6 @@ public record DoorExtension(boolean open, DoorControlMode controlMode) implement
         if (controlMode == DoorControlMode.MANUAL_CLOSED && open) {
             throw new IllegalArgumentException("manual-closed control mode requires a closed door");
         }
-    }
-
-    @Override
-    public ComponentTypeId typeId() {
-        return AtmosphereTypes.DOOR;
     }
 
     @Override
@@ -71,16 +77,16 @@ public record DoorExtension(boolean open, DoorControlMode controlMode) implement
         DoorControlMode nextMode = controlMode == DoorControlMode.AUTOMATIC
                 ? DoorControlMode.AUTOMATIC
                 : (nextOpen ? DoorControlMode.MANUAL_OPEN : DoorControlMode.MANUAL_CLOSED);
-        return new DoorExtension(nextOpen, nextMode);
+        return new DoorExtension(nextOpen, nextMode, typeId);
     }
 
     /** Apply a crew control policy, including its immediate manual position. */
     public DoorExtension withControlMode(DoorControlMode nextMode) {
         Objects.requireNonNull(nextMode, "nextMode");
         return switch (nextMode) {
-            case MANUAL_OPEN -> new DoorExtension(true, nextMode);
-            case MANUAL_CLOSED -> new DoorExtension(false, nextMode);
-            case AUTOMATIC -> controlMode == nextMode ? this : new DoorExtension(open, nextMode);
+            case MANUAL_OPEN -> new DoorExtension(true, nextMode, typeId);
+            case MANUAL_CLOSED -> new DoorExtension(false, nextMode, typeId);
+            case AUTOMATIC -> controlMode == nextMode ? this : new DoorExtension(open, nextMode, typeId);
         };
     }
 }

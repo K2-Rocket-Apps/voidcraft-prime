@@ -1,5 +1,7 @@
 package dev.voidcraft.replication.bridge;
 
+import dev.voidcraft.contract.bridge.HelmImpactProjection;
+import dev.voidcraft.contract.bridge.HelmWarningProjection;
 import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.domain.atmosphere.DecompressionSystem;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
@@ -16,6 +18,7 @@ import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.shield.ShieldPowerView;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.replication.station.CrewNames;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -49,6 +52,10 @@ import java.util.function.Function;
  *     (Issue #283); empty where no Helm target is wired
  * @param tow whether each hull is towing another or held by one (Issue #276), for its Helm's tow row;
  *     {@link TowState#NONE} for every hull where no tractor system is wired
+ * @param impact each hull's last collision while it is recent (Issue #685), for its Helm's IMPACT line; empty for
+ *     every hull where no collision driver is wired
+ * @param warning each hull's collision warning from what her own sensors and ground probe know (Issue #685), for her
+ *     Helm; empty for every hull where no warning is wired
  */
 public record BridgeReadoutSources(
         BridgeAlertSystem alerts,
@@ -66,9 +73,15 @@ public record BridgeReadoutSources(
         ShipConditionSystem.BreachCells breaches,
         Optional<ShipConditionSystem> condition,
         Optional<NavigableContacts> navigation,
-        Function<ShipKey, TowState> tow) {
+        Function<ShipKey, TowState> tow,
+        Function<ShipKey, Optional<HelmImpactProjection>> impact,
+        Function<ShipKey, Optional<HelmWarningProjection>> warning,
+        Function<ShipKey, List<dev.voidcraft.contract.bridge.DamperRowProjection>> dampers) {
 
     public BridgeReadoutSources {
+        Objects.requireNonNull(dampers, "dampers");
+        Objects.requireNonNull(warning, "warning");
+        Objects.requireNonNull(impact, "impact");
         Objects.requireNonNull(navigation, "navigation");
         Objects.requireNonNull(tow, "tow");
         Objects.requireNonNull(alerts, "alerts");
@@ -85,6 +98,76 @@ public record BridgeReadoutSources(
         Objects.requireNonNull(decompression, "decompression");
         Objects.requireNonNull(breaches, "breaches");
         Objects.requireNonNull(condition, "condition");
+    }
+
+    /** The sources before Engineering's damper rows (Issue #682): no hull shows any. */
+    public BridgeReadoutSources(
+            BridgeAlertSystem alerts,
+            HelmSystem helm,
+            ComponentRegistry components,
+            ReactorThermalSystem reactors,
+            StationProtocol stations,
+            StationRegistry registry,
+            CrewNames names,
+            ShieldSystem shields,
+            HazardSystem hazards,
+            RepairSystem repairs,
+            Function<ShipKey, Optional<ShieldPowerView>> shieldPower,
+            Optional<DecompressionSystem> decompression,
+            ShipConditionSystem.BreachCells breaches,
+            Optional<ShipConditionSystem> condition,
+            Optional<NavigableContacts> navigation,
+            Function<ShipKey, TowState> tow,
+            Function<ShipKey, Optional<HelmImpactProjection>> impact,
+            Function<ShipKey, Optional<HelmWarningProjection>> warning) {
+        this(alerts, helm, components, reactors, stations, registry, names, shields, hazards, repairs, shieldPower,
+                decompression, breaches, condition, navigation, tow, impact, warning, ship -> List.of());
+    }
+
+    /** The sources before the Helm's collision warning (Issue #685): no hull is warned. */
+    public BridgeReadoutSources(
+            BridgeAlertSystem alerts,
+            HelmSystem helm,
+            ComponentRegistry components,
+            ReactorThermalSystem reactors,
+            StationProtocol stations,
+            StationRegistry registry,
+            CrewNames names,
+            ShieldSystem shields,
+            HazardSystem hazards,
+            RepairSystem repairs,
+            Function<ShipKey, Optional<ShieldPowerView>> shieldPower,
+            Optional<DecompressionSystem> decompression,
+            ShipConditionSystem.BreachCells breaches,
+            Optional<ShipConditionSystem> condition,
+            Optional<NavigableContacts> navigation,
+            Function<ShipKey, TowState> tow,
+            Function<ShipKey, Optional<HelmImpactProjection>> impact) {
+        this(alerts, helm, components, reactors, stations, registry, names, shields, hazards, repairs, shieldPower,
+                decompression, breaches, condition, navigation, tow, impact, ship -> Optional.empty());
+    }
+
+    /** The sources before Issue #685: no hull reports a collision to its Helm. */
+    public BridgeReadoutSources(
+            BridgeAlertSystem alerts,
+            HelmSystem helm,
+            ComponentRegistry components,
+            ReactorThermalSystem reactors,
+            StationProtocol stations,
+            StationRegistry registry,
+            CrewNames names,
+            ShieldSystem shields,
+            HazardSystem hazards,
+            RepairSystem repairs,
+            Function<ShipKey, Optional<ShieldPowerView>> shieldPower,
+            Optional<DecompressionSystem> decompression,
+            ShipConditionSystem.BreachCells breaches,
+            Optional<ShipConditionSystem> condition,
+            Optional<NavigableContacts> navigation,
+            Function<ShipKey, TowState> tow) {
+        this(alerts, helm, components, reactors, stations, registry, names, shields, hazards, repairs, shieldPower,
+                decompression, breaches, condition, navigation, tow, ship -> Optional.empty(),
+                ship -> Optional.empty());
     }
 
     /**

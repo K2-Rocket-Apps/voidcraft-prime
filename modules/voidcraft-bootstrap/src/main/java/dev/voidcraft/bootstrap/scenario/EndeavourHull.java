@@ -236,6 +236,20 @@ public final class EndeavourHull {
      */
     public static final BlockCell COMPUTER_CORE = new BlockCell(6, 2, -4);
 
+    /**
+     * Her warp drive (Issue #43, ADR-0171 D2): eight light warp coils, two on each flank of each nacelle where the blue
+     * grilles glow, so the nacelles are what lights up when she charges. They are fed by a conduit from the {@code z =
+     * -12} branch's wall column, along the wall to {@code z = -10}, out through the pylon and into the nacelle's core.
+     */
+    public static final List<BlockCell> WARP_COILS = List.of(
+            new BlockCell(-11, 6, -11), new BlockCell(-11, 6, -10), new BlockCell(-13, 6, -11),
+            new BlockCell(-13, 6, -10), new BlockCell(11, 6, -11), new BlockCell(11, 6, -10),
+            new BlockCell(13, 6, -11), new BlockCell(13, 6, -10));
+
+    /** The class of block Endeavour 1's coils are built in; Endeavour 2 and 3 refit them. */
+    static final BlockTypeId WARP_COIL = dev.voidcraft.domain.component.GradedBlocks.variant(
+            dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK, dev.voidcraft.model.component.ComponentGrade.LIGHT);
+
     // ------------------------------------------------------------------ outside
 
     public static final BlockCell BEAM = new BlockCell(0, 3, 26);
@@ -248,6 +262,18 @@ public final class EndeavourHull {
 
     static final BlockTypeId NULLSTAR_LIGHT =
             GradedBlocks.variant(WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, ComponentGrade.LIGHT);
+    /**
+     * The light flak cannon (Issue #716): a dorsal turret on her spine, aft of the dorsal engines and
+     * the dorsal camera, facing up so its 70 degree half-arc covers the whole upper hemisphere above
+     * her deck line and clears every block of her own. It sits on the last cell of {@link #FLAK_FEED},
+     * which carries the dorsal trunk at {@code (0, 6, 2)} aft along the spine.
+     */
+    public static final BlockCell FLAK = new BlockCell(0, 7, -2);
+    /** The spine conduit feeding {@link #FLAK}, laid in her dorsal skin from the dorsal trunk aft. */
+    public static final List<BlockCell> FLAK_FEED = List.of(new BlockCell(0, 6, 1), new BlockCell(0, 6, 0),
+            new BlockCell(0, 6, -1), new BlockCell(0, 6, -2));
+
+    static final BlockTypeId FLAK_LIGHT = GradedBlocks.variant(WeaponTypes.FLAK_CANNON_BLOCK, ComponentGrade.LIGHT);
     public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-3, 3, 22), new BlockCell(-3, 2, 23));
     public static final BlockCell SURVEY_ARRAY = new BlockCell(-1, 5, 22);
     public static final BlockCell SEARCH_ARRAY = new BlockCell(1, 5, 22);
@@ -367,6 +393,28 @@ public final class EndeavourHull {
         return List.copyOf(cells);
     }
 
+    /**
+     * Fits {@link #WARP_COILS} and their feed after the exterior is laid, so the nacelles' plating cannot cover them.
+     */
+    private static void warpDrive(Blueprint ship) {
+        for (int side : new int[] {-1, 1}) {
+            // Up the wall column of the z = -12 branch, along the wall to the pylon's root row.
+            ship.set(new BlockCell(side * 7, 4, -12), CONDUIT);
+            ship.set(new BlockCell(side * 7, 4, -11), CONDUIT);
+            ship.set(new BlockCell(side * 7, 4, -10), CONDUIT);
+            ship.set(new BlockCell(side * 7, 5, -10), CONDUIT);
+            // Out along the pylon to under the nacelle's inboard flank, and up into its core.
+            for (int x = 8; x <= NACELLE_X; x++) {
+                ship.set(new BlockCell(side * x, NACELLE_Y - 1, -10), CONDUIT);
+            }
+            ship.set(new BlockCell(side * NACELLE_X, NACELLE_Y, -10), CONDUIT);
+            ship.set(new BlockCell(side * NACELLE_X, NACELLE_Y, -11), CONDUIT);
+        }
+        for (BlockCell coil : WARP_COILS) {
+            ship.set(coil, WARP_COIL);
+        }
+    }
+
     /** The main hull's half-width at a row, or -1 where the main hull does not reach. */
     static int halfWidth(int z) {
         if (z < STERN || z > FRONT) {
@@ -407,10 +455,13 @@ public final class EndeavourHull {
         power(ship);
         outside(ship);
         exterior(ship);
+        flak(ship);
+        warpDrive(ship);
         // Plan section 7.3, step 4: her rooms by name, for the transporter's landing markers.
         ship.name(new BlockCell(0, 2, BRIDGE_BULKHEAD + 2), "BRIDGE");
         ship.name(new BlockCell(0, 2, (ENGINEERING_BULKHEAD + BRIDGE_BULKHEAD) / 2), "MIDSHIPS");
         ship.name(new BlockCell(0, 2, ENGINEERING_BULKHEAD - 3), "ENGINEERING");
+        PresetDroneBays.ENDEAVOUR.install(ship);
         return ship;
     }
 
@@ -756,6 +807,17 @@ public final class EndeavourHull {
         for (int z = 2; z <= 4; z++) {
             ship.set(new BlockCell(0, 6, z), CONDUIT);
         }
+    }
+
+    /**
+     * Issue #716: her dorsal flak turret and its feed. Laid after the exterior skin, because the feed
+     * replaces four cells of the spine's plate stripe, exactly as the dorsal trunk ahead of it does.
+     */
+    private static void flak(Blueprint ship) {
+        for (BlockCell feed : FLAK_FEED) {
+            ship.set(feed, CONDUIT);
+        }
+        ship.set(FLAK, FLAK_LIGHT, BlockFacing.UP);
     }
 
     private static void branch(Blueprint ship, int z, int fromX, int toX) {

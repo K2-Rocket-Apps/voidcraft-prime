@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "heat=0": {
+      "model": "voidcraft:block/reactor_core_supercapital"
+    },
+    "heat=1": {
+      "model": "voidcraft:block/reactor_core_supercapital"
+    },
+    "heat=2": {
+      "model": "voidcraft:block/reactor_core_supercapital"
+    },
+    "heat=3": {
+      "model": "voidcraft:block/reactor_core_supercapital"
+    }
+  }
+}

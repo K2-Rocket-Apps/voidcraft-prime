@@ -174,7 +174,8 @@ class ShipConditionIntegrationTest {
                 break;
             }
             for (RepairTask task : open) {
-                harness.roster.stock(crew, task.recipe().material().type(), task.recipe().material().count());
+                task.recipe().materials().forEach(material ->
+                        harness.roster.stock(crew, material.type(), material.count()));
                 RepairActionKey action = new RepairActionKey(crew, sequence++);
                 harness.repairs.start(new RepairRequest(action, task.id(), task.target()), harness.tick());
             }

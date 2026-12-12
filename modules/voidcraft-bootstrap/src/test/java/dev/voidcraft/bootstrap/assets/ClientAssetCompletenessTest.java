@@ -48,6 +48,7 @@ import dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations;
 import dev.voidcraft.adapter.fabric.weapon.WeaponIds;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.client.audio.CombatCueProfile;
+import dev.voidcraft.client.audio.SoundSet;
 import dev.voidcraft.model.audio.CombatCue;
 import java.io.IOException;
 import java.io.InputStream;
@@ -121,11 +122,21 @@ final class ClientAssetCompletenessTest {
     // ADR-0152 raised it from 256 KiB for the transporter's nine cues (about 62 KiB, render-transporter-sounds.py), and
     // its Amendment 15 to 384 KiB for the rest of plan section 15.1's cues (emergency_recall, intruder_alert,
     // inhibitor_blocked, and the loops to come), every one of them synthesized Ogg Vorbis at the set's quality.
-    private static final long MAX_TOTAL_SOUND_BYTES = 384 * 1024;
+    // Issue #716 raised it to 448 KiB for the flak cannon's seven cues (about 58 KiB, render-flak-sounds.py, encoded at
+    // libvorbis quality 0), which the 384 KiB set had no room left for.
+    // The recorded sound set (scripts/render-recorded-sounds.py) raised it to 768 KiB: seventeen cues layered from
+    // CC0 recordings (about 235 KiB, libvorbis quality 2), and the eight samples they replaced are kept under
+    // sounds/classic/ for the viewer's "use old sounds" setting rather than deleted.
+    // The rest of the recorded set raised it again, to 1536 KiB: twenty-eight more cues (turret motors, charging,
+    // venting, hull breach, explosions aboard, decompression, ship ambience loops, doors, the airlock, reactor start
+    // and stop, the Nullstar in flight, phaser and beam classes), about 590 KiB. The ambience loops are several
+    // seconds each because a short loop is heard repeating.
+    private static final long MAX_TOTAL_SOUND_BYTES = 1536 * 1024;
 
     private static final int TICKS_PER_SECOND = 20;
 
     private static final Class<?>[] ID_CLASSES = {
+        dev.voidcraft.adapter.fabric.assembly.AssemblyIds.class,
         RepairIds.class,
         BridgeIds.class,
         EwarIds.class,
@@ -147,8 +158,11 @@ final class ClientAssetCompletenessTest {
         DefenseIds.class,
         dev.voidcraft.adapter.fabric.transporter.TransporterIds.class,
         PersonalCombatIds.class,
+        dev.voidcraft.adapter.fabric.warp.WarpIds.class,
+        dev.voidcraft.adapter.fabric.drone.RepairDroneIds.class,
     };
     private static final Class<?>[] REGISTRATION_CLASSES = {
+        dev.voidcraft.adapter.fabric.assembly.AssemblyRegistrations.class,
         RepairRegistrations.class,
         BridgeRegistrations.class,
         EwarRegistrations.class,
@@ -170,6 +184,8 @@ final class ClientAssetCompletenessTest {
         DefenseRegistrations.class,
         PersonalCombatRegistrations.class,
         dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations.class,
+        dev.voidcraft.adapter.fabric.warp.WarpRegistrations.class,
+        dev.voidcraft.adapter.fabric.drone.RepairDroneRegistrations.class,
     };
 
     @Test
@@ -233,7 +249,14 @@ final class ClientAssetCompletenessTest {
                     failures.add("Sound event " + id + " for " + cue + " is not in the voidcraft namespace");
                 }
                 eventPaths.add(id.getPath());
-                totalBytes += requireCueAssets(failures, sounds, lang, cue, id, referenced);
+                totalBytes += requireCueAssets(failures, sounds, lang, cue, id, referenced, SoundSet.RECORDED);
+            }
+            // A cue whose sample was replaced keeps its old one under a second key, which the viewer's "use old
+            // sounds" setting plays. It is held to everything the cue's own entry is: caption, reach, mono, length.
+            for (CombatCue cue : SoundSet.classicSamples()) {
+                ResourceLocation classic = new ResourceLocation(NAMESPACE, SoundSet.classicPath(cue));
+                eventPaths.add(classic.getPath());
+                totalBytes += requireCueAssets(failures, sounds, lang, cue, classic, referenced, SoundSet.CLASSIC);
             }
             for (String key : sounds.keySet()) {
                 if (!eventPaths.contains(key)) {
@@ -258,7 +281,8 @@ final class ClientAssetCompletenessTest {
             JsonObject lang,
             CombatCue cue,
             ResourceLocation id,
-            Set<String> referenced) {
+            Set<String> referenced,
+            SoundSet set) {
         JsonElement entry = sounds.get(id.getPath());
         if (entry == null || !entry.isJsonObject()) {
             failures.add("Missing sounds.json entry for " + id);
@@ -295,6 +319,10 @@ final class ClientAssetCompletenessTest {
                 continue;
             }
             String resource = "sounds/" + path + ".ogg";
+            if (path.startsWith("classic/") != (set == SoundSet.CLASSIC)) {
+                failures.add("The sounds.json entry for " + id + " names " + name + "; a classic entry plays only "
+                        + "files under sounds/classic/, and no other entry may");
+            }
             referenced.add(resource);
             URL url = ClientAssetCompletenessTest.class.getClassLoader()
                     .getResource("assets/" + NAMESPACE + "/" + resource);
@@ -302,7 +330,7 @@ final class ClientAssetCompletenessTest {
                 failures.add("Missing sound file assets/" + NAMESPACE + "/" + resource + " named by " + id);
                 continue;
             }
-            bytes += requireValidOgg(failures, url, resource, cue);
+            bytes += requireValidOgg(failures, url, resource, cue, set);
         }
         return bytes;
     }
@@ -353,7 +381,8 @@ final class ClientAssetCompletenessTest {
      *
      * @return the file size in bytes
      */
-    private static long requireValidOgg(List<String> failures, URL url, String resource, CombatCue cue) {
+    private static long requireValidOgg(
+            List<String> failures, URL url, String resource, CombatCue cue, SoundSet set) {
         byte[] bytes;
         try (InputStream in = url.openStream()) {
             bytes = in.readAllBytes();
@@ -376,7 +405,7 @@ final class ClientAssetCompletenessTest {
         }
         double seconds = (double) info.totalSamples() / info.sampleRate();
         if (!cue.looping()) {
-            CombatCueProfile profile = CombatCueProfile.oneShot(cue);
+            CombatCueProfile profile = CombatCueProfile.oneShot(cue, set);
             long ticks = (long) Math.ceil(seconds / profile.minPitch() * TICKS_PER_SECOND);
             if (ticks > profile.maxDurationTicks()) {
                 failures.add("Sound file " + resource + " lasts " + ticks + " ticks at its lowest pitch, over the "

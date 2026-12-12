@@ -132,6 +132,8 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     private final long openedNanos = System.nanoTime();
     private long lastFrameNanos = openedNanos;
     private SystemsDisplayLayout layout = SystemsDisplayLayout.of(640, 360);
+    private HoloButton fleetChip;
+    private final java.util.Map<Integer, Rect> droneMarks = new java.util.LinkedHashMap<>();
     private ScienceProjection plottedReport;
     private ContactPlot plot = ContactPlot.EMPTY;
     private ShipSystemsClientState.Received seen;
@@ -160,6 +162,12 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         // Not centred: the panel leaves room under itself for the ship-alert strip.
         this.leftPos = layout.panel().x();
         this.topPos = layout.panel().y();
+        Rect chip = droneChip();
+        fleetChip = addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.drones.tab"), b -> {
+            if (minecraft != null) {
+                minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.drone.DroneConsoleScreen(this, menu, 0));
+            }
+        }).bounds(chip.x(), chip.y(), chip.width(), chip.height()).build().accent(0xC7986D));
         Rect page = dev.voidcraft.client.viewscreen.ViewerPanelLayout.pageArea(layout.viewport());
         viewer.layout(page.x(), page.y(), page.width(), page.height());
         if (crewPage) {
@@ -292,6 +300,8 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         int bubbleRgb = ShieldImpactPalette.bubbleRgb(accessibility, colour) & 0xFFFFFF;
         drawTitleBar(graphics, alerts.isPresent(), shipAlert, bubbleRgb, accessibility);
         drawAuthorizeChip(graphics);
+        updateDroneChip();
+        droneMarks.clear();
         if (crewPage) {
             crew.render(graphics, font, layout.viewport(), mouseX, mouseY);
             drawTabs(graphics, mouseX, mouseY, bubbleRgb);
@@ -338,6 +348,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                     ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility));
         } else {
             drawFooter(graphics, footer);
+            drawDroneMarks(graphics);
         }
 
         chips = systems.map(projection -> SystemsDisplayChips.of(projection, shown, contactCount)).orElse(List.of());
@@ -352,10 +363,40 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        drawWarpLine(graphics);
         if (!viewerPage && !crewPage && inHologram(mouseX, mouseY)) {
-            schematic.hoverAt(mouseX, mouseY)
-                    .ifPresent(lines -> graphics.renderComponentTooltip(font, lines, mouseX, mouseY));
+            var selected = droneAt(mouseX, mouseY);
+            if (selected.isPresent()) {
+                var d = selected.get();
+                List<Component> lines = List.of(Component.literal(d.designation()),
+                        Component.translatable("voidcraft.drones.marker", d.grade(), d.bay().value(),
+                                d.state().name().replace('_', ' ')),
+                        Component.translatable("voidcraft.drones.marker_select"));
+                graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+            } else {
+                schematic.hoverAt(mouseX, mouseY)
+                        .ifPresent(lines -> graphics.renderComponentTooltip(font, lines, mouseX, mouseY));
+            }
         }
+    }
+
+    /**
+     * The drive's state under the display's bottom edge while she has one to show (Issue #43): the same headline as the
+     * crew's HUD strip, from the same record, so the Captain sees the field charge and the lane run without leaving the
+     * systems display. W opens the warp panel.
+     */
+    private void drawWarpLine(GuiGraphics graphics) {
+        dev.voidcraft.client.warp.WarpVisuals warp = dev.voidcraft.adapter.fabric.client.warp.WarpClient.visuals();
+        if (!warp.strip(System.nanoTime())) {
+            return;
+        }
+        String line = Component.translatable("voidcraft.captain.warp_line", warp.headline()).getString();
+        // Under the panel, right-aligned: the header has the mode's title and the left of the strip under the panel
+        // carries the ship's alerts.
+        int x = leftPos + imageWidth - font.width(line) - 4;
+        int y = topPos + imageHeight + 3;
+        graphics.fill(x - 3, y - 2, x + font.width(line) + 3, y + font.lineHeight + 1, 0xC0001020);
+        graphics.drawString(font, line, x, y, 0xFF7FE6FF);
     }
 
     @Override
@@ -381,6 +422,14 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && minecraft != null) {
+            var selected = droneAt(mouseX, mouseY);
+            if (selected.isPresent()) {
+                minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.drone.DroneConsoleScreen(this, menu,
+                        selected.get().id().slot()));
+                return true;
+            }
+        }
         if (button == 0 && authorizeChip().contains(mouseX, mouseY)) {
             send(dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity.BUTTON_CAPTAIN_AUTHORIZE_INVOLUNTARY);
             return true;
@@ -430,6 +479,17 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         // otherwise page shortcuts (V, 1-8, arrows). Without this, typing a name like Player2 leaves Crew.
         if (crewPage && getFocused() == crew.field(font) && crew.fieldFocused()) {
             return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+        if (keyCode == GLFW.GLFW_KEY_M) {
+            // Issue #43: the Helm's star map, over this console, to look at (ships, planets, routes).
+            minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.navigation.HelmNavigationMapScreen(this));
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_W) {
+            // The warp panel (Issue #43): the Captain's own CONFIRM and ABORT, over this console as the star map is.
+            minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen(this,
+                    dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen.From.CAPTAIN));
+            return true;
         }
         if (keyCode == GLFW.GLFW_KEY_0 || keyCode == GLFW.GLFW_KEY_KP_0) {
             setCrewPage(!crewPage);
@@ -579,6 +639,48 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         int width = font.width(label) + 10;
         Rect firstTab = layout.tabs().get(0);
         return new Rect(layout.panel().right() - width - 8, firstTab.y() - 15, width, 12);
+    }
+
+    private Rect droneChip() {
+        return new Rect(layout.panel().x() + 8, authorizeChip().y(), 96, 12);
+    }
+
+    private void updateDroneChip() {
+        menu.drones().report.ifPresentOrElse(report -> fleetChip.setMessage(Component.translatable(
+                "voidcraft.drones.msd",
+                report.units().stream().filter(u -> u.drone().state().away()).count(), report.capacity())),
+                () -> fleetChip.setMessage(Component.translatable("voidcraft.drones.tab")));
+    }
+
+    private Optional<dev.voidcraft.model.drone.DroneView> droneAt(double x, double y) {
+        return menu.drones().report.stream().flatMap(r -> r.units().stream()).map(row -> row.drone())
+                .filter(d -> Optional.ofNullable(droneMarks.get(d.id().slot())).filter(mark -> mark.contains(x, y))
+                        .isPresent()).findFirst();
+    }
+
+    private void drawDroneMarks(GuiGraphics graphics) {
+        var report = menu.drones().report.orElse(null);
+        if (report == null || schematic.lastCamera() == null) {
+            return;
+        }
+        Rect stage = layout.stage();
+        for (var row : report.units()) {
+            var drone = row.drone();
+            if (drone.state() == dev.voidcraft.model.drone.DroneState.DESTROYED) {
+                continue;
+            }
+            var p = drone.pose();
+            double[] point = schematic.lastCamera().project(p.x(), p.y(), p.z());
+            int x = (int) Math.round(point[0]);
+            int y = (int) Math.round(point[1]);
+            if (point[2] < -1 || point[2] > 1 || !stage.contains(x - 4, y - 4) || !stage.contains(x + 14, y + 4)) {
+                continue;
+            }
+            int color = drone.fault().isPresent() ? 0xFFFF9B64 : 0xFF8BE4B0;
+            graphics.renderOutline(x - 2, y - 2, 5, 5, color);
+            graphics.drawString(font, Integer.toString(drone.id().slot()), x + 4, y - 4, color);
+            droneMarks.put(drone.id().slot(), new Rect(x - 4, y - 5, 18, 10));
+        }
     }
 
     private void drawAuthorizeChip(GuiGraphics graphics) {

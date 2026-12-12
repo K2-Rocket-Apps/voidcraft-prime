@@ -1,0 +1,41 @@
+package dev.voidcraft.adapter.fabric.client.seat.holo;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Collections;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
+import org.slf4j.LoggerFactory;
+public final class RigMeasure {
+    private static boolean hidden;
+    private static long worldNs;
+    private static long worldCpuStart;
+    private static long worldCpuNs;
+    private static long hudCpuStart;
+    private static final java.lang.management.ThreadMXBean THREAD = java.lang.management.ManagementFactory.getThreadMXBean();
+    private static long deadline;
+    private static final ArrayList<Long> samples = new ArrayList<>();
+    private static final ArrayList<Long> cpuSamples = new ArrayList<>();
+    public static void register() { ClientTickEvents.END_CLIENT_TICK.register(c -> {
+        boolean next = Files.exists(c.gameDirectory.toPath().resolve("rig-hidden"));
+        if (next != hidden) { hidden = next; samples.clear(); cpuSamples.clear(); deadline=0; LoggerFactory.getLogger("rig-measure").info("RIG mode={}",hidden ? "hidden-hud" : "visible"); }
+    }); }
+    static boolean hidden() { return hidden; }
+    static long worldStart() { worldCpuStart=THREAD.getCurrentThreadCpuTime(); return System.nanoTime(); }
+    static void worldEnd(long start) { worldNs=System.nanoTime()-start; worldCpuNs=THREAD.getCurrentThreadCpuTime()-worldCpuStart; }
+    static long hudStart() { hudCpuStart=THREAD.getCurrentThreadCpuTime(); return System.nanoTime(); }
+    static void hudEnd(long start) {
+        if (!SeatClientState.seated() || !SeatHoloRenderer.cockpitHud() || hidden) { deadline=0; samples.clear(); cpuSamples.clear(); return; }
+        long now=System.nanoTime();
+        long cpuNow=THREAD.getCurrentThreadCpuTime();
+        if (deadline==0) { deadline=now+120_000_000_000L; samples.clear(); cpuSamples.clear(); LoggerFactory.getLogger("rig-measure").info("RIG start cpu_supported={} cpu_enabled={}",THREAD.isCurrentThreadCpuTimeSupported(),THREAD.isThreadCpuTimeEnabled()); }
+        if(samples.size()<500000) { samples.add(worldNs + now-start); cpuSamples.add(worldCpuNs + cpuNow-hudCpuStart); }
+        if(now>=deadline) {
+            Collections.sort(samples); int n=samples.size();
+            Collections.sort(cpuSamples);
+            LoggerFactory.getLogger("rig-measure").info("RIG elapsed count={} p50_ms={} p95_ms={} p99_ms={} max_ms={} metric=world-plus-hud",n,samples.get(n/2)/1e6,samples.get((int)Math.ceil(n*.95)-1)/1e6,samples.get((int)Math.ceil(n*.99)-1)/1e6,samples.get(n-1)/1e6);
+            LoggerFactory.getLogger("rig-measure").info("RIG thread-cpu count={} p50_ms={} p95_ms={} p99_ms={} max_ms={} metric=world-plus-hud",n,cpuSamples.get(n/2)/1e6,cpuSamples.get((int)Math.ceil(n*.95)-1)/1e6,cpuSamples.get((int)Math.ceil(n*.99)-1)/1e6,cpuSamples.get(n-1)/1e6);
+            samples.clear(); cpuSamples.clear(); deadline=0;
+        }
+    }
+}

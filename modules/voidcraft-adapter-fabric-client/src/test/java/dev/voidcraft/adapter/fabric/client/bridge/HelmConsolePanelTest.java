@@ -431,6 +431,7 @@ class HelmConsolePanelTest {
             expected.add(key.buttonId());
         }
         expected.add(HelmNavKeys.POWER_BALANCE);
+        expected.add(HelmNavKeys.VERTICAL_MODE);
         assertEquals(expected, ids, "the panel places every maneuver and navigation key, and nothing else");
     }
 

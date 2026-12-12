@@ -2,6 +2,7 @@ package dev.voidcraft.persistence.shield;
 
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
@@ -39,7 +40,7 @@ public final class FileShieldStore implements ShieldStore {
      * @param codec the codec used for every file
      */
     public FileShieldStore(Path directory, ShieldCodec codec) {
-        this(directory, codec, (source, target) -> Files.move(
+        this(directory, codec, (source, target) -> FileReplace.move(
                 source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING));
     }
 

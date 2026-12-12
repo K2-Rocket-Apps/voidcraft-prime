@@ -1,0 +1,33 @@
+Downloading Minecraft server
+Installing Fabric Loader 0.17.2(1.20.1) on the server
+Downloading required files
+Downloading library org.ow2.asm:asm:9.8
+Downloading library org.ow2.asm:asm-analysis:9.8
+Downloading library org.ow2.asm:asm-commons:9.8
+Downloading library org.ow2.asm:asm-tree:9.8
+Downloading library org.ow2.asm:asm-util:9.8
+Downloading library net.fabricmc:sponge-mixin:0.16.3+mixin.0.8.7
+Downloading library net.fabricmc:intermediary:1.20.1
+Downloading library net.fabricmc:fabric-loader:0.17.2
+Generating server launch JAR
+Starting net.fabricmc.loader.impl.game.minecraft.BundlerClassPathCapture
+[12:15:52] [main/INFO]: Loading Minecraft 1.20.1 with Fabric Loader 0.17.2
+[12:15:52] [main/INFO]: Fabric is preparing JARs on first launch, this may take a few seconds...
+[12:15:52] [main/WARN]: Mod resolution failed
+[12:15:52] [main/INFO]: Immediate reason: [HARD_DEP_NO_CANDIDATE voidcraft 0.1.0+build.320564171702624991927014765241834537596.bea00c67ed0cce6835adad61a54e48d38511e022 {depends geckolib @ [>=4.8.4]}, ROOT_FORCELOAD_SINGLE voidcraft 0.1.0+build.320564171702624991927014765241834537596.bea00c67ed0cce6835adad61a54e48d38511e022]
+[12:15:52] [main/INFO]: Reason: [HARD_DEP voidcraft 0.1.0+build.320564171702624991927014765241834537596.bea00c67ed0cce6835adad61a54e48d38511e022 {depends geckolib @ [>=4.8.4]}]
+[12:15:52] [main/INFO]: SERVER environment disabled: [fabric-renderer-api-v1, fabric-model-loading-api-v1, fabric-keybindings-v0, fabric-renderer-registries-v1, fabric-models-v0, fabric-client-tags-api-v1, fabric-rendering-v0, fabric-sound-api-v1, fabric-screen-api-v1, fabric-rendering-v1, fabric-key-binding-api-v1, fabric-renderer-indigo, fabric-blockrenderlayer-v1]
+[12:15:52] [main/INFO]: Fix: add [add:geckolib 4.8.4 ([[4.8.4,∞)])], remove [], replace []
+[12:15:52] [main/ERROR]: Incompatible mods found!
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+A potential solution has been determined, this may resolve your problem:
+	 - Install geckolib, version 4.8.4 or later.
+More details:
+	 - Mod 'Voidcraft Prime' (voidcraft) 0.1.0+build.320564171702624991927014765241834537596.bea00c67ed0cce6835adad61a54e48d38511e022 requires version 4.8.4 or later of geckolib, which is missing!
+	at net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:51) ~[fabric-loader-0.17.2.jar:?]
+	at net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:202) ~[fabric-loader-0.17.2.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:142) ~[fabric-loader-0.17.2.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:66) ~[fabric-loader-0.17.2.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.KnotServer.main(KnotServer.java:23) ~[fabric-loader-0.17.2.jar:?]
+	at net.fabricmc.loader.impl.launch.server.FabricServerLauncher.main(FabricServerLauncher.java:69) ~[fabric-loader-0.17.2.jar:?]
+	at net.fabricmc.installer.ServerLauncher.main(ServerLauncher.java:69) ~[fabric-server-launch.jar:1.1.2]

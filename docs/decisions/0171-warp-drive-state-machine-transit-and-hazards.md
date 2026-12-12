@@ -1,0 +1,308 @@
+# ADR-0171: The warp drive: state machine, subspace transit, abort, arrival and hazards
+
+- Status: Accepted for Issue #43.
+- Date: 2026-11-22.
+- Owning issue: [#43](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/43).
+- Plan: [`docs/superpowers/plans/2026-11-21-issue-43-warp-plan.md`](../superpowers/plans/2026-11-21-issue-43-warp-plan.md),
+  approved by the owner on 2026-11-21 with these choices: transit is a subspace corridor; a player who falls out of the
+  bubble is left in deep space at the lane point, with an alert; the Endeavours, the Bastion and the Strake carry warp
+  coils (the Tempest, the Cosco and the Halcyon do not); planets and stars are targeted by look-to-pick and a richer
+  star map.
+- Builds on [ADR-0169](0169-navigation-destinations-routes-and-helm-map.md) (#42's routes and lanes, which say *where*;
+  this record decides *how* a warp leg is flown) and [ADR-0163](0163-planet-orbit-and-surface-transitions.md)'s fenced
+  native move. Keeps the Ship API boundary (ADR-0002 D1): no Valkyrien Skies type outside the two VS adapters.
+
+## Context
+
+Issue #42 plans routes whose interstellar legs say `warp=REQUIRED` and stops there. A lane between two systems is
+millions of metres long in `voidcraft:space`; nothing can fly it, the server cannot load it, and the far system's
+sector must not be streamed in a straight line. The drive must be server-authoritative, power-limited, refusable by
+name at every step, survive a crash at any point without duplicating or losing a hull or a crew member, and be the
+same command for a human crew, the ship computer and automation.
+
+## Decision
+
+### D1. A warp is two fenced native moves through a subspace corridor
+
+A warp never streams the space between systems. On ENGAGE, after a spin-up, the hull is moved by one fenced
+same-dimension native move (the planet transfer's own `beginFencedMove`, namespace `WARP_MOVE`) into a **corridor
+slot**: one of 1,600 slots, 20 km apart, in an otherwise empty sector at (5,600,000, 128, 5,600,000), held still
+(`setStatic`) for the transit. When the transit ends, a second move places her at the **lane point** her run reached:
+the destination short by the arrival standoff, or where she dropped out. Both moves are the engine's own teleport of a
+whole ship; a spike measured 0.5 to 11 ms for the Endeavour, the Strake and the Bastion with every component intact
+(`verification/issue-43-warp/phase0/`). Her riders (every player and saved entity inside her bubble at ENGAGE, at
+most 32 players and 64 entities) are placed at their own ship-local points after each move.
+
+### D2. Destinations are prepared before she is put there
+
+A drive that starts charging tickets its corridor slot's chunks; departure tickets the arrival's. Each is the hull's
+own bounding radius plus one chunk, and, for an arrival, the track she coasts down in her first 4 s at her drop-out
+velocity, at most 256 chunks; tickets are given back 16 a tick. Every ticketed chunk holds a halo of partly built
+chunks about twelve chunks round it, and a `voidcraft:space` chunk is 64 sections: a wider preparation, given back in
+one tick, had the server save thousands of fresh chunks on its own thread at once (live, 2026-11-22: 7,740 chunks
+loaded at a jump against a baseline of a few hundred), and the watchdog stopped it. A move waits until every ticketed chunk is built (`getChunkNow`, which never blocks;
+`hasChunk` on the server thread waits for a scheduled chunk), up to 200 ticks, and says so if it goes anyway.
+Seen live: riders whose movement packets reached unbuilt chunks of the 64-section `voidcraft:space` stalled the server
+thread for seconds. A rider is judged out of the bubble only after 40 consecutive ticks outside it.
+
+**On the client** (`VsClientDragGuard`): Valkyrien Skies' entity dragger carried a player placed aboard a warped hull
+by the whole 5,600 km jump a second time when the placement reached the client before the hull's new transform. Once a
+client tick, before entities are dragged, the local player forgets a ship more than 2 km from them or that moved more
+than 2 km in one tick; neither happens in flight. `module-rules.txt` extends ADR-0163's two exact drag classes
+(`EntityDraggingInformation`, `IEntityDraggingInformationProvider`) to `voidcraft-adapter-vs-client` for it.
+
+### D3. A pure state machine decides
+
+`WarpMachine` (domain, no Minecraft or engine type) takes the committed record, an intent or a tick, and the facts
+the runtime gathers, and returns the next record and the effects to carry out. States: IDLE, VALIDATING, CHARGING,
+READY, ENGAGING, TRANSIT, DROPPING_OUT, ARRIVING, COOLDOWN, RECOVERING, QUARANTINED. Every refusal is a named
+`Warp.Refusal` with its words and its fix. The checks before ARM and ENGAGE are: a confirmed, current route whose next
+leg is a warp leg and starts here; coils fitted, intact and cool; the reactor producing, not overheated, cooling;
+power; navigation; ship condition and combat status; no blocker (an open hatch, a docked craft) and no match policy
+hold; in space, out of a gravity well, slow enough; the destination available; Engineering's (or the Captain's)
+confirmation; a full field. ALIGN is not a state: the bubble turns her onto the lane at the corridor move.
+
+### D4. Orders are station commands
+
+`voidcraft:warp.helm` (NAVIGATION), `voidcraft:warp.engineering` (POWER) and `voidcraft:warp.command` (COMMAND), all
+actions, carry an intent (ARM, CONFIRM, ENGAGE, ABORT, RESUME, RETURN). The station pipeline decides who may (identity,
+role, lease, replay, lifecycle); the warp runtime decides what the drive may do. The Helm may confirm only when nobody
+holds an open session at Engineering or the Captain's console. While in warp, FLIGHT, WEAPONS, TRACTOR and TRANSPORTER
+commands are refused (`WRONG_CONTEXT`) and the autopilot is let go (`AutopilotRelease.WARP`). Players order through the
+warp panel's keys or `/warp <intent>` from the console they sit at; Lumen and automation submit the same envelope from
+a server seat.
+
+### D5. Coils, power and heat
+
+Warp coils (light, standard, capital: `WarpCoilRatings`) are ship components (`voidcraft:warp/coil`), discovered from
+placed `voidcraft:warp_coil*` blocks. Charging reserves the coils' charge watts at NORMAL priority (P3) and credits only
+what was served; transit draws sustain watts; falling below half the sustain for 3 s drops her out (`POWER_LOST`).
+`WarpDriveModel` sets the field energy ((6 s + 3 s a light-year) at rated watts, times a mass factor) and the transit
+time (`seconds_per_light_year` over the coils' speed factor). Heat rises with served watts and cools at the coils'
+rate; past the limit she drops out (`COIL_OVERHEAT`); a cooldown follows every transit. The coil blocks' `glow` and
+`charge` states are projected from the committed state, bounded writes a ship a tick.
+
+### D6. Saved, journalled and recovered by observation
+
+`<world>/voidcraft/warp/warp.dat` (`VCWP`, schema 1) holds every ship's record, journal and the warp clock (the server
+tick resets on a boot; the warp clock does not). The journal is written and acknowledged before each move
+(CORRIDOR_INTENT, IN_CORRIDOR, PLACE_INTENT). On load every ship in warp is RECOVERING until `WarpRecovery` has
+observed where her hull is (at the target, in her slot, elsewhere or gone) and chosen one action (resume transit,
+cancel the engage, place again, complete, settle where she is, or quarantine); it never blindly repeats a move. A
+newer or unreadable file is kept and warp is held off for the run.
+
+### D7. Hazards, data-driven and bounded
+
+`data/voidcraft/warp/hazards.json` (schema 1, strict) with an operator overlay `<world>/voidcraft/warp-hazards.json`
+(an entry of the same id replaces, `"enabled": false` removes) names hazards by lane: TURBULENCE (coil heat),
+DRAG (the rest of the transit lasts longer, her place kept), INTERDICTION (a forced drop-out) and DISCLOSE (the lane is
+raised to surveyed on her charts, revealing its hidden features). A transit's plan is a pure function of its request
+id, lane and the hazards, at most 8; each fires once as her run crosses it, and the crossing is recorded in the same
+record as the effect, so a crash replays it from what was saved. Each shipped lane carries one hazard.
+`/voidcraftdev warp <ship> hazard <kind> [magnitude]` fires one now.
+
+### D8. Two strict wire forms
+
+`voidcraft:warp_state` carries one ship's `Warp.Progress` to her own crew only (state, refusal, drop cause, the two
+system names, field, coil heat, lane run, ETA, the arming checklist, heading), at most 4 a second and on change; it
+names no coordinate and no ship. `voidcraft:warp_event` (DEPART, ARRIVE, DROP_OUT) goes to everyone else within 16 km;
+TURBULENCE goes to her crew only. `WarpCodec` is versioned, bounded and refuses trailing bytes. `NavMapView` (wire
+version 2) gains the ships her crew's sensors hold, where their positions and IFF are disclosed.
+
+### D9. Presentation follows the committed state
+
+Everything the client draws or plays follows a received record or event; nothing predicts. The crew see the HUD strip,
+the spin-up stretch, the tunnel in the sky pass (through every window, on the viewscreen's hull camera), a flash at
+the jump and the drop-out, the turbulence shudder, the warp panel (Helm's NAV page, Engineering, the Captain's W), and
+hear seven synthesised cues (`scripts/render-warp-sounds.py`). Observers see the bubble's flash, ring and streak.
+Look-to-pick (the Sight key, Right Shift by default) brackets the body in view and opens the Helm's star map on it; the map shows her contacts, a selected
+body's painted cube turning, and GO THERE. `-Dvoidcraft.warp.visuals=off` and `-Dvoidcraft.warp.tunnel=off` turn the
+visuals off for a frame-time comparison; reduced motion, reduced flash and the colour-safe palette are honoured.
+
+### D10. Operator switches and diagnostics
+
+`config/voidcraft-warp.properties`: `enabled`, `seconds_per_light_year` (30), `arrival_standoff_metres` (120,000),
+`arrival_speed` (120 m/s); `-Dvoidcraft.warp=off`. `/voidcraftdev warp status | <ship> inspect|arm|confirm|engage|abort|
+resume|return|hazard` and `/voidcraftdev ship jump <ship> x y z`. Log lines: `WARP-COMMAND`, `WARP-ENGAGE`,
+`WARP-MOVE`, `WARP-DEPART`, `WARP-ARRIVE`, `WARP-HAZARD`, `WARP-PLACE`, `WARP-OVERBOARD`, `WARP-PREPARE`; the client
+logs `WARP-CLIENT` (and, with `-Dvoidcraft.bridgeDiagnostics=true`, each ship's transforms beside the player).
+
+## Amendment 1 (2026-11-22): the independent review's findings
+
+One independent review (a separate agent, read-only) of the merged change found seven defects in the runtime and
+several smaller ones. Each fix below is in the follow-up pull request:
+
+- **The bubble is who is aboard at each move.** The roster is taken again, from who stands inside her bubble and where,
+  as each of the two moves is made, not once at ENGAGE: a rider who walked aft in transit was put back on the bridge,
+  one who stepped off in the spin-up was carried into the corridor, and after a restart or a rejoin in transit the lane
+  move carried nobody. A rider put back aboard on rejoining joins the bubble.
+- **A spin-up aborted lets the hull go.** ABORT before the bubble forms released the drive but left the hull held still
+  for good.
+- **Destinations are prepared where she actually goes.** A preparation is keyed by its centre chunk: a drop-out short of
+  the lane's end, or an arrival stepped clear of another hull, gives the old tickets back and builds the new place.
+- **Tickets are counted.** The chunk system does not count region tickets, so the runtime does: a chunk held by two
+  purposes or two ships is given back when the last lets it go, and a queued release no longer removes a ticket taken
+  again since (ARM, ABORT, ARM; two ships bound for one system).
+- **She is never left in the corridor.** A lane move with no published pose is tried again each tick; one whose lane can
+  no longer be worked out (its systems gone from the charts) puts her back where she left normal space, or at the space
+  dimension's default arrival. The machine names the corridor move on every tick from the end of the spin-up until she
+  departs (queued once), and a journal entry not acknowledged on disk after 100 ticks is saved again.
+- **Every ending lets go.** Recovery's endings, a failed engage and a ship no longer active release her tickets, roster
+  and pending move; a ship that is no longer active while arming stands down and gives her slot back, and an idle one is
+  forgotten.
+- **An accepted command keeps the coils' power.** Only the drive's own tick replaces its power demand.
+- A rider who died or left the dimension is dropped from the bubble, not counted overboard; the overboard marker is
+  measured from the system the warp left (it was mirrored on a lane flown against the catalog's direction); MAN
+  OVERBOARD is told once; at most 32 players ride a bubble, as D1 says.
+
+The star map's contacts merge every observer seat's picture, as `CrewSensorPicture` already does. Overboard markers
+are not saved: they are gone after a restart.
+
+## Amendment 2 (2026-11-22): the owner's rulings on the review's open questions
+
+- Anyone a ship carries is told her warp progress and the drive's messages, as built.
+- **A cloaked ship cannot go to warp.** A cloak that is engaging, up or disengaging is a warp blocker (`cloak engaged`),
+  so ARM and ENGAGE are refused and a charging drive holds while it stands. A ship in warp cannot raise her cloak: the
+  request is refused `IN_WARP` (`HullFieldSystem.refuseStealthWhere`). Camouflage is not covered by the ruling and is
+  unchanged. With no cloaked warp, a departure's flash never gives a cloaked ship away.
+
+## Amendment 3 (2026-11-22): a crewed hull drops out at rest
+
+The owner's playtest: after an emergency drop-out and after an arrival, the player was put aboard and the hull flew on
+without them. Root cause: the second move rebuilt her body at the lane's velocity (40 m/s on a drop-out, 120 m/s on
+arrival), and the riders were placed at her settled pose with their drag state forgotten for
+`ShipCrewCarrier.SETTLE_TICKS`. Nothing carries a weightless player in that gap, so she was metres away the next tick
+and gone in seconds. ADR-0170 Amendment 1 found the same of a planet crossing. Now a hull whose roster holds anyone is
+put at her lane point at rest (`WarpRuntime.laneMotion`, `WarpLaneMotionTest`); an empty hull keeps the lane's
+velocity, as D2 says. `WARP-MOVE` logs the velocity she was given and how many riders she carried.
+
+The live check (`verification/warp-crew/capture.sh`, a real client in survival on the Endeavour's bridge) then showed a
+second way off her. A second after an arrival, the client had lost her transform (`TRANSFORM_MISSING`), dragged its
+player 85 km back along the lane, and the server took that position. It came right by itself within seconds, but it
+is a player off his ship. So for `PLACEMENT_WATCH_TICKS` (200) after each move, the server watches the players it
+placed. One it finds outside her hull is put back where they stood (`WARP-REPLACE`), at most 5 times, 10 ticks
+apart. A player who steps off on purpose in that time is pulled back up to 5 times before the bubble lets them go.
+
+A second run showed why the client went off: the player was flung 12,000 km to the world border. While a field holds a
+player, `CrewGravityClient.place` carries them with her hull each tick and sets their velocity to the tick's step.
+At the arrival her client transform moved 10,500 km in one tick, so the step became their velocity. The hold then let
+them go (`TRANSFORM_MISSING`) with no transform to read a velocity from, and kept it. Weightless in space, nothing
+slowed them. A step over `MAX_CARRIED_PER_TICK` (20 blocks, 400 m/s) is now a teleport, not motion: it is not kept as
+velocity, and a release with no transform drops any such velocity.
+
+## Amendment 4 (2026-11-23): warp to a planet of her own system, and on into its orbit
+
+The owner's request: from the Helm's star map, pick a planet, press GO THERE · WARP, warp, drop out and go on into the
+planet; and warp between planets, not only between stars. Root cause of "it cannot be done": warp legs existed only
+on charted lanes between system roots (ADR-0169 D5), so a planet of her own system was a sublight leg (Earth to Mars
+is 3,590 km, about five hours at 200 m/s), and a lane's arrival is 120 km short of the far *star*, never at a planet
+(Tessaly is 400 km from Alpha Centauri's root). And GO THERE only confirmed a route that began with an orbit entry: it
+never asked for it.
+
+- **A new leg mode, `SYSTEM_WARP`** (appended to `LegMode`): a jump from where she is (or from a body, or a system's
+  root after a lane) to a charted body of the same system more than `RoutePlanner.SYSTEM_WARP_MIN_METRES` (50 km)
+  beyond its arrival radius. No lane; world metres for the map; costed as the drive's warp over the jump's length in
+  celestial metres (the system's `metresPerWorldMetre`) plus its spool and a 5 s tunnel floor. A body jumped to is
+  not a waypoint for another jump, as a body flown to is not one for more sublight. Routes such as Sol → Earth's home
+  chart are now `SYSTEM_WARP, ORBIT_INSERTION, DESCENT`, and Sol → Tessaly is `WARP, SYSTEM_WARP`.
+- **The drive flies it as an ordinary leg** on `WarpLeg.IN_SYSTEM_LANE`: the same arm, confirm, engage, corridor,
+  journal and recovery. Its start is where she left normal space (`departedFrom`), else the body or system she armed
+  at; it drops out `SYSTEM_ARRIVAL_SHARE` (0.9) of the body's arrival radius from its centre, *ahead* of it on its
+  orbit (`WarpRuntime.systemArrival`): the body moves several km/s (ADR-0170 A4), so it comes to her and she is in
+  its rendezvous range for longest (about 80 s at Earth at the clock of the time; about 13 minutes since ADR-0126 Amendment 1). An in-system jump may start inside a body's approach (the
+  gravity-well guard holds interstellar departures only), and the machine keeps its charge when only its start
+  changes (she drifts out of the approach of the body she left while charging); a different destination still
+  supersedes it.
+- **On into the planet.** Ten ticks after such an arrival, when her confirmed route goes on with an orbit insertion
+  into that body, `WarpPlanetEntry` asks for `nav.planet_transition` ENTER_ORBIT (at the chart site the route descends
+  to, if any) under the seated Helm pilot's own session and lease, exactly as a typed `/helm orbit enter`; with no
+  pilot at a Helm console it asks nothing and tells the crew how. On the star map, a route whose first leg is an
+  orbit insertion is GO THERE · ENTER ORBIT (`/helm orbit enter`), and one that starts with an ascent is GO THERE ·
+  LEAVE ORBIT (`/helm orbit leave`). Only bound bodies (today, Earth) have a surface world; another is refused
+  `NOT_BOUND` by name.
+
+Tests: `DefaultChartsTest.inSystemWarp`, `RoutePlannerTest.fromTheSurface`, `WarpSystemJumpTest`,
+`WarpMachineTest.anInSystemJumpKeepsItsChargeAsSheDriftsOutOfTheBodySheLeft`.
+
+## Amendment 5 (2026-12-11): the emergency warp override
+
+The crew could not leave a fight they were losing: a critical ship, damaged coils, a reactor running hot or an
+Engineering console nobody was at each held the drive, so the condition that most needed a warp forbade it. The
+override lets the crew escape without Engineering's confirmation while every physical limit still holds.
+
+- **One state machine.** `Warp.Intent.EMERGENCY` (appended) is an order on the existing machine; `WarpRecord` carries
+  `emergency` for one attempt. From IDLE or COOLDOWN it arms the confirmed route's leg in emergency mode; from
+  VALIDATING, CHARGING or READY it switches the attempt where it stands, keeping its field. The lifecycle is the
+  ordinary one: authorise, validate, charge, engage, a 3 s spin-up, the corridor, arrival or drop-out. Nothing picks a
+  destination, and nothing is random.
+- **Every restriction is classified** by `Warp.Refusal.overridable()`, an exhaustive switch. Overridable (procedure,
+  margins, sign-off): `NOT_CONFIRMED`, `UNSAFE_CONDITION`, `MISSION_KILLED` (appended; ADR-0121's mission kill, which
+  `WarpFacts.missionKilledOnly` now tells apart from destruction), `COIL_DAMAGED`, `CORE_OVERHEATED`, `COOLING_FAILED`
+  and `COOLDOWN` (its threshold, not the coils' heat limit). Everything else is mandatory, including `DESTROYED`,
+  `NO_FUNCTIONAL_COIL` (appended), `CORE_OFFLINE`, `INSUFFICIENT_POWER`, `NAVIGATION_LOST`, the route and destination,
+  `IN_GRAVITY_WELL`, `BLOCKED` (tractors, transports, a kept course, a cloak), `BUBBLE_FULL`, `TOO_FAST`,
+  `COIL_OVERHEATED`, `POLICY`, `DISABLED` and `NOT_IN_SPACE`. `Progress` and its codec carry the classification
+  (`emergencyBlock` is never overridable, every `overridden` entry is).
+- **Coils.** Damaged coils are coils (an ordinary warp is held for them) but draw, charge and carry nothing; an emergency
+  warp counts `DriveFacts.functional()`. A drive with no working coil, or whose coils draw nothing, is refused
+  `NO_FUNCTIONAL_COIL` before any field is counted, so `max(1, ...)` minimums cannot make a drive out of nothing. In
+  emergency transit the last working coil lost is `COIL_LOST`.
+- **Authority.** EMERGENCY is the Captain's (`warp.command`), or the Helm's (`warp.helm`) when no player sits at a
+  Captain's station (`WarpMachine.Authority.helmCommands`); never Engineering's. The Helm, or the Captain who
+  authorised it, engages it. Every order is a station command through the existing pipeline: leases, ownership,
+  validation and replay protection are unchanged.
+- **Still vulnerable.** In an emergency spin-up the machine re-checks, every tick until the corridor move is named, that
+  she can still leave (`spinUpLoss`: destroyed, out of space, policy, no working coil, the reactor scrammed or dark,
+  coils past their limit); a failure vents the spent field. Damage that is only procedural does not cancel the
+  authorisation.
+- **Power.** An emergency field served under half its draw for 3 s is named `INSUFFICIENT_POWER` and keeps charging
+  with what it gets; validation, spin-up and transit failures for power raise `EMERGENCY_WARP_POWER_FAILED`.
+- **Alerts** (`ShipAlertKind`, appended): `EMERGENCY_WARP_AUTHORIZED`, `ENGINEERING_CONFIRMATION_OVERRIDDEN`
+  (seated), `EMERGENCY_WARP_CHARGING`, `EMERGENCY_WARP_ENGAGING`, `EMERGENCY_WARP_FAILED` and
+  `EMERGENCY_WARP_POWER_FAILED`, raised through `WarpEffect.Alarm` and the ship alert book.
+- **Wire and save.** The crew record is `WarpCodec` state version 2 (version 1 still read, with no override); events
+  stay version 1. `warp.dat` is schema 2 (schema 1 read as ordinary warps). A recovered drive settles with the
+  authorisation cleared. Enum values are appended only.
+- **UI and Lumen.** The warp panel shows the override's state, working coils, what it overrides and what blocks it, and
+  the Captain's and Helm's panels carry an EMERGENCY WARP key held for 2 s. `/warp emergency`,
+  `/voidcraftdev warp <ship> emergency`, and Lumen's `warp_emergency` (from the speaker's own seat, Captain or Helm)
+  give the same order; `ship_system_status system=warp` reports it.
+
+Tests: `WarpEmergencyTest` (26), `WarpCodecTest`, `WarpStoreTest`, `WarpVisualsTest`, `CrewCodecTest` (pin moved for
+the appended intent), `ShipAlertProjectorTest` (the five announced kinds roll up).
+
+## Amendment 6 (2026-12-11): the warp effects overhaul
+
+D9's tunnel was one pass of flat streaks. It is now layered, still additive POSITION_COLOR geometry in the sky pass's
+camera-rotation frame and still a pure function of the last record and the clock (`WarpTunnel`): a corridor of
+spiralling subspace ribbons with flowing energy pulses, plasma along the walls, energy rings rushing past, three depths
+of streaks with a glow pass, a bloomed vanishing point with a starburst and an anamorphic flare, the destination
+swelling, spin-up resonance rings and blue-shifted star stretch, and an exit shockwave as the tunnel collapses
+(`WarpVisuals.exitShock`). A screen layer (`WarpHud`) adds a vignette, radial speed lines, a charge reticle through the
+spin-up, a flash with a shock ring, and a red rim for turbulence or an emergency field. Palettes are `WarpPalette`
+(ordinary, emergency, colour-safe); reduced motion and reduced flash are honoured as before, and
+`-Dvoidcraft.warp.tunnel=off` turns off the tunnel and the screen layer. The look is prototyped line for line in
+`verification/warp-visuals/prototype/index.html`, which runs in a browser.
+
+## Consequences
+
+- A warp costs two native moves and the chunks prepared for her; the space between systems is never loaded.
+- Falling out of the bubble leaves a player at the lane point, between the stars, by design. Her crew are raised
+  `MAN_OVERBOARD` (critical, announced) and told who and where, and the star map marks the point on the lane
+  (`NavMapView` markers, at most 8).
+- The Conn seat does not open the star map yet (it has no console menu).
+- A server watchdog kill shortly after an arrival was seen in several real-client captures before D2's preparation
+  was narrowed and its release spread out; whether that removes it is for the live runs to show, and the pull request
+  says what they found.
+
+## Evidence
+
+- Unit: `WarpMachineTest`, `WarpDriveModelTest`, `WarpRecoveryTest`, `WarpCommandHandlerTest`, `WarpStoreTest`,
+  `WarpCodecTest`, `WarpVisualsTest`, `WarpCuesTest`, `WarpCoilFittingTest`, `WarpPreparationTest`,
+  `WarpHazardHookTest`, `WarpHazardCatalogTest`, `NavMapCodecTest`, `CelestialSightingTest`, `WarpEmergencyTest`,
+  `WarpPaletteTest`.
+- Live: `verification/issue-43-warp/live/warp_live.py` (a dedicated server, the Endeavour, Sol to Alpha Centauri) and
+  `verification/warp-visuals/capture.sh` (a real client under Xvfb; `WARP_VISUALS_UI=1` gives every order through the
+  panels' keys).
+- Not yet run live for Amendments 5 and 6: the emergency override and the new tunnel need a run of the two live
+  checks above. The tunnel's look was reviewed in `verification/warp-visuals/prototype/index.html`.

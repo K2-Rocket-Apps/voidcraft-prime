@@ -1,0 +1,203 @@
+{
+  "light": {
+    "docked_idle": {
+      "horizontalRadius": 0.5398,
+      "minY": -0.19,
+      "maxY": 0.4553
+    },
+    "startup": {
+      "horizontalRadius": 0.5506,
+      "minY": -0.19,
+      "maxY": 0.5083
+    },
+    "launch": {
+      "horizontalRadius": 0.5441,
+      "minY": -0.19,
+      "maxY": 0.5956
+    },
+    "flight_hover": {
+      "horizontalRadius": 0.5402,
+      "minY": -0.1921,
+      "maxY": 0.5222
+    },
+    "flight_forward": {
+      "horizontalRadius": 0.5458,
+      "minY": -0.1935,
+      "maxY": 0.5342
+    },
+    "dock_approach": {
+      "horizontalRadius": 0.5444,
+      "minY": -0.1806,
+      "maxY": 0.5792
+    },
+    "emergency_recall": {
+      "horizontalRadius": 0.5506,
+      "minY": -0.1961,
+      "maxY": 0.5374
+    },
+    "damaged_limp": {
+      "horizontalRadius": 0.5464,
+      "minY": -0.5832,
+      "maxY": 0.5077
+    },
+    "tool_deploy": {
+      "horizontalRadius": 0.701,
+      "minY": -0.3772,
+      "maxY": 0.5116
+    },
+    "inspect_scan": {
+      "horizontalRadius": 0.7184,
+      "minY": -0.2091,
+      "maxY": 0.507
+    },
+    "weld_repair": {
+      "horizontalRadius": 0.7122,
+      "minY": -0.2139,
+      "maxY": 0.4973
+    },
+    "component_repair": {
+      "horizontalRadius": 0.725,
+      "minY": -0.2166,
+      "maxY": 0.4945
+    },
+    "tool_retract": {
+      "horizontalRadius": 0.6994,
+      "minY": -0.3709,
+      "maxY": 0.4991
+    }
+  },
+  "standard": {
+    "docked_idle": {
+      "horizontalRadius": 0.7235,
+      "minY": -0.2813,
+      "maxY": 0.4969
+    },
+    "startup": {
+      "horizontalRadius": 0.7351,
+      "minY": -0.2813,
+      "maxY": 0.4972
+    },
+    "launch": {
+      "horizontalRadius": 0.7314,
+      "minY": -0.2813,
+      "maxY": 0.5999
+    },
+    "flight_hover": {
+      "horizontalRadius": 0.7219,
+      "minY": -0.2814,
+      "maxY": 0.5244
+    },
+    "flight_forward": {
+      "horizontalRadius": 0.7358,
+      "minY": -0.3037,
+      "maxY": 0.5209
+    },
+    "dock_approach": {
+      "horizontalRadius": 0.7314,
+      "minY": -0.2719,
+      "maxY": 0.5872
+    },
+    "emergency_recall": {
+      "horizontalRadius": 0.7398,
+      "minY": -0.3185,
+      "maxY": 0.5313
+    },
+    "damaged_limp": {
+      "horizontalRadius": 0.7256,
+      "minY": -0.8197,
+      "maxY": 0.4896
+    },
+    "tool_deploy": {
+      "horizontalRadius": 1.0951,
+      "minY": -0.5385,
+      "maxY": 0.5029
+    },
+    "inspect_scan": {
+      "horizontalRadius": 1.069,
+      "minY": -0.3383,
+      "maxY": 0.5201
+    },
+    "weld_repair": {
+      "horizontalRadius": 1.0897,
+      "minY": -0.3391,
+      "maxY": 0.5123
+    },
+    "component_repair": {
+      "horizontalRadius": 1.0496,
+      "minY": -0.3409,
+      "maxY": 0.5071
+    },
+    "tool_retract": {
+      "horizontalRadius": 1.0799,
+      "minY": -0.5256,
+      "maxY": 0.5018
+    }
+  },
+  "capital": {
+    "docked_idle": {
+      "horizontalRadius": 1.6072,
+      "minY": -0.6594,
+      "maxY": 0.9094
+    },
+    "startup": {
+      "horizontalRadius": 1.6072,
+      "minY": -0.6594,
+      "maxY": 0.9094
+    },
+    "launch": {
+      "horizontalRadius": 1.618,
+      "minY": -0.6632,
+      "maxY": 1.0192
+    },
+    "flight_hover": {
+      "horizontalRadius": 1.6135,
+      "minY": -0.6609,
+      "maxY": 0.9382
+    },
+    "flight_forward": {
+      "horizontalRadius": 1.6102,
+      "minY": -0.7756,
+      "maxY": 0.9778
+    },
+    "dock_approach": {
+      "horizontalRadius": 1.626,
+      "minY": -0.6635,
+      "maxY": 1.035
+    },
+    "emergency_recall": {
+      "horizontalRadius": 1.6099,
+      "minY": -0.813,
+      "maxY": 1.0086
+    },
+    "damaged_limp": {
+      "horizontalRadius": 1.6183,
+      "minY": -1.6774,
+      "maxY": 0.9255
+    },
+    "tool_deploy": {
+      "horizontalRadius": 2.3851,
+      "minY": -1.2014,
+      "maxY": 0.9225
+    },
+    "inspect_scan": {
+      "horizontalRadius": 1.9746,
+      "minY": -0.8402,
+      "maxY": 0.9367
+    },
+    "weld_repair": {
+      "horizontalRadius": 2.3836,
+      "minY": -0.8408,
+      "maxY": 0.9289
+    },
+    "component_repair": {
+      "horizontalRadius": 2.3125,
+      "minY": -0.8424,
+      "maxY": 0.9263
+    },
+    "tool_retract": {
+      "horizontalRadius": 2.3593,
+      "minY": -1.1584,
+      "maxY": 0.9123
+    }
+  }
+}

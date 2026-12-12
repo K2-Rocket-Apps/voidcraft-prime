@@ -1,0 +1,22 @@
+PASS the hull was spawned and the player joined
+PASS she arrived at Alpha Centauri
+PASS she dropped out on ABORT
+PASS a crewed hull was put at her lane point at rest: ship=ship#1 request=1 into=lane at=WorldPoint[x=4915147.186257615, y=128.5, z=-4915147.186257615] velocity=WorldVector[x=0.0, y=0.0, z=0.0] riders=1
+PASS a crewed hull was put at her lane point at rest: ship=ship#1 request=2 into=lane at=WorldPoint[x=3035000.0, y=128.5, z=-3035000.0] velocity=WorldVector[x=0.0, y=0.0, z=0.0] riders=1
+PASS the player was never killed
+PASS sol: three readings of player and hull: [1, 5, 15]
+PASS sol +1s: the player is aboard: 7.4 m from her anchor; player (600.5, 67.0, 40058.5) hull (600.4, 69.4, 40051.5)
+PASS sol +5s: the player is aboard: 7.4 m from her anchor; player (600.5, 67.0, 40058.5) hull (600.4, 69.4, 40051.5)
+PASS sol +15s: the player is aboard: 7.4 m from her anchor; player (600.5, 67.0, 40058.5) hull (600.4, 69.4, 40051.5)
+PASS sol: the player stays with her over 14 s: moved 0.00 m against her hull
+PASS arrival: three readings of player and hull: [1, 5, 15]
+PASS arrival +1s: the player is aboard: 7.4 m from her anchor; player (4915152.1, 126.1, -4915152.2) hull (4915147.2, 128.5, -4915147.2)
+PASS arrival +5s: the player is aboard: 7.4 m from her anchor; player (4915152.1, 126.1, -4915152.2) hull (4915147.2, 128.5, -4915147.2)
+PASS arrival +15s: the player is aboard: 7.4 m from her anchor; player (4915152.1, 126.1, -4915152.2) hull (4915147.2, 128.5, -4915147.2)
+PASS arrival: the player stays with her over 14 s: moved 0.00 m against her hull
+PASS dropout: three readings of player and hull: [1, 5, 15]
+PASS dropout +1s: the player is aboard: 7.4 m from her anchor; player (3034995.1, 126.1, -3034995.0) hull (3035000.0, 128.5, -3035000.0)
+PASS dropout +5s: the player is aboard: 7.4 m from her anchor; player (3034995.1, 126.1, -3034995.0) hull (3035000.0, 128.5, -3035000.0)
+PASS dropout +15s: the player is aboard: 7.4 m from her anchor; player (3034995.1, 126.1, -3034995.0) hull (3035000.0, 128.5, -3035000.0)
+PASS dropout: the player stays with her over 14 s: moved 0.00 m against her hull
+ALL PASS

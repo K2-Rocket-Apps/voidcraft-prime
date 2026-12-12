@@ -1,7 +1,11 @@
 package dev.voidcraft.adapter.fabric.client.menu;
 
+import dev.voidcraft.adapter.fabric.client.audio.CollisionAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.client.audio.SoundSet;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.collision.CollisionClientSettings;
 import java.util.function.UnaryOperator;
 import net.minecraft.network.chat.Component;
 
@@ -43,6 +47,21 @@ final class AccessibilityPage implements MenuPage {
                                         old.shakeReduced(), volume, old.colorSafePalette(), old.textAlternatives()));
                             }));
             form.help(Component.translatable("screen.voidcraft.menu.access.volume.help"));
+            CollisionClientSettings collision = CollisionAudioClient.settings();
+            form.row(Component.translatable("screen.voidcraft.menu.access.collision_volume"), box -> new HoloSlider(
+                    box.x(), box.y(), box.width(), box.height(), collision.volume(), value -> Component.literal(
+                            Math.round(value * 100) + "%"), value -> CollisionAudioClient.settings(
+                                    new CollisionClientSettings(Math.round(value * 100) / 100.0,
+                                            CollisionAudioClient.settings().shake()))));
+            form.help(Component.translatable("screen.voidcraft.menu.access.collision_volume.help"));
+            form.row(Component.translatable("screen.voidcraft.menu.access.collision_shake"), box -> new HoloSlider(
+                    box.x(), box.y(), box.width(), box.height(), collision.shake(), value -> Component.literal(
+                            value < 0.005 ? "0% (off)" : Math.round(value * 100) + "%"), value -> CollisionAudioClient
+                                    .settings(new CollisionClientSettings(CollisionAudioClient.settings().volume(),
+                                            Math.round(value * 100) / 100.0))));
+            form.help(Component.translatable("screen.voidcraft.menu.access.collision_shake.help"));
+            toggle(form, "classic_sounds", SoundSetHolder.get() == SoundSet.CLASSIC,
+                    on -> SoundSetHolder.set(on ? SoundSet.CLASSIC : SoundSet.RECORDED));
         });
     }
 

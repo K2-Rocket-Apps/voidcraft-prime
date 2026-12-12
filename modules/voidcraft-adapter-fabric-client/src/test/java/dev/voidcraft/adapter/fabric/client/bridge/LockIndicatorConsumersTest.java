@@ -53,7 +53,13 @@ class LockIndicatorConsumersTest {
             "bridge/TacticalConsoleScreen.java",
             // ADR-0131: the seated pilot's screen HUD (Amendment 1) and hologram rig read the same published tracker.
             "seat/holo/SeatScreenHud.java",
-            "seat/holo/SeatHoloRenderer.java");
+            "seat/holo/SeatHoloRenderer.java",
+            // ADR-0135 Amendment 3: the holographic Tactical console, and the frame the HUD's miniature holotank and
+            // the Science console's target card gather (Issue #505), read the same published tracker.
+            "bridge/TacticalHoloScreen.java",
+            "bridge/ClientHoloFrame.java",
+            // The canopy's target reticle closes its rings by the same tracker's eased progress.
+            "seat/holo/CockpitTargeting.java");
 
     @Test
     @DisplayName("exactly two surfaces draw a lock row, and both do it by calling the one indicator")

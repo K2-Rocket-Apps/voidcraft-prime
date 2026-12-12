@@ -3,11 +3,7 @@
     "subtitle": "subtitles.voidcraft.combat.beam_discharge",
     "sounds": [
       {
-        "name": "voidcraft:combat/beam_discharge_1",
-        "attenuation_distance": 48
-      },
-      {
-        "name": "voidcraft:combat/beam_discharge_2",
+        "name": "voidcraft:combat/beam_discharge",
         "attenuation_distance": 48
       }
     ]
@@ -404,6 +400,650 @@
       {
         "name": "voidcraft:combat/transporter_sensor_scan",
         "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.flak_fire_light": {
+    "subtitle": "subtitles.voidcraft.combat.flak_fire_light",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/flak_fire_light",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.flak_fire_standard": {
+    "subtitle": "subtitles.voidcraft.combat.flak_fire_standard",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/flak_fire_standard",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "combat.flak_fire_capital": {
+    "subtitle": "subtitles.voidcraft.combat.flak_fire_capital",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/flak_fire_capital",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.flak_flight": {
+    "subtitle": "subtitles.voidcraft.combat.flak_flight",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/flak_flight",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "combat.flak_burst_light": {
+    "subtitle": "subtitles.voidcraft.combat.flak_burst_light",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/flak_burst_light",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "combat.flak_burst_standard": {
+    "subtitle": "subtitles.voidcraft.combat.flak_burst_standard",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/flak_burst_standard",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "combat.flak_burst_capital": {
+    "subtitle": "subtitles.voidcraft.combat.flak_burst_capital",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/flak_burst_capital",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "combat.spinal_discharge": {
+    "subtitle": "subtitles.voidcraft.combat.spinal_discharge",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/spinal_discharge",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.nullstar_launch": {
+    "subtitle": "subtitles.voidcraft.combat.nullstar_launch",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/nullstar_launch",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.nullstar_detonation": {
+    "subtitle": "subtitles.voidcraft.combat.nullstar_detonation",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/nullstar_detonation",
+        "attenuation_distance": 256
+      }
+    ]
+  },
+  "combat.nullstar_wave": {
+    "subtitle": "subtitles.voidcraft.combat.nullstar_wave",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/nullstar_wave",
+        "attenuation_distance": 128
+      }
+    ]
+  },
+  "combat.hull_impact_light": {
+    "subtitle": "subtitles.voidcraft.combat.hull_impact_light",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/hull_impact_light",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "combat.hull_impact_heavy": {
+    "subtitle": "subtitles.voidcraft.combat.hull_impact_heavy",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/hull_impact_heavy",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "combat.alert_caution": {
+    "subtitle": "subtitles.voidcraft.combat.alert_caution",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/alert_caution",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.alert_warning": {
+    "subtitle": "subtitles.voidcraft.combat.alert_warning",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/alert_warning",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.alert_critical": {
+    "subtitle": "subtitles.voidcraft.combat.alert_critical",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/alert_critical",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.turret_traverse_light": {
+    "subtitle": "subtitles.voidcraft.combat.turret_traverse_light",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/turret_traverse_light",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "combat.turret_traverse_standard": {
+    "subtitle": "subtitles.voidcraft.combat.turret_traverse_standard",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/turret_traverse_standard",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "combat.turret_traverse_capital": {
+    "subtitle": "subtitles.voidcraft.combat.turret_traverse_capital",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/turret_traverse_capital",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.turret_lock": {
+    "subtitle": "subtitles.voidcraft.combat.turret_lock",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/turret_lock",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "combat.weapon_charge": {
+    "subtitle": "subtitles.voidcraft.combat.weapon_charge",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/weapon_charge",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "combat.weapon_charge_capital": {
+    "subtitle": "subtitles.voidcraft.combat.weapon_charge_capital",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/weapon_charge_capital",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.weapon_ready": {
+    "subtitle": "subtitles.voidcraft.combat.weapon_ready",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/weapon_ready",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "combat.weapon_vent": {
+    "subtitle": "subtitles.voidcraft.combat.weapon_vent",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/weapon_vent",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.phaser_fire_light": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_fire_light",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_fire_light",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "combat.phaser_fire_capital": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_fire_capital",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/phaser_fire_capital",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "combat.beam_discharge_capital": {
+    "subtitle": "subtitles.voidcraft.combat.beam_discharge_capital",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/beam_discharge_capital",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "combat.nullstar_flight": {
+    "subtitle": "subtitles.voidcraft.combat.nullstar_flight",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/nullstar_flight",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.hull_penetration": {
+    "subtitle": "subtitles.voidcraft.combat.hull_penetration",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/hull_penetration",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.structural_groan": {
+    "subtitle": "subtitles.voidcraft.combat.structural_groan",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/structural_groan",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.internal_explosion": {
+    "subtitle": "subtitles.voidcraft.combat.internal_explosion",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/internal_explosion",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "combat.internal_explosion_muffled": {
+    "subtitle": "subtitles.voidcraft.combat.internal_explosion_muffled",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/internal_explosion_muffled",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.decompression": {
+    "subtitle": "subtitles.voidcraft.combat.decompression",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/decompression",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.reactor_hum": {
+    "subtitle": "subtitles.voidcraft.combat.reactor_hum",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/reactor_hum",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "combat.machinery_loop": {
+    "subtitle": "subtitles.voidcraft.combat.machinery_loop",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/machinery_loop",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "combat.vent_loop": {
+    "subtitle": "subtitles.voidcraft.combat.vent_loop",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/vent_loop",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.console_loop": {
+    "subtitle": "subtitles.voidcraft.combat.console_loop",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/console_loop",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.door_open": {
+    "subtitle": "subtitles.voidcraft.combat.door_open",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/door_open",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "combat.door_close": {
+    "subtitle": "subtitles.voidcraft.combat.door_close",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/door_close",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "combat.airlock_pump": {
+    "subtitle": "subtitles.voidcraft.combat.airlock_pump",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/airlock_pump",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "combat.console_open": {
+    "subtitle": "subtitles.voidcraft.combat.console_open",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/console_open",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.system_startup": {
+    "subtitle": "subtitles.voidcraft.combat.system_startup",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/system_startup",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "combat.system_shutdown": {
+    "subtitle": "subtitles.voidcraft.combat.system_shutdown",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/system_shutdown",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "classic.combat.beam_discharge": {
+    "subtitle": "subtitles.voidcraft.combat.beam_discharge",
+    "sounds": [
+      {
+        "name": "voidcraft:classic/beam_discharge_1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "voidcraft:classic/beam_discharge_2",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "classic.combat.phaser_fire": {
+    "subtitle": "subtitles.voidcraft.combat.phaser_fire",
+    "sounds": [
+      {
+        "name": "voidcraft:classic/phaser_fire",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "classic.combat.flak_fire_light": {
+    "subtitle": "subtitles.voidcraft.combat.flak_fire_light",
+    "sounds": [
+      {
+        "name": "voidcraft:classic/flak_fire_light",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "classic.combat.flak_fire_standard": {
+    "subtitle": "subtitles.voidcraft.combat.flak_fire_standard",
+    "sounds": [
+      {
+        "name": "voidcraft:classic/flak_fire_standard",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "classic.combat.flak_fire_capital": {
+    "subtitle": "subtitles.voidcraft.combat.flak_fire_capital",
+    "sounds": [
+      {
+        "name": "voidcraft:classic/flak_fire_capital",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "classic.combat.flak_burst_light": {
+    "subtitle": "subtitles.voidcraft.combat.flak_burst_light",
+    "sounds": [
+      {
+        "name": "voidcraft:classic/flak_burst_light",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "classic.combat.flak_burst_standard": {
+    "subtitle": "subtitles.voidcraft.combat.flak_burst_standard",
+    "sounds": [
+      {
+        "name": "voidcraft:classic/flak_burst_standard",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "classic.combat.flak_burst_capital": {
+    "subtitle": "subtitles.voidcraft.combat.flak_burst_capital",
+    "sounds": [
+      {
+        "name": "voidcraft:classic/flak_burst_capital",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "classic.combat.explosion": {
+    "subtitle": "subtitles.voidcraft.combat.explosion",
+    "sounds": [
+      {
+        "name": "voidcraft:classic/explosion",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.warp_arm": {
+    "subtitle": "subtitles.voidcraft.combat.warp_arm",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_arm",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.warp_ready": {
+    "subtitle": "subtitles.voidcraft.combat.warp_ready",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_ready",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.warp_engage": {
+    "subtitle": "subtitles.voidcraft.combat.warp_engage",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_engage",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.warp_abort": {
+    "subtitle": "subtitles.voidcraft.combat.warp_abort",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_abort",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.warp_transit": {
+    "subtitle": "subtitles.voidcraft.combat.warp_transit",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_transit",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "combat.warp_jump": {
+    "subtitle": "subtitles.voidcraft.combat.warp_jump",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_jump",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "combat.warp_drop_out": {
+    "subtitle": "subtitles.voidcraft.combat.warp_drop_out",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/warp_drop_out",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "combat.collision_bump": {
+    "subtitle": "subtitles.voidcraft.combat.collision_bump",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_bump",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "combat.collision_impact_moderate": {
+    "subtitle": "subtitles.voidcraft.combat.collision_impact_moderate",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_impact_moderate",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "combat.collision_impact_heavy": {
+    "subtitle": "subtitles.voidcraft.combat.collision_impact_heavy",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_impact_heavy",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.collision_impact_severe": {
+    "subtitle": "subtitles.voidcraft.combat.collision_impact_severe",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_impact_severe",
+        "attenuation_distance": 128
+      }
+    ]
+  },
+  "combat.collision_crush": {
+    "subtitle": "subtitles.voidcraft.combat.collision_crush",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_crush",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.collision_scrape_start": {
+    "subtitle": "subtitles.voidcraft.combat.collision_scrape_start",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_scrape_start",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.collision_scrape_loop": {
+    "subtitle": "subtitles.voidcraft.combat.collision_scrape_loop",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_scrape_loop",
+        "attenuation_distance": 48,
+        "stream": false
+      }
+    ]
+  },
+  "combat.collision_scrape_end": {
+    "subtitle": "subtitles.voidcraft.combat.collision_scrape_end",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_scrape_end",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.collision_shield_crackle": {
+    "subtitle": "subtitles.voidcraft.combat.collision_shield_crackle",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_shield_crackle",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.collision_field_thrum": {
+    "subtitle": "subtitles.voidcraft.combat.collision_field_thrum",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_field_thrum",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "combat.collision_gear_failure": {
+    "subtitle": "subtitles.voidcraft.combat.collision_gear_failure",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_gear_failure",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.collision_landing_thud": {
+    "subtitle": "subtitles.voidcraft.combat.collision_landing_thud",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_landing_thud",
+        "attenuation_distance": 96
       }
     ]
   }

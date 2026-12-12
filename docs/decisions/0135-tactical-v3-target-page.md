@@ -497,3 +497,319 @@ run above):
   live run reports `ship=CONSOLE`.
 - Before it, the builder's own pass (not independent) had found the dropped designated strobe on a full disc, fixed in
   `64a1877`; finding 2 is the same defect for a locked one.
+
+## Amendment 3 (2026-11-21): the holographic console
+
+**Status:** Proposed, with the pull request that builds it (Issue #505); the owner signs off from real-client stills
+and from playing it.
+
+The owner's direction (2026-11-21): the Tactical screens and the targeting marks read as generic boxes and text. He
+asked for the whole console redesigned in 3D, judged a playable mock of it screen by screen, rejected the Weapons
+screen twice (cones, then turrets, sticking out of the ship) and approved the third: a fire control board. This
+amendment builds what he approved. Slice 1 (D1 to D3) and Amendments 1 and 2 stand: their models and their tests are
+what the new console draws from.
+
+### B1. One console, the whole window, five pages
+
+- `TacticalHoloScreen` replaces `TacticalConsoleScreen` as the screen a Tactical console opens. It covers the window
+  and is laid out in its own units (`HoloLayout`): one unit is a whole number of real pixels, chosen so the space is
+  at least 640 by 360 units, in which the game's font is eight units tall. 1280 by 720 at GUI scale 2 and 1920 by
+  1080 at the automatic scale are both 640 by 360; 1920 by 1080 at scale 2 is 960 by 540.
+- The pages are `HoloPage`'s, on tabs at the right of the title bar and on the number keys 1 to 5:
+
+  | Page | Replaces | What it is |
+  |---|---|---|
+  | Battlespace | Combat, Plot | The 3D holotank, the seat's own ship and banks beside it, the target card and the contact stack |
+  | Target | Target | The designated contact as a solid hologram in its shield shell, with the same readings in large type |
+  | Weapons | Banks | The fire control board (B4) |
+  | Defense | Combat's own-shield table, Windows | The ship inside her six shield faces |
+  | View | the View overlay | The view out, with the reticle (B3) |
+
+- The command bar is on every page: NEXT TARGET, RELEASE, FIRE BEARING, TORPEDO, ENGAGE ALL, the camera key, CLASSIC
+  and LEAVE SEAT, over the server's answer to the seat's newest press. Each key carries its keyboard key in its corner
+  (T, R, Space, G, C, H, Esc), and each tab its number. The title bar carries the ship's condition and the newest of
+  the alerts this seat is told, worded as the console alert strip words it (`ShipAlertDrawing.rowText`).
+- **The classic console is kept for one release** (Issue #505). `-Dvoidcraft.tactical.layout=classic` opens it;
+  CLASSIC (or H) on the holo console and H on the classic one switch for the session, on the same menu, without
+  leaving the seat.
+
+### B2. The holotank
+
+- The seat's own ship stands in the middle, drawn from her own blocks (`OwnShipHull`, read through the Master Systems
+  Display's bounded scan) in the attitude this client renders her with, on a level plane ringed in metres. The plane's
+  radius is the smallest of 250 m to 10 km that holds every placed contact.
+- A contact with a disclosed position stands at it, carried forward by its disclosed velocity exactly as the overlay
+  carries it (`TacticalOverlay.carryTicks`), on a stem down to the plane. Behind it is the trail of where this seat's
+  own reports put it before (`ContactTrails`); ahead of it, when a velocity was disclosed, a vector. The cloud round
+  it is the seat's own error radius (`TacticalOverlay.errorRadiusMetres`).
+- A contact is drawn as its disclosed shell (ADR-0134) pointed along its course, or as its relation's mark when no
+  shell was disclosed. **No orientation is disclosed** (ADR-0134 D6), so a hull in the holotank points the way it is
+  moving, which is disclosed, and claims nothing about where its bow is.
+- A contact with only a bearing is a fan across its sector out to the rim, never a place.
+- The designated contact carries the reticle, a lock line from the seat's own ship, and the beam of a shot the fire
+  result says left.
+- **Why this is not the globe Amendment 2 removed.** That was a bare north-up wireframe sphere with a dot. This is
+  centred on the ship as she lies, shows her and the contacts as hulls, reads height from stems, and is the centre of
+  the console and not a page beside it. The flat radar the owner chose then is still on the classic console.
+
+### B3. The reticle and the lock sequence
+
+- `ReticleMotion` folds, frame by frame, when the seat's designation last changed and when its lock was last made,
+  degraded or lost, from the report's own `solution.contact` and lock row. It decides nothing about the lock.
+- `HoloReticle` draws it: brackets that slam shut round the contact when it is designated, three rings that turn
+  against one another and close as the lock component's own progress fills, a flash and an outward ring when the lock
+  is made, an amber broken ring for a degraded lock, shards for a lost one. It flies from the contact designated
+  before.
+- On the View page **what is marked, where, how large and how sure is still `TacticalOverlay.compute`** (Issue #216):
+  the marks are drawn differently, not decided differently. `TacticalOverlayLockOnTest` and
+  `TacticalViewscreenAgreementTest` are untouched. A contact that is not the designated one is a small mark by its
+  relation, so the view is not a wall of boxes.
+- The console makes no sound of its own: the owner asked for the mock's look only, with Voidcraft's sounds left as
+  they are (2026-11-21). An earlier draft's interface tones were removed.
+
+### B4. The fire control board
+
+- `WeaponsBoard` regroups the Banks page's own answers (`TacticalBanksView`, ADR-0071) so that one weapon family
+  shows at a time: a card for each family the readiness report counted, the chosen family's six side keys, and its
+  single mounts. Nothing is decided again: a side key is that side's bank row with the row's own FIRE command.
+- **Every button keeps its id.** Six side keys times four families reach the twenty-four bank ids; the mount list
+  reaches W1 to W64 and L1 to L16; FIRE BEARING, TORP SALVO, FLAK BARRAGE, NULLSTAR, NULL AUTO, PURSUE and the two
+  point-defense keys are in one block. `TacticalButtonIdTest` is untouched.
+- The ship in the middle is her footprint from above, cut from her own blocks, with every mount block of the chosen
+  family lit where it sits. A mount block is lit amber when its side's bank bears on the target, by the report's own
+  count, and an amber arc on the compass covers each side whose bank bears. **Which block is which slot is not
+  something the report says**, so a block is named by a slot (W5, L2) only where nothing else could be meant: it is
+  the one block of the family facing that side and the report puts exactly one mount on that side. Every other block
+  is lit but not named. A phaser array is a sensor block by its name (`SchematicPalette`), so the hull model takes a
+  weapon family from the block itself (`WeaponFamily.ofBlock`), not from that colour family.
+- The NULLSTAR key asks twice: the first press arms it for three seconds, the second sends button 40.
+
+### B5. Honest limits
+
+- **Hits are placed on a face, not at a point.** A fire result names the face a shot struck (ADR-0067), so the wave
+  on the target's shell crosses that face; nothing says where on it.
+- **The target's shell is one shell.** `SHIELD_REGION_CHARGE` names no region (Amendment 1), so no face of it is
+  lit apart from another. The seat's own six faces are exact, and are drawn so.
+- **A wave on the seat's own shell is drawn when a face's reported charge falls**, across that face. The readout
+  does not say where the hit landed.
+- **Interference tears the holotank and speckles it; it never touches a read-out or a key.**
+- **No shader was added.** Every hologram is position-and-colour geometry projected on the CPU (`HoloSolids`,
+  `HoloPen`), the GUI's own path, so it is expected to draw the same on every renderer; it has not been run under
+  Sodium, Iris or a shader pack, only under the development client's vanilla renderer (software, under Xvfb). The plan's hologram, hex-cell and cone shaders
+  were not needed for the look the owner approved, which was drawn the same way.
+- **The holograms disclose nothing; the camera pictures are the client's own world.** The View page and the TRACK
+  CAM render this client's loaded world through the ship's cameras (B6), as the main viewer does (ADR-0078): what they
+  show is what the player would see out of a window, the target's real hull in its real attitude included. "No
+  orientation is disclosed" above is about the holograms, which are drawn from the seat's report.
+- **Own-hull bars** (the mock's HULL bar on Battlespace and Defense) are not drawn: no own-hull integrity fraction
+  reaches the Tactical seat. The mock's JAM key was its own simulator's control; its place holds CLASSIC.
+- **The own hull is read through the Master Systems Display's scan** (`ShipHologram`): its bounded meshing and
+  upload run while the console is open (and, since B8, while the combat HUD's tank shows a picture), though the console reads only its voxels and aims. A scan-only mode would
+  save that work; it is bounded (ADR-0061) and was left as it is.
+- **Built in B8, after this amendment's first PR:** the same reticle on the seat HUD and the main viewscreen, the
+  standing combat HUD's miniature holotank, the Science console's rows and target card, and the Tactical monitor's
+  face.
+
+### B6. Looking out through her own cameras (the owner's direction, 2026-11-21)
+
+The owner, after the first in-game View page, which was the operator's eyes on the bridge wall: the View should look
+out through the ship's exterior cameras where she has them, and be dragged all round her, as the mock did, under
+Voidcraft's rules.
+
+- `HoloExteriorView` gives the View page eight sources, stepped by C or the camera key: CHASE, the six hull-camera
+  sectors and OWN EYES. **It obeys the main viewer's rules** (ADR-0078): a source exists only while the ship's viewer,
+  as this console's own status words carry it (`ViewerControlPanel.statusOf`, the same words every console is sent),
+  reports a live or degraded camera for it, and CHASE only while one camera works (`ExteriorViewRules.allowed`,
+  tested). **Which block a hull camera looks out of is the client's choice**, a camera block of hers facing that
+  sector: the client is not sent component keys, so it cannot resolve the camera the viewer resolves (best state, then
+  lowest key, ADR-0078 D1). The sector's state is the viewer's; the block may differ when she carries two. With none, the page is the
+  operator's own eyes, as before, and says so (NO WORKING EXTERIOR CAMERA).
+- **CHASE** stands off her at the chase view's own distance (0.9 of her largest side plus four metres). A drag swings
+  it all the way round her and over her; the wheel moves it in and out. A new designation swings it to stand behind
+  her on the line from the contact and look at the contact over her, which is TRACK (ADR-0078 D2), until the next
+  drag.
+- **A hull camera** looks out from one of her own `voidcraft:hull_camera` blocks facing that sector (found in the
+  client's own copy of her blocks, `OwnShipHull.Camera`), and a drag turns it no further than its 45-degree gimbal
+  (`ViewscreenPose.TRACK_GIMBAL_DEGREES`). The caption names the camera and how far it is turned.
+- **The picture is this client's own local observer** (`ViewscreenRenderer.submitSeatView`, the command seat's camera
+  feed's slot, ADR-0129): rendered from the world this client already has loaded, within the viewscreen pass's own
+  budget (ADR-0083, ADR-0092), refused when the camera would stand beyond three quarters of the render distance or
+  inside a block, and given back when the page is left. It changes nothing aboard: the ship's main viewer is still
+  the viewer console's to choose.
+- The camera is placed inside the world render (`WorldRenderEvents.AFTER_TRANSLUCENT`), where the viewscreen pass
+  takes its requests. The first build placed it from the screen's own draw, after the pass had already run, so its
+  request was a frame stale every frame and no picture was ever rendered; the live tour caught it.
+- **The marks are projected through the camera the pixels came from** (`ViewscreenRenderer.seatPose`), by the same
+  `TacticalOverlay.compute`, and the line of sight is tested from that camera's eye, so a contact behind her own hull
+  from the chase camera is drawn as seen through it.
+- **The mock's motion** (the owner, 2026-11-21: "the next target on view smoothly moves your camera to it"): for 1.6 s
+  after a new designation, and when the View page opens, the view glides onto the designated contact by
+  `1 - exp(-3.2 dt)` a frame, exactly the mock's rate: the operator's own head (turned on this client, as a mouse
+  turns it), or a hull camera within its gimbal; the chase camera already turns on the target. A drag ends the glide.
+  The mock's page wash, boot flicker, red flash on the View when she is hit (a face's charge falls), and a ping ring
+  when a contact is first drawn are drawn too. The reticle's timings (slam 0.5 s, fly 0.38 s, snap 0.55 s, shards
+  0.6 s, the ring speeds and radii) are the mock's own numbers.
+- **The exterior picture is the local observer slot's own size, 512 by 288**, scaled up to the window: the slot is
+  not given the panels' demand path, which is keyed by ship and would let a console preview borrow it. It refreshes
+  at the viewscreen pass's own rate as below.
+- While the View page shows, the game's hotbar, experience bar, held item's name, crosshair and action-bar line are
+  not drawn (`GuiTacticalViewMixin`) and nor is the chat log (`ChatComponentTacticalViewMixin`). They are hidden, not
+  cleared: the action-bar line runs out on its own timer as ever, and one still due when the page closes is shown;
+  the chat log is whole when the page closes. Health and air are still drawn. The shield-impact overlay
+  (`ShieldImpactHud`) draws neither its edge flash nor its status line over the View: the page draws its own flash,
+  and sets the same status line (`ShieldImpactHud.status()`, its words, colour and accessibility answer) under the
+  camera's name, so a viewer who has flashing reduced still reads which face was hit.
+- **The exterior picture refreshes at the viewscreen pass's own rate** (ADR-0083 D1, ADR-0092: up to 20 a second
+  near, slowed only to keep the passes under a tenth of the frame). The marks, the reticle and the glide are drawn
+  every frame over it, projected through the pose the last picture was taken from, so they never disagree with it.
+- The **Target page's TRACK CAM** is the same observer turned on the designated contact
+  (`ViewscreenPose.chaseToward`), under the same rule, with a crosshair where the contact is believed to be. Only one
+  local observer exists, and the two pages never show at once.
+
+### B7. Words, sounds and keys after the review
+
+- **Words have their own sizes, all from the layout's own unit**, so no word can outgrow the boxes laid out for it
+  and, at every window of 640 by 360 or more, every size is a whole number of real pixels a font pixel
+  (`HoloWordSizes`, checked at seven common windows by `HoloWordSizesTest`): data and values one unit, the size the
+  layout was drawn for; a key's label three quarters of a unit, rounded; captions, headings and hints half a unit,
+  rounded, never under one real pixel; the wordmark one and a half units, rounded; the page's large figures (LOCKED, a
+  range) two units. At 1280 by 720 with the automatic GUI scale that is 16, 16, 8 and 32 pixels for data, key, caption
+  and figure; at 1920 by 1080, 24, 16, 16 and 48; at 960 by 540, 8, 8, 8 and 16. Below 640 by 360 a unit is under a
+  real pixel, no size can be whole, and captions and keys take the data's size, since anything smaller is unreadable.
+  The press's answer, the newest alert and the ship's condition are values, at the data size; the holotank's contact
+  tags and the Defense face names are captions, as the mock's are, and what the seat does not know (NOT RESOLVED) is a
+  dim caption. The key hints and the own-ship ring's face names are captions.
+- **The Weapons board's charge arcs and bars are per bank**: the report counts ready mounts per bank, not per block,
+  so every mount on a side shows its bank's share, as an arc round its block and a segmented bar under its row at
+  every size, under a BANK CHARGE heading. The designated contact stays on its true bearing on the board; a beam key it would land on steps above or
+  below it.
+- **The holotank's bank rows are the mock's**: an arc of the bank's charge and one word, from the seat's own
+  readiness report. A bank that is fully ready reads RDY with no target, BEAR when it bears on the target and a dash
+  when it does not; one that is part ready reads how many of how many, since it can still fire; one with none ready
+  reads why, in the report's own reason (`BankHold`): CHG while it cycles or charges, RELOAD, NO PWR, HOT or OFFLINE.
+  A LAUNCHED fire result for the designated contact draws a streak from her to it with a fading trail, the mock's
+  torpedo, as the beam is drawn for a shot fired: the answer, not a track of the round.
+- **No sounds.** The console adds none: the owner asked for the mock's look only and for Voidcraft's sounds to be left
+  alone (2026-11-21), so the draft's tones (designate, lock, degrade, lose, the acquisition beep, boot, a new contact,
+  a refusal, a camera swinging and a collapse alarm) were taken out with `HoloSounds`.
+- **Keys the classic console has**: point defense OFF and AUTO for every mount (lit when every mount agrees) and
+  MANUAL for the primary mount, as the classic console's key (lit from that mount's own mode),
+  ALL PHASERS (109), and the mount list paged by the wheel, so every listed mount is reached; a mount beyond W64 or L16
+  is fired with its bank, as on the classic console (`TacticalBanksControls.mountKey`).
+
+### B8. The remaining surfaces (Issue #505, second PR)
+
+Every other surface that shows a target now reads it the console's way, from the same reports and through the same
+code:
+
+- **The standing combat HUD** (`ScienceHud`) draws the console's own holotank, small, in the plot's square
+  (`HudHoloTank`), with the plot's legend beside it unchanged (`ContactPlotPanel.render(..., plotElsewhere)`), north
+  and the plane's scale marked on it, and its camera held still (the legend words bearings north-up, so it does not
+  swing on a designation as the console's does). It is ADR-0094's HUD still (its north mark and scale at the legend's size): compact by default, never drawn larger
+  than at GUI scale 2, cycled by H, and off while a console is open or a seat's rig is lit. What a tank cannot show
+  the legend still says: a contact with only a range, or a band of range on a bearing (drawn as a fan to the rim), has
+  no place in a tank, and the flat plot's stippled regions for a loose fix are point marks in a tank this small. The
+  lock rows (`LockIndicator`, the one lock component) keep their words and layout; their quality meter is drawn in
+  cells, so `verification/issue-163-lock-ui/`'s pictures predate it.
+- **The seated pilot's canopy** (`CockpitTargeting`) and **the main viewscreen** (`ViewscreenTacticalOverlay`) draw the
+  console's target reticle on the selected contact (`HoloTargetReticle`): it flies from the contact it leaves, its
+  brackets slam shut, its rings close as the lock fills (the lock component's eased progress), it flashes when made,
+  turns amber and shakes when degraded, shows a broken ring when broken and shatters when lost. It is drawn at the
+  place and size the surface's own `TacticalOverlay.compute` decided, faded by that mark's own opacity, with a broken
+  ring for a loose fix, and each surface keeps its own motion. On the viewscreen it replaces the overlay's selected
+  bracket, hull box, selection ticks and lock ring (`TacticalOverlayView.reticleElsewhere`); the pip, tags, card and
+  ADR-0066 D4's status strip are unchanged, and the strip's second line carries the lock's words. On the canopy it
+  replaces the designator and the lock diamond, and writes the lock's word under itself. Its colours go through the
+  viewer's colour-safe palette, and with flashing reduced a degraded lock does not flicker. At the viewscreen pass's
+  lowest rates a brief flash may be held for a pass or missed between passes.
+- **The Science console** keeps its keys where they were. Its contact rows are led by the console's relation mark in
+  the relation's colour, the designated one ringed, from the same report decoded as every Tactical surface decodes
+  it. A target card beside them (`ScienceTargetCard`) draws a target as the Target page does, small: its disclosed hull
+  or the class glyph turning in its shield shell, who it is, the lock, and its range and closing rate, from the Target
+  page's own fold (`TargetPageModel`). Designations are kept per seat and a Science seat has no designate key, so the
+  card shows this seat's own designation when it holds one and otherwise **the ship's Tactical target** (titled so),
+  from the ship's Tactical picture as the crew aboard are sent it (ADR-0066): nothing the crew aboard are not already
+  sent. A contact number resolves only against the seat that minted it, so Tactical's target is named by its relation,
+  not its number, and drawn as its class glyph: its hull is never looked up under this seat's own numbers. While the
+  card shows (in a fight, whenever anyone has designated) the rows give it their width, at 201 pixels a fact row
+  rather than 311, and reflow when it comes and goes; with no target to show they keep the whole section.
+- **The Tactical monitor face** (`BridgeMonitorRenderer`) is restyled only: holo glass with a faint grid and the
+  console's corner ticks, the holotank's rings and a sweep under the hull (still when motion is reduced), and bars in
+  cells. Every word and number on it is unchanged, and the other roles' faces are unchanged.
+
+The miniature tank's north mark is also drawn in the View page's corner tank. The console's lock words take the
+reticle's colours, so under the colour-safe palette the words and the rings agree.
+
+To share the code, the holotank's camera, the reticle's motion, the trails and the fire results' effects are one
+object (`HoloTank`) that the console, the HUD's tank and the Science card each keep; a tank that has gone undrawn treats
+what was answered meanwhile as history, so reopening one replays nothing. `ClientHoloFrame` gathers a frame outside a
+console from the same client states the console reads, and only what its surface draws. The HUD's tank reads her own
+hull through the Master Systems Display's bounded scan, as the console does, whenever it shows a picture. Frame time
+on a GPU is the owner's to measure. The issue's Tactical Tractor page is the Operations console's since ADR-0073 and
+was not in scope.
+
+### B9. After the owner's first GPU run (2026-11-21)
+
+- **The View page's picture and the Target page's TRACK CAM are as sharp as the glass they fill.** Both are ADR-0083's
+  local seat view, which had always been drawn at the smallest viewscreen picture (512 by 288) and stretched to the
+  window. Each frame the console now asks for the picture its box needs at the viewer's coverage setting
+  (`ViewscreenImage.guiCoverage`, `forCoverage`): the whole window for the View page, half of it for the TRACK CAM,
+  never above the player's own viewscreen cap (Voidcraft's graphics preset: 1280 by 720 at Medium, the default; 1920
+  by 1080 at High). The pass's adaptive rate and its pool's limit are unchanged, so a large picture costs what a large
+  main viewscreen costs.
+- **The wheel moves the chase camera the other way:** wheel up pulls it back from her, wheel down brings it in.
+  The hull cameras' zoom and the holotank's zoom are unchanged.
+- **A contact's hull in the holotank is drawn at the whole disclosed shell** (`ContactMeshes.of(shell, true)`), not
+  the 12-cell miniature, which only the small tanks' icons (the View page's corner, the combat HUD) keep. Every
+  target picture (the Target page, the Battlespace's TARGET card and the Science console's card) draws the whole
+  shell too. The shell is what
+  ADR-0134 sends: 16 cells at BETTER and 32 at DEEP, so a contact the survey array has analysed to DEEP is drawn as
+  finely as her own 26-cell outline, and one held only at BETTER at 16. A finer shell would need ADR-0134 changed on
+  the server. Its size comes from the size band against her own hull's length: a band her own length falls in is her
+  size, so a sister ship is drawn as large as she is; a band above or below is drawn at its middle length against
+  hers, held to between 0.3 and 3 times her size. A contact with no size band, or a ship whose own hull is not yet
+  sampled, keeps the old banded icon. The band says how big and never where, so this discloses nothing it did not.
+- **The console follows the ship's target when its own seat designates nothing.** With ENGAGE ALL fighting, the
+  ship's Tactical picture (ADR-0066) is its server seat's, so the main viewscreen showed the target locked while the
+  console, which drew only the player's own seat (ADR-0096's consequence), said NO TARGET. Now, while this seat has no
+  designation and the ship's picture this client is already sent has one, the Target page, the Battlespace's target
+  card and reticle, and the track camera show that target, titled SHIP'S TARGET, with its lock, range, rate, shield and
+  hull from the ship's picture. A contact number resolves only against the seat that minted it, so the console finds
+  the same hull in its own report by place (`SameContact`: the nearest own positioned contact within both fixes'
+  quanta and 4 m; two hulls never stand in one place) and draws it under its own number with its own disclosed shell;
+  with no such contact it is named by its relation and drawn as its class glyph, and its number is given to nothing
+  that looks contacts up (the reticle's motion and the cameras' follow get a reserved value). The two pictures are
+  sent on cadences of their own, so the match allows for how far the target's disclosed velocity carries it in 0.4 s
+  and holds the contact it matched while it stays within twice that reach, so it does not flap. The View page draws
+  the reticle on this seat's own mark for the matched hull. Nothing new is disclosed, and every key still acts for
+  this seat alone, as ADR-0096 D5 has it: the keys that act on a designation (RELEASE, PURSUE, a bank row's fire)
+  stay dark under the ship's target, since pressing one would only take the console back from ENGAGE ALL. If the
+  player's own seat is the ship's picture source (it was opened before ENGAGE ALL's seat), the picture carries this
+  seat's empty designation and there is nothing to follow: which seat is the source is ADR-0066's server rule.
+
+### Review
+
+Four independent reviews by separate agents, each with a different brief: code (correctness, rules, threading),
+the approved mock against the game (its code and pictures against the Java and the in-game stills), an open review
+told only what the console is for, and the repository's rules. Their findings, each confirmed by reading the code,
+are fixed here: among them a crash on capital hulls (a mount slot above 64 reached `TacticalBankButtons`' bound), a
+glide that did nothing for a crew member held by artificial gravity (now through `Entity.turn` in the camera's frame),
+H swapping consoles at key-repeat rate, the Defense trend state carried across pages, point-defense MANUAL missing,
+shields not round their hulls, the vanilla HUD over the View, the type scale, the new mixins
+missing from the obfuscation inventory, and untested pose maths. Each reviewer was then asked whether its findings
+were fixed right and what else it saw, and those answers were worked through in turn. The re-verification by
+`verification/tactical-holo/capture.sh` and `./gradlew build` is recorded in `verification/tactical-holo/README.md`.
+
+### Tests
+
+- `HoloCamTest` (the projection and its handedness), `ReticleMotionTest` (every cue once, and none replayed on
+  opening), `BoxMeshTest` (outward faces only, a hollow shell filled, the face cap), `HexShellTest` (cell counts and
+  faces), `ContactTrailsTest` (disclosed positions only, provenance leaves no mark), `WeaponsBoardTest` (the report's
+  own counts, every bank on exactly one side key), `HoloLayoutTest` (nine window sizes, no region overlapping),
+  `TacticalLayoutModeTest`, `TacticalHoloWordsTest` (no literal on a page, every key a string),
+  `ExteriorViewRulesTest` (which camera may be looked through, the gimbal, aiming and projection) and
+  `HoloRotationTest` (the ship's rotation against JOML's own, world to ship undoing ship to world).
+- `verification/tactical-holo/capture.sh` is the real-client tour: `scenario fleet ship endeavour 3`, the Endeavour's
+  own Tactical console opened by a right-click, and every page worked with the console's own keys while her corvettes
+  shoot at her, including the chase camera swung round her by drag, the hull cameras stepped through, the Target
+  page's track camera, and the window at 960 by 540 and 1920 by 1080. Its README records each run.

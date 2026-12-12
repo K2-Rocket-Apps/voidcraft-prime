@@ -17,6 +17,26 @@ on:
   pull_request:
     branches: [main, develop, qa]
   workflow_dispatch:
+    inputs:
+      full_protected_jar:
+        description: >-
+          Also run the protected jar's client pairings, Sodium/Iris and capital-hull timing (about an hour more).
+          On a pull request the protected-jar job runs only the fast phases.
+        type: boolean
+        default: false
+      collision_video:
+        description: >-
+          Run only the filmed collision range (Epic #643): a real client under Xvfb records every case to MP4.
+          Skips every other job.
+        type: boolean
+        default: false
+      collision_cases:
+        description: Cases for the filmed collision range (scripts/collision-range-smoke.sh arguments).
+        type: string
+        default: >-
+          b4-drop-stone-40 b4-drop-stone-80 b4-drop-dirt-40 b4-drop-stone-10 b4-drop-stone-1 c2-ram-plate-40
+          c2-ram-armor-40 c2-ram-plate-2 c2-ram-claimed-40 c9-slide-stone-12 c9-graze-ships-30 a2-ships a2-wall
+          speed100 b3-overhang-30 b3-ramp-20 b8-contact-strake
 
 # Least privilege. No job here publishes, deploys, or comments, so nothing needs
 # more than read. Raising this requires the issue that needs it to say why.
@@ -50,7 +70,7 @@ jobs:
   repository-integrity:
     name: Repository integrity
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' && !inputs.collision_video) ||
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, Linux, X64, voidcraft-prime]
     timeout-minutes: 10
@@ -61,6 +81,34 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+
+      # Immutable evidence of the commit/tree this CI run actually checked out.
+      # Release uses scripts/check-ci-verification.py to match this tree — never
+      # mutable pull-request merge_commit_sha / pull_requests[] metadata.
+      - name: Record checkout provenance
+        shell: bash
+        env:
+          # PR head for pull_request events; GITHUB_SHA otherwise. The recorder
+          # also captures git rev-parse HEAD / HEAD^{tree} after checkout
+          # (GITHUB_SHA is the merge commit for pull_request events).
+          PROVENANCE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 scripts/record-ci-checkout-provenance.py \
+            --output "${RUNNER_TEMP}/ci-checkout-provenance.json"
+          cat "${RUNNER_TEMP}/ci-checkout-provenance.json"
+
+      - name: Upload checkout provenance
+        # Small JSON only. continue-on-error matches other CI artifact uploads:
+        # quota/upload failure must not fail the gate; missing provenance simply
+        # disables the release fast path (safe fallback to ./gradlew build).
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ci-checkout-provenance
+          path: ${{ runner.temp }}/ci-checkout-provenance.json
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Verify the planning baseline
         shell: bash
@@ -266,6 +314,22 @@ jobs:
         shell: bash
         run: ./scripts/dedicated-server-smoke.sh
 
+      - name: Commission USS Aeternum on the real dedicated server
+        shell: bash
+        run: |
+          python3 scripts/five-class-dedicated-smoke.py --prepare --ships aeternum \
+            --out build/reports/runtime/aeternum-dedicated
+
+      - name: Verify the USS Horizon on the real dedicated server
+        shell: bash
+        run: bash ./scripts/horizon-live-smoke.sh
+
+      - name: Repair Bastion automatically and verify Damage Control packets
+        shell: bash
+        run: |
+          python3 -m unittest discover -s verification/repair-drone-live/bastion -p 'test_*.py' -q
+          python3 scripts/repair-drone-smoke.py
+
       - name: Run two operator-configured matches and verify the health records
         shell: bash
         run: bash ./scripts/match-loop-smoke.sh
@@ -290,6 +354,104 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf "${GITHUB_WORKSPACE}/run"
+
+  collision-diagnostics-live:
+    name: Collision diagnostics live
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        )
+      )
+    # The listeners share one VM: these Minecraft runs must follow the existing live checks.
+    needs: [build, dedicated-server-smoke, hull-client-evidence, shield-boundary-tnt-live]
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 90
+    steps:
+      - name: Reset the workspace
+        shell: bash
+        run: rm -rf "${GITHUB_WORKSPACE}/build" "${GITHUB_WORKSPACE}/run" "${GITHUB_WORKSPACE}/.gradle"
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Inspect a real ground contact and reconcile its ledger
+        shell: bash
+        run: COLLISION_REPEATS=1 bash scripts/collision-range-smoke.sh a4-ground
+      - name: Co-record a collision and Helm presses and reject a deopped player
+        shell: bash
+        run: BUG_RECORDER_COLLISION=1 BUG_RECORDER_PHASES='setup normal refused' bash scripts/bug-recorder-smoke.sh
+      - name: Retain collision and recorder evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: collision-diagnostics-live
+          path: |
+            build/reports/runtime/collision-range/**
+            build/reports/bug-recorder/**
+          retention-days: 14
+          if-no-files-found: error
+      - name: Clean up the workspace
+        if: always()
+        shell: bash
+        run: rm -rf "${GITHUB_WORKSPACE}/run"
+
+  collision-video:
+    name: Filmed collision range
+    if: github.event_name == 'workflow_dispatch' && inputs.collision_video
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 120
+    steps:
+      - name: Reset the workspace
+        shell: bash
+        run: rm -rf "${GITHUB_WORKSPACE}/build" "${GITHUB_WORKSPACE}/run" "${GITHUB_WORKSPACE}/.gradle"
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Crash ships into the ground, walls and each other on camera
+        shell: bash
+        env:
+          CASES: ${{ inputs.collision_cases }}
+        run: |
+          # The runner has no ffmpeg, venv or pip: fetch the imageio-ffmpeg wheel (it ships an ffmpeg binary), check its
+          # SHA-256 against PyPI's, and put it on PYTHONPATH beside the system Pillow.
+          wheel_dir="${RUNNER_TEMP}/imageio-ffmpeg"
+          rm -rf "${wheel_dir}" && mkdir -p "${wheel_dir}"
+          curl -fsSL -o "${wheel_dir}/w.whl" 'https://files.pythonhosted.org/packages/a0/2d/43c8522a2038e9d0e7dbdf3a61195ecc31ca576fb1527a528c877e87d973/imageio_ffmpeg-0.6.0-py3-none-manylinux2014_x86_64.whl'
+          echo 'c7e46fcec401dd990405049d2e2f475e2b397779df2519b544b8aab515195282  '"${wheel_dir}/w.whl" | sha256sum -c -
+          python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "${wheel_dir}/w.whl" "${wheel_dir}/lib"
+          chmod +x "${wheel_dir}"/lib/imageio_ffmpeg/binaries/ffmpeg-* || true
+          export PYTHONPATH="${wheel_dir}/lib${PYTHONPATH:+:${PYTHONPATH}}"
+          # shellcheck disable=SC2086
+          COLLISION_REPEATS=1 COLLISION_CLIENT=1 COLLISION_VIDEO=1 bash scripts/collision-range-smoke.sh ${CASES}
+      - name: Retain the video and evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: collision-video
+          path: build/reports/runtime/collision-range/**
+          retention-days: 14
+          if-no-files-found: error
+      - name: Clean up the workspace
+        if: always()
+        shell: bash
+        run: rm -rf "${GITHUB_WORKSPACE}/run"
 
   hull-client-evidence:
     name: Issue 134 client smoke and hull evidence
@@ -331,6 +493,10 @@ jobs:
         shell: bash
         run: ./scripts/client-smoke.sh
 
+      - name: Exercise Ship Assembly Core on a dedicated server
+        shell: bash
+        run: bash ./scripts/ship-assembly-live.sh
+
       - name: Capture cutaway, creative tab, and dense-hull frame times
         shell: bash
         run: bash ./verification/issue-134-layered-hull/capture.sh
@@ -338,6 +504,10 @@ jobs:
       - name: Recheck the moved repair content in the new creative tab
         shell: bash
         run: bash ./verification/issue-126-repair-assets/capture.sh
+
+      - name: Capture USS Aeternum from a real Minecraft client
+        shell: bash
+        run: xvfb-run -a python3 scripts/large-hull-visibility-smoke.py --prepare --ships aeternum
 
       - name: Retain client evidence
         if: always()
@@ -348,6 +518,8 @@ jobs:
           path: |
             build/reports/hull-preview/**
             build/reports/repair-assets/**
+            build/reports/issue-815-assembly/**
+            build/reports/large-hull-visibility/**
             build/reports/runtime/**
           retention-days: 14
           if-no-files-found: warn
@@ -414,3 +586,99 @@ jobs:
         if: always()
         shell: bash
         run: rm -rf "${GITHUB_WORKSPACE}/run"
+
+  # Issue #702 / ADR-0162: the protected jar, built and checked from the jar itself and then run as a
+  # packaged production server. Last in the chain on purpose: it starts Minecraft processes of its own,
+  # and the listeners share one VM, so it must not overlap the other Minecraft jobs. It is an addition:
+  # every job above still tests the unprotected development build exactly as before, so a problem in
+  # obfuscation cannot hide a problem there or the other way round. It runs even when an earlier
+  # Minecraft job failed, so its own verdict is always reported; it needs only the build to have passed.
+  protected-jar:
+    name: Issue 702 protected jar
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        )
+      )
+    needs: [build, dedicated-server-smoke, hull-client-evidence, shield-boundary-tnt-live, collision-diagnostics-live]
+    runs-on: [self-hosted, Linux, X64, voidcraft-prime]
+    timeout-minutes: 90
+
+    steps:
+      - name: Reset the workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${GITHUB_WORKSPACE}/build" "${GITHUB_WORKSPACE}/run" \
+                 "${GITHUB_WORKSPACE}/.gradle"
+
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build the protected jar and check it against its input
+        shell: bash
+        run: |
+          set -euo pipefail
+          # ProGuard (rename only) after remapJar, then scripts/protected-jar-check.py and its own
+          # seeded-defect tests. No --write-locks: the proguard configuration is locked like any other.
+          ./gradlew verifyProtectedJar --build-cache --no-daemon --console=plain --stacktrace
+
+      - name: Boot the protected jar as a packaged dedicated server
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(awk -F= '$1 == "mod_version" { print $2 }' gradle.properties)"
+          name="$(awk -F= '$1 == "archives_base_name" { print $2 }' gradle.properties)"
+          # The same assertions as the dedicated-server job above, on a production server that has exactly
+          # the protected jar in mods/ (not runServer).
+          VOIDCRAFT_SERVER_JAR="build/libs/${name}-${version}-protected.jar" bash ./scripts/dedicated-server-smoke.sh
+
+      - name: Ship systems, crew fixtures, retrace and decompilation on the protected jar
+        shell: bash
+        run: |
+          set -euo pipefail
+          phases=persistence,decompile,server
+          # workflow_dispatch with full_protected_jar also runs the client pairings, Sodium and Iris, and the
+          # capital-hull timing: about an hour more, so not on every pull request.
+          if [ "${FULL_PROTECTED_JAR:-false}" = "true" ]; then
+            phases=persistence,decompile,server,multiplayer,renderers,perf
+          fi
+          python3 scripts/protected-jar-live.py --phases "${phases}"
+        env:
+          FULL_PROTECTED_JAR: ${{ github.event_name == 'workflow_dispatch' && inputs.full_protected_jar }}
+
+      - name: Retain protected-jar evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          # Reports only. Never build/obfuscation/ (the mapping) and never the jars: a pull request's
+          # mapping is not a release's, and a CI artifact is not a distribution channel.
+          name: issue-702-protected-jar
+          path: |
+            build/reports/obfuscation/**
+            build/reports/protected-jar/**
+            build/reports/runtime/dedicated-server-smoke-packaged.*
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Clean up the workspace
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The mapping must not outlive the job on a persistent runner workspace.
+          rm -rf "${GITHUB_WORKSPACE}/run" "${GITHUB_WORKSPACE}/build/obfuscation" \
+                 "${GITHUB_WORKSPACE}/build/protected-live" "${GITHUB_WORKSPACE}/build/packaged-server-smoke"

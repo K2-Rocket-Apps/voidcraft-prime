@@ -104,6 +104,25 @@ ship it names.
 
 The match runtime writes the sides, and its reset clears them. Outside a match, nothing in this section applies.
 
+## Collisions answer to responsibility (Issue #670)
+
+Contact damage has no attacker, so claims cannot decide it by entitlement. The server measures who drove the contact
+(each ship's own share of the closing speed) and decides
+([ADR-0178](decisions/0178-collision-protection-and-ramming-attribution.md)):
+
+| Contact | Verdict |
+|---|---|
+| Terrain | allowed |
+| The damaged ship drove it (alone or head-on) | allowed |
+| Same survival owner | allowed |
+| Match ships of opposing sides | allowed (`-Dvoidcraft.match.ramming=off` refuses, `COLLISION_RAMMING_OFF`) |
+| Match ships of one side | refused, `FRIENDLY_FIRE` |
+| A match ship and a ship outside the match | refused, `NOT_IN_MATCH` |
+| A protected ship (claimed, scoped, owned, or unclaimed while protected) that did not drive it | refused, `COLLISION_NOT_RESPONSIBLE` |
+| Anything else | allowed |
+
+A refused hull stands rigid in the crush split, so the rammer takes the work.
+
 ## Live verification
 
 On a qualified Linux host with the repository's pinned JDK 17, run `./gradlew build`,

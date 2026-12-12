@@ -66,7 +66,20 @@ class CrewCodecTest {
             // window-policy, transporters-enabled and vacuum-acknowledgement payload variants, each additive in the
             // same way. Amendment 21 adds the space-deployment payload variant, Amendment 22 the station payload
             // variant, and Amendment 23 the beacon payload variant, each additive in the same way.
-            "28b9fa7c5bae6225c490d09ce468e6887d0cc0da25e8f26967aab2fd53dc2080";
+            // Issue #727 adds EngageAllNullstarTogglePayload, also an additive, name-encoded sealed variant.
+            // Issue #42 (ADR-0169 D6) adds RoutePayload, additive in the same way: no old file names it.
+            // Issue #41 (ADR-0170) adds PlanetTransitionPayload, additive in the same way.
+            // ADR-0064 Amendment 1 adds HelmVerticalPayload (and the HoverVertical enum it carries), additive in the
+            // same way.
+            // Issue #43 (ADR-0171 D4) adds WarpPayload (and the Warp.Intent enum it carries), additive in the same
+            // way.
+            // Issue #781 (ADR-0178) adds DronePayload and the sealed DroneCommand family it carries (DroneId,
+            // DroneBayId, DronePolicy), additive in the same way: no old file names any of them.
+            // ADR-0174 appends ComponentGrade.SUPERCAPITAL and STRATEGIC (carried by DroneCommand.Fabricate): enum
+            // constants are written by name and no old file names them, so this is additive and only the pin moved.
+            // ADR-0171 Amendment 5 appends Warp.Intent.EMERGENCY (carried by WarpPayload): written by name, and no
+            // old file names it, so this is additive and only the pin moved.
+            "51aa23d81a2742f29df74eaa7b6b20fdf8a13e4311681f93ef9e2de69be74361";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -89,6 +102,56 @@ class CrewCodecTest {
         assertTrue(sample.tasks().stream().anyMatch(task -> task.state() == CrewTaskState.WAITING_RETRY));
         assertTrue(sample.tasks().stream().anyMatch(task -> task.work() instanceof CrewWork.DamageControl));
         assertEquals(sample, codec.decode(codec.encode(sample)));
+    }
+
+    @Test
+    @DisplayName("a Nullstar opt-in station order survives a crew snapshot round trip")
+    void nullstarToggleOrderRoundTrips() {
+        CrewTask task = CrewTask.posted(new CrewTaskId(1L), CrewSamples.SHIP, StationRoles.TACTICAL,
+                new CrewWork.StationOrder(StationCommandKinds.WEAPON_SET_ENGAGE_ALL,
+                        new CommandTarget.OnShip(CrewSamples.SHIP),
+                        new CommandPayload.EngageAllNullstarTogglePayload()),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:nullstar-toggle", 1L, 10L);
+        CrewShipSnapshot snapshot = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        assertEquals(snapshot, codec.decode(codec.encode(snapshot)));
+    }
+
+    @Test
+    @DisplayName("Issue #42: a crew order to confirm a route survives a crew snapshot round trip")
+    void routeOrderRoundTrips() {
+        CrewTask task = CrewTask.posted(new CrewTaskId(2L), CrewSamples.SHIP, StationRoles.HELM,
+                new CrewWork.StationOrder(StationCommandKinds.NAV_SET_ROUTE, CommandTarget.NONE,
+                        new CommandPayload.RoutePayload(java.util.Optional.of(
+                                new dev.voidcraft.model.celestial.CelestialKey("voidcraft", "barnard")),
+                                dev.voidcraft.model.navigation.RoutePreference.SAFEST, 4L, -7L)),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:route", 1L, 10L);
+        CrewShipSnapshot snapshot = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        assertEquals(snapshot, codec.decode(codec.encode(snapshot)));
+    }
+
+    @Test
+    @DisplayName("Issue #781: crew orders to the drone fleet survive a crew snapshot round trip")
+    void droneOrdersRoundTrip() {
+        CrewTask fabricate = CrewTask.posted(new CrewTaskId(3L), CrewSamples.SHIP, StationRoles.DAMAGE_CONTROL,
+                new CrewWork.StationOrder(StationCommandKinds.DRONE_FABRICATE,
+                        new CommandTarget.OnShip(CrewSamples.SHIP),
+                        new CommandPayload.DronePayload(new dev.voidcraft.model.drone.DroneCommand.Fabricate(
+                                new dev.voidcraft.model.drone.DroneBayId(7L),
+                                dev.voidcraft.model.component.ComponentGrade.CAPITAL))),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:drone-fabricate", 1L, 10L);
+        CrewTask behave = CrewTask.posted(new CrewTaskId(4L), CrewSamples.SHIP, StationRoles.DAMAGE_CONTROL,
+                new CrewWork.StationOrder(StationCommandKinds.DRONE_SET_BEHAVIOR,
+                        new CommandTarget.OnShip(CrewSamples.SHIP),
+                        new CommandPayload.DronePayload(new dev.voidcraft.model.drone.DroneCommand.SetBehavior(
+                                dev.voidcraft.model.drone.DronePolicy.EMERGENCY, 3, 2, 25))),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:drone-behaviour", 1L, 10L);
+        CrewShipSnapshot snapshot =
+                new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(fabricate, behave));
+        assertEquals(snapshot, codec.decode(codec.encode(snapshot)));
     }
 
     @Test

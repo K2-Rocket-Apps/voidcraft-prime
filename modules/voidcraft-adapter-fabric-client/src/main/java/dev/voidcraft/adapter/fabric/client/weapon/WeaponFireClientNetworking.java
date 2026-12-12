@@ -1,6 +1,10 @@
 package dev.voidcraft.adapter.fabric.client.weapon;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.BlockPos;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.weapon.WeaponFirePacket;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -89,6 +93,51 @@ public final class WeaponFireClientNetworking {
                 new WorldPoint(payload.worldEndpointX(), payload.worldEndpointY(), payload.worldEndpointZ())));
     }
 
+    /**
+     * The class of the mount that fired, read from the block the client holds at the shot's origin.
+     *
+     * <p>The fire packet carries the mount's kind but not its class. The origin is in the ship's own cells, so the
+     * block there, or beside it, is the mount; its registered name ends {@code _light} or {@code _capital} for
+     * those classes. This is presentation only: a mount the client cannot find sounds as a standard one.
+     */
+    static ComponentGrade gradeOfMount(Minecraft client, WeaponFirePacket.Payload payload, WeaponKind kind) {
+        if (client.level == null || !Double.isFinite(payload.originX() + payload.originY() + payload.originZ())) {
+            return ComponentGrade.STANDARD;
+        }
+        // The origin is the firing mount's own cell, so that block decides. Its neighbours are tried only if the
+        // client does not hold a mount there, and only a mount of the kind that fired counts.
+        BlockPos origin = BlockPos.containing(payload.originX(), payload.originY(), payload.originZ());
+        Optional<ComponentGrade> own = gradeOfMountPath(pathAt(client, origin), kind);
+        if (own.isPresent()) {
+            return own.get();
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(1, 1, 1))) {
+            Optional<ComponentGrade> grade = gradeOfMountPath(pathAt(client, pos), kind);
+            if (grade.isPresent()) {
+                return grade.get();
+            }
+        }
+        return ComponentGrade.STANDARD;
+    }
+
+    private static String pathAt(Minecraft client, BlockPos pos) {
+        return BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).getPath();
+    }
+
+    /** The class a mount's registered name says, or empty for a block that is not a mount of the kind that fired. */
+    static Optional<ComponentGrade> gradeOfMountPath(String path, WeaponKind kind) {
+        String prefix = switch (kind) {
+            case BEAM -> "beam_mount";
+            case PHASER_ARRAY -> "phaser_array";
+            case SPINAL -> "spinal_mount";
+            default -> null;
+        };
+        if (prefix == null || !path.startsWith(prefix)) {
+            return Optional.empty();
+        }
+        return Optional.of(ComponentGrade.ofVariantPath(path));
+    }
+
     private static void announce(
             Minecraft client, WeaponFirePacket.Payload payload, WeaponKind kind) {
         if (client.level == null) {
@@ -115,7 +164,13 @@ public final class WeaponFireClientNetworking {
         // impact — for a hit and only a hit — at the cell it struck. Both follow the one committed
         // flag the packet carries, and neither is re-derived here.
         AccessibilityConfig accessibility = AccessibilityHolder.get();
-        CombatAudioClient.play(client.level, CombatAudio.discharge(kind, accessibility), muzzle);
+        ComponentGrade grade = gradeOfMount(client, payload, kind);
+        CombatAudioClient.play(client.level,
+                CombatAudio.discharge(kind, grade, accessibility, SoundSetHolder.get()), muzzle);
+        if (kind == WeaponKind.SPINAL) {
+            CombatAudioClient.play(client.level,
+                    CombatAudio.weaponVent(ComponentGrade.CAPITAL, accessibility, SoundSetHolder.get()), muzzle);
+        }
         CombatAudioClient.play(client.level, CombatAudio.beamImpact(payload.hit(), accessibility), endpoint);
         emitImpactSparks(client, endpoint, WeaponTracerStyle.forKind(kind), payload.hit());
     }

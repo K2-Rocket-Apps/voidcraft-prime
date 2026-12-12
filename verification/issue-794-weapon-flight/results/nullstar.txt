@@ -1,0 +1,100 @@
+
+Thanks for using JUnit! Support its development at https://junit.org/sponsoring
+
+╷
+├─ JUnit Jupiter ✔
+│  ├─ NullstarFireResultIntegrationTest ✔
+│  │  ├─ throwingPresentationAndShotObserversDoNotPreventLedgerRegistration() ✔
+│  │  ├─ ordinaryRangeExpiryUsesTheOriginallyAcceptedCommand() ✔
+│  │  ├─ sameSequenceFromTwoSeatsAndMountsCannotStealEachOthersTerminal() ✔
+│  │  ├─ sessionIncarnationsRemainDistinctEvenWithTheSameSessionNumberAndSequence() ✔
+│  │  ├─ terrainContactReportsTheContactWithoutInventingDelayedWaveDamage() ✔
+│  │  ├─ acceptedNullstarUsesItsRealIdentityAndDoesNotHitTheResolveTimeout() ✔
+│  │  ├─ registeredNullstarAcceptsTheCommittedInterceptionCallbackOnlyOnce() ✔
+│  │  ├─ existingBankSelectorsDoNotAcquireNullstarEligibilityFromTheNewObserver() ✔
+│  │  ├─ actualProjectileSystemWorldDudOnSpawnTickSettlesExactlyOnce() ✔
+│  │  ├─ registryCapacityRefusalIsUnresolvedImmediatelyAndNeverAnnouncesLaunch() ✔
+│  │  └─ automationWithoutASeatCreatesNoSyntheticFireResult() ✔
+│  ├─ FireResultLedgerTest ✔
+│  │  ├─ a flak shot is a round in flight; an airburst that met nothing, or a ground burs... ✔
+│  │  ├─ Issue #272: a bank fire the drain refused before planning is a salvo refused as ... ✔
+│  │  ├─ Issue #272: an interlocked shot held at resolution is answered REFUSED OWN HULL ... ✔
+│  │  ├─ a stage 5 to 9 refusal is answered in a gunner's words; a stage 10 answer is not... ✔
+│  │  ├─ a mount's facing is named by the shield face whose outward axis it is closest to ✔
+│  │  ├─ Issue #272: a bank fire is one salvo counted per bank, and never floods the four... ✔
+│  │  ├─ a world-block shot ends at terrain without waiting for ship damage or naming a s... ✔
+│  │  ├─ a lost shot, a miss and an own-hull hit with no submission are each answered ✔
+│  │  ├─ an empty capacitor with no power reaching it says NO POWER, not NO CHARGE ✔
+│  │  ├─ each seat keeps its newest four results, and a closed seat's history is forgotte... ✔
+│  │  ├─ an armed round at terrain settles as a world hit, while an unarmed round is a du... ✔
+│  │  └─ a shot P7 never resolves, and a hit the damage pipeline never answers, end UNRES... ✔
+│  ├─ NullstarFireTest ✔
+│  │  ├─ mountTypeRoundTripsAndCodecCarriesTheKind() ✔
+│  │  ├─ unwiredWeaponSystemRefusesNullstarFire() ✔
+│  │  ├─ refusesWhenNotChargedCoolingOrCritical() ✔
+│  │  ├─ capitalFireSpawnsOneGuidedNullstarAndEmptiesCapacitor() ✔
+│  │  ├─ groundFireWithoutLockIsUnguidedTowardAimPoint() ✔
+│  │  ├─ secondFireWhileInFlightIsRefused() ✔
+│  │  └─ ownHullInterlockRefusesSelfLock() ✔
+│  ├─ WeaponBankIndexTest ✔
+│  │  ├─ a record's bank is its family and its forward's dominant axis; anything else has... ✔
+│  │  ├─ nullstarMountsFollowComponentChangesWithoutJoiningBanks() ✔
+│  │  ├─ register, rotate, remove and transfer move one mount between banks without a reb... ✔
+│  │  ├─ a ship indexed before a silent restore is rebuilt from what the registry really ... ✔
+│  │  └─ Issue #716: a flak cannon is in no bank, but FIRE ALL's list names it, and it is... ✔
+│  ├─ WeaponBankPlannerTest ✔
+│  │  ├─ readiness comes first: offline, cycling, overheated and empty are refused by the... ✔
+│  │  ├─ ADR-0106: with a lock on each, the port tube launches at the port target and the... ✔
+│  │  ├─ a phaser array bears within its class arc: 60, 75 and 90 degrees either side of ... ✔
+│  │  ├─ one command traces at most MAXIMUM_FAN_OUT lines; the mounts after that are held... ✔
+│  │  ├─ nothing designated: DESIGNATION fires nothing; BORESIGHT fires every ready mount... ✔
+│  │  ├─ ADR-0106: tubes spread over the locked targets they bear on, as the guns do ✔
+│  │  ├─ a mount's sector is its forward's dominant axis, and its bank is (family, sector... ✔
+│  │  ├─ touching arrays facing one way are a strip: it fires once, from the segment near... ✔
+│  │  ├─ ADR-0095 D9: the mounts facing the target most squarely are traced first; answer... ✔
+│  │  ├─ a line that meets its own hull is refused OWN_HULL_IN_LINE, and one that cannot ... ✔
+│  │  ├─ ADR-0106: a gun that bears on only one target takes it, so the guns that bear on... ✔
+│  │  ├─ arrays facing different ways, or not touching, are separate strips; boresight fi... ✔
+│  │  ├─ a tube bears within 45 degrees of its facing and always needs a target to launch ✔
+│  │  ├─ EVERY_HOSTILE: a tube fires only at the designation, and a mount that cannot fir... ✔
+│  │  ├─ ADR-0106: one gun that bears on three targets takes each in turn over three pres... ✔
+│  │  ├─ EVERY_HOSTILE: mounts on the target fire at it, the rest at another hostile they... ✔
+│  │  ├─ ADR-0095 D7: a turret whose bore crosses a capital hull's box lays on it there, ... ✔
+│  │  ├─ a cooling segment is passed over, and a strip with none clear says why its best ... ✔
+│  │  ├─ ADR-0095: a mount that bears but cannot reach the target's nearest skin is refus... ✔
+│  │  ├─ a bearing array is laid on the target; a spinal fires along its axis; a turret w... ✔
+│  │  ├─ ADR-0106: two mounts that both bear on two targets fire one at each, not both at... ✔
+│  │  ├─ ADR-0106: fifteen guns that bear on five targets put three on each, every target... ✔
+│  │  ├─ designation-or-boresight: a seat with a target fires at it; one without fires al... ✔
+│  │  └─ EVERY_HOSTILE: its targets share one fan-out, so a press still traces at most MA... ✔
+│  └─ WeaponBankFireHandlerAuthorityTest ✔
+│     ├─ Issue #716: FIRE ALL fires a flak cannon whose arc holds the designation, with t... ✔
+│     ├─ Issue #716: a flak cannon whose arc misses the designation is refused NOT_BEARIN... ✔
+│     ├─ a seat without WEAPONS, and a seat without the lease, are refused by the pipelin... ✔
+│     ├─ a seated gunner's bank fire fires only the mounts that bear on its own designati... ✔
+│     ├─ Issue #716: ENGAGE ALL's press, one mount-list key per flak slot, fires it under... ✔
+│     ├─ PD AUTO ALL sets every point-defense mount; a light mount refuses MANUAL by name... ✔
+│     ├─ the weapon system itself refuses a client-origin request, whatever path it came ... ✔
+│     ├─ a mount whose line meets the ship's own hull is refused OWN_HULL_IN_LINE; its ne... ✔
+│     ├─ ADR-0106: a TRACKED press fires at the designation and at the contact the seat t... ✔
+│     ├─ one envelope fans out to at most MAXIMUM_FAN_OUT mounts; the rest are held, not ... ✔
+│     ├─ a mount selector names one slot; a slot the ship lacks is unavailable at stage 9 ✔
+│     ├─ the command may name only the seat's own ship; any other is unavailable and noth... ✔
+│     ├─ Issue #716: a beam, phaser or face bank fire still never fires a flak cannon ✔
+│     └─ another seat's designation is not usable: a seat that holds none fires nothing a... ✔
+├─ JUnit Vintage ✔
+└─ JUnit Platform Suite ✔
+
+Test run finished after 414 ms
+[         9 containers found      ]
+[         0 containers skipped    ]
+[         9 containers started    ]
+[         0 containers aborted    ]
+[         9 containers successful ]
+[         0 containers failed     ]
+[        73 tests found           ]
+[         0 tests skipped         ]
+[        73 tests started         ]
+[         0 tests aborted         ]
+[        73 tests successful      ]
+[         0 tests failed          ]

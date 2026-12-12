@@ -25,7 +25,9 @@ public final class GravityFieldRatings {
     public static int radiusBlocks(ComponentGrade grade) {
         return switch (supported(grade)) {
             case CAPITAL -> 96;
-            default -> 48;
+            case SUPERCAPITAL -> 160;
+            case STRATEGIC -> 256;
+            case LIGHT, STANDARD -> 48;
         };
     }
 
@@ -36,7 +38,9 @@ public final class GravityFieldRatings {
     public static int powerDrawWatts(ComponentGrade grade) {
         return switch (supported(grade)) {
             case CAPITAL -> 40;
-            default -> 10;
+            case SUPERCAPITAL -> 120;
+            case STRATEGIC -> 320;
+            case LIGHT, STANDARD -> 10;
         };
     }
 

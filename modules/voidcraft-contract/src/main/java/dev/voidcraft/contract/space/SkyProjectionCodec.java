@@ -57,13 +57,16 @@ public final class SkyProjectionCodec {
      * and the ion current and hull looks), for the same reason: a version 3 sky is refused for its version.
      * Version 5 sets the appearance byte's high bit on a body that carries a {@link BodyPresentation} (ADR-0126 D2),
      * and appends the presentation after it: surface, atmosphere, ring, spin and the direction to its star, never a
-     * position. A body without one costs exactly what it did in version 4.
+     * position. A body without one costs exactly what it did in version 4. Version 6 (Issue #40) puts the night
+     * side's light in the surface byte's high four bits, at no cost in bytes: a version 5 reader would take it for an
+     * unknown surface, so a version 5 sky is refused for its version.
      */
-    public static final int VERSION = 5;
+    public static final int VERSION = 6;
 
     /**
-     * One presentation's bytes, quantised to what a picture needs: category; the spin axis's tilt (1, about 1.4
-     * degrees); the spin angle (2, about 0.006 degrees); the spin period in ticks (3); the direction to the star as
+     * One presentation's bytes, quantised to what a picture needs: the category and the night side's light (1, four
+     * bits each); the spin axis's tilt (1, about 1.4 degrees); the spin angle (2, about 0.006 degrees); the spin
+     * period in ticks (3); the direction to the star as
      * yaw and pitch (2, about 1.4 degrees, enough to place a terminator; {@code 0xFFFF} for none); the depth rank;
      * the atmosphere's colour, density and thickness; the cloud cover; and the ring's edges and colour.
      */
@@ -234,7 +237,11 @@ public final class SkyProjectionCodec {
     }
 
     private static void writePresentation(DataOutputStream out, BodyPresentation presentation) throws IOException {
-        out.writeByte(presentation.category().ordinal());
+        if (presentation.category().ordinal() > 0x0F) {
+            // The category has four bits; a seventeenth would spill into the night side's: a new wire version.
+            throw new IllegalArgumentException("surface category ordinal does not fit the wire's four bits");
+        }
+        out.writeByte(presentation.category().ordinal() | presentation.nightLight() << 4);
         WorldVector axis = presentation.spinAxis();
         double tilt = Math.atan2(axis.z(), axis.y());
         out.writeByte((int) (Math.round((tilt + Math.PI) / (2.0 * Math.PI) * 256.0) & 0xFF));
@@ -265,7 +272,9 @@ public final class SkyProjectionCodec {
     }
 
     private static BodyPresentation readPresentation(DataInputStream in) throws IOException {
-        int category = in.readUnsignedByte();
+        int surfaceByte = in.readUnsignedByte();
+        int category = surfaceByte & 0x0F;
+        int nightLight = surfaceByte >> 4;
         if (category >= CATEGORIES.length) {
             throw new MalformedSkyProjectionException("unknown surface category ordinal");
         }
@@ -298,7 +307,7 @@ public final class SkyProjectionCodec {
         int ring = readRgb(in);
         return new BodyPresentation(CATEGORIES[category], new WorldVector(0.0, Math.cos(tilt), Math.sin(tilt)), angle,
                 period == 0L ? 0.0 : 2.0 * Math.PI / period, sunward, rank, atmosphere, density, thickness, clouds,
-                ringInner, ringOuter, ring);
+                ringInner, ringOuter, ring, nightLight);
     }
 
     private static void writeRgb(DataOutputStream out, int rgb) throws IOException {

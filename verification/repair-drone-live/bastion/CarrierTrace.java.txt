@@ -1,0 +1,73 @@
+package dev.voidcraft.evidence.drone.mixin;
+
+import dev.voidcraft.evidence.drone.WitnessSelection;
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.presentation.RepairDroneProjection;
+import dev.voidcraft.domain.drone.RepairDroneSystem;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.minecraft.server.MinecraftServer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Samples declared hull cells on the selected ship, using its current frame and actual block material. */
+@Mixin(value = RepairDroneProjection.class, remap = false)
+abstract class CarrierTrace {
+    @Unique private BufferedWriter carrierOut;
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void sample(MinecraftServer server, VsShipAdapter ships, RepairDroneSystem drones, CallbackInfo ci) {
+        long simulationTick = ships.tick().tick();
+        if (simulationTick % 20 != 0) {
+            return;
+        }
+        WitnessSelection.refresh();
+        if (WitnessSelection.active == null) {
+            return;
+        }
+        for (var handle : ships.directory().activeShips()) {
+            if (!handle.ship().equals(WitnessSelection.active)) {
+                continue;
+            }
+            var fleet = drones.fleet(handle.ship());
+            if (fleet.isEmpty()) {
+                return;
+            }
+            var first = fleet.get().drones().stream().flatMap(d -> drones.homeBay(d.id()).stream())
+                    .filter(b -> b.id().value() == 1).findFirst();
+            var frame = ships.state().frameOf(handle);
+            if (first.isEmpty() || !frame.isAvailable()) {
+                return;
+            }
+            var dock = first.get().dock();
+            try {
+                if (carrierOut == null) {
+                    carrierOut = Files.newBufferedWriter(Path.of("panels.csv"));
+                    carrierOut.write("run,ship,tick,serverTick,panel,localX,localY,localZ,"
+                            + "worldX,worldY,worldZ,material\n");
+                }
+                int panel = 0;
+                for (var offset : WitnessSelection.offsets) {
+                    var cell = dock.offset(offset.x(), offset.y(), offset.z());
+                    var sample = ships.blocks().sample(handle, cell);
+                    var center = frame.orElseThrow().toWorld(cell.centreInModel());
+                    carrierOut.write(WitnessSelection.run + "," + handle.ship().value() + ","
+                            + simulationTick + "," + server.getTickCount() + "," + panel++ + ","
+                            + cell.x() + "," + cell.y() + ","
+                            + cell.z() + "," + center.x() + "," + center.y() + "," + center.z() + ","
+                            + sample.value().map(s -> s.type().toString()).orElse("unknown") + "\n");
+                }
+                carrierOut.flush();
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+            return;
+        }
+    }
+}

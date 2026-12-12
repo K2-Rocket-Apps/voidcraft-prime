@@ -1,0 +1,256 @@
+package dev.voidcraft.domain.collision;
+
+import dev.voidcraft.domain.collision.ContactEpisodeBook.Receipt;
+import dev.voidcraft.domain.collision.ContactEpisodeBook.SliceRef;
+import dev.voidcraft.model.ship.ShipKey;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeMap;
+
+/**
+ * Issue #668 (C1): the durable record of every collision slice in flight, written before any ship is changed and kept
+ * until the book's own ledger has saved the slice's settlement (ADR-0169 D9 point 3).
+ *
+ * <p>One {@link Entry} per slice: the shares reserved for each side ({@code intent}), each side's commit as it happens
+ * ({@code committed}), and the book's acknowledgement ({@code settled}). After a crash the entries answer the book's
+ * {@link ContactEpisodeBook.CommitProbe}: a committed side keeps exactly its consumption and is never re-run; a side
+ * recorded as {@link Stage#COMMITTING} without its commit is refused (its commit may have run), as is a side refused
+ * by name; a side never touched returns its share to pending, to be planned again. A slice whose journal could not
+ * be read is answered {@code REFUSED} in full: less damage, never twice.
+ */
+public interface ContactSliceJournal {
+
+    /** Nothing durable: tests and a world whose journal could not be opened. Answers no slice. */
+    ContactSliceJournal NONE = new ContactSliceJournal() {
+        @Override
+        public void write(Entry entry) { }
+
+        @Override
+        public void remove(Key key) { }
+    };
+
+    /** A slice's identity across boots: the episode's generation and ordinal and the slice number. */
+    record Key(long generation, long ordinal, long slice) implements Comparable<Key> {
+        private static final Comparator<Key> ORDER = Comparator.comparingLong(Key::generation)
+                .thenComparingLong(Key::ordinal).thenComparingLong(Key::slice);
+
+        public Key {
+            if (generation <= 0 || ordinal <= 0 || slice < 0) {
+                throw new IllegalArgumentException("slice key out of range");
+            }
+        }
+
+        public static Key of(SliceRef slice) {
+            return new Key(slice.episode().generation(), slice.episode().ordinal(), slice.slice());
+        }
+
+        @Override
+        public int compareTo(Key other) {
+            return ORDER.compare(this, other);
+        }
+
+        /** @return {@code ce-<generation>-<ordinal>:<slice>} */
+        public String text() {
+            return "ce-" + generation + "-" + ordinal + ":" + slice;
+        }
+    }
+
+    /** Where one side's commit stands. */
+    enum Stage {
+        /** Reserved; nothing of this side has been touched. */
+        RESERVED,
+        /** Its commit was about to run: after a crash nobody knows whether it did, so its share is refused. */
+        COMMITTING,
+        /** Committed; {@code consumed} is what it took. */
+        COMMITTED,
+        /** Refused by name (protected, nonresident, gone, or its commit failed after the other side's). */
+        REFUSED;
+
+        boolean touched() {
+            return this != RESERVED;
+        }
+
+        boolean lost() {
+            return this == COMMITTING || this == REFUSED;
+        }
+    }
+
+    /** One side's share of a slice and, once it committed, what it consumed. */
+    record Share(ShipKey ship, long reserved, Stage stage, long consumed, long eu, int calibration) {
+        public Share {
+            Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(stage, "stage");
+            if (reserved < 0 || consumed < 0 || consumed > reserved || eu < 0 || calibration < 0) {
+                throw new IllegalArgumentException("share out of range");
+            }
+            if (stage != Stage.COMMITTED && (consumed != 0 || eu != 0)) {
+                throw new IllegalArgumentException("an uncommitted share consumed nothing");
+            }
+        }
+
+        public static Share reserved(ShipKey ship, long reserved) {
+            return new Share(ship, reserved, Stage.RESERVED, 0, 0, 0);
+        }
+
+        public boolean committed() {
+            return stage == Stage.COMMITTED;
+        }
+
+        public Share committing() {
+            return new Share(ship, reserved, Stage.COMMITTING, 0, 0, 0);
+        }
+
+        public Share refused() {
+            return new Share(ship, reserved, Stage.REFUSED, 0, 0, 0);
+        }
+
+        public Share committed(long consumed, long eu, int calibration) {
+            return new Share(ship, reserved, Stage.COMMITTED, consumed, eu, calibration);
+        }
+    }
+
+    /**
+     * One slice.
+     *
+     * @param key the slice
+     * @param a A's share
+     * @param b B's share; empty when B is the world (its share is reserved and refused, never consumed here)
+     * @param worldShare joules reserved for the world side (B terrain), {@code 0} otherwise
+     * @param ackVersion the book version that holds the settlement, {@code -1} until acknowledged
+     * @param settledTick the tick it was acknowledged, {@code -1} until then
+     */
+    record Entry(Key key, Share a, Optional<Share> b, long worldShare, long ackVersion, long settledTick) {
+        public Entry {
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(a, "a");
+            Objects.requireNonNull(b, "b");
+            if (worldShare < 0 || b.isPresent() && worldShare != 0) {
+                throw new IllegalArgumentException("a world share belongs only to a terrain slice");
+            }
+            if (b.isPresent() && b.get().ship().value() <= a.ship().value()) {
+                throw new IllegalArgumentException("slice sides must be ordered by ship key");
+            }
+        }
+
+        public static Entry intent(SliceRef slice, long toA, long toB) {
+            var id = slice.episode();
+            return new Entry(Key.of(slice), Share.reserved(id.a(), toA),
+                    id.b().map(ship -> Share.reserved(ship, toB)), id.b().isPresent() ? 0 : toB, -1, -1);
+        }
+
+        public boolean settled() {
+            return ackVersion >= 0;
+        }
+
+        public List<Share> sides() {
+            return b.map(other -> List.of(a, other)).orElse(List.of(a));
+        }
+
+        public Entry with(Share share) {
+            if (share.ship().equals(a.ship())) {
+                return new Entry(key, share, b, worldShare, ackVersion, settledTick);
+            }
+            if (b.isPresent() && b.get().ship().equals(share.ship())) {
+                return new Entry(key, a, Optional.of(share), worldShare, ackVersion, settledTick);
+            }
+            throw new IllegalArgumentException(share.ship() + " is not a side of " + key.text());
+        }
+
+        public Entry settledAt(long version, long tick) {
+            return new Entry(key, a, b, worldShare, Math.max(0, version), tick);
+        }
+
+        /**
+         * The receipt this entry proves. What committed stays committed; a side refused by name, or whose commit may
+         * have run unrecorded, is refused; a side never touched returns its share to the episode's pending work, so
+         * the next slice plans it again. Nothing is committed twice.
+         *
+         * @param slice the slice
+         * @return the receipt
+         */
+        public Receipt receipt(SliceRef slice) {
+            long consumedA = a.consumed();
+            long consumedB = b.map(Share::consumed).orElse(0L);
+            long refused = (a.stage().lost() ? a.reserved() : 0)
+                    + b.map(side -> side.stage().lost() ? side.reserved() : 0L).orElse(0L);
+            int calibration = Math.max(a.calibration(), b.map(Share::calibration).orElse(0));
+            boolean committed = a.committed() || b.map(Share::committed).orElse(false);
+            if (!committed && refused == 0) {
+                return new Receipt(slice, Receipt.Outcome.ROLLED_BACK, 0, 0, 0, 0, 0, 0);
+            }
+            long whole = a.reserved() + b.map(Share::reserved).orElse(0L) + worldShare;
+            if (!committed && refused == whole) {
+                return new Receipt(slice, Receipt.Outcome.REFUSED, 0, 0, 0, 0, 0, 0);
+            }
+            // Committed, or partly refused with the rest untouched: the receipt names each part; the rest is pending.
+            return new Receipt(slice, Receipt.Outcome.COMMITTED, consumedA, consumedB, refused, a.eu(),
+                    b.map(Share::eu).orElse(0L), committed ? calibration : 0);
+        }
+    }
+
+    /**
+     * Writes (or replaces) one slice's entry, durably, before returning.
+     *
+     * @param entry the entry
+     * @throws IOException when it did not reach storage
+     */
+    void write(Entry entry) throws IOException;
+
+    /**
+     * Forgets one settled slice once the book's saved ledger holds its settlement.
+     *
+     * @param key the slice
+     * @throws IOException when the removal did not reach storage
+     */
+    void remove(Key key) throws IOException;
+
+    /**
+     * The book's commit probe over entries read at boot (ADR-0169 D6, D9 point 3).
+     *
+     * @param entries the entries read
+     * @param unreadable episodes ({@code generation, ordinal}) whose journal could not be read: their reserved slices
+     *     are refused in full rather than rolled back and re-run
+     * @return the probe
+     */
+    static ContactEpisodeBook.CommitProbe probe(Collection<Entry> entries, Collection<long[]> unreadable) {
+        Map<Key, Entry> byKey = new TreeMap<>();
+        entries.forEach(entry -> byKey.put(entry.key(), entry));
+        List<long[]> lost = List.copyOf(unreadable);
+        return new ContactEpisodeBook.CommitProbe() {
+            @Override
+            public Optional<Receipt> settled(SliceRef slice) {
+                Entry entry = byKey.get(Key.of(slice));
+                if (entry != null) {
+                    return Optional.of(entry.receipt(slice));
+                }
+                boolean gone = lost.stream().anyMatch(id -> id[0] == slice.episode().generation()
+                        && id[1] == slice.episode().ordinal());
+                // The journal that would have said what committed is gone: refuse the slice, never re-run it.
+                return gone ? Optional.of(new Receipt(slice, Receipt.Outcome.REFUSED, 0, 0, 0, 0, 0, 0))
+                        : Optional.empty();
+            }
+
+            @Override
+            public List<Receipt> unseen(dev.voidcraft.model.collision.EpisodeId episode, long fromSlice) {
+                List<Receipt> receipts = new ArrayList<>();
+                for (Entry entry : byKey.values()) {
+                    Key key = entry.key();
+                    if (key.generation() == episode.generation() && key.ordinal() == episode.ordinal()
+                            && key.slice() >= fromSlice) {
+                        Receipt receipt = entry.receipt(new SliceRef(episode, key.slice()));
+                        if (receipt.outcome() == Receipt.Outcome.COMMITTED) {
+                            receipts.add(receipt);
+                        }
+                    }
+                }
+                return receipts;
+            }
+        };
+    }
+}

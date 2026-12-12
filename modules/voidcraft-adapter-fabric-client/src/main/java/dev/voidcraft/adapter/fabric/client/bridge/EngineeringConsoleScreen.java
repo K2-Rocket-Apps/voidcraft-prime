@@ -14,6 +14,7 @@ import dev.voidcraft.client.bridge.EngineeringReactorReadout;
 import dev.voidcraft.client.bridge.ConsoleSelectorLayout;
 import dev.voidcraft.adapter.fabric.client.transporter.TransporterStatusClient;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.presentation.EnergyFormat;
 import dev.voidcraft.model.transporter.TransporterShipStatus;
 import java.util.ArrayList;
 import java.util.List;
@@ -146,7 +147,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     public EngineeringConsoleScreen(EngineeringConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.engineering_console.title"));
         this.imageWidth = EngineeringConsoleLayout.WIDTH;
-        this.imageHeight = layout.height();
+        this.imageHeight = layout.height() + 44;
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
     }
@@ -166,7 +167,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 Math.max(font.width(Component.translatable("voidcraft.engineering.transporters.standby")),
                         font.width(Component.translatable("voidcraft.engineering.transporters.on"))));
         this.imageWidth = layout.width();
-        this.imageHeight = layout.height();
+        this.imageHeight = layout.height() + 44;
         super.init();
         for (int i = 0; i < REACTOR_KEYS.length; i++) {
             EngineeringConsoleLayout.Rect rect = layout.reactorButtons().get(i);
@@ -198,6 +199,29 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 Tooltip.create(Component.translatable("voidcraft.engineering.transporters.tooltip")));
         transportersKey.visible = TransporterStatusClient.status().map(status -> !status.loads().isEmpty())
                 .orElse(false);
+        // Issue #43 (ADR-0171 D9): the warp drive's panel, where Engineering confirms the drive or drops her out.
+        addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.warp.panel.key"),
+                b -> {
+                    if (minecraft != null) {
+                        minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen(this,
+                                dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen.From.ENGINEERING));
+                    }
+                })
+                .bounds(leftPos + imageWidth - 48, topPos + 4, 44, 14)
+                .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.key.tooltip")))
+                .build());
+        String[] modes = {
+            "voidcraft.engineering.emergency.off",
+            "voidcraft.engineering.emergency.auto",
+            "voidcraft.engineering.emergency.combat",
+            "voidcraft.engineering.emergency.manual",
+        };
+        int width = (imageWidth - 24) / modes.length;
+        for (int i = 0; i < modes.length; i++) {
+            addRenderableWidget(button(new EngineeringConsoleLayout.Rect(8 + i * width, layout.height() + 24,
+                    width - 3, 15), modes[i],
+                    BridgeStationBlockEntity.BUTTON_ENGINEERING_EMERGENCY_BASE + i));
+        }
         drawnStatus = TransporterStatusClient.received();
     }
 
@@ -206,6 +230,55 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         super.containerTick();
         if (TransporterStatusClient.received() != drawnStatus) {
             rebuildWidgets();
+        }
+    }
+
+    private void emergencyReadout(GuiGraphics graphics) {
+        var modes = dev.voidcraft.model.power.EmergencyPowerMode.values();
+        var phases = dev.voidcraft.model.power.EmergencyPowerStatus.Phase.values();
+        int mode = Math.max(0, Math.min(modes.length - 1,
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_MODE)));
+        int phase = Math.max(0, Math.min(phases.length - 1,
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_PHASE)));
+        int y = topPos + layout.height() + 2;
+        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, Component.translatable(
+                "voidcraft.engineering.emergency.status", modes[mode].name(), phases[phase].name()),
+                leftPos + 8, y, HEADING_COLOR);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, Component.translatable(
+                "voidcraft.engineering.emergency.counts",
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_STARVED),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_NETWORKS),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CLOSED),
+                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OVERRIDES)), leftPos + 8, y + 11);
+        damperReadout(graphics, y + 22);
+    }
+
+    /**
+     * Issue #682 (D6): the ship's inertial dampers from Engineering's own readout, the weakest first: what each can
+     * still absorb of a crash pulse, its power and its health. Text, so it reads with colour turned off.
+     */
+    private void damperReadout(GuiGraphics graphics, int y) {
+        if (minecraft == null || minecraft.player == null) {
+            return;
+        }
+        List<dev.voidcraft.contract.bridge.DamperRowProjection> rows =
+                dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.shipCarrying(minecraft.player)
+                        .flatMap(BridgeReadoutClientState::readout)
+                        .filter(dev.voidcraft.contract.bridge.BridgeReadoutProjection::available)
+                        .map(readout -> readout.engineering().dampers())
+                        .orElse(List.of());
+        if (rows.isEmpty()) {
+            return;
+        }
+        List<dev.voidcraft.contract.bridge.DamperRowProjection> weakest = new ArrayList<>(rows);
+        weakest.sort(java.util.Comparator.comparingInt(row -> row.pulseDecis() == 0 ? -1
+                : row.headroomDecis() * 1000 / row.pulseDecis()));
+        for (int index = 0; index < Math.min(2, weakest.size()); index++) {
+            var row = weakest.get(index);
+            int colour = row.pulseDecis() == 0 || row.headroomDecis() * 4 < row.pulseDecis() ? 0xFFFF4040
+                    : row.headroomDecis() * 2 < row.pulseDecis() ? 0xFFFFB000 : HEADING_COLOR;
+            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, Component.literal(row.words()),
+                    leftPos + 8, y + index * 11, colour);
         }
     }
 
@@ -237,6 +310,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
 
         ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
         drawSelection(graphics, present);
+        emergencyReadout(graphics);
         if (!present) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
                     Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,
@@ -404,8 +478,9 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 menu.status(BridgeStationBlockEntity.ENG_IDX_ALARM_CAUSE));
     }
 
+    /** A wattage through the one compact formatter, so a strategic plant's 262,144 W reads 262.1 kW (ADR-0174). */
     private static Component watts(int watts) {
-        return Component.translatable("voidcraft.engineering.watts", watts);
+        return Component.translatable("voidcraft.engineering.watts", EnergyFormat.watts(watts));
     }
 
     private int stateColor(ConsoleState state) {

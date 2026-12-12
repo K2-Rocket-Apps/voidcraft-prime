@@ -35,7 +35,11 @@ import org.junit.jupiter.api.Test;
 
 class NullstarWaveSchedulerTest {
 
-    private static final ComponentGrade CAPITAL = ComponentGrade.CAPITAL;
+    /**
+     * The 250,000 EU round these cases were written against. ADR-0174 D6 reduced the capital round to 100,000 and
+     * gave the 250,000 round, unchanged, to the strategic class, so the cases follow the round.
+     */
+    private static final ComponentGrade CAPITAL = ComponentGrade.STRATEGIC;
     private static final DimensionKey DIM = new DimensionKey("minecraft", "overworld");
     private static final BlockTypeId DIRT = new BlockTypeId("minecraft", "dirt");
     private static final ShipKey SHIP = new ShipKey(9L);
@@ -213,6 +217,18 @@ class NullstarWaveSchedulerTest {
             assertEquals(10_000, s[1]);
         }
         assertEquals(10_000L * splashes.size(), ledger.inFlight());
+        assertTrue(ledger.balanced());
+    }
+
+    @Test void aWaveSparesTheLauncherOfARoundThatWentOffBeforeItArmed() {
+        world.override = c -> c.x() >= 3
+                ? Optional.of(new TerrainProbe.Cell(TerrainProbe.Kind.SHIP, DIRT, Optional.of(SHIP)))
+                : Optional.empty();
+        ledger = NullstarLedger.open(250_000);
+        sched.accept(new NullstarWaveRequest(new ProjectileKey(nextKey++), CAPITAL, DIM, new BlockCell(0, 64, 0),
+                250_000, ledger, Optional.empty(), Optional.empty(), Optional.of(SHIP)));
+        run(6);
+        assertTrue(splashes.isEmpty(), "the ship that fired it is never splashed by its own early wave");
         assertTrue(ledger.balanced());
     }
 

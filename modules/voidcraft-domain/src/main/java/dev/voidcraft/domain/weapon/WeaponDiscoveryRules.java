@@ -133,6 +133,14 @@ public final class WeaponDiscoveryRules {
                 WeaponTypes.NULLSTAR_MOUNT,
                 TOPICS,
                 (sample, grade) -> discover(sample, WeaponTypes.NULLSTAR_MOUNT, WeaponKind.NULLSTAR, grade));
+        // Issue #716: the flak cannon, in all three classes. Its facing is the centre of its arc.
+        GradedBlocks.register(
+                catalog,
+                WeaponTypes.FLAK_CANNON_BLOCK,
+                WeaponTypes.FLAK_GRADES,
+                WeaponTypes.FLAK_MOUNT,
+                TOPICS,
+                (sample, grade) -> discover(sample, WeaponTypes.FLAK_MOUNT, WeaponKind.FLAK, grade));
     }
 
     /**
@@ -188,6 +196,7 @@ public final class WeaponDiscoveryRules {
         return GradedBlocks.isVariantOf(block, WeaponTypes.BEAM_MOUNT_BLOCK, WeaponTypes.BEAM_GRADES)
                 || GradedBlocks.isVariantOf(block, WeaponTypes.SPINAL_MOUNT_BLOCK, WeaponTypes.SPINAL_GRADES)
                 || GradedBlocks.isVariantOf(block, WeaponTypes.PHASER_ARRAY_BLOCK, WeaponTypes.PHASER_ARRAY_GRADES)
-                || GradedBlocks.isVariantOf(block, WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, WeaponTypes.NULLSTAR_GRADES);
+                || GradedBlocks.isVariantOf(block, WeaponTypes.NULLSTAR_LAUNCHER_BLOCK, WeaponTypes.NULLSTAR_GRADES)
+                || GradedBlocks.isVariantOf(block, WeaponTypes.FLAK_CANNON_BLOCK, WeaponTypes.FLAK_GRADES);
     }
 }

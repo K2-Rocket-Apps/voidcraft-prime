@@ -51,6 +51,32 @@ class BugRecorderCodecTest {
     }
 
     @Test
+    void contactBatchesAreVersionedAndCannotBeReadAsLegacyTraffic() {
+        var contact = BugTraceEvent.builder(BugTraceEvent.CONTACT_DAMAGE, 40)
+                .put("damage_kind", "CONTACT").put("cause", "collision:ce-1-1:1").build();
+        var legacy = BugTraceEvent.builder("server.submit", 39).put("kind", "voidcraft:tactical.fire").build();
+        byte[] old = BugRecorderCodec.encodeBatch(List.of(legacy));
+        byte[] current = BugRecorderCodec.encodeBatch(List.of(legacy, contact));
+
+        assertEquals(1, old[0]);
+        assertEquals(List.of(legacy), BugRecorderCodec.decodeBatch(old));
+        assertEquals(2, current[0]);
+        assertEquals(List.of(legacy, contact), BugRecorderCodec.decodeBatch(current));
+        assertThrows(IllegalArgumentException.class, () -> readWithVersionOneGate(current));
+
+        current[0] = 1;
+        assertThrows(IllegalArgumentException.class, () -> BugRecorderCodec.decodeBatch(current));
+    }
+
+    private static List<BugTraceEvent> readWithVersionOneGate(byte[] bytes) {
+        // The pre-CONTACT receiver strictly gated the version before decoding any events.
+        if (Byte.toUnsignedInt(bytes[0]) != 1) {
+            throw new IllegalArgumentException("unsupported batch version");
+        }
+        return BugRecorderCodec.decodeBatch(bytes);
+    }
+
+    @Test
     void theBuilderCutsInsteadOfRefusing() {
         BugTraceEvent.Builder builder = BugTraceEvent.builder("server.log", 1).put("line", "x".repeat(5000));
         for (int index = 0; index < 40; index++) {

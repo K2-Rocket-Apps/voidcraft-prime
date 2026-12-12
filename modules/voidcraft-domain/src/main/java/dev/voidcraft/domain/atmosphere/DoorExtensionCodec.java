@@ -16,9 +16,19 @@ public final class DoorExtensionCodec implements ComponentExtensionCodec {
     private static final byte CLOSED = 0;
     private static final byte OPEN = 1;
 
+    private final ComponentTypeId owner;
+
+    public DoorExtensionCodec() {
+        this(AtmosphereTypes.DOOR);
+    }
+
+    public DoorExtensionCodec(ComponentTypeId owner) {
+        this.owner = Objects.requireNonNull(owner, "owner");
+    }
+
     @Override
     public ComponentTypeId typeId() {
-        return AtmosphereTypes.DOOR;
+        return owner;
     }
 
     @Override
@@ -29,7 +39,7 @@ public final class DoorExtensionCodec implements ComponentExtensionCodec {
     @Override
     public byte[] encode(ComponentExtension extension) {
         Objects.requireNonNull(extension, "extension");
-        if (!(extension instanceof DoorExtension door)) {
+        if (!(extension instanceof DoorExtension door) || !owner.equals(door.typeId())) {
             throw new IllegalArgumentException(
                     "not a door extension: " + extension.getClass().getName());
         }
@@ -57,12 +67,12 @@ public final class DoorExtensionCodec implements ComponentExtensionCodec {
         boolean open = state == OPEN;
         if (schemaVersion == 1) {
             return new DoorExtension(
-                    open, open ? DoorControlMode.MANUAL_OPEN : DoorControlMode.MANUAL_CLOSED);
+                    open, open ? DoorControlMode.MANUAL_OPEN : DoorControlMode.MANUAL_CLOSED, owner);
         }
         int mode = Byte.toUnsignedInt(payload[1]);
         if (mode >= DoorControlMode.values().length) {
             throw new IllegalArgumentException("unknown door control-mode byte " + mode);
         }
-        return new DoorExtension(open, DoorControlMode.values()[mode]);
+        return new DoorExtension(open, DoorControlMode.values()[mode], owner);
     }
 }

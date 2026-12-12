@@ -130,6 +130,9 @@ class ProjectileClientStateTest {
         assertEquals(MunitionKind.TORPEDO.ordinal(), track.munitionKindOrdinal(),
                 "the family named at launch must reach the track the snapshot stream then updates");
         assertEquals(1, ProjectileClientState.tracks().recentEvents().size());
+        ProjectilePose pose = new ProjectilePose();
+        track.sample(ProjectileClientState.tick(), 0, pose);
+        assertEquals(1.0, pose.worldX(), "the real event ingress preserves the known launch anchor");
     }
 
     @Test

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "status=0": {
+      "model": "voidcraft:block/ship_assembly_core_0"
+    },
+    "status=1": {
+      "model": "voidcraft:block/ship_assembly_core_1"
+    },
+    "status=2": {
+      "model": "voidcraft:block/ship_assembly_core_2"
+    },
+    "status=3": {
+      "model": "voidcraft:block/ship_assembly_core_3"
+    },
+    "status=4": {
+      "model": "voidcraft:block/ship_assembly_core_4"
+    }
+  }
+}

@@ -1,0 +1,213 @@
+package dev.voidcraft.evidence.drone.mixin;
+
+import dev.voidcraft.evidence.drone.WitnessSelection;
+import dev.voidcraft.domain.drone.RepairDroneSystem;
+import dev.voidcraft.model.drone.DroneId;
+import dev.voidcraft.model.drone.DroneSnapshot;
+import dev.voidcraft.model.repair.RepairActionKey;
+import dev.voidcraft.model.repair.RepairMaterial;
+import dev.voidcraft.model.repair.RepairTarget;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.time.TickStamp;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
+import com.sun.management.ThreadMXBean;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Measures the normal fleet tick and observes real material consumption without replacing any game operation. */
+@Mixin(value = RepairDroneSystem.class, remap = false)
+abstract class FleetTiming {
+    @Unique private final ThreadMXBean allocations =
+            ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+    @Unique private long allocatedBefore;
+    @Unique private long evidenceStart;
+    @Unique private long evidenceTick;
+    @Unique private BufferedWriter evidenceWriter;
+    @Unique private BufferedWriter consumptionWriter;
+    @Unique private BufferedWriter navigationWriter;
+    @Unique private List<RepairMaterial> escrowBefore = List.of();
+    @Unique private DroneId consumptionDrone;
+    @Unique private RepairActionKey consumptionAction;
+    @Unique private BlockCell consumptionCell;
+    @Unique private long consumptionTask;
+    @Unique private String consumptionRun;
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void start(TickStamp now, CallbackInfo ci) {
+        WitnessSelection.drones = (RepairDroneSystem) (Object) this;
+        allocatedBefore = allocations.getCurrentThreadAllocatedBytes();
+        evidenceStart = System.nanoTime();
+        evidenceTick = now.tick();
+    }
+
+    @Inject(method = "tick", at = @At("RETURN"))
+    private void finish(TickStamp now, CallbackInfo ci) {
+        long nanos = System.nanoTime() - evidenceStart;
+        long allocated = allocations.getCurrentThreadAllocatedBytes() - allocatedBefore;
+        var self = (RepairDroneSystem) (Object) this;
+        ShipKey evidenceShip = WitnessSelection.active;
+        if (evidenceShip == null || !self.fitted(evidenceShip)) {
+            return;
+        }
+        var fleet = self.fleet(evidenceShip).orElseThrow();
+        try {
+            if (evidenceWriter == null) {
+                evidenceWriter = Files.newBufferedWriter(Path.of("fleet-ticks.csv"));
+                evidenceWriter.write("run,ship,tick,nanos,away,units,commits,launches,allocatedBytes,transit,"
+                        + "onStation,docking,adrift,docked,destroyed,faults,batteryMin,healthMin,roster,"
+                        + "dockPoseMismatches,dockSites\n");
+            }
+            int transit = 0, onStation = 0, docking = 0, adrift = 0, destroyed = 0, faults = 0;
+            int docked = 0, dockPoseMismatches = 0;
+            int batteryMin = 100, healthMin = Integer.MAX_VALUE;
+            List<String> dockSites = new ArrayList<>();
+            for (var drone : fleet.drones()) {
+                switch (drone.state()) {
+                    case TRANSIT, RETURN_APPROACH, RESUPPLY_RETURN, EMERGENCY_RECALL, DAMAGED -> transit++;
+                    case SCANNING, REPAIRING, VERIFYING, RETRACT_TOOLS, HOLDING -> onStation++;
+                    case DOCKING -> docking++;
+                    case DISABLED_ADRIFT, RECOVERING -> adrift++;
+                    case DESTROYED -> destroyed++;
+                    default -> { }
+                }
+                var site = self.homeBay(drone.id());
+                boolean settled = switch (drone.state()) {
+                    case DOCKED_IDLE, DOCKED_CHARGING, SERVICING -> true;
+                    default -> false;
+                };
+                if (site.isEmpty() || !site.get().id().equals(drone.bay())) {
+                    dockPoseMismatches++;
+                } else {
+                    var dock = site.get().dockPosition();
+                    dockSites.add(drone.id().value() + ":" + drone.bay().value() + ":"
+                            + dock.x() + ":" + dock.y() + ":" + dock.z());
+                    if (settled) {
+                        if (drone.pose().minus(dock).length() <= 1e-5) docked++;
+                        else dockPoseMismatches++;
+                    }
+                }
+                if (drone.fault().isPresent()) faults++;
+                batteryMin = Math.min(batteryMin, drone.batteryPercent());
+                healthMin = Math.min(healthMin, drone.health());
+            }
+            String roster = fleet.drones().stream().map(d -> d.id().value()).sorted()
+                    .map(String::valueOf).collect(Collectors.joining(";"));
+            evidenceWriter.write(WitnessSelection.run + "," + evidenceShip.value() + "," + now.tick() + ","
+                    + nanos + "," + fleet.active() + "," + fleet.drones().size() + ","
+                    + self.repairsCompleted() + "," + self.launches() + "," + allocated + "," + transit + ","
+                    + onStation + "," + docking + "," + adrift + "," + docked + "," + destroyed + ","
+                    + faults + "," + batteryMin + "," + healthMin + "," + roster + "," + dockPoseMismatches + ","
+                    + dockSites.stream().sorted().collect(Collectors.joining(";")) + "\n");
+            if (now.tick() % 20 == 0) evidenceWriter.flush();
+            if (now.tick() % 20 == 0) navigation(self, evidenceShip, now.tick());
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
+    /** One existing bounded console report each second, for the selected carrier only. */
+    @Unique
+    private void navigation(RepairDroneSystem self, ShipKey ship, long tick) throws IOException {
+        var report = self.consoleReport(ship);
+        if (report.isEmpty()) return;
+        if (navigationWriter == null) {
+            navigationWriter = Files.newBufferedWriter(Path.of("drone-navigation.csv"));
+            navigationWriter.write("run,ship,tick,drone,bay,state,poseX,poseY,poseZ,batteryPercent,health,"
+                    + "held,task,stateTicks,fault,bayFault,powered,returnMarginSeconds,navigation,waitingTicks,"
+                    + "replans,expandedNodes,returnTicks,obstructionX,obstructionY,obstructionZ,"
+                    + "homeMouthX,homeMouthY,homeMouthZ,route\n");
+        }
+        for (var unit : report.orElseThrow().units()) {
+            var drone = unit.drone();
+            var nav = unit.navigation();
+            var mouth = self.homeBay(drone.id()).map(b -> b.mouthPosition());
+            String route = nav.route().stream().map(p -> p.x() + ":" + p.y() + ":" + p.z())
+                    .collect(Collectors.joining(";"));
+            navigationWriter.write(WitnessSelection.run + "," + ship.value() + "," + tick + ","
+                    + drone.id().value() + "," + drone.bay().value() + "," + drone.state() + ","
+                    + drone.pose().x() + "," + drone.pose().y() + "," + drone.pose().z() + ","
+                    + drone.batteryPercent() + "," + drone.health() + "," + drone.held() + ","
+                    + drone.task().map(t -> t.value()).orElse(0L) + "," + drone.progressTicks() + ","
+                    + drone.fault().map(Enum::name).orElse("NONE") + ","
+                    + unit.fault().map(Enum::name).orElse("NONE") + "," + unit.powered() + ","
+                    + unit.returnMarginSeconds() + "," + nav.status() + "," + nav.waitingTicks() + ","
+                    + nav.replans() + "," + nav.expandedNodes() + "," + nav.returnTicks() + ","
+                    + point(nav.obstruction()) + "," + point(mouth) + "," + (route.isEmpty() ? "NONE" : route)
+                    + "\n");
+        }
+        navigationWriter.flush();
+    }
+
+    @Unique
+    private static String point(Optional<dev.voidcraft.model.space.ModelPoint> point) {
+        return point.map(p -> p.x() + "," + p.y() + "," + p.z()).orElse("NaN,NaN,NaN");
+    }
+
+    @Inject(method = "consume", at = @At("HEAD"))
+    private void beforeConsume(RepairActionKey action, CallbackInfo ci) {
+        escrowBefore = List.of();
+        var id = DroneId.ofActor(action.actor());
+        if (id.isEmpty() || !id.get().ship().equals(WitnessSelection.active)) return;
+        var self = (RepairDroneSystem) (Object) this;
+        var saved = savedDrone(self, id.get());
+        var view = self.drone(id.get());
+        var target = self.workTarget(id.get());
+        if (saved.isEmpty() || saved.get().escrow().isEmpty() || view.isEmpty()
+                || view.get().task().isEmpty() || target.isEmpty()) return;
+        consumptionCell = target.get() instanceof RepairTarget.Block block
+                ? block.cell() : ((RepairTarget.Component) target.get()).cell();
+        escrowBefore = saved.get().escrow();
+        consumptionDrone = id.get();
+        consumptionAction = action;
+        consumptionTask = view.get().task().orElseThrow().value();
+        consumptionRun = WitnessSelection.run;
+    }
+
+    @Inject(method = "consume", at = @At("RETURN"))
+    private void afterConsume(RepairActionKey action, CallbackInfo ci) {
+        if (escrowBefore.isEmpty() || !action.equals(consumptionAction)
+                || !consumptionRun.equals(WitnessSelection.run)) return;
+        var saved = savedDrone((RepairDroneSystem) (Object) this, consumptionDrone);
+        // A stale/wrong action leaves escrow unchanged and is never counted as spending materials.
+        if (saved.isEmpty() || !saved.get().escrow().isEmpty()) {
+            escrowBefore = List.of();
+            return;
+        }
+        try {
+            if (consumptionWriter == null) {
+                consumptionWriter = Files.newBufferedWriter(Path.of("repair-consumption.csv"));
+                consumptionWriter.write("run,ship,tick,drone,action,task,localX,localY,localZ,material,count\n");
+            }
+            for (var material : escrowBefore) {
+                consumptionWriter.write(consumptionRun + "," + consumptionDrone.ship().value() + ","
+                        + evidenceTick + "," + consumptionDrone.value() + "," + action.sequence() + ","
+                        + consumptionTask + "," + consumptionCell.x() + "," + consumptionCell.y() + ","
+                        + consumptionCell.z() + "," + material.type() + "," + material.count() + "\n");
+            }
+            consumptionWriter.flush();
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        } finally {
+            escrowBefore = List.of();
+        }
+    }
+
+    @Unique
+    private static Optional<DroneSnapshot> savedDrone(RepairDroneSystem self, DroneId id) {
+        return self.snapshot(id.ship()).stream().flatMap(f -> f.drones().stream())
+                .filter(d -> d.id().equals(id)).findFirst();
+    }
+}

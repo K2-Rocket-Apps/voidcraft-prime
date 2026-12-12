@@ -3,9 +3,12 @@ package dev.voidcraft.domain.match;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The server's one {@link MatchSides}: written by the match runtime as it builds its ships and assigns its crew, and
@@ -27,6 +30,16 @@ public final class MatchSideRegistry implements MatchSides {
     }
 
     private volatile Snapshot snapshot = Snapshot.EMPTY;
+    private final List<MatchSideListener> listeners = new CopyOnWriteArrayList<>();
+
+    /**
+     * Adds a listener told, on the calling thread and after the change, when a ship is sided or sides are cleared.
+     *
+     * @param listener the listener
+     */
+    public void addListener(MatchSideListener listener) {
+        listeners.add(Objects.requireNonNull(listener, "listener"));
+    }
 
     @Override
     public Optional<SideId> sideOf(ShipKey ship) {
@@ -62,6 +75,9 @@ public final class MatchSideRegistry implements MatchSides {
         Map<ShipKey, SideId> sides = new LinkedHashMap<>(current.sides());
         sides.put(ship, side);
         snapshot = new Snapshot(Map.copyOf(sides), current.crew());
+        for (MatchSideListener listener : listeners) {
+            listener.onShipSided(ship);
+        }
     }
 
     /**
@@ -113,9 +129,14 @@ public final class MatchSideRegistry implements MatchSides {
      * @return how many ships held a side
      */
     public synchronized int clear() {
-        int ships = snapshot.sides().size();
+        Set<ShipKey> released = Set.copyOf(snapshot.sides().keySet());
         snapshot = Snapshot.EMPTY;
-        return ships;
+        if (!released.isEmpty()) {
+            for (MatchSideListener listener : listeners) {
+                listener.onSidesCleared(released);
+            }
+        }
+        return released.size();
     }
 
     /** @return how many ships hold a side */

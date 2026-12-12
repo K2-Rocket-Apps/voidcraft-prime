@@ -1,0 +1,395 @@
+> execute unless block -28657669 130 12290032 minecraft:air
+[18:44:49] [Server thread/INFO] (Minecraft) condition: CRITICAL at tick 28702, 84 cause(s)
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1238, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1244, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1183, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1188, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1207, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1225, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1226, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1239, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1241, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1245, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1247, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1248, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1258, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:44:49] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 131, 12290032)]]
+[18:44:49] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657668, 131, 12290032)]]
+[18:44:49] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 130, 12290032)]]
+[18:44:49] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 132, 12290032)]]
+[18:44:49] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657666, 131, 12290032)]]
+[18:44:49] [Server thread/INFO] (Minecraft)   ... 60 more
+[18:44:49] [Server thread/INFO] (Minecraft) unpowered (intact, not fed; no repair task): 3
+[18:44:49] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1151 at cell(-28657671, 130, 12290032): PRIORITY
+[18:44:49] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1157 at cell(-28657671, 131, 12290032): ISOLATED
+[18:44:49] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1163 at cell(-28657671, 132, 12290032): PRIORITY
+[18:44:49] [Server thread/INFO] (Minecraft) damage control tasks: 34
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 131, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 131, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 130, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 132, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 131, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 130, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 132, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 130, 12290031) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 132, 12290031) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 130, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 132, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 131, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 131, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 132, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657668, 129, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 133, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290033) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290033) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657666, 129, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 133, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 130, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 132, 12290032) severity 1.00
+[18:44:49] [Server thread/INFO] (Minecraft)   ... 10 more
+[18:44:50] [Server thread/INFO] (Minecraft) Test passed
+> voidcraftdev drones 4
+[18:44:50] [Server thread/INFO] (voidcraft/drone-bay) ship#4 bay#1 RECOVER stroke=20/104 moving 20
+[18:44:50] [Server thread/INFO] (voidcraft/drone-bay) ship#4 bay#1 RECOVER stroke=20/104 BAY_BUSY outer hatch
+[18:44:51] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty
+[18:44:51] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.50 p95Us=777.13 p99Us=6578.11 maxUs=150800.19
+[18:44:51] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+[18:44:51] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty
+[18:44:51] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.50 p95Us=777.13 p99Us=6578.11 maxUs=150800.19
+[18:44:51] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 4
+[18:44:52] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty
+[18:44:52] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.51 p95Us=795.21 p99Us=6578.11 maxUs=150800.19
+[18:44:52] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 4
+[18:44:53] [Server thread/INFO] (Minecraft) condition: CRITICAL at tick 28710, 84 cause(s)
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1238, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1244, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1183, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1188, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1207, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1225, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1226, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1239, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1241, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1245, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1247, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1248, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1258, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:44:53] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 131, 12290032)]]
+[18:44:53] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657668, 131, 12290032)]]
+[18:44:53] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 130, 12290032)]]
+[18:44:53] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 132, 12290032)]]
+[18:44:53] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657666, 131, 12290032)]]
+[18:44:53] [Server thread/INFO] (Minecraft)   ... 60 more
+[18:44:53] [Server thread/INFO] (Minecraft) unpowered (intact, not fed; no repair task): 3
+[18:44:53] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1151 at cell(-28657671, 130, 12290032): PRIORITY
+[18:44:53] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1157 at cell(-28657671, 131, 12290032): ISOLATED
+[18:44:53] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1163 at cell(-28657671, 132, 12290032): PRIORITY
+[18:44:53] [Server thread/INFO] (Minecraft) damage control tasks: 34
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 131, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 131, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 130, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 132, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 131, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 130, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 132, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 130, 12290031) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 132, 12290031) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 130, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 132, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 131, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 131, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 132, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657668, 129, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 133, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290033) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290033) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657666, 129, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 133, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 130, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 132, 12290032) severity 1.00
+[18:44:53] [Server thread/INFO] (Minecraft)   ... 10 more
+[18:44:54] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty
+[18:44:54] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.53 p95Us=795.21 p99Us=6578.11 maxUs=150800.19
+[18:44:54] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+[18:44:54] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=93 health=100 fault=Optional.empty
+[18:44:54] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.53 p95Us=795.21 p99Us=6578.11 maxUs=150800.19
+[18:44:54] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 4
+[18:44:56] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=92 health=100 fault=Optional.empty
+[18:44:56] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.58 p95Us=795.21 p99Us=6578.11 maxUs=150800.19
+[18:44:56] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+[18:44:56] [Server thread/INFO] (Minecraft) condition: CRITICAL at tick 28718, 84 cause(s)
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1238, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1244, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1183, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1188, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1207, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1225, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1226, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1239, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1241, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1245, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1247, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1248, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1258, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:44:56] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 131, 12290032)]]
+[18:44:56] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657668, 131, 12290032)]]
+[18:44:56] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 130, 12290032)]]
+[18:44:56] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 132, 12290032)]]
+[18:44:56] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657666, 131, 12290032)]]
+[18:44:56] [Server thread/INFO] (Minecraft)   ... 60 more
+[18:44:56] [Server thread/INFO] (Minecraft) unpowered (intact, not fed; no repair task): 3
+[18:44:56] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1151 at cell(-28657671, 130, 12290032): PRIORITY
+[18:44:56] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1157 at cell(-28657671, 131, 12290032): ISOLATED
+[18:44:56] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1163 at cell(-28657671, 132, 12290032): PRIORITY
+[18:44:56] [Server thread/INFO] (Minecraft) damage control tasks: 34
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 131, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 131, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 130, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 132, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 131, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 130, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 132, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 130, 12290031) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 132, 12290031) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 130, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 132, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 131, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 131, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 132, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657668, 129, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 133, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290033) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290033) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657666, 129, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 133, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 130, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 132, 12290032) severity 1.00
+[18:44:56] [Server thread/INFO] (Minecraft)   ... 10 more
+> voidcraftdev drones 4
+[18:44:58] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=92 health=100 fault=Optional.empty
+[18:44:58] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.59 p95Us=822.91 p99Us=6794.84 maxUs=150800.19
+[18:44:58] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+[18:44:58] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=92 health=100 fault=Optional.empty
+[18:44:58] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.59 p95Us=822.91 p99Us=6794.84 maxUs=150800.19
+[18:44:58] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 4
+[18:45:00] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=92 health=100 fault=Optional.empty
+[18:45:00] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.64 p95Us=880.83 p99Us=7620.21 maxUs=150800.19
+[18:45:00] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 4
+[18:45:01] [Server thread/INFO] (Minecraft) condition: CRITICAL at tick 28722, 84 cause(s)
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1238, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1244, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1183, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1188, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1207, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1225, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1226, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1239, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1241, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1245, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1247, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1248, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1258, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:45:01] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 131, 12290032)]]
+[18:45:01] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657668, 131, 12290032)]]
+[18:45:01] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 130, 12290032)]]
+[18:45:01] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 132, 12290032)]]
+[18:45:01] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657666, 131, 12290032)]]
+[18:45:01] [Server thread/INFO] (Minecraft)   ... 60 more
+[18:45:01] [Server thread/INFO] (Minecraft) unpowered (intact, not fed; no repair task): 3
+[18:45:01] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1151 at cell(-28657671, 130, 12290032): PRIORITY
+[18:45:01] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1157 at cell(-28657671, 131, 12290032): ISOLATED
+[18:45:01] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1163 at cell(-28657671, 132, 12290032): PRIORITY
+[18:45:01] [Server thread/INFO] (Minecraft) damage control tasks: 34
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 131, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 131, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 130, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 132, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 131, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 130, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 132, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 130, 12290031) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 132, 12290031) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 130, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 132, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 131, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 131, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 132, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657668, 129, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 133, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290033) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290033) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657666, 129, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 133, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 130, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 132, 12290032) severity 1.00
+[18:45:01] [Server thread/INFO] (Minecraft)   ... 10 more
+[18:45:02] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=92 health=100 fault=Optional.empty
+[18:45:02] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.65 p95Us=911.02 p99Us=8343.04 maxUs=150800.19
+[18:45:02] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+[18:45:02] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=92 health=100 fault=Optional.empty
+[18:45:02] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.65 p95Us=911.02 p99Us=8343.04 maxUs=150800.19
+[18:45:02] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 4
+[18:45:03] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=DOCKING pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=92 health=100 fault=Optional.empty
+[18:45:03] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.66 p95Us=943.85 p99Us=8343.04 maxUs=150800.19
+[18:45:03] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=1 docked=0 locker=0 capacity=1728 locked=false
+> voidcraftdev drones 4
+[18:45:04] [Server thread/INFO] (Minecraft) condition: CRITICAL at tick 28726, 84 cause(s)
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1238, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1244, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1183, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1188, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1207, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1225, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1226, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1239, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1241, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1245, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1247, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1248, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1258, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:45:04] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 131, 12290032)]]
+[18:45:04] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657668, 131, 12290032)]]
+[18:45:04] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 130, 12290032)]]
+[18:45:04] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 132, 12290032)]]
+[18:45:04] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657666, 131, 12290032)]]
+[18:45:04] [Server thread/INFO] (Minecraft)   ... 60 more
+[18:45:04] [Server thread/INFO] (Minecraft) unpowered (intact, not fed; no repair task): 3
+[18:45:04] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1151 at cell(-28657671, 130, 12290032): PRIORITY
+[18:45:04] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1157 at cell(-28657671, 131, 12290032): ISOLATED
+[18:45:04] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1163 at cell(-28657671, 132, 12290032): PRIORITY
+[18:45:04] [Server thread/INFO] (Minecraft) damage control tasks: 34
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 131, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 131, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 130, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 132, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 131, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 130, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 132, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 130, 12290031) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 132, 12290031) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 130, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 132, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 131, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 131, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 132, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657668, 129, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 133, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290033) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290033) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657666, 129, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 133, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 130, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 132, 12290032) severity 1.00
+[18:45:04] [Server thread/INFO] (Minecraft)   ... 10 more
+[18:45:04] [Server thread/INFO] (voidcraft/drone-bay) ship#4 bay#1 RECOVER stroke=0/104 moving 0
+[18:45:05] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=CLAMPED pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=92 health=100 fault=Optional.empty
+[18:45:05] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.70 p95Us=951.04 p99Us=8469.77 maxUs=150800.19
+[18:45:05] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+> data get block -28657661 131 12290033 Items
+[18:45:06] [Server thread/INFO] (Minecraft) drone Endeavour 3 1 grade=STANDARD bay=1 state=CLAMPED pose=ModelPoint[x=-2.86576585E7, y=130.5, z=1.22900345E7] task=Optional.empty held=0 battery=92 health=100 fault=Optional.empty
+[18:45:06] [Server thread/INFO] (Minecraft) bay drive ticks=1200 window=1200 peakActive=1 p50Us=3.70 p95Us=951.04 p99Us=8469.77 maxUs=150800.19
+[18:45:06] [Server thread/INFO] (Minecraft) fleet ship#4 drones=1 active=0 docked=1 locker=0 capacity=1728 locked=false
+[18:45:07] [Server thread/INFO] (Minecraft) -28657661, 131, 12290033 has the following block data: [{Slot: 0b, id: "voidcraft:hull_plating", Count: 62b}, {Slot: 1b, id: "voidcraft:hull_plating", Count: 32b}, {Slot: 2b, id: "voidcraft:power_conduit", Count: 32b}, {Slot: 3b, id: "voidcraft:component_parts", Count: 32b}, {Slot: 4b, id: "voidcraft:console_parts", Count: 16b}, {Slot: 5b, id: "voidcraft:coolant_conduit", Count: 24b}, {Slot: 6b, id: "voidcraft:fire_suppressant", Count: 24b}, {Slot: 7b, id: "voidcraft:emergency_cable", Count: 12b}]
+> voidcraftdev inspect condition 4
+[18:45:07] [Server thread/INFO] (Minecraft) condition: CRITICAL at tick 28730, 84 cause(s)
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1238, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING PROPULSION_OFFLINE ShipAlertSubject[type=COMPONENT, id=1244, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1183, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1188, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1207, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1225, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1226, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1239, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1241, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1245, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1247, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1248, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING POWER_DAMAGED ShipAlertSubject[type=COMPONENT, id=1258, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1151, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1157, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   WARNING SYSTEMS_UNPOWERED ShipAlertSubject[type=COMPONENT, id=1163, cell=Optional.empty]
+[18:45:07] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 131, 12290032)]]
+[18:45:07] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657668, 131, 12290032)]]
+[18:45:07] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 130, 12290032)]]
+[18:45:07] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657667, 132, 12290032)]]
+[18:45:07] [Server thread/INFO] (Minecraft)   CRITICAL HULL_BREACH ShipAlertSubject[type=CELL, id=0, cell=Optional[cell(-28657666, 131, 12290032)]]
+[18:45:07] [Server thread/INFO] (Minecraft)   ... 60 more
+[18:45:07] [Server thread/INFO] (Minecraft) unpowered (intact, not fed; no repair task): 3
+[18:45:07] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1151 at cell(-28657671, 130, 12290032): PRIORITY
+[18:45:07] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1157 at cell(-28657671, 131, 12290032): ISOLATED
+[18:45:07] [Server thread/INFO] (Minecraft)   voidcraft:thruster/maneuvering component#1163 at cell(-28657671, 132, 12290032): PRIORITY
+[18:45:07] [Server thread/INFO] (Minecraft) damage control tasks: 34
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 131, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 131, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 130, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 132, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 131, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 130, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 132, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 130, 12290031) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 132, 12290031) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 130, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 132, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 131, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 131, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657669, 132, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657668, 129, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657668, 133, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657667, 129, 12290033) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657667, 133, 12290033) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_CONDUIT at cell(-28657666, 129, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657666, 133, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 130, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   REPAIR_HULL at cell(-28657665, 132, 12290032) severity 1.00
+[18:45:07] [Server thread/INFO] (Minecraft)   ... 10 more

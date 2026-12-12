@@ -88,10 +88,10 @@ visibility or tracking.
 
 | Limit | Value |
 |---|---:|
-| pooled exterior targets | 2, each framebuffer created once and kept until the level changes |
-| target resolution | about 64 px a tile, always 16:9: 512×288 for any panel up to eight tiles wide, then 768×432, 1024×576, … up to **1280×720**; a larger wall is upscaled |
-| resolution by view | a panel far off or small in the window renders at fewer pixels (a smaller whole-number scale of its own overlay layout), never more than its own |
-| framebuffers | created the first time a slot is leased, grown only for a larger panel, never for distance; worst case two 1280×720 colour and depth buffers, about **14.7 MB** |
+| pooled exterior targets | 2; allocated on demand, reused, grown for coverage, released on cap lowering or level exit |
+| target resolution | independent 16:9 picture pixels: Low PC 512×288, Low 768×432, Medium 1280×720, High 1920×1080, Ultra 2560×1440, Cinematic 3840×2160 maximum |
+| resolution by view | smallest preset rung covering framebuffer demand, clamped to the selected/hardware/allocation cap; no intrinsic tile-density ceiling |
+| framebuffers | retained capacity avoids distance/resize churn; two 4K RGBA8 + assumed 32-bit depth targets: **132,710,400 bytes**, excluding driver overhead; see memory caveat below |
 | exterior passes per frame | at most 1; the two pictures alternate |
 | near picture rate (≤16 m) | at most 20 a second |
 | distant picture rate (>16–48 m) | at most 8 a second, and only on every third frame |
@@ -106,18 +106,63 @@ sampled: a `viewscreen pass breakdown` line on `voidcraft/viewscreen` names the 
 (`terrain`, `entities`, `compilechunks`, `visibility`, `overlay` …) in milliseconds of render-thread CPU time.
 The pass is also the `voidcraft_viewscreen` section of the F3 pie chart ([ADR-0092](decisions/0092-hull-camera-pass-budgets-its-share-of-the-time.md)).
 
-**The picture is capped at 1280×720, below the issue's 1920×1080, on purpose.** The pass's cost is the
-nested world render, which a bigger picture only makes dearer; a 48-tile wall shows a 1280×720 or 1152×648
-picture upscaled, 24 to 27 px a tile. Every picture is 16:9 and stretched to its panel, as before: a 2:1
-panel (the Cosco's main bridge) widens it by an eighth, the Endeavour's 9×4 by about a quarter, and the
-Cosco's 3:1 battle bridge by two thirds. Build near 16:9 for an undistorted picture.
+**Adaptive native pictures (issue #626).** Physical demand is the larger of horizontal coverage and
+vertical coverage converted to 16:9, using `ViewscreenImage.coverage`'s angular projection and the actual
+framebuffer dimensions. Multiply that demand by the selected coverage percentage. Choose the smallest of
+512, 768, 1280, 1920, 2560, 3840 pixels across that covers the result, then clamp to the selected maximum
+(Custom can end between rungs). Thus demand 1000 → 1280, 1800 → 1920, 2400 → 2560, 3500 → 3840.
+Unknown/non-finite demand chooses 512. A 9×4 Endeavour, 16×8 Cosco, 12×4 battle panel and 48×27 wall
+all reach the selected cap when coverage justifies it; none is held to 64 pixels per tile. These are
+algorithm examples verified in tests, **not measured GPU examples**.
 
-**The overlay grows with the panel.** The tactical overlay is drawn into the picture in a layout of 256×144
-for panels up to nine tiles tall, 320×180 up to eighteen and 384×216 above, at a whole number of pixels per
-overlay pixel so the font stays crisp. A line of header text is a sixteenth of the picture on a small panel
-— 0.19 m on a three-tile screen, as before — and a twenty-fourth on the tallest, 1.1 m on a 27-tile wall. A
-larger layout gives the marks and tags more room, never less (`ViewscreenOverlayLayoutTest`,
-`ViewscreenStripTest`).
+GUI rectangles use `max(guiWidth, guiHeight × 16/9) × guiScale × coveragePercent/100`. A full view or
+Captain/console preview promotes its existing eligible, authorized panel within the same two-slot pool.
+Demand expires after the next world frame, so closing/resizing a GUI cannot hold high picture resolution
+forever. The physical wall uses the maximum of its own and its consuming GUI's demand. A GUI never
+creates a feed for an unavailable panel or asks for world data. The right-click viewer now uses the
+available window rather than a fixed 288×162 GUI rectangle.
+
+**Aspect is preserved deliberately.** Every picture and overlay is 16:9, then stretched together over the
+panel. A 2:1 Cosco main panel widens both by an eighth, Endeavour 9×4 by about a quarter, and battle bridge
+3:1 by two thirds. The world and brackets share the exact aspect, FOV and UVs; no separate bracket
+stretch is introduced. Build near 16:9 for an undistorted picture. This change does not declare #298's
+partial battle-bridge picture or hitch fixed.
+
+**Logical overlays stay readable.** Layouts remain 256×144 up to nine tiles tall, 320×180 up to eighteen,
+and 384×216 above. Picture pixels are independent: 1920×1080 over SMALL is 7.5×; 2560×1440 over LARGE is
+6⅔×. The existing orthographic font/overlay geometry is rasterized directly into the picture viewport,
+with nearest texture sampling and no intermediate low-resolution image. Header size stays 1/16 to 1/24
+of panel height. Projection tests cover all six caps, three layouts, zooms and attitudes.
+
+**GPU residency and fallback.** Texture/framebuffer dimension limits are sampled once on the render
+thread. If a maximum cannot fit, select the highest lower preset cap. Allocation checks framebuffer
+completeness through Minecraft's `RenderTarget`; a failed allocation frees partial GL objects and descends
+through the lower preset sizes. Failures are remembered per slot until a maximum change or explicit
+resource reload; total failure leaves a status field and cannot starve the other slot. Replacement-pass
+failure preserves an untouched completed image; failure while painting the existing target invalidates it.
+The Graphics page distinguishes GPU cap, actual completed picture sizes and allocation/render fallback.
+Fabulous is checked **before allocating**, and the diagnostic off switch remains authoritative.
+
+Targets grow only when demand exceeds capacity; smaller pictures use the lower-left viewport and a
+half-texel-short UV at partial edges. Lowering the maximum frees oversized capacity before scheduling,
+including idle slots and disabled passes. A valid grow replacement is rendered before the old target is
+destroyed: the conservative transient upper bound is three maximum targets, **199,065,600 bytes** at
+4K with 4-byte colour plus 4-byte depth. Steady-state bound is two. Minecraft requests RGBA8 colour and
+an unsized depth-component texture with float input; the driver's actual depth format/bit count must be
+measured, so the byte figures are estimates before driver overhead, not measured VRAM. Level unload,
+disconnect and shutdown destroy targets. Resource reload permits a fresh failure retry. Window/F11/GUI
+scale changes update demand without a new target until more capacity is required.
+
+Secondary effects now read `viewHeight`, not retained target height. The nested pass restores scissor,
+polygon offset, colour mask, clear colour/depth, read/draw framebuffer, viewport and existing camera,
+frustum, shader and lighting state. No new simulation, networking, authorization or server camera path.
+
+**Verification and limits.** See [issue #626 evidence](../verification/issue-626-adaptive-viewscreens/README.md)
+and [ADR-0083 amendment](decisions/0083-massive-main-viewscreens-and-a-bounded-hull-camera-pass.md#issue-626-amendment-adaptive-native-pictures).
+Native GPU timings, effects shots, Cosco battle-bridge captures, the lifecycle/compatibility matrix and
+owner experience acceptance remain required before #626 closes. Shader-pack universal compatibility is
+not claimed. The ADR-0092 cadence/share/floor are unchanged; expensive passes can exceed the share at
+the 2 Hz floor, and 4K is nine times 720p's pixel count, not a claim about its FPS cost.
 
 **The pass runs at a rate, not every frame**
 ([ADR-0083](decisions/0083-massive-main-viewscreens-and-a-bounded-hull-camera-pass.md) D1). Issue #215
@@ -192,7 +237,12 @@ with the image's own pose and field of view, so the reticle sits on the ship in 
 in the full-screen view, and at every zoom:
 
 - **Marks:** the conformal overlay's brackets, strobes, edge chevrons (off-screen and behind the camera),
-  lock rings, lead pips and tags ([tactical-overlay.md](tactical-overlay.md)), in a compact layout.
+  lock rings, lead pips and tags ([tactical-overlay.md](tactical-overlay.md)), in a compact layout. The **selected**
+  contact wears the holographic Tactical console's reticle instead of the overlay's bracket, hull box, selection ticks
+  and lock ring (Issue #505, ADR-0135 Amendment 3 B8): it flies to a new target, its brackets slam shut, its rings close
+  as the lock fills, it flashes when made, turns amber and shakes when degraded, shows a broken ring when broken and
+  shatters when lost. It fades as the overlay's mark would for an old or failing fix, and a loose fix keeps a broken
+  ring as wide as the fix is loose. Its pip and tag are the overlay's.
 - **Status strip** across the top, under the line naming the view (see *The header*): `> #7 HOSTILE · locked 80% · 1.2 km  bearing 45°  closing 20 m/s`, or
   `NO TARGET`, or `TACTICAL UNMANNED` when no one is seated at Tactical.
 - **Full-screen view:** the full read-out under the picture — target, lock state and acquisition or

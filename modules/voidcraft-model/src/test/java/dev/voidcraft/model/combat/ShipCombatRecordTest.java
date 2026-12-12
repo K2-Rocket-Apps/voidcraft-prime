@@ -47,6 +47,20 @@ class ShipCombatRecordTest {
         assertEquals("weapons lost: weapon/beam_mount component#9 DESTROYED by ship#4",
                 new CombatStatusCause(Set.of(CombatCapability.WEAPONS), Optional.empty(), -1, -1, List.of(gun), 0)
                         .describe());
+        LostEquipment rammed = new LostEquipment(new ComponentKey(9L),
+                new ComponentTypeId("voidcraft", "weapon/beam_mount"),
+                new BlockCell(0, 0, 0), CombatCapability.WEAPONS, EquipmentLoss.DESTROYED,
+                Optional.of(new StrikeProvenance(Optional.of(new ShipKey(4L)), "collision:e7:1", 10L)));
+        assertEquals("weapons lost: weapon/beam_mount component#9 DESTROYED in a collision with ship#4",
+                new CombatStatusCause(Set.of(CombatCapability.WEAPONS), Optional.empty(), -1, -1, List.of(rammed), 0)
+                        .describe(), "Issue #680: a ram names the ship she hit, not a shooter");
+        LostEquipment grounded = new LostEquipment(new ComponentKey(9L),
+                new ComponentTypeId("voidcraft", "weapon/beam_mount"),
+                new BlockCell(0, 0, 0), CombatCapability.WEAPONS, EquipmentLoss.DESTROYED,
+                Optional.of(new StrikeProvenance(Optional.empty(), "collision:e8:2", 10L)));
+        assertEquals("weapons lost: weapon/beam_mount component#9 DESTROYED in a collision with terrain",
+                new CombatStatusCause(Set.of(CombatCapability.WEAPONS), Optional.empty(), -1, -1,
+                        List.of(grounded), 0).describe());
         assertEquals("nothing lost", CombatStatusCause.NONE.describe());
         assertEquals("hull broken: 40 of 100 blocks left", new CombatStatusCause(Set.of(),
                 Optional.of(DestructionKind.STRUCTURAL), 40, 100, List.of(), 0).describe());

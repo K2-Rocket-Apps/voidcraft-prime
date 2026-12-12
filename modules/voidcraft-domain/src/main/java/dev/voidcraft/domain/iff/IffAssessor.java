@@ -145,7 +145,9 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
      * Remembers that one ship fired on another.
      *
      * <p>A request with no provenance names no shooter and is not remembered, nor is a hull's own
-     * round landing on itself, nor a round one match ship fires on another of her own side.
+     * round landing on itself, nor a round one match ship fires on another of her own side. A collision is not
+     * remembered unless {@link IffTuning#collisionsAreAttacks} says so (Issue #680): two hulls touching is not a
+     * crew's decision to fire.
      */
     @Override
     public void onDamageSubmitted(DamageRequest request, TickStamp tick) {
@@ -153,6 +155,9 @@ public final class IffAssessor implements RelationSource, DamageSubmitObserver {
         Objects.requireNonNull(tick, "tick");
         Optional<DamageProvenance> provenance = request.provenance();
         if (provenance.isEmpty()) {
+            return;
+        }
+        if (provenance.orElseThrow().contact().isPresent() && !tuning.collisionsAreAttacks()) {
             return;
         }
         Optional<ShipKey> source = provenance.orElseThrow().sourceShip();

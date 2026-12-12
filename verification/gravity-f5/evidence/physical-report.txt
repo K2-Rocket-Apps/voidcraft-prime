@@ -1,0 +1,10 @@
+PASS temporary witness compiles
+PASS client exits cleanly
+PASS no renderer or witness failure
+PASS rendered phase 36
+PASS actual framebuffer 36
+PASS rendered phase 37
+PASS actual framebuffer 37
+PASS rendered phase 38
+PASS actual framebuffer 38
+PASS matrix completed

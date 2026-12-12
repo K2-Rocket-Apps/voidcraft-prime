@@ -9,6 +9,8 @@ import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionHud;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionVentingRenderer;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeReadoutClientNetworking;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.ShipSoundscapeClient;
+import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
 import dev.voidcraft.adapter.fabric.client.audio.TractorLoopClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
@@ -50,6 +52,8 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import dev.voidcraft.client.audio.CombatAudio;
+import net.minecraft.client.Minecraft;
 
 /**
  * Client entry point.
@@ -78,6 +82,14 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         DecompressionVentingRenderer.registerAll();
         DecompressionHud.registerAll();
         AccessibilityHolder.load();
+        SoundSetHolder.load();
+        // Issue #161's per-severity cue, with the sample Issue #168 owed it: it follows the viewer, because an
+        // alert belongs to the crew member and not to a place on the hull.
+        ShipAlertClientState.setSoundSink((cue, kind) -> {
+            if (Minecraft.getInstance().level != null) {
+                CombatAudioClient.playToViewer(CombatAudio.alert(cue, AccessibilityHolder.get(), SoundSetHolder.get()));
+            }
+        });
         dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.load();
         dev.voidcraft.adapter.fabric.client.transporter.TransporterSettingsHolder.load();
         BridgeClientRegistrations.registerAll();
@@ -90,12 +102,20 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.seat.SeatClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.hull.HullShapeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.hangar.HangarClientRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.client.assembly.AssemblyClient.register();
+        // ADR-0173: the repair drones' GeckoLib renderers (Stage 2: the PoC stand).
+        dev.voidcraft.adapter.fabric.client.drone.RepairDroneClientRegistrations.registerAll();
         // ADR-0147: the Automation Console's screen and its view channel.
         dev.voidcraft.adapter.fabric.client.automation.AutomationClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.navigation.NavMapClient.registerAll();
         dev.voidcraft.adapter.fabric.client.defense.DefenseClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.drone.DroneConsoleClient.register();
         dev.voidcraft.adapter.fabric.client.transporter.TransporterClient.registerAll();
         dev.voidcraft.adapter.fabric.client.transporter.TransportEffects.registerAll();
         dev.voidcraft.adapter.fabric.client.defense.HullFieldClient.registerAll();
+        // Issue #683 (E1): committed collisions drawn as bounded particle bursts on the struck hull.
+        dev.voidcraft.adapter.fabric.client.collision.CollisionEffectsClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.audio.CollisionAudioClient.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
         // ADR-0136: Lumen, the ship computer: its channel, the Computer Station screen, the overlay and push-to-talk.
         dev.voidcraft.adapter.fabric.client.computer.LumenClientRegistrations.registerAll();
@@ -108,6 +128,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientNetworking.registerAll();
         // Issue #38, ADR-0060 D3: the sky and space background, through the dimension sky hook.
         dev.voidcraft.adapter.fabric.client.space.SpaceSkyRenderer.registerAll();
+        // Issue #40: /voidcraftsky, what the last frame did with each planet, moon and star, and why.
+        dev.voidcraft.adapter.fabric.client.space.SkyInspectionCommand.registerAll();
         // ADR-0126: black space, cube stars and planets, sunlight on hulls, and drifting dust.
         dev.voidcraft.adapter.fabric.client.space.SpaceDimensionEffects.registerAll();
         dev.voidcraft.adapter.fabric.client.space.SpaceShaders.register();
@@ -135,7 +157,15 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // here and drawn by the Tactical console; the receiver decides nothing.
         TacticalReadinessClientNetworking.registerAll();
         dev.voidcraft.adapter.fabric.client.tactical.FireResultClientNetworking.registerAll();
+        // Issue #716: the flak turret, laid and recoiled from the server's shots.
+        dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClient.registerAll();
         dev.voidcraft.adapter.fabric.client.match.MatchResultsClientNetworking.registerAll();
+        // Issue #41, ADR-0170 D7: a planet crossing's stage, work and any refusal, from the server's records.
+        dev.voidcraft.adapter.fabric.client.planet.PlanetTransitionClient.registerAll();
+        // Issue #43, ADR-0171 D9: the warp drive's HUD strip, the sky's tunnel and the outside flashes.
+        dev.voidcraft.adapter.fabric.client.warp.WarpClient.registerAll();
+        // Issue #43: look at a star or planet and press N to sight it for the Helm's star map.
+        dev.voidcraft.adapter.fabric.client.navigation.CelestialSighting.registerAll();
         // The whole-ship systems display (ADR-0061): a Captain seat's own hull, stored here and
         // drawn by the Captain's console; the receiver decides nothing.
         ShipSystemsClientNetworking.registerAll();
@@ -200,6 +230,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #168's audio: the one-shot playback helper (rate limit and reset) and the engine
         // loop, which reads the same plume store the exhaust renderer draws from.
         CombatAudioClient.registerAll();
+        ShipSoundscapeClient.registerAll();
         ThrusterLoopClient.registerAll();
         TractorLoopClient.registerAll();
         // ADR-0152 Amendment 17: a transporter core's hum, scan and charge, and a part's failure spark.
@@ -252,6 +283,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
                         : ShieldImpactClientState.aboard(client.player));
             }
             ThrusterLoopClient.tick(client);
+            ShipSoundscapeClient.tick(client);
             TractorLoopClient.tick(client);
             // Issue #160's venting presentation: advances the particle budget's own tick clock and
             // spawns this tick's directional venting particles for every ship with known

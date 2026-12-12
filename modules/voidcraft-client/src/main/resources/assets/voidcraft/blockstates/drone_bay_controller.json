@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "voidcraft:block/drone_bay_controller" }
+  }
+}

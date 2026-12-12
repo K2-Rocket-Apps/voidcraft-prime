@@ -7,6 +7,7 @@ import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipStructureListener;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.atmosphere.DamageControlTask;
 import dev.voidcraft.model.atmosphere.DamageControlTaskAccessibility;
@@ -18,6 +19,7 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -26,10 +28,12 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.damage.BlockIntegrityChange;
 import dev.voidcraft.model.damage.ComponentStrike;
 import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairFaultCode;
 import dev.voidcraft.model.repair.RepairKind;
+import dev.voidcraft.model.repair.RepairMaterialCatalog;
 import dev.voidcraft.model.repair.RepairRecipe;
 import dev.voidcraft.model.repair.RepairRequest;
 import dev.voidcraft.model.repair.RepairReservation;
@@ -177,6 +181,17 @@ public final class RepairSystem implements
             BlockTypeId replacement,
             String causeRef,
             TickStamp tick) {
+        return report(ship, kind, target, replacement, Optional.empty(), causeRef, tick);
+    }
+
+    private Optional<RepairTaskId> report(
+            ShipHandle ship,
+            RepairKind kind,
+            RepairTarget target,
+            BlockTypeId replacement,
+            Optional<ComponentGrade> destroyedComponent,
+            String causeRef,
+            TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(target, "target");
@@ -197,7 +212,10 @@ public final class RepairSystem implements
         }
         RepairTaskId id = new RepairTaskId(nextTaskId);
         nextTaskId = Math.addExact(nextTaskId, 1L);
-        RepairTask task = new RepairTask(id, ship, kind, target, tuning.recipes().get(kind), replacement, causeRef);
+        RepairTask task = new RepairTask(id, ship, kind, target,
+                tuning.catalog().recipeFor(tuning.recipes().get(kind), replacement,
+                        componentGrade(ship.ship(), target, destroyedComponent)),
+                replacement, causeRef);
         tasks.put(id, task);
         ids.add(id);
         taskByTarget.put(fingerprint, id);
@@ -225,7 +243,7 @@ public final class RepairSystem implements
         int reported = 0;
         for (Map.Entry<BlockCell, BlockTypeId> each : destroyed.entrySet()) {
             if (report(ship, kindFor(each.getValue()), new RepairTarget.Block(each.getKey()), each.getValue(),
-                    causeRef, tick).isPresent()) {
+                    componentAt(ship.ship(), each.getKey(), null), causeRef, tick).isPresent()) {
                 reported++;
             }
         }
@@ -364,6 +382,14 @@ public final class RepairSystem implements
         return standing.equals(BlockTypeId.AIR) || standing.equals(BREACH_FIELD);
     }
 
+    private static final MaterialCatalog DAMAGE_MATERIALS = ProductionMaterialCatalog.create();
+
+    /** The spent plate can remain as its damage material's slag until the original armour is rebuilt. */
+    private static boolean canReplaceDamage(RepairTask task, BlockTypeId standing) {
+        return vacant(standing) || (!standing.equals(task.replacement())
+                && DAMAGE_MATERIALS.profileOf(task.replacement()).remnant().equals(standing));
+    }
+
     private static final BlockTypeId BREACH_FIELD = new BlockTypeId("voidcraft", "breach_field");
 
     private int dropComponentTasks(ComponentKey key, ShipKey ship, RepairKind only) {
@@ -396,7 +422,7 @@ public final class RepairSystem implements
         BlockTypeId standing = sampled.orElseThrow().type();
         // Rebuilt by hand. A temporary emergency cable over a lost conduit is not a rebuild: it
         // expires, and the conduit is still owed.
-        if (vacant(standing) || standing.equals(PowerTypes.EMERGENCY_CABLE_BLOCK)) {
+        if (canReplaceDamage(task, standing) || standing.equals(PowerTypes.EMERGENCY_CABLE_BLOCK)) {
             return 0;
         }
         interruptTask(id, RepairFaultCode.STALE_TARGET);
@@ -468,7 +494,7 @@ public final class RepairSystem implements
             return remember(RepairResult.refused(request.key(), task.id(), targetFault.get()));
         }
         Optional<RepairReservation> reservation =
-                inventory.reserve(request.key(), task.recipe().tool(), task.recipe().material());
+                inventory.reserve(request.key(), task.recipe().tool(), task.recipe().materials());
         if (reservation.isEmpty()) {
             return remember(RepairResult.refused(request.key(), task.id(), RepairFaultCode.MATERIAL_MISSING));
         }
@@ -609,6 +635,12 @@ public final class RepairSystem implements
     public int expireEmergencyCables(TickStamp tick) {
         Objects.requireNonNull(tick, "tick");
         return emergencyCables.map(system -> system.expire(tick)).orElse(0);
+    }
+
+    /** Whether the same physical target is still owed by a particular ship incarnation. */
+    public boolean retained(ShipHandle ship, RepairTaskId id, RepairTarget target) {
+        RepairTask task = tasks.get(id);
+        return task != null && task.ship().equals(ship) && task.target().equals(target);
     }
 
     /** The current bounded work orders for one ship, suitable for tasks and station reports. */
@@ -782,6 +814,10 @@ public final class RepairSystem implements
                 .filter(BlockIntegrityChange::destroyed)
                 .map(BlockIntegrityChange::cell)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        Map<BlockCell, ComponentKey> struck = new LinkedHashMap<>();
+        for (ComponentStrike strike : plan.componentStrikes()) {
+            struck.putIfAbsent(strike.cell(), strike.key());
+        }
         for (BlockIntegrityChange change : plan.integrityChanges()) {
             if (change.destroyed()) {
                 report(
@@ -789,6 +825,7 @@ public final class RepairSystem implements
                         kindFor(change.type()),
                         new RepairTarget.Block(change.cell()),
                         change.type(),
+                        componentAt(plan.ship().ship(), change.cell(), struck.get(change.cell())),
                         plan.causeRef(),
                         tick);
             }
@@ -878,7 +915,7 @@ public final class RepairSystem implements
                     && !emergencyCables.orElseThrow().canInstall(task.ship(), block.cell())) {
                 return Optional.of(RepairFaultCode.TARGET_NOT_REPAIRABLE);
             }
-            return vacant(sampled.orElseThrow().type())
+            return canReplaceDamage(task, sampled.orElseThrow().type())
                     ? Optional.empty()
                     : Optional.of(RepairFaultCode.STALE_TARGET);
         }
@@ -1036,13 +1073,35 @@ public final class RepairSystem implements
     }
 
     private static RepairKind kindFor(BlockTypeId type) {
-        return switch (type.path()) {
-            case "power_conduit" -> RepairKind.CONDUIT;
-            case "emergency_cable" -> RepairKind.EMERGENCY_CABLE;
-            case "coolant_conduit" -> RepairKind.COOLANT_PATH;
-            case "helm_console", "engineering_console", "tactical_console" -> RepairKind.CONSOLE;
-            default -> RepairKind.HULL_SEAL;
-        };
+        return RepairMaterialCatalog.kindFor(type);
+    }
+
+    /**
+     * The grade a task's cost follows: the repaired component's own grade for in-place work, the destroyed
+     * component's grade for a rebuild of its block, nothing for plain structure.
+     */
+    private Optional<ComponentGrade> componentGrade(
+            ShipKey ship, RepairTarget target, Optional<ComponentGrade> destroyedComponent) {
+        if (target instanceof RepairTarget.Component component) {
+            return components.get(component.key(), ship).value().map(ComponentRecord::grade);
+        }
+        return destroyedComponent;
+    }
+
+    /**
+     * The grade of the component a destroyed cell held: the struck component when the plan names one, otherwise any
+     * component still registered at that cell. A cell no component held is plain structure.
+     */
+    private Optional<ComponentGrade> componentAt(ShipKey ship, BlockCell cell, ComponentKey struck) {
+        if (struck != null) {
+            Optional<ComponentRecord> record = components.get(struck, ship).value();
+            if (record.isPresent()) {
+                return Optional.of(record.get().grade());
+            }
+        }
+        return components.inRegion(ship, BlockRegion.of(cell)).value()
+                .flatMap(records -> records.stream().findFirst())
+                .map(ComponentRecord::grade);
     }
 
     private PlanId nextPlanId() {

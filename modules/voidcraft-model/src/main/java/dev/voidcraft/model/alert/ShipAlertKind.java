@@ -215,7 +215,56 @@ public enum ShipAlertKind {
      */
     UNAUTHORIZED_TRANSPORT_SIGNATURE(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 200,
             Visibility.ANNOUNCED, CommandDomain.COMMAND, CommandDomain.WEAPONS, CommandDomain.TRANSPORTER,
-            CommandDomain.DEFENSE);
+            CommandDomain.DEFENSE),
+
+    /**
+     * Someone fell out of her warp bubble in transit (Issue #43, ADR-0171): left in deep space at the point on the lane
+     * where she was. Announced to everyone aboard and routed to the Captain and the Helm, naming no one; the crew's
+     * message and the star map's marker say who and where. Declared last so no existing kind's wire number moves.
+     */
+    MAN_OVERBOARD(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 400, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.FLIGHT),
+
+    /**
+     * ADR-0171 Amendment 5: the Captain (or a Helm with nobody in the chair) authorised an emergency warp, which
+     * overrides the drive's safety procedures for one warp. Announced: everyone aboard should know she is about to
+     * leave whatever her condition. Declared last so no existing kind's wire number moves.
+     */
+    EMERGENCY_WARP_AUTHORIZED(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 200, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.NAVIGATION, CommandDomain.POWER),
+
+    /** ADR-0171 Amendment 5: the emergency override took Engineering's confirmation out of the warp; Engineering's. */
+    ENGINEERING_CONFIRMATION_OVERRIDDEN(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 200,
+            Visibility.SEATED, CommandDomain.POWER, CommandDomain.COMMAND, CommandDomain.NAVIGATION),
+
+    /** ADR-0171 Amendment 5: an emergency warp's field is charging. Announced. */
+    EMERGENCY_WARP_CHARGING(AlertLevel.CAUTION, AlertLevel.CAUTION, SubjectType.NONE, 200, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.NAVIGATION, CommandDomain.POWER),
+
+    /** ADR-0171 Amendment 5: the Helm (or the Captain) engaged an emergency warp; the spin-up has begun. Announced. */
+    EMERGENCY_WARP_ENGAGING(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 120, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.NAVIGATION, CommandDomain.POWER),
+
+    /**
+     * ADR-0171 Amendment 5: an emergency warp failed for something other than power: what it needed was lost before
+     * departure, or a hazard, a lost coil or the destination ended its transit early. Announced.
+     */
+    EMERGENCY_WARP_FAILED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 300, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.NAVIGATION, CommandDomain.POWER),
+
+    /** ADR-0171 Amendment 5: an emergency warp failed for power: no reactor, a scram, or the sustain load short. */
+    EMERGENCY_WARP_POWER_FAILED(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 300,
+            Visibility.ANNOUNCED, CommandDomain.COMMAND, CommandDomain.NAVIGATION, CommandDomain.POWER),
+
+    /**
+     * Issue #685 (E3), plan section 11.5's "external hull crushed": a collision committed damage to the hull, in a
+     * crash with the ground or another ship. It names the first cell the slice changed and is raised once a slice, so
+     * one crash is one alert that updates. WARNING when a block was crushed away, CAUTION when the hull was only
+     * dented. Felt by everyone aboard. A crash is not called a breach: {@link #HULL_BREACH} stays the weapons' event,
+     * and the breach condition still holds while a crushed hull is open.
+     */
+    HULL_CRUSHED(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.CELL, 200, Visibility.ANNOUNCED,
+            CommandDomain.FLIGHT, CommandDomain.DAMAGE_CONTROL);
 
     /** The translation key prefix every kind's display name is under. */
     public static final String TRANSLATION_PREFIX = "voidcraft.ship_alert.";

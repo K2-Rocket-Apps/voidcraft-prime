@@ -693,7 +693,11 @@ public final class MatchRuntime implements MatchControl {
      * @param drained this tick's station drain answers, which a setup engineer's presses read
      */
     public void tick(List<CommandAcknowledgement> drained) {
-        if (ledger.purging()) {
+        Match current = match;
+        // The storage flush can block on every dirty region in the dimension. Do not compete with ship
+        // assembly or interrupt a countdown or a live battle to reclaim an earlier match's disk space.
+        if (ledger.purging() && (current == null || current.state == MatchState.ENDED
+                || current.state == MatchState.RESETTING)) {
             try {
                 purgeShipyards();
             } catch (RuntimeException broken) {
@@ -702,7 +706,6 @@ public final class MatchRuntime implements MatchControl {
                 LOGGER.error("match: the shipyard purge failed; it is tried again", broken);
             }
         }
-        Match current = match;
         if (current == null) {
             if (!sweep.done() || arenaRefusal == null) {
                 prepare();
@@ -841,6 +844,12 @@ public final class MatchRuntime implements MatchControl {
             return;
         }
         transition(current, MatchState.COUNTDOWN, now, "every ship is built");
+        // Issue #664 (B6): the countdown starts every match ship clean. Whatever she touched while she was built and
+        // settled ends with an explicit terminal state, and she settles from here as recovery, not as a crash.
+        for (ShipKey ship : List.copyOf(current.sided)) {
+            guard(current, "end the contact episodes of " + ship + " at the countdown",
+                    () -> dev.voidcraft.bootstrap.collision.SoftContactGrants.matchStaged(ship));
+        }
         // ADR-0122: staging's own work per tick (the run's series) is logged here; the whole server tick is logged
         // once the transition tick has been measured too (recordWholeTick).
         LOGGER.info("match {} staging work: {}", current.number, current.run.metrics().summary());
@@ -1027,6 +1036,12 @@ public final class MatchRuntime implements MatchControl {
         // Issue #314: the match's sides and crew go first, before any of its ships is deleted, so nothing is left
         // judged by a match that no longer holds the ship.
         guard(current, "clear the match's sides and crew", () -> systems.sides().clear());
+        // Issue #664 (B6): the reset ends every open contact episode of the match's ships with an explicit terminal
+        // state before they are deleted, so nothing is charged for the cleanup.
+        for (ShipKey ship : List.copyOf(current.sided)) {
+            guard(current, "end the contact episodes of " + ship,
+                    () -> dev.voidcraft.bootstrap.collision.SoftContactGrants.matchStaged(ship));
+        }
         current.sided.clear();
         dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost.matchEnded();
         guard(current, "stand the crews down", () -> ctx.crew().standDown(systems.now()));
@@ -1239,9 +1254,10 @@ public final class MatchRuntime implements MatchControl {
 
     /**
      * Deletes the saved chunks of every deleted match ship's shipyard the ledger lists (ADR-0124 D7), at most once a
-     * second, from whatever state the match is in: Valkyrien Skies never reuses a shipyard claim, so without this the
-     * save grows by each deleted ship's region files. A claim with a chunk still loaded waits for the next try; one the
-     * stage cannot purge is dropped with a warning rather than tried for ever.
+     * second while idle, ended or resetting: Valkyrien Skies never reuses a shipyard claim, so without this the
+     * save grows by each deleted ship's region files. Claims stay in the ledger during staging, countdown and live
+     * play. A claim with a chunk still loaded waits for the next try; one the stage cannot purge is dropped with a
+     * warning rather than tried for ever.
      */
     private void purgeShipyards() {
         if (++purgeTicks < PURGE_PERIOD_TICKS) {
@@ -1969,6 +1985,8 @@ public final class MatchRuntime implements MatchControl {
                     dev.voidcraft.domain.ownership.ShipOrigin.MATCH);
             resultsLedger.watchShip(ship.key(), slot.name(), slot.side().ordinal());
             current.sided.add(ship.key());
+            // Issue #664 (B6): a ship staged for the match settles onto her place as recovery, not as a crash.
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.matchStaged(ship.key());
             ledger.key(ship.key());
             for (Map.Entry<UUID, Slot> member : current.crewOf.entrySet()) {
                 if (member.getValue().equals(slot)) {

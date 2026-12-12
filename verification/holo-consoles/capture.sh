@@ -82,7 +82,7 @@ sleep 2
 export DISPLAY="${display_number}"
 
 echo "==> launching the development client with the holo console tour installed on ${DISPLAY}"
-setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
+setsid ./gradlew runClient -Dvoidcraft.tactical.layout=classic --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
     > "${log}" 2>&1 &
 launcher_pid=$!
 sleep 1

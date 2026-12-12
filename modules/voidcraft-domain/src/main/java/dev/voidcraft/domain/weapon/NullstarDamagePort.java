@@ -5,6 +5,7 @@ import dev.voidcraft.model.damage.DamageOrigin;
 import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.ShipFrame;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -16,6 +17,14 @@ import java.util.Optional;
 public interface NullstarDamagePort {
 
     Optional<Long> boundFrameVersion(ShipHandle ship);
+
+    /**
+     * The frame the engine binds the ship to this tick, so a detonation kept in ship-local space can be re-projected
+     * onto a moving hull. Empty (the default) makes the detonation hold its world geometry fixed, as it did before.
+     */
+    default Optional<ShipFrame> boundFrame(ShipHandle ship) {
+        return Optional.empty();
+    }
 
     long mintRequestSequence(ShipHandle ship);
 
@@ -29,6 +38,11 @@ public interface NullstarDamagePort {
             @Override
             public Optional<Long> boundFrameVersion(ShipHandle ship) {
                 return engine.boundFrameVersion(ship);
+            }
+
+            @Override
+            public Optional<ShipFrame> boundFrame(ShipHandle ship) {
+                return engine.boundFrame(ship);
             }
 
             @Override

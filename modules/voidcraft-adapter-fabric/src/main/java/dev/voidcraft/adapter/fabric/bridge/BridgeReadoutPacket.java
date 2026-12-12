@@ -7,8 +7,11 @@ import dev.voidcraft.contract.bridge.DamageControlBreachRow;
 import dev.voidcraft.contract.bridge.DamageControlBulkheadRow;
 import dev.voidcraft.contract.bridge.DamageControlStationProjection;
 import dev.voidcraft.contract.bridge.DamageControlUnpoweredRow;
+import dev.voidcraft.contract.bridge.DamperRowProjection;
 import dev.voidcraft.contract.bridge.EngineeringStationProjection;
+import dev.voidcraft.contract.bridge.HelmImpactProjection;
 import dev.voidcraft.contract.bridge.HelmStationProjection;
+import dev.voidcraft.contract.bridge.HelmWarningProjection;
 import dev.voidcraft.contract.bridge.NavTargetProjection;
 import dev.voidcraft.contract.bridge.PowerNetworkDetailProjection;
 import dev.voidcraft.contract.bridge.ReactorNodeProjection;
@@ -20,8 +23,8 @@ import dev.voidcraft.contract.helm.KinematicsProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
 import dev.voidcraft.contract.tactical.PowerFeed;
-import dev.voidcraft.model.atmosphere.ConnectionId;
 import dev.voidcraft.model.atmosphere.BulkheadOutcome;
+import dev.voidcraft.model.atmosphere.ConnectionId;
 import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.AlertSource;
@@ -32,6 +35,7 @@ import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerNodeId;
+import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.power.ReactorAlarmCause;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
@@ -39,7 +43,6 @@ import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldRegion;
-import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
@@ -270,6 +273,24 @@ public final class BridgeReadoutPacket {
         });
         // Issue #276: whether the hull is towing or held, one byte.
         buf.writeByte(helm.tow().ordinal());
+        // Issue #685: her hull's last collision, seven bytes at most.
+        buf.writeBoolean(helm.lastImpact().isPresent());
+        helm.lastImpact().ifPresent(impact -> {
+            buf.writeBoolean(impact.scrape());
+            buf.writeByte(impact.side().ordinal());
+            buf.writeByte(impact.layer().ordinal());
+            buf.writeShort(impact.speedDecis());
+            buf.writeShort(impact.cells());
+        });
+        // Issue #685: her collision warning, seven bytes at most.
+        buf.writeBoolean(helm.warning().isPresent());
+        helm.warning().ifPresent(warning -> {
+            buf.writeByte(warning.band().ordinal());
+            buf.writeBoolean(warning.terrain());
+            buf.writeShort(warning.secondsDecis());
+            buf.writeShort(warning.closingDecis());
+            buf.writeBoolean(warning.terrainNoData());
+        });
     }
 
     private static HelmStationProjection readHelm(FriendlyByteBuf buf) {
@@ -298,7 +319,23 @@ public final class BridgeReadoutPacket {
                 ? Optional.of(new NavTargetProjection(buf.readLong(), buf.readInt()))
                 : Optional.empty();
         TowState tow = value(TowState.values(), buf.readUnsignedByte());
-        return new HelmStationProjection(true, kinematics, authority, degraded, navTarget, tow);
+        Optional<HelmImpactProjection> impact = Optional.empty();
+        if (buf.readBoolean()) {
+            boolean scrape = buf.readBoolean();
+            ShieldRegion side = value(ShieldRegion.values(), buf.readUnsignedByte());
+            HelmImpactProjection.Layer layer = value(HelmImpactProjection.Layer.values(), buf.readUnsignedByte());
+            impact = Optional.of(new HelmImpactProjection(
+                    scrape, side, layer, buf.readUnsignedShort(), buf.readUnsignedShort()));
+        }
+        Optional<HelmWarningProjection> warning = Optional.empty();
+        if (buf.readBoolean()) {
+            HelmWarningProjection.Band band = value(HelmWarningProjection.Band.values(), buf.readUnsignedByte());
+            boolean terrain = buf.readBoolean();
+            int seconds = buf.readUnsignedShort();
+            int closing = buf.readUnsignedShort();
+            warning = Optional.of(new HelmWarningProjection(band, terrain, seconds, closing, buf.readBoolean()));
+        }
+        return new HelmStationProjection(true, kinematics, authority, degraded, navTarget, tow, impact, warning);
     }
 
     private static void writeAuthority(FriendlyByteBuf buf, ControlAuthorityProjection authority) {
@@ -369,6 +406,15 @@ public final class BridgeReadoutPacket {
             buf.writeInt(network.maxBreakerStress());
         }
         buf.writeInt(engineering.queuedTripCount());
+        buf.writeByte(engineering.dampers().size());
+        for (DamperRowProjection damper : engineering.dampers()) {
+            buf.writeLong(damper.generator());
+            buf.writeShort(damper.accelerationDecis());
+            buf.writeShort(damper.pulseDecis());
+            buf.writeShort(damper.headroomDecis());
+            buf.writeShort(damper.servedPermille());
+            buf.writeShort(damper.healthPermille());
+        }
     }
 
     private static EngineeringStationProjection readEngineering(FriendlyByteBuf buf) {
@@ -401,7 +447,14 @@ public final class BridgeReadoutPacket {
                     buf.readBoolean(),
                     buf.readInt()));
         }
-        return new EngineeringStationProjection(true, reactors, networks, buf.readInt());
+        int queued = buf.readInt();
+        int damperCount = boundedCount(buf, EngineeringStationProjection.MAX_DAMPERS);
+        List<DamperRowProjection> dampers = new ArrayList<>(damperCount);
+        for (int index = 0; index < damperCount; index++) {
+            dampers.add(new DamperRowProjection(buf.readLong(), buf.readUnsignedShort(), buf.readUnsignedShort(),
+                    buf.readUnsignedShort(), buf.readUnsignedShort(), buf.readUnsignedShort()));
+        }
+        return new EngineeringStationProjection(true, reactors, networks, queued, dampers);
     }
 
     // -------------------------------------------------------------------- crew

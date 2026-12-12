@@ -20,6 +20,51 @@ public final class CommandShips {
                     + " and system CAPITAL; heavy torpedo tube, capital phasers, beam, PD, tractor and hull plate");
 
     /**
+     * Endeavour 3: the Endeavour hull and layout with all graded components refitted to STANDARD.
+     * See {@link EndeavourThreeHull}.
+     */
+    public static final ShipOption ENDEAVOUR_3 = new ShipOption("endeavour3", "Endeavour 3",
+            "the Endeavour, full STANDARD refit: same 43 m hull and bridge; weapons, engines, shields,"
+                    + " reactors, transporter and systems STANDARD throughout");
+
+    /**
+     * USS Endeavour 4: the Endeavour hull and layout with every graded system refitted to SUPERCAPITAL (ADR-0174).
+     * See {@link EndeavourFourHull}.
+     */
+    public static final ShipOption ENDEAVOUR_4 = new ShipOption("endeavour4", "Endeavour 4",
+            "the Endeavour, full SUPERCAPITAL refit: same 43 m hull and bridge; 175,000 EU Nullstar, 32,000 EU"
+                    + " shield emitters, 48,000 EU hull fields, supercapital cores, engines, sensors and plate");
+
+    /**
+     * USS Endeavour 5: the Endeavour hull and layout with every graded system refitted to STRATEGIC (ADR-0174).
+     * See {@link EndeavourFiveHull}.
+     */
+    public static final ShipOption ENDEAVOUR_5 = new ShipOption("endeavour5", "Endeavour 5",
+            "the Endeavour, full STRATEGIC refit: same 43 m hull and bridge; 250,000 EU Nullstar and shield"
+                    + " emitters, 200,000 EU hull fields, strategic cores, engines, sensors and plate");
+
+    /**
+     * The USS Thessaly (NCC-2210): an original supercapital line-breaker battlecruiser, twin prow blades either side of
+     * an open spinal channel (ADR-0174). See {@link ThessalyHull} and {@code docs/uss-thessaly.md}.
+     */
+    public static final ShipOption THESSALY = new ShipOption("thessaly", "USS Thessaly",
+            "supercapital line-breaker, 184 m, twin prow blades round an open spinal channel; two spinal mounts,"
+                    + " four 175,000 EU Nullstars, siege torpedoes, three reactor plants; SUPERCAPITAL throughout");
+
+    /**
+     * The USS Concordance (NCC-2401): an original strategic fleet flagship, a ring round a command spindle with six
+     * propulsion pods (ADR-0174). See {@link ConcordanceHull} and {@code docs/uss-concordance.md}.
+     */
+    public static final ShipOption CONCORDANCE = new ShipOption("concordance", "USS Concordance",
+            "strategic fleet flagship, a 200 m ring round a command spindle, six pods; six 250,000 EU Nullstars,"
+                    + " thirty 250,000 EU shield emitters, four reactor plants; STRATEGIC throughout");
+
+    /** Original Strategic command dreadnought (issue #976). */
+    public static final ShipOption AETERNUM = new ShipOption("aeternum", "USS Aeternum",
+            "strategic dreadnought, 240 m arrowhead with crescent wings; ten decks, four electrical buses,"
+                    + " twelve plants, three bridges and eight Nullstar launchers");
+
+    /**
      * The USS Strake: an original ~10k-block STANDARD-class blade escort between the Endeavour and
      * the capital hulls. See {@code docs/uss-strake.md}.
      */
@@ -50,6 +95,11 @@ public final class CommandShips {
     public static final ShipOption BASTION = new ShipOption("bastion", "USS Bastion",
             "capital assault warship, 190 m wedge, 6 decks, ~190k blocks: 4 spinals, 24 beams, 96 phasers,"
                     + " 24 heavy tubes, 48 PD, 48 shields, cloak, tractors; built for speed");
+
+    /** Four-deck STANDARD cruiser with layered defenses. */
+    public static final ShipOption HORIZON = new ShipOption("horizon", "USS Horizon",
+            "four-deck STANDARD cruiser: twin nacelles, 8 shields, 12 hull-field emitters,"
+                    + " phasers, beams, torpedoes and Nullstar");
 
     private CommandShips() {
     }

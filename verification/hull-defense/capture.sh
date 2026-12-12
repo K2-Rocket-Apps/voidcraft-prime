@@ -101,7 +101,7 @@ echo "==> launching the development client (${renderer}) with the hull defense t
 # asks whether anything of her is drawn must not be confused by a moon. HULL_DEFENSE_SKY=full keeps them.
 sky_flags=(-Dvoidcraft.space.cubeBodies=off -Dvoidcraft.space.motes=off)
 [ "${HULL_DEFENSE_SKY:-}" = "full" ] && sky_flags=()
-setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
+setsid ./gradlew runClient -Dvoidcraft.tactical.layout=classic --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
     -Dvoidcraft.defense.renderDiagnostics=true "${sky_flags[@]}" > "${log}" 2>&1 &
 launcher_pid=$!
 sleep 1

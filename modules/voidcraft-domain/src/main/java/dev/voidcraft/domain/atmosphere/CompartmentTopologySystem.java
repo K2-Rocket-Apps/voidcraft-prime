@@ -599,7 +599,7 @@ public final class CompartmentTopologySystem
             return lookup;
         }
         ComponentRecord record = lookup.orElseThrow();
-        if (!AtmosphereTypes.DOOR.equals(record.typeId())) {
+        if (!AtmosphereTypes.isAtmosphereType(record.typeId())) {
             throw new IllegalArgumentException(door + " is not a door component");
         }
         DoorExtension extension = (DoorExtension) record.extension().orElseThrow();
@@ -625,7 +625,7 @@ public final class CompartmentTopologySystem
             return lookup;
         }
         ComponentRecord record = lookup.orElseThrow();
-        if (!AtmosphereTypes.DOOR.equals(record.typeId())) {
+        if (!AtmosphereTypes.isAtmosphereType(record.typeId())) {
             throw new IllegalArgumentException(door + " is not a door component");
         }
         return components.update(
@@ -667,7 +667,7 @@ public final class CompartmentTopologySystem
         state.doors.clear();
         for (ComponentRecord record
                 : components.byCapability(state.handle.ship(), AtmosphereTypes.DOOR_CONTROLLABLE)) {
-            if (!AtmosphereTypes.DOOR.equals(record.typeId())) {
+            if (!AtmosphereTypes.isAtmosphereType(record.typeId())) {
                 continue;
             }
             state.doors.put(record.placement().cell(), openOf(record));
@@ -1214,7 +1214,7 @@ public final class CompartmentTopologySystem
 
     private void observeDoor(
             ShipAtmosphere state, ComponentRecord record, boolean live, TickStamp tick) {
-        if (!AtmosphereTypes.DOOR.equals(record.typeId())) {
+        if (!AtmosphereTypes.isAtmosphereType(record.typeId())) {
             return;
         }
         BlockCell cell = record.placement().cell();

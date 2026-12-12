@@ -37,6 +37,8 @@ final class TacticalBanksControls {
     private Button pointDefenseOff;
     private Button pursue;
     private Button nullstar;
+    private Button nullstarAuto;
+    private Button barrage;
     private Boolean pursuing;
     private Button bankPageButton;
     private Button mountPageButton;
@@ -86,6 +88,15 @@ final class TacticalBanksControls {
                 "voidcraft.tactical.banks.nullstar",
                 () -> OptionalInt.of(BridgeStationBlockEntity.BUTTON_TACTICAL_NULLSTAR_LAUNCH), press);
         nullstar.setTooltip(Tooltip.create(Component.translatable("voidcraft.tactical.banks.nullstar.tooltip")));
+        nullstarAuto = key(add, left, top, TacticalBanksPanel.nullstarAutoSlot(), TacticalBanksPanel.BIG_BUTTON_HEIGHT,
+                "voidcraft.tactical.banks.nullstar_auto.off",
+                () -> OptionalInt.of(BridgeStationBlockEntity.BUTTON_TACTICAL_NULLSTAR_AUTO), press);
+        nullstarAuto.setTooltip(Tooltip.create(
+                Component.translatable("voidcraft.tactical.banks.nullstar_auto.tooltip")));
+        // Issue #716: the only key that fires a Capital Barrage.
+        barrage = key(add, left, top, TacticalBanksPanel.barrageSlot(), TacticalBanksPanel.BIG_BUTTON_HEIGHT,
+                "voidcraft.tactical.banks.barrage",
+                () -> OptionalInt.of(BridgeStationBlockEntity.BUTTON_TACTICAL_FLAK_BARRAGE), press);
         for (int row = 0; row < bankFire.length; row++) {
             int index = row;
             bankFire[row] = key(add, left, top, TacticalBanksPanel.bankFireSlot(row),
@@ -138,6 +149,7 @@ final class TacticalBanksControls {
         command(phasers, page.phasers(), changed);
         command(pointDefenseAuto, page.pointDefense(), changed);
         command(pointDefenseOff, page.pointDefense(), changed);
+        command(barrage, page.barrage(), changed);
         for (int row = 0; row < bankFire.length; row++) {
             int index = bankPage * TacticalBanksPanel.BANK_ROWS + row;
             boolean present = index < page.banks().size();
@@ -163,6 +175,13 @@ final class TacticalBanksControls {
         bankPageButton.setMessage(Component.translatable("voidcraft.tactical.banks.page", bankPage + 1, bankPages()));
         mountPageButton.setMessage(
                 Component.translatable("voidcraft.tactical.banks.page", mountPage + 1, mountPages()));
+    }
+
+    void nullstarAuto(boolean enabled) {
+        if (nullstarAuto != null) {
+            nullstarAuto.setMessage(Component.translatable(enabled ? "voidcraft.tactical.banks.nullstar_auto.on"
+                    : "voidcraft.tactical.banks.nullstar_auto.off"));
+        }
     }
 
     /**

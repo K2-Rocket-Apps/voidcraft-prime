@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "dev.voidcraft.adapter.fabric.gravity.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "ServerGamePacketListenerGravityMixin",
+    "LivingEntityPlanetGravityMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

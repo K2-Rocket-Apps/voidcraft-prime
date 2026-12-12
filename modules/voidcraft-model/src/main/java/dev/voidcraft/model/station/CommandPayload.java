@@ -55,6 +55,12 @@ public sealed interface CommandPayload {
      *
      * @param closed true to close the breaker
      */
+    record EmergencyPowerModePayload(dev.voidcraft.model.power.EmergencyPowerMode mode) implements CommandPayload {
+        public EmergencyPowerModePayload {
+            Objects.requireNonNull(mode, "mode");
+        }
+    }
+
     record BreakerPayload(boolean closed) implements CommandPayload {
     }
 
@@ -752,6 +758,23 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * How hover flies Up and Down (ADR-0064 Amendment 1): set outright, or, with no mode, toggled from where it stands
+     * when the command drains (a console key is a toggle, and the mode is server state).
+     *
+     * @param mode the mode to set; empty to toggle
+     */
+    record HelmVerticalPayload(Optional<dev.voidcraft.model.helm.HoverVertical> mode) implements CommandPayload {
+        public HelmVerticalPayload {
+            Objects.requireNonNull(mode, "mode");
+        }
+
+        /** @return the toggle a console key sends */
+        public static HelmVerticalPayload toggle() {
+            return new HelmVerticalPayload(Optional.empty());
+        }
+    }
+
+    /**
      * The Helm's power distribution (task #35, ADR-0098): one family set to a number of pips, the other two
      * rebalanced by the server from where they stand; or, with no family, every family put back to balanced.
      *
@@ -786,6 +809,40 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * A warp order (Issue #43, ADR-0171 D4): only the intent. The server resolves the leg, the drive, the corridor and
+     * every point from committed state; nothing here names a place.
+     *
+     * @param intent what is asked
+     */
+    record WarpPayload(dev.voidcraft.model.warp.Warp.Intent intent) implements CommandPayload {
+        public WarpPayload {
+            Objects.requireNonNull(intent, "intent");
+        }
+    }
+
+    /**
+     * A planet transition the Helm asks for (Issue #41, ADR-0170): enter a body's orbit from its rendezvous range,
+     * leave it from upper orbit, or cancel. The body is named by its stable key and an optional chart target; the
+     * server resolves every coordinate and dimension itself, so nothing here can choose where the hull goes.
+     *
+     * @param intent what is asked
+     * @param body the body, by its stable celestial key
+     * @param target an explicit chart point to be inserted above; empty for the point beneath the ship
+     */
+    record PlanetTransitionPayload(dev.voidcraft.model.planet.PlanetTransition.Intent intent,
+            dev.voidcraft.model.celestial.CelestialKey body,
+            Optional<dev.voidcraft.model.planet.PlanetTransition.Target> target) implements CommandPayload {
+        public PlanetTransitionPayload {
+            Objects.requireNonNull(intent, "intent");
+            Objects.requireNonNull(body, "body");
+            Objects.requireNonNull(target, "target");
+            if (target.isPresent() && intent != dev.voidcraft.model.planet.PlanetTransition.Intent.ENTER_ORBIT) {
+                throw new IllegalArgumentException("only an orbit entry takes a chart target");
+            }
+        }
+    }
+
+    /**
      * The Helm seat's navigation target: the raw value of the seat's own contact token, or none to
      * clear it. Resolved against the submitting seat, exactly as {@link TargetSelectionPayload} is,
      * so a token from anybody else's plot names nothing.
@@ -800,6 +857,10 @@ public sealed interface CommandPayload {
                         "contact token must be positive, got " + contactToken.getAsLong());
             }
         }
+    }
+
+    /** Toggle whether ENGAGE ALL may use Nullstar launchers. */
+    record EngageAllNullstarTogglePayload() implements CommandPayload {
     }
 
     /**
@@ -935,6 +996,56 @@ public sealed interface CommandPayload {
     record AutomationEditPayload(dev.voidcraft.model.automation.AutomationEdit edit) implements CommandPayload {
         public AutomationEditPayload {
             Objects.requireNonNull(edit, "edit");
+        }
+    }
+
+    /**
+     * The Helm's route order (Issue #42, ADR-0169 D6): confirm the route to one charted destination, or clear the
+     * ship's confirmed route.
+     *
+     * <p>The payload names a destination by its stable key and nothing else: no coordinate, no leg, no hazard. The
+     * handler plans the route again on the server from the ship's own charts, so a client cannot confirm a route
+     * the server would not plan. {@link #catalogRevision} and {@link #routeDigest} are what the pilot reviewed:
+     * when the charts changed since, or the route the server plans now is not that one, the order is
+     * {@code SUPERSEDED} and the pilot reviews it again.
+     *
+     * @param destination the destination, or empty to clear the route
+     * @param preference which of the compared routes was chosen
+     * @param catalogRevision the catalog revision the reviewed route was planned under
+     * @param routeDigest the reviewed route's {@code RoutePlan.digestOf}
+     */
+    record RoutePayload(Optional<dev.voidcraft.model.celestial.CelestialKey> destination,
+            dev.voidcraft.model.navigation.RoutePreference preference, long catalogRevision, long routeDigest)
+            implements CommandPayload {
+        public RoutePayload {
+            Objects.requireNonNull(destination, "destination");
+            Objects.requireNonNull(preference, "preference");
+            destination.ifPresent(key -> {
+                if (!key.isReplicable()) {
+                    throw new IllegalArgumentException("destination key is not replicable");
+                }
+            });
+            if (catalogRevision < 0) {
+                throw new IllegalArgumentException("catalog revision must be non-negative, got " + catalogRevision);
+            }
+        }
+
+        /** @return the order that clears the ship's route */
+        public static RoutePayload clear() {
+            return new RoutePayload(Optional.empty(), dev.voidcraft.model.navigation.RoutePreference.FASTEST, 0L,
+                    0L);
+        }
+    }
+
+    /**
+     * One DRONES tab order (repair drone spec section 14). Each drone kind admits only its own order type; the
+     * drone system checks the order against authoritative fleet state when it applies.
+     *
+     * @param command the order
+     */
+    record DronePayload(dev.voidcraft.model.drone.DroneCommand command) implements CommandPayload {
+        public DronePayload {
+            Objects.requireNonNull(command, "command");
         }
     }
 }

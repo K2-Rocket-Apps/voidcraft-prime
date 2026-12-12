@@ -169,7 +169,7 @@ Commands are validated, systems simulate in a documented order, authoritative ch
 - [x] Players physically seal breaches, replace conduits, repair components/consoles, extinguish fires, restore atmosphere paths, and deploy temporary emergency connections (Issue #33 / ADR-0038; placeable repair blocks/tools including emergency cable). Combat-created repair work can still fail closed as `PROTECTION_UNCONFIGURED` until damage admission carries an authoritative attacker identity.
 - [x] Damage-control workflows prioritize consequences and sometimes require leaving the bridge (physical tools + DC console task list).
 - [x] Repair tools obey materials, access, reachability, server authority, and protection rules (ADR-0038).
-- [ ] Repair drones can later execute the same task/action interfaces rather than receive magical repairs.
+- [ ] Repair drones can later execute the same task/action interfaces rather than receive magical repairs. Planned: [ADR-0172](docs/decisions/0172-repair-drone-system.md) (graded, bay-launched drones acting through `RepairSystem`; GeckoLib 4, [ADR-0173](docs/decisions/0173-geckolib-4-runtime-animation-dependency.md)).
 
 ### Sensors, targeting, and electronic warfare
 
@@ -198,9 +198,9 @@ Commands are validated, systems simulate in a documented order, authoritative ch
 
 ### Galaxy navigation and warp
 
-- [ ] Destination hierarchy: Galaxy → Region/Sector → Star System → Planet/Moon → Orbit → Surface Target.
-- [ ] Helm map exposes distance, travel time, warp/power requirement, hazards, security/faction context, anomalies, and obstacles when known.
-- [ ] Route calculation uses data-driven celestial relationships and sensor/navigation knowledge.
+- [x] Destination hierarchy: Galaxy → Region/Sector → Star System → Planet/Moon → Orbit → Surface Target.
+- [x] Helm map exposes distance, travel time, warp/power requirement, hazards, security/faction context, anomalies, and obstacles when known.
+- [x] Route calculation uses data-driven celestial relationships and sensor/navigation knowledge.
 - [ ] Warp is a state machine distinct from ordinary thruster physics and checks core power, route validity, ship condition, and synchronized crew state.
 - [ ] Transit, abort, arrival, failure recovery, hazards, and future interdiction have extension points without pretending to simulate relativity.
 
@@ -306,13 +306,13 @@ The original Phase 3/4 order is intentionally reversed: the core component frame
 
 ### Phase 13 — Planets and orbit
 
-- [ ] [#39 Approve and prototype the planet/orbit/surface transition architecture](https://github.com/CrazyMan28/voidcraft-prime/issues/39)
-- [ ] [#40 Implement data-driven planet categories, visuals, rotation, atmosphere, clouds, rings, moons, and day/night](https://github.com/CrazyMan28/voidcraft-prime/issues/40)
-- [ ] [#41 Implement authoritative orbit-to-surface handoff, persistence, reconnect, and recovery](https://github.com/CrazyMan28/voidcraft-prime/issues/41)
+- [x] [#39 Approve and prototype the planet/orbit/surface transition architecture](https://github.com/CrazyMan28/voidcraft-prime/issues/39) — ADR-0163: a surface world per planet mapped by six face charts (Earth is the Overworld), a staged, journalled, recoverable capture/release with one native move per crossing; live with two clients (57/57), a SIGKILL at every durable stage (65/65) and the boot guard (4/4). The seamless handoff and flight to a moving planet are #41
+- [x] [#40 Implement data-driven planet categories, visuals, rotation, atmosphere, clouds, rings, moons, and day/night](https://github.com/CrazyMan28/voidcraft-prime/issues/40) — ADR-0168: the nine surface categories as validated data over one renderer, a data-driven night side (sky wire version 6, no extra bytes), a client level of detail by pixels across and conservative culling, one decision feeding both the picture and the diagnostics (`/voidcraftsky`, `/voidcraftdev space bodies`), maps painted bit-identically on every platform, and a turn that is the server's game time alone; verified live on an RTX 4070 in vanilla, Sodium and Sodium with Iris (shaders off), with two real clients and a rejoin (`scripts/planet-visuals-live.py`, `scripts/planet-two-clients-live.py`). The record, with what it does not show, is in `verification/issue-40-planets/README.md`
+- [x] [#41 Implement authoritative orbit-to-surface handoff, persistence, reconnect, and recovery](https://github.com/CrazyMan28/voidcraft-prime/issues/41) — ADR-0170: validated `nav.planet_transition` requests from the Helm and server seats, refused by name; orbital insertion from a 290 km rendezvous range; every surface-world ship classified and released by climbing; non-player passengers exactly once; the arrival walk; declared state compatibility; crew-only progress on the HUD and loading screen; live with two clients (production 56/56, round trip 57/57), a SIGKILL at every durable stage with a passenger aboard (75/75) and the boot guard (4/4). Still staged (the client changes dimension) and limited to 512-block hulls
 
 ### Phase 14 — Navigation and warp
 
-- [ ] [#42 Implement galaxy-to-surface destination data, routes, and Helm navigation](https://github.com/CrazyMan28/voidcraft-prime/issues/42)
+- [x] [#42 Implement galaxy-to-surface destination data, routes, and Helm navigation](https://github.com/CrazyMan28/voidcraft-prime/issues/42) — ADR-0169: the Galaxy-to-Surface hierarchy as validated, versioned charts over the celestial registry (Sol with Earth and its Moon, three more systems and five lanes in the shipped data), per-ship charts that disclose hazards, obstacles, anomalies, security and faction only as surveyed (suspected or unknown otherwise), a bounded server-side A* that compares FASTEST and SAFEST routes with distance, time, warp and energy hooks, a server-owned route plan confirmed under the Helm lease and checked by its consumers (`RoutePlanBook.check`) for #43, and the Helm's star map with a text alternative. Warp transit itself is #43
 - [ ] [#43 Implement the warp state machine, transit, abort, arrival, power/condition checks, and hazard hooks](https://github.com/CrazyMan28/voidcraft-prime/issues/43)
 
 ### Phase 15 — NPC crew and solo automation
@@ -412,7 +412,6 @@ These are not rejected forever; they are intentionally outside the first coheren
 - Literal relativistic spacetime simulation for warp.
 - City lights, sophisticated planetary weather/storms, and planet-scale civilization simulation.
 - Mines and specialized weapon families beyond the initial beam/spinal and guided/projectile families.
-- Full repair-drone autonomy before the physical repair and shared task APIs exist.
 - Deep Communications, faction diplomacy/economy, boarding, and Security gameplay before the core multi-crew simulation is proven.
 - A second gameplay implementation that bypasses the common ship systems for NPC or enemy performance.
 - Multi-loader support before the Fabric/VS baseline is stable and the cost is justified.

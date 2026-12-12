@@ -36,6 +36,25 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (!faultPause.isEmpty()) {
             it.jvmArgs("-Dvoidcraft.transporter.faultPause=" + faultPause)
         }
+        // Issue #39, ADR-0163: the planet transfer's developer fault pause (PlanetRuntime), forwarded by name on the
+        // same terms, so scripts/planet-transition-smoke.py --fault-matrix can kill a server at each durable stage.
+        String planetFaultPause = System.getProperty("voidcraft.planet.faultPause", "").trim()
+        if (!planetFaultPause.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.planet.faultPause=" + planetFaultPause)
+        }
+        // Issue #43, ADR-0171: the warp drive's developer fault pause (WarpRuntime), forwarded by name on the same
+        // terms, so verification/issue-43-warp/live/warp_crash.py can kill a server with a move journalled, not
+        // made.
+        String warpFaultPause = System.getProperty("voidcraft.warp.faultPause", "").trim()
+        if (!warpFaultPause.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.warp.faultPause=" + warpFaultPause)
+        }
+        // Issue #505: `-Dvoidcraft.tactical.layout=classic` opens the classic Tactical console in place of the
+        // holographic one (ADR-0135 Amendment 3), for the harnesses that click the classic console by position.
+        String tacticalLayout = System.getProperty("voidcraft.tactical.layout", "").trim()
+        if (!tacticalLayout.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.tactical.layout=" + tacticalLayout)
+        }
         // ADR-0148: the hull field render diagnostics (which hide path is active, each ship's draw mode for this
         // player, skin build times), forwarded by name on the same terms.
         if (Boolean.getBoolean("voidcraft.defense.renderDiagnostics")) {
@@ -82,6 +101,11 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (capitalDragQueue != null && capitalDragQueue.matches("[A-Za-z0-9 ]{1,8}")) {
             it.jvmArgs("-Dvoidcraft.capitalDragQueue=" + capitalDragQueue.trim())
         }
+        // Issue #513: `-Dvoidcraft.gravity.pose=off` makes the server ignore a held player's report of their feet in
+        // the ship's frame, as before the fix, for scripts/crew-speed-smoke.sh's before half.
+        if ("off".equalsIgnoreCase(System.getProperty("voidcraft.gravity.pose", ""))) {
+            it.jvmArgs("-Dvoidcraft.gravity.pose=off")
+        }
         // ADR-0063: the shield balance profile (`standard`, or `issue21` for Issue #21's original 96
         // watt-ticks), forwarded by name for the same reason as the flags above. The canonical cascade
         // smokes pass `-Dvoidcraft.shieldTuning=issue21`, which until it was forwarded landed on the Gradle
@@ -103,6 +127,23 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         String runGcLog = System.getProperty("voidcraft.runGcLog")
         if (runGcLog != null && runGcLog.matches("[A-Za-z0-9_./-]{1,200}\\.log")) {
             it.jvmArgs("-Xlog:gc*:file=" + runGcLog + ":time,uptime")
+        }
+        // Issue #599: the physics-step flight recorder (VsFlightRecorder) and its two thresholds, forwarded by name so
+        // scripts/ship-launch-repro.sh can trace a hull flown into the ground. Off unless asked for.
+        if (Boolean.getBoolean("voidcraft.flightTrace")) {
+            it.jvmArgs("-Dvoidcraft.flightTrace=true")
+            for (String threshold : ["residual", "speed"]) {
+                String value = System.getProperty("voidcraft.flightTrace." + threshold)
+                if (value != null && value.matches("[0-9]{1,5}(\\.[0-9]{1,4})?")) {
+                    it.jvmArgs("-Dvoidcraft.flightTrace." + threshold + "=" + value)
+                }
+            }
+        }
+        // Issue #599: the physics steps an actuator frame may be applied for before a stalled server's frame holds
+        // weight only (VsActuatorFrameExpiry); 0 restores the old unbounded hold, for a before-and-after run.
+        String frameSteps = System.getProperty("voidcraft.actuatorFrameSteps")
+        if (frameSteps != null && frameSteps.matches("[0-9]{1,4}")) {
+            it.jvmArgs("-Dvoidcraft.actuatorFrameSteps=" + frameSteps)
         }
         String runHeap = System.getProperty("voidcraft.runHeap")
         if (runHeap != null && runHeap.matches("[0-9]{1,5}[mMgG]")) {

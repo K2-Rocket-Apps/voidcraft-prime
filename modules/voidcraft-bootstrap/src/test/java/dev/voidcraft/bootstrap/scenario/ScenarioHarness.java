@@ -344,6 +344,9 @@ final class ScenarioHarness {
     final ScenarioCrewRoster roster = new ScenarioCrewRoster();
     final RepairSystem repairs;
     final RepairTickDriver repairDriver;
+    final dev.voidcraft.domain.drone.RepairDroneSystem drones;
+    final dev.voidcraft.domain.surface.HullSurfaceIndex droneSurface;
+    final ScenarioDroneCargo droneCargo = new ScenarioDroneCargo();
     /**
      * The players' repair access port (FabricRepairAccess on a server): refuses everyone unless a test installs the
      * rule it exercises, such as Issue #316's match crew rule.
@@ -374,6 +377,9 @@ final class ScenarioHarness {
     final LauncherSystem launchers;
     final LauncherMagazineAssociationSystem magazineAssociation;
     final ProjectileSystem projectiles;
+    /** ADR-0151, composed as VoidcraftBootstrap composes it; the world beyond the hulls is unloaded. */
+    final dev.voidcraft.domain.weapon.NullstarDetonationSystem nullstar;
+    final dev.voidcraft.application.weapon.NullstarWaveScheduler nullstarWaves;
     final PointDefenseSystem pointDefense;
     final StationRegistry stations = new StationRegistry();
     final StationProtocol stationProtocol;
@@ -486,6 +492,7 @@ final class ScenarioHarness {
         // waited for hers, no in-process scenario noticed they were missing.
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(types);
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(types);
+        dev.voidcraft.domain.warp.WarpCoilTypes.registerInto(types);
         // ADR-0136 D2: the ship computer's core, registered beside gravity as VoidcraftBootstrap registers it.
         dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(types);
         dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(types);
@@ -510,6 +517,7 @@ final class ScenarioHarness {
         dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(rules);
+        dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(rules);
         dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(rules);
         ThrusterDiscoveryRules.registerInto(rules);
@@ -645,10 +653,33 @@ final class ScenarioHarness {
             public void refund(dev.voidcraft.model.repair.RepairReservation reservation) {
             }
         };
+        var lateRepairBoard = new RepairSystem[1];
+        droneSurface = new dev.voidcraft.domain.surface.HullSurfaceIndex(world.directory(), world.blocks());
+        world.blocks().addStructureListener(droneSurface);
+        damage.addCommitObserver(droneSurface);
+        drones = new dev.voidcraft.domain.drone.RepairDroneSystem(
+                dev.voidcraft.domain.drone.RepairDroneTuning.defaults(),
+                dev.voidcraft.domain.drone.DroneRepairBoard.late(() -> lateRepairBoard[0]),
+                new dev.voidcraft.domain.drone.DroneTaskTiers(key -> registry.get(key).value()
+                        .map(dev.voidcraft.model.component.ComponentRecord::typeId)),
+                new dev.voidcraft.domain.drone.DroneNavigator(new dev.voidcraft.domain.drone.HullSurfaceAirspace(
+                        droneSurface)), (ship, bay, watts, tick) -> bay.powerConsumer().flatMap(consumer ->
+                        allocation.last(ship).flatMap(view -> view.attachedFraction(consumer)))
+                        .filter(fraction -> fraction >= 0.5).isPresent(), droneCargo,
+                dev.voidcraft.domain.drone.DroneThreatPort.NONE, dev.voidcraft.domain.drone.DroneBayDoorPort.APERTURE,
+                new dev.voidcraft.domain.drone.DroneFleetBattleLock(sides));
+        drones.watchBayFeeds(registry, world.blocks());
+        sides.addListener(drones);
+        world.lifecycle().addLifecycleListener(drones);
+        damage.addCommitObserver(drones);
         repairs = new RepairSystem(
                 RepairTuning.defaults(), world.blocks(), registry,
-                roster.accessBefore((action, task) -> playerRepairAccess.validate(action, task)),
-                roster.inventoryBefore(new RepairInventoryPort() {
+                new dev.voidcraft.domain.drone.DroneActorRoster(drones).accessBefore(
+                        dev.voidcraft.bootstrap.match.MatchRepairAccess.of(sides, (a, t) -> Optional.empty(),
+                                (a, t) -> Optional.empty()),
+                        roster.accessBefore((action, task) -> playerRepairAccess.validate(action, task))),
+                new dev.voidcraft.domain.drone.DroneRepairInventory(drones).inventoryBefore(
+                        roster.inventoryBefore(new RepairInventoryPort() {
                     @Override
                     public Optional<dev.voidcraft.model.repair.RepairReservation> reserve(
                             dev.voidcraft.model.repair.RepairActionKey action,
@@ -666,9 +697,10 @@ final class ScenarioHarness {
                     public void refund(dev.voidcraft.model.repair.RepairReservation reservation) {
                         playerRepairInventory.refund(reservation);
                     }
-                }),
+                })),
                 Optional.empty(), Optional.empty(), Optional.empty(), damage::nextBlockPlanId);
-        repairDriver = new RepairTickDriver(repairs);
+        lateRepairBoard[0] = repairs;
+        repairDriver = new RepairTickDriver(repairs, Optional.of(drones));
         damage.addCommitObserver(repairs);
         world.lifecycle().addLifecycleListener(repairs);
         registry.addCommitListener(repairs);
@@ -681,6 +713,10 @@ final class ScenarioHarness {
                 Optional.empty(), automationActors, shields.fieldLookup());
         weapons.useDistribution(helm);
         weapons.useFireGate(hullFields);
+        // Issue #716: a flak cannon's shell rides the shared projectile registry, as VoidcraftBootstrap wires it; with
+        // no fuse designation a shell is fused at its class's maximum.
+        weapons.useFlakLaunch(new dev.voidcraft.domain.weapon.FlakLaunch(
+                projectileRegistry, dev.voidcraft.domain.weapon.FlakLaunch.FuseRange.NONE, Optional.empty()));
         shieldPower.useDistribution(helm);
         // ADR-0072, composed exactly as VoidcraftBootstrap composes it.
         tractors = new dev.voidcraft.domain.tractor.TractorSystem(
@@ -769,9 +805,13 @@ final class ScenarioHarness {
                 new PowerAllocationCommands(allocation, new StationSwitchAuthority(stationProtocol));
         ReactorCommands reactorCommands = new ReactorCommands(reactors, new StationSwitchAuthority(stationProtocol));
         stationBus = new StationCommandBus(stationProtocol, StationCommandKinds.registered());
+        stationBus.register(new dev.voidcraft.domain.station.PlanetTransitionHandler(java.util.Optional::empty));
+        dev.voidcraft.domain.station.WarpCommandHandler.all(java.util.Optional::empty).forEach(stationBus::register);
+        dev.voidcraft.domain.station.DroneCommandHandler.all(drones).forEach(stationBus::register);
         stationBus.register(new HelmIntentHandler(helmCommands));
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
         stationBus.register(new PowerBreakerHandler(registry, powerCommands));
+        stationBus.register(new dev.voidcraft.domain.station.EmergencyPowerModeHandler(power));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.register(new AirlockCycleHandler(registry, airlocks));
         stationBus.register(new AirlockOverrideHandler(registry, decompression));
@@ -811,12 +851,30 @@ final class ScenarioHarness {
         damage.addOutcomeObserver(fireResults);
         projectiles.addEffectHook(fireResults);
         pointDefense.addEffectHook(fireResults);
+        nullstar = new dev.voidcraft.domain.weapon.NullstarDetonationSystem(
+                dev.voidcraft.domain.weapon.NullstarDamagePort.of(damage), damage.config());
+        damage.addOutcomeObserver(nullstar);
+        projectiles.useNullstarHook(nullstar);
+        nullstar.useShieldFields(shields.fieldLookup());
+        nullstarWaves = new dev.voidcraft.application.weapon.NullstarWaveScheduler(
+                dev.voidcraft.model.weapon.WorldBlockImpactPort.none(),
+                dev.voidcraft.model.weapon.EntityImpactPort.none(),
+                dev.voidcraft.domain.damage.ProductionMaterialCatalog.create(),
+                dev.voidcraft.application.weapon.TickHealthPort.constant(10.0),
+                (key, shipKey, cell, eu) -> {
+                    var handle = world.directory().resolve(shipKey);
+                    return handle.isAvailable() && nullstar.submitSplash(key, handle.orElseThrow(), cell, eu);
+                });
+        nullstarWaves.useEndHook(nullstar::waveEnded);
+        nullstar.useWaves(nullstarWaves);
         // As VoidcraftBootstrap composes them (ADR-0071): a phaser array and a bank fire are aimed at the
         // pressing seat's own designation, and the banks are kept by the registry's commit events.
         dev.voidcraft.domain.firecontrol.SeatAim seatAim = dev.voidcraft.domain.firecontrol.SeatAim.of(
                 ObserverDirectory.ofLedger(knowledge), targetDesignations, targetSolutions, world.state(),
                 hullBoxes, java.util.Optional.of(lockRegistry));
         stationBus.register(new WeaponFireHandler(registry, weapons, fireResults, seatAim));
+        stationBus.register(
+                new dev.voidcraft.domain.station.FlakBarrageHandler(registry, weapons, fireResults, seatAim));
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResults));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
         weaponBanks = new dev.voidcraft.domain.firecontrol.WeaponBankIndex(registry);
@@ -846,10 +904,17 @@ final class ScenarioHarness {
                 tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(viewerSelections));
         stationBus.register(new HelmThrottleHandler(helmCommands));
+        stationBus.register(new dev.voidcraft.domain.station.HelmVerticalModeHandler(helmCommands));
         stationBus.register(new HelmPowerDistributionHandler(helmCommands));
         stationBus.register(new AutopilotHandler(
                 helmCommands, ObserverDirectory.ofLedger(knowledge), navigableContacts));
         stationBus.register(new NavTargetHandler(ObserverDirectory.ofLedger(knowledge), navigableContacts));
+        // Issue #42: the route handler over no charts; no scenario confirms a route.
+        stationBus.register(new dev.voidcraft.domain.station.RouteHandler(
+                new dev.voidcraft.domain.navigation.NavigationService(
+                        dev.voidcraft.domain.navigation.NavigationSpace.NONE,
+                        dev.voidcraft.domain.navigation.RouteCostModel.standard(),
+                        (ship, tick) -> java.util.Optional.empty(), () -> 0L)));
         stationBus.register(new dev.voidcraft.domain.station.EngageAllHandler(engagementOrders));
         world.lifecycle().addLifecycleListener(automationBook);
         stationBus.register(new dev.voidcraft.domain.station.AutomationEditHandler(automationBook));
@@ -943,7 +1008,7 @@ final class ScenarioHarness {
                 projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts, world.directory(), world.state(),
                 world.blocks(), protection, roster, scenarioDamage, airlocks, world::tick,
                 new ShipBuildProgress(discovery, atmosphere, power), tractors, gas, combatStatus, sides,
-                roomNames);
+                roomNames, new PresetDroneCommissioner(drones, registry, droneCargo::stock));
     }
 
     TickStamp tick() {
@@ -1040,6 +1105,7 @@ final class ScenarioHarness {
                 crewDoorsExamined.put(ship.ship(), crewDoors.lastExamined());
             });
         }
+        droneSurface.tick(tick);
         time("P3 repair.advance", () -> repairDriver.advance(tick));
         time("P3 shields.bindActiveFrames", () -> shields.bindActiveFrames(world.directory(), world.state(), tick));
         time("P3 damage.begin", () -> damageDriver.begin(tick));
@@ -1092,6 +1158,7 @@ final class ScenarioHarness {
             time("P8 transporters.resolve", () -> transporters.resolve(ship, tick.tick()));
         }
         time("P8 projectiles.tick", () -> projectiles.tick(FakeShipWorld.OVERWORLD, tick));
+        time("P8 nullstar.tick", () -> nullstar.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P8 pointDefense.engage", () -> pointDefense.engage(ship, tick));
         }
@@ -1103,6 +1170,7 @@ final class ScenarioHarness {
             time("P9 airlocks.commit", () -> airlocks.commit(ship, tick));
             time("P9 hazards.commitComponentDamage", () -> hazards.commitComponentDamage(ship.ship(), tick));
             time("P9 hazards.commitBlockDamage", () -> hazards.commitBlockDamage(ship.ship()));
+            drones.commitHeatDamage(ship.ship(), cell -> hazards.damagesMachineryAt(ship.ship(), cell));
         }
         time("P9 repair.commit", () -> repairDriver.commit(tick));
         time("P9 atmosphere.applyCommittedMutations", () -> atmosphereDriver.applyCommittedMutations(tick));

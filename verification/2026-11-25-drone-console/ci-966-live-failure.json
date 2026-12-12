@@ -1,0 +1,256 @@
+{
+  "ciRun": 45574052367,
+  "job": 139090410406,
+  "artifact": 15006433457,
+  "artifactSha256": "0dfeb087712c0b96b58c9bc36d92c5c32e1ea13e5fbe7a22459ad28b3b18322c",
+  "head": "3a4f6de104676206441db9fcc7960d5c2447298c",
+  "testedMergeCommit": "3df5d422d3a305edd91ecfc4d1929ceda008eb22",
+  "run": "dd8f5ced-2902-4013-be8a-5c0fefb4595c",
+  "overall": "FAIL",
+  "phaseReached": "overworld",
+  "spaceQualified": false,
+  "firstAdrift": {
+    "run": "dd8f5ced-2902-4013-be8a-5c0fefb4595c",
+    "ship": "1",
+    "tick": "6673",
+    "nanos": "2815532",
+    "away": "5",
+    "units": "6",
+    "commits": "9",
+    "launches": "13",
+    "allocatedBytes": "131192",
+    "transit": "3",
+    "onStation": "0",
+    "docking": "1",
+    "adrift": "1",
+    "docked": "0",
+    "destroyed": "0",
+    "faults": "5",
+    "batteryMin": "0",
+    "healthMin": "250",
+    "roster": "17;18;19;20;21;22",
+    "dockPoseMismatches": "0",
+    "dockSites": "17:1:-2.8669945E7:158.5:1.228996E7;18:2:-2.8669945E7:158.5:1.2289965E7;19:3:-2.8669945E7:158.5:1.228997E7;20:4:-2.8669956E7:158.5:1.228996E7;21:5:-2.8669956E7:158.5:1.2289965E7;22:6:-2.8669956E7:158.5:1.228997E7"
+  },
+  "maxAway": 6,
+  "repairsInterpretedWithProductionSlagRemnant": {
+    "complete": false,
+    "restoredTargets": [
+      "dorsal-0",
+      "dorsal-1",
+      "dorsal-2",
+      "dorsal-3",
+      "dorsal-4"
+    ],
+    "reason": "Waiting for each damaged cell, matching material commit and restored block"
+  },
+  "panelHistories": {
+    "0": [
+      {
+        "tick": 140,
+        "material": "voidcraft:ablative_plate"
+      },
+      {
+        "tick": 320,
+        "material": "voidcraft:slag"
+      },
+      {
+        "tick": 720,
+        "material": "voidcraft:ablative_plate"
+      }
+    ],
+    "1": [
+      {
+        "tick": 140,
+        "material": "voidcraft:ablative_plate"
+      },
+      {
+        "tick": 320,
+        "material": "voidcraft:slag"
+      },
+      {
+        "tick": 1040,
+        "material": "voidcraft:ablative_plate"
+      }
+    ],
+    "2": [
+      {
+        "tick": 140,
+        "material": "voidcraft:ablative_plate"
+      },
+      {
+        "tick": 320,
+        "material": "voidcraft:slag"
+      },
+      {
+        "tick": 800,
+        "material": "voidcraft:ablative_plate"
+      }
+    ],
+    "3": [
+      {
+        "tick": 140,
+        "material": "voidcraft:ablative_plate"
+      },
+      {
+        "tick": 320,
+        "material": "voidcraft:slag"
+      },
+      {
+        "tick": 1640,
+        "material": "voidcraft:ablative_plate"
+      }
+    ],
+    "4": [
+      {
+        "tick": 140,
+        "material": "voidcraft:ablative_plate"
+      },
+      {
+        "tick": 320,
+        "material": "voidcraft:slag"
+      },
+      {
+        "tick": 2240,
+        "material": "voidcraft:ablative_plate"
+      }
+    ],
+    "5": [
+      {
+        "tick": 140,
+        "material": "voidcraft:ablative_plate"
+      },
+      {
+        "tick": 320,
+        "material": "voidcraft:slag"
+      }
+    ]
+  },
+  "actualMaterialReceipts": [
+    {
+      "run": "dd8f5ced-2902-4013-be8a-5c0fefb4595c",
+      "ship": "1",
+      "tick": "702",
+      "drone": "17",
+      "action": "1",
+      "task": "1",
+      "localX": "-28669938",
+      "localY": "167",
+      "localZ": "12289958",
+      "material": "voidcraft:hull_plating",
+      "count": "1"
+    },
+    {
+      "run": "dd8f5ced-2902-4013-be8a-5c0fefb4595c",
+      "ship": "1",
+      "tick": "800",
+      "drone": "22",
+      "action": "2",
+      "task": "5",
+      "localX": "-28669938",
+      "localY": "167",
+      "localZ": "12289970",
+      "material": "voidcraft:hull_plating",
+      "count": "1"
+    },
+    {
+      "run": "dd8f5ced-2902-4013-be8a-5c0fefb4595c",
+      "ship": "1",
+      "tick": "842",
+      "drone": "21",
+      "action": "3",
+      "task": "4",
+      "localX": "-28669939",
+      "localY": "167",
+      "localZ": "12289964",
+      "material": "voidcraft:hull_plating",
+      "count": "1"
+    },
+    {
+      "run": "dd8f5ced-2902-4013-be8a-5c0fefb4595c",
+      "ship": "1",
+      "tick": "1026",
+      "drone": "19",
+      "action": "4",
+      "task": "3",
+      "localX": "-28669938",
+      "localY": "167",
+      "localZ": "12289964",
+      "material": "voidcraft:hull_plating",
+      "count": "1"
+    },
+    {
+      "run": "dd8f5ced-2902-4013-be8a-5c0fefb4595c",
+      "ship": "1",
+      "tick": "1034",
+      "drone": "18",
+      "action": "5",
+      "task": "2",
+      "localX": "-28669939",
+      "localY": "167",
+      "localZ": "12289958",
+      "material": "voidcraft:hull_plating",
+      "count": "1"
+    },
+    {
+      "run": "dd8f5ced-2902-4013-be8a-5c0fefb4595c",
+      "ship": "1",
+      "tick": "1277",
+      "drone": "20",
+      "action": "6",
+      "task": "6",
+      "localX": "-28669939",
+      "localY": "167",
+      "localZ": "12289970",
+      "material": "voidcraft:hull_plating",
+      "count": "1"
+    },
+    {
+      "run": "dd8f5ced-2902-4013-be8a-5c0fefb4595c",
+      "ship": "1",
+      "tick": "1626",
+      "drone": "22",
+      "action": "7",
+      "task": "7",
+      "localX": "-28669966",
+      "localY": "167",
+      "localZ": "12289958",
+      "material": "voidcraft:hull_plating",
+      "count": "1"
+    },
+    {
+      "run": "dd8f5ced-2902-4013-be8a-5c0fefb4595c",
+      "ship": "1",
+      "tick": "1891",
+      "drone": "19",
+      "action": "8",
+      "task": "10",
+      "localX": "-28669967",
+      "localY": "167",
+      "localZ": "12289964",
+      "material": "voidcraft:hull_plating",
+      "count": "1"
+    },
+    {
+      "run": "dd8f5ced-2902-4013-be8a-5c0fefb4595c",
+      "ship": "1",
+      "tick": "2240",
+      "drone": "17",
+      "action": "9",
+      "task": "9",
+      "localX": "-28669966",
+      "localY": "167",
+      "localZ": "12289964",
+      "material": "voidcraft:hull_plating",
+      "count": "1"
+    }
+  ],
+  "wire": {
+    "samples": 329,
+    "maxBytes": 1875,
+    "maxTasks": 12,
+    "allWithin8192": true,
+    "samplingGaps": 0
+  },
+  "interpretation": "Original exercise JSON undercounted repairs because its AIR-only damage detector did not admit production slag. Correct exact-remnant interpretation validates five targets and leaves the mission failed. First adrift is real with health250 and minimum battery0; UUID blocker types are not retained in this first run."
+}

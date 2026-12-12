@@ -575,26 +575,62 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
         Objects.requireNonNull(spawned, "spawned");
         Objects.requireNonNull(tick, "tick");
         for (ProjectileRegistryResult<ProjectileState> result : spawned) {
-            if (!result.isAvailable()) {
-                continue;
+            if (result.isAvailable()) {
+                registerLaunched(result.orElseThrow(), tick);
             }
-            ProjectileState round = result.orElseThrow();
-            Optional<SessionKey> session = round.provenance().flatMap(provenance -> provenance.stationSession());
-            if (session.isEmpty()) {
-                continue;
-            }
-            Entry entry = awaitingResolve.remove(
-                    new CommandKey(session.orElseThrow(), round.sequence(), round.sourceLauncher()));
-            if (entry == null) {
-                continue;
-            }
-            entry.sighting = entry.target
-                    .map(target -> contacts.identify(entry.session, entry.ship, target))
-                    .orElse(SeatContacts.Sighting.UNIDENTIFIED);
-            publishEntry(entry, plain(entry, FireOutcome.LAUNCHED, entry.sighting));
-            entry.deadline = tick.tick() + FLIGHT_TIMEOUT_TICKS;
-            putBounded(inFlight, ProjectileSystem.causeRef(round.key()), entry);
         }
+    }
+
+    @Override
+    public void onProjectileLaunched(ProjectileState round) {
+        Objects.requireNonNull(round, "round");
+        registerLaunched(round, round.spawnedAt());
+    }
+
+    private void registerLaunched(ProjectileState round, TickStamp tick) {
+        Optional<SessionKey> session = round.provenance().flatMap(provenance -> provenance.stationSession());
+        if (session.isEmpty()) {
+            return;
+        }
+        Entry entry = awaitingResolve.remove(
+                new CommandKey(session.orElseThrow(), round.sequence(), round.sourceLauncher()));
+        if (entry == null) {
+            return;
+        }
+        entry.sighting = entry.target
+                .map(target -> contacts.identify(entry.session, entry.ship, target))
+                .orElse(SeatContacts.Sighting.UNIDENTIFIED);
+        publishEntry(entry, plain(entry, FireOutcome.LAUNCHED, entry.sighting));
+        entry.deadline = tick.tick() + FLIGHT_TIMEOUT_TICKS;
+        putBounded(inFlight, ProjectileSystem.causeRef(round.key()), entry);
+    }
+
+    /**
+     * Issue #716: a flak shell left the barrel. The seat's fire command becomes a round in flight, keyed by the
+     * shell's cause reference exactly as a launched torpedo is, so the burst's damage requests and outcomes settle
+     * it, and a burst that reached no hull settles through the projectile system's own miss or world-impact event.
+     * A Barrage's later shells have no command of their own to report; only its first shell carries it.
+     *
+     * @param event the committed shot
+     */
+    @Override
+    public void onFlakShot(dev.voidcraft.domain.projectile.FlakShotEvent event) {
+        Objects.requireNonNull(event, "event");
+        if (event.barrageIndex() != 0) {
+            return;
+        }
+        Optional<SessionKey> session = event.provenance().flatMap(provenance -> provenance.stationSession());
+        if (session.isEmpty()) {
+            return;
+        }
+        Entry entry = awaitingResolve.remove(new CommandKey(session.orElseThrow(), event.commandSequence(),
+                event.mount()));
+        if (entry == null) {
+            return;
+        }
+        publishEntry(entry, plain(entry, FireOutcome.LAUNCHED, null));
+        entry.deadline = event.tick().tick() + FLIGHT_TIMEOUT_TICKS;
+        putBounded(inFlight, ProjectileSystem.causeRef(event.key()), entry);
     }
 
     @Override
@@ -657,6 +693,9 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
     @Override
     public void onDamageOutcome(DamageOutcome outcome) {
         DamageRequest request = outcome.queued().request();
+        if (request.provenance().flatMap(dev.voidcraft.model.damage.DamageProvenance::contact).isPresent()) {
+            return;
+        }
         Entry entry = awaitingDamage.remove(new DamageKey(request.ship().ship(), request.sequence()));
         if (entry == null) {
             return;
@@ -841,7 +880,8 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
     }
 
     private static Optional<FireMount> mountOf(StationCommandKind kind) {
-        if (kind.equals(StationCommandKinds.WEAPON_REQUEST_FIRE)) {
+        if (kind.equals(StationCommandKinds.WEAPON_REQUEST_FIRE)
+                || kind.equals(StationCommandKinds.WEAPON_REQUEST_BARRAGE)) {
             return Optional.of(FireMount.WEAPON);
         }
         if (kind.equals(StationCommandKinds.LAUNCHER_REQUEST_LAUNCH)) {

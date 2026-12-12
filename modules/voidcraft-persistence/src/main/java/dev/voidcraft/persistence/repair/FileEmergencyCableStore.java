@@ -2,6 +2,7 @@ package dev.voidcraft.persistence.repair;
 
 import dev.voidcraft.model.repair.EmergencyCableShipSnapshot;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
@@ -65,7 +66,7 @@ public final class FileEmergencyCableStore implements EmergencyCableStore {
             Path temporary = destination.resolveSibling(destination.getFileName() + ".tmp");
             Files.write(temporary, codec.encode(snapshot),
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.atomically(temporary, destination);
         } catch (IOException failure) {
             throw new UncheckedIOException("failed to write emergency cable state", failure);
         }

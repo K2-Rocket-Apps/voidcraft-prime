@@ -54,8 +54,8 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
 
     private static final int PANEL_BACKGROUND = 0xF00A0C10;
     private static final int FRAME = 0xFF6D8CA0;
-    private static final int VIEW_WIDTH = 288;
-    private static final int VIEW_HEIGHT = 162;
+    private int viewWidth = 288;
+    private int viewHeight = 162;
     private static final int ZOOM_BUTTON = 16;
 
     /** The screen tile the player right-clicked to open this view, as the client's crosshair saw it. */
@@ -75,9 +75,13 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
 
     @Override
     protected void init() {
+        viewWidth = Math.max(128, Math.min(width - 32, Math.max(72, height - 112) * 16 / 9));
+        viewHeight = viewWidth * 9 / 16;
+        imageWidth = viewWidth + 24;
+        imageHeight = viewHeight + 112;
         super.init();
-        int y = topPos + 28 + VIEW_HEIGHT + 4;
-        int x = leftPos + (imageWidth - VIEW_WIDTH) / 2 + VIEW_WIDTH - 2 * ZOOM_BUTTON - 2;
+        int y = topPos + 28 + viewHeight + 4;
+        int x = leftPos + (imageWidth - viewWidth) / 2 + viewWidth - 2 * ZOOM_BUTTON - 2;
         addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.viewscreen.zoom_out"),
                         button -> setZoom(ViewZoom.out(zoom())))
                 .bounds(x, y, ZOOM_BUTTON, 14)
@@ -138,8 +142,9 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        int x = leftPos + (imageWidth - VIEW_WIDTH) / 2;
+        int x = leftPos + (imageWidth - viewWidth) / 2;
         int y = topPos + 28;
+        ViewscreenRenderer.requestView(menu.viewKey(), viewWidth, viewHeight);
         ViewscreenSignalState signal = signal();
         boolean staticTreatment = ViewscreenPresentation.useStaticTreatment(signal, AccessibilityHolder.get());
         Optional<ViewscreenRenderTargets.Picture> texture = staticTreatment
@@ -147,37 +152,37 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
                 : ViewscreenRenderer.pictureForView(menu.viewKey());
         graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, PANEL_BACKGROUND);
         graphics.drawCenteredString(font, title, leftPos + imageWidth / 2, topPos + 9, 0xFF80FFC0);
-        graphics.fill(x - 2, y - 2, x + VIEW_WIDTH + 2, y + VIEW_HEIGHT + 2, FRAME);
+        graphics.fill(x - 2, y - 2, x + viewWidth + 2, y + viewHeight + 2, FRAME);
         if (texture.isPresent()) {
-            drawTarget(graphics, x, y, VIEW_WIDTH, VIEW_HEIGHT, texture.get());
+            drawTarget(graphics, x, y, viewWidth, viewHeight, texture.get());
             if (signal == ViewscreenSignalState.DEGRADED) {
                 drawDegradedLines(graphics, x, y);
             }
         } else {
-            graphics.fill(x, y, x + VIEW_WIDTH, y + VIEW_HEIGHT, ViewscreenPresentation.statusArgb(signal));
+            graphics.fill(x, y, x + viewWidth, y + viewHeight, ViewscreenPresentation.statusArgb(signal));
             drawStaticNoise(graphics, x, y, menu.viewKey());
         }
         if (!ViewscreenRenderer.supported() && !staticTreatment) {
             // Fabulous graphics: no exterior pass can be kept off the player's own image (ADR-0065 D4).
             graphics.drawCenteredString(font, Component.translatable("voidcraft.viewscreen.fabulous"),
-                    leftPos + imageWidth / 2, y + VIEW_HEIGHT / 2 + 8, 0xFFFFC060);
+                    leftPos + imageWidth / 2, y + viewHeight / 2 + 8, 0xFFFFC060);
         }
         if (texture.isEmpty()) {
             Component state = Component.translatable(ViewscreenPresentation.textKey(signal));
-            graphics.drawCenteredString(font, state, leftPos + imageWidth / 2, y + VIEW_HEIGHT / 2 - 4,
+            graphics.drawCenteredString(font, state, leftPos + imageWidth / 2, y + viewHeight / 2 - 4,
                     statusTextColor(signal));
             // A wall of screens that makes no legal panel shows static; say which rule it broke (ADR-0083).
             refusal().ifPresent(reason -> {
                 List<FormattedCharSequence> lines = font.split(
-                        TacticalConsolePanel.componentOf(reason), VIEW_WIDTH - 16);
-                int line = y + VIEW_HEIGHT / 2 + 8;
+                        TacticalConsolePanel.componentOf(reason), viewWidth - 16);
+                int line = y + viewHeight / 2 + 8;
                 for (FormattedCharSequence text : lines) {
                     graphics.drawCenteredString(font, text, leftPos + imageWidth / 2, line, 0xFFFFC060);
                     line += 10;
                 }
             });
         }
-        drawTargetLines(graphics, x, y + VIEW_HEIGHT + 4);
+        drawTargetLines(graphics, x, y + viewHeight + 4);
         // What the picture is, as the panel's own header says it: the camera, the zoom here, tracking.
         Component camera = menu.viewer()
                 .map(viewer -> TacticalConsolePanel.componentOf(ViewerHeader.left(viewer.view(), zoom(),
@@ -190,7 +195,7 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
         // shipyard position, which means nothing to the crew, so it is not printed.
         if (texture.isPresent()) {
             ViewscreenRenderer.poseForView(menu.viewKey()).ifPresent(pose -> graphics.drawString(font,
-                    ViewscreenPresentation.instrumentLine(pose), x + 6, y + VIEW_HEIGHT - 14, 0xFFC4DDE8, false));
+                    ViewscreenPresentation.instrumentLine(pose), x + 6, y + viewHeight - 14, 0xFFC4DDE8, false));
         }
     }
 
@@ -234,7 +239,7 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
             line += 11;
         }
         Component zoomText = TacticalConsolePanel.componentOf(ConsoleText.of(OverlayKeys.ZOOM, zoom()));
-        graphics.drawString(font, zoomText, x + VIEW_WIDTH - 2 * ZOOM_BUTTON - 6 - font.width(zoomText), y + 3,
+        graphics.drawString(font, zoomText, x + viewWidth - 2 * ZOOM_BUTTON - 6 - font.width(zoomText), y + 3,
                 0xFF9FD8FF, false);
     }
 
@@ -308,17 +313,17 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
         }
     }
 
-    private static void drawStaticNoise(GuiGraphics graphics, int x, int y, long viewKey) {
+    private void drawStaticNoise(GuiGraphics graphics, int x, int y, long viewKey) {
         long seed = viewKey == 0L ? 0x51A71CL : viewKey;
-        for (int row = 0; row < VIEW_HEIGHT; row += 7) {
+        for (int row = 0; row < viewHeight; row += 7) {
             int offset = (int) ((seed >>> (row % 23)) & 0x1F);
-            graphics.fill(x + offset, y + row, x + VIEW_WIDTH - offset / 2, y + row + 1, 0x40405060);
+            graphics.fill(x + offset, y + row, x + viewWidth - offset / 2, y + row + 1, 0x40405060);
         }
     }
 
-    private static void drawDegradedLines(GuiGraphics graphics, int x, int y) {
-        for (int row = 3; row < VIEW_HEIGHT; row += 9) {
-            graphics.fill(x, y + row, x + VIEW_WIDTH, y + row + 1, 0x50E09030);
+    private void drawDegradedLines(GuiGraphics graphics, int x, int y) {
+        for (int row = 3; row < viewHeight; row += 9) {
+            graphics.fill(x, y + row, x + viewWidth, y + row + 1, 0x50E09030);
         }
     }
 }

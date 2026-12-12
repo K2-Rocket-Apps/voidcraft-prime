@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "voidcraft:block/warp_coil_light_end_idle",
+    "side": "voidcraft:block/warp_coil_light_side_idle"
+  }
+}

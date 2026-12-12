@@ -26,7 +26,7 @@ the named issue reports. The blocked work does not start before then.
 | ID | Question | Status | Answer in short | Blocks |
 |---|---|---|---|---|
 | [D-01](#d-01) | Bounded work model or real stress analysis? | ANSWERED | Energy budget, not FEM | B2 #649, D1 #677 |
-| [D-02](#d-02) | VS contacts, hybrid, or own sweep? | DEFERRED → A1 #644 | Decide from A1's data | A2 #645 and everything after |
+| [D-02](#d-02) | VS contacts, hybrid, or own sweep? | ANSWERED (2026-11-17) | Our own sweep checked by the measured response; engine contacts only as optional corroboration | A2 #645 and everything after |
 | [D-03](#d-03) | Promised detected top speed? | ANSWERED | Only what is measured | B3 #650, B4 #651, F3 #688 |
 | [D-04](#d-04) | Shield bubbles as physical barriers? | ANSWERED | Yes, until overload, at all speeds | C5 #672, C6 #673 |
 | [D-05](#d-05) | Two-ship commit: coordinator or saga? | ANSWERED | One explicit coordinator | C1 #668, C2 #669 |
@@ -68,7 +68,17 @@ the named issue reports. The blocked work does not start before then.
 - **Blocks:** A2 #645 and everything after it.
 - **Owner's answer (2026-11-14):** "Defer to A1". The owner asked for an explanation first. A1 reports what VS
   offers, and the owner decides then.
-- **Status:** DEFERRED → A1 #644. A2 #645 does not start until the owner has answered here.
+- **A1's verdict (2026-11-17, [ADR-0166](../decisions/0166-engine-contact-feasibility.md)):** VS 2.4.11's contact events
+  are public but beta, carry no impulse on any backend, and never fire on the default Krunch Classic; Jolt and PhysX
+  report them with different meanings and never report an end. *Recommendation* (the agent's, not an answer): our own
+  sweep verified by the measured body response, with engine contacts as optional corroboration.
+- **Owner's answer (2026-11-17):** "Jist use your recomendati9n i aggre with 2". Asked after A1 reported, with three
+  options in plain words (1: the engine's own crash reports; 2: our own check, with the engine's reports as a second
+  opinion where it sends them; 3: our own check only) and the agent's recommendation of 2. The reading: option 2, the
+  recommendation above, as ADR-0166 D1 to D4 describe it.
+- **Status:** ANSWERED. A2 #645 builds its witness from Voidcraft's own pre- and post-step body states and a swept
+  check of hull geometry (ADR-0166 D2, D3). An engine contact may raise a witness's confidence; it never creates one
+  and is never required. Damage-on-contact stays blocked while #599 is open (ADR-0166 D5).
 
 ### D-03
 
@@ -79,6 +89,9 @@ the named issue reports. The blocked work does not start before then.
 - **Owner's answer (2026-11-14):** "Only what is measured".
 - **Status:** ANSWERED. No number is promised until A1 and F3 measure one. Above the measured envelope, the system
   fails safe.
+- **A1's measurement (ADR-0166 D4):** detection is supported to a 300 m/s closing speed against a 3-block wall or a
+  hull, 30 m/s against a 1-block wall; at 1,000 m/s every backend embeds, fuses, tunnels or loses momentum. F3 #688
+  extends it.
 
 ### D-04
 
@@ -125,6 +138,8 @@ the named issue reports. The blocked work does not start before then.
 - **Blocks:** B2 #649, B4 #651.
 - **Owner's answer (2026-11-14):** "Defer to B1 data".
 - **Status:** DEFERRED → B1 #648. B1 proposes tested profiles and the owner approves the numbers.
+- **B1 proposal:** 3× standard crush work for capital hull plate and 20× for capital armor. The comparison uses
+  identical patch geometry. See the [version 1 balance table](../decisions/0175-mechanical-hull-materials.md).
 
 ### D-08
 
@@ -260,7 +275,6 @@ the named issue reports. The blocked work does not start before then.
 
 ## Later gates the owner still has to answer
 
-- **D-02** once A1 #644 reports.
 - **D-07**, and the **D-06** rate, once B1 #648 (and A7 #660) propose numbers.
 - **D-04** again only if A1 or C5 stage 1 shows the barrier cannot be built.
 

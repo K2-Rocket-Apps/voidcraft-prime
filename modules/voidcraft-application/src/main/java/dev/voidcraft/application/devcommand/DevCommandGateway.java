@@ -267,6 +267,17 @@ public interface DevCommandGateway {
     String helmThrottle(ShipHandle ship, ActorKey actor, int percent);
 
     /**
+     * Sets how hover flies Up and Down, full power or the FINE 10 m/s hover (ADR-0064 Amendment 1), with the same
+     * server-origin grant as {@link #helmManeuver}.
+     *
+     * @param ship the incarnation
+     * @param actor the invoking operator
+     * @param mode {@code full} or {@code fine}
+     * @return what happened
+     */
+    String helmVertical(ShipHandle ship, ActorKey actor, String mode);
+
+    /**
      * Moves the Helm's power distribution (Issue #283, ADR-0098) with the same server-origin grant as
      * {@link #helmManeuver}: one family set to this many pips and the other two rebalanced, or all three
      * back to four.
@@ -309,6 +320,29 @@ public interface DevCommandGateway {
      * @return the submission-stage outcome
      */
     String fire(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target);
+
+    /**
+     * {@code barrage <ship> <mount> [<target>]}: a Capital flak cannon's Barrage (Issue #716), through
+     * exactly the seat, lease and pipeline {@link #fire} uses, as the console's CAPITAL BARRAGE key sends
+     * it. With a target ship it is aimed at that ship's centre.
+     *
+     * @param ship the firing ship
+     * @param actor the invoking operator
+     * @param mount the flak cannon
+     * @param target the ship to aim at, if any
+     * @return the submission-stage outcome
+     */
+    String barrage(ShipHandle ship, ActorKey actor, ComponentKey mount, Optional<ShipHandle> target);
+
+    /**
+     * {@code aim <ship> <mount> <target>}: where a flak cannon would aim at a ship, read only (Issue #716).
+     *
+     * @param ship the ship the cannon is on
+     * @param mount the flak cannon
+     * @param target the ship to aim at
+     * @return the range, the angle off the cannon's facing, and whether the arc holds it
+     */
+    String aim(ShipHandle ship, ComponentKey mount, ShipHandle target);
 
     /**
      * Commands one pressure or blast door through the Damage Control station pipeline.
@@ -781,6 +815,21 @@ public interface DevCommandGateway {
     }
 
     /**
+     * {@code surface <ship> <demand [x y z]|query x y z>} (Issue #661, ADR-0164): holds a hull in the hull surface
+     * index, reading the sections round a 16-cube box first when a cell is given, or answers one 16-cube query's
+     * counts. {@code inspect surface <ship>} shows coverage, staleness, memory and cost.
+     *
+     * @param ship the ship
+     * @param verb {@code demand} or {@code query}
+     * @param arguments a ship-local cell, or nothing for a plain demand
+     * @return what was done or answered
+     * @throws DevCommandGatewayException when the index is not composed or the command is malformed
+     */
+    default String surface(ShipHandle ship, String verb, String arguments) {
+        throw new DevCommandGatewayException("the hull surface index is not composed on this server");
+    }
+
+    /**
      * {@code transporter <ship> <verb> [arguments]} (ADR-0152, ADR-0157): {@code refit <endeavour|strake|bastion> <ox>
      * <oy> <oz>} fits a ship built before the transporter fit-out with it, where her blueprint's origin is at the
      * ship-local cell given, refusing whole when any target cell holds something the refit may not replace.
@@ -795,4 +844,110 @@ public interface DevCommandGateway {
     default String transporter(ShipHandle ship, ActorKey actor, String verb, String arguments) {
         throw new DevCommandGatewayException("transporters are not composed on this server");
     }
+    /**
+     * Sends a ship, and every player standing aboard her, to {@code voidcraft:space} ({@code /voidcraftdev ship space},
+     * Issue #745): she keeps her rotation, comes to rest, and each player is put back where they stood on her deck once
+     * she arrives. A developer fixture with no crash recovery.
+     *
+     * @param ship the ship
+     * @param anchor her world anchor in space, or empty for the default arrival in front of the Cradle
+     * @return what was started
+     * @throws DevCommandGatewayException when she may not be sent, with the reason
+     */
+    default List<String> shipSpace(ShipHandle ship, Optional<WorldPoint> anchor) {
+        throw new DevCommandGatewayException("ship relocation is not composed on this server");
+    }
+
+    /**
+     * Brings a ship, and every player standing aboard her, to the Overworld ({@code /voidcraftdev ship overworld},
+     * Issue #745), by the same move as {@link #shipSpace}.
+     *
+     * @param ship the ship
+     * @param anchor her world anchor in the Overworld, or empty for where {@link #shipSpace} took her from this run
+     * @return what was started
+     * @throws DevCommandGatewayException when she may not be moved, with the reason
+     */
+    default List<String> shipOverworld(ShipHandle ship, Optional<WorldPoint> anchor) {
+        throw new DevCommandGatewayException("ship relocation is not composed on this server");
+    }
+
+    /**
+     * Moves a ship, and every player standing aboard her, to a point in her own dimension ({@code /voidcraftdev ship
+     * jump}, Issue #43), by the same fenced move as {@link #shipSpace}. The warp drive's own move, without the drive.
+     *
+     * @param ship the ship
+     * @param anchor her new world anchor
+     * @return what was started
+     * @throws DevCommandGatewayException when she may not be moved, with the reason
+     */
+    default List<String> shipJump(ShipHandle ship, WorldPoint anchor) {
+        throw new DevCommandGatewayException("ship relocation is not composed on this server");
+    }
+
+    /** How the last {@link #shipSpace} or {@link #shipOverworld} went, or the one in flight. */
+    default List<String> shipSpaceStatus() {
+        throw new DevCommandGatewayException("ship relocation is not composed on this server");
+    }
+
+    /** Permission-4, developer-only Issue #39 planet transfer prototype commands. */
+    default List<String> planet(String request) {
+        throw new DevCommandGatewayException("planet transfers are not composed");
+    }
+
+    /**
+     * Permission-4, developer-only: Issue #42's navigation, read and driven for one ship through the service the Helm
+     * uses ({@code status}, {@code reload}, {@code where}, {@code route}, {@code plan}, {@code chart}; ADR-0169 D9).
+     *
+     * @param request the words after {@code nav}
+     * @return the reply lines
+     */
+    default List<String> nav(String request) {
+        throw new DevCommandGatewayException("navigation is not composed on this server");
+    }
+
+    /**
+     * {@code /voidcraftdev warp status | <ship> inspect | <ship> arm|confirm|engage|abort|resume|return} (Issue #43,
+     * ADR-0171 D4): every order goes through the ship's own Helm, Engineering or Captain station from a server seat,
+     * so the pipeline, the handler and the warp runtime decide it exactly as they decide a seated crew's press.
+     *
+     * @param request the words after {@code warp}
+     * @return the reply lines
+     */
+    default List<String> warp(String request) {
+        throw new DevCommandGatewayException("warp is not composed on this server");
+    }
+    /**
+     * Permission-4, developer-only: the effective collision configuration and where each value came from (Issue #660).
+     *
+     * @param reload whether to read {@code config/voidcraft-collision.properties} again first
+     * @return the lines to print
+     */
+    default List<String> collisionConfig(boolean reload) {
+        throw new DevCommandGatewayException("collision configuration is not composed");
+    }
+    /**
+     * Permission-4, developer-only: the contact episode book (Issue #647).
+     *
+     * @param trace whether to print the backpressure trace instead of the episodes
+     * @return the lines
+     */
+    default List<String> collisionEpisodes(boolean trace) {
+        throw new DevCommandGatewayException("contact episodes are not composed");
+    }
+
+    /** Read one ship's retained collision evidence. */
+    default List<String> inspectCollision(dev.voidcraft.model.ship.ShipKey ship, Optional<String> episode) {
+        throw new DevCommandGatewayException("collision inspection is not composed");
+    }
+
+    /** Read or reset collision counters. */
+    default List<String> collisionStats(boolean reset) {
+        throw new DevCommandGatewayException("collision statistics are not composed");
+    }
+
+    /** Permission-4, developer-only collision measurements. */
+    default List<String> collide(String request, DimensionKey dimension) {
+        throw new DevCommandGatewayException("collision range is not composed");
+    }
+
 }

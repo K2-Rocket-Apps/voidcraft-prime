@@ -16,6 +16,9 @@ dedicated server, and how it differs.
 Nothing here is balance. The scenario proves the loop runs end to end on production systems. It does
 not claim the fight is fun, fair, or tuned.
 
+For the current turret and torpedo tuning, see [the range decision](#current-turret-and-torpedo-range-decision);
+the original arming-run figures in this scenario are historical.
+
 ## The two ships
 
 ### *Resolute* — the player's ship
@@ -201,6 +204,21 @@ every beat on every `./gradlew build` (`CascadeEngagementTest`). The live run
 (`scripts/combat-scenario-smoke.sh`) asserts every beat it can observe on a dedicated server with a
 real client connected, from the server's own output and the client's log. The verification record lists every beat against both runs, and names
 what each run cannot show.
+
+## Current turret and torpedo range decision
+
+The default beam turret reaches 128 cells (approximately 128 m); a default torpedo's
+contact fuse arms after 20 ticks **or** 24 m travelled, whichever comes first. Thus their
+ranges overlap: a clear, straight shot at a hull beyond 24 m and within turret reach can
+use either weapon. The exact encounter also depends on mount positions, line of sight,
+projectile path and the target's motion. The automation's 34 m minimum adds 10 m of
+margin; it is not the fuse's arming distance.
+
+This is the existing tuning decision in [ADR-0090 D4](decisions/0090-owner-combat-fixes-strips-fire-all-arming-and-capital-shields.md),
+not a new balance change. The 153 m figures in this document describe the original scenario's
+20-tick-only rule and the conservative geometry retained from that run. They do not
+state the current minimum arming distance. `WeaponTuning.beamDefaults` and
+`WarheadSpec.armed` hold the current values; `WeaponTuningTest` pins their overlap.
 
 ## Revisions while building
 

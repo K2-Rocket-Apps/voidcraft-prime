@@ -28,4 +28,12 @@ public record ComponentStrike(
             throw new IllegalArgumentException("a damage strike cannot heal");
         }
     }
+
+    /** A component loses the cell's removed points or all health if its occupied cell fails. */
+    public static ComponentHealth healthAfterCellDamage(ComponentHealth before, int removed, boolean destroyed) {
+        if (removed < 0) {
+            throw new IllegalArgumentException("removed integrity must be non-negative");
+        }
+        return before.withCurrent(destroyed ? 0 : Math.max(0, before.current() - removed));
+    }
 }

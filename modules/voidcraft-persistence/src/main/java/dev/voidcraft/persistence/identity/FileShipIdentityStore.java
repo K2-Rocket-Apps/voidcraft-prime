@@ -1,5 +1,6 @@
 package dev.voidcraft.persistence.identity;
 
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -65,7 +66,7 @@ public final class FileShipIdentityStore implements ShipIdentityStore {
                 Files.createDirectories(parent);
             }
             Files.write(temporary, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.atomically(temporary, file);
         } catch (IOException e) {
             throw new UncheckedIOException("failed to save ship identity to " + file, e);
         }

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventKind;
 import dev.voidcraft.adapter.fabric.projectile.ProjectileEventPacket;
 import dev.voidcraft.client.audio.CuePlay;
+import dev.voidcraft.client.audio.SoundSet;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.projectile.MunitionKind;
@@ -33,6 +34,18 @@ class ProjectileEventAudioTest {
         assertEquals(List.of(CombatCue.TORPEDO_LAUNCH), cues(torpedo));
         assertEquals(List.of(CombatCue.TORPEDO_LAUNCH), cues(missile));
         assertTrue(torpedo.get(0).pitch() < missile.get(0).pitch());
+    }
+
+    @Test
+    @DisplayName("a Nullstar launch is its own cue, and the torpedo's in the classic sound set")
+    void aNullstarLaunchFollowsTheSoundSet() {
+        int launch = ProjectileEventKind.LAUNCH.ordinal();
+        int nullstar = MunitionKind.NULLSTAR.ordinal();
+        assertEquals(List.of(CombatCue.NULLSTAR_LAUNCH), cues(ProjectileEventAudio.plan(launch, nullstar, FULL)));
+        assertEquals(List.of(CombatCue.NULLSTAR_LAUNCH),
+                cues(ProjectileEventAudio.plan(launch, nullstar, FULL, SoundSet.RECORDED)));
+        assertEquals(List.of(CombatCue.TORPEDO_LAUNCH),
+                cues(ProjectileEventAudio.plan(launch, nullstar, FULL, SoundSet.CLASSIC)));
     }
 
     @Test

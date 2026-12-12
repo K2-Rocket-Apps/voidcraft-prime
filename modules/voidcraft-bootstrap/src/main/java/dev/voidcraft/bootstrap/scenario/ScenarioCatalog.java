@@ -8,12 +8,16 @@ public final class ScenarioCatalog {
 
     /** @return a registry holding the built-in scenarios that need nothing but the production systems */
     public static ScenarioRegistry builtIn() {
+        return builtInCore(null);
+    }
+
+    private static ScenarioRegistry builtInCore(HangarService hangars) {
         return new ScenarioRegistry()
                 .register(new DogfightScenario())
                 .register(new AmbushScenario())
                 .register(new DamageControlScenario())
                 .register(new ShieldStressScenario())
-                .register(new SandboxScenario())
+                .register(new SandboxScenario(hangars))
                 .register(new FleetScenario())
                 .register(new ScaleProbeScenario())
                 .register(new TowScenario())
@@ -30,6 +34,6 @@ public final class ScenarioCatalog {
      * @return a registry holding them
      */
     public static ScenarioRegistry builtIn(HangarService hangars) {
-        return builtIn().register(new HangarScenario(hangars)).register(new CaptureScenario(hangars));
+        return builtInCore(hangars).register(new HangarScenario(hangars)).register(new CaptureScenario(hangars));
     }
 }

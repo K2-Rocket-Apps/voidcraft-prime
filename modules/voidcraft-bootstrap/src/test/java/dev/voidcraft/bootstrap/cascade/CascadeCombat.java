@@ -293,9 +293,15 @@ final class CascadeCombat {
         ReactorCommands reactorCommands =
                 new ReactorCommands(harness.reactors, new StationSwitchAuthority(protocol));
         bus = new StationCommandBus(protocol, StationCommandKinds.registered());
+        bus.register(new dev.voidcraft.domain.station.PlanetTransitionHandler(java.util.Optional::empty));
+        dev.voidcraft.domain.station.WarpCommandHandler.all(java.util.Optional::empty).forEach(bus::register);
+        // This harness fits no repair drones, so every DRONES tab order meets an unknown drone.
+        dev.voidcraft.domain.station.DroneCommandHandler.all((ship, order) -> java.util.Optional.of(
+                dev.voidcraft.model.drone.DroneFaultCode.UNKNOWN_DRONE)).forEach(bus::register);
         bus.register(new HelmIntentHandler(harness.helmCommands));
         bus.register(new PowerPriorityHandler(harness.registry, allocationCommands));
         bus.register(new PowerBreakerHandler(harness.registry, powerCommands));
+        bus.register(new dev.voidcraft.domain.station.EmergencyPowerModeHandler(harness.power));
         bus.register(new AtmosphereDoorHandler(harness.registry, harness.decompression));
         bus.register(new AirlockCycleHandler(harness.registry, airlocks));
         bus.register(new AirlockOverrideHandler(harness.registry, harness.decompression));
@@ -311,6 +317,9 @@ final class CascadeCombat {
         bus.register(new ShieldColourHandler(harness.shieldPower));
         bus.register(new ShieldEnabledHandler(harness.shieldPower));
         bus.register(new WeaponFireHandler(harness.registry, harness.weapons));
+        // Issue #716: the Capital Barrage is its own declared command, through the same seat and permission path.
+        bus.register(new dev.voidcraft.domain.station.FlakBarrageHandler(harness.registry, harness.weapons,
+                dev.voidcraft.domain.station.FireCommandObserver.NONE, dev.voidcraft.domain.firecontrol.SeatAim.NONE));
         bus.register(new LauncherFireHandler(harness.registry, harness.launchers));
         bus.register(new PointDefenseModeHandler(harness.registry, pointDefense));
         bus.register(new SensorModeHandler(harness.registry, new ComponentCommands(harness.registry)));
@@ -356,9 +365,16 @@ final class CascadeCombat {
         NavigableContacts navigable = new NavigableContacts(harness.knowledge, new NavTargetRegistry());
         bus.register(new HelmThrottleHandler(harness.helmCommands));
         bus.register(new HelmPowerDistributionHandler(harness.helmCommands));
+        bus.register(new dev.voidcraft.domain.station.HelmVerticalModeHandler(harness.helmCommands));
         bus.register(new AutopilotHandler(
                 harness.helmCommands, ObserverDirectory.ofLedger(harness.knowledge), navigable));
         bus.register(new NavTargetHandler(ObserverDirectory.ofLedger(harness.knowledge), navigable));
+        // Issue #42: the route handler over no charts; the cascade confirms no route.
+        bus.register(new dev.voidcraft.domain.station.RouteHandler(
+                new dev.voidcraft.domain.navigation.NavigationService(
+                        dev.voidcraft.domain.navigation.NavigationSpace.NONE,
+                        dev.voidcraft.domain.navigation.RouteCostModel.standard(),
+                        (ship, tick) -> java.util.Optional.empty(), () -> 0L)));
         // ADR-0087's ENGAGE ALL key: a real handler, though nobody here orders it.
         bus.register(new dev.voidcraft.domain.station.EngageAllHandler(
                 new dev.voidcraft.domain.automation.EngagementOrders()));

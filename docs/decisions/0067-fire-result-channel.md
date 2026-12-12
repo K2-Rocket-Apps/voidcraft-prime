@@ -133,3 +133,21 @@ range is no longer invisible. All of it is the one committed geometry; nothing i
 - The live Valkyrien Skies geometry is exercised in process through the fake adapter only; the live
   confirmation that a blind shot at a player-built ship now lands is the coordinator's real-client check.
 - Firing keys ignore Space and Enter, which re-sent the last press while the console had focus.
+
+## Amendment: Nullstar launch correlation (#795)
+
+A Nullstar is fired through `WeaponSystem`, not `LauncherSystem`. The weapon system now reports the actual
+admitted `ProjectileState` through `WeaponShotObserver.onProjectileLaunched` before projectile simulation can
+terminate it. `FireResultLedger` registers that identity through the same bounded in-flight path used by ordinary
+launchers. A missing or refused launch resolves immediately through the existing lost-shot `UNRESOLVED` policy;
+it does not report a launch that never happened or leave the original command waiting for its resolve timeout.
+
+World dud, interception, expiry and the existing committed impact callbacks settle the originating seat/sequence
+once. Automation without a station session creates no seat result. This does not make scheduling a Nullstar wave
+proof of hull damage: a contact without a correlated committed damage outcome remains `UNRESOLVED`. The existing
+wave/damage disclosure contract is not widened. Nullstar's existing exclusion from generic bank fire is preserved;
+enabling that UI/eligibility path is separate work.
+
+The regression enters through the production weapon handler and real launch registry, then drives terminal
+callbacks through `ProjectileSystem`; it does not manually populate the ledger's in-flight map. See
+[`verification/issue-794-weapon-flight/README.md`](../../verification/issue-794-weapon-flight/README.md).

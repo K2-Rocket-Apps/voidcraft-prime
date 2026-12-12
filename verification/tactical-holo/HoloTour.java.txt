@@ -1,0 +1,562 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.tactical.holo.HoloPage;
+import dev.voidcraft.client.tactical.holo.WeaponFamily;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for the Tactical holo console (Issue #505, ADR-0135 Amendment 3). It must never be
+ * committed into the mod source tree; it lives in {@code verification/tactical-holo/} as a {@code .java.txt} and
+ * {@code capture.sh} copies it in for one run and takes it out again.
+ *
+ * <p>It creates a superflat world, types {@code /voidcraftdev scenario fleet ship endeavour 3}, goes aboard the
+ * Endeavour, right-clicks her Tactical console and then does what an operator does: the console's own key handler is
+ * given the keys (T, Space, G, the number keys), so every command travels the screen's own path to
+ * {@code handleInventoryButtonClick}. The server decides everything that happens. Each step logs the screen's own
+ * state line, which is what {@code capture.sh} reads back.
+ */
+public final class HoloTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/holo-tour");
+    private static final String TAG = "HOLOTOUR";
+
+    // EndeavourHull's blueprint reaches x -14..14 and z -18..27 from the plate centre.
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int shots;
+    private static long endeavourId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static int roofY;
+    private static volatile boolean openFire;
+    private static volatile boolean staged;
+    private static volatile String failed = "";
+    private static boolean started;
+    /** The Tactical console put away with setScreen(null), whose keys still reach its seat. */
+    private static TacticalHoloScreen hidden;
+    private static dev.voidcraft.contract.sensor.ScienceProjection kept;
+    /** For still 37b only: the Tactical seat's last report, handed to the client as the ship's Tactical picture. */
+    private static dev.voidcraft.contract.sensor.ScienceProjection shipPicture;
+
+    private HoloTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(HoloTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            String text = message.getString();
+            if (text.contains("OPEN FIRE")) {
+                openFire = true;
+            }
+            if (text.contains("STAGED:") || text.contains("STAGED. Nothing fires")) {
+                staged = true;
+            }
+            if (text.contains("[FLEET ACTION] FAILED")) {
+                failed = text;
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, START, FIND, WAIT, RUN, DONE }
+
+    private record Step(String label, int delayTicks, Runnable action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (shipPicture != null) {
+            dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState.accept(endeavourId,
+                    Optional.of(dev.voidcraft.contract.sensor.TacticalPictureProjection.of(shipPicture)));
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case FIND -> find(client);
+            case WAIT -> {
+                if (!failed.isEmpty()) {
+                    LOGGER.error("{} FAILED the scenario did not stage: {}", TAG, failed);
+                    phase = Phase.DONE;
+                } else if (openFire) {
+                    LOGGER.info("{} RUN", TAG);
+                    phase = Phase.RUN;
+                } else {
+                    if (staged && !started) {
+                        // The fleet is built and waits for the word, as a player gives it.
+                        started = true;
+                        LOGGER.info("{} /voidcraftdev scenario fleet start", TAG);
+                        command(client, "voidcraftdev scenario fleet start");
+                    }
+                    waitTicks = 10;
+                }
+            }
+            case RUN -> next(client);
+            case DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat creative world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("holo-tour",
+                new LevelSettings("holo-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(153L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "weather clear");
+        command(client, "time set midnight");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private static void start(Minecraft client) {
+        LOGGER.info("{} /voidcraftdev scenario fleet ship endeavour 3", TAG);
+        command(client, "voidcraftdev scenario fleet ship endeavour 3");
+        phase = Phase.FIND;
+        waitTicks = 200;
+    }
+
+    private static void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        Ship biggest = null;
+        long biggestVolume = -1;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            if (box == null) {
+                continue;
+            }
+            long volume = (long) (box.maxX() - box.minX()) * (box.maxY() - box.minY()) * (box.maxZ() - box.minZ());
+            if (volume > biggestVolume) {
+                biggest = ship;
+                biggestVolume = volume;
+            }
+        }
+        if (biggest != null) {
+            AABBic box = biggest.getShipAABB();
+            if (box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavourId = biggest.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                roofY = box.maxY() - box.minY();
+                LOGGER.info("{} found Endeavour ship {} origin=({},{},{})", TAG, endeavourId, originX, originY,
+                        originZ);
+                script(client);
+                phase = Phase.WAIT;
+                waitTicks = 40;
+                return;
+            }
+        }
+        if (++findAttempts > 90) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+            return;
+        }
+        waitTicks = 40;
+    }
+
+    private static void next(Minecraft client) {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = Phase.DONE;
+            return;
+        }
+        Step step = STEPS.get(stepIndex++);
+        try {
+            step.action().run();
+        } catch (RuntimeException failure) {
+            LOGGER.error("{} FAILED step {}: {}", TAG, step.label(), failure.toString());
+            phase = Phase.DONE;
+            return;
+        }
+        LOGGER.info("{} step {} screen={} state=[{}]", TAG, step.label(),
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName(),
+                client.screen instanceof TacticalHoloScreen holo ? holo.harnessState() : "");
+        waitTicks = step.delayTicks();
+    }
+
+    // ------------------------------------------------------------------ the tour
+
+    private static void script(Minecraft client) {
+        add("aboard", 40, () -> stand(client, new double[] {2.5, 2.0, 15.2}, new double[] {2.5, 2.5, 16.5}));
+        add("mark", 2, () -> LOGGER.info("{} FILM", TAG));
+        add("open", 12, () -> use(client, new int[] {2, 2, 16}, Direction.NORTH));
+        add("boot", 22, () -> grab(client, "01-boot"));
+        add("boot-late", 40, () -> grab(client, "02-boot-ship-rising"));
+        add("battlespace", 30, () -> grab(client, "03-battlespace"));
+        add("next-target", 8, () -> key(client, GLFW.GLFW_KEY_T));
+        add("fly", 14, () -> grab(client, "04-acquiring-early"));
+        add("acquiring", 30, () -> grab(client, "05-acquiring"));
+        add("locked-wait", 60, () -> { });
+        add("locked", 4, () -> grab(client, "06-locked"));
+        add("fire", 4, () -> key(client, GLFW.GLFW_KEY_SPACE));
+        add("fire-shot", 30, () -> grab(client, "07-battlespace-fire"));
+        add("chase", 50, () -> key(client, GLFW.GLFW_KEY_C));
+        add("chase-shot", 4, () -> grab(client, "08-battlespace-top"));
+        add("target-page", 50, () -> page(client, HoloPage.TARGET));
+        add("target-shot", 4, () -> grab(client, "09-target"));
+        add("target-track-shot", 60, () -> grab(client, "09b-target-track-cam"));
+        add("target-fire", 5, () -> key(client, GLFW.GLFW_KEY_SPACE));
+        add("target-hit", 40, () -> grab(client, "10-target-hit"));
+        add("weapons-page", 40, () -> page(client, HoloPage.WEAPONS));
+        add("weapons-shot", 4, () -> grab(client, "11-weapons"));
+        add("weapons-fire", 5, () -> key(client, GLFW.GLFW_KEY_SPACE));
+        add("weapons-fire-shot", 30, () -> grab(client, "12-weapons-fire"));
+        add("tubes", 30, () -> TacticalHoloScreen.family(WeaponFamily.TUBES));
+        add("tubes-shot", 4, () -> grab(client, "13-weapons-tubes"));
+        add("salvo", 5, () -> key(client, GLFW.GLFW_KEY_G));
+        add("salvo-shot", 30, () -> grab(client, "14-weapons-salvo"));
+        add("pd", 30, () -> TacticalHoloScreen.family(WeaponFamily.POINT_DEFENSE));
+        add("pd-shot", 4, () -> grab(client, "15-weapons-point-defense"));
+        add("defense-page", 60, () -> page(client, HoloPage.DEFENSE));
+        add("defense-shot", 60, () -> grab(client, "16-defense"));
+        add("defense-shot-2", 60, () -> grab(client, "17-defense-later"));
+        // The View page from the bridge: her own exterior cameras, not the bridge wall.
+        add("view-page", 40, () -> page(client, HoloPage.VIEW));
+        add("view-shot", 50, () -> grab(client, "18-view-chase-tracking"));
+        add("view-next", 12, () -> key(client, GLFW.GLFW_KEY_T));
+        add("view-next-fly", 10, () -> grab(client, "19-view-next-target-flying"));
+        add("view-next-shot", 60, () -> grab(client, "19b-view-next-target"));
+        add("view-fire", 5, () -> key(client, GLFW.GLFW_KEY_SPACE));
+        add("view-fire-shot", 20, () -> grab(client, "19c-view-fire"));
+        // A drag takes the chase camera and swings it all the way round her.
+        for (int swing = 0; swing < 12; swing++) {
+            add("swing-" + swing, 5, () -> drag(client, 120, -6));
+        }
+        add("swing-shot", 6, () -> grab(client, "19d-view-swung-round"));
+        for (int swing = 0; swing < 8; swing++) {
+            add("climb-" + swing, 5, () -> drag(client, 60, 40));
+        }
+        add("climb-shot", 6, () -> grab(client, "19e-view-from-above"));
+        add("cam-bow", 20, () -> key(client, GLFW.GLFW_KEY_C));
+        add("cam-bow-shot", 40, () -> grab(client, "19f-view-next-camera"));
+        add("cam-bow-turn", 5, () -> drag(client, 200, 60));
+        add("cam-bow-turn-shot", 30, () -> grab(client, "19g-view-camera-turned"));
+        add("cam-2", 20, () -> key(client, GLFW.GLFW_KEY_C));
+        add("cam-2-shot", 40, () -> grab(client, "19h-view-camera-after"));
+        for (int more = 0; more < 8; more++) {
+            add("cam-more-" + more, 14, () -> {
+                if (client.screen instanceof TacticalHoloScreen holo
+                        && !holo.harnessState().contains("camera=EYES")) {
+                    key(client, GLFW.GLFW_KEY_C);
+                }
+            });
+        }
+        add("eyes-shot", 20, () -> grab(client, "19i-view-own-eyes"));
+        add("cam-chase-again", 10, () -> key(client, GLFW.GLFW_KEY_C));
+        add("back", 30, () -> page(client, HoloPage.BATTLESPACE));
+        add("release", 8, () -> key(client, GLFW.GLFW_KEY_R));
+        add("release-shot", 30, () -> grab(client, "20-released"));
+        // The same console at other window sizes: the layout's own audit.
+        add("big", 40, () -> GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1920, 1080));
+        add("big-next", 60, () -> key(client, GLFW.GLFW_KEY_T));
+        add("big-shot", 4, () -> grab(client, "21-battlespace-1920x1080"));
+        add("big-weapons", 40, () -> {
+            TacticalHoloScreen.family(WeaponFamily.PHASERS);
+            page(client, HoloPage.WEAPONS);
+        });
+        add("big-weapons-shot", 4, () -> grab(client, "22-weapons-1920x1080"));
+        // The game's automatic GUI scale (4 at 1920x1080, a layout unit of 3), which most players run: every other
+        // still is at GUI scale 2.
+        add("auto-scale", 30, () -> {
+            client.options.guiScale().set(0);
+            client.resizeDisplay();
+        });
+        add("auto-weapons-shot", 4, () -> grab(client, "22d-weapons-1920x1080-auto"));
+        add("auto-battle", 30, () -> page(client, HoloPage.BATTLESPACE));
+        add("auto-battle-shot", 4, () -> grab(client, "22e-battlespace-1920x1080-auto"));
+        add("auto-target", 30, () -> page(client, HoloPage.TARGET));
+        add("auto-target-shot", 4, () -> grab(client, "22f-target-1920x1080-auto"));
+        add("auto-view", 40, () -> page(client, HoloPage.VIEW));
+        add("auto-view-shot", 4, () -> grab(client, "22g-view-1920x1080-auto"));
+        add("manual-scale", 30, () -> {
+            client.options.guiScale().set(2);
+            client.resizeDisplay();
+            TacticalHoloScreen.family(WeaponFamily.PHASERS);
+            page(client, HoloPage.WEAPONS);
+        });
+        add("mid", 40, () -> GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1600, 900));
+        add("mid-shot", 4, () -> grab(client, "22b-weapons-1600x900"));
+        add("mid-battle", 30, () -> page(client, HoloPage.BATTLESPACE));
+        add("mid-battle-shot", 4, () -> grab(client, "22c-battlespace-1600x900"));
+        add("mid-weapons", 20, () -> page(client, HoloPage.WEAPONS));
+        add("small", 40, () -> GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 960, 540));
+        add("small-shot", 4, () -> grab(client, "23-weapons-960x540"));
+        add("small-battle", 40, () -> page(client, HoloPage.BATTLESPACE));
+        add("small-battle-shot", 4, () -> grab(client, "24-battlespace-960x540"));
+        add("normal", 40, () -> GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720));
+        add("classic", 30, () -> key(client, GLFW.GLFW_KEY_H));
+        add("classic-shot", 20, () -> grab(client, "25-classic-still-there"));
+        add("holo-again", 30, () -> {
+            if (client.screen != null) {
+                client.screen.keyPressed(GLFW.GLFW_KEY_H, 0, 0);
+            }
+        });
+        add("holo-again-shot", 20, () -> grab(client, "26-holo-again"));
+        add("close", 10, () -> client.player.closeContainer());
+        // A second Tactical console set on her roof with /setblock, in the open, so the View page has the
+        // designated contact in plain sight instead of behind her own hull.
+        int deck = roofY + 1;
+        add("roof-deck", 10, () -> command(client, String.format(Locale.ROOT,
+                "fill %d %d %d %d %d %d minecraft:smooth_stone", originX - 1, originY + deck, originZ + 19,
+                originX + 1, originY + deck, originZ + 22)));
+        add("roof-console", 40, () -> command(client, String.format(Locale.ROOT,
+                "setblock %d %d %d voidcraft:tactical_console", originX, originY + deck + 1, originZ + 22)));
+        add("roof-stand", 30, () -> stand(client, new double[] {0.5, deck + 1.0, 20.5},
+                new double[] {0.5, deck + 1.5, 22.5}));
+        add("roof-open", 70, () -> use(client, new int[] {0, deck + 1, 22}, Direction.NORTH));
+        add("roof-view", 20, () -> page(client, HoloPage.VIEW));
+        add("roof-chase-shot", 60, () -> grab(client, "26b-roof-chase"));
+        for (int more = 0; more < 8; more++) {
+            add("roof-eyes-" + more, 14, () -> {
+                if (client.screen instanceof TacticalHoloScreen holo
+                        && !holo.harnessState().contains("camera=EYES")) {
+                    key(client, GLFW.GLFW_KEY_C);
+                }
+            });
+        }
+        add("roof-next", 10, () -> key(client, GLFW.GLFW_KEY_T));
+        add("roof-face", 6, () -> faceTarget(client));
+        add("roof-acquiring", 16, () -> grab(client, "27-view-acquiring"));
+        add("roof-acquiring-2", 60, () -> grab(client, "28-view-acquiring-later"));
+        add("roof-face-2", 6, () -> faceTarget(client));
+        add("roof-locked", 4, () -> grab(client, "29-view-locked"));
+        add("roof-fire", 5, () -> key(client, GLFW.GLFW_KEY_SPACE));
+        add("roof-fire-shot", 30, () -> grab(client, "30-view-fire"));
+        add("roof-next-2", 12, () -> key(client, GLFW.GLFW_KEY_T));
+        add("roof-fly", 30, () -> grab(client, "31-view-next-target-flying"));
+        add("roof-face-3", 40, () -> faceTarget(client));
+        add("roof-next-shot", 30, () -> grab(client, "32-view-next-target"));
+        add("roof-battlespace", 40, () -> page(client, HoloPage.BATTLESPACE));
+        add("roof-battlespace-shot", 4, () -> grab(client, "33-battlespace-from-the-roof"));
+        // Issue #505's other surfaces, with live reports: the console's screen is put away with setScreen(null), which
+        // tells the server nothing, so the seat stays at Tactical and keeps being sent its picture, as when a player
+        // looks up from the console (verification/hud-cleanup does the same).
+        add("hud-hide", 10, () -> client.setScreen(null));
+        add("hud-face", 30, () -> faceTarget(client));
+        add("hud-shot", 20, () -> grab(client, "34-hud-holotank"));
+        add("roof-close", 10, () -> client.player.closeContainer());
+        // The main viewscreen across the bridge's front wall, with the reticle in its own picture, while the player
+        // is seated at the bridge's Tactical console and looks up at the screen.
+        add("screen-tactical", 40, () -> stand(client, new double[] {2.5, 2.0, 15.2},
+                new double[] {2.5, 2.5, 16.5}));
+        add("screen-open", 60, () -> use(client, new int[] {2, 2, 16}, Direction.NORTH));
+        add("screen-designate", 60, () -> key(client, GLFW.GLFW_KEY_T));
+        add("screen-hide", 10, () -> {
+            hidden = client.screen instanceof TacticalHoloScreen holo ? holo : null;
+            client.setScreen(null);
+        });
+        add("screen-look", 60, () -> stand(client, new double[] {2.5, 2.0, 14.6},
+                new double[] {0.5, 3.8, 19.0}));
+        // The HUD hidden (F1) so nothing lies over the picture; the designation stepped from the put-away console, so
+        // at least one still has the selected contact inside the picture, where it wears the reticle (one off its edge
+        // keeps the overlay's edge arrow).
+        add("screen-gui-off", 10, () -> client.options.hideGui = true);
+        add("screen-shot", 40, () -> grab(client, "35-viewscreen-reticle"));
+        for (int next = 0; next < 3; next++) {
+            final int n = next;
+            add("screen-next-" + n, 70, () -> {
+                if (hidden != null) {
+                    hidden.keyPressed(GLFW.GLFW_KEY_T, 0, 0);
+                    hidden.keyReleased(GLFW.GLFW_KEY_T, 0, 0);
+                }
+            });
+            add("screen-next-shot-" + n, 4, () -> grab(client, "35" + (char) ('b' + n) + "-viewscreen-reticle"));
+        }
+        add("screen-gui-on", 4, () -> {
+            client.options.hideGui = false;
+            kept = dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState.current().orElse(null);
+        });
+        add("screen-close", 10, () -> client.player.closeContainer());
+        // The Tactical console's own monitor face, from where its operator would walk up to it.
+        add("monitor-stand", 40, () -> stand(client, new double[] {2.5, 2.0, 14.2},
+                new double[] {2.5, 2.7, 16.5}));
+        add("monitor-shot", 30, () -> grab(client, "36-tactical-monitor"));
+        // The Science console from its own seat's report.
+        add("science-stand", 40, () -> stand(client, new double[] {-3.3, 2.0, 14.5},
+                new double[] {-5.0, 2.6, 14.5}));
+        add("science-open", 80, () -> use(client, new int[] {-5, 2, 14}, Direction.EAST));
+        add("science-shot", 40, () -> grab(client, "37-science-console"));
+        add("science-close", 10, () -> client.player.closeContainer());
+        // 37b, a harness substitution named in the README: a Science officer sees the ship's Tactical target when
+        // somebody is seated at Tactical, which one player cannot be while at Science. The Tactical seat's report,
+        // kept as it left the console, is handed to the client as the ship's picture, as the server sends it.
+        add("science-ship-picture", 2, () -> shipPicture = kept);
+        add("science-open-2", 80, () -> use(client, new int[] {-5, 2, 14}, Direction.EAST));
+        add("science-shot-2", 40, () -> grab(client, "37b-science-tactical-target"));
+        add("science-close-2", 10, () -> {
+            shipPicture = null;
+            client.player.closeContainer();
+        });
+    }
+
+    /** Turns the player's head to the designated contact's believed position, as a drag on the view would. */
+    private static void faceTarget(Minecraft client) {
+        dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState.current().ifPresent(report -> {
+            for (dev.voidcraft.client.hud.OverlayContact contact
+                    : dev.voidcraft.client.hud.OverlayContacts.of(report).contacts()) {
+                if (contact.selected() && contact.positioned()) {
+                    Vec3 eye = client.player.getEyePosition();
+                    double dx = contact.positionX() - eye.x;
+                    double dy = contact.positionY() - eye.y;
+                    double dz = contact.positionZ() - eye.z;
+                    double yaw = Math.toDegrees(Math.atan2(-dx, dz)) + 8.0;
+                    double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))) - 4.0;
+                    command(client, String.format(Locale.ROOT, "tp @s ~ ~ ~ %.2f %.2f", yaw, pitch));
+                    LOGGER.info("{} facing contact {} at {} m", TAG, contact.token().value(),
+                            Math.round(Math.sqrt(dx * dx + dy * dy + dz * dz)));
+                }
+            }
+        });
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, action));
+    }
+
+    // ------------------------------------------------------------------ hands and eyes
+
+    private static void key(Minecraft client, int keyCode) {
+        if (client.screen instanceof TacticalHoloScreen holo) {
+            holo.keyPressed(keyCode, 0, 0);
+            holo.keyReleased(keyCode, 0, 0);
+        } else {
+            LOGGER.warn("{} key {} with no holo console open", TAG, keyCode);
+        }
+    }
+
+    /** A drag on the middle of the glass: press, move, let go, as the mouse does. */
+    private static void drag(Minecraft client, double dx, double dy) {
+        if (client.screen instanceof TacticalHoloScreen holo) {
+            double x = client.getWindow().getGuiScaledWidth() / 2.0;
+            double y = client.getWindow().getGuiScaledHeight() / 2.0;
+            double scale = client.getWindow().getGuiScale();
+            holo.mouseClicked(x, y, 0);
+            holo.mouseDragged(x + dx / scale, y + dy / scale, 0, dx / scale, dy / scale);
+            holo.mouseReleased(x + dx / scale, y + dy / scale, 0);
+        } else {
+            LOGGER.warn("{} drag with no holo console open", TAG);
+        }
+    }
+
+    private static void page(Minecraft client, HoloPage page) {
+        if (client.screen instanceof TacticalHoloScreen holo) {
+            holo.show(page);
+        } else {
+            LOGGER.warn("{} page {} with no holo console open", TAG, page);
+        }
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        Vector3d at = from.get();
+        Vector3d look = to.get();
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client, int[] cell, Direction face) {
+        BlockPos pos = new BlockPos(originX + cell[0], originY + cell[1], originZ + cell[2]);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {}", TAG, pos, result);
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        shots++;
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

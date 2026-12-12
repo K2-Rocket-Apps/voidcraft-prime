@@ -1,0 +1,19 @@
+{
+  "passed": false,
+  "speeds": [
+    {
+      "target": 50,
+      "measured": 53.274001586139555,
+      "placements": 10,
+      "inventory": 10,
+      "consoles": 10,
+      "discovered": 13
+    }
+  ],
+  "findings": [
+    "Missing verified gravity-generator removal control",
+    "50 m/s missing an installed Endeavour console",
+    "50 m/s incomplete console renewal, control or departure proof",
+    "Action trace contains an explicit failure or unverified UI/path gap"
+  ]
+}

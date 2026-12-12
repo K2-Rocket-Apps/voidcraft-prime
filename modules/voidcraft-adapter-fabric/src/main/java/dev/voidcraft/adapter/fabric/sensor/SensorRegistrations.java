@@ -26,10 +26,18 @@ public final class SensorRegistrations {
             array(MapColor.COLOR_LIGHT_BLUE, 2.25f, 7.0f, ComponentGrade.LIGHT);
     public static final Block SEARCH_ARRAY_CAPITAL_BLOCK =
             array(MapColor.COLOR_LIGHT_BLUE, 4.5f, 13.5f, ComponentGrade.CAPITAL);
+    public static final Block SEARCH_ARRAY_SUPERCAPITAL_BLOCK =
+            array(MapColor.COLOR_LIGHT_BLUE, 4.5f, 13.5f, ComponentGrade.SUPERCAPITAL);
+    public static final Block SEARCH_ARRAY_STRATEGIC_BLOCK =
+            array(MapColor.COLOR_LIGHT_BLUE, 4.5f, 13.5f, ComponentGrade.STRATEGIC);
     public static final Block SURVEY_ARRAY_LIGHT_BLOCK =
             array(MapColor.COLOR_PURPLE, 2.25f, 7.0f, ComponentGrade.LIGHT);
     public static final Block SURVEY_ARRAY_CAPITAL_BLOCK =
             array(MapColor.COLOR_PURPLE, 4.5f, 13.5f, ComponentGrade.CAPITAL);
+    public static final Block SURVEY_ARRAY_SUPERCAPITAL_BLOCK =
+            array(MapColor.COLOR_PURPLE, 4.5f, 13.5f, ComponentGrade.SUPERCAPITAL);
+    public static final Block SURVEY_ARRAY_STRATEGIC_BLOCK =
+            array(MapColor.COLOR_PURPLE, 4.5f, 13.5f, ComponentGrade.STRATEGIC);
 
     private SensorRegistrations() {
     }
@@ -40,15 +48,23 @@ public final class SensorRegistrations {
         registerBlock(SensorIds.SURVEY_ARRAY, SURVEY_ARRAY_BLOCK);
         registerBlock(SensorIds.SEARCH_ARRAY_LIGHT, SEARCH_ARRAY_LIGHT_BLOCK);
         registerBlock(SensorIds.SEARCH_ARRAY_CAPITAL, SEARCH_ARRAY_CAPITAL_BLOCK);
+        registerBlock(SensorIds.SEARCH_ARRAY_SUPERCAPITAL, SEARCH_ARRAY_SUPERCAPITAL_BLOCK);
+        registerBlock(SensorIds.SEARCH_ARRAY_STRATEGIC, SEARCH_ARRAY_STRATEGIC_BLOCK);
         registerBlock(SensorIds.SURVEY_ARRAY_LIGHT, SURVEY_ARRAY_LIGHT_BLOCK);
         registerBlock(SensorIds.SURVEY_ARRAY_CAPITAL, SURVEY_ARRAY_CAPITAL_BLOCK);
+        registerBlock(SensorIds.SURVEY_ARRAY_SUPERCAPITAL, SURVEY_ARRAY_SUPERCAPITAL_BLOCK);
+        registerBlock(SensorIds.SURVEY_ARRAY_STRATEGIC, SURVEY_ARRAY_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(SEARCH_ARRAY_BLOCK);
             entries.accept(SURVEY_ARRAY_BLOCK);
             entries.accept(SEARCH_ARRAY_LIGHT_BLOCK);
             entries.accept(SEARCH_ARRAY_CAPITAL_BLOCK);
+            entries.accept(SEARCH_ARRAY_SUPERCAPITAL_BLOCK);
+            entries.accept(SEARCH_ARRAY_STRATEGIC_BLOCK);
             entries.accept(SURVEY_ARRAY_LIGHT_BLOCK);
             entries.accept(SURVEY_ARRAY_CAPITAL_BLOCK);
+            entries.accept(SURVEY_ARRAY_SUPERCAPITAL_BLOCK);
+            entries.accept(SURVEY_ARRAY_STRATEGIC_BLOCK);
         });
     }
 

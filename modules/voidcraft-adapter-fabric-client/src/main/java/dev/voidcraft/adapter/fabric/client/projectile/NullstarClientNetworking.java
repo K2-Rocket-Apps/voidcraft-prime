@@ -1,8 +1,13 @@
 package dev.voidcraft.adapter.fabric.client.projectile;
 
+import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.projectile.NullstarDetonatePacket;
 import dev.voidcraft.adapter.fabric.projectile.NullstarWaveEndPacket;
 import dev.voidcraft.adapter.fabric.projectile.NullstarWaveProgressPacket;
+import dev.voidcraft.client.audio.CombatAudio;
+import dev.voidcraft.client.audio.SoundSet;
 import dev.voidcraft.model.component.ComponentGrade;
 import java.util.List;
 import java.util.Optional;
@@ -75,12 +80,20 @@ public final class NullstarClientNetworking {
         float scale = switch (grade.get()) {
             case LIGHT -> 1.0f;
             case STANDARD -> 2.0f;
-            case CAPITAL -> 4.0f;
+            case CAPITAL -> 3.0f;
+            case SUPERCAPITAL -> 5.0f;
+            case STRATEGIC -> 6.0f;
         };
-        client.level.playLocalSound(p.worldX(), p.worldY(), p.worldZ(), SoundEvents.WARDEN_SONIC_BOOM,
-                SoundSource.BLOCKS, 4.0f * scale, 0.6f, false);
-        client.level.playLocalSound(p.worldX(), p.worldY(), p.worldZ(), SoundEvents.GENERIC_EXPLODE,
-                SoundSource.BLOCKS, 6.0f * scale, 0.5f, false);
+        if (SoundSetHolder.get() == SoundSet.CLASSIC) {
+            // The classic set is what this played before the Nullstar had a cue of its own.
+            client.level.playLocalSound(p.worldX(), p.worldY(), p.worldZ(), SoundEvents.WARDEN_SONIC_BOOM,
+                    SoundSource.BLOCKS, 4.0f * scale, 0.6f, false);
+            client.level.playLocalSound(p.worldX(), p.worldY(), p.worldZ(), SoundEvents.GENERIC_EXPLODE,
+                    SoundSource.BLOCKS, 6.0f * scale, 0.5f, false);
+        } else {
+            CombatAudio.nullstarDetonation(grade.get(), AccessibilityHolder.get()).ifPresent(play ->
+                    CombatAudioClient.play(client.level, play, p.worldX(), p.worldY(), p.worldZ()));
+        }
         client.level.addParticle(ParticleTypes.EXPLOSION_EMITTER, p.worldX(), p.worldY(), p.worldZ(), 0, 0, 0);
         client.level.addParticle(ParticleTypes.FLASH, p.worldX(), p.worldY(), p.worldZ(), 0, 0, 0);
     }
@@ -100,8 +113,16 @@ public final class NullstarClientNetworking {
                     x, y, z, 0, 0.05, 0);
         }
         if (samples > 0 && p.brokenSinceLast() > 0 && NullstarFxState.tick() % 10 == 0) {
-            client.level.playLocalSound(c.get(0) + 0.5, c.get(1) + 0.5, c.get(2) + 0.5,
-                    SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 2.0f, 0.8f, false);
+            if (SoundSetHolder.get() == SoundSet.CLASSIC) {
+                client.level.playLocalSound(c.get(0) + 0.5, c.get(1) + 0.5, c.get(2) + 0.5,
+                        SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 2.0f, 0.8f, false);
+            } else {
+                double x = c.get(0) + 0.5;
+                double y = c.get(1) + 0.5;
+                double z = c.get(2) + 0.5;
+                CombatAudio.nullstarWave(AccessibilityHolder.get()).ifPresent(play ->
+                        CombatAudioClient.play(client.level, play, x, y, z));
+            }
         }
     }
 }

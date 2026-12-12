@@ -137,6 +137,36 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         for (HelmConsolePanel.Placed key : HelmConsolePanel.pageKeys(page)) {
             addKey(key);
         }
+        if (page == HelmConsolePanel.Page.NAV) {
+            // Issue #42 (ADR-0169 D7): the star map, over the console, as the chat line is.
+            HelmConsolePanel.Slot map = HelmConsolePanel.starMapKey();
+            // Issue #43 (ADR-0171 D9): the star map key gives the end of its row to the warp drive's panel, which opens
+            // over the console as the map does.
+            int warpWidth = Math.max(40, map.width() / 3);
+            addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.helm.star_map"),
+                    b -> openStarMap())
+                    .bounds(leftPos + map.x(), topPos + map.y(), map.width() - warpWidth - 3, map.height())
+                    .tooltip(Tooltip.create(Component.translatable("voidcraft.helm.star_map.tooltip")))
+                    .build());
+            addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.warp.panel.key"),
+                    b -> openWarp())
+                    .bounds(leftPos + map.x() + map.width() - warpWidth, topPos + map.y(), warpWidth, map.height())
+                    .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.key.tooltip")))
+                    .build());
+        }
+    }
+
+    private void openWarp() {
+        if (minecraft != null) {
+            minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen(this,
+                    dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen.From.HELM));
+        }
+    }
+
+    private void openStarMap() {
+        if (minecraft != null) {
+            minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.navigation.HelmNavigationMapScreen(this));
+        }
     }
 
     private void flightView(boolean value) {
@@ -392,7 +422,9 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                 autopilot,
                 keypad,
                 navTarget,
-                tow);
+                tow,
+                (menu.status(BridgeStationBlockEntity.HELM_IDX_ASSISTS)
+                        & BridgeStationBlockEntity.HELM_ASSIST_FINE_HOVER) != 0);
     }
 
     private HelmNavReadings.Axis axis(int flags, int axis, int index) {
@@ -503,6 +535,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         if (HelmFlightView.on()) {
             // No dimmed background and no panel: the world, from the chase camera, is the point.
             renderFlightView(graphics);
+            drawImpact(graphics, height / 4);
             return;
         }
         renderBackground(graphics);
@@ -517,5 +550,37 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                     mouseX, mouseY);
         }
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        drawImpact(graphics, Math.max(2, topPos - 12));
+    }
+
+    /**
+     * Issue #685 (E3): her hull's last collision, in the words of a fire result ({@code IMPACT: FWD HULL 12.4 m/s}),
+     * for the ten seconds the server keeps sending it, and above it her collision warning. Text, so it reads with
+     * colour and motion turned off.
+     */
+    private void drawImpact(GuiGraphics graphics, int y) {
+        Optional<dev.voidcraft.contract.bridge.HelmStationProjection> helm = currentShip()
+                .flatMap(BridgeReadoutClientState::readout)
+                .filter(BridgeReadoutProjection::available)
+                .map(BridgeReadoutProjection::helm);
+        Optional<dev.voidcraft.contract.bridge.HelmImpactProjection> impact =
+                helm.flatMap(dev.voidcraft.contract.bridge.HelmStationProjection::lastImpact);
+        if (impact.isPresent()) {
+            int colour = impact.get().scrape() ? 0xFFFFB000 : 0xFFFF4040;
+            graphics.drawCenteredString(font, impact.get().words(), width / 2, y, colour);
+            y -= 11;
+        }
+        // Issue #685 (E3): the collision warning, red for COLLISION, amber for CAUTION, grey for ground with no data.
+        Optional<dev.voidcraft.contract.bridge.HelmWarningProjection> warning =
+                helm.flatMap(dev.voidcraft.contract.bridge.HelmStationProjection::warning)
+                        .filter(dev.voidcraft.contract.bridge.HelmWarningProjection::shown);
+        if (warning.isPresent()) {
+            int colour = switch (warning.get().band()) {
+                case COLLISION -> 0xFFFF4040;
+                case CAUTION -> 0xFFFFB000;
+                case CLEAR -> 0xFFA0A0A0;
+            };
+            graphics.drawCenteredString(font, warning.get().words(), width / 2, Math.max(2, y), colour);
+        }
     }
 }

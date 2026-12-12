@@ -206,7 +206,18 @@ it, and returns to it when sent:
 /helm cruise                    # keep going ahead, level, until told otherwise
 /helm autopilot approach [standoff]
 /helm autopilot follow [standoff]   # standoff in metres, 10 to 2000, 60 by default
+/helm orbit enter [<face> <u> <v>]  # near Earth, the Moon or Mars: be inserted into its upper orbit (Issue #41)
+/helm orbit leave                   # in a planet's upper orbit (23.2 km up on Earth): be released into space
+/helm orbit cancel                  # withdraw the request, or cancel the crossing before it moves her
 ```
+
+`/helm orbit` submits `voidcraft:nav.planet_transition` ([ADR-0170](decisions/0170-production-planet-handoff.md)).
+The server decides where she goes, and which body: the one whose surface world she is in, or in space the one whose
+drawn face she is nearest, preferring one whose rendezvous range she is in (290 km above Earth's face, 100 km for the
+Moon, 154 km for Mars; ADR-0170 A6). A refusal (out of range, wrong region, an engaged autopilot or a tractor link, a
+transport in flight, restyled blocks, too many aboard, another crossing in hand) is named in a panel at the top of
+the screen, which also shows each stage of the crossing and its progress, and on the loading screen while the world
+changes. Climbing past 46,528 m above a face releases her into space on its own.
 
 `/helm` is not a developer command: any player may use it, but only while seated at a Helm console
 and holding its lease, and it goes through the same station pipeline as the keys.
@@ -219,19 +230,47 @@ Tactical's designation: the Helm holds FLIGHT and NAVIGATION, not fire control. 
 its token and believed range, or `LOST` once the seat can no longer navigate by it. APPROACH and FOLLOW
 steer on what the seat believes about the contact, not on where it really is.
 
+## Star map
+
+**STAR MAP**, under the keypad on the NAV page, opens the ship's navigation charts over the console (Issue #42,
+[ADR-0169](decisions/0169-navigation-destinations-routes-and-helm-map.md)): the galaxy down to a planet's orbits and
+surface targets, what the ship knows of each, and the FASTEST and SAFEST routes to any charted place, leg by leg, with
+distance, time, warp and energy. The seat and its lease are kept while the map is up. Only the seat holding the Helm can
+**CONFIRM** a route, which the server plans again from the ship's own charts; the route is the ship's, so every Helm
+sees it. **LIST** shows the whole map as text. See [`navigation.md`](navigation.md).
+
 ## Weight support: lifting off and holding altitude
 
 Every key arms the **hover** assist (the Assists row reads `HOVER`). It asks the ship's actuators for
 one gravity straight up in the world, on top of whatever the key asks for, so:
 
-- **Up and Down climb and sink at a steady 10 m/s** while held (live: without a limit Up reached
-  51 m/s, and Down fell at 50 m/s until her pilot was out of the Helm's reach and she hit the ground).
+- **On the Endeavours, Up and Down climb and sink at full power** while held: her lift engines on the way up (less a
+  15 % reserve so she can still hold herself level; tilted past 3° she stops asking for more than her weight until
+  she levels), and on the way down a free fall. Releasing the key brakes a climb with gravity and her dorsal mains,
+  and a sink with her full lift. The throttle scales it and sets her climb speed
+  (500 m/s times the lever: 10 % is a 50 m/s climb). **Fine Hover** (FLIGHT page, beside Balance; the throttle
+  readout says `FINE` while it is on) toggles the precise hover for landing and positioning: Up and Down at a steady
+  10 m/s, times the throttle, exactly as before. Every other Helm starts in Fine Hover and flies as it always has; the Endeavours' fit-out
+  switches theirs to full power, and any pilot can toggle either way. The mode, like the throttle, is not saved across
+  a server restart. The autopilot always flies its vertical on the Fine Hover rate
+  ([ADR-0064](decisions/0064-lift-engines-and-weight-support.md) Amendment 1). The old 10 m/s limit was there
+  because a fast climb carried her pilot out of the Helm's reach; crew reach, gravity holds and block use are now
+  measured in her own frame (ADR-0079 Amendment 1), and the live runs in `verification/moving-endeavour/` walk,
+  place blocks and work every console while she climbs and sinks at speed.
+  **In Fine Hover, in clear air, the 10 m/s rises** ([ADR-0170](decisions/0170-production-planet-handoff.md)
+  Amendment 1, `ClearAirCorridor`): above the world's build height and 256 m (y 576 in the Overworld), where no block
+  can stand, a held Up or Down flies `min(200, sqrt(10² + 2·B·h))` m/s at `h` metres above that floor, a braking curve
+  that brings a descending hull back to 10 m/s exactly at the floor, so a descent from an orbital insertion at 44 km
+  takes about six minutes and lands at 10 m/s. `B` is at most 1 m/s² and never more than half the lift she has to
+  spare (a hull with none keeps 10 m/s). Full power ignores it, the autopilot does not fly it, and space is unchanged.
+  `inspect flight` line `1a nav:` ends `climbLimit=` with the limit where she is.
 - **Up** from rest on a pad lifts her straight off — no forward speed needed — as long as she has
   something that pushes up (the Endeavour has twenty-four ventral lift engines in her keel,
   `voidcraft:lift_engine`, 60 MN against about 24.5 MN of weight).
 - **All Stop** centres the stick and holds her altitude: with Up and Down released, hover damps her
   climb or sink rate out (live: without it one Up press left her climbing at 36 m/s through two
-  thousand metres). Horizontal speed still coasts. **Down** eases her lift until she sinks at a steady
+  thousand metres), braking a fast climb with gravity and her downward thrust together and a fast sink with
+  her full lift. Horizontal speed still coasts. In Fine Hover **Down** eases her lift until she sinks at a steady
   10 m/s, then carries her whole weight on the way down; **Emergency Stop** damps her to rest in the air,
   level, still carrying her weight.
 - **Yaw keys turn her at a steady rate** (about 14° a second) while held, rather than spinning her
@@ -268,7 +307,7 @@ needs switching by hand.
 In space there is no weight to carry and nothing that will ever slow her, so hover holds her **still**
 instead of carrying her:
 
-- **Up and Down** climb and sink at the same steady 10 m/s, and **letting go stops her where she is**,
+- **Up and Down** climb and sink at full power (or a steady 10 m/s in Fine Hover), and **letting go stops her where she is**,
   as in the overworld. With no gravity to bring a climb back, the hold brakes it with thrusters that
   push **down**.
 - **All Stop** holds her at rest, not only at her altitude: with no translation key held, the hold damps
@@ -293,6 +332,16 @@ instead of carrying her:
 `SpaceHoldIntegrationTest` flies the Endeavour and the Strake in space: Up, All Stop, Down, All Stop, and she
 must stop and stay. `scripts/space-hold-smoke.sh` flies the same on a real server with a real client, and the
 Tempest too with `SPACE_HOLD_TEMPEST=1`.
+
+## Collision warning and impact (Issue #685)
+
+Above the panel (and in the flight view) the Helm shows two lines from the server, in text so they read with colour and
+motion turned off:
+
+- the warning: `CAUTION`/`COLLISION` `CONTACT`/`TERRAIN`, the time to contact and the closing speed, or
+  `TERRAIN NO DATA` when the ground ahead is not loaded. Contacts are only those her own sensors hold; a cloaked ship
+  gives no warning. See [`collisions.md`](collisions.md) ("Crew alerts").
+- the result of her last collision for ten seconds: `IMPACT: FWD HULL 12.4 m/s`, or `SCRAPE: ...` for a slide.
 
 ## Where every value comes from
 

@@ -48,6 +48,11 @@ import java.util.Set;
 @CalledOn(ThreadRole.GAME)
 public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
 
+    /** The largest per-wave break budget any class's tuning carries. */
+    private static final int HIGHEST_BREAKS_PER_TICK = java.util.Arrays.stream(
+                    dev.voidcraft.model.component.ComponentGrade.values())
+            .mapToInt(grade -> NullstarTuning.of(grade).breaksPerTick()).max().orElseThrow();
+
     /** Most bodies one crew sweep may strike. */
     public static final int MAX_BODIES_PER_SWEEP = 16;
     /** Progress events go out every this many wave ticks. */
@@ -133,7 +138,8 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
             seen.addAll(waves.keySet());
         }
         NullstarTuning tuning = NullstarTuning.of(request.grade());
-        waves.put(request.key(), new Wave(request, tuning, NullstarFrontier.start(request.origin(), tuning, catalog)));
+        NullstarFrontier frontier = NullstarFrontier.start(request.origin(), tuning, catalog, request.conduit());
+        waves.put(request.key(), new Wave(request, tuning, frontier));
     }
 
     @Override
@@ -190,9 +196,8 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
     private void adapt() {
         double ms = health.averageTickMillis();
         if (ms > NullstarTuning.ADAPTIVE_HALVE_MS) {
-            // Highest base is the capital's; stop once even it sits on the floor.
-            if ((NullstarTuning.of(dev.voidcraft.model.component.ComponentGrade.CAPITAL).breaksPerTick()
-                    >> (adaptiveShift + 1)) >= NullstarTuning.MIN_BREAKS_PER_TICK) {
+            // Stop once even the highest class's base (strategic since ADR-0174) sits on the floor.
+            if ((HIGHEST_BREAKS_PER_TICK >> (adaptiveShift + 1)) >= NullstarTuning.MIN_BREAKS_PER_TICK) {
                 adaptiveShift++;
             }
         } else if (ms < NullstarTuning.ADAPTIVE_RESTORE_MS && adaptiveShift > 0) {
@@ -240,6 +245,10 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
                 w.sawHeld = true;
             }
             for (NullstarFrontier.ShipTouch t : s.shipTouches()) {
+                if (w.request.spared().filter(t.ship()::equals).isPresent()) {
+                    // The launcher of a round that went off before it armed: the arming delay protects her.
+                    continue;
+                }
                 w.ships.putIfAbsent(t.ship(), new int[] {0});
                 w.shipCells.putIfAbsent(t.ship(), t.firstCell());
             }
@@ -294,6 +303,12 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
     }
 
     private Optional<Bucket> endReason(Wave w, NullstarFrontier.Step s) {
+        if (splashing(w) && (w.ledger.pool() > 0 || w.ledger.inFlight() > 0)
+                && w.age < w.tuning.maxWaveTicks()) {
+            // A ship the wave reached is still being splashed from this pool: the terrain frontier running out
+            // does not end the shockwave inside her, and its leftover must not be dissipated under her.
+            return Optional.empty();
+        }
         if (s != null && s.exhausted()) {
             switch (s.reason()) {
                 case RADIUS -> {
@@ -318,6 +333,15 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
             return Optional.of(Bucket.DISSIPATED_TICK_CAP);
         }
         return Optional.empty();
+    }
+
+    private static boolean splashing(Wave w) {
+        for (int[] pulses : w.ships.values()) {
+            if (pulses[0] >= 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void splashShips(Wave w) {

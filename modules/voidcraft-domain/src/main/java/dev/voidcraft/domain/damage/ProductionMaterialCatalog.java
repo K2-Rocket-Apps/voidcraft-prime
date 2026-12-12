@@ -134,6 +134,15 @@ public final class ProductionMaterialCatalog {
         registerVoidcraft(catalog, "capital_hull_plate", inert("capital_hull_plate", 24, 8, 20));
         registerVoidcraft(catalog, "hull_marking", hull);
         registerVoidcraft(catalog, "hull_marking_light", hull);
+        // ADR-0174: the supercapital and strategic hull materials. Armour defeats leave slag, plate defeats leave air,
+        // as at capital. Destroy costs (armour + toughness x integrity): 9,376 and 816 supercapital, 37,264 and 3,192
+        // strategic; StrategicArmourMaterialTest holds them against the shipped weapon tuning.
+        registerVoidcraft(catalog, "supercapital_armor", new MaterialProfile(
+                new MaterialId("voidcraft", "supercapital_armor"), 192, 48, 160, slag));
+        registerVoidcraft(catalog, "supercapital_hull_plate", inert("supercapital_hull_plate", 48, 16, 48));
+        registerVoidcraft(catalog, "strategic_armor", new MaterialProfile(
+                new MaterialId("voidcraft", "strategic_armor"), 384, 96, 400, slag));
+        registerVoidcraft(catalog, "strategic_hull_plate", inert("strategic_hull_plate", 96, 32, 120));
     }
 
     private static void registerVoidcraft(MaterialCatalog catalog, String path, MaterialProfile profile) {
@@ -215,6 +224,10 @@ public final class ProductionMaterialCatalog {
                 "nullstar_launcher",
                 "nullstar_launcher_light",
                 "nullstar_launcher_capital",
+                // Issue #716: the flak cannon, priced as a weapon mount.
+                "flak_cannon",
+                "flak_cannon_light",
+                "flak_cannon_capital",
                 // ADR-0081 D1: the light and capital tractor emitters, priced as the standard one.
                 "tractor_emitter_light",
                 "tractor_emitter_capital")) {
@@ -236,6 +249,10 @@ public final class ProductionMaterialCatalog {
         catalog.register(new BlockTypeId("voidcraft", "gravity_generator"), system);
         // Its capital class (Issue #279) is priced like it, as every class variant is its family's.
         catalog.register(new BlockTypeId("voidcraft", "gravity_generator_capital"), system);
+        // ADR-0171: a warp coil is a ship system; a hit that takes one out drops her out of warp.
+        catalog.register(new BlockTypeId("voidcraft", "warp_coil_light"), system);
+        catalog.register(new BlockTypeId("voidcraft", "warp_coil"), system);
+        catalog.register(new BlockTypeId("voidcraft", "warp_coil_capital"), system);
         // ADR-0076: a hangar console is a bridge fitting like any other console.
         catalog.register(new BlockTypeId("voidcraft", "hangar_console"), system);
         // ADR-0136: a computer core carries a 100-point health record, like the hull camera, so a hit can leave it
@@ -265,6 +282,18 @@ public final class ProductionMaterialCatalog {
                 "transporter_inhibitor", "transporter_inhibitor_light", "transporter_inhibitor_capital",
                 "holo_projector", "holo_projector_capital")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
+        }
+        // ADR-0174: the supercapital and strategic variants of every family priced above, and the heavy power trunk,
+        // take the same ship_system row their standard block does, as Issue #271's variants do. The class shows in
+        // the component's hit points (600 and 1,500), not in the block cell a beam has to cut through.
+        for (String family : List.of(
+                "power_conduit", "power_storage", "reactor_core", "shield_emitter", "search_array", "survey_array",
+                "thruster", "main_engine", "lift_engine", "beam_mount", "spinal_mount", "launcher_mount",
+                "launcher_magazine", "pointdefense_mount", "phaser_array", "nullstar_launcher", "flak_cannon",
+                "tractor_emitter", "gravity_generator", "warp_coil", "hull_field_emitter", "cloaking_device",
+                "transporter_core", "pattern_buffer", "transporter_inhibitor", "holo_projector")) {
+            catalog.register(new BlockTypeId("voidcraft", family + "_supercapital"), system);
+            catalog.register(new BlockTypeId("voidcraft", family + "_strategic"), system);
         }
         // An emergency breach field is not a material at all: a hit on it is taken from the field's own integrity
         // before the walk, which then passes through its cells as the hole they are.

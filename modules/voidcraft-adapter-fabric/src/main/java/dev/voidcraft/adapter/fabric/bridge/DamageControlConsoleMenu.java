@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.adapter.fabric.drone.DroneConsoleSeat;
+
 import java.util.Optional;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -8,15 +10,15 @@ import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * The synced menu behind the Damage Control console screen. Read-only: {@link #clickMenuButton}
- * still forwards to {@link BridgeStationBlockEntity#handleButton}, matching every other console's
- * menu shape, but Damage Control's repair and hazard-suppression surface is a physical tool
- * interaction, not a station command (see {@code DamageControlStationProjector}'s javadoc), so
- * every button id is a no-op. Its live hazard/repair task list travels the {@code
- * voidcraft:bridge_readout} channel, not this {@link ContainerData}.
- */
-public final class DamageControlConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
+/** Open Damage Control seat, including the repair-drone controls and scoped telemetry. */
+public final class DamageControlConsoleMenu extends AbstractContainerMenu implements DroneConsoleSeat {
+
+    private final State drones = new State();
+
+    @Override
+    public State drones() {
+        return drones;
+    }
 
     private final ContainerData data;
     @Nullable

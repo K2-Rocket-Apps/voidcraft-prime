@@ -24,6 +24,7 @@ import dev.voidcraft.model.weapon.WorldBlockImpactPort;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.damage.DamageConfig;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
@@ -54,8 +55,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** The projectile's first physical contact decides both detonation and presentation. */
 class ProjectileWorldBlockCollisionTest {
@@ -76,6 +81,73 @@ class ProjectileWorldBlockCollisionTest {
     private final List<ProjectileImpactEvent> impacts = new ArrayList<>();
     private final List<ProjectileDudEvent> shipDuds = new ArrayList<>();
     private final List<ProjectileWorldDudEvent> worldDuds = new ArrayList<>();
+
+    @ParameterizedTest(name = "clear terrain at Y={1}, tuning {0}")
+    @MethodSource("outsideTerrainFlights")
+    void everyProjectileFamilyKeepsFlyingWhenTheTerrainPortReportsKnownEmptySpace(
+            ProjectileTuning tuning, double altitude) {
+        // The actual Fabric classification is covered by WorldTerrainRaycastTest. This is the
+        // independent domain half: no family may turn a clear port response into a height death.
+        double speed = tuning.propulsion().maxSpeedMetresPerTick()
+                / (ProjectileTuning.flakGrade(tuning).isPresent() ? 1.0 : 4.0);
+        WorldPoint muzzle = new WorldPoint(0.5, altitude, 0.5);
+        projectiles.spawn(DIMENSION, new ProjectileState(new ProjectileKey(1), OWNER, new ComponentKey(1),
+                tuning, Optional.empty(), muzzle, new WorldVector(0, speed, 0), 0,
+                LockQuality.NONE, ProjectilePhase.IN_FLIGHT, new TickStamp(12_000), 1)).orElseThrow();
+        for (long now = 12_000; now < 12_005; now++) {
+            assertTrue(tick(now).isEmpty());
+            assertTrue(projectiles.get(new ProjectileKey(1)).isAvailable());
+        }
+        assertTrue(projectiles.get(new ProjectileKey(1)).orElseThrow().position().y() > muzzle.y());
+        assertTrue(impacts.isEmpty());
+        assertTrue(worldDuds.isEmpty());
+        assertTrue(terrain.explosions.isEmpty());
+    }
+
+    private static Stream<Arguments> outsideTerrainFlights() {
+        List<ProjectileTuning> tunings = new ArrayList<>(List.of(ProjectileTuning.torpedoDefaults(),
+                ProjectileTuning.heavyTorpedoDefaults(), ProjectileTuning.missileDefaults()));
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            tunings.add(ProjectileTuning.nullstarUnguided(grade));
+            tunings.add(ProjectileTuning.flak(grade, 1000));
+        }
+        return tunings.stream().flatMap(tuning -> Stream.of(319.5, 639.5, 46_528.0, -400.0)
+                .map(y -> Arguments.of(tuning, y)));
+    }
+
+    @Test
+    void realShipSweepStillFindsAHullAboveTheOrdinaryTerrainCeiling() {
+        world.moveShip(TARGET, new WorldPoint(100, 700, 0));
+        ProjectileTuning tuning = new ProjectileTuning(new PropulsionSpec(20, 1, 3000, 2000),
+                new WarheadSpec(2000, 4, FuseKind.CONTACT, 0, 0), GuidanceMode.UNGUIDED);
+        projectiles.spawn(DIMENSION, new ProjectileState(new ProjectileKey(1), OWNER, new ComponentKey(1),
+                tuning, Optional.empty(), new WorldPoint(90, 700.5, 0.5), new WorldVector(20, 0, 0), 0,
+                LockQuality.NONE, ProjectilePhase.IN_FLIGHT, new TickStamp(0), 1)).orElseThrow();
+        assertEquals(1, tick(1).size());
+        assertEquals(1, impacts.size());
+        assertFalse(impacts.get(0).worldBlock());
+        assertEquals(700.5, impacts.get(0).position().y(), 1e-9);
+        assertTrue(worldDuds.isEmpty());
+    }
+
+    @Test
+    void realShieldSweepStillFindsAFieldAboveTheOrdinaryTerrainCeiling() {
+        world.moveShip(TARGET, new WorldPoint(100, 700, 0));
+        makeSystem(ship -> ship.equals(TARGET)
+                ? Optional.of(new ShieldFieldLookup.Field(
+                        ShieldFieldGeometry.standard(), Set.of(ShieldRegion.STARBOARD)))
+                : Optional.empty());
+        ProjectileTuning tuning = new ProjectileTuning(new PropulsionSpec(40, 1, 3000, 2000),
+                new WarheadSpec(2000, 4, FuseKind.CONTACT, 0, 0), GuidanceMode.UNGUIDED);
+        projectiles.spawn(DIMENSION, new ProjectileState(new ProjectileKey(1), OWNER, new ComponentKey(1),
+                tuning, Optional.empty(), new WorldPoint(60, 700.5, 0.5), new WorldVector(40, 0, 0), 0,
+                LockQuality.NONE, ProjectilePhase.IN_FLIGHT, new TickStamp(0), 1)).orElseThrow();
+        assertEquals(1, tick(1).size());
+        assertEquals(1, impacts.size());
+        assertFalse(impacts.get(0).worldBlock());
+        assertTrue(impacts.get(0).position().x() < 90.0);
+        assertTrue(worldDuds.isEmpty());
+    }
 
     @BeforeEach
     void setUp() {
@@ -131,42 +203,77 @@ class ProjectileWorldBlockCollisionTest {
     }
 
     @Test
-    void unarmedTorpedoStopsAtWorldBlockAsDud() {
+    void unarmedTorpedoExplodesOnANearWorldBlock() {
+        // 5 m out on its first tick, long before it arms: the arming delay guards only its own hull.
         terrain.solidAt(95.0);
         spawn(90.0, 8, 20, Optional.empty());
 
         assertTrue(tick(1L).isEmpty());
 
-        assertEquals(1, worldDuds.size());
-        assertEquals(new WorldPoint(95.0, 0.5, 0.5), worldDuds.get(0).point());
-        assertTrue(terrain.explosions.isEmpty());
-        assertTrue(impacts.isEmpty());
+        assertTrue(worldDuds.isEmpty(), "not a dud");
+        assertEquals(1, terrain.explosions.size());
+        assertEquals(new WorldPoint(95.0, 0.5, 0.5), terrain.explosions.get(0).hit().point());
+        assertEquals(1, impacts.size());
         assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable());
     }
 
     @Test
-    void crossingClearArmDistanceAfterWorldContactDoesNotArmEarly() {
-        terrain.solidAt(10.0);
-        // This tick flies 30 m, but the obstruction is only 10 m from launch.
-        spawn(0.0, 30, 20, Optional.empty());
+    void anUnarmedTorpedoBesideItsOwnHullIsStillADud() {
+        // Rock 2 m off the launcher's hull: a detonation there would catch her in its own blast, which is
+        // exactly what the arming delay is for, so the round stops as a dud instead.
+        terrain.solidAt(-997.0);
+        spawn(-998.5, 8, 20, Optional.empty());
 
         assertTrue(tick(1L).isEmpty());
 
         assertEquals(1, worldDuds.size());
-        assertEquals(new WorldPoint(10.0, 0.5, 0.5), worldDuds.get(0).point());
-        assertTrue(terrain.explosions.isEmpty());
+        assertTrue(terrain.explosions.isEmpty(), "no blast against her own hull");
+        assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable());
     }
 
     @Test
-    void crossingClearArmDistanceAfterHullContactDoesNotArmEarly() {
-        // The foreign hull is 19.5 m away; the 30 m tick arms only after passing it.
-        spawn(80.0, 30, 20, Optional.empty());
+    void anUnarmedTorpedoBesideItsOwnShieldBubbleIsStillADud() {
+        // Her hull is far behind, but the rock is 2 m outside her own bubble: the blast's shield ingress would
+        // charge her own face, so the unarmed round stops as a dud rather than drain her.
+        makeSystem(ship -> ship.equals(OWNER)
+                ? Optional.of(new ShieldFieldLookup.Field(
+                        ShieldFieldGeometry.standard(), Set.of(ShieldRegion.values())))
+                : Optional.empty());
+        double skin = -1000.0 + dev.voidcraft.model.shield.ShieldBubbleShape.around(ShieldFieldGeometry.standard())
+                .radii().x();
+        assertTrue(skin + 2.0 > -1000.0 + 10.0, "the rock is well clear of her blocks");
+        terrain.solidAt(Math.floor(skin + 2.0));
+        spawn(skin + 0.5, 8, 20, Optional.empty());
 
         assertTrue(tick(1L).isEmpty());
 
-        assertEquals(1, shipDuds.size());
-        assertEquals(99.5, shipDuds.get(0).point().x(), 1e-9);
-        assertTrue(impacts.isEmpty());
+        assertEquals(1, worldDuds.size());
+        assertTrue(terrain.explosions.isEmpty(), "no blast against her own shield");
+    }
+
+    @Test
+    void anUnarmedTorpedoTakesTheNearerOfAWorldBlockAndAHullAtPointBlank() {
+        terrain.solidAt(10.0);
+        // This tick flies 30 m; the obstruction is only 10 m from launch, nearer than the hull.
+        spawn(0.0, 30, 20, Optional.empty());
+
+        assertTrue(tick(1L).isEmpty());
+
+        assertTrue(worldDuds.isEmpty());
+        assertEquals(1, terrain.explosions.size());
+        assertEquals(new WorldPoint(10.0, 0.5, 0.5), terrain.explosions.get(0).hit().point());
+    }
+
+    @Test
+    void anUnarmedTorpedoDetonatesOnAForeignHullAtPointBlank() {
+        // The foreign hull is 19.5 m away, inside the 24 m clear-arm distance: it still takes the warhead.
+        spawn(80.0, 30, 20, Optional.empty());
+
+        var submitted = tick(1L);
+
+        assertTrue(shipDuds.isEmpty(), "not a dud");
+        assertEquals(1, submitted.size(), "a BLAST request against the hull it met");
+        assertEquals(1, impacts.size());
         assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable());
     }
 

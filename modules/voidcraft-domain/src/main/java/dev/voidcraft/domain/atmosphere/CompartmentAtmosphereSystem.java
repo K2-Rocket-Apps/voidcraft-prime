@@ -95,6 +95,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
     private final PowerAllocationSystem allocation;
     private final AtmosphereTuning tuning;
     private final Optional<BoundedCausalJournal> journal;
+    private final ExteriorAirPort exteriorAir;
     private final Map<ShipKey, ShipAtmosphere> ships = new LinkedHashMap<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     /** Ships still being built into the world; see {@link #holdArrival}. */
@@ -113,6 +114,22 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
             PowerAllocationSystem allocation,
             AtmosphereTuning tuning,
             Optional<BoundedCausalJournal> journal) {
+        this(topology, components, allocation, tuning, journal, ExteriorAirPort.VACUUM);
+    }
+
+    /**
+     * As above, with the pressure outside the vacuum-facing apertures supplied. Landed in open air
+     * that is the atmosphere, so an open exterior door vents a room only down to it; the door
+     * interlock, the airlock and decompression are given the same port so all agree.
+     */
+    public CompartmentAtmosphereSystem(
+            CompartmentTopologySource topology,
+            ComponentRegistry components,
+            PowerAllocationSystem allocation,
+            AtmosphereTuning tuning,
+            Optional<BoundedCausalJournal> journal,
+            ExteriorAirPort exteriorAir) {
+        this.exteriorAir = Objects.requireNonNull(exteriorAir, "exteriorAir");
         this.topology = Objects.requireNonNull(topology, "topology");
         this.components = Objects.requireNonNull(components, "components");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
@@ -950,6 +967,19 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         // the flow step will then see.
         Map<CompartmentId, LifeSupportSummary> served = applyLifeSupport(state, view, allocated, step);
 
+        // The outside only changes when the ship changes dimension. When it does, every open
+        // exterior aperture is re-judged: one that went to sleep at ambient pressure must start
+        // venting the moment the ship is in space, not stay asleep with a door open.
+        double exterior = state.handle == null ? 0.0 : exteriorAir.pressurePascals(state.handle);
+        if (exterior != state.exterior) {
+            state.exterior = exterior;
+            for (CompartmentConnection connection : view.connections().values()) {
+                if (connection.open() && connection.vacuum()) {
+                    state.awake.add(connection.id());
+                }
+            }
+        }
+
         Map<CompartmentId, CompartmentGasState> solveSet = new LinkedHashMap<>();
         List<CompartmentConnection> awake = new ArrayList<>();
         for (ConnectionId id : state.awake) {
@@ -968,7 +998,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
 
         AtmosphereFlowResult flow = awake.isEmpty()
                 ? AtmosphereFlowResult.idle()
-                : AtmosphereFlowMath.step(solveSet, awake, 1.0, tuning);
+                : AtmosphereFlowMath.step(solveSet, awake, 1.0, tuning, exterior);
         for (Map.Entry<CompartmentId, CompartmentAtmosphere> entry : flow.next().entrySet()) {
             state.gas.put(entry.getKey(), entry.getValue());
             state.touched.add(entry.getKey());
@@ -982,7 +1012,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         // did move — including by life support, which is why the touched set is not just the flow's.
         Set<ConnectionId> stillAwake = new LinkedHashSet<>();
         for (CompartmentConnection connection : awake) {
-            if (movedGas(connection, flow, state)) {
+            if (movedGas(connection, flow, state, view, exterior)) {
                 stillAwake.add(connection.id());
             }
         }
@@ -1013,7 +1043,11 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
 
     /** Whether this connection is still doing work, so it stays in the awake set. */
     private boolean movedGas(
-            CompartmentConnection connection, AtmosphereFlowResult flow, ShipAtmosphere state) {
+            CompartmentConnection connection,
+            AtmosphereFlowResult flow,
+            ShipAtmosphere state,
+            CompartmentPublishedView view,
+            double exterior) {
         if (flow.activeConnections() == 0) {
             return false;
         }
@@ -1024,9 +1058,23 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         }
         // A vacuum connection whose room still holds gas keeps venting even in a tick where the
         // amount rounded to no change in the map; leaving it asleep would strand a breached room.
-        return connection.vacuum() && connection.endpoints().stream()
-                .map(state.gas::get)
-                .anyMatch(gas -> gas != null && !gas.isEmpty());
+        if (!connection.vacuum()) {
+            return false;
+        }
+        if (exterior <= 0.0) {
+            return connection.endpoints().stream()
+                    .map(state.gas::get)
+                    .anyMatch(gas -> gas != null && !gas.isEmpty());
+        }
+        // Open air: a room at or under ambient has nothing left to vent, so the door may sleep.
+        for (CompartmentId endpoint : connection.endpoints()) {
+            CompartmentGasState gas = state.stateOf(endpoint, view, tuning);
+            if (gas != null
+                    && gas.pressurePascals(tuning) > exterior + tuning.equilibriumPressurePascals()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Map<CompartmentId, LifeSupportSummary> applyLifeSupport(
@@ -1261,6 +1309,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
 
     private static final class ShipAtmosphere {
         private ShipHandle handle;
+        private double exterior;
         private boolean resident = true;
         private boolean persistDirty;
         private long version = Long.MIN_VALUE;

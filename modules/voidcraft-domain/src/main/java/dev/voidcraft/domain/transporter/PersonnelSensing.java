@@ -430,13 +430,15 @@ public final class PersonnelSensing {
 
     /**
      * @param grade a core's class
-     * @return how deep into a hull its scan discloses rooms, blocks (ADR-0155 D3: 6, 10 or 16)
+     * @return how deep into a hull its scan discloses rooms, blocks (ADR-0155 D3: 6, 10 or 16; ADR-0174: 24 and 32)
      */
     public static int scanDepth(ComponentGrade grade) {
         return switch (grade) {
             case LIGHT -> 6;
             case STANDARD -> 10;
             case CAPITAL -> 16;
+            case SUPERCAPITAL -> 24;
+            case STRATEGIC -> 32;
         };
     }
 

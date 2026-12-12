@@ -1,0 +1,142 @@
+{
+  "schema": 1,
+  "status": "BASELINE_FAILURES_REPRODUCED",
+  "scope": "Actual Java 17 domain lifecycles on sealed published production classes; controlled powered bay port using production 208-step travel. No Minecraft run or attribution of the missing CI976 failure row.",
+  "head": "7e91d271e8e90d3e9b608b68abeec09efdb9f5aa",
+  "tree": "019902f7b4bdf044fb5fe36dda40ef33667cd832",
+  "productionSources": 97,
+  "productionClasses": 274,
+  "controllerSha256": "d50b91cba7d9d7cd6f04a80fcc886d14694f67cc452e237a6d06224de5176dcb",
+  "geometry": {
+    "grade": "CAPITAL",
+    "dock": [
+      1,
+      -10.5,
+      1
+    ],
+    "physicalMouth": [
+      1,
+      0.5,
+      1
+    ],
+    "declaredMouthCellCentre": [
+      0.5,
+      0.5,
+      0.5
+    ],
+    "obstructionCell": [
+      -2,
+      0,
+      0
+    ],
+    "obstructionOutsideShaftAndRoofPockets": true,
+    "physicalMouthBodyAndVerticalRecoverySweep": "CLEAR",
+    "declaredMouthCellCentreBody": "BLOCKED",
+    "targetCell": [
+      12,
+      0,
+      0
+    ],
+    "prospectiveRouteChecksTreatRestoredTargetAsSolid": true
+  },
+  "airborneRetask": {
+    "status": "EXPECTED_ASSERTION_FAILURE",
+    "tick": 1,
+    "powered": true,
+    "bayFault": null,
+    "state": "HOLDING",
+    "pose": [
+      12.5,
+      0.5,
+      3.5
+    ],
+    "order": "AssignTask",
+    "refusal": "NO_WORK_POSITION",
+    "battery": 10798200,
+    "health": 250,
+    "paidRepairs": 0,
+    "pendingTasks": 1,
+    "heldMaterialCount": 1,
+    "lockerCount": 0,
+    "oldReturnRequest": "Unreachable(NO_WORK_POSITION)",
+    "physicalArrivalRequest": "Found; all actual segments checked clear",
+    "evidence": [
+      {
+        "path": "verification-work/airborne-retask-endpoint/baseline-final-v2/metadata.json",
+        "sha256": "56e0ab7c9f452b25ea00334aed89b1bff95fa7d44c86f678212957e604b7dc6d"
+      },
+      {
+        "path": "verification-work/airborne-retask-endpoint/baseline-final-v2/trace.csv",
+        "sha256": "5352473e86a3cbb45bfb38420bacb0d48c797c266c7d6d46773d8d94acb87287"
+      },
+      {
+        "path": "verification-work/airborne-retask-endpoint/baseline-final-v2/junit.txt",
+        "sha256": "1c100f171976ddc21352b0e2dcd392c58f3475f71218fab3819ee1f9c627d817"
+      }
+    ]
+  },
+  "automaticDockedLaunch": {
+    "status": "EXPECTED_ASSERTION_FAILURE",
+    "tick": 100,
+    "autoEnabled": true,
+    "powered": true,
+    "bayFault": null,
+    "state": "DOCKED_IDLE",
+    "pose": [
+      1,
+      -10.5,
+      1
+    ],
+    "fault": "NAVIGATION_START_BLOCKED",
+    "battery": 10800000,
+    "health": 250,
+    "paidRepairs": 0,
+    "pendingTasks": 1,
+    "heldMaterialCount": 0,
+    "lockerCount": 1,
+    "bayStroke": 0,
+    "launchMoves": 0,
+    "oldOutboundRequest": "Unreachable(START_BLOCKED)",
+    "checkedPhysicalMouthDeparture": "Found; outward and reverse body sweeps checked clear",
+    "evidence": [
+      {
+        "path": "verification-work/airborne-retask-endpoint/docked-baseline-v1/metadata.json",
+        "sha256": "35f290620858a8279c251fa6eb9702ffb361e8e454259ade797aa69329b67b33"
+      },
+      {
+        "path": "verification-work/airborne-retask-endpoint/docked-baseline-v1/trace.csv",
+        "sha256": "874ded8e8f0dc2db9542815e20220b6198dea99e18b6bec4f5e6ab8b4066bf2b"
+      },
+      {
+        "path": "verification-work/airborne-retask-endpoint/docked-baseline-v1/junit.txt",
+        "sha256": "31d988b5ff529693519cf84ca4817a5dbc6b0e11ed37924df23a8c07347645a1"
+      }
+    ]
+  },
+  "frozenRegression": {
+    "path": "modules/voidcraft-domain/src/test/java/dev/voidcraft/domain/drone/DroneOrdinaryReturnEndpointTest.java",
+    "sha256": "c62ed0b2f8d7fb15eb582bfc3e2848870f732d97e3b465e26a98566abedc6026",
+    "cases": 3,
+    "traceProperties": [
+      "endpoint.trace",
+      "retask.trace",
+      "docked.trace"
+    ],
+    "requiredAfterBehavior": "Paid repair and material conservation where applicable, all actual body sweeps clear, complete 208-step recovery and (for docked AUTO) 208-step launch, then exact healthy docked pose. Current two admission corrections have not yet been executed after publication."
+  },
+  "previousOrdinaryReturnFix": {
+    "head": "7e91d271e8e90d3e9b608b68abeec09efdb9f5aa",
+    "selectedJavaTestsPassed": 26,
+    "completionTick": 248,
+    "recoveryMoves": 208,
+    "finalBattery": 10380600,
+    "finalHealth": 250,
+    "heldMaterialCount": 0,
+    "lockerCount": 1,
+    "seal": {
+      "path": "verification-work/ordinary-return-endpoint/published-7e91d271/verification-seal.json",
+      "sha256": "399b4b7ede21c715708ee80d5a718811e9e2428fe8de84f171123823594317bb"
+    },
+    "scope": "Separate controlled thin-shape domain-port case; its obstacle can intersect the physical adapter whole-shaft exclusion, unlike the two outside-shaft admission cases above."
+  }
+}

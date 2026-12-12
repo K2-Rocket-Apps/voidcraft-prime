@@ -220,6 +220,20 @@ dimension change, and a frame older than 20 s is not shown.
   Frame-time claims are limited to bounded work, and `scripts/space-renderer-matrix.sh` on a real GPU is still to be
   run.
 
+## Amendment 1 (2026-11-23): planets turn and orbit ten times slower
+
+The owner found the planets spinning far too fast. The default pack's clocks were compressed for motion you can see:
+Earth turned once every 2 minutes (its equator about 7.6 km/s at its drawn size) and went round the Sun every 20
+minutes (about 7.8 km/s through `voidcraft:space`, the chase ADR-0170 A4 names). Now:
+
+- **Spin:** Earth, Mars and Tessaly turn once a Minecraft day (24,000 / 24,600 / 24,000 ticks); Mercury 72,000 and
+  Venus 120,000 (still backwards by its tilt); Luna turns with its orbit (36,000, so it keeps one face to Earth); the
+  stars 120,000.
+- **Orbits:** every period ten times longer, Kepler ratios kept: Earth's year is 240,000 ticks (ten Minecraft days),
+  about 0.78 km/s, so a hull dropped out beside it stays in its 290 km rendezvous range for minutes, not seconds.
+- Every phase is scaled by the same factor, so at tick 0 each body is where it was before: the charts' golden routes
+  and every fixture that reads positions at tick 0 are unchanged.
+
 ## Consequences
 
 - **Wire size.** A plain body costs what it did; each presented body adds 21 bytes, so Sol's five (the Sun and its

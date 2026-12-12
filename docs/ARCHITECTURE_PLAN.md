@@ -302,6 +302,11 @@ Until an authoritative claim/protection provider is registered, the live
 bootstrap refuses every hit as `PROTECTION_UNCONFIGURED`; an absent provider is
 never interpreted as permission.
 
+Issue #663 adds [ADR-0177](decisions/0177-contact-damage-ingress.md). Server collision phases can offer an ordered
+B2 contact slice to the same damage pipeline. CONTACT uses its own request contract and shares admission,
+atomic block and component commit, integrity and topology fan-out. The caller owns defensive interactions and
+episode settlement. The claim runtime denies collision damage pending a collision policy.
+
 P10 persistence capture is incremental: at most 256 immutable sorted records
 are copied on the game thread, generation change restarts a partial capture,
 and one serialized worker writes atomic per-ship files. Only an exact completed
@@ -325,6 +330,19 @@ This is not an unbounded replay log. Retention and aggregation are budgeted. It 
 [ADR-0002 Decision D6](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d6--causal-journal-and-presentation-derivation) fixes the entry schema, the parent-chain link that makes "why did this fail?" answerable, the declared consumer set, and a bounded per-ship retention ring that coalesces by cause, system, and region on overflow so the fact survives even when its detail does not. [ADR-0003](decisions/0003-scale-tiers-budgets-fixtures-replication-profiling.md) sets the numeric retention budget: a per-ship detail ring and aggregate table, global caps over both that a per-ship sum can actually reach, and a per-tick append bound, all four numbers per scale tier.
 
 On the client, how committed outcomes become pixels is [ADR-0060](decisions/0060-client-presentation-pipeline.md)'s (Proposed): one Voidcraft-owned pipeline of ordered passes over Fabric's world-render events, one frame context shared by the main and viewscreen passes, ship render transforms resolved once per ship per frame, materials with a guaranteed vanilla fallback, and budgets that rank effects by importance using only data already on the wire. [`RENDERING_PLAN.md`](RENDERING_PLAN.md) is the audit and the staged migration behind it.
+
+## Planet, orbit and surface transitions
+
+Issue #39's [ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md) is the contract #40 and #41 build on.
+A planet is its celestial identity plus a frozen `PlanetBinding` (surface dimension, drawn half-extent, atmosphere,
+six face charts; Earth's surface is the Overworld). Positions name their frame (space, body frame at a tick, face
+chart, surface world, ship-local), converted by `PlanetTransforms`; upper orbit, low orbit, atmosphere and surface are
+height bands of one approach (`PlanetApproach`), not dimensions. A hull crosses at capture and at release by one
+journalled, engine-neutral transfer (`PlanetTransferCoordinator` over `PlanetTransferPorts`, composed by
+`bootstrap.planet.PlanetRuntime`): fence, verification digests, durable intent, one native move behind
+`ShipTransferPort` (the VS adapter's `VsShipTransfer`), a scoped save in the move's tick, an independent census of
+both worlds, crew placement, a terminal receipt; any doubt is a quarantine that keeps the world closed. The crossing is
+staged; a continuous handoff is #41's.
 
 ## Persistence and lifecycle
 

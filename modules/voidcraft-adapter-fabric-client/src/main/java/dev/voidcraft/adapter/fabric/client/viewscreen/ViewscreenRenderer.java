@@ -71,6 +71,17 @@ public final class ViewscreenRenderer {
     /** Registers the frame boundaries for the shared render-target pool. */
     public static void registerAll() {
         WorldRenderEvents.START.register(ViewscreenRenderer::beginFrame);
+        net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(
+                net.minecraft.server.packs.PackType.CLIENT_RESOURCES).registerReloadListener(
+                new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener() {
+                    @Override public ResourceLocation getFabricId() {
+                        return new ResourceLocation("voidcraft", "viewscreen_targets");
+                    }
+                    @Override public void onResourceManagerReload(
+                            net.minecraft.server.packs.resources.ResourceManager manager) {
+                        Minecraft.getInstance().execute(TARGETS::resourcesReloaded);
+                    }
+                });
         // In a phase after every default END listener: the nested pass re-prepares Fabric's shared
         // world-render context for the hull camera, so anything reading it after this listener would
         // read the hull camera's. Running last leaves nobody after it (ADR-0065 D5).
@@ -199,10 +210,10 @@ public final class ViewscreenRenderer {
         long panelId = panelId(shipId.get(), viewKey, panel);
         var graphics = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
         var targets = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile().targets();
-        int density = graphics.viewscreenWidth() >= 3840 ? 80 : ViewscreenImage.PIXELS_PER_TILE;
-        ViewscreenImage panelImage = ViewscreenImage.forPanel(panel.width(), panel.height(),
-                graphics.viewscreenWidth(), graphics.viewscreenHeight(), density);
-        ViewscreenImage seen = panelImage.atCoverage(coverage(panel, distance) * targets.coveragePercent() / 100.0);
+        ViewscreenImage seen = ViewscreenImage.forCoverage(panel.width(), panel.height(),
+                graphics.viewscreenWidth(), graphics.viewscreenHeight(),
+                coverage(panel, distance) * targets.coveragePercent() / 100.0);
+        ViewscreenImage panelImage = seen;
         TARGETS.submit(panelId, viewKey, shipId.get(), distance, screen.signal(), framed.get().pose(),
                 screen.zoom(), view, framed.get().track(), panelImage, seen);
         return TARGETS.pictureFor(panelId);
@@ -288,10 +299,43 @@ public final class ViewscreenRenderer {
         return TARGETS.pictureForShip(shipId);
     }
 
+    /** GUI demand in real framebuffer pixels, independently of Minecraft's GUI scale. */
+    public static void requestView(long viewKey, int guiWidth, int guiHeight) {
+        TARGETS.requestView(viewKey, guiDemand(guiWidth, guiHeight));
+    }
+
+    public static void requestShip(long shipId, int guiWidth, int guiHeight) {
+        TARGETS.requestShip(shipId, guiDemand(guiWidth, guiHeight));
+    }
+
+    private static double guiDemand(int width, int height) {
+        return ViewscreenImage.guiCoverage(width, height, Minecraft.getInstance().getWindow().getGuiScale(),
+                dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get().profile().targets()
+                        .coveragePercent());
+    }
+
+    public static java.util.List<ViewscreenRenderTargets.TargetStatus> targetStatus() {
+        return TARGETS.status();
+    }
+
     /** One client-local exterior observer; never requests world data or supplies a tactical picture. */
     public static void submitSeatView(ViewscreenPose pose) {
         if (!ViewscreenWorldRenderer.isSecondaryPass()) {
-            TARGETS.submitVisual(pose);
+            TARGETS.submitVisual(pose, 0.0);
+        }
+    }
+
+    /**
+     * The local exterior observer, rendered as sharp as the box it fills on screen needs, up to the player's own
+     * viewscreen cap (their graphics preset), as a demanded viewscreen view is: a picture drawn over the whole window
+     * is not the smallest preset stretched to it.
+     *
+     * @param guiWidth the width it fills, GUI pixels
+     * @param guiHeight the height it fills, GUI pixels
+     */
+    public static void submitSeatView(ViewscreenPose pose, int guiWidth, int guiHeight) {
+        if (!ViewscreenWorldRenderer.isSecondaryPass()) {
+            TARGETS.submitVisual(pose, guiDemand(guiWidth, guiHeight));
         }
     }
 

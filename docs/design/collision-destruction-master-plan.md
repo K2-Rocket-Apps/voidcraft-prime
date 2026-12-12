@@ -420,6 +420,8 @@ These are illustrative calibration figures from our previous planning, not mater
 
 ### 8.3  Contact-driven crush propagation
 
+The implemented B2 planning contract is described in [normal contact crush](contact-crush-planner.md).
+
 - Acquire the initial contact manifold and nearest occupied cells for each ship, mapped in ship-local coordinates.
 
 - Seed a bounded priority frontier by earliest physical contact and load concentration, not by arbitrary file order or alphabetical block type.
@@ -903,7 +905,7 @@ Owner answers of 2026-11-14 (issue #658). The owner's exact words, the evidence 
 | ID | Decision / risk | Original planning default | Owner's answer |
 | --- | --- | --- | --- |
 | [D-01](collision-owner-decisions.md#d-01) | Model fidelity: actual stress analysis vs practical voxel model | Bounded energy/work + local load paths, not FEM | ANSWERED: energy budget, not FEM |
-| [D-02](collision-owner-decisions.md#d-02) | Physics source: VS real contact impulses available? | Verify in P0; no guessing | DEFERRED to A1 #644's verdict |
+| [D-02](collision-owner-decisions.md#d-02) | Physics source: VS real contact impulses available? | Verify in P0; no guessing | ANSWERED: own sweep checked by the measured response, engine contacts optional (ADR-0166) |
 | [D-03](collision-owner-decisions.md#d-03) | CCD for 1,000 m/s hulls | Swept contact witness; fail safe until proven | ANSWERED: promise only what is measured |
 | [D-04](collision-owner-decisions.md#d-04) | Shield bubble contact behavior | Local repulsion/overload/penetration; still OPEN | ANSWERED: barrier until overload, at all speeds (ADR-0161 D1) |
 | [D-05](collision-owner-decisions.md#d-05) | Two-body transaction consistency | Stable shared episode ID, explicit coordinator | ANSWERED: one explicit coordinator (ADR-0161 D7) |

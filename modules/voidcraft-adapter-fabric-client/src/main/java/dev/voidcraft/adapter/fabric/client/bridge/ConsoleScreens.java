@@ -24,6 +24,7 @@ public final class ConsoleScreens {
         return screen instanceof HelmConsoleScreen
                 || screen instanceof EngineeringConsoleScreen
                 || screen instanceof TacticalConsoleScreen
+                || screen instanceof TacticalHoloScreen
                 || screen instanceof ScienceConsoleScreen
                 || screen instanceof CaptainConsoleScreen
                 || screen instanceof DamageControlConsoleScreen

@@ -1,6 +1,7 @@
 package dev.voidcraft.replication.atmosphere;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
@@ -77,6 +78,43 @@ class DecompressionReplicationCoordinatorTest {
         assertEquals(2L, sink.sent.get(1).projection().stateVersion());
     }
 
+    @Test
+    void refusedAndThrowingRoleLossClearsAreRetriedUntilActuallyQueued() {
+        for (boolean throwsFailure : List.of(false, true)) {
+            DecompressionReplicationCoordinator delivery = new DecompressionReplicationCoordinator();
+            RecordingSink target = new RecordingSink();
+            delivery.publish(source, entitled(1L), target);
+            target.clearFailure = true;
+            target.throwsFailure = throwsFailure;
+            assertDoesNotThrow(() -> delivery.publish(source, Map.of(), target));
+            assertEquals(1, delivery.retainedPairs(), "a failed erase is not acknowledged");
+            assertTrue(target.cleared.isEmpty());
+            target.clearFailure = false;
+            delivery.publish(source, Map.of(), target);
+            assertEquals(List.of(new Cleared(1L, SHIP)), target.cleared);
+            assertEquals(0, delivery.retainedPairs());
+            delivery.publish(source, Map.of(), target);
+            assertEquals(1, target.cleared.size(), "a successful erase is not sent repeatedly");
+        }
+    }
+
+    @Test
+    void disconnectWhileAnUpdateIsPendingStartsANewConnectionFromItsLatestSnapshot() {
+        coordinator.publish(source, entitled(1L), sink);
+        source.views.put(SHIP, view(8L, DecompressionDegradeReason.TOPOLOGY_DIRTY));
+        sink.sendFailure = true;
+        coordinator.publish(source, entitled(1L), sink);
+        assertEquals(1, sink.sent.size());
+        coordinator.disconnect(1L);
+        assertEquals(0, coordinator.retainedPairs());
+        source.views.put(SHIP, view(9L));
+        sink.sendFailure = false;
+        coordinator.publish(source, entitled(1L), sink);
+        assertEquals(2, sink.sent.size());
+        assertEquals(1L, sink.sent.get(1).projection().stateVersion());
+        assertEquals("", sink.sent.get(1).projection().degradeReason(), "stale pending state must not leak");
+    }
+
     private static Map<ShipKey, List<DecompressionReplicationCoordinator.Observer>> entitled(
             long... ids) {
         List<DecompressionReplicationCoordinator.Observer> observers = new ArrayList<>();
@@ -133,18 +171,30 @@ class DecompressionReplicationCoordinatorTest {
             implements DecompressionReplicationCoordinator.Sink {
         private final List<Sent> sent = new ArrayList<>();
         private final List<Cleared> cleared = new ArrayList<>();
+        private boolean sendFailure;
+        private boolean clearFailure;
+        private boolean throwsFailure;
 
         @Override
         public boolean send(
                 long observer,
                 ShipKey ship,
                 DecompressionShipProjection projection) {
+            if (sendFailure) {
+                return false;
+            }
             sent.add(new Sent(observer, ship, projection));
             return true;
         }
 
         @Override
         public boolean clear(long observer, ShipKey ship) {
+            if (clearFailure) {
+                if (throwsFailure) {
+                    throw new IllegalStateException("injected clear failure");
+                }
+                return false;
+            }
             cleared.add(new Cleared(observer, ship));
             return true;
         }

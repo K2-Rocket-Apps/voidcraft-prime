@@ -29,6 +29,16 @@ public record PropulsionSpec(
         return new PropulsionSpec(8, 1, 3000, 2000);
     }
 
+    /** A siege torpedo's flight (ADR-0174): slower and less agile than a torpedo, longer reach. */
+    public static PropulsionSpec siegeTorpedoDefaults() {
+        return new PropulsionSpec(7, 1, 2400, 2400);
+    }
+
+    /** A strategic torpedo's flight (ADR-0174): the slowest and longest-reaching guided round. */
+    public static PropulsionSpec strategicTorpedoDefaults() {
+        return new PropulsionSpec(6, 1, 1800, 2800);
+    }
+
     /** A missile: faster, sharper turns, shorter range. */
     public static PropulsionSpec missileDefaults() {
         return new PropulsionSpec(20, 3, 9000, 800);

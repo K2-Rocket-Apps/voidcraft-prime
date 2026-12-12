@@ -85,6 +85,81 @@ public record CombatCueProfile(
             case TRANSPORTER_EQUIPMENT_FAILURE, TRANSPORTER_CHARGE, TRANSPORTER_SENSOR_SCAN -> 16;
             case TRANSPORTER_ENERGIZE, TRANSPORTER_DEMATERIALIZE, TRANSPORTER_TRANSFER, TRANSPORTER_MATERIALIZE -> 24;
             case PHASER_EQUIP, PHASER_SETTING, PHASER_CELL_SWAP, PHASER_EMPTY, PHASER_LOW_ENERGY -> 16;
+            // Issue #716: a bigger gun is heard further; a passing shell only by those it passes.
+            case FLAK_FIRE_LIGHT -> 48;
+            case FLAK_FIRE_STANDARD, FLAK_BURST_LIGHT -> 64;
+            case FLAK_BURST_STANDARD -> 80;
+            case FLAK_FIRE_CAPITAL -> 96;
+            case FLAK_BURST_CAPITAL -> 112;
+            case FLAK_FLIGHT -> 24;
+            // The spinal mount and the Nullstar's launch carry as far as a capital gun; its detonation is the
+            // loudest event in the game and its wave rolls on behind it.
+            case SPINAL_DISCHARGE, NULLSTAR_LAUNCH -> 96;
+            case NULLSTAR_DETONATION -> 256;
+            case NULLSTAR_WAVE -> 128;
+            case HULL_IMPACT_LIGHT -> 32;
+            // Issue #43: the crew's cues are played to them where they stand; the jump and the drop-out are also heard
+            // at the hull, as far as the flash is seen to matter.
+            case WARP_ARM, WARP_READY, WARP_ENGAGE, WARP_ABORT, WARP_TRANSIT -> 16;
+            case WARP_JUMP, WARP_DROP_OUT -> 160;
+            case HULL_IMPACT_HEAVY -> 64;
+            // Alerts sound at the listener, so their reach only has to cover the camera's own offset.
+            case ALERT_CAUTION, ALERT_WARNING, ALERT_CRITICAL -> 16;
+            // A turret's motor carries as far as its class is big; a lock clunk and a charge stay near the mount.
+            case TURRET_TRAVERSE_LIGHT, WEAPON_READY -> 24;
+            case TURRET_TRAVERSE_STANDARD, TURRET_LOCK, WEAPON_CHARGE -> 32;
+            case TURRET_TRAVERSE_CAPITAL, WEAPON_CHARGE_CAPITAL, WEAPON_VENT -> 48;
+            case PHASER_FIRE_LIGHT -> 40;
+            case PHASER_FIRE_CAPITAL, BEAM_DISCHARGE_CAPITAL -> 80;
+            case NULLSTAR_FLIGHT, HULL_PENETRATION -> 96;
+            // Heard only by someone aboard: beside the blast, or through the structure at the listener.
+            case INTERNAL_EXPLOSION -> 24;
+            case INTERNAL_EXPLOSION_MUFFLED, STRUCTURAL_GROAN, CONSOLE_OPEN, VENT_LOOP, CONSOLE_LOOP -> 16;
+            case DECOMPRESSION -> 48;
+            // Ambience is local: a reactor fills its room; a vent or a console is heard only close by, at the
+            // 16-block floor every cue keeps and at a low level.
+            case REACTOR_HUM, SYSTEM_STARTUP, SYSTEM_SHUTDOWN -> 32;
+            case MACHINERY_LOOP -> 20;
+            case DOOR_OPEN, DOOR_CLOSE, AIRLOCK_PUMP -> 24;
+            // Issue #684: a collision carries by how hard it was; a scrape and a field's thrum stay close.
+            case COLLISION_BUMP, COLLISION_FIELD_THRUM -> 32;
+            case COLLISION_SCRAPE_START, COLLISION_SCRAPE_LOOP, COLLISION_SCRAPE_END, COLLISION_SHIELD_CRACKLE -> 48;
+            case COLLISION_IMPACT_MODERATE -> 64;
+            case COLLISION_IMPACT_HEAVY, COLLISION_CRUSH, COLLISION_LANDING_THUD, COLLISION_GEAR_FAILURE -> 96;
+            case COLLISION_IMPACT_SEVERE -> 128;
+        };
+    }
+
+    /**
+     * The budget of a one-shot cue as a sound set plays it.
+     *
+     * <p>A voice is counted as sounding for the profile's duration, so the classic set's shorter samples keep the
+     * shorter durations they were sized with: sharing the recorded set's would refuse classic plays the old
+     * budgets admitted.
+     *
+     * @param cue the cue
+     * @param set the viewer's sound set
+     * @return the profile the limiter and the asset gate hold that set's sample to
+     */
+    public static CombatCueProfile oneShot(CombatCue cue, SoundSet set) {
+        Objects.requireNonNull(cue, "cue");
+        Objects.requireNonNull(set, "set");
+        return set.eventPath(cue).isPresent() ? classicOneShot(cue) : oneShot(cue);
+    }
+
+    /** The budgets the replaced samples shipped with (Issue #168, ADR-0071, Issue #716). */
+    private static CombatCueProfile classicOneShot(CombatCue cue) {
+        return switch (cue) {
+            // 0.50 s at the spinal mount's pitch of 0.6 -> 17 ticks.
+            case BEAM_DISCHARGE -> new CombatCueProfile(1.0, 0.6, 17, 2, 4);
+            case PHASER_FIRE, EXPLOSION -> oneShot(cue);
+            case FLAK_FIRE_LIGHT -> new CombatCueProfile(0.8, 0.9, 9, 3, 6);
+            case FLAK_FIRE_STANDARD -> new CombatCueProfile(0.9, 0.9, 13, 2, 5);
+            case FLAK_FIRE_CAPITAL -> new CombatCueProfile(1.0, 0.9, 21, 2, 3);
+            case FLAK_BURST_LIGHT -> new CombatCueProfile(0.8, 0.9, 15, 3, 6);
+            case FLAK_BURST_STANDARD -> new CombatCueProfile(0.9, 0.9, 21, 2, 5);
+            case FLAK_BURST_CAPITAL -> new CombatCueProfile(1.0, 0.9, 35, 2, 4);
+            default -> throw new IllegalArgumentException(cue + " keeps no classic sample");
         };
     }
 
@@ -101,7 +176,9 @@ public record CombatCueProfile(
         Objects.requireNonNull(cue, "cue");
         return switch (cue) {
             // Sample 0.50 s at pitch 0.6 (the spinal mount) -> 0.83 s -> 17 ticks.
-            case BEAM_DISCHARGE -> new CombatCueProfile(1.0, 0.6, 17, 2, 4);
+            // The recorded beam is 0.78 s and only ever a beam turret's, at pitch 1.1 -> 15 ticks. The classic set
+            // plays this cue at pitch 0.6 for a spinal mount, with its own profile (classicOneShot).
+            case BEAM_DISCHARGE -> new CombatCueProfile(1.0, 1.1, 15, 2, 4);
             // Sample 0.40 s at pitch 1.0 -> 8 ticks.
             case BEAM_IMPACT -> new CombatCueProfile(0.8, 1.0, 8, 2, 4);
             // Sample 0.70 s at pitch 1.0 -> 14 ticks. Severity scales it further, in the cue.
@@ -112,7 +189,7 @@ public record CombatCueProfile(
             case TORPEDO_LAUNCH -> new CombatCueProfile(0.9, 0.9, 32, 2, 3);
             // Sample 0.60 s at pitch 1.0 -> 12 ticks.
             case PROJECTILE_IMPACT -> new CombatCueProfile(0.9, 1.0, 12, 2, 3);
-            // Sample 2.40 s at pitch 1.0 -> 48 ticks.
+            // The recorded sample is 2.20 s and the classic one 2.30 s, at pitch 1.0: both inside 48 ticks.
             case EXPLOSION -> new CombatCueProfile(1.0, 1.0, 48, 1, 3);
             // Sample 0.70 s at pitch 1.0 -> 14 ticks. A bank of arrays fires several at once, so it
             // admits more voices a tick than the single turret does.
@@ -171,15 +248,108 @@ public record CombatCueProfile(
             case TRANSPORTER_INTRUDER_ALERT -> new CombatCueProfile(1.0, 1.0, 25, 1, 2);
             // An inhibitor's refusal, for the operator: 0.60 s -> 13 ticks.
             case TRANSPORTER_INHIBITOR_BLOCKED -> new CombatCueProfile(0.7, 1.0, 13, 1, 2);
+            // Issue #43's warp cues, at pitch 1.0, each file's length rounded up a tick; one ship's drive at a time a
+            // viewer, so two voices at most.
+            case WARP_ARM -> new CombatCueProfile(0.7, 1.0, 27, 1, 2);
+            case WARP_READY -> new CombatCueProfile(0.6, 1.0, 17, 1, 2);
+            case WARP_ENGAGE -> new CombatCueProfile(0.9, 1.0, 62, 1, 2);
+            case WARP_JUMP -> new CombatCueProfile(1.0, 1.0, 35, 2, 3);
+            case WARP_DROP_OUT -> new CombatCueProfile(1.0, 1.0, 31, 2, 3);
+            case WARP_ABORT -> new CombatCueProfile(0.8, 1.0, 23, 1, 2);
+            case WARP_TRANSIT -> throw new IllegalArgumentException(
+                    "subspace transit is a loop the warp client starts and stops, not a one-shot");
             case THRUSTER_LOOP -> throw new IllegalArgumentException(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
             case TRACTOR_LOOP -> throw new IllegalArgumentException(
                     "a tractor beam's hum is a loop budgeted per emitter by TractorLoopController, not a one-shot");
             // A transporter part failing: 0.60 s -> 13 ticks; a hit can damage several at once.
             case TRANSPORTER_EQUIPMENT_FAILURE -> new CombatCueProfile(0.8, 1.0, 13, 2, 4);
+            // Issue #716's flak cues: each file's length at pitch 0.9 (the low end of the shot-to-shot variation),
+            // rounded up a tick. A light battery fires many shells a second, so the light cues admit the most voices
+            // and the capital cues the fewest; every extra voice past the limit is simply not played.
+            // The recorded flak set (scripts/render-recorded-sounds.py) is longer than the synthesised one it
+            // replaced, and the classic set's shorter files fit inside the same budgets.
+            // Light fire 0.60 s -> 14 ticks.
+            case FLAK_FIRE_LIGHT -> new CombatCueProfile(0.8, 0.9, 14, 3, 6);
+            // Standard fire 1.00 s -> 23 ticks.
+            case FLAK_FIRE_STANDARD -> new CombatCueProfile(0.9, 0.9, 23, 2, 5);
+            // Capital fire 2.00 s -> 45 ticks.
+            case FLAK_FIRE_CAPITAL -> new CombatCueProfile(1.0, 0.9, 45, 2, 3);
+            // A shell's pass 0.60 s -> 14 ticks; quiet, and only a few at once.
+            case FLAK_FLIGHT -> new CombatCueProfile(0.5, 0.9, 15, 2, 3);
+            // Light burst 0.70 s -> 16 ticks.
+            case FLAK_BURST_LIGHT -> new CombatCueProfile(0.8, 0.9, 16, 3, 6);
+            // Standard burst 1.10 s -> 25 ticks.
+            case FLAK_BURST_STANDARD -> new CombatCueProfile(0.9, 0.9, 25, 2, 5);
+            // Capital burst 1.90 s -> 43 ticks.
+            case FLAK_BURST_CAPITAL -> new CombatCueProfile(1.0, 0.9, 43, 2, 4);
+            // Spinal discharge 2.40 s -> 48 ticks. A spinal mount is one fixed weapon on a hull.
+            case SPINAL_DISCHARGE -> new CombatCueProfile(1.0, 1.0, 50, 1, 2);
+            // Nullstar launch 2.90 s -> 58 ticks; detonation 5.80 s -> 116; a wave blast 1.20 s -> 24.
+            case NULLSTAR_LAUNCH -> new CombatCueProfile(1.0, 1.0, 60, 1, 2);
+            case NULLSTAR_DETONATION -> new CombatCueProfile(1.0, 1.0, 120, 1, 2);
+            case NULLSTAR_WAVE -> new CombatCueProfile(0.8, 1.0, 25, 1, 2);
+            // Hull knock 0.45 s -> 9 ticks; hull slam 0.95 s -> 19.
+            case HULL_IMPACT_LIGHT -> new CombatCueProfile(0.8, 1.0, 10, 2, 4);
+            case HULL_IMPACT_HEAVY -> new CombatCueProfile(1.0, 1.0, 20, 2, 3);
+            // Alerts: 1.15 s, 1.38 s and 1.98 s. One board, so one voice each; the weight is AlertCue's volume.
+            case ALERT_CAUTION -> new CombatCueProfile(1.0, 1.0, 24, 1, 1);
+            case ALERT_WARNING -> new CombatCueProfile(1.0, 1.0, 28, 1, 1);
+            case ALERT_CRITICAL -> new CombatCueProfile(1.0, 1.0, 40, 1, 1);
+            // Turret lock 0.70 s, played down to pitch 0.7 for a capital turret -> 20 ticks.
+            case TURRET_LOCK -> new CombatCueProfile(0.7, 0.7, 20, 2, 4);
+            // Capacitor charge 2.00 s -> 40 ticks; capital 3.20 s -> 64. A battery refills together, so few voices.
+            case WEAPON_CHARGE -> new CombatCueProfile(0.7, 1.0, 40, 1, 3);
+            case WEAPON_CHARGE_CAPITAL -> new CombatCueProfile(0.9, 1.0, 64, 1, 2);
+            // Ready click 0.40 s at pitch 0.7 -> 12 ticks.
+            case WEAPON_READY -> new CombatCueProfile(0.6, 0.7, 12, 2, 4);
+            // Recoil and vent 3.00 s -> 60 ticks.
+            case WEAPON_VENT -> new CombatCueProfile(0.8, 1.0, 60, 1, 2);
+            // Light phaser 0.30 s -> 6 ticks; capital phaser 1.60 s -> 32; capital beam 1.10 s -> 22.
+            case PHASER_FIRE_LIGHT -> new CombatCueProfile(0.8, 1.0, 7, 3, 6);
+            case PHASER_FIRE_CAPITAL -> new CombatCueProfile(1.0, 1.0, 32, 2, 4);
+            case BEAM_DISCHARGE_CAPITAL -> new CombatCueProfile(1.0, 1.0, 22, 2, 4);
+            // Hull penetration 3.00 s -> 60 ticks; groan 5.00 s -> 100, one at a time.
+            case HULL_PENETRATION -> new CombatCueProfile(1.0, 1.0, 60, 1, 2);
+            case STRUCTURAL_GROAN -> new CombatCueProfile(0.7, 1.0, 100, 1, 1);
+            // Internal explosion 4.40 s -> 88 ticks, close or muffled.
+            case INTERNAL_EXPLOSION -> new CombatCueProfile(1.0, 1.0, 88, 1, 2);
+            case INTERNAL_EXPLOSION_MUFFLED -> new CombatCueProfile(0.9, 1.0, 88, 1, 2);
+            // Decompression 5.60 s -> 112 ticks.
+            case DECOMPRESSION -> new CombatCueProfile(1.0, 1.0, 112, 1, 2);
+            // Door open 0.90 s -> 18 ticks; close 0.98 s -> 20; airlock pump 3.60 s -> 72.
+            case DOOR_OPEN -> new CombatCueProfile(0.7, 1.0, 18, 2, 4);
+            case DOOR_CLOSE -> new CombatCueProfile(0.7, 1.0, 20, 2, 4);
+            case AIRLOCK_PUMP -> new CombatCueProfile(0.7, 1.0, 72, 1, 2);
+            // Console beep 0.45 s -> 9 ticks, the viewer's own.
+            case CONSOLE_OPEN -> new CombatCueProfile(0.5, 1.0, 9, 1, 1);
+            // Reactor start and stop 3.90 s -> 78 ticks.
+            case SYSTEM_STARTUP, SYSTEM_SHUTDOWN -> new CombatCueProfile(0.8, 1.0, 78, 1, 2);
+            case TURRET_TRAVERSE_LIGHT, TURRET_TRAVERSE_STANDARD, TURRET_TRAVERSE_CAPITAL, NULLSTAR_FLIGHT,
+                    REACTOR_HUM, MACHINERY_LOOP, VENT_LOOP, CONSOLE_LOOP -> throw new IllegalArgumentException(
+                    "a ship-sound loop is budgeted per source by LoopMixer, not a one-shot");
             case TRANSPORTER_CHARGE, TRANSPORTER_CORE_HUM, TRANSPORTER_SENSOR_SCAN ->
                 throw new IllegalArgumentException(
                     "a transporter loop is budgeted per installation by TransporterLoopController, not a one-shot");
+            // Issue #684's collision cues (scripts/render-collision-sounds.py): each file's length at pitch 0.6, the
+            // lowest a material and a structure-borne listener together play it, rounded up a tick. A 100-contact
+            // burst is clustered per episode before it reaches these (CollisionSoundPlan), so a few voices suffice.
+            // Bump 0.35 s -> 12 ticks; moderate 0.80 s -> 27; heavy 1.40 s -> 47; severe 2.40 s -> 80.
+            case COLLISION_BUMP -> new CombatCueProfile(0.6, 0.6, 13, 3, 4);
+            case COLLISION_IMPACT_MODERATE -> new CombatCueProfile(0.8, 0.6, 28, 2, 3);
+            case COLLISION_IMPACT_HEAVY -> new CombatCueProfile(0.9, 0.6, 48, 2, 3);
+            case COLLISION_IMPACT_SEVERE -> new CombatCueProfile(1.0, 0.6, 81, 1, 2);
+            // Crush and tear 1.60 s -> 54 ticks; landing thud 1.20 s -> 41.
+            case COLLISION_CRUSH -> new CombatCueProfile(0.9, 0.6, 55, 1, 2);
+            case COLLISION_LANDING_THUD, COLLISION_GEAR_FAILURE -> new CombatCueProfile(1.0, 0.6, 41, 1, 2);
+            // Scrape bite 0.40 s -> 14 ticks; release 0.60 s -> 20.
+            case COLLISION_SCRAPE_START -> new CombatCueProfile(0.7, 0.6, 14, 2, 3);
+            case COLLISION_SCRAPE_END -> new CombatCueProfile(0.6, 0.6, 21, 2, 3);
+            // Shield crackle 0.90 s -> 30 ticks; field thrum 1.00 s -> 34.
+            case COLLISION_SHIELD_CRACKLE -> new CombatCueProfile(0.8, 0.6, 31, 2, 3);
+            case COLLISION_FIELD_THRUM -> new CombatCueProfile(0.7, 0.6, 34, 2, 3);
+            case COLLISION_SCRAPE_LOOP -> throw new IllegalArgumentException(
+                    "a scrape's grind is a loop budgeted per episode by CollisionScrapeLoops, not a one-shot");
         };
     }
 }

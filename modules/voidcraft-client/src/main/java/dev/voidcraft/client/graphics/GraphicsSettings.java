@@ -14,7 +14,12 @@ import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 
 /** Selected mode, last named choice, and immutable profile, stored locally in schema version 1. */
-public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed, GraphicsProfile profile) {
+public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed, GraphicsProfile profile,
+        boolean legacyShieldEffects) {
+    /** Source-compatible constructor for callers that use the new default plasma visual mode. */
+    public GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed, GraphicsProfile profile) {
+        this(selected, lastNamed, profile, false);
+    }
     private static final int VERSION = 1;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -38,27 +43,34 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
     }
 
     public GraphicsSettings asCustom() {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile);
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile, legacyShieldEffects);
     }
 
     public GraphicsSettings withMotes(boolean value) {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withMotes(value));
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withMotes(value), legacyShieldEffects);
     }
 
     public GraphicsSettings withViewscreenCap(int width, int height) {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withViewscreenCap(width, height));
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed,
+                profile.withViewscreenCap(width, height), legacyShieldEffects);
     }
 
     public GraphicsSettings withTargets(GraphicsTargets value) {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withTargets(value));
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withTargets(value), legacyShieldEffects);
     }
 
     public GraphicsSettings withWorkSharePercent(int value) {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withWorkSharePercent(value));
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed,
+                profile.withWorkSharePercent(value), legacyShieldEffects);
     }
 
     public GraphicsSettings withSunlight(boolean value) {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withSunlight(value));
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withSunlight(value), legacyShieldEffects);
+    }
+
+    /** Local-only visual preference, independent of the graphics quality preset or server simulation. */
+    public GraphicsSettings withLegacyShieldEffects(boolean legacy) {
+        return new GraphicsSettings(selected, lastNamed, profile, legacy);
     }
 
     public static GraphicsSettings load(Path path) {
@@ -83,7 +95,8 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
             GraphicsProfile profile = new GraphicsProfile(integer(p, "viewscreenWidth"),
                     integer(p, "viewscreenHeight"), bool(p, "motes"),
                     bool(p, "sunlight"), integer(p, "workSharePercent"), targets);
-            return new GraphicsSettings(selected, last, profile);
+            return new GraphicsSettings(selected, last, profile,
+                    root.has("legacyShieldEffects") && bool(root, "legacyShieldEffects"));
         } catch (IOException | RuntimeException badFile) {
             return defaults();
         }
@@ -138,6 +151,7 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
         root.addProperty("schemaVersion", VERSION);
         root.addProperty("selected", selected.id());
         root.addProperty("lastNamed", lastNamed.id());
+        root.addProperty("legacyShieldEffects", legacyShieldEffects);
         root.add("profile", GSON.toJsonTree(profile));
         Path absolute = path.toAbsolutePath();
         Files.createDirectories(absolute.getParent());

@@ -458,6 +458,7 @@ final class FakeScenarioStage implements ScenarioStage {
 
     /** Every claim purged, in order. */
     final List<ShipyardClaim> purged = new ArrayList<>();
+    boolean purgeReady = true;
 
     @Override
     public Optional<ShipyardClaim> shipyardOf(PlateTicket ticket) {
@@ -472,6 +473,9 @@ final class FakeScenarioStage implements ScenarioStage {
 
     @Override
     public Purge purgeShipyard(ShipyardClaim claim) {
+        if (!purgeReady) {
+            return new Purge(Purge.Status.WAITING, 0, 0L, "a chunk is still loaded");
+        }
         purged.add(claim);
         return new Purge(Purge.Status.PURGED, 4, 4L * 2_174_976, "4 region files");
     }

@@ -256,6 +256,7 @@ public record WeaponTracerStyle(
             case SPINAL -> spinalDefaults();
             case PHASER_ARRAY -> PHASER;
             case NULLSTAR -> nullstarDefaults();
+            case FLAK -> flakDefaults();
         };
     }
 
@@ -344,6 +345,19 @@ public record WeaponTracerStyle(
         return new WeaponTracerStyle(
                 WeaponKind.NULLSTAR, 0.08, 0.30, 0.7, 1.4, 12L, 5L,
                 0xFFF5ECFF, 0xFFB44DFF, 1.0, 0.55, 64.0, 12);
+    }
+
+    /**
+     * The flak cannon's style (Issue #716). A flak mount draws no beam ribbon — its shot is a shell,
+     * drawn by the flak tracer — so this is only the colour identity a readiness row or a legend uses:
+     * an incandescent white core in a hot amber glow.
+     *
+     * @return the flak style
+     */
+    public static WeaponTracerStyle flakDefaults() {
+        return new WeaponTracerStyle(
+                WeaponKind.FLAK, 0.06, 0.26, 0.5, 1.0, 6L, 3L,
+                0xFFFFF6E0, 0xFFFF8C1A, 1.0, 0.55, 64.0, 8);
     }
 
     private static void requirePositive(double value, String name) {

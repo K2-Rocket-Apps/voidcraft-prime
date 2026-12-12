@@ -385,11 +385,16 @@ public final class SpaceContentFiles {
             Optional<Fields> rotation = f.optObject("rotation");
             rotation.ifPresent(r -> r.known(Set.of("period_ticks", "phase_ticks", "tilt_mrad")));
             Optional<Fields> lookFields = f.optObject("look");
-            lookFields.ifPresent(l -> l.known(Set.of("category", "atmosphere", "clouds_permille", "ring")));
+            lookFields.ifPresent(l -> l.known(
+                    Set.of("category", "atmosphere", "clouds_permille", "ring", "day_night")));
             Optional<Fields> atmosphere = lookFields.flatMap(l -> l.optObject("atmosphere"));
             atmosphere.ifPresent(a -> a.known(Set.of("rgb", "density_permille", "thickness_permille")));
             Optional<Fields> ring = lookFields.flatMap(l -> l.optObject("ring"));
             ring.ifPresent(r -> r.known(Set.of("inner_permille", "outer_permille", "rgb")));
+            Optional<Fields> dayNight = lookFields.flatMap(l -> l.optObject("day_night"));
+            dayNight.ifPresent(d -> d.known(Set.of("night_light_permille")));
+            OptionalLong nightLight = dayNight.map(d -> d.optInteger("night_light_permille"))
+                    .orElse(OptionalLong.empty());
             OptionalLong rotationPeriod = rotation.map(r -> r.optInteger("period_ticks")).orElse(OptionalLong.empty());
             OptionalLong rotationPhase = rotation.map(r -> r.optInteger("phase_ticks")).orElse(OptionalLong.empty());
             OptionalLong tilt = rotation.map(r -> r.optInteger("tilt_mrad")).orElse(OptionalLong.empty());
@@ -464,7 +469,8 @@ public final class SpaceContentFiles {
                             "density_permille"), toInt(airThickness.orElse(atmosphere.isPresent() ? 60L : 0L),
                             "thickness_permille"), toInt(clouds.orElse(0L), "clouds_permille"),
                             toInt(ringInner.orElse(0L), "inner_permille"), toInt(ringOuter.orElse(0L),
-                            "outer_permille"), ringRgb.map(this::rgb).orElse(0)));
+                            "outer_permille"), ringRgb.map(this::rgb).orElse(0),
+                            toInt(nightLight.orElse(BodyLook.DEFAULT_NIGHT_LIGHT_PERMILLE), "night_light_permille")));
                 } catch (IllegalArgumentException invalid) {
                     throw new ElementError("its look is invalid: " + invalid.getMessage());
                 }

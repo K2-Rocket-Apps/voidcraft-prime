@@ -1,10 +1,15 @@
 name: Release
 
-# Publishes a playable mod jar as a GitHub Release every time a pull request is
+# Publishes playable mod jars as a GitHub Release every time a pull request is
 # merged into main, develop, or qa. ADR-0128 D3 authorises this as an internal
 # channel for the development team while the repository is private: testers get
 # the jar from the website, and no public channel is published to from here. Each branch is its own release channel:
 # tags encode the channel so run numbers never collide across branches.
+#
+# Issue #702 / ADR-0162 (owner-approved 2026-11-15): every release attaches BOTH the ordinary jar and the
+# rename-only protected (obfuscated) jar, built and tested from the same commit, so the dev team can download
+# and compare both. The ProGuard mapping is archived as a restricted Actions artifact, never a Release asset.
+# This is the internal channel only; the website's player-facing download is unchanged (ADR-0162 D6).
 #
 # `push` rather than `pull_request: closed`, deliberately: every merge
 # method — merge commit, squash, rebase — lands as a push, and so does a
@@ -15,6 +20,21 @@ on:
   push:
     branches: [main, develop, qa]
   workflow_dispatch:
+    inputs:
+      force_full_build:
+        description: >-
+          Force re-running the full CI test suite (./gradlew build) during release even if CI has already passed for this tree.
+        type: boolean
+        default: false
+      skip_protected_jar:
+        description: >-
+          Emergency escape hatch only. Every release (push or manual) builds BOTH the unprotected jar and the
+          rename-only protected jar and attaches both, by the owner's 2026-11-15 approval of ADR-0162. Tick this
+          on a manual run only to publish without the protected jar if ProGuard itself is ever broken. This is the
+          INTERNAL dev-team channel; it does not change what the website serves players (ADR-0162 D6, the
+          player-facing switch, lives in the website repository — see docs/obfuscation-release.md).
+        type: boolean
+        default: false
 
 # Read-only for the whole workflow. Only the release job opts into write access
 # (creating a release and uploading an asset needs it), and nothing else is granted —
@@ -60,6 +80,7 @@ jobs:
     runs-on: [self-hosted, Linux, X64, voidcraft-prime]
     permissions:
       contents: write
+      actions: read
     timeout-minutes: 90
 
     steps:
@@ -104,22 +125,68 @@ jobs:
           echo "JAVA_HOME=${JAVA_HOME}"
           ./gradlew --version
 
-      - name: Build the mod jar and run every gate
+      - name: Check CI verification status
+        id: ci_status
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/check-ci-verification.py --commit "${GITHUB_SHA}"
+
+      - name: Build and verify the mod jar
+        shell: bash
+        env:
+          CI_VERIFIED: ${{ steps.ci_status.outputs.ci_verified }}
+          CI_RUN_URL: ${{ steps.ci_status.outputs.ci_run_url }}
+          FORCE_FULL_BUILD: ${{ inputs.force_full_build }}
+        run: |
+          set -euo pipefail
+          # Three verification layers (see docs/RUNNERS.md):
+          #   1. Complete required CI (ci.yml): all six mandatory jobs on the exact
+          #      git tree, proven by the run's ci-checkout-provenance artifact.
+          #   2. Full Gradle build (./gradlew build): unit tests + format/architecture/
+          #      evidence gates. Used as the release fallback. Does NOT re-run
+          #      dedicated-server smoke, client evidence, shield-boundary TNT, or
+          #      protected-jar live phases.
+          #   3. Release-specific artifact checks: always run below (assemble /
+          #      packaging / pins on the fast path; verifyProtectedJar +
+          #      check-player-download always).
+          #
+          # Fast path requires (1). Fallback to (2) preserves existing release
+          # behaviour for direct pushes / unverified merges / missing provenance,
+          # with the reduced guarantee that integration jobs were not re-proven here.
+          if [ "${CI_VERIFIED}" = "true" ] && [ "${FORCE_FULL_BUILD:-false}" != "true" ]; then
+            echo "Complete CI verification confirmed from ${CI_RUN_URL}."
+            echo "Skipping duplicate Gradle unit-test/gate execution; assembling artifacts..."
+            ./gradlew assemble verifyClientOnlyPackaging verifySelectedPins \
+              --build-cache --no-daemon --console=plain --stacktrace
+          else
+            echo "No trustworthy complete-CI match for this tree (or force_full_build requested)."
+            echo "Fallback: ./gradlew build (Gradle gates only — not a substitute for full ci.yml)."
+            ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
+          fi
+
+      - name: Build and verify the protected jar
+        # ON by default for every release (push or manual), by the owner's 2026-11-15 approval of ADR-0162.
+        # Both the unprotected jar and this protected jar are attached to the internal Release. The escape
+        # hatch skips it only on a manual run if ProGuard is ever broken. Issue #702, ADR-0162.
+        if: inputs.skip_protected_jar != true
         shell: bash
         run: |
           set -euo pipefail
-          # The release is green by construction: `build` runs the format gate,
-          # both architecture gates, the dependency pin check, and every module's
-          # tests. A jar is only ever published from a tree that passed them.
-          #
-          # --build-cache reuses the outputs CI's identical build of this commit
-          # already produced in the runner's own ~/.gradle (task inputs are hashed, so
-          # a hit means the very same inputs already passed the same gate), which
-          # turns this into a near-instant step after CI instead of a second full
-          # build. No --write-locks and no --refresh-dependencies, for the same
-          # reason CI passes neither: a lock or checksum that no longer matches must
-          # fail this job rather than be rewritten by it.
-          ./gradlew build --build-cache --no-daemon --console=plain --stacktrace
+          # ProGuard (rename only) after remapJar, then scripts/protected-jar-check.py against the input jar.
+          ./gradlew verifyProtectedJar --build-cache --no-daemon --console=plain --stacktrace
+          version="$(awk -F= '$1 == "mod_version" { print $2 }' gradle.properties)"
+          name="$(awk -F= '$1 == "archives_base_name" { print $2 }' gradle.properties)"
+          jar="build/libs/${name}-${version}-protected.jar"
+          # The check a website operator runs before upload: it is a protected jar, carries its licence, ships no
+          # source or mapping, and its SHA-256 is the one just built.
+          python3 scripts/check-player-download.py "${jar}" \
+            --sha256 "$(sha256sum "${jar}" | cut -d' ' -f1)" \
+            --report build/reports/obfuscation/player-download-check.txt
+          sha256sum "${jar}" | tee "build/libs/${name}-${version}-protected.jar.sha256"
+          echo "PROTECTED_JAR=${jar}" >> "${GITHUB_ENV}"
 
       - name: Identify the release
         id: identify
@@ -183,11 +250,13 @@ jobs:
             echo "mod_version=${mod_version}"
             echo "jar=${jar}"
             echo "jar_name=$(basename "${jar}")"
+            echo "jar_name_protected=${archives_base_name}-${mod_version}-protected.jar"
             echo "sources_jar=${sources_jar}"
             echo "minecraft_version=$(read_property minecraft_version)"
             echo "loader_version=$(read_property loader_version)"
             echo "fabric_api_version=$(read_property fabric_api_version)"
             echo "vs_version=$(read_property vs_version)"
+            echo "geckolib_version=$(read_property geckolib_version)"
           } >> "${GITHUB_OUTPUT}"
 
       - name: Write the release notes
@@ -200,6 +269,7 @@ jobs:
           LOADER_VERSION: ${{ steps.identify.outputs.loader_version }}
           FABRIC_API_VERSION: ${{ steps.identify.outputs.fabric_api_version }}
           VS_VERSION: ${{ steps.identify.outputs.vs_version }}
+          GECKOLIB_VERSION: ${{ steps.identify.outputs.geckolib_version }}
         run: |
           set -euo pipefail
           notes_file="${RUNNER_TEMP}/release-notes.md"
@@ -221,8 +291,17 @@ jobs:
           | Fabric Loader | ${LOADER_VERSION} or newer |
           | Fabric API | ${FABRIC_API_VERSION} |
           | Valkyrien Skies 2 | ${VS_VERSION} or newer |
+          | GeckoLib 4 (\`geckolib-fabric-1.20.1\`) | ${GECKOLIB_VERSION} or newer |
 
           The same jar runs on a client and on a dedicated server.
+
+          ### Two jars are attached (Issue #702, ADR-0162)
+
+          - \`${{ steps.identify.outputs.jar_name }}\` — the ordinary build, with readable class names.
+          - \`${{ steps.identify.outputs.jar_name_protected }}\` — the **rename-only obfuscated** build. Same mod,
+            same behaviour; its class/method/field names are scrambled so the jar is much harder to decompile.
+            Both are built from this same commit and tested; install **one** of them. Internal dev-team channel
+            only — this does not change what the website serves players.
 
           ## Licence
 
@@ -236,7 +315,9 @@ jobs:
 
           ## Provenance
 
-          Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above, with the full \`./gradlew build\` gate set — formatting, both ADR-0002 architecture gates, the dependency pin check, and every module's tests — passing, on a runner with no Gradle cache, so every dependency was re-resolved against \`gradle/verification-metadata.xml\`.
+          Built by [this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) from the commit above. Dependencies were resolved against strictly pinned, locked dependencies (\`gradle/verification-metadata.xml\`). Artifact and packaging integrity (including client-only entry separation and dependency pins) passed before publishing.
+
+          When a prior \`ci.yml\` run left immutable checkout provenance for this exact git tree and every mandatory CI job succeeded, this release skips re-running Gradle's unit-test gates and assembles artifacts only. Otherwise it falls back to \`./gradlew build\` (Gradle gates only — that fallback does **not** re-run dedicated-server smoke, client evidence, shield-boundary TNT, or protected-jar live phases; those remain CI-only).
           NOTES
 
           echo "file=${notes_file}" >> "${GITHUB_OUTPUT}"
@@ -274,6 +355,13 @@ jobs:
           if [ -s "${SOURCES_JAR}" ]; then
             assets+=("${SOURCES_JAR}")
           fi
+          # Issue #702 (owner-approved): the protected jar and its SHA-256 go on this INTERNAL Release beside the
+          # others on every build (the dev team already has the source). The mapping is NEVER a Release asset — it
+          # is archived by the step below as a restricted artifact. This does not change the website's
+          # player-facing download, which stays on the unprotected jar until ADR-0162 D6 is approved there.
+          if [ -n "${PROTECTED_JAR:-}" ] && [ -s "${PROTECTED_JAR}" ]; then
+            assets+=("${PROTECTED_JAR}" "${PROTECTED_JAR}.sha256")
+          fi
 
           # --prerelease unconditionally while the project is 0.x: nothing here
           # has been through a release-readiness gate, and saying otherwise on the
@@ -286,6 +374,23 @@ jobs:
             "${assets[@]}"
 
           echo "Published ${TAG}: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+
+      - name: Archive the ProGuard mapping as a restricted artifact
+        # The mapping turns a renamed crash report back into source names (ReTrace). It is access-controlled
+        # diagnostic metadata, not a Release asset: an Actions artifact is downloadable only by people with
+        # repository access, which the dev team has and players do not. Indexed by the release tag. It is never
+        # committed (build/ is .gitignored). Issue #702, ADR-0162 D4.
+        if: inputs.skip_protected_jar != true
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: proguard-mapping-${{ steps.identify.outputs.tag }}
+          path: |
+            build/obfuscation/mapping.txt
+            build/obfuscation/seeds.txt
+            build/reports/obfuscation/player-download-check.txt
+          retention-days: 90
+          if-no-files-found: error
 
       - name: Summarise the release
         if: always()

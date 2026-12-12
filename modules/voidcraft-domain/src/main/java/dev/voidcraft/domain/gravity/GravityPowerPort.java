@@ -23,6 +23,17 @@ public interface GravityPowerPort {
     boolean powered(ShipKey ship, ComponentKey generator);
 
     /**
+     * How much of its demand the generator was served (Issue #682): its damper scales with it.
+     *
+     * @param ship the generator's ship
+     * @param generator the generator component
+     * @return 0 to 1; a port that knows only on or off answers 1 or 0
+     */
+    default double servedFraction(ShipKey ship, ComponentKey generator) {
+        return powered(ship, generator) ? 1.0 : 0.0;
+    }
+
+    /**
      * A read-only port over the latest authoritative allocation.
      *
      * @param allocation the power allocator whose P5 result is the source of truth
@@ -30,13 +41,23 @@ public interface GravityPowerPort {
      */
     static GravityPowerPort ofAllocation(PowerAllocationSystem allocation) {
         Objects.requireNonNull(allocation, "allocation");
-        return (ship, generator) -> {
-            Optional<PowerAllocationView> view = allocation.last(ship);
-            if (view.isEmpty()) {
-                return false;
+        return new GravityPowerPort() {
+            @Override
+            public boolean powered(ShipKey ship, ComponentKey generator) {
+                Optional<PowerConsumerShare> share = share(ship, generator);
+                return share.isPresent() && share.get().served() > 0;
             }
-            PowerConsumerShare share = view.get().attached().get(generator);
-            return share != null && share.served() > 0;
+
+            @Override
+            public double servedFraction(ShipKey ship, ComponentKey generator) {
+                return share(ship, generator).map(PowerConsumerShare::fraction).orElse(0.0);
+            }
+
+            private Optional<PowerConsumerShare> share(ShipKey ship, ComponentKey generator) {
+                Optional<PowerAllocationView> view = allocation.last(ship);
+                return view.isEmpty() ? Optional.empty()
+                        : Optional.ofNullable(view.get().attached().get(generator));
+            }
         };
     }
 }

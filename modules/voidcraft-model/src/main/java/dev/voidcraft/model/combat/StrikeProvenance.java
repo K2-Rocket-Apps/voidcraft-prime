@@ -26,6 +26,14 @@ public record StrikeProvenance(Optional<ShipKey> sourceShip, String causeRef, lo
         }
     }
 
+    /** The cause reference prefix every collision slice carries (Issue #647's episode book). */
+    public static final String COLLISION_CAUSE_PREFIX = "collision:";
+
+    /** @return whether this strike was a collision's (Issue #680), not a weapon's */
+    public boolean collision() {
+        return causeRef.startsWith(COLLISION_CAUSE_PREFIX);
+    }
+
     /**
      * A provenance whose cause reference is cut to fit.
      *

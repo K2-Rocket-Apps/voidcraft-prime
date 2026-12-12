@@ -47,6 +47,18 @@ public final class BugReportText {
         }
         long lastTick = 0;
         for (RecordedEvent event : recording.events()) {
+            if (event.source().equals(RecordedEvent.SERVER)
+                    && (event.kind().equals("server.collision_open")
+                    || event.kind().equals("server.collision_commit")
+                    || event.kind().equals("server.collision_close"))) {
+                String stage = event.kind().substring("server.collision_".length());
+                out.append("   - server collision ").append(stage).append(": ").append(event.field("episode"))
+                        .append(" ship#").append(event.field("ship_a")).append(" vs ")
+                        .append(event.field("ship_b").equals("terrain") ? "terrain" : "ship#" + event.field("ship_b"))
+                        .append(", server tick ").append(event.serverTick()).append(", ")
+                        .append(event.field("joules")).append(" J\n");
+                continue;
+            }
             if (event.kind().equals(RecordedEvent.Kinds.MARK)) {
                 out.append("   >> BUG MARKED (incident ").append(event.field("incident")).append(") at ")
                         .append(seconds(event.millis())).append(": expected \"").append(event.field("expected"))

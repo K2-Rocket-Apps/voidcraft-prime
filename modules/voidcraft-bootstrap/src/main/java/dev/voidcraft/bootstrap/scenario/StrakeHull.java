@@ -173,6 +173,29 @@ public final class StrakeHull {
             new BlockCell(3, 2, -32), new BlockCell(3, 3, -32), new BlockCell(3, 4, -32));
     public static final List<BlockCell> STORAGE =
             List.of(new BlockCell(-3, 2, -36), new BlockCell(0, 2, -36), new BlockCell(3, 2, -36));
+
+    /**
+     * Her warp drive (Issue #43, ADR-0171 D2): eight STANDARD warp coils set into the warp strip down each blade
+     * nacelle's outboard flank, {@code z = -4..-1}, so the strips are what lights up when she charges. Each is the
+     * outermost nacelle cell at the nacelle's axis height; {@code StrakePower} feeds them through the nacelle core from
+     * the forward bus, so the breaker in series on the main bus isolates the drive with everything forward of it.
+     */
+    public static final List<BlockCell> WARP_COILS = warpCoils();
+
+    private static List<BlockCell> warpCoils() {
+        List<BlockCell> coils = new ArrayList<>();
+        int y = (int) Math.round(StrakeShape.NACELLE_Y);
+        for (int side : new int[] {-1, 1}) {
+            for (int z = -4; z <= -1; z++) {
+                int x = StrakeShape.NACELLE_X;
+                while (StrakeShape.part(side * (x + 1), y, z) == StrakeShape.Part.NACELLE) {
+                    x++;
+                }
+                coils.add(new BlockCell(side * x, y, z));
+            }
+        }
+        return List.copyOf(coils);
+    }
     /** In series on the main bus: opening it separates the plant from everything forward of it. */
     public static final BlockCell BREAKER = new BlockCell(0, 1, -14);
 
@@ -382,6 +405,7 @@ public final class StrakeHull {
         ship.name(BRIDGE_STANDING, "BRIDGE");
         ship.name(new BlockCell(0, 2, 0), "MAIN HALL");
         ship.name(new BlockCell(0, 2, ENGINEERING_BULKHEAD - 4), "ENGINEERING");
+        PresetDroneBays.STRAKE.install(ship);
         return ship;
     }
 
@@ -509,6 +533,9 @@ public final class StrakeHull {
             for (BlockCell generator : GRAVITY_GENERATORS) {
                 place(generator, GravityGeneratorTypes.GENERATOR_BLOCK);
             }
+            for (BlockCell coil : WARP_COILS) {
+                place(coil, dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK);
+            }
             for (BlockCell emitter : HULL_FIELD_EMITTERS) {
                 place(emitter, HullFieldTypes.EMITTER_BLOCK);
             }
@@ -625,6 +652,8 @@ public final class StrakeHull {
             loads.add(AIRLOCK_CONTROLLER);
             loads.add(TRANSPORTER_CORE);
             loads.add(PATTERN_BUFFER);
+            // Last, so no earlier load is routed off the coils' forward run (the breaker test pins this).
+            loads.addAll(WARP_COILS);
             wiring.feed(loads);
         }
 
@@ -809,6 +838,7 @@ public final class StrakeHull {
                         StationRoles.OPERATIONS, StationRoles.COMPUTER, StationRoles.AUTOMATION,
                         StationRoles.DEFENSE, StationRoles.TRANSPORTER),
                 PowerTypes.GENERATOR, WARP_CORE.size(),
+                dev.voidcraft.domain.warp.WarpCoilTypes.COIL, WARP_COILS.size(),
                 PowerTypes.STORAGE, STORAGE.size(),
                 PowerTypes.BREAKER, 1,
                 ShieldEmitterTypes.EMITTER, 6,

@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/pointdefense_mount_side_strategic",
+    "front": "voidcraft:block/pointdefense_mount_front_strategic",
+    "side": "voidcraft:block/pointdefense_mount_side_strategic"
+  }
+}

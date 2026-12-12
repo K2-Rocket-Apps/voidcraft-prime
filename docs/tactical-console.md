@@ -5,7 +5,48 @@ records its decisions. A Tactical operator uses it to fight the ship. It answers
 what am I shooting at, can I hit it, what can I shoot with, what is protecting me, and what is going
 wrong.
 
-## Layout
+## The holographic console (the default since Issue #505)
+
+A Tactical console now opens the holographic console ([ADR-0135](decisions/0135-tactical-v3-target-page.md)
+Amendment 3): one screen over the whole window, laid out in its own units, with five pages on tabs and the number
+keys.
+
+| Page | Key | What it shows |
+|---|---|---|
+| Battlespace | 1 | A 3D holotank of what this seat's sensors hold round the ship as she lies: contacts as their disclosed hulls on stems (at the whole disclosed shell, sized from their size band against her own hull), trails, vectors and error clouds, the reticle on the designated one; her own ship and banks on the left; the target card and contact list on the right. Drag orbits, the wheel zooms, C steps the camera (free, top, chase, duel). |
+| Target | 2 | The designated contact as a solid hologram in its shield shell (or, while you designate nothing and ENGAGE ALL or a crewmate has a target, the ship's target, titled SHIP'S TARGET); a live TRACK CAM from her chase camera turned on it (when she has a working exterior camera); lock, range, rate, shield and hull bands; weak points, mounts and subsystems where the seat has earned them. |
+| Weapons | 3 | The fire control board: a card per weapon family, her footprint from above with the chosen family's mounts lit and an arc over each side that bears, six side keys (each a bank and its FIRE), the whole-ship keys, and the chosen family's mounts with their own FIRE keys. NULLSTAR asks twice. |
+| Defense | 4 | Her own six shield faces as a hex shell round her hull, each face's charge, trend, overcharge and window keys, the colour and power keys, and transport window approvals. |
+| View | 5 | The view out through her own exterior cameras: CHASE (drag swings it round her, wheel up pulls it back and wheel down brings it in, a new designation turns it on the target), each hull camera (drag turns it within its 45-degree gimbal), or your own eyes when she has none. The reticle flies to and locks on the designated contact; the corner shows the battlespace. C steps the camera. |
+
+The command bar on every page: NEXT TARGET (T), RELEASE (R), FIRE BEARING (Space), TORPEDO (G), ENGAGE ALL, the camera
+key (C), CLASSIC (H) and LEAVE SEAT (Esc). Every key sends the classic console's own button id through the station
+pipeline, so what the server allows and answers is unchanged.
+
+**The classic console below is kept for one release.** CLASSIC (or H) switches to it on the same menu for the session,
+H on the classic console switches back, and `-Dvoidcraft.tactical.layout=classic` opens it by default. The harnesses
+that look for the classic screen's class or click it by position pass that property (`verification/tactical-banks/`,
+`holo-consoles/`, `engage-console/`, `issue-286-viewscreen/`, `combat-fixes/`, `hull-defense/` and
+`scripts/moving-endeavour-smoke.py`). Those that press keys by button id through the menu
+(`scripts/combat-scenario-smoke.sh`, `scripts/player-usability-live.sh`, `verification/fleet-battle/`,
+`scripts/bug-recorder-smoke.sh`) work with either screen, because both are the same menu; the bug recorder's frame
+timings now time the holographic screen's frames.
+
+`verification/tactical-holo/capture.sh` is the real-client tour of the holographic console; its README records what
+each run showed.
+
+### The same look everywhere else (Issue #505, ADR-0135 Amendment 3 B8)
+
+- **The combat HUD** draws the console's holotank, small, in place of the flat plot, with the plot's contact list
+  beside it (`HudHoloTank`). It is still ADR-0094's compact HUD, at most GUI scale 2, cycled with H.
+- **A seated pilot's canopy and the main viewscreen** mark the selected contact with the console's own reticle
+  (`HoloTargetReticle`): the same fly-in, bracket slam, closing rings, lock flash, degraded shake and shatter.
+- **The Science console** leads each contact row with the console's relation mark and shows a target card: the
+  seat's own designation, or otherwise the ship's Tactical target, with its hologram, lock, range and closing rate
+  (`ScienceTargetCard`).
+- **The Tactical console's monitor face** wears the holographic style; its words are unchanged.
+
+## Layout (classic console)
 
 The panel is 476×266 scaled pixels. At the GUI scale a 1080p display picks automatically, that fits
 on one screen with no scrolling.
@@ -446,7 +487,7 @@ the last line of the read-out at the bottom left, just above the View's one row 
 | `W1 NOT READY: cycling 1s` | still cycling from the last shot |
 | `L1 REFUSED: NO TARGET DESIGNATED` / `LOCK REQUIRED` | a guided round needs a target |
 | `L1 LAUNCHED Tgt 7` → `L1 HIT SHIELD Tgt 7 ...` | a round in flight, then how it ended |
-| `L1 DUD (hit unarmed)`, `L1 INTERCEPTED`, `L1 MISSED (out of range)` | how a round ended without detonating on anything |
+| `L1 DUD`, `L1 INTERCEPTED`, `L1 MISSED (out of range)` | how a round ended without detonating on anything (since 2026-11-21 a dud means only an unloaded chunk; a round no longer duds on another ship at close range) |
 
 A struck ship is named only by this seat's own contact token (the number the target section and lock
 indicator show), and only when the seat holds a contact on it. The face's remaining charge is not

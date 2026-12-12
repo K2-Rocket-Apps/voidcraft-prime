@@ -1,0 +1,61 @@
+
+Thanks for using JUnit! Support its development at https://junit.org/sponsoring
+
+╷
+├─ JUnit Jupiter ✔
+│  ├─ LauncherFireIntegrationTest ✔
+│  │  ├─ aMagazineAtCapacityIsLeftAloneRatherThanChurnedEveryTick() ✔
+│  │  ├─ aRoundSpentOnALaunchIsRackedBackByTheSameSolvePass() ✔
+│  │  ├─ requestLaunchCommitsAmmoAndHeatThenResolveLaunchesSpawnsARealProjectile() ✔
+│  │  ├─ aTubeIsolatedByAnOpenBreakerCannotLaunchUntilItIsClosed() ✔
+│  │  ├─ aValidationFailureOutOfArcLeavesTheMagazineUntouched() ✔
+│  │  ├─ anEmptiedMagazineRacksARoundBackAfterItsFullReloadInterval() ✔
+│  │  └─ aSecondImmediateLaunchRequestIsRefusedByCooldownWithoutDoubleSpendingAmmo() ✔
+│  ├─ FlakProjectileTest ✔
+│  │  ├─ groundBurstGivesTheTerrainItsShareThroughTheWorldPort() ✔
+│  │  ├─ contactBurstsOnTheStruckHullOnceWithTheWholeShell() ✔
+│  │  ├─ crowdedBurstReachesAtMostFourShipsAndNeverMoreThanTheShell() ✔
+│  │  ├─ aPointBlankBurstBesideItsOwnHullDoesNotSplashItsLauncher() ✔
+│  │  ├─ anUnarmedShellThatMeetsAHullBurstsOnIt() ✔
+│  │  ├─ theFiringShipsOwnHullNeverTripsTheProximityFuse() ✔
+│  │  ├─ timedAirburstOutsideProximityStillSplashesTheNearHull() ✔
+│  │  ├─ tuningsAndProbe() ✔
+│  │  ├─ proximityFuseBurstsBesideTheHullAndSplashesWithFalloff() ✔
+│  │  └─ timedFuseBurstsExactlyAtItsDistanceAndAnEmptySkyIsAMiss() ✔
+│  ├─ GuidedProjectileIntegrationTest ✔
+│  │  ├─ guidance against a slowly moving target still connects through the real Ship API... ✔
+│  │  ├─ an unguided round with no target still detonates via CONTACT on a real obstacle ... ✔
+│  │  ├─ delayedProjectileDetonationRetainsItsOriginalAttacker() ✔
+│  │  ├─ a tiny-range round self-destructs through the real registry with nothing submitt... ✔
+│  │  ├─ a guided torpedo against a stationary target detonates and mutates a real Ship A... ✔
+│  │  ├─ a lock-quality drop mid-flight freezes guidance through the real ScriptedLockQua... ✔
+│  │  └─ guidance against a rotating target still connects through the real ship transfor... ✔
+│  ├─ ProjectileLifecycleEdgeCaseTest ✔
+│  │  ├─ retiring (tombstoning) the launching ship does destroy its already-spawned round... ✔
+│  │  ├─ a targeted ship changing dimension mid-flight does not crash and cannot produce ... ✔
+│  │  ├─ suspending (not retiring) the launching ship does not retroactively destroy its ... ✔
+│  │  └─ an unloaded target's kinematics refusal does not crash the tick and the round ke... ✔
+│  └─ WeaponFireIntegrationTest ✔
+│     ├─ serverAutomationShotCarriesItsActorIntoProductionStyleProtection() ✔
+│     ├─ spinalMountRefusesAFireRequestOffItsFixedAxisWithoutSpendingResources() ✔
+│     ├─ insufficientChargeRefusesFireWithoutMutatingAnything() ✔
+│     ├─ chargedExternalBeamHittingAShieldedPlateFiresTheExistingShieldImpactHookUnmodifi... ✔
+│     ├─ weaponOnCooldownRefusesASecondImmediateFire() ✔
+│     ├─ firingWithNothingInPathConsumesResourcesButDamagesNothing() ✔
+│     └─ chargedBeamHittingThePlateDamagesTheHullThroughTheRealPipeline() ✔
+├─ JUnit Vintage ✔
+└─ JUnit Platform Suite ✔
+
+Test run finished after 521 ms
+[         8 containers found      ]
+[         0 containers skipped    ]
+[         8 containers started    ]
+[         0 containers aborted    ]
+[         8 containers successful ]
+[         0 containers failed     ]
+[        35 tests found           ]
+[         0 tests skipped         ]
+[        35 tests started         ]
+[         0 tests aborted         ]
+[        35 tests successful      ]
+[         0 tests failed          ]

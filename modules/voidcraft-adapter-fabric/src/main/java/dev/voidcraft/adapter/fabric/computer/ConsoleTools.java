@@ -50,6 +50,7 @@ import java.util.Set;
 public final class ConsoleTools {
 
     private static final List<String> REGIONS = List.of("forward", "aft", "port", "starboard", "dorsal", "ventral");
+    private static final List<String> WARP_ORDERS = List.of("arm", "engage", "abort", "resume", "return");
 
     private ConsoleTools() {
     }
@@ -68,6 +69,7 @@ public final class ConsoleTools {
     private static List<ComputerTool> consoles() {
         List<ComputerTool> all = new java.util.ArrayList<>(stations());
         all.addAll(transporter());
+        all.addAll(ConsoleSystemTools.all());
         return List.copyOf(all);
     }
 
@@ -116,6 +118,34 @@ public final class ConsoleTools {
                         Set.of(CommandDomain.TRANSPORTER), ToolSchema.none(),
                         c -> withInstallation(c, installation -> submit(StationCommandKinds.TRANSPORTER_ABORT,
                                 CommandTarget.NONE, new CommandPayload.TransporterCorePayload(installation.core())))),
+                // Issue #43 (ADR-0171 D4): the warp drive's orders, the station commands the warp panel sends.
+                tool("warp_order", "Give the warp drive an order as the Helm: arm (check her systems and charge the"
+                        + " field for the confirmed route's warp leg), engage (go to warp once the field is full and"
+                        + " Engineering has confirmed, or an emergency warp is authorised), abort (drop out now),"
+                        + " resume (carry on down the lane after dropping out) or return (go back along it). Every"
+                        + " refusal says what is wrong.",
+                        Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
+                                .choice("order", "the order", WARP_ORDERS, true).build(),
+                        c -> submit(StationCommandKinds.WARP_HELM, CommandTarget.NONE,
+                                new CommandPayload.WarpPayload(warpIntent(c)))),
+                tool("warp_confirm", "Engineering confirms the armed warp drive, which the Helm needs before it"
+                        + " engages.", Set.of(CommandDomain.POWER), ToolSchema.none(),
+                        c -> submit(StationCommandKinds.WARP_ENGINEERING, CommandTarget.NONE,
+                                new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.CONFIRM))),
+                // ADR-0171 Amendment 5: the emergency override, the key the Captain's warp panel holds down. From the
+                // Captain's chair it is the Captain's warp.command; from anywhere else it is the Helm's warp.helm,
+                // which the warp runtime accepts only on a ship with nobody in the Captain's chair.
+                tool("warp_emergency", "Authorise an EMERGENCY WARP on the confirmed route, only when the speaker"
+                        + " clearly orders one: it overrides Engineering's confirmation, critical condition, a mission"
+                        + " kill, damaged coils and reactor heat warnings for this one warp, never her physical limits"
+                        + " (working coils, power, navigation, the route, the field). A warp already charging keeps"
+                        + " its field. Read ship_system_status system=warp first to say what it overrides and whether"
+                        + " anything physical still stops her; then warp_order engage once the field is full.",
+                        Set.of(CommandDomain.COMMAND, CommandDomain.NAVIGATION), ToolSchema.none(),
+                        c -> submit(c.caller().own().filter(seat -> seat.domains().contains(CommandDomain.COMMAND))
+                                .isPresent() ? StationCommandKinds.WARP_COMMAND : StationCommandKinds.WARP_HELM,
+                                CommandTarget.NONE,
+                                new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.EMERGENCY))),
                 tool("transporter_recall_crew", "Beam a crew member home by their communicator's number from"
                         + " transporter_status. They are asked first unless they agreed in advance; an emergency"
                         + " extraction needs their emergency consent and a real emergency.",
@@ -133,6 +163,10 @@ public final class ConsoleTools {
                         c -> submit(StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW, CommandTarget.NONE,
                                 new CommandPayload.TransportWindowPayload(region(c),
                                         (int) longValue(c, "seconds") * 20))));
+    }
+
+    private static dev.voidcraft.model.warp.Warp.Intent warpIntent(ConsoleActionTool.Context c) {
+        return dev.voidcraft.model.warp.Warp.Intent.valueOf(string(c, "order").toUpperCase(Locale.ROOT));
     }
 
     /**
@@ -166,7 +200,7 @@ public final class ConsoleTools {
                         + " in service, or the target has gone."));
     }
 
-    private static ConsoleActionTool.Plan withInstallation(ConsoleActionTool.Context c,
+    static ConsoleActionTool.Plan withInstallation(ConsoleActionTool.Context c,
             java.util.function.Function<dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.Installation,
                     ConsoleActionTool.Plan> plan) {
         return dev.voidcraft.adapter.fabric.transporter.TransporterConsoles.source()
@@ -466,7 +500,8 @@ public final class ConsoleTools {
                         + " computer_take_control instead.)", Set.of(CommandDomain.COMMAND),
                         ToolSchema.object()
                                 .choice("console", "whose controls", List.of("helm", "tactical", "engineering",
-                                        "science", "operations", "damage_control"), true)
+                                        "science", "operations", "damage_control", "transporter", "defense",
+                                        "automation"), true)
                                 .bool("take", "true to take, false to hand back", true).build(),
                         c -> submit(StationCommandKinds.COMMAND_CLAIM_CONSOLE, CommandTarget.NONE,
                                 new CommandPayload.ConsoleClaimPayload(console(string(c, "console")),
@@ -475,13 +510,13 @@ public final class ConsoleTools {
 
     // -----------------------------------------------------------------
 
-    private static ComputerTool tool(String name, String description, Set<CommandDomain> domains, JsonValue.Obj schema,
+    static ComputerTool tool(String name, String description, Set<CommandDomain> domains, JsonValue.Obj schema,
             ConsoleActionTool.Planner planner) {
         return new ConsoleActionTool(new LumenToolDescriptor(name, description, LumenToolKind.ACTION, domains, true,
                 schema), planner);
     }
 
-    private static ConsoleActionTool.Plan submit(dev.voidcraft.model.station.StationCommandKind kind,
+    static ConsoleActionTool.Plan submit(dev.voidcraft.model.station.StationCommandKind kind,
             CommandTarget target, CommandPayload payload) {
         return new ConsoleActionTool.Plan.Submit(kind, target, payload);
     }
@@ -492,7 +527,7 @@ public final class ConsoleTools {
                 new CommandPayload.HelmIntentPayload(HelmManeuvers.forButton(buttonId).orElseThrow()));
     }
 
-    private static ConsoleActionTool.Plan refuse(String explanation) {
+    static ConsoleActionTool.Plan refuse(String explanation) {
         return new ConsoleActionTool.Plan.Refuse(explanation);
     }
 
@@ -547,7 +582,7 @@ public final class ConsoleTools {
         return string(c, "selector").equals("torpedoes") ? AimMode.DESIGNATION : AimMode.DESIGNATION_OR_BORESIGHT;
     }
 
-    private static ShieldRegion region(ConsoleActionTool.Context c) {
+    static ShieldRegion region(ConsoleActionTool.Context c) {
         return ShieldRegion.valueOf(string(c, "face").toUpperCase(Locale.ROOT));
     }
 
@@ -580,34 +615,37 @@ public final class ConsoleTools {
             "engineering", StationRoles.ENGINEERING,
             "science", StationRoles.SCIENCE,
             "operations", StationRoles.OPERATIONS,
-            "damage_control", StationRoles.DAMAGE_CONTROL);
+            "damage_control", StationRoles.DAMAGE_CONTROL,
+            "transporter", StationRoles.TRANSPORTER,
+            "defense", StationRoles.DEFENSE,
+            "automation", StationRoles.AUTOMATION);
 
     private static StationRole console(String name) {
         return CONSOLES.get(name);
     }
 
-    private static String string(ConsoleActionTool.Context c, String key) {
+    static String string(ConsoleActionTool.Context c, String key) {
         return c.arguments().string(key).orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
     }
 
-    private static int integer(ConsoleActionTool.Context c, String key) {
+    static int integer(ConsoleActionTool.Context c, String key) {
         return optionalInteger(c, key).orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
     }
 
-    private static Optional<Integer> optionalInteger(ConsoleActionTool.Context c, String key) {
+    static Optional<Integer> optionalInteger(ConsoleActionTool.Context c, String key) {
         return c.arguments().number(key).map(BigDecimal::intValueExact);
     }
 
-    private static long longValue(ConsoleActionTool.Context c, String key) {
+    static long longValue(ConsoleActionTool.Context c, String key) {
         return optionalLong(c, key).orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
     }
 
-    private static OptionalLong optionalLong(ConsoleActionTool.Context c, String key) {
+    static OptionalLong optionalLong(ConsoleActionTool.Context c, String key) {
         Optional<BigDecimal> value = c.arguments().number(key);
         return value.isPresent() ? OptionalLong.of(value.get().longValueExact()) : OptionalLong.empty();
     }
 
-    private static double number(ConsoleActionTool.Context c, String key) {
+    static double number(ConsoleActionTool.Context c, String key) {
         return c.arguments().number(key).map(BigDecimal::doubleValue)
                 .orElseThrow(() -> new IllegalArgumentException("missing '" + key + "'"));
     }

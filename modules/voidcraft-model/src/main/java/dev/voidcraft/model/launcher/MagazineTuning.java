@@ -46,6 +46,7 @@ public record MagazineTuning(int capacity, int reloadTicksPerRound) {
             case TORPEDO -> torpedoMagazineDefaults();
             case MISSILE -> missileMagazineDefaults();
             case NULLSTAR -> throw new IllegalArgumentException("a Nullstar is never held in a magazine");
+            case FLAK -> throw new IllegalArgumentException("a flak shell is never held in a magazine");
         };
     }
 
@@ -71,6 +72,14 @@ public record MagazineTuning(int capacity, int reloadTicksPerRound) {
             case CAPITAL -> new MagazineTuning(
                     ComponentGrade.scale(standard.capacity(), 1500, 1),
                     ComponentGrade.scale(standard.reloadTicksPerRound(), 800, 1));
+            // ADR-0174: larger rounds, so a supercapital magazine holds as many as a capital one and a
+            // strategic one fewer, each racked faster.
+            case SUPERCAPITAL -> new MagazineTuning(
+                    ComponentGrade.scale(standard.capacity(), 1500, 1),
+                    ComponentGrade.scale(standard.reloadTicksPerRound(), 700, 1));
+            case STRATEGIC -> new MagazineTuning(
+                    ComponentGrade.scale(standard.capacity(), 1000, 1),
+                    ComponentGrade.scale(standard.reloadTicksPerRound(), 600, 1));
         };
     }
 

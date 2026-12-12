@@ -23,6 +23,8 @@ import java.util.OptionalInt;
  * @param keypad this console's waypoint keypad
  * @param navTarget this seat's navigation target, empty when none is selected or none has arrived
  * @param tow whether the hull is towing or held, as this seat's readout last carried it
+ * @param fineHover whether her hover flies Up and Down on the FINE 10 m/s climb rather than at full power
+ *     (ADR-0064 Amendment 1)
  */
 public record HelmNavReadings(
         int throttlePermille,
@@ -31,7 +33,8 @@ public record HelmNavReadings(
         Autopilot autopilot,
         Keypad keypad,
         Optional<NavTargetProjection> navTarget,
-        TowState tow) {
+        TowState tow,
+        boolean fineHover) {
 
     /** What a console shows before any Issue #283 reading has arrived: full throttle, nothing else. */
     public static final HelmNavReadings NONE = new HelmNavReadings(
@@ -43,6 +46,22 @@ public record HelmNavReadings(
         Objects.requireNonNull(navTarget, "navTarget");
         Objects.requireNonNull(tow, "tow");
         throttlePermille = Math.max(0, Math.min(1000, throttlePermille));
+    }
+
+    /**
+     * The readings of a hull whose hover flies at full power.
+     *
+     * @param throttlePermille the Helm's throttle lever, {@code [0, 1000]}
+     * @param altitudeMetres her position's world y
+     * @param verticalSpeedMetresPerSecond her world vertical speed
+     * @param autopilot the autopilot as the server last stepped it
+     * @param keypad this console's waypoint keypad
+     * @param navTarget this seat's navigation target
+     * @param tow whether the hull is towing or held
+     */
+    public HelmNavReadings(int throttlePermille, double altitudeMetres, double verticalSpeedMetresPerSecond,
+            Autopilot autopilot, Keypad keypad, Optional<NavTargetProjection> navTarget, TowState tow) {
+        this(throttlePermille, altitudeMetres, verticalSpeedMetresPerSecond, autopilot, keypad, navTarget, tow, false);
     }
 
     /**

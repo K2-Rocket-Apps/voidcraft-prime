@@ -31,6 +31,7 @@ import java.util.Optional;
  *     section's charge or a breach field's integrity, planned before the walk
  * @param bodies living bodies on a ray's walk, sampled when the hit resolved (ADR-0149); each body's entry is its
  *     distance along the walk as a share of {@code maxTravelCells}. Always empty for a blast.
+ * @param blastShell the one band of a blast's ball this hit samples; empty is the whole ball
  */
 public record DamageHit(
         ShipHandle ship,
@@ -47,9 +48,13 @@ public record DamageHit(
         long sequence,
         Optional<DamageProvenance> provenance,
         int fieldAbsorbCap,
-        List<BodyInterception.Body> bodies) {
+        List<BodyInterception.Body> bodies,
+        Optional<BlastShell> blastShell) {
 
     public DamageHit {
+        if (kind == DamageKind.CONTACT) {
+            throw new IllegalArgumentException("CONTACT requires the server contact-plan ingress");
+        }
         bodies = List.copyOf(Objects.requireNonNull(bodies, "bodies"));
         if (Objects.requireNonNull(kind, "kind").enumeratesVolume() && !bodies.isEmpty()) {
             throw new IllegalArgumentException("a blast carries no bodies on a walk");
@@ -60,6 +65,9 @@ public record DamageHit(
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(causeRef, "causeRef");
         Objects.requireNonNull(provenance, "provenance");
+        if (provenance.flatMap(DamageProvenance::contact).isPresent() && kind != DamageKind.SECONDARY_BLAST) {
+            throw new IllegalArgumentException("only a secondary hit can carry collision provenance");
+        }
         if (frameVersion <= 0L) {
             throw new IllegalArgumentException("frame version must be positive, got " + frameVersion);
         }
@@ -102,6 +110,22 @@ public record DamageHit(
         if (fieldAbsorbCap < 0) {
             throw new IllegalArgumentException("field absorb cap must not be negative, got " + fieldAbsorbCap);
         }
+        Objects.requireNonNull(blastShell, "blastShell");
+        if (blastShell.isPresent() && (!kind.enumeratesVolume()
+                || !blastShell.orElseThrow().fitsRadius(blastRadiusCells))) {
+            throw new IllegalArgumentException("a blast shell must belong to a blast and lie inside its radius");
+        }
+    }
+
+    /** A hit over the whole of its blast's ball: every hit before blast shells. */
+    public DamageHit(
+            ShipHandle ship, long frameVersion, WorldPoint impact, Optional<WorldVector> incoming,
+            int energy, int shieldAbsorbCap, int bypassPermille, DamageKind kind,
+            int blastRadiusCells, int maxTravelCells, String causeRef, long sequence,
+            Optional<DamageProvenance> provenance, int fieldAbsorbCap, List<BodyInterception.Body> bodies) {
+        this(ship, frameVersion, impact, incoming, energy, shieldAbsorbCap, bypassPermille, kind,
+                blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, fieldAbsorbCap, bodies,
+                Optional.empty());
     }
 
     /**

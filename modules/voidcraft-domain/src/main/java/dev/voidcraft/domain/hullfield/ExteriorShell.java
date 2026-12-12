@@ -42,6 +42,16 @@ public final class ExteriorShell {
 
     ExteriorShell(long generation, long startedTick, long finishedTick, BlockRegion extent, BitSet exterior,
             BitSet interior, boolean coarse) {
+        this(generation, startedTick, finishedTick, extent, (BitSet) exterior.clone(),
+                (BitSet) Objects.requireNonNull(interior, "interior").clone(), coarse, null);
+    }
+
+    /**
+     * Takes the bitsets as they are, without a copy, and the per-section counts when the caller already counted them
+     * a budget at a time (Issue #661: counting a coarse Cosco's 1.18 million cells here took one 90 ms tick).
+     */
+    ExteriorShell(long generation, long startedTick, long finishedTick, BlockRegion extent, BitSet exterior,
+            BitSet interior, boolean coarse, Map<ShieldRegion, Integer> counted) {
         this.generation = generation;
         this.startedTick = startedTick;
         this.finishedTick = finishedTick;
@@ -49,11 +59,15 @@ public final class ExteriorShell {
         this.sizeX = extent.max().x() - extent.min().x() + 1;
         this.sizeY = extent.max().y() - extent.min().y() + 1;
         this.sizeZ = extent.max().z() - extent.min().z() + 1;
-        this.exterior = (BitSet) exterior.clone();
-        this.interior = (BitSet) Objects.requireNonNull(interior, "interior").clone();
+        this.exterior = Objects.requireNonNull(exterior, "exterior");
+        this.interior = Objects.requireNonNull(interior, "interior");
         this.count = this.exterior.cardinality();
         this.coarse = coarse;
-        this.geometry = ShieldFieldGeometry.fittedTo(extent, ShieldFieldGeometry.standard());
+        this.geometry = geometryOf(extent);
+        if (counted != null) {
+            this.sectionCounts = Map.copyOf(counted);
+            return;
+        }
         Map<ShieldRegion, Integer> counts = new EnumMap<>(ShieldRegion.class);
         for (ShieldRegion region : ShieldRegion.values()) {
             counts.put(region, 0);
@@ -135,6 +149,20 @@ public final class ExteriorShell {
      * @return its section; a cell far outside the box goes to the face it lies beyond
      */
     public ShieldRegion sectionOf(BlockCell cell) {
+        return sectionOf(geometry, cell);
+    }
+
+    /** @return the field geometry a shell of this extent classifies its cells against */
+    static ShieldFieldGeometry geometryOf(BlockRegion extent) {
+        return ShieldFieldGeometry.fittedTo(extent, ShieldFieldGeometry.standard());
+    }
+
+    /**
+     * @param geometry the field geometry of the shell's extent
+     * @param cell a cell
+     * @return its section, as {@link #sectionOf(BlockCell)} gives it
+     */
+    static ShieldRegion sectionOf(ShieldFieldGeometry geometry, BlockCell cell) {
         ModelPoint centre = new ModelPoint(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
         Optional<ShieldRegion> region = ShieldClassifier.classifyLocalPoint(geometry, centre);
         if (region.isPresent()) {
@@ -182,6 +210,25 @@ public final class ExteriorShell {
         int y1 = Math.min(extent.max().y(), centre.y() + radiusBlocks);
         int z0 = Math.max(extent.min().z(), centre.z() - radiusBlocks);
         int z1 = Math.min(extent.max().z(), centre.z() + radiusBlocks);
+        long box = x0 > x1 || y0 > y1 || z0 > z1 ? 0L
+                : (long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
+        if (box > exterior.cardinality()) {
+            // ADR-0174: a supercapital or strategic emitter's 96- or 128-block reach can span millions of
+            // cells on a large hull. Walking only the exterior cells gives the same set in the same index
+            // order at a cost bounded by the shell, never by the sphere.
+            for (int index = exterior.nextSetBit(0); index >= 0; index = exterior.nextSetBit(index + 1)) {
+                int z = extent.min().z() + index % sizeZ;
+                int y = extent.min().y() + (index / sizeZ) % sizeY;
+                int x = extent.min().x() + index / (sizeZ * sizeY);
+                long dx = x - centre.x();
+                long dy = y - centre.y();
+                long dz = z - centre.z();
+                if (dx * dx + dy * dy + dz * dz <= r2) {
+                    found.add(new BlockCell(x, y, z));
+                }
+            }
+            return found;
+        }
         for (int x = x0; x <= x1; x++) {
             long dx = x - centre.x();
             for (int y = y0; y <= y1; y++) {

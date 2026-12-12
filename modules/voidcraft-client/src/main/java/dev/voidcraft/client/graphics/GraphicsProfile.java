@@ -1,6 +1,6 @@
 package dev.voidcraft.client.graphics;
 
-/** An immutable graphics profile. Dimensions are future viewscreen caps, not allocations. */
+/** An immutable graphics profile. Dimensions are adaptive viewscreen caps, not allocations. */
 public record GraphicsProfile(int viewscreenWidth, int viewscreenHeight, boolean motes, boolean sunlight,
         int workSharePercent, GraphicsTargets targets) {
     public GraphicsProfile {

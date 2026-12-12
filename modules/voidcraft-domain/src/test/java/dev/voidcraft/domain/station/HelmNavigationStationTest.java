@@ -110,12 +110,14 @@ class HelmNavigationStationTest {
             bus.register(new HelmIntentHandler(helmCommands));
             bus.register(new HelmThrottleHandler(helmCommands));
             bus.register(new HelmPowerDistributionHandler(helmCommands));
+            bus.register(new HelmVerticalModeHandler(helmCommands));
             bus.register(new AutopilotHandler(helmCommands, ObserverDirectory.ofLedger(ledger), contacts));
             bus.register(new NavTargetHandler(ObserverDirectory.ofLedger(ledger), contacts));
             for (StationCommandKind kind : StationCommandKinds.registered()) {
                 if (!List.of(StationCommandKinds.HELM_SET_INTENT, StationCommandKinds.HELM_SET_THROTTLE,
                         StationCommandKinds.NAV_SET_AUTOPILOT, StationCommandKinds.NAV_SET_TARGET,
-                        StationCommandKinds.HELM_SET_POWER_DISTRIBUTION).contains(kind)) {
+                        StationCommandKinds.HELM_SET_POWER_DISTRIBUTION,
+                        StationCommandKinds.HELM_SET_VERTICAL_MODE).contains(kind)) {
                     bus.register(StationTestSupport.unexercised(kind));
                 }
             }
@@ -217,6 +219,44 @@ class HelmNavigationStationTest {
                     StationCommandKinds.HELM_SET_POWER_DISTRIBUTION, power(PowerFamily.WEAPONS, 8))
                     .reason().orElseThrow());
             assertEquals(PowerDistribution.BALANCED, helm.distributionOf(ship));
+        }
+
+        @Test
+        @DisplayName("ADR-0064 Amendment 1: the leaseholder toggles FINE hover; two toggles in a tick are both applied")
+        void theLeaseholderTogglesFineHover() {
+            seat(PILOT_SESSION, PILOT, helmStation, true);
+            assertEquals(dev.voidcraft.model.helm.HoverVertical.FINE, helm.verticalOf(ship),
+                    "every Helm starts FINE");
+            assertEquals(CommandStatus.APPLIED, send(PILOT_SESSION, helmStation,
+                    StationCommandKinds.HELM_SET_VERTICAL_MODE, CommandPayload.HelmVerticalPayload.toggle()).status());
+            assertEquals(dev.voidcraft.model.helm.HoverVertical.FULL, helm.verticalOf(ship));
+            TickStamp now = stamp();
+            for (int press = 0; press < 2; press++) {
+                bus.submit(new CommandEnvelope(PILOT_SESSION, ++sequence, StationCommandKinds.HELM_SET_VERTICAL_MODE,
+                        handle, helmStation.id(), CommandTarget.NONE, CommandPayload.HelmVerticalPayload.toggle()),
+                        now);
+            }
+            assertTrue(bus.drain(now).stream().allMatch(ack -> ack.status() == CommandStatus.APPLIED));
+            assertEquals(dev.voidcraft.model.helm.HoverVertical.FULL, helm.verticalOf(ship), "an action: two toggles");
+            assertEquals(CommandStatus.APPLIED, send(PILOT_SESSION, helmStation,
+                    StationCommandKinds.HELM_SET_VERTICAL_MODE,
+                    new CommandPayload.HelmVerticalPayload(Optional.of(dev.voidcraft.model.helm.HoverVertical.FINE)))
+                    .status());
+            assertEquals(dev.voidcraft.model.helm.HoverVertical.FINE, helm.verticalOf(ship));
+        }
+
+        @Test
+        @DisplayName("ADR-0064 Amendment 1: without the lease, or from Tactical, FINE hover does not change")
+        void onlyTheLeaseholderTogglesFineHover() {
+            seat(PILOT_SESSION, PILOT, helmStation, false);
+            assertEquals(StationFaultCode.NO_CONTROL_LEASE, send(PILOT_SESSION, helmStation,
+                    StationCommandKinds.HELM_SET_VERTICAL_MODE, CommandPayload.HelmVerticalPayload.toggle())
+                    .reason().orElseThrow());
+            seat(GUNNER_SESSION, GUNNER, tacticalStation, true);
+            assertEquals(StationFaultCode.NO_PERMISSION, send(GUNNER_SESSION, tacticalStation,
+                    StationCommandKinds.HELM_SET_VERTICAL_MODE, CommandPayload.HelmVerticalPayload.toggle())
+                    .reason().orElseThrow());
+            assertEquals(dev.voidcraft.model.helm.HoverVertical.FINE, helm.verticalOf(ship));
         }
 
         @Test

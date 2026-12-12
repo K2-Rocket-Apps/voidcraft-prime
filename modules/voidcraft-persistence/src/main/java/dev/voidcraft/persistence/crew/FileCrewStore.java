@@ -3,6 +3,7 @@ package dev.voidcraft.persistence.crew;
 import dev.voidcraft.model.crew.CrewIdentities;
 import dev.voidcraft.model.crew.CrewShipSnapshot;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
@@ -115,7 +116,7 @@ public final class FileCrewStore implements CrewStore {
             Files.createDirectories(directory);
             Path temporary = destination.resolveSibling(destination.getFileName() + ".tmp");
             Files.write(temporary, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.atomically(temporary, destination);
         } catch (IOException failure) {
             throw new UncheckedIOException("failed to write crew state", failure);
         }
@@ -129,7 +130,7 @@ public final class FileCrewStore implements CrewStore {
             aside = file.resolveSibling(name + UNREADABLE + "-" + index);
         }
         try {
-            Files.move(file, aside, StandardCopyOption.ATOMIC_MOVE);
+            FileReplace.move(file, aside, StandardCopyOption.ATOMIC_MOVE);
             return aside.getFileName().toString();
         } catch (IOException failure) {
             return name;

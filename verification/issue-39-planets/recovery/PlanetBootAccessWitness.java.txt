@@ -1,0 +1,56 @@
+package dev.voidcraft.probe;
+
+import dev.voidcraft.model.planet.PlanetTransfer.Id;
+import dev.voidcraft.model.planet.PlanetTransfer.JournalState;
+import dev.voidcraft.model.planet.PlanetTransfer.Outcome;
+import dev.voidcraft.model.planet.PlanetTransfer.Receipt;
+import dev.voidcraft.persistence.planet.PlanetJournalCodec;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import net.fabricmc.api.ModInitializer;
+import net.minecraft.world.level.storage.LevelStorageSource;
+
+/** Temporary witness: tests both real access factories; production guard runs with developer commands disabled. */
+public final class PlanetBootAccessWitness implements ModInitializer {
+    @Override public void onInitialize() {
+        Path root = Path.of(System.getProperty("voidcraft.probe.accessRoot"));
+        var source = LevelStorageSource.createDefault(root);
+        for (boolean validated : List.of(false, true)) {
+            String world = validated ? "validated" : "direct";
+            try {
+                try (var access = validated ? source.validateAndCreateAccess(world) : source.createAccess(world)) {
+                    throw new AssertionError("guard allowed " + world + ": " + access.getLevelId());
+                }
+            } catch (IllegalStateException refused) {
+                if (!refused.getMessage().contains("VOIDCRAFT_PLANET_STARTUP_REFUSED")) { throw refused; }
+                System.out.println("ISSUE39_ACCESS_REFUSED " + world);
+            } catch (Exception failure) {
+                throw new IllegalStateException("unexpected access failure", failure);
+            }
+        }
+    }
+
+    /** Creates bounded codec fixtures before Minecraft launches, without opening a world or a journal writer. */
+    public static void main(String[] args) throws Exception {
+        Path root = Path.of(args[0]);
+        var id = new UUID(39, 6);
+        var codec = new PlanetJournalCodec();
+        byte[] clear = codec.encode(JournalState.empty(id).allocate()).copy();
+        write(root.resolve("clear"), clear);
+        byte[] newer = clear.clone();
+        ByteBuffer.wrap(newer).putInt(4, 2);
+        write(root.resolve("newer"), newer);
+        var receipt = new Receipt(new Id(id, 1), "a".repeat(64), Outcome.QUARANTINED, 1);
+        var quarantined = new JournalState(id, 1, 1, 0, 1, Optional.empty(), List.of(receipt));
+        write(root.resolve("quarantined"), codec.encode(quarantined).copy());
+    }
+
+    private static void write(Path root, byte[] bytes) throws Exception {
+        Files.createDirectories(root);
+        Files.write(root.resolve("journal.dat"), bytes);
+    }
+}

@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.adapter.fabric.drone.DroneConsoleSeat;
+
 import java.util.Optional;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -8,14 +10,15 @@ import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * The synced menu behind the Captain console screen. {@link #clickMenuButton} forwards to
- * {@link BridgeStationBlockEntity#handleButton}, matching every other console's menu shape. Captain
- * has no ship-system command of its own; the one kind of press its screen sends is the main viewer's
- * ({@link ViewerButtons}, ADR-0078), from its Viewer page. The Captain's operational overview travels
- * the {@code voidcraft:bridge_readout} channel; this {@link ContainerData} carries the viewer's words.
- */
-public final class CaptainConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
+/** Open Captain seat, including viewer controls, authorizations and emergency fleet recall. */
+public final class CaptainConsoleMenu extends AbstractContainerMenu implements DroneConsoleSeat {
+
+    private final State drones = new State();
+
+    @Override
+    public State drones() {
+        return drones;
+    }
 
     private final ContainerData data;
     @Nullable

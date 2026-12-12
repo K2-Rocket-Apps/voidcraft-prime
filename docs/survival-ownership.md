@@ -74,6 +74,12 @@ is how an operator commissions a ship, not a way past the crew list.
 
 Vanilla doors, pistons, fluids, containers from other mods, and `/vs delete` are not covered.
 
+An owned ship is also protected from collisions she did not drive (Issue #670,
+[ADR-0178](decisions/0178-collision-protection-and-ramming-attribution.md)). A stranger who rams her crushes only
+their own hull: hers stands rigid. A head-on, where both ships closed, crushes both. Two ships of the same owner
+always crush each other, and a ship always takes the damage of terrain she flies into, unless she was being towed
+by somebody else's tractor beam.
+
 ## Files
 
 `<world>/voidcraft/ownership/ship-<id>.dat`. A file this version cannot read is renamed beside it with

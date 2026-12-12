@@ -78,6 +78,10 @@ public final class ServerBugTrace {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(scope, "scope");
         Recorder existing = recorders.get(player);
+        if (existing != null && existing.granted && !authorized) {
+            forget(player);
+            existing = null;
+        }
         if (existing != null && !existing.stopping) {
             existing.queue(BugTraceEvent.builder("server.started", tick).put("scope", existing.scope)
                     .put("note", "already recording").build());
@@ -95,6 +99,7 @@ public final class ServerBugTrace {
             anyRecording = true;
             return false;
         }
+        recorder.granted = true;
         recorders.put(player, recorder);
         anyRecording = true;
         recorder.queue(BugTraceEvent.builder("server.started", tick).put("scope", scope).build());
@@ -117,6 +122,16 @@ public final class ServerBugTrace {
         pendingAction.remove(player);
         sessionOwners.values().removeIf(player::equals);
         anyRecording = recorders.values().stream().anyMatch(each -> !each.stopping || !each.queue.isEmpty());
+    }
+
+    /** Drop a formerly granted trace immediately if the caller has lost permission. */
+    public boolean reauthorize(UUID player, boolean authorized) {
+        Recorder recorder = recorders.get(player);
+        if (recorder != null && recorder.granted && !authorized) {
+            forget(player);
+            return false;
+        }
+        return true;
     }
 
     /** One volatile read: whether any hook has anything to do. */
@@ -312,6 +327,7 @@ public final class ServerBugTrace {
         private final Scope scope;
         private final Deque<BugTraceEvent> queue = new ArrayDeque<>();
         private boolean stopping;
+        private boolean granted;
         private long droppedSinceReport;
         private long droppedTotal;
 
