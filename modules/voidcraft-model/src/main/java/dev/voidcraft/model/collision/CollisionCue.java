@@ -21,9 +21,35 @@ import java.util.Optional;
  * @param band how hard
  * @param pathEnd a scrape's track end, ship-local; empty for every other kind
  * @param tick the simulation tick it committed on
+ * @param against what the hull met: the ground or another ship (Issue #684 picks a landing's thud by it)
  */
 public record CollisionCue(ShipKey ship, EpisodeId episode, Kind kind, ModelPoint anchor, ModelVector normal,
-        Band band, Optional<ModelPoint> pathEnd, long tick) {
+        Band band, Optional<ModelPoint> pathEnd, long tick, Against against) {
+
+    /** What the struck hull met. */
+    public enum Against {
+        /** Terrain, a world block or anything the episode held as the fixed world. */
+        GROUND,
+        /** Another ship. */
+        SHIP
+    }
+
+    /**
+     * A cue against another ship, as E1 first made them.
+     *
+     * @param ship the ship the effect is drawn on
+     * @param episode the episode it came from
+     * @param kind what happened
+     * @param anchor where, ship-local
+     * @param normal the outward direction, ship-local
+     * @param band how hard
+     * @param pathEnd a scrape's track end
+     * @param tick the commit tick
+     */
+    public CollisionCue(ShipKey ship, EpisodeId episode, Kind kind, ModelPoint anchor, ModelVector normal,
+            Band band, Optional<ModelPoint> pathEnd, long tick) {
+        this(ship, episode, kind, anchor, normal, band, pathEnd, tick, Against.SHIP);
+    }
 
     /** What happened, one per row of master plan section 12.2 that this channel carries. */
     public enum Kind {
@@ -79,6 +105,7 @@ public record CollisionCue(ShipKey ship, EpisodeId episode, Kind kind, ModelPoin
         Objects.requireNonNull(normal, "normal");
         Objects.requireNonNull(band, "band");
         Objects.requireNonNull(pathEnd, "pathEnd");
+        Objects.requireNonNull(against, "against");
         if (!Double.isFinite(anchor.x()) || !Double.isFinite(anchor.y()) || !Double.isFinite(anchor.z())
                 || Math.abs(normal.length() - 1) > 1e-6) {
             throw new IllegalArgumentException("a cue needs a finite anchor and a unit normal");

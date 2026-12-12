@@ -4,6 +4,7 @@ import dev.voidcraft.domain.collision.ContactEpisodeBook.Reserved;
 import dev.voidcraft.domain.collision.ContactEpisodeBook.SliceRef;
 import dev.voidcraft.domain.damage.ContactDamageRequest;
 import dev.voidcraft.model.collision.CollisionConfig;
+import dev.voidcraft.model.collision.CollisionCue;
 import dev.voidcraft.model.collision.CollisionGate;
 import dev.voidcraft.model.collision.CollisionLayerKind;
 import dev.voidcraft.model.collision.CollisionWitness;
@@ -516,7 +517,8 @@ public final class GroundCrashDriver {
                         slideSpent.merge(slice.episode(), result.consumedA(), Long::sum);
                     }
                     if (cues != null) {
-                        CollisionCueBook.of(slice.contact(), result.consumedA(), now).ifPresent(cues::offer);
+                        CollisionCueBook.of(slice.contact(), result.consumedA(), now,
+                                CollisionCue.Against.GROUND).ifPresent(cues::offer);
                     }
                     report(slice.contact(), result.consumedA(), now);
                     if (!slice.contact().shocks().isEmpty()) {

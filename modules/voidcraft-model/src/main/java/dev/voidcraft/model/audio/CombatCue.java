@@ -321,7 +321,40 @@ public enum CombatCue {
     WARP_ABORT("combat.warp_abort", false),
 
     /** Issue #43: subspace transit, a loop the crew hear for the whole transit (WarpAudioClient). */
-    WARP_TRANSIT("combat.warp_transit", true);
+    WARP_TRANSIT("combat.warp_transit", true),
+
+    /** Issue #684: a light collision or a contact that damaged nothing: a dull knock through plating. */
+    COLLISION_BUMP("combat.collision_bump", false),
+
+    /** Issue #684: a committed crush of the moderate band: a metal impact. */
+    COLLISION_IMPACT_MODERATE("combat.collision_impact_moderate", false),
+
+    /** Issue #684: a committed crush of the heavy band: a deep metal slam with plating ringing. */
+    COLLISION_IMPACT_HEAVY("combat.collision_impact_heavy", false),
+
+    /** Issue #684: a committed crush of the severe band: a huge, long metal impact. */
+    COLLISION_IMPACT_SEVERE("combat.collision_impact_severe", false),
+
+    /** Issue #684: structure crushing and tearing behind a heavy impact. */
+    COLLISION_CRUSH("combat.collision_crush", false),
+
+    /** Issue #684: a scrape beginning: metal biting onto a surface. */
+    COLLISION_SCRAPE_START("combat.collision_scrape_start", false),
+
+    /** Issue #684: a scrape under way: a grinding loop that always ends (CollisionScrapeLoops). */
+    COLLISION_SCRAPE_LOOP("combat.collision_scrape_loop", true),
+
+    /** Issue #684: a scrape ending: the grind letting go. */
+    COLLISION_SCRAPE_END("combat.collision_scrape_end", false),
+
+    /** Issue #684: a shield bubble taking a body: an energy crackle. */
+    COLLISION_SHIELD_CRACKLE("combat.collision_shield_crackle", false),
+
+    /** Issue #684: polarized plating absorbing a blow: a low electric thrum. */
+    COLLISION_FIELD_THRUM("combat.collision_field_thrum", false),
+
+    /** Issue #684: a hull coming down onto the ground: a heavy, dull thud. */
+    COLLISION_LANDING_THUD("combat.collision_landing_thud", false);
 
     private final String eventPath;
     private final boolean looping;

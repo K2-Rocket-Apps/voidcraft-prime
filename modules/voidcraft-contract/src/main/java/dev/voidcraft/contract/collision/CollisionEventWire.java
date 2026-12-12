@@ -22,15 +22,15 @@ import java.util.Optional;
  */
 public final class CollisionEventWire {
 
-    /** The wire version. */
-    public static final int VERSION = 1;
+    /** The wire version: 2 since Issue #684 added what the hull met. */
+    public static final int VERSION = 2;
     /** The most events one packet carries. */
     public static final int MAX_EVENTS = 16;
     /**
-     * One event's bytes: ids 24, kind 1, anchor 24, normal 12, band 1, flag 1, track end 24, tick 8. Ship-local points
-     * are doubles: shipyard coordinates sit near 28 million, where a float resolves only 2 m.
+     * One event's bytes: ids 24, kind 1, anchor 24, normal 12, band 1, flag 1, track end 24, tick 8, against 1.
+     * Ship-local points are doubles: shipyard coordinates sit near 28 million, where a float resolves only 2 m.
      */
-    public static final int EVENT_BYTES = 24 + 1 + 24 + 12 + 1 + 1 + 24 + 8;
+    public static final int EVENT_BYTES = 24 + 1 + 24 + 12 + 1 + 1 + 24 + 8 + 1;
     /** The byte ceiling of one batch. */
     public static final int BATCH_BYTES = 2 + MAX_EVENTS * EVENT_BYTES;
 
@@ -65,6 +65,7 @@ public final class CollisionEventWire {
                     writePoint(out, event.pathEnd().get());
                 }
                 out.writeLong(event.tick());
+                out.writeByte(event.against().ordinal());
             }
         } catch (IOException cannotHappen) {
             throw new UncheckedIOException(cannotHappen);
@@ -117,8 +118,11 @@ public final class CollisionEventWire {
                     throw new IllegalArgumentException("only a scrape carries a track end");
                 }
                 Optional<ModelPoint> end = track ? Optional.of(readPoint(in)) : Optional.empty();
+                long tick = in.readLong();
+                CollisionCue.Against against = ordinal(CollisionCue.Against.values(), in.readUnsignedByte(),
+                        "against");
                 events.add(new CollisionEventProjection(engineId, generation, ordinal, kind, anchor, normal, band,
-                        end, in.readLong()));
+                        end, tick, against));
             }
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes");

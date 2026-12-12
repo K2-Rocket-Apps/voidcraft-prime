@@ -14,6 +14,8 @@ import java.util.Objects;
 final class CollisionSweep {
     static final double MAX_STEP_ROTATION = 0.12;
     static final double EPSILON = 1.0e-7;
+    /** The most any point of a cell may move by rotation in a step for the step to be swept as a translation, m. */
+    static final double TRANSLATION_TOLERANCE = 1.0e-3;
     private static final double AXIS_EPSILON = 1.0e-12;
     private static final int MAX_ADVANCES = 48;
     private static final ModelVector X = new ModelVector(1, 0, 0);
@@ -111,6 +113,12 @@ final class CollisionSweep {
         }
         double angularTravel = a.spin.length() * radius(boxA, a.start.toWorld(a.pivot))
                 + b.spin.length() * radius(boxB, b.start.toWorld(b.pivot));
+        if (angularTravel <= TRANSLATION_TOLERANCE) {
+            // Issue #651: a falling hull keeps a hair of spin, which moves its farthest cell by micrometres. Swept
+            // exactly as a translation, its contact cannot exhaust the advances or clip to nothing (the live Strake
+            // drop was refused SWEEP_UNRESOLVED at 42 m/s this way).
+            return translate(boxA, boxB, a.travel, b.travel, relativeTravel);
+        }
         double fraction = 0;
         for (int step = 0; step < MAX_ADVANCES; step++) {
             if (step != 0) {

@@ -79,6 +79,21 @@ public final class CollisionCueBook {
      * @return the cue, or empty when the plan names nothing to draw
      */
     public static Optional<CollisionCue> of(ContactDamagePlan contact, long joules, long tick) {
+        return of(contact, joules, tick, CollisionCue.Against.SHIP);
+    }
+
+    /**
+     * The cue of one committed slice on one hull.
+     *
+     * @param contact the committed plan
+     * @param joules the joules it committed
+     * @param tick the commit tick
+     * @param against what the hull met
+     * @return the cue, or empty when the plan names nothing to draw
+     */
+    public static Optional<CollisionCue> of(ContactDamagePlan contact, long joules, long tick,
+            CollisionCue.Against against) {
+        Objects.requireNonNull(against, "against");
         ContactPatch patch = contact.patch();
         ModelVector inward = patch.inwardNormal();
         double length = inward.length();
@@ -109,9 +124,9 @@ public final class CollisionCueBook {
                     ? anchor.plus(along.scaled(Math.min(MAX_TRACK, speed / 20) / speed))
                     : anchor);
             return Optional.of(new CollisionCue(patch.target().ship(), patch.episode(), CollisionCue.Kind.SCRAPE,
-                    anchor, outward, band, end, tick));
+                    anchor, outward, band, end, tick, against));
         }
         return Optional.of(new CollisionCue(patch.target().ship(), patch.episode(), CollisionCue.Kind.CRUSH, anchor,
-                outward, band, Optional.empty(), tick));
+                outward, band, Optional.empty(), tick, against));
     }
 }

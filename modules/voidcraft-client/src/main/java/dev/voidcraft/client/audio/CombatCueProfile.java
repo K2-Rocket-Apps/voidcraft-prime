@@ -121,6 +121,12 @@ public record CombatCueProfile(
             case REACTOR_HUM, SYSTEM_STARTUP, SYSTEM_SHUTDOWN -> 32;
             case MACHINERY_LOOP -> 20;
             case DOOR_OPEN, DOOR_CLOSE, AIRLOCK_PUMP -> 24;
+            // Issue #684: a collision carries by how hard it was; a scrape and a field's thrum stay close.
+            case COLLISION_BUMP, COLLISION_FIELD_THRUM -> 32;
+            case COLLISION_SCRAPE_START, COLLISION_SCRAPE_LOOP, COLLISION_SCRAPE_END, COLLISION_SHIELD_CRACKLE -> 48;
+            case COLLISION_IMPACT_MODERATE -> 64;
+            case COLLISION_IMPACT_HEAVY, COLLISION_CRUSH, COLLISION_LANDING_THUD -> 96;
+            case COLLISION_IMPACT_SEVERE -> 128;
         };
     }
 
@@ -325,6 +331,25 @@ public record CombatCueProfile(
             case TRANSPORTER_CHARGE, TRANSPORTER_CORE_HUM, TRANSPORTER_SENSOR_SCAN ->
                 throw new IllegalArgumentException(
                     "a transporter loop is budgeted per installation by TransporterLoopController, not a one-shot");
+            // Issue #684's collision cues (scripts/render-collision-sounds.py): each file's length at pitch 0.6, the
+            // lowest a material and a structure-borne listener together play it, rounded up a tick. A 100-contact
+            // burst is clustered per episode before it reaches these (CollisionSoundPlan), so a few voices suffice.
+            // Bump 0.35 s -> 12 ticks; moderate 0.80 s -> 27; heavy 1.40 s -> 47; severe 2.40 s -> 80.
+            case COLLISION_BUMP -> new CombatCueProfile(0.6, 0.6, 13, 3, 4);
+            case COLLISION_IMPACT_MODERATE -> new CombatCueProfile(0.8, 0.6, 28, 2, 3);
+            case COLLISION_IMPACT_HEAVY -> new CombatCueProfile(0.9, 0.6, 48, 2, 3);
+            case COLLISION_IMPACT_SEVERE -> new CombatCueProfile(1.0, 0.6, 81, 1, 2);
+            // Crush and tear 1.60 s -> 54 ticks; landing thud 1.20 s -> 41.
+            case COLLISION_CRUSH -> new CombatCueProfile(0.9, 0.6, 55, 1, 2);
+            case COLLISION_LANDING_THUD -> new CombatCueProfile(1.0, 0.6, 41, 1, 2);
+            // Scrape bite 0.40 s -> 14 ticks; release 0.60 s -> 20.
+            case COLLISION_SCRAPE_START -> new CombatCueProfile(0.7, 0.6, 14, 2, 3);
+            case COLLISION_SCRAPE_END -> new CombatCueProfile(0.6, 0.6, 21, 2, 3);
+            // Shield crackle 0.90 s -> 30 ticks; field thrum 1.00 s -> 34.
+            case COLLISION_SHIELD_CRACKLE -> new CombatCueProfile(0.8, 0.6, 31, 2, 3);
+            case COLLISION_FIELD_THRUM -> new CombatCueProfile(0.7, 0.6, 34, 2, 3);
+            case COLLISION_SCRAPE_LOOP -> throw new IllegalArgumentException(
+                    "a scrape's grind is a loop budgeted per episode by CollisionScrapeLoops, not a one-shot");
         };
     }
 }
