@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fake.collision;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
@@ -236,6 +237,21 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void onlyTheTerrainInsideTheHullsSweptBoxIsRead() {
+        // Issue #651: a large hull over a 16^3 section read the whole section and spent the tick's query budget on
+        // air and ground she could never reach, so a real Endeavour's drop reported BUDGET and crushed nothing. A
+        // section of a million cells now costs only the few cells under her keel.
+        geometry.floor = true;
+        geometry.wideSection = true;
+        double g = 9.80665;
+        offer(1, List.of(slideBody(1, 0, 10, g)));
+        offer(2, List.of(slideBody(2, 0.5, 9.8, g)));
+        run();
+        assertFalse(tracker.latest().counts().containsKey(Reason.BUDGET), tracker.latest()::toString);
+        assertTrue(tracker.latest().counts().containsKey(Reason.SLIDING), tracker.latest()::toString);
+    }
+
+    @Test
     void aHullOnTheGroundThatIsNotHeldUpIsNoSlide() {
         // No gravity known, no velocity lost: nothing measurably held her up, so the overlap stays unexplained.
         geometry.floor = true;
@@ -348,12 +364,18 @@ final class CollisionWitnessTrackerTest {
         private boolean resident = true;
         /** Issue #676 (C9): a floor of full cells at y = -1 under the hull, x from -4 to 4. */
         private boolean floor;
+        /** Issue #651: the floor's section reported as a region far larger than the per-tick query budget. */
+        private boolean wideSection;
         private long motionGeneration = 1;
 
         @Override
         public ShipResult<List<BlockRegion>> terrainSections(DimensionKey dimension, BlockRegion query, int limit) {
             if (!resident) {
                 return ShipResult.unavailable(FaultCode.REGION_NOT_RESIDENT);
+            }
+            if (floor && wideSection) {
+                return ShipResult.of(List.of(BlockRegion.between(new BlockCell(-64, -64, -64),
+                        new BlockCell(63, -1, 63))));
             }
             if (floor) {
                 return ShipResult.of(List.of(BlockRegion.between(new BlockCell(-4, -1, 0), new BlockCell(4, -1, 0))));

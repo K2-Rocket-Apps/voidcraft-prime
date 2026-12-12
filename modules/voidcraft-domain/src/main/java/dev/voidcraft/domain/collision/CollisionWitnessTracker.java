@@ -470,13 +470,19 @@ public final class CollisionWitnessTracker {
             if (focus == null) {
                 continue;
             }
+            // Only the section's cells inside the hull's swept box can be struck: reading the whole 16^3 section
+            // spent a large hull's budget on air and ground she never reaches (the live Endeavour drop of Issue #651).
+            BlockRegion reach = clip(region, grid(focus));
+            if (reach == null) {
+                continue;
+            }
             var modelCells = cells(a, focus, tick, work);
-            if (modelCells == null || !work.read(region)) {
+            if (modelCells == null || !work.read(reach)) {
                 scan.fail(modelCells == null ? work.queryFailure : Reason.BUDGET);
                 break;
             }
             List<Cell> world = new ArrayList<>();
-            boolean available = visit(region, at -> {
+            boolean available = visit(reach, at -> {
                 var cell = geometry.terrainCell(a.bounds.dimension(), at);
                 if (cell.shape() == CollisionGeometryPort.Shape.UNAVAILABLE) {
                     return false;
@@ -615,6 +621,17 @@ public final class CollisionWitnessTracker {
         double hz = Math.min(a.max().z(), b.max().z());
         return lx > hx || ly > hy || lz > hz ? null : new WorldAabb(a.dimension(), new WorldPoint(lx, ly, lz),
                 new WorldPoint(hx, hy, hz));
+    }
+
+    private static BlockRegion clip(BlockRegion a, BlockRegion b) {
+        int lx = Math.max(a.min().x(), b.min().x());
+        int ly = Math.max(a.min().y(), b.min().y());
+        int lz = Math.max(a.min().z(), b.min().z());
+        int hx = Math.min(a.max().x(), b.max().x());
+        int hy = Math.min(a.max().y(), b.max().y());
+        int hz = Math.min(a.max().z(), b.max().z());
+        return lx > hx || ly > hy || lz > hz ? null
+                : BlockRegion.between(new BlockCell(lx, ly, lz), new BlockCell(hx, hy, hz));
     }
 
     private static BlockRegion grid(WorldAabb box) {

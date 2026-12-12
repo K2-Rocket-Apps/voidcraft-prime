@@ -66,6 +66,14 @@ class ContactEpisodeBookTest {
     }
 
     @Test
+    void aShipHoldingARecoveryGrantIsWatchedSoTheGrantCanSettle() {
+        ContactEpisodeBook book = book();
+        assertTrue(book.watched().isEmpty());
+        book.authorizations().recover(A.ship(), dev.voidcraft.model.collision.ContactAuthorization.Cause.CREATED, 1);
+        assertEquals(Set.of(A.ship()), book.watched());
+    }
+
+    @Test
     void oneSteadyContactOverTenThousandStepsMintsOnePulse() {
         ContactEpisodeBook book = book();
         observe(book, report(impact(ontoGround(A, 1, 2.0))), 1, OPEN);

@@ -188,15 +188,20 @@ def main():
         world = f"voidcraft-collision-{tag}"
         (RUN / "eula.txt").write_text("eula=true\n")
         (RUN / "config").mkdir(exist_ok=True)
+        # Every gate a selected case needs, together: a mixed run (live run 48946904584) wrote only the first family's
+        # file, so D3 ran without structuralShock and its shock could never happen.
+        gates = []
+        if any(case in B4_CASES + B4_HULL_CASES + C2_CASES + C2_HULL_CASES + C9_CASES + C9_SHIP_CASES + D3_CASES
+               for case in cases):
+            gates.append("gate.shipTerrainDamage=true")
         if any(case in C2_CASES + C2_HULL_CASES + C9_SHIP_CASES for case in cases):
-            collision_config.write_text(C2_CONFIG + ("gate.scrapeDamage=true\n" if any(case in C9_CASES + C9_SHIP_CASES
-                                                                                       for case in cases) else ""))
-        elif any(case in C9_CASES for case in cases):
-            collision_config.write_text(C9_CONFIG)
-        elif any(case in D3_CASES for case in cases):
-            collision_config.write_text(D3_CONFIG)
-        elif any(case in B4_CASES + B4_HULL_CASES for case in cases):
-            collision_config.write_text(B4_CONFIG)
+            gates.append("gate.shipShipDamage=true")
+        if any(case in C9_CASES + C9_SHIP_CASES for case in cases):
+            gates.append("gate.scrapeDamage=true")
+        if any(case in D3_CASES for case in cases):
+            gates.append("gate.structuralShock=true")
+        if gates:
+            collision_config.write_text(B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "\n".join(gates) + "\n"))
         elif any(case in A2_CASES + A4_CASES for case in cases):
             collision_config.write_text("version=1\ncaps.max_impact_speed=300\n")
         # #644: COLLISION_WORLD_RESIDENCY=false turns off Voidcraft's own world-chunk tickets (ADR-0030), so a hull can
@@ -551,6 +556,10 @@ def b4_hull_cases(server, case, evidence):
     ship, _, _, _ = a1_spawned(server, kind, 0, -60, 400)
     time.sleep(8)
     shields_down(server, ship, ground)
+    # Her Helm's hover assist holds her weight (ADR-0064): left armed it caught the first live drop in mid-air and set
+    # her down at 10 m/s. Idle releases the stick with support off, as a pilot letting go does, so she falls.
+    server.command(f"voidcraftdev helm {ship} idle")
+    time.sleep(1)
     before = crash_counters(server)
     a1_record(server, evidence, case, f"drop {ship} 20 -{float(speed):g}", 300, ground, pilot=near)
     time.sleep(3)

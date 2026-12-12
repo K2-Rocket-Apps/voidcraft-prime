@@ -423,6 +423,10 @@ public final class ContactEpisodeBook {
                 episode.id.b().ifPresent(ships::add);
             }
         }
+        // A ship holding a recovery or support grant is watched too: the grant ends only when her poses show her
+        // clear of everything, and unwatched she sent none, so a launched hull kept it its whole 200 ticks and a
+        // graze two seconds out was taken for a soft landing (the live C9 graze, Issue #676).
+        ships.addAll(authorizations.ships());
         return ships;
     }
 
