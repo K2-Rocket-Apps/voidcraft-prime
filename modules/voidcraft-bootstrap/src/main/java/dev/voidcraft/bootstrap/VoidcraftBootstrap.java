@@ -469,6 +469,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     static final String SHIELD_TUNING_PROPERTY = "voidcraft.shieldTuning";
 
     private RuntimeState runtime;
+    /** Keeps a store's I/O failure in P10 out of the server tick (the 2026-12-12 Windows crash). */
+    private final PersistenceGuard persistenceGuard = new PersistenceGuard(LOGGER);
     private volatile DevCommandContext devContext;
     private dev.voidcraft.bootstrap.collision.CollisionRange collisionRange;
     /** Issue #745: {@code /voidcraftdev ship space}; composed only with the developer commands. */
@@ -4894,21 +4896,28 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.shieldPersister().saveDirty(active.shields(), failure -> LOGGER.error(
                 "Voidcraft shield {} failed for {}; pending state retained, retry in {} ticks",
                 failure.operation(), failure.ship(), failure.retryAfterCalls(), failure.cause()));
-        active.powerPersister().saveDirty(active.power());
-        active.allocationPersister().saveDirty(active.allocation());
+        // Every save below keeps its state dirty when its write fails, so the guard only has to keep the
+        // failure out of the tick and back it off; a Windows replace refusal must not end the server.
+        persistenceGuard.tick();
+        persistenceGuard.run("power network state", () -> active.powerPersister().saveDirty(active.power()));
+        persistenceGuard.run("power allocation state",
+                () -> active.allocationPersister().saveDirty(active.allocation()));
         active.reactorPersister().saveDirty(active.reactors(), failure -> LOGGER.error(
                 "Voidcraft reactor {} failed for {}; pending state retained, retry in {} ticks",
                 failure.operation(), failure.ship(), failure.retryAfterCalls(), failure.cause()));
-        active.atmospherePersister().saveDirty(active.atmosphere(), active.atmosphereGas());
-        active.hazardPersister().saveDirty(active.hazards());
-        active.combatStatusPersister().saveDirty(active.combatStatus());
-        active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
-        active.repairTaskPersister().saveDirty(active.repairs());
-        saveDroneFleets();
+        persistenceGuard.run("atmosphere state",
+                () -> active.atmospherePersister().saveDirty(active.atmosphere(), active.atmosphereGas()));
+        persistenceGuard.run("hazard state", () -> active.hazardPersister().saveDirty(active.hazards()));
+        persistenceGuard.run("combat status",
+                () -> active.combatStatusPersister().saveDirty(active.combatStatus()));
+        persistenceGuard.run("emergency cable state", () -> active.emergencyCablePersister()
+                .saveDirty(active.emergencyCables(), active.ships().tick()));
+        persistenceGuard.run("repair task state", () -> active.repairTaskPersister().saveDirty(active.repairs()));
+        persistenceGuard.run("drone fleet state", this::saveDroneFleets);
         dev.voidcraft.application.crew.CrewTickDriver crew = crews;
         dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;
         if (crew != null && crewSaves != null) {
-            crewSaves.saveDirty(crew.crew(), active.ships().tick());
+            persistenceGuard.run("crew state", () -> crewSaves.saveDirty(crew.crew(), active.ships().tick()));
         }
         dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldSaves = hullFieldPersister;
         dev.voidcraft.domain.hullfield.HullFieldSystem savedFields = hullFields;
@@ -5248,12 +5257,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.shieldPersister().flush(active.shields(), failure -> LOGGER.error(
                     "Voidcraft shield {} did not flush for {} during shutdown; pending state was not saved",
                     failure.operation(), failure.ship(), failure.cause()));
-            active.powerPersister().flush(active.power());
-            active.allocationPersister().saveDirty(active.allocation());
+            persistenceGuard.flush("power network state", () -> active.powerPersister().flush(active.power()));
+            persistenceGuard.flush("power allocation state",
+                    () -> active.allocationPersister().saveDirty(active.allocation()));
             active.reactorPersister().flush(active.reactors(), failure -> LOGGER.error(
                     "Voidcraft reactor {} did not flush for {} during shutdown; pending state was not saved",
                     failure.operation(), failure.ship(), failure.cause()));
-            active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
+            persistenceGuard.flush("emergency cable state", () -> active.emergencyCablePersister()
+                    .saveDirty(active.emergencyCables(), active.ships().tick()));
         } finally {
             try {
                 // In the finally, and for the same reason damage is: ADR-0033 D4 makes breach

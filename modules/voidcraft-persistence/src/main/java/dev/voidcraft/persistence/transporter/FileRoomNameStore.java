@@ -3,6 +3,7 @@ package dev.voidcraft.persistence.transporter;
 import dev.voidcraft.domain.transporter.ShipRoomNames;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -61,7 +62,7 @@ public final class FileRoomNameStore {
             }
             return entries;
         } catch (RuntimeException | java.nio.charset.CharacterCodingException unreadable) {
-            Files.move(file, directory.resolve(FILE + ".unreadable"), StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.move(file, directory.resolve(FILE + ".unreadable"), StandardCopyOption.REPLACE_EXISTING);
             return List.of();
         }
     }
@@ -86,7 +87,7 @@ public final class FileRoomNameStore {
             channel.write(java.nio.ByteBuffer.wrap(text.toString().getBytes(StandardCharsets.UTF_8)));
             channel.force(true);
         }
-        Files.move(temporary, directory.resolve(FILE), StandardCopyOption.ATOMIC_MOVE,
+        FileReplace.move(temporary, directory.resolve(FILE), StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING);
     }
 }

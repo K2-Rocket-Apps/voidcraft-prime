@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.match;
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.UncheckedIOException;
@@ -320,7 +321,7 @@ public final class MatchArenaLedger {
                 return Optional.of(decode(properties));
             } catch (IOException | RuntimeException unreadable) {
                 try {
-                    Files.move(file, file.resolveSibling(file.getFileName() + ".unreadable"),
+                    FileReplace.move(file, file.resolveSibling(file.getFileName() + ".unreadable"),
                             StandardCopyOption.REPLACE_EXISTING);
                 } catch (IOException ignored) {
                     // Reading it as empty is still right; the file stays where it is.
@@ -339,10 +340,10 @@ public final class MatchArenaLedger {
                     properties.store(out, "Voidcraft match arena ledger (Issue #315); the crash sweep reads it");
                 }
                 try {
-                    Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING,
+                    FileReplace.move(temporary, file, StandardCopyOption.REPLACE_EXISTING,
                             StandardCopyOption.ATOMIC_MOVE);
                 } catch (AtomicMoveNotSupportedException notAtomic) {
-                    Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+                    FileReplace.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
                 }
             } catch (IOException failed) {
                 throw new UncheckedIOException("could not write the match arena ledger " + file, failed);

@@ -57,6 +57,7 @@ import dev.voidcraft.persistence.planet.AsyncPlanetJournal;
 import dev.voidcraft.persistence.planet.FilePlanetJournal;
 import dev.voidcraft.persistence.planet.PlanetBindingStore;
 import dev.voidcraft.replication.space.SpaceSkyService.PlanetGeometry;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
@@ -1742,7 +1743,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 channel.write(ByteBuffer.wrap(text.toString().getBytes(StandardCharsets.ISO_8859_1)));
                 channel.force(true);
             }
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.atomically(temporary, file);
         } catch (IOException failed) {
             throw new UncheckedIOException("cannot write " + file, failed);
         }
@@ -2722,7 +2723,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
             channel.write(ByteBuffer.wrap(text.toString().getBytes(StandardCharsets.ISO_8859_1)));
             channel.force(true);
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.atomically(temporary, file);
         } catch (IOException failed) {
             throw new UncheckedIOException("cannot write " + file, failed);
         }

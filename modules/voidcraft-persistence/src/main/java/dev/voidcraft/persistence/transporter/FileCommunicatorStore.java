@@ -3,6 +3,7 @@ package dev.voidcraft.persistence.transporter;
 import dev.voidcraft.domain.transporter.CommunicatorRegistry;
 import dev.voidcraft.domain.transporter.CommunicatorSeal;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -49,7 +50,8 @@ public final class FileCommunicatorStore {
         try {
             lines = Files.readAllLines(file, StandardCharsets.UTF_8);
         } catch (java.nio.charset.CharacterCodingException undecodable) {
-            Files.move(file, directory.resolve("communicators.dat.unreadable"), StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.move(file, directory.resolve("communicators.dat.unreadable"),
+                    StandardCopyOption.REPLACE_EXISTING);
             return List.of();
         }
         try {
@@ -71,7 +73,8 @@ public final class FileCommunicatorStore {
             }
             return pairings;
         } catch (RuntimeException unreadable) {
-            Files.move(file, directory.resolve("communicators.dat.unreadable"), StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.move(file, directory.resolve("communicators.dat.unreadable"),
+                    StandardCopyOption.REPLACE_EXISTING);
             return List.of();
         }
     }
@@ -98,7 +101,7 @@ public final class FileCommunicatorStore {
             channel.write(java.nio.ByteBuffer.wrap(text.toString().getBytes(StandardCharsets.UTF_8)));
             channel.force(true);
         }
-        Files.move(temporary, directory.resolve("communicators.dat"), StandardCopyOption.ATOMIC_MOVE,
+        FileReplace.move(temporary, directory.resolve("communicators.dat"), StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING);
     }
 
@@ -118,7 +121,7 @@ public final class FileCommunicatorStore {
             if (secret.length == CommunicatorSeal.SECRET_BYTES) {
                 return secret;
             }
-            Files.move(file, directory.resolve("communicator-secret.dat.unreadable"),
+            FileReplace.move(file, directory.resolve("communicator-secret.dat.unreadable"),
                     StandardCopyOption.REPLACE_EXISTING);
         }
         Files.createDirectories(directory);
@@ -126,7 +129,7 @@ public final class FileCommunicatorStore {
         new SecureRandom().nextBytes(secret);
         Path temporary = directory.resolve("communicator-secret.dat.tmp");
         Files.writeString(temporary, HexFormat.of().formatHex(secret), StandardCharsets.US_ASCII);
-        Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        FileReplace.atomically(temporary, file);
         return secret;
     }
 

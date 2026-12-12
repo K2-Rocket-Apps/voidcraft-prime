@@ -1,6 +1,7 @@
 package dev.voidcraft.persistence.component;
 
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
@@ -120,7 +121,7 @@ public final class FileComponentStore implements ComponentStore {
         try {
             Files.createDirectories(directory);
             Files.write(temporary, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.atomically(temporary, file);
         } catch (IOException e) {
             throw new UncheckedIOException("failed to save component file " + file, e);
         }

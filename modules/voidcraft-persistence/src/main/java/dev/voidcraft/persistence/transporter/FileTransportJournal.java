@@ -5,6 +5,7 @@ import dev.voidcraft.domain.transporter.TransportRecovery;
 import dev.voidcraft.model.transporter.TransportJournalCodec;
 import dev.voidcraft.model.transporter.TransportJournalEntry;
 import dev.voidcraft.model.transporter.TransportOperationId;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -95,7 +96,7 @@ public final class FileTransportJournal implements TransportJournalPort, AutoClo
                 entries = TransportJournalCodec.decode(Files.readAllBytes(file));
             } catch (TransportJournalCodec.CorruptJournalException | IOException unreadable) {
                 Path aside = file.resolveSibling(file.getFileName() + ".unreadable");
-                Files.move(file, aside, StandardCopyOption.REPLACE_EXISTING);
+                FileReplace.move(file, aside, StandardCopyOption.REPLACE_EXISTING);
                 lines.add("set aside unreadable journal segment " + file.getFileName() + ": " + unreadable);
                 continue;
             }
@@ -254,9 +255,9 @@ public final class FileTransportJournal implements TransportJournalPort, AutoClo
             sync.force(true);
         }
         try {
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            FileReplace.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException unsupported) {
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
         }
         return next;
     }

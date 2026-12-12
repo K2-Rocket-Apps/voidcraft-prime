@@ -1,5 +1,6 @@
 package dev.voidcraft.persistence.navigation;
 
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -108,7 +109,7 @@ public final class FileNavigationStore implements AutoCloseable {
 
     private Load setAside(Path file, String why) {
         try {
-            Files.move(file, directory.resolve(FILE + ".unreadable"), StandardCopyOption.REPLACE_EXISTING);
+            FileReplace.move(file, directory.resolve(FILE + ".unreadable"), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException cannot) {
             savesRefused = true;
             return new Load(Outcome.KEPT_UNREAD, Optional.empty(), "navigation.dat is unreadable (" + why
@@ -176,7 +177,7 @@ public final class FileNavigationStore implements AutoCloseable {
             }
             channel.force(true);
         }
-        Files.move(temporary, directory.resolve(FILE), StandardCopyOption.ATOMIC_MOVE,
+        FileReplace.move(temporary, directory.resolve(FILE), StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING);
     }
 

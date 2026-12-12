@@ -2,6 +2,7 @@ package dev.voidcraft.persistence.power;
 
 import dev.voidcraft.domain.power.PowerAllocationPersistState;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
@@ -98,7 +99,7 @@ public final class FilePowerAllocationStore implements PowerAllocationStore {
             Path temp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.write(temp, bytes,
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            Files.move(temp, file,
+            FileReplace.move(temp, file,
                     StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new UncheckedIOException("failed to write " + file, e);

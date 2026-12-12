@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.collision;
 
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -55,7 +56,7 @@ public final class CollisionReportWriter {
         }
         try {
             if (dropped.get() != 0) { throw new IOException("range writer dropped " + dropped.get() + " rows"); }
-            Files.move(partial, destination, StandardCopyOption.ATOMIC_MOVE);
+            FileReplace.move(partial, destination, StandardCopyOption.ATOMIC_MOVE);
             result.complete(destination);
         } catch (IOException failure) { result.completeExceptionally(failure); }
     }
