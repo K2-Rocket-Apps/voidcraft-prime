@@ -744,6 +744,9 @@ public final class ContactEpisodeBook {
                     "re-contact %.2f m/s after %s at %.2f m/s", now, continuation.episode(), before));
             if (joules <= 0) {
                 opened.armed = false;
+                // This identity has no generated work, so its separation cannot seed the next layer.
+                // Keep the original deadline and budget source across any number of such contacts.
+                continuations.put(pair, continuation);
                 event(EventKind.PULSE_SUPPRESSED, id, 0, "re-contact adds no closing speed");
                 durable(opened);
                 return true;

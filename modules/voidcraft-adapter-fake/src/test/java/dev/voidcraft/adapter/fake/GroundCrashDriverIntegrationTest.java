@@ -291,9 +291,30 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void drainingPresentationCuesCannotChangeTheBlockMapOrLedger() {
+        Rig silent = new Rig(config(true, true), 60, 20_000);
+        Rig sounding = new Rig(config(true, true), 60, 20_000);
+        var cues = new dev.voidcraft.domain.collision.CollisionCueBook();
+        sounding.driver.cues(cues);
+        silent.crash();
+        sounding.crash();
+        int emitted = 0;
+        for (int i = 0; i < 12; i++) {
+            silent.tick();
+            sounding.tick();
+            emitted += cues.drain().size();
+            assertEquals(silent.world.placedBlocks(silent.ship), sounding.world.placedBlocks(sounding.ship));
+            assertEquals(silent.episodeOrRecent().ledger(), sounding.episodeOrRecent().ledger());
+        }
+        assertTrue(emitted > 0);
+    }
+
+    @Test
     void aSecondTickCarriesTheSameEpisodeOnUntilItsWorkIsGone() {
         Rig rig = new Rig(config(true, true), 60, 20_000);
+        rig.driver.limitRangeSlice(2);
         rig.crash();
+        long budget = rig.episode().ledger().generated();
         long consumed = 0;
         for (int tick = 0; tick < 12; tick++) {
             rig.tick();
@@ -301,7 +322,9 @@ class GroundCrashDriverIntegrationTest {
             assertTrue(now >= consumed);
             consumed = now;
         }
-        assertTrue(rig.episodeOrRecent().slices().size() >= 1);
+        assertEquals(budget, rig.episodeOrRecent().ledger().generated());
+        assertTrue(consumed <= budget);
+        assertTrue(rig.episodeOrRecent().slices().size() >= 2, rig.driver.describe());
         assertTrue(consumed > 0);
     }
 

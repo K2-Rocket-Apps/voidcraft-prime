@@ -193,6 +193,7 @@ public final class GroundCrashDriver {
     private final java.util.Map<String, Long> scrapeMisses = new java.util.TreeMap<>();
     private final List<Staged> staged = new ArrayList<>();
     private final Deque<Outcome> recent = new ArrayDeque<>();
+    private ContactCrushPlanner.Limits limits = SLICE;
     private long committedSlices;
     private long rolledBack;
     private long crushedCells;
@@ -219,6 +220,14 @@ public final class GroundCrashDriver {
         this.config = Objects.requireNonNull(config, "config");
         this.columns = Objects.requireNonNull(columns, "columns");
         this.damage = Objects.requireNonNull(damage, "damage");
+    }
+
+    /** Lower the per-slice ceiling before the developer range starts to exercise continuation across commits. */
+    public void limitRangeSlice(int mutations) {
+        if (mutations < 1 || mutations > SLICE.mutations()) {
+            throw new IllegalArgumentException("invalid range mutation ceiling");
+        }
+        limits = new ContactCrushPlanner.Limits(SLICE.scans(), mutations);
     }
 
     /** P7: plan, reserve and stage at most {@link #EPISODES_PER_TICK} slices. */
@@ -370,7 +379,7 @@ public final class GroundCrashDriver {
                 return;
             }
         }
-        ContactDamagePlan plan = planner.get().plan(episode, cursor, SLICE, tick);
+        ContactDamagePlan plan = planner.get().plan(episode, cursor, limits, tick);
         Long share = shockShares.get(episode.id());
         if (share != null && !plan.deferred()) {
             var crushed = plan.changes().stream().map(change -> change.integrity().cell())
@@ -380,7 +389,13 @@ public final class GroundCrashDriver {
         long spent = plan.spent().value();
         if (spent == 0) {
             if (plan.stop() == ContactDamagePlan.Stop.STALE_REVISION) {
-                cursors.remove(episode.id());
+                // VS may publish the committed edit one tick later. Measuring a fresh footprint here
+                // loses the original patch when its witnessed cell has just been crushed away. Recheck
+                // the same local paths against the new surface, retaining only their unspent work.
+                var revision = view.get().revision(cursor.patch().target());
+                if (revision.isAvailable()) {
+                    cursors.put(episode.id(), planner.get().reconcile(cursor, revision.orElseThrow()));
+                }
             } else if (plan.terminal() || plan.stop() != ContactDamagePlan.Stop.TICK_LIMIT) {
                 finish(episode.id(), now, "stopped " + plan.stop(), 0);
             }

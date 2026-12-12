@@ -91,9 +91,14 @@ class MassFeedbackLedgerTest {
         assertEquals(FIRST_PULSE, generated(book));
         assertEquals(1, events(book, EventKind.CONTINUATION));
         // The next layer again, and again: still nothing new.
-        observe(book, lifted(A, 7, 9, 0.3), 7);
-        observe(book, report(impact(ontoGround(A, 10, 9.0, 300, new ModelPoint(0.5, 0.5, 4.0)))), 8);
+        observe(book, lifted(A, 7, 10, 0.3), 7);
+        observe(book, report(impact(ontoGround(A, 11, 9.0, 300, new ModelPoint(0.5, 0.5, 4.0)))), 8);
         assertEquals(FIRST_PULSE, generated(book));
+        assertEquals(2, events(book, EventKind.CONTINUATION));
+        // A continuation cannot renew the 40-tick window indefinitely.
+        observe(book, lifted(A, 12, 15, 0.3), 9);
+        observe(book, report(impact(ontoGround(A, 55, 10.0))), 45);
+        assertEquals(2 * FIRST_PULSE, generated(book));
     }
 
     @Test

@@ -161,6 +161,24 @@ class PropulsionSystemTest {
     class SolvingAndPublishing {
 
         @Test
+        void nextBindingRebalancesThrustAfterAnOffAxisCarve() {
+            addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
+            addThruster(2, new ModelPoint(10, 8, 8), PLUS_Z, 100.0);
+            state.centreOfMass = new ModelPoint(8.5, 8.5, 8.5);
+            var forward = new AccelerationRequest(new ModelVector(0, 0, 0.1), ModelVector.ZERO);
+            system.requestAcceleration(ship, forward);
+            var before = bindAndSolve(nextTick()).orElseThrow();
+            assertEquals(100.0, before.demand().forceNewtons().z(), 1e-9);
+            state.massKg = 600;
+            state.centreOfMass = new ModelPoint(7.5, 8.5, 8.5);
+            system.requestAcceleration(ship, forward);
+            var after = bindAndSolve(nextTick()).orElseThrow();
+            assertEquals(60.0, after.demand().forceNewtons().z(), 1e-9);
+            assertEquals(60.0, after.allocation().achieved().forceNewtons().z(), 1e-4);
+            assertEquals(0.0, after.allocation().achieved().torqueNewtonMetres().length(), 1e-4);
+        }
+
+        @Test
         @DisplayName("a symmetric pair achieves a pure force demand and publishes it")
         void solvesAndPublishes() {
             addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
@@ -531,6 +549,7 @@ class PropulsionSystemTest {
     private static final class StubState implements ShipStatePort {
 
         private final ShipHandle ship;
+        private double massKg = 1000.0;
         private ModelPoint centreOfMass = new ModelPoint(8, 8, 8);
         private boolean available = true;
 
@@ -558,7 +577,7 @@ class PropulsionSystemTest {
             return ShipResult.of(new ShipKinematics(
                     handle,
                     frame(),
-                    new MassProperties(1000.0, centreOfMass),
+                    new MassProperties(massKg, centreOfMass),
                     new InertiaTensor(1000.0, 0, 0, 0, 1000.0, 0, 0, 0, 1000.0),
                     WorldVector.ZERO,
                     WorldVector.ZERO,
