@@ -1359,6 +1359,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
 
                         @Override
+                        public Optional<String> protectedFrom(dev.voidcraft.model.ship.ShipHandle target,
+                                dev.voidcraft.model.damage.DamageProvenance provenance) {
+                            var verdict = protection.policy().evaluateContact(target, provenance);
+                            return verdict.allowed() ? Optional.empty() : Optional.of(verdict.reason());
+                        }
+
+                        @Override
                         public dev.voidcraft.model.damage.DamageResult<DamagePlan> admit(
                                 ContactDamageRequest request) {
                             return damageDriver.admitContact(request);
@@ -1842,6 +1849,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 server.getWorldPath(LevelResource.ROOT).resolve("voidcraft").resolve("ownership"));
         dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost ownership = survivalOwnership;
         ships.lifecycle().addLifecycleListener(ownership::onLifecycle);
+        // Issue #670 (C3): a ram between two ships of one owner damages both; a stranger's ram does not damage hers.
+        protection.useOwners(ship -> ownership.book().ownerOf(ship));
         dev.voidcraft.adapter.vs.AssemblerAttribution.install(
                 new dev.voidcraft.adapter.vs.AssemblerAttribution.Watch() {
             @Override

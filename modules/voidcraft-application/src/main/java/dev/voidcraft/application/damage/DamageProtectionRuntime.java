@@ -25,6 +25,10 @@ public final class DamageProtectionRuntime {
      * written to protect.
      */
     private volatile boolean invalidFile;
+    /** Who owns each ship, for the collision policy (Issue #670); bootstrap installs the survival ownership book. */
+    private volatile DamageProtectionPolicies.ShipOwners owners = DamageProtectionPolicies.ShipOwners.NONE;
+    /** {@code -Dvoidcraft.match.ramming=off} turns ramming damage between match ships off (Issue #670). */
+    public static final String MATCH_RAMMING_PROPERTY = "voidcraft.match.ramming";
 
     /** The refusal reason while {@link #invalidFile} holds. */
     public static final String INVALID_FILE_REASON = "CLAIMS_FILE_INVALID";
@@ -61,7 +65,10 @@ public final class DamageProtectionRuntime {
         this.file = Objects.requireNonNull(file, "file");
         this.operatorClaims = operatorClaims.map(java.util.Map::copyOf);
         this.unclaimed = Objects.requireNonNull(unclaimed, "unclaimed");
-        ProtectionPolicy configured = DamageProtectionPolicies.configured(claims, scoped, unclaimed, sides);
+        String ramming = System.getProperty(MATCH_RAMMING_PROPERTY, "on").trim();
+        boolean matchRamming = !(ramming.equalsIgnoreCase("off") || ramming.equalsIgnoreCase("false"));
+        ProtectionPolicy configured = DamageProtectionPolicies.configured(
+                claims, scoped, unclaimed, sides, () -> owners, matchRamming);
         // Issue #314: a file that never parsed names no ship, so it cannot speak for a match ship either; her side
         // still decides, and an operator's typo does not turn every match into one nobody can damage.
         this.policy = new ProtectionPolicy() {
@@ -79,6 +86,15 @@ public final class DamageProtectionRuntime {
                         : configured.evaluateContact(target, provenance);
             }
         };
+    }
+
+    /**
+     * Installs who owns each ship, read by the collision policy at each decision (Issue #670).
+     *
+     * @param owners the ownership lookup
+     */
+    public void useOwners(DamageProtectionPolicies.ShipOwners owners) {
+        this.owners = Objects.requireNonNull(owners, "owners");
     }
 
     /** @return what a ship no claim names answers */

@@ -162,6 +162,32 @@ class ShipCrashDriverIntegrationTest {
     }
 
     @Test
+    void aProtectedHullStruckByARammerStandsRigidAndTheRammerTakesTheWork() {
+        Rig rig = new Rig(config(true), PLATE, PLATE, 60, 0);
+        rig.protectB = true;
+        rig.crash();
+        for (int tick = 0; tick < 8; tick++) {
+            rig.tick();
+        }
+        var responsibility = rig.asked.stream().collect(java.util.stream.Collectors.toMap(
+                source -> source.otherShip().orElseThrow().ship(),
+                dev.voidcraft.model.damage.ContactSource::responsibility, (x, y) -> x));
+        assertEquals(dev.voidcraft.model.damage.ContactSource.Responsibility.TARGET, responsibility.get(rig.b),
+                "A, the rammer, is responsible for her own damage");
+        assertEquals(dev.voidcraft.model.damage.ContactSource.Responsibility.OTHER, responsibility.get(rig.a),
+                "B, standing still, is not");
+        var episode = rig.episodeOrRecent();
+        long toA = episode.slices().stream().mapToLong(EpisodeRecord.Slice::consumedA).sum();
+        long toB = episode.slices().stream().mapToLong(EpisodeRecord.Slice::consumedB).sum();
+        assertTrue(toA > 0, rig.driver.recent().toString());
+        assertEquals(0, toB, rig.driver.recent().toString());
+        assertEquals(0, rig.state.integrityCount(rig.b), "the protected hull is untouched");
+        assertEquals(75, rig.blocks(rig.b));
+        assertTrue(rig.driver.recent().toString().contains("protected A=- B=COLLISION_NOT_RESPONSIBLE"),
+                rig.driver.recent().toString());
+    }
+
+    @Test
     void workIsConservedAcrossTheWholeRam() {
         Rig rig = new Rig(config(true), PLATE, ARMOR, 60, 0);
         rig.crash();
@@ -197,6 +223,8 @@ class ShipCrashDriverIntegrationTest {
         Revision revision = new Revision(1, 1);
         long callback = 10;
         Optional<String> defenseB = Optional.empty();
+        boolean protectB;
+        final List<dev.voidcraft.model.damage.ContactSource> asked = new ArrayList<>();
 
         Rig(CollisionConfig config, BlockTypeId hullA, BlockTypeId hullB, double speed, double away) {
             this.config = config;
@@ -264,6 +292,16 @@ class ShipCrashDriverIntegrationTest {
                         public Optional<String> defenseUp(ShipHandle target) {
                             return target.ship().equals(b) && defenseB.isPresent() ? defenseB
                                     : engine.contactDefenseUp(target.ship());
+                        }
+
+                        @Override
+                        public Optional<String> protectedFrom(ShipHandle target,
+                                dev.voidcraft.model.damage.DamageProvenance provenance) {
+                            var source = provenance.contact().orElseThrow();
+                            asked.add(source);
+                            return protectB && target.ship().equals(b)
+                                    && !source.responsibility().targetResponsible()
+                                    ? Optional.of("COLLISION_NOT_RESPONSIBLE") : Optional.empty();
                         }
 
                         @Override

@@ -21,6 +21,25 @@ public final class DamageProtectionPolicies {
     public static final String FRIENDLY_FIRE_REASON = "FRIENDLY_FIRE";
     /** A match ship hit by something no match side owns: a ship outside the match, or nobody's crew. */
     public static final String NOT_IN_MATCH_REASON = "NOT_IN_MATCH";
+    /** A collision whose source names no other body, or names the damaged ship itself (Issue #670). */
+    public static final String COLLISION_SOURCE_INVALID_REASON = "COLLISION_SOURCE_INVALID";
+    /** A protected ship struck by another ship that drove the contact while she did not (Issue #670). */
+    public static final String COLLISION_NOT_RESPONSIBLE_REASON = "COLLISION_NOT_RESPONSIBLE";
+    /** A match ship rammed while the server has switched ramming damage off in matches (Issue #670). */
+    public static final String COLLISION_RAMMING_OFF_REASON = "COLLISION_RAMMING_OFF";
+
+    /** Who owns a ship, for the collision policy's "same owner" rule (Issue #670, ADR-0172). */
+    @FunctionalInterface
+    public interface ShipOwners {
+        /** Nobody owns any ship. */
+        ShipOwners NONE = ship -> Optional.empty();
+
+        /**
+         * @param ship a ship
+         * @return her survival owner's identity, if she has one
+         */
+        Optional<java.util.UUID> ownerOf(dev.voidcraft.model.ship.ShipKey ship);
+    }
 
     private DamageProtectionPolicies() {
     }
@@ -87,6 +106,25 @@ public final class DamageProtectionPolicies {
      */
     public static ProtectionPolicy configured(
             DamageClaimRegistry claims, ScopedDamageClaims scoped, UnclaimedShips unclaimed, MatchSides sides) {
+        return configured(claims, scoped, unclaimed, sides, () -> ShipOwners.NONE, true);
+    }
+
+    /**
+     * As {@link #configured(DamageClaimRegistry, ScopedDamageClaims, UnclaimedShips, MatchSides)}, with the collision
+     * policy of Issue #670 (ADR-0172) deciding contact damage; see {@link #contact}.
+     *
+     * @param claims the operator's configured claims
+     * @param scoped claims server state registered for ships it created
+     * @param unclaimed what an unclaimed ship answers
+     * @param sides the side of every match ship and the crew of each
+     * @param owners who owns each ship, read at each decision
+     * @param matchRamming whether a ram between opposing match ships damages them
+     * @return the policy
+     */
+    public static ProtectionPolicy configured(DamageClaimRegistry claims, ScopedDamageClaims scoped,
+            UnclaimedShips unclaimed, MatchSides sides, java.util.function.Supplier<ShipOwners> owners,
+            boolean matchRamming) {
+        Objects.requireNonNull(owners, "owners");
         Objects.requireNonNull(claims, "claims");
         Objects.requireNonNull(scoped, "scoped");
         Objects.requireNonNull(unclaimed, "unclaimed");
@@ -121,9 +159,72 @@ public final class DamageProtectionPolicies {
 
             @Override
             public ProtectionVerdict evaluateContact(ShipHandle target, DamageProvenance provenance) {
-                return claims.evaluateContact(target, provenance);
+                return contact(target, provenance, claims, scoped, unclaimed, sides, owners.get(), matchRamming);
             }
         };
+    }
+
+    /**
+     * The collision policy (Issue #670, ADR-0172), decided only from server state: the witnessed other body, the
+     * measured responsibility, claims, match sides and owners.
+     *
+     * <ol>
+     * <li>No other body, or the damaged ship herself: refused ({@link #COLLISION_SOURCE_INVALID_REASON}).</li>
+     * <li>Terrain: allowed. A ship is always responsible for flying into the ground.</li>
+     * <li>A match ship: the other must be a match ship ({@link #NOT_IN_MATCH_REASON}), ramming must be on
+     * ({@link #COLLISION_RAMMING_OFF_REASON}), and of the other side ({@link #FRIENDLY_FIRE_REASON}).</li>
+     * <li>A ship outside the match struck by a match ship: refused ({@link #NOT_IN_MATCH_REASON}).</li>
+     * <li>The damaged ship drove the contact (alone or head-on): allowed. Her own ram crushes her.</li>
+     * <li>Both ships have the same survival owner: allowed.</li>
+     * <li>The damaged ship is protected (claimed by the file or a scope, owned, or unclaimed while unclaimed ships
+     * are protected) and did not drive the contact: refused ({@link #COLLISION_NOT_RESPONSIBLE_REASON}). An
+     * unmeasured responsibility counts as "did not drive it", so the policy fails closed.</li>
+     * <li>Otherwise allowed.</li>
+     * </ol>
+     */
+    static ProtectionVerdict contact(ShipHandle target, DamageProvenance provenance, DamageClaimRegistry claims,
+            ScopedDamageClaims scoped, UnclaimedShips unclaimed, MatchSides sides, ShipOwners owners,
+            boolean matchRamming) {
+        Objects.requireNonNull(target, "target");
+        var source = provenance.contact();
+        if (source.isEmpty() || source.orElseThrow().otherShip().map(ShipHandle::ship)
+                .filter(target.ship()::equals).isPresent()) {
+            return ProtectionVerdict.deny(COLLISION_SOURCE_INVALID_REASON);
+        }
+        var contact = source.orElseThrow();
+        if (contact.otherShip().isEmpty()) {
+            return ProtectionVerdict.ALLOW;
+        }
+        var other = contact.otherShip().orElseThrow().ship();
+        Optional<SideId> victimSide = sides.sideOf(target.ship());
+        Optional<SideId> otherSide = sides.sideOf(other);
+        if (victimSide.isPresent()) {
+            if (otherSide.isEmpty()) {
+                return ProtectionVerdict.deny(NOT_IN_MATCH_REASON);
+            }
+            if (!matchRamming) {
+                return ProtectionVerdict.deny(COLLISION_RAMMING_OFF_REASON);
+            }
+            return otherSide.orElseThrow().equals(victimSide.orElseThrow())
+                    ? ProtectionVerdict.deny(FRIENDLY_FIRE_REASON)
+                    : ProtectionVerdict.ALLOW;
+        }
+        if (otherSide.isPresent()) {
+            return ProtectionVerdict.deny(NOT_IN_MATCH_REASON);
+        }
+        if (contact.responsibility().targetResponsible()) {
+            return ProtectionVerdict.ALLOW;
+        }
+        Optional<java.util.UUID> owner = owners.ownerOf(target.ship());
+        if (owner.isPresent() && owner.equals(owners.ownerOf(other))) {
+            return ProtectionVerdict.ALLOW;
+        }
+        var snapshot = claims.snapshot();
+        boolean protectedShip = (snapshot.configured() && snapshot.claims().containsKey(target.ship()))
+                || scoped.claimOf(target.ship()).isPresent()
+                || owner.isPresent()
+                || unclaimed == UnclaimedShips.PROTECTED;
+        return protectedShip ? ProtectionVerdict.deny(COLLISION_NOT_RESPONSIBLE_REASON) : ProtectionVerdict.ALLOW;
     }
 
     /** A match ship's claim: her side decides who may hit her. */

@@ -83,6 +83,20 @@ public final class GroundCrashDriver {
          */
         Optional<String> defenseUp(ShipHandle ship);
 
+        /**
+         * Issue #670 (C3): whether the server's protection refuses this hull contact damage from this contact, asked
+         * before work is split so a protected hull stands as an unyielding front and the responsible hull takes the
+         * work. Admission asks the same policy again; this only keeps a refusal from wasting the episode.
+         *
+         * @param target the hull the damage would be for
+         * @param provenance the contact's provenance
+         * @return the refusal reason, empty when the damage is allowed
+         */
+        default Optional<String> protectedFrom(ShipHandle target,
+                dev.voidcraft.model.damage.DamageProvenance provenance) {
+            return Optional.empty();
+        }
+
         @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
         DamageResult<DamagePlan> admit(ContactDamageRequest request);
 

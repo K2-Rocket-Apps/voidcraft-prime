@@ -24,7 +24,7 @@ class DamageProtectionRuntimeTest {
     Path temporary;
 
     @Test
-    void openWeaponClaimsDoNotGrantCollisionAuthority() {
+    void aClaimProtectsAShipThatDidNotDriveTheContact() {
         var runtime = new DamageProtectionRuntime(temporary.resolve("claims.txt"), UnclaimedShips.OPEN);
         var target = new ShipHandle(new ShipKey(12), ShipEpoch.INITIAL);
         var other = new ShipHandle(new ShipKey(13), ShipEpoch.INITIAL);
@@ -32,10 +32,10 @@ class DamageProtectionRuntimeTest {
                 new dev.voidcraft.model.space.DimensionKey("minecraft", "overworld"), other);
         var provenance = DamageProvenance.collision(source);
         assertEquals(Optional.of(other.ship()), provenance.sourceShip());
-        assertEquals("COLLISION_POLICY_UNCONFIGURED", runtime.policy().evaluateContact(target, provenance).reason());
+        assertEquals("ALLOW", runtime.policy().evaluateContact(target, provenance).reason());
         runtime.fileClaims().replace(java.util.Map.of(target.ship(),
                 new DamageClaim(DamageProvenance.ENVIRONMENT_ACTOR, java.util.Set.of())));
-        assertEquals("COLLISION_CLAIM_PROTECTED", runtime.policy().evaluateContact(target, provenance).reason());
+        assertEquals("COLLISION_NOT_RESPONSIBLE", runtime.policy().evaluateContact(target, provenance).reason());
     }
 
     @Test

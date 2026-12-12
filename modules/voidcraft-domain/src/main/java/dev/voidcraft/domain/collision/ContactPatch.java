@@ -136,7 +136,8 @@ public final class ContactPatch {
         }
         CollisionWitness.Body otherBody = targetIsA ? b : a;
         this.source = otherBody == null ? ContactSource.terrain(witness.dimension(), otherCell)
-                : ContactSource.ship(witness.dimension(), otherBody.before().kinematics().ship());
+                : ContactSource.ship(witness.dimension(), otherBody.before().kinematics().ship(),
+                        ContactResponsibility.of(witness, targetIsA));
         this.ordinal = ordinal;
         this.frame = body.contactFrame();
         this.frameVersion = body.before().frameVersion();

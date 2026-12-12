@@ -14,6 +14,7 @@ import dev.voidcraft.model.collision.Joules;
 import dev.voidcraft.model.collision.MechanicalMaterialProfile;
 import dev.voidcraft.model.collision.MechanicalToGameEnergy;
 import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -306,6 +307,25 @@ public final class ShipCrashDriver {
                 Math.min(ceiling, force / side.area), caps));
         Optional<Patched> patchedB = sideB.flatMap(side -> patch(episode, patchOrdinal, witness, side,
                 Math.min(ceiling, force / side.area), caps));
+        // Issue #670 (C3): a hull the server protects from this contact stands as an unyielding front, so the hull
+        // responsible for the contact takes the work; with both protected, nothing is crushed.
+        Optional<String> shieldedA = patchedA.flatMap(p -> damage.protectedFrom(p.patch.target(),
+                DamageProvenance.collision(p.patch.source())));
+        Optional<String> shieldedB = patchedB.flatMap(p -> damage.protectedFrom(p.patch.target(),
+                DamageProvenance.collision(p.patch.source())));
+        if (shieldedA.isPresent() || shieldedB.isPresent()) {
+            record(now, id, "protected A=" + shieldedA.orElse("-") + " B=" + shieldedB.orElse("-"), 0, 0, 0, 0);
+        }
+        if (shieldedA.isPresent()) {
+            patchedA = Optional.empty();
+        }
+        if (shieldedB.isPresent()) {
+            patchedB = Optional.empty();
+        }
+        if (patchedA.isEmpty() && patchedB.isEmpty() && (shieldedA.isPresent() || shieldedB.isPresent())) {
+            finish(id, now, "protected: neither hull may be crushed");
+            return false;
+        }
         // A hull with no measurable footprint presents an unyielding front: the other takes the work.
         List<CoupledCrushFront.Layer> rigid = List.of(new CoupledCrushFront.Layer(Long.MAX_VALUE, Long.MAX_VALUE));
         List<CoupledCrushFront.Layer> frontA = patchedA.map(p -> planner.front(p.patch, p.revision, tick,
