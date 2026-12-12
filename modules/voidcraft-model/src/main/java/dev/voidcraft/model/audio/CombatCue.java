@@ -354,7 +354,9 @@ public enum CombatCue {
     COLLISION_FIELD_THRUM("combat.collision_field_thrum", false),
 
     /** Issue #684: a hull coming down onto the ground: a heavy, dull thud. */
-    COLLISION_LANDING_THUD("combat.collision_landing_thud", false);
+    COLLISION_LANDING_THUD("combat.collision_landing_thud", false),
+    /** A landing strut buckles and its fittings snap. */
+    COLLISION_GEAR_FAILURE("combat.collision_gear_failure", false);
 
     private final String eventPath;
     private final boolean looping;

@@ -84,14 +84,16 @@ ADR-0152 Amendment 5 adds nine, synthesised by `scripts/render-transporter-sound
 
 ### The collision cues
 
-Issue #684 (E2) adds eleven, synthesised by `scripts/render-collision-sounds.py` (`--only <names>`, `--verify`;
-about 104 KiB at libvorbis quality 0). They play from `CollisionAudioClient`, which E1's `voidcraft:collision_event`
+Issue #684 (E2) adds twelve, synthesised by `scripts/render-collision-sounds.py` (`--only <names>`, `--verify`;
+about 112 KiB at libvorbis quality 0). They play from `CollisionAudioClient`, which E1's `voidcraft:collision_event`
 receiver hands every event to after its particles (and even with `-Dvoidcraft.collisionVfx=off`), so each follows a
 **committed** slice; a rolled-back, refused or protected plan sends no event and so makes no sound. A breach hands off
 to `DECOMPRESSION` rather than adding a second rush.
 
 | Event (`CollisionCue.Kind`, band) | Cues (`CollisionSoundPlan`) |
 |---|---|
+| `STRUCTURAL_LOAD` | `STRUCTURAL_GROAN` |
+| `GEAR_FAILURE` | `COLLISION_GEAR_FAILURE` |
 | `CONTACT_CUE` | `COLLISION_BUMP` at half weight |
 | `CRUSH` LIGHT | `COLLISION_BUMP`; against the ground `COLLISION_LANDING_THUD` instead |
 | `CRUSH` MODERATE | `COLLISION_IMPACT_MODERATE` (+ the thud against the ground) |
@@ -109,9 +111,13 @@ one: outside the struck ship at the anchor through the air; aboard within 16 blo
 floored at the pitch its budget was sized for (0.6 for the collision cues). The wire's version 2 carries whether the
 hull met the ground or a ship (`CollisionCue.Against`).
 
-Bursts: `CollisionVoiceGate` keeps one voice per episode for 8 ticks (a harder band of the same episode still sounds)
-and four clusters a tick; past that an event is dropped, never queued. A 100-contact burst therefore sounds four
-times, and each cue's own `CueRateLimiter` budget applies after that. Loops: at most two grinds play
+A positioned one-shot follows its local point until the sample ends or its hull leaves the client.
+The existing aboard mix also applies in a sealed room. The client does not infer pressure from block state.
+Gear failure and kinetic interception require their own authoritative event kinds (#665 and #672).
+
+`CollisionVoiceGate` keeps one voice per episode for 8 ticks (a harder band of the same episode still sounds)
+and up to four clusters a tick. It reserves the last slot for HEAVY or SEVERE. Muted and inaudible one-shots
+spend no slots. Each layer also passes its own `CueRateLimiter` budget. At most two grinds play
 (`CollisionScrapeLoops.MAX_LOOPS`), each stopped when no scrape event kept it alive for 20 ticks, after 200 ticks
 whatever happens, when its ship leaves the client, or on disconnect, so a lost packet can never leave one playing.
 
@@ -121,7 +127,8 @@ up to 4 degrees. Not damage, not distance, not the band: a pulse the dampers abs
 motion turns it off and reduced shake keeps a quarter (as every camera effect), and the accessibility page's **Crash
 shake** slider (0 is off) and **Collision volume** slider (`config/voidcraft-collision-client.json`) scale what is left.
 The client logs its first 96 decisions on `voidcraft/collision` as `collision audio ...`, `collision scrape ...` and
-`collision jolt ...` lines, the evidence a live run is judged from.
+`collision jolt ...` lines. Cue lists contain only plays admitted to the sound manager.
+See the [client run and burst measurements](../verification/collision-audio/README.md).
 
 ## The recorded sound set
 

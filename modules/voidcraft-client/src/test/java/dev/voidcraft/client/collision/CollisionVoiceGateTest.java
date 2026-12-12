@@ -41,6 +41,17 @@ final class CollisionVoiceGateTest {
     }
 
     @Test
+    void aLateSevereImpactSurvivesANoisyTick() {
+        CollisionVoiceGate gate = new CollisionVoiceGate();
+        for (int i = 1; i < 100; i++) {
+            gate.offer(new Key(1, 1, i), Band.LIGHT, 1);
+        }
+        assertEquals(Decision.SOUND, gate.offer(new Key(1, 1, 100), Band.SEVERE, 1));
+        assertEquals(CollisionVoiceGate.MAX_PER_TICK, gate.sounded());
+        assertEquals(96, gate.dropped());
+    }
+
+    @Test
     void manyEpisodesNeverGrowTheMemoryPastItsCap() {
         CollisionVoiceGate gate = new CollisionVoiceGate();
         for (int i = 0; i < 1000; i++) {

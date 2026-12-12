@@ -1,17 +1,20 @@
 package dev.voidcraft.adapter.fabric.client.audio;
 
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.CueRateLimiter;
 import dev.voidcraft.client.audio.CuePlay;
 import dev.voidcraft.client.audio.SoundSet;
 import dev.voidcraft.model.audio.CombatCue;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.resources.ResourceLocation;
@@ -99,15 +102,50 @@ public final class CombatAudioClient {
      * @param plan the planned play, if any
      */
     public static void playToViewer(Optional<CuePlay> plan) {
-        plan.ifPresent(play -> {
-            SoundSet set = SoundSetHolder.get();
-            if (!LIMITER.tryAcquire(play.cue(), tick, set)) {
-                return;
+        plan.ifPresent(CombatAudioClient::viewer);
+    }
+
+    static boolean viewer(CuePlay play) {
+        SoundSet set = SoundSetHolder.get();
+        if (!LIMITER.tryAcquire(play.cue(), tick, set)) {
+            return false;
+        }
+        Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(
+                event(play.cue()).getLocation(), SoundSource.MASTER, play.volume(), play.pitch(),
+                RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true));
+        return true;
+    }
+
+    /** A finite one-shot follows its disclosed model point until the sample ends or the ship leaves. */
+    static boolean onShip(ClientLevel level, CuePlay play, long ship, ModelPoint anchor, Vector3d at) {
+        if (!admit(play, at.x, at.y, at.z)) {
+            return false;
+        }
+        Minecraft.getInstance().getSoundManager().play(new AbstractTickableSoundInstance(event(play.cue()),
+                SoundSource.BLOCKS, SoundInstance.createUnseededRandom()) {
+            {
+                x = at.x;
+                y = at.y;
+                z = at.z;
+                volume = play.volume();
+                pitch = play.pitch();
             }
-            Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(
-                    event(play.cue()).getLocation(), SoundSource.MASTER, play.volume(), play.pitch(),
-                    RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true));
+
+            @Override
+            public void tick() {
+                if (Minecraft.getInstance().level != level) {
+                    stop();
+                    return;
+                }
+                VsClientShipTransforms.renderShipToWorld(level, ship).ifPresentOrElse(transform -> {
+                    Vector3d world = transform.transformPosition(new Vector3d(anchor.x(), anchor.y(), anchor.z()));
+                    x = world.x;
+                    y = world.y;
+                    z = world.z;
+                }, this::stop);
+            }
         });
+        return true;
     }
 
     /**
@@ -131,16 +169,7 @@ public final class CombatAudioClient {
      * @param z the world-space z the outcome happened at
      */
     public static void play(ClientLevel level, CuePlay play, double x, double y, double z) {
-        // Out of earshot first: a source the viewer cannot hear must not spend the cue's few
-        // concurrent voices, or a collapse across the fleet would silence the one beside them.
-        Vec3 listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        double dx = x - listener.x;
-        double dy = y - listener.y;
-        double dz = z - listener.z;
-        if (!CombatAudio.audible(play.cue(), dx * dx + dy * dy + dz * dz)) {
-            return;
-        }
-        if (!LIMITER.tryAcquire(play.cue(), tick, SoundSetHolder.get())) {
+        if (!admit(play, x, y, z)) {
             return;
         }
         level.playLocalSound(
@@ -150,5 +179,16 @@ public final class CombatAudioClient {
                 play.volume(),
                 play.pitch(),
                 false);
+    }
+
+    private static boolean admit(CuePlay play, double x, double y, double z) {
+        // Out of earshot first: a source the viewer cannot hear must not spend the cue's few
+        // concurrent voices, or a collapse across the fleet would silence the one beside them.
+        Vec3 listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        double dx = x - listener.x;
+        double dy = y - listener.y;
+        double dz = z - listener.z;
+        return CombatAudio.audible(play.cue(), dx * dx + dy * dy + dz * dz)
+                && LIMITER.tryAcquire(play.cue(), tick, SoundSetHolder.get());
     }
 }

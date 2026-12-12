@@ -67,6 +67,10 @@ final class CollisionSoundPlanTest {
 
     @Test
     void theOtherKindsHaveTheirOwnCue() {
+        assertEquals(List.of(CombatCue.COLLISION_GEAR_FAILURE),
+                cues(plan(Kind.GEAR_FAILURE, Band.HEAVY, Against.GROUND, Material.PLATING, HullVantage.OUTSIDE)));
+        assertEquals(List.of(CombatCue.STRUCTURAL_GROAN),
+                cues(plan(Kind.STRUCTURAL_LOAD, Band.LIGHT, Against.GROUND, Material.PLATING, HullVantage.ABOARD_NEAR)));
         assertEquals(List.of(CombatCue.COLLISION_BUMP),
                 cues(plan(Kind.CONTACT_CUE, Band.LIGHT, Against.GROUND, Material.PLATING, HullVantage.OUTSIDE)));
         assertEquals(List.of(CombatCue.COLLISION_SHIELD_CRACKLE),

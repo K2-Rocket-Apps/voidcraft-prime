@@ -90,7 +90,7 @@ public final class CollisionScrapeLoops {
         Objects.requireNonNull(key, "key");
         Loop loop = loops.get(key);
         if (loop != null) {
-            loops.put(key, new Loop(loop.started(), now, pitch, Math.max(loop.volume(), volume)));
+            loops.put(key, new Loop(loop.started(), now, pitch, volume));
             return Touch.KEPT;
         }
         if (loops.size() >= MAX_LOOPS) {

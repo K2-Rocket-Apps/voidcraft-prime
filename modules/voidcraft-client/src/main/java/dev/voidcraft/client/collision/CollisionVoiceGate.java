@@ -75,7 +75,9 @@ public final class CollisionVoiceGate {
             clustered++;
             return Decision.CLUSTERED;
         }
-        if (admittedThisTick >= MAX_PER_TICK) {
+        // Leave the final slot for a heavy or severe impact, even across batches in the same tick.
+        int limit = band.compareTo(CollisionCue.Band.HEAVY) < 0 ? MAX_PER_TICK - 1 : MAX_PER_TICK;
+        if (admittedThisTick >= limit) {
             dropped++;
             return Decision.DROPPED;
         }

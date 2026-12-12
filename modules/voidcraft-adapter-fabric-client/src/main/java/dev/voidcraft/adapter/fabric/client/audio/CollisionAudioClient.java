@@ -68,6 +68,7 @@ public final class CollisionAudioClient {
     private static int logged;
     private static long played;
     private static long jolts;
+    private static CollisionAudioProbe probe;
 
     /** One grind's sound and where it is on its ship. */
     private record Grind(ThrusterLoopSoundInstance sound, double x, double y, double z, float pitch) {
@@ -79,6 +80,10 @@ public final class CollisionAudioClient {
     /** Registers the jolt receiver, the tick and the connection resets; once, at client start. */
     public static void registerAll() {
         settings = CollisionClientSettings.load(settingsPath());
+        if (FabricLoader.getInstance().isDevelopmentEnvironment()
+                && "1".equals(System.getenv("COLLISION_AUDIO_PROBE"))) {
+            probe = new CollisionAudioProbe();
+        }
         ClientPlayNetworking.registerGlobalReceiver(CollisionEventNetworking.JOLT, (client, handler, buf, sender) -> {
             CrewJoltWire.Jolt jolt;
             try {
@@ -115,6 +120,10 @@ public final class CollisionAudioClient {
      * @param updated the new settings
      */
     public static void settings(CollisionClientSettings updated) {
+        if (updated.volume() != settings.volume()) {
+            // A paused client gets no ticks. Stop the old sound even while the slider is open.
+            LOOPS.reset().forEach(stop -> end(Minecraft.getInstance(), stop));
+        }
         settings = updated;
         try {
             updated.save(settingsPath());
@@ -150,9 +159,11 @@ public final class CollisionAudioClient {
         if (client.level == null || client.gameRenderer == null) {
             return;
         }
+        if (probe != null) {
+            probe.observe(event);
+        }
         CollisionVoiceGate.Key key = new CollisionVoiceGate.Key(event.engineId(), event.generation(),
                 event.ordinal());
-        CollisionVoiceGate.Decision decision = GATE.offer(key, event.band(), tick);
         Vector3d at = transform.transformPosition(new Vector3d(event.anchor().x(), event.anchor().y(),
                 event.anchor().z()));
         var eye = client.gameRenderer.getMainCamera().getPosition();
@@ -164,7 +175,15 @@ public final class CollisionAudioClient {
         CollisionSoundPlan.Material material = material(client, event);
         CollisionSoundPlan.Planned plan = CollisionSoundPlan.plan(event.kind(), event.band(), event.against(),
                 material, vantage, AccessibilityHolder.get(), settings.volume());
-        if (plan.scrape() && plan.scrapeVolume() > 0) {
+        double distance = at.distanceSquared(eye.x, eye.y, eye.z);
+        boolean audible = !plan.toViewer().isEmpty()
+                || plan.atAnchor().stream().anyMatch(play -> CombatAudio.audible(play.cue(), distance));
+        if (!audible && !GRINDS.containsKey(key)) {
+            return;
+        }
+        CollisionVoiceGate.Decision decision = GATE.offer(key, event.band(), tick);
+        if (plan.scrape() && plan.scrapeVolume() > 0
+                && (decision == CollisionVoiceGate.Decision.SOUND || GRINDS.containsKey(key))) {
             // Every scrape event keeps its grind alive, clustered or not; the gate only spares the one-shots.
             CollisionScrapeLoops.Touch touch = LOOPS.touch(key, tick, plan.scrapePitch(), plan.scrapeVolume());
             if (touch == CollisionScrapeLoops.Touch.STARTED) {
@@ -184,21 +203,28 @@ public final class CollisionAudioClient {
                     fmt(plan.scrapePitch()), fmt(plan.scrapeVolume()));
         }
         if (decision != CollisionVoiceGate.Decision.SOUND) {
+            if (probe != null && event.generation() == Long.MAX_VALUE) {
+                return; // The probe logs aggregate drops without consuming the range's log budget.
+            }
             log("collision audio {} {} ship={} episode=ce-{}-{} decision={}", event.kind(), event.band(),
                     event.engineId(), event.generation(), event.ordinal(), decision);
             return;
         }
+        var admitted = new java.util.ArrayList<CuePlay>();
         for (CuePlay play : plan.atAnchor()) {
-            CombatAudioClient.play(client.level, play, at.x, at.y, at.z);
-            played++;
+            if (CombatAudioClient.onShip(client.level, play, event.engineId(), event.anchor(), at)) {
+                admitted.add(play);
+            }
         }
         for (CuePlay play : plan.toViewer()) {
-            CombatAudioClient.playToViewer(Optional.of(play));
-            played++;
+            if (CombatAudioClient.viewer(play)) {
+                admitted.add(play);
+            }
         }
+        played += admitted.size();
         log("collision audio {} {} against={} material={} vantage={} ship={} episode=ce-{}-{} cues={}",
                 event.kind(), event.band(), event.against(), material, vantage, event.engineId(),
-                event.generation(), event.ordinal(), describe(plan.all()));
+                event.generation(), event.ordinal(), describe(admitted));
     }
 
     /**
@@ -223,6 +249,9 @@ public final class CollisionAudioClient {
     }
 
     private static void tick(Minecraft client) {
+        if (!GRINDS.isEmpty() && (client.level == null || AccessibilityHolder.get().volumeScale() == 0)) {
+            LOOPS.reset().forEach(stop -> end(client, stop));
+        }
         if (client.isPaused()) {
             return;
         }

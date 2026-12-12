@@ -1,0 +1,21 @@
+[03:17:09] [Render thread/INFO] (Minecraft) OpenAL initialized on device No Output
+[03:17:09] [Render thread/INFO] (Minecraft) Sound engine started
+[03:17:31] [Render thread/INFO] (voidcraft/collision) collision jolt felt=17.92 tier=4 amplitude=2.151 share=1.00
+[03:17:32] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH MODERATE against=GROUND material=ARMOR vantage=ABOARD_NEAR ship=6 episode=ce-1-1 cues=[COLLISION_IMPACT_MODERATE@0.80/0.64, COLLISION_LANDING_THUD@0.80/0.80]
+[03:17:32] [Render thread/INFO] (voidcraft/collision) collision probe begin collision audio #684: played=2 sounded=1 clustered=0 dropped=0 scrape playing=0 started=0 refused=0 stops={idle=0, lifetime=0, ship_gone=0, reset=0} jolts=1 lastJolt=17.92 shake=1.00 volume=1.00
+[03:17:32] [Render thread/INFO] (voidcraft/collision) collision audio CONTACT_CUE LIGHT against=SHIP material=ARMOR vantage=ABOARD_NEAR ship=6 episode=ce-9223372036854775807-1 cues=[COLLISION_BUMP@0.30/0.64]
+[03:17:32] [Render thread/INFO] (voidcraft/collision) collision audio SHIELD_CONTACT LIGHT against=SHIP material=ARMOR vantage=ABOARD_NEAR ship=6 episode=ce-9223372036854775807-2 cues=[COLLISION_SHIELD_CRACKLE@0.44/0.80]
+[03:17:32] [Render thread/INFO] (voidcraft/collision) collision audio GEAR_FAILURE LIGHT against=SHIP material=ARMOR vantage=ABOARD_NEAR ship=6 episode=ce-9223372036854775807-3 cues=[COLLISION_GEAR_FAILURE@0.55/0.64]
+[03:17:32] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH SEVERE against=SHIP material=ARMOR vantage=ABOARD_NEAR ship=6 episode=ce-9223372036854775807-100 cues=[COLLISION_IMPACT_SEVERE@1.00/0.64, COLLISION_CRUSH@0.90/0.64, STRUCTURAL_GROAN@0.70/1.00]
+[03:17:32] [Render thread/INFO] (voidcraft/collision) collision probe burst collision audio #684: played=8 sounded=5 clustered=0 dropped=96 scrape playing=0 started=0 refused=0 stops={idle=0, lifetime=0, ship_gone=0, reset=0} jolts=1 lastJolt=17.92 shake=1.00 volume=1.00
+[03:17:33] [Render thread/INFO] (voidcraft/collision) collision probe windowNs=1053735652 soundThreadCpuNs=9409171
+[03:17:37] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH LIGHT against=GROUND material=PLATING vantage=ABOARD_NEAR ship=6 episode=ce-1-5 cues=[COLLISION_LANDING_THUD@0.60/0.80]
+[03:18:05] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH LIGHT against=GROUND material=PLATING vantage=OUTSIDE ship=7 episode=ce-1-7 cues=[COLLISION_LANDING_THUD@0.60/1.00]
+[03:18:17] [Render thread/INFO] (voidcraft/collision) collision scrape LIGHT ship=7 episode=ce-1-8 touch=STARTED pitch=1.00 volume=0.38
+[03:18:17] [Render thread/INFO] (voidcraft/collision) collision audio SCRAPE LIGHT against=GROUND material=PLATING vantage=OUTSIDE ship=7 episode=ce-1-8 cues=[COLLISION_SCRAPE_START@0.38/1.00]
+[03:18:17] [Render thread/INFO] (voidcraft/collision) collision scrape LIGHT ship=7 episode=ce-1-9 touch=STARTED pitch=1.00 volume=0.38
+[03:18:17] [Render thread/INFO] (voidcraft/collision) collision audio SCRAPE LIGHT against=GROUND material=PLATING vantage=OUTSIDE ship=7 episode=ce-1-9 cues=[COLLISION_SCRAPE_START@0.38/1.00]
+[03:18:17] [Render thread/INFO] (voidcraft/collision) collision scrape LIGHT ship=7 episode=ce-1-9 touch=KEPT pitch=1.00 volume=0.38
+[03:18:17] [Render thread/INFO] (voidcraft/collision) collision audio SCRAPE LIGHT ship=7 episode=ce-1-9 decision=CLUSTERED
+[03:18:18] [Render thread/INFO] (voidcraft/collision) collision scrape end ship=7 episode=ce-1-8 cause=IDLE played=20 ticks
+[03:18:18] [Render thread/INFO] (voidcraft/collision) collision scrape end ship=7 episode=ce-1-9 cause=IDLE played=22 ticks
