@@ -46,6 +46,10 @@ B4_CONFIG = ("version=1\ncaps.max_impact_speed=300\ngate.shipTerrainDamage=true\
 # two plate hulls must both commit work in the same slices; plate into belt armor must put more on the plate; a 2 m/s
 # touch must commit nothing.
 C2_CASES = ["c2-ram-plate-40", "c2-ram-armor-40", "c2-ram-plate-2", "c2-ram-claimed-40"]
+# Issue #676 (C9): a hull dropped onto stone and then driven along it: the slide must wear the keel (scrapes > 0 and
+# committed work), and the same hull resting afterwards must commit nothing more.
+C9_CASES = ["c9-slide-stone-30"]
+C9_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.scrapeDamage=true\n")
 C2_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.shipShipDamage=true\n")
 
 
@@ -125,10 +129,10 @@ class Server:
 
 def main():
     cases = sys.argv[1:] or CASES
-    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES + C2_CASES
+    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES + C2_CASES + C9_CASES
                for case in cases):
         raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES
-                                              + C2_CASES))
+                                              + C2_CASES + C9_CASES))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
     if not 1 <= repeats <= 3:
         raise ValueError("COLLISION_REPEATS must be 1..3")
@@ -169,7 +173,10 @@ def main():
         (RUN / "eula.txt").write_text("eula=true\n")
         (RUN / "config").mkdir(exist_ok=True)
         if any(case in C2_CASES for case in cases):
-            collision_config.write_text(C2_CONFIG)
+            collision_config.write_text(C2_CONFIG + ("gate.scrapeDamage=true\n" if any(case in C9_CASES
+                                                                                       for case in cases) else ""))
+        elif any(case in C9_CASES for case in cases):
+            collision_config.write_text(C9_CONFIG)
         elif any(case in B4_CASES for case in cases):
             collision_config.write_text(B4_CONFIG)
         elif any(case in A2_CASES + A4_CASES for case in cases):
@@ -241,6 +248,8 @@ def main():
                     b3_ground_cases(server, case, evidence)
                 elif case in B8_CASES:
                     b8_mass_cases(server, case, evidence)
+                elif case in C9_CASES:
+                    c9_slide_cases(server, case, evidence)
                 elif case in B4_CASES:
                     b4_crash_cases(server, case, evidence)
                 elif case in C2_CASES:
@@ -289,6 +298,9 @@ def main():
         c2 = [row for row in evidence if row["label"] in C2_CASES and "committed" in row]
         if c2:
             witnesses_passed = judge_rams(c2) and witnesses_passed
+        c9 = [row for row in evidence if row["label"] in C9_CASES and "scrapes" in row]
+        if c9:
+            witnesses_passed = judge_scrapes(c9) and witnesses_passed
         a4 = [row for row in evidence if row["label"] in A4_CASES]
         if a4:
             witnesses_passed = judge_episodes(a4) and witnesses_passed
@@ -384,8 +396,8 @@ CAMERA_POSE = {"drop": GROUND_VIEW, "rest": GROUND_VIEW, "a1-ground": GROUND_VIE
                **{case: SHIP_VIEW for case in C2_CASES}, "a1-ships": SHIP_VIEW,
                "miss": SHIP_VIEW, "a2-wall": WALL_VIEW, "a2-thin": WALL_VIEW, "a1-wall": WALL_VIEW,
                **{f"speed{v}": WALL_VIEW for v in (5, 10, 30, 100, 300)}}
-GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground", *B3_CASES, *B4_CASES}
-CAMERA_POSE.update({case: GROUND_VIEW for case in B3_CASES + B4_CASES})
+GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground", *B3_CASES, *B4_CASES, *C9_CASES}
+CAMERA_POSE.update({case: GROUND_VIEW for case in B3_CASES + B4_CASES + C9_CASES})
 CAMERA_DIMENSION = {case: "minecraft:overworld" for case in GROUND_CASES}
 
 
@@ -485,6 +497,55 @@ def b4_crash_cases(server, case, evidence):
     print("B4 " + json.dumps(row), flush=True)
     time.sleep(4)  # hold the wreck in frame for the film
     server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def scrape_counters(server):
+    """The ground-crash driver's committed slices, joules, cells and scrapes."""
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    text = "".join(server.lines[offset:])
+    match = re.search(r"ground crash #651: committed=(\d+) joules=(\d+) cells=(\d+).*?scrapes=(\d+)", text)
+    return tuple(int(value) for value in match.groups()) if match else (0, 0, 0, 0)
+
+
+def c9_slide_cases(server, case, evidence):
+    """Drop a hull onto stone, then drive it along the pad: the slide must wear its keel, and rest must not."""
+    ground = "minecraft:overworld"
+    _, _, surface, speed = case.split("-")
+    server.collide(f"fixture {surface} 0 80 0", ground, r"collision fixture=")
+    ship = server.hull(dimension=ground, y=100)
+    time.sleep(6)
+    a1_record(server, evidence, case + "-settle", f"drop {ship} 1", 200, ground)
+    time.sleep(2)
+    before = scrape_counters(server)
+    a1_record(server, evidence, case, f"ram {ship} 0 81.5 -400 {speed}", 260, ground)
+    time.sleep(3)
+    after = scrape_counters(server)
+    a1_record(server, evidence, case + "-rest", f"rest {ship}", 600, ground)
+    time.sleep(2)
+    rested = scrape_counters(server)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joules=" in line]
+    row = {"label": case, "ship": "ship#" + str(ship), "committed": after[0] - before[0],
+           "joules": after[1] - before[1], "cells": after[2] - before[2], "scrapes": after[3] - before[3],
+           "restCommitted": rested[0] - after[0], "outcomes": outcomes[-6:]}
+    evidence.append(row)
+    print("C9 " + json.dumps(row), flush=True)
+    time.sleep(4)
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def judge_scrapes(rows):
+    ok = True
+    for row in rows:
+        good = row["scrapes"] > 0 and row["committed"] > 0 and row["restCommitted"] == 0
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected the slide to wear the keel and rest to commit"
+              f" nothing; scrapes={row['scrapes']} committed={row['committed']} joules={row['joules']}"
+              f" restCommitted={row['restCommitted']}", flush=True)
+        ok = ok and good
+    return ok
 
 
 def ram_counters(server):

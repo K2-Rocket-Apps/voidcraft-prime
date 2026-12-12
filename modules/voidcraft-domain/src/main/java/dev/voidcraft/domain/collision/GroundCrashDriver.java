@@ -152,6 +152,16 @@ public final class GroundCrashDriver {
     private final Damage damage;
     private final Map<EpisodeId, ContactCrushPlanner.Cursor> cursors = new LinkedHashMap<>();
     private final Set<EpisodeId> finished = new HashSet<>();
+    /** Issue #676 (C9): the witness step each episode's last scrape wore, so one footprint is never worn twice. */
+    private final java.util.Map<EpisodeId, Long> scraped = new java.util.HashMap<>();
+    /**
+     * Issue #676 (C9): the episode's generated work when its crush (or last scrape) ended. A live episode admits new
+     * work only by sliding, so a scrape spends at most what was generated since: never an impact's leftover.
+     */
+    private final java.util.Map<EpisodeId, Long> slideBase = new java.util.HashMap<>();
+    /** Issue #676 (C9): the joules scrapes of each episode have committed, so slide work is spent once. */
+    private final java.util.Map<EpisodeId, Long> slideSpent = new java.util.HashMap<>();
+    private long scrapes;
     private final List<Staged> staged = new ArrayList<>();
     private final Deque<Outcome> recent = new ArrayDeque<>();
     private long committedSlices;
@@ -192,6 +202,21 @@ public final class GroundCrashDriver {
         int planned = 0;
         for (EpisodeRecord episode : book.snapshot().open()) {
             open.add(episode.id());
+            if (planned < EPISODES_PER_TICK && episode.b().isEmpty() && finished.contains(episode.id())
+                    && episode.ledger().pending() > 0 && !episode.awaitingSettlement()
+                    && !episode.state().terminal() && episode.state() != EpisodeState.DEFERRED
+                    && current.allows(CollisionGate.SCRAPE_DAMAGE, episode.id().dimension())
+                    && current.allows(CollisionGate.SHIP_TERRAIN_DAMAGE, episode.id().dimension())) {
+                // Issue #676 (C9): the impact's crush is done, and the hull has slid since: wear the footprint it
+                // now stands on, one surface layer deep, with the measured sliding work.
+                try {
+                    if (scrapeStart(episode, now)) {
+                        finished.remove(episode.id());
+                    }
+                } catch (RuntimeException refused) {
+                    lastRefusal = "scrape " + episode.id().text() + " refused: " + refused;
+                }
+            }
             if (planned >= EPISODES_PER_TICK || episode.b().isPresent() || finished.contains(episode.id())
                     || episode.ledger().pending() <= 0 || episode.awaitingSettlement()
                     || episode.state().terminal() || episode.state() == EpisodeState.DEFERRED
@@ -210,6 +235,77 @@ public final class GroundCrashDriver {
         }
         cursors.keySet().retainAll(open);
         finished.retainAll(open);
+        scraped.keySet().retainAll(open);
+        slideBase.keySet().retainAll(open);
+        slideSpent.keySet().retainAll(open);
+    }
+
+    /**
+     * Issue #676 (C9): binds the slide's newest witness as a surface track and starts a cursor over the pending slide
+     * work. Only a witness newer than the last one worn, of this hull on terrain, with measured slip, is used.
+     */
+    private boolean scrapeStart(EpisodeRecord episode, long now) {
+        var planner = damage.planner();
+        var view = damage.view();
+        if (planner.isEmpty() || view.isEmpty() || damage.defenseUp(episode.a()).isPresent()) {
+            return false;
+        }
+        var latest = book.latestWitness(episode.a().ship()).flatMap(CollisionWitnessTracker.Result::witness);
+        if (latest.isEmpty() || !(latest.get().bodyB() instanceof CollisionWitness.Terrain)
+                || !latest.get().bodyA().before().kinematics().ship().equals(episode.a())) {
+            return false;
+        }
+        CollisionWitness witness = latest.get();
+        long step = witness.bodyA().after().callback();
+        if (step <= scraped.getOrDefault(episode.id(), episode.id().firstCallback())) {
+            return false;
+        }
+        SlideMeasure slide = SlideMeasure.of(witness);
+        if (slide.slipSpeed() < dev.voidcraft.model.collision.ScrapeMath.STATIC_SLIP) {
+            return false;
+        }
+        List<ContactPatch.Column> measured = columns.measure(witness);
+        if (measured.isEmpty()) {
+            return false;
+        }
+        var caps = config.get().caps();
+        List<ContactPatch.Column> surface = new ArrayList<>();
+        for (ContactPatch.Column column : measured) {
+            if (surface.size() == caps.maxCellsPerPatch()) {
+                break;
+            }
+            surface.add(new ContactPatch.Column(column.exterior(), column.centroid(), column.areaSquareMetres(),
+                    Math.min(1.0, column.depthMetres()), column.firstFraction()));
+        }
+        var revision = view.get().revision(episode.a());
+        if (!revision.isAvailable()) {
+            return false;
+        }
+        double area = surface.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
+        // A surface wears when the contact pressure drives its asperities past their shear yield; what it can spend
+        // is the friction work the book admitted, never more.
+        double pressure = Math.min(MechanicalWorkCeiling.PRESSURE, slide.normalForceNewtons() / area);
+        ContactPatch patch;
+        try {
+            patch = ContactPatch.scrape(episode, episode.a(), witness, pressure, surface, caps);
+        } catch (IllegalArgumentException refused) {
+            scraped.put(episode.id(), step);
+            return false;
+        }
+        // Slide work accumulates across steps until one cell's surface can give; an impact's leftover is never spent.
+        long budget = Math.min(episode.ledger().pending(), episode.ledger().generated()
+                - slideBase.getOrDefault(episode.id(), episode.ledger().generated())
+                - slideSpent.getOrDefault(episode.id(), 0L));
+        scraped.put(episode.id(), step);
+        if (budget <= 0) {
+            return false;
+        }
+        cursors.put(episode.id(), planner.get().start(episode, patch, revision.orElseThrow(), new Joules(budget),
+                Joules.ZERO));
+        scrapes++;
+        record(now, episode.id(), "scrape " + surface.size() + " surface cells slip="
+                + Math.round(slide.slipSpeed() * 10) / 10.0, budget, 0, 0);
+        return true;
     }
 
     private void plan(EpisodeRecord episode, MechanicalToGameEnergy energy, TickStamp tick, long now) {
@@ -354,6 +450,9 @@ public final class GroundCrashDriver {
                     crushedCells += cells;
                     record(now, slice.episode(), "committed " + result.detail(), result.consumedA(), slice.eu(),
                             cells);
+                    if (slice.contact().patch().scrape()) {
+                        slideSpent.merge(slice.episode(), result.consumedA(), Long::sum);
+                    }
                     adopt(slice);
                 }
                 case ROLLED_BACK -> {
@@ -453,7 +552,10 @@ public final class GroundCrashDriver {
 
     private void finish(EpisodeId id, long now, String why, long joules) {
         cursors.remove(id);
-        finished.add(id);
+        if (finished.add(id)) {
+            book.snapshot().open().stream().filter(open -> open.id().equals(id)).findFirst()
+                    .ifPresent(open -> slideBase.putIfAbsent(id, open.ledger().generated()));
+        }
         record(now, id, why, joules, 0, 0);
     }
 
@@ -477,8 +579,8 @@ public final class GroundCrashDriver {
     /** @return one line for {@code collision stats} */
     public String describe() {
         return "ground crash #651: committed=" + committedSlices + " joules=" + committedJoules + " cells="
-                + crushedCells + " rolledBack=" + rolledBack + " cursors=" + cursors.size() + " lastRefusal="
-                + lastRefusal;
+                + crushedCells + " rolledBack=" + rolledBack + " cursors=" + cursors.size() + " scrapes=" + scrapes
+                + " lastRefusal=" + lastRefusal;
     }
 
     /** The highest pressure a column is loaded with: twice the strongest yield the profiles can name. */

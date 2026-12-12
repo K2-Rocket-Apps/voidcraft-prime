@@ -39,9 +39,10 @@ class CollisionConfigTest {
     void everyGateIsOffByDefaultAndNothingIsImplementedYet() {
         assertTrue(CollisionConfig.DEFAULTS.gates().isEmpty());
         assertFalse(CollisionConfig.DEFAULTS.anyGateOn());
-        // Issue #651 (B4) landed ship-against-terrain damage and #669 (C2) ship-against-ship; every other gate is
-        // still refused.
-        assertEquals(Set.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SHIP_SHIP_DAMAGE),
+        // Issue #651 (B4) landed ship-against-terrain damage, #669 (C2) ship-against-ship and #676 (C9) scrapes;
+        // every other gate is still refused.
+        assertEquals(Set.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SHIP_SHIP_DAMAGE,
+                CollisionGate.SCRAPE_DAMAGE),
                 CollisionGate.IMPLEMENTED,
                 "update this test with the issue that lands a behaviour");
         assertEquals(9, CollisionGate.values().length);

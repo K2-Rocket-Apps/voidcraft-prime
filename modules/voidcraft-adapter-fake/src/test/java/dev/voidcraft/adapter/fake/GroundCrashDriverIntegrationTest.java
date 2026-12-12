@@ -117,6 +117,50 @@ class GroundCrashDriverIntegrationTest {
         rig.driver.recent().forEach(outcome -> assertTrue(outcome.cells() >= 0));
     }
 
+    private static CollisionConfig scrapes() {
+        return new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SCRAPE_DAMAGE),
+                EnumSet.allOf(CollisionDimension.class), CollisionConfig.DEFAULTS.caps(), Optional.of(CALIBRATION));
+    }
+
+    @Test
+    void aBellySlideWearsTheKeelLayerAndNothingAboveIt() {
+        Rig rig = new Rig(scrapes(), 1.5, 20_000);
+        rig.crash();
+        for (int tick = 0; tick < 4; tick++) {
+            rig.tick();
+        }
+        int intact = rig.state.integrityCount(rig.ship);
+        for (int step = 0; step < 20; step++) {
+            rig.slide(30 - step, 29 - step, 20_000 * 9.81 * 0.05 * 12); // a hard belly slide: 12 g on the keel
+            rig.tick();
+        }
+        assertTrue(rig.driver.describe().contains("scrapes="), rig.driver.describe());
+        assertTrue(!rig.driver.describe().contains("scrapes=0"), rig.driver.describe() + " " + rig.driver.recent());
+        assertTrue(rig.state.integrityCount(rig.ship) > intact, "the keel wore: " + rig.driver.recent());
+        for (var entry : rig.state.snapshotIntegrityAfter(rig.ship, Optional.empty(), 1000).entries()) {
+            assertEquals(0, entry.cell().y(), "only the keel layer wears: " + entry);
+        }
+        var ledger = rig.episodeOrRecent().ledger();
+        assertEquals(ledger.generated(), ledger.pending() + ledger.reserved() + ledger.consumed()
+                + ledger.releasedTotal(), "the ledger balances");
+    }
+
+    @Test
+    void aHullRestingWithoutSlipIsNeverScraped() {
+        Rig rig = new Rig(scrapes(), 1.5, 20_000);
+        rig.crash();
+        for (int tick = 0; tick < 4; tick++) {
+            rig.tick();
+        }
+        int intact = rig.state.integrityCount(rig.ship);
+        for (int step = 0; step < 200; step++) {
+            rig.slide(0, 0, 20_000 * 9.81 * 0.05);
+            rig.tick();
+        }
+        assertTrue(rig.driver.describe().contains("scrapes=0"), rig.driver.describe());
+        assertEquals(intact, rig.state.integrityCount(rig.ship));
+    }
+
     @Test
     void aSecondTickCarriesTheSameEpisodeOnUntilItsWorkIsGone() {
         Rig rig = new Rig(config(true, true), 60, 20_000);
@@ -282,6 +326,28 @@ class GroundCrashDriverIntegrationTest {
             var witness = new CollisionWitness(FRAME.dimension(), body,
                     new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), FRAME.toWorld(entry),
                     new WorldVector(0, 1, 0), .5, speed, Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                    new CollisionWitness.Engine("fake", "test"),
+                    CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
+            var result = new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,
+                    CollisionWitnessTracker.Reason.MEASURED, callback + 1, handle, Optional.empty(),
+                    Optional.of(witness));
+            book.observe(new CollisionWitnessTracker.Report(List.of(result), Map.of(), 0, 0, 0, 0, 0, List.of(), 0,
+                    0, List.of()), world.tick().tick(), config, key -> true);
+        }
+
+        /** Issue #676 (C9): the hull slides along the ground in +x, pressed down by its own weight. */
+        void slide(double slip, double slipAfter, double normalImpulse) {
+            callback += 2;
+            var entry = new ModelPoint(.5, 0, .5);
+            var velocity = new WorldVector(slip, -0.5, 0);
+            var props = new MassProperties(mass, new ModelPoint(.5, 1.5, .5));
+            var before = sample(props, velocity, callback);
+            var after = sample(props, new WorldVector(slipAfter, 0, 0), callback + 1);
+            var body = new CollisionWitness.Body(before, before, after, FRAME, new BlockCell(0, 0, 0), entry,
+                    new ModelVector(0, 1, 0), velocity, Optional.of(new WorldVector(0, normalImpulse, 0)));
+            var witness = new CollisionWitness(FRAME.dimension(), body,
+                    new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), FRAME.toWorld(entry),
+                    new WorldVector(0, 1, 0), .5, .5, Optional.empty(), CollisionWitness.Confidence.MEASURED,
                     new CollisionWitness.Engine("fake", "test"),
                     CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
             var result = new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,

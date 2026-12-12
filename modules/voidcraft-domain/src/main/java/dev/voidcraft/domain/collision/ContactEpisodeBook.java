@@ -856,8 +856,16 @@ public final class ContactEpisodeBook {
         }
         long capped = admitted.released(ReleaseReason.EPISODE_CAP) - episode.ledger.released(ReleaseReason.EPISODE_CAP);
         episode.ledger = admitted;
-        episode.pulses++;
-        if (episode.entries.size() < EpisodeRecord.MAX_ENTRIES) {
+        // The entries must always sum to the ledger: consecutive slides accumulate in one rolling SLIDE entry.
+        EpisodeRecord.Entry last = episode.entries.isEmpty() ? null : episode.entries.get(episode.entries.size() - 1);
+        if (last != null && last.type() == EpisodeRecord.EntryType.SLIDE
+                || episode.entries.size() == EpisodeRecord.MAX_ENTRIES) {
+            EpisodeRecord.Entry into = last;
+            episode.entries.set(episode.entries.size() - 1, new EpisodeRecord.Entry(into.type(), into.pulse(),
+                    into.source(), Math.addExact(into.joules(), best), Math.addExact(into.capped(), capped),
+                    into.basis(), into.patches()));
+        } else {
+            episode.pulses++;
             episode.entries.add(new EpisodeRecord.Entry(EpisodeRecord.EntryType.SLIDE, episode.pulses, at, best,
                     capped, ContactTrace.Basis.MEASURED_BELOW_IDEAL, group.size()));
         }

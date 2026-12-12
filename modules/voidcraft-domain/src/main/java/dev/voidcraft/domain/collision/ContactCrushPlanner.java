@@ -374,7 +374,9 @@ public final class ContactCrushPlanner {
                     return stopped(slice, before, Stop.CHANGED_PROFILE, scanned, limits);
                 }
                 double area = path.column().areaSquareMetres();
-                var load = new MechanicalWork.Load(MechanicalWork.Mode.COMPRESSION, MechanicalWork.Loading.DYNAMIC,
+                // Issue #676 (C9): a slide's track wears its surface in shear; every other patch crushes.
+                var load = new MechanicalWork.Load(before.patch.scrape() ? MechanicalWork.Mode.SHEAR
+                        : MechanicalWork.Mode.COMPRESSION, MechanicalWork.Loading.DYNAMIC,
                         area * before.patch.pressurePa(), area);
                 var prediction = mechanical.plan(before.patch.target().ship(), cell, sample, false, load,
                         new Joules(Math.min(allocation.work(), remaining)));
