@@ -483,6 +483,48 @@ The live list in #664 section 7 (sandbox, spawn, hangar, capture, copy, teleport
 cases and has not been run yet.
 
 
+## Kinetic shields (Issue #672, C5)
+
+[ADR-0179](decisions/0179-kinetic-shield-barrier.md). `KineticShieldBarrier` makes a charged bubble a physical
+barrier to another ship's hull, behind `gate.kineticShields`, per dimension, and only with a calibration.
+
+- **When.** P8, after the damage commit. For every ship with a face that can resist (enabled, not collapsed,
+  emitters, capacity, at least 1 EU of charge), each other ship in the same dimension is tested. A contact is where
+  the nearest point of her occupied box meets the true bubble within 0.1 s. Closing under 0.05 m/s is ignored until
+  the hull is through the shell, where any closing counts.
+- **How much.** The closing kinetic energy `½ μ v²` (reduced mass) becomes EU through the `SHIELD` layer and drains
+  the contact face through `ShieldPowerSystem.planImpact`/`commitImpact`, the shield system's own accounting.
+  Absorbed whole: the closing motion stops (`HELD`). Overflow or a frequency bypass: the face collapses by the
+  existing rule and the hull keeps the speed the unabsorbed energy is worth (`OVERLOADED`), reaching the hull as an
+  ordinary ram whose energy is what is left.
+- **Frequency.** ADR-0161 D2: the hull meets the bubble at the frequency her own raised face toward the defender
+  radiates; with no raised face she meets it unmatched.
+- **Force.** Equal and opposite impulses along the shell's normal through both centres of mass, carried as the
+  actuator frame's one-time `impulse` and applied on that frame's first physics step only. No restitution: the
+  shield never gives energy back.
+- **Exemptions.** B6 controlled contacts within tolerance (bay launch and recovery, tractor DOCK, a new or
+  teleported ship's recovery window); a hull whose centre of mass is already inside a bubble that was not holding it.
+- **Crush gating.** With the gate on, a ship-against-ship crush is refused only while the barrier is holding that
+  pair (40 ticks of memory); a ground crush is never refused for a shield. Polarization still refuses both (#674).
+- **Bounds.** 1,024 pair tests and 32 resisted contacts a tick, 4,096 remembered faces; one resisted contact per
+  ship per tick.
+
+`collision stats` prints `kinetic shields #672: held= overloaded= exempt= face-down= refused= inside= pairs=
+truncated= uncalibrated= remembered=` and the last four contacts (`shield HELD ship#… face=… closing= joules= eu=
+absorbed= impulse= remaining= intruder= tick=`).
+
+### Verification
+
+`KineticShieldBarrierTest`: the 10 m/s hold, overload and collapse of only the contact face, no rebound or energy
+gain, 2,000 ticks of low thrust, a face losing its charge, a lowered shield, the gate and calibration, inside origin,
+exemptions, separating or distant hulls, an impulse for its own tick only, the frequency match, and the Stage 1 table
+in ADR-0179. `VsActuatorFrameExpiryTest` pins the impulse to the first step of a held frame.
+
+### Not yet covered
+
+- The live range cases and `verification/collision-kinetic-shield/`, the two-client stop position, and the shield
+  smokes re-run with the gate on: not run (live Minecraft testing was skipped at the owner's request).
+
 ## Ground contact policy (Issue #650, B3)
 
 `GroundContactPolicy` names how a ship met the world from what was measured: the solved contact normal (B toward A),
@@ -531,9 +573,9 @@ engine's contact ingress (B5, ADR-0177). It never calls `setBlock`, sends a blas
 1. It refuses while `shipTerrainDamage` is off, the dimension is switched off, or the episode is deferred, waiting
    for settlement or ended.
 2. It refuses while a defensive layer is up. That means a shield face with emitters, capacity and charge
-   (enabled and not collapsed), or hull polarization (`DamageEngine.contactDefenseUp`). Contact through a shield
-   (#672) and polarization under impact (#674) are later slices. Until they land, a crash into a raised defense
-   deals nothing, so it can never reach the hull through it unnoticed.
+   (enabled and not collapsed), or hull polarization (`DamageEngine.contactDefenseUp`). Polarization under impact
+   (#674) is a later slice. With `kineticShields` on (#672) a raised shield no longer refuses a ground crash: a
+   bubble does not hold a ship off the ground.
 3. It measures the footprint (`GroundContactColumns`). The witnessed exterior cell and the eight cells beside it on
    the contact plane are each clipped against the world cell beneath them, using both cells' resident collision
    shapes (a slab is half a cell). This is done at the compression pose: the first-contact pose advanced by the
@@ -575,7 +617,7 @@ ledger until the book closes the episode.
 
 ### Not yet covered
 
-- Contact through a raised shield or polarized hull: gated off, #672 and #674.
+- Contact through a polarized hull: gated off, #674. A raised shield gates it only while `kineticShields` is off.
 - Ship-against-ship damage: C1 and C2.
 - Terrain deformation: B9.
 - The issue's material matrix, three hull sizes, two-client and restart acceptance: these are tracked on #651
@@ -631,9 +673,10 @@ keeps the first 128 in its fixed visiting order and witnesses the impact from th
    commits returns to pending and both cursors retry. A hull that spent nothing in a slice its partner committed is
    carried to the next sequence (`ContactCrushPlanner.resequence`).
 
-A raised shield face or hull polarization on **either** ship gates the episode off (`gated: A shield up`): body
-against bubble (#672), shield against shield (#673) and polarization under impact (#674) come later, and a ram never
-reaches a hull through a defence.
+A raised shield face or hull polarization on **either** ship gates the episode off (`gated: A shield up`). With
+`kineticShields` on (#672), a shield gates it only while that ship's bubble is holding the other hull off; once the
+face overloads and the hull reaches hull, the remainder crushes as an ordinary ram. Shield against shield (#673) and
+polarization under impact (#674) come later.
 
 `collision stats` prints `ship crash #669: committed= joulesA= joulesB= cellsA= cellsB= rolledBack= cursors=
 lastRefusal=`, then each episode's split (`split <rule> retained= pressure= joulesA= joulesB=`) and each slice.

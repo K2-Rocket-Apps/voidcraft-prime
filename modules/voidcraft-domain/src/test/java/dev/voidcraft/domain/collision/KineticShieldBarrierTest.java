@@ -71,8 +71,12 @@ class KineticShieldBarrierTest {
         final KineticShieldBarrier barrier = new KineticShieldBarrier(this, () -> config);
 
         Scene(double capacity, double gap, double velocity) {
+            this(capacity, gap, velocity, MASS_B);
+        }
+
+        Scene(double capacity, double gap, double velocity, double massB) {
             place(A, new WorldPoint(0, 0, 0), WorldVector.ZERO, MASS_A);
-            place(B, new WorldPoint(RADIUS + gap, -0.5, -0.5), new WorldVector(velocity, 0, 0), MASS_B);
+            place(B, new WorldPoint(RADIUS + gap, -0.5, -0.5), new WorldVector(velocity, 0, 0), massB);
             banks.put(A.ship(), KineticShieldBarrierTest.bank(capacity, capacity));
         }
 
@@ -186,9 +190,69 @@ class KineticShieldBarrierTest {
     }
 
     private static double kinetic(Scene scene) {
-        double a = scene.velocity(A).length();
-        double b = scene.velocity(B).length();
-        return 0.5 * MASS_A * a * a + 0.5 * MASS_B * b * b;
+        double total = 0.0;
+        for (ShipHandle ship : List.of(A, B)) {
+            double v = scene.velocity(ship).length();
+            total += 0.5 * scene.kinematics.get(ship).mass().massKg() * v * v;
+        }
+        return total;
+    }
+
+    @Test
+    @DisplayName("ADR-0161 D2: a hull whose own raised face matches the bubble's frequency is partly let through")
+    void aMatchedHullIsResistedOnlyAsAMatchedWeaponIs() {
+        Scene matched = new Scene(1.0e9, 0.05, -10.0);
+        matched.banks.put(B.ship(), bank(1.0e9, 1.0e9));
+        matched.barrier.step(new TickStamp(1));
+        KineticShieldBarrier.Contact contact = matched.barrier.recent().get(0);
+        assertEquals(KineticShieldBarrier.Result.OVERLOADED, contact.result(), "the bypassed share passes");
+        assertTrue(contact.absorbed() < contact.energy(), "only the unbypassed share drains the face: " + contact);
+        assertTrue(contact.remaining() > 0.0, "the hull keeps the bypassed share's speed: " + contact);
+
+        Scene unshielded = new Scene(1.0e9, 0.05, -10.0);
+        unshielded.barrier.step(new TickStamp(1));
+        assertEquals(KineticShieldBarrier.Result.HELD, unshielded.barrier.recent().get(0).result(),
+                "a hull with no shield of her own meets the bubble unmatched");
+    }
+
+    @Test
+    @DisplayName("Stage 1 table: 5, 30 and 100 m/s, light and capital intruders, held and overloaded faces")
+    void theStageOneTable() {
+        StringBuilder table = new StringBuilder("speed massB capacity result depthM energyRatio reversals drainEu\n");
+        for (double speed : new double[] {5, 30, 100}) {
+            for (double massB : new double[] {1.0e5, 1.0e8}) {
+                for (double capacity : new double[] {1.0e9, 1_000}) {
+                    Scene scene = new Scene(capacity, 0.05, -speed, massB);
+                    double before = kinetic(scene);
+                    double deepest = Double.MAX_VALUE;
+                    int reversals = 0;
+                    double previous = scene.velocity(B).x() - scene.velocity(A).x();
+                    for (long tick = 1; tick <= 40; tick++) {
+                        scene.barrier.step(new TickStamp(tick));
+                        scene.advance(new TickStamp(tick), WorldVector.ZERO);
+                        deepest = Math.min(deepest, scene.shellRadius());
+                        double relative = scene.velocity(B).x() - scene.velocity(A).x();
+                        if (relative * previous < -1e-9) {
+                            reversals++;
+                        }
+                        previous = relative;
+                    }
+                    double after = kinetic(scene);
+                    double drained = capacity - scene.east().charge();
+                    String result = !scene.barrier.describe().contains(" overloaded=0 ") ? "OVERLOADED"
+                            : scene.barrier.recent().isEmpty() ? "none" : "HELD";
+                    double depth = Math.max(0.0, (1.0 - deepest) * RADIUS);
+                    table.append(String.format(java.util.Locale.ROOT, "%.0f %.0e %.0e %s %.3f %.6f %d %.0f%n", speed,
+                            massB, capacity, result, depth, after / before, reversals, drained));
+                    assertTrue(after <= before * (1 + 1e-9), "no energy gained: " + table);
+                    assertEquals(0, reversals, "no rebound: " + table);
+                    if (capacity > 1.0e6) {
+                        assertTrue(depth < 0.05, "a held hull stops at the shell: " + table);
+                    }
+                }
+            }
+        }
+        System.out.println("KINETIC-SHIELD-TABLE\n" + table);
     }
 
     private static double mu() {

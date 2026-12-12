@@ -1037,6 +1037,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   become `CollisionCue`s (`CollisionCueBook`, 64 a tick), sent on `voidcraft:collision_event` (`CollisionEventWire`, 16
   a packet) to players within 160 m who are not kept out by stealth, and drawn by `CollisionEffectsClient` from the
   shared hull-spark budget. `-Dvoidcraft.collisionVfx=off` draws none; `collision stats` prints what was sent.
+- **Kinetic shields** (Issue #672, C5, [ADR-0179](docs/decisions/0179-kinetic-shield-barrier.md)): with
+  `gate.kineticShields` on, `KineticShieldBarrier` (P8) drains a charged bubble face against another hull's closing
+  energy and stops or slows it with a one-time `ActuatorFrame.impulse`, applied on the frame's first physics step only.
+  `collision stats` prints its counters and last contacts. Any new kinetic effect on a ship rides that impulse, never
+  a per-tick wrench a stalled server would repeat.
 - **Planet transitions** (Issue #39, [ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)):
   `/voidcraftdev planet bind-earth|park|board|approach|where|status|cancel` drives the staged space-to-surface prototype
   (`PlanetRuntime` over `PlanetTransferCoordinator`); `-Dvoidcraft.planet.faultPause=<stage>` holds a transfer at a

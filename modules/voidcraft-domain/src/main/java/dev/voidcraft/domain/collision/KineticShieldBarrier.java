@@ -69,9 +69,10 @@ import java.util.function.Supplier;
  * bubbles cannot both cancel the same closing speed.
  *
  * <p><b>Exemptions.</b> Issue #664's controlled contacts within their tolerance pass: a craft launching from or being
- * recovered into her carrier's bay, and a tractor DOCK. Frequency matching is excluded (issue section 3.10): the
- * barrier spends at the frequency farthest from the face's. A cloaked ship has no shield (ADR-0148) and so no barrier;
- * she is still solid to Valkyrien Skies.
+ * recovered into her carrier's bay, and a tractor DOCK. Frequency matching applies as it does to a weapon (ADR-0161
+ * D2, which supersedes the issue's section 3.10): the hull meets the bubble at her own raised face's frequency, and the
+ * bypassed share passes; a hull with no raised face meets it unmatched. A cloaked ship has no shield (ADR-0148) and so
+ * no barrier; she is still solid to Valkyrien Skies.
  *
  * <p>Server only; nothing a client sends reaches it. Bounded: at most {@link #MAX_PAIRS_PER_TICK} pair tests and
  * {@link #MAX_CONTACTS_PER_TICK} resisted contacts a tick, and {@link #MAX_REMEMBERED} remembered faces.
@@ -211,7 +212,7 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
 
     /**
      * The attacker frequency at which a drain meets no frequency match: the end of the design range farthest from the
-     * face's own (issue section 3.10 excludes frequency matching).
+     * face's own. A hull with no raised shield of her own meets the bubble at this frequency.
      *
      * @param face the face
      * @return a frequency in tenths of a GHz
@@ -220,6 +221,25 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
         int own = ShieldFrequencyMath.clampDeciGhz(ShieldFrequencyMath.toDeciGhz(face.frequency()));
         return own - ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ > ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ - own
                 ? ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ : ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ;
+    }
+
+    /**
+     * ADR-0161 D2 (register D-13): a ship body meets the bubble at her own shield's frequency, so a matched hull is
+     * resisted only as weakly as a matched weapon. Her frequency is the one her own face toward the defender radiates
+     * while it is raised (enabled, with emitters); a hull with no raised face there has none, and meets the bubble
+     * unmatched.
+     */
+    private Optional<Integer> bodyFrequency(ShipHandle intruder, Body a, Body b) {
+        Optional<ShieldBankSnapshot> own = world.bank(intruder.ship());
+        if (own.isEmpty()) {
+            return Optional.empty();
+        }
+        ModelPoint towardDefender = b.kinematics().frame().toModel(
+                a.kinematics().frame().toWorld(a.kinematics().mass().centreOfMassInModel()));
+        return ShieldClassifier.classifyLocalPoint(own.get().geometry(), towardDefender)
+                .map(side -> own.get().regions().get(side))
+                .filter(face -> face != null && face.enabled() && !face.emitters().isEmpty())
+                .map(face -> ShieldFrequencyMath.clampDeciGhz(ShieldFrequencyMath.toDeciGhz(face.frequency())));
     }
 
     /** @return whether a face can resist anything */
@@ -380,7 +400,7 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
         boolean whole = true;
         if (spend > 0) {
             Optional<Plan> plan = world.plan(defender, geometry.region, geometry.localContact, spend,
-                    unmatchedFrequency(face));
+                    bodyFrequency(intruder, a, b).orElseGet(() -> unmatchedFrequency(face)));
             if (plan.isEmpty() || !plan.get().commit(tick)) {
                 refused++;
                 return new Contact(defender.ship(), intruder.ship(), geometry.region, closing, joules, eu, 0, 0.0,
