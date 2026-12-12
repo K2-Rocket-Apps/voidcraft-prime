@@ -82,6 +82,10 @@ class SlideWorkTest {
         assertEquals(EpisodeRecord.EntryType.SLIDE, episode.entries().get(episode.entries().size() - 1).type());
         assertEquals(29_500, episode.entries().get(episode.entries().size() - 1).joules());
         assertEquals(1, book.snapshot().counts().getOrDefault(EventKind.SLIDE_PENDING, 0L));
+        // The live Strake drop refused "OBSERVED -> PLANNED": slide work alone validates the episode for reserving.
+        assertEquals(dev.voidcraft.model.collision.EpisodeState.VALIDATED, episode.state());
+        var reservation = book.reserve(episode.id(), episode.ledger().pending(), 0, 2);
+        assertTrue(!(reservation instanceof ContactEpisodeBook.ReserveRefused), reservation.toString());
     }
 
     @Test

@@ -515,6 +515,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.presentation.DentProjection dents;
     /** Issue #683 (E1): committed collision cues the crash drivers offer, drained by {@link #collisionEvents}. */
     private volatile dev.voidcraft.domain.collision.CollisionCueBook collisionCues;
+    /** Issue #681 (D5): each hull's crash pulses reach her crew after P8; null until the dampers exist. */
+    private volatile dev.voidcraft.bootstrap.collision.CrewEffectsHook crewEffects;
     private volatile dev.voidcraft.bootstrap.presentation.CollisionEventProjection collisionEvents;
     /** Issue #716: the flak turrets' shots and lay, for the client's turret renderer; presentation only. */
     private volatile dev.voidcraft.bootstrap.weapon.FlakTurretPresentation flakTurrets;
@@ -1454,6 +1456,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         .forEach(outcome -> lines.add("  " + outcome));
                 recent.subList(shown, recent.size()).forEach(outcome -> lines.add("  " + outcome));
                 lines.add(ramLines.describe());
+                dev.voidcraft.bootstrap.collision.CrewEffectsHook crewLines = crewEffects;
+                if (crewLines != null) {
+                    lines.add(crewLines.describe());
+                }
                 var rams = ramLines.recent();
                 rams.subList(Math.max(0, rams.size() - 6), rams.size())
                         .forEach(outcome -> lines.add("  " + outcome));
@@ -3244,6 +3250,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dampers = new dev.voidcraft.domain.gravity.DamperBook(registry, damperPower,
                 () -> collisionConfig().dampers(),
                 dev.voidcraft.domain.gravity.DamperBook.TransientPort.proportionalTo(damperPower));
+        dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime crewEpisodes = contactEpisodes;
+        if (crewEpisodes != null) {
+            DamageProtectionRuntime crewProtection = protection;
+            crewEffects = new dev.voidcraft.bootstrap.collision.CrewEffectsHook(crewEpisodes.book(),
+                    this::collisionConfig, (target, provenance) -> {
+                        var verdict = crewProtection.policy().evaluateContact(target, provenance);
+                        return verdict.allowed() ? Optional.empty() : Optional.of(verdict.reason());
+                    }, ships, () -> crewGravity,
+                    new dev.voidcraft.domain.collision.CrewEffects(dampers, () -> dev.voidcraft.domain.collision
+                            .CrewJolt.Ratings.DEFAULTS));
+        }
         dev.voidcraft.bootstrap.gravity.CrewGravityHook placing = crewGravity;
         // ADR-0107: the air a player breathes is the compartment their head is in, judged by
         // ADR-0034's pressure and oxygen; outside every compartment, the dimension's own air.
@@ -4638,6 +4655,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (rams != null) {
             rams.commit(active.ships().tick());
         }
+        dev.voidcraft.bootstrap.collision.CrewEffectsHook crewJolts = crewEffects;
+        if (crewJolts != null) {
+            // Issue #681 (D5): after the commit, so only admitted pulses reach the crew.
+            crewJolts.tick(server, active.ships().tick());
+        }
         // After the commit, so a hit resolved this tick is answered before its correlation expires.
         active.fireResults().ledger().endTick(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
@@ -4902,6 +4924,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             matchRuntime = null;
             crewGravity = null;
             dampers = null;
+            crewEffects = null;
             gravityServer = null;
             residencyAdapter = null;
             emissive = null;
@@ -5199,6 +5222,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
             dampers = null;
+            crewEffects = null;
             gravityServer = null;
             residencyAdapter = null;
             emissive = null;

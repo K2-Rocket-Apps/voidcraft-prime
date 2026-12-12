@@ -188,6 +188,8 @@ public final class GroundCrashDriver {
     /** Issue #676 (C9): the joules scrapes of each episode have committed, so slide work is spent once. */
     private final java.util.Map<EpisodeId, Long> slideSpent = new java.util.HashMap<>();
     private long scrapes;
+    /** Issue #676 (C9): why a finished episode did not start a scrape, for {@code collision stats}. */
+    private final java.util.Map<String, Long> scrapeMisses = new java.util.TreeMap<>();
     private final List<Staged> staged = new ArrayList<>();
     private final Deque<Outcome> recent = new ArrayDeque<>();
     private long committedSlices;
@@ -276,23 +278,22 @@ public final class GroundCrashDriver {
         if (planner.isEmpty() || view.isEmpty() || damage.defenseUp(episode.a()).isPresent()) {
             return false;
         }
-        var latest = book.latestWitness(episode.a().ship()).flatMap(CollisionWitnessTracker.Result::witness);
-        if (latest.isEmpty() || !(latest.get().bodyB() instanceof CollisionWitness.Terrain)
-                || !latest.get().bodyA().before().kinematics().ship().equals(episode.a())) {
-            return false;
+        Optional<CollisionWitness> latest = book.latestWitness(episode.a().ship())
+                .flatMap(CollisionWitnessTracker.Result::witness).filter(w -> groundSlip(w, episode));
+        Optional<CollisionWitness> chosen = latest.isPresent() ? latest
+                : book.slideWitness(episode.id()).filter(w -> groundSlip(w, episode));
+        if (chosen.isEmpty()) {
+            return scrapeMiss("no sliding witness");
         }
-        CollisionWitness witness = latest.get();
+        CollisionWitness witness = chosen.get();
         long step = witness.bodyA().after().callback();
-        if (step <= scraped.getOrDefault(episode.id(), episode.id().firstCallback())) {
-            return false;
+        if (step <= scraped.getOrDefault(episode.id(), episode.id().firstCallback() - 1)) {
+            return scrapeMiss("witness already worn");
         }
         SlideMeasure slide = SlideMeasure.of(witness);
-        if (slide.slipSpeed() < dev.voidcraft.model.collision.ScrapeMath.STATIC_SLIP) {
-            return false;
-        }
         List<ContactPatch.Column> measured = columns.measure(witness);
         if (measured.isEmpty()) {
-            return false;
+            return scrapeMiss("no measured footprint");
         }
         var caps = config.get().caps();
         List<ContactPatch.Column> surface = new ArrayList<>();
@@ -305,7 +306,7 @@ public final class GroundCrashDriver {
         }
         var revision = view.get().revision(episode.a());
         if (!revision.isAvailable()) {
-            return false;
+            return scrapeMiss("no hull revision");
         }
         double area = surface.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
         // A surface wears when the contact pressure drives its asperities past their shear yield; what it can spend
@@ -316,7 +317,7 @@ public final class GroundCrashDriver {
             patch = ContactPatch.scrape(episode, episode.a(), witness, pressure, surface, caps);
         } catch (IllegalArgumentException refused) {
             scraped.put(episode.id(), step);
-            return false;
+            return scrapeMiss("patch refused");
         }
         // Slide work accumulates across steps until one cell's surface can give; an impact's leftover is never spent.
         long budget = Math.min(episode.ledger().pending(), episode.ledger().generated()
@@ -324,7 +325,7 @@ public final class GroundCrashDriver {
                 - slideSpent.getOrDefault(episode.id(), 0L));
         scraped.put(episode.id(), step);
         if (budget <= 0) {
-            return false;
+            return scrapeMiss("no slide work since the crush");
         }
         cursors.put(episode.id(), planner.get().start(episode, patch, revision.orElseThrow(), new Joules(budget),
                 Joules.ZERO));
@@ -332,6 +333,18 @@ public final class GroundCrashDriver {
         record(now, episode.id(), "scrape " + surface.size() + " surface cells slip="
                 + Math.round(slide.slipSpeed() * 10) / 10.0, budget, 0, 0);
         return true;
+    }
+
+    /** Whether a witness is this hull sliding on terrain fast enough to wear (C9). */
+    private static boolean groundSlip(CollisionWitness witness, EpisodeRecord episode) {
+        return witness.bodyB() instanceof CollisionWitness.Terrain
+                && witness.bodyA().before().kinematics().ship().equals(episode.a())
+                && SlideMeasure.of(witness).slipSpeed() >= dev.voidcraft.model.collision.ScrapeMath.STATIC_SLIP;
+    }
+
+    private boolean scrapeMiss(String why) {
+        scrapeMisses.merge(why, 1L, Long::sum);
+        return false;
     }
 
     private void plan(EpisodeRecord episode, MechanicalToGameEnergy energy, TickStamp tick, long now) {
@@ -663,7 +676,8 @@ public final class GroundCrashDriver {
     public String describe() {
         return "ground crash #651: committed=" + committedSlices + " joules=" + committedJoules + " cells="
                 + crushedCells + " rolledBack=" + rolledBack + " cursors=" + cursors.size() + " scrapes=" + scrapes
-                + " shocks=" + shockStrikes + " shockJoules=" + shockJoules + " lastRefusal=" + lastRefusal;
+                + " shocks=" + shockStrikes + " shockJoules=" + shockJoules + " scrapeMisses=" + scrapeMisses
+                + " lastRefusal=" + lastRefusal;
     }
 
     /** The highest pressure a column is loaded with: twice the strongest yield the profiles can name. */

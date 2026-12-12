@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.collision.ContactEpisodeBook;
+import dev.voidcraft.domain.collision.CrewEffects;
+import dev.voidcraft.domain.collision.CrewJolt;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
@@ -22,13 +25,19 @@ import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.PlanId;
+import dev.voidcraft.model.collision.EpisodeId;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.damage.ContactSource;
 import dev.voidcraft.model.gravity.DamperRatings;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -118,6 +127,36 @@ class DamperBookIntegrationTest {
         assertEquals(12.0, unpowered.absorption().felt(), 1e-9);
         assertTrue(half < unpowered.absorption().felt());
         assertFalse(book(real).view(ship, 1L).get(0).capacity().any());
+    }
+
+    @Test
+    @DisplayName("one ram: two crew in one field share one charge of its damper, each felt once")
+    void crewInOneFieldShareOneCharge() {
+        wire();
+        DamperBook book = book(GravityPowerPort.ofAllocation(allocation));
+        CrewEffects effects = new CrewEffects(book, () -> CrewJolt.Ratings.DEFAULTS);
+        EpisodeId episode = new EpisodeId(new DimensionKey("minecraft", "overworld"), ship, Optional.empty(), 1, 1,
+                0, new BlockCell(0, 0, 0));
+        // A 25 m/s stop in one physics step: 15 m/s for the damper, 10 m/s felt by everyone in its field.
+        CrewJolt.Pulse ram = new CrewJolt.Pulse(episode, 1, new ModelVector(0, 0, -25), new ModelVector(0, 0, 0),
+                DECK, 1.0 / 60.0);
+        ContactEpisodeBook.CrewPulse pulse = new ContactEpisodeBook.CrewPulse(ship, world.handleOf(ship), ram,
+                ContactSource.terrain(episode.dimension(), new BlockCell(0, 0, 0)));
+        ModelVector up = new ModelVector(0, 1, 0);
+        CrewEffects.Crew bridge = new CrewEffects.Crew(UUID.randomUUID(), DECK, up, CrewJolt.Posture.STANDING);
+        CrewEffects.Crew aft = new CrewEffects.Crew(UUID.randomUUID(), new ModelPoint(4.5, 10.0, 4.5), up,
+                CrewJolt.Posture.SEATED);
+
+        List<CrewEffects.Felt> felt = effects.resolve(pulse, List.of(bridge, aft), 1L);
+
+        assertEquals(2, felt.size());
+        assertEquals(15.0, felt.get(0).outcome().absorbed(), 1e-9);
+        assertEquals(15.0, felt.get(1).outcome().absorbed(), 1e-9, "the same share, not a second charge");
+        assertEquals(CrewJolt.Tier.KNOCKDOWN, felt.get(0).outcome().tier(), "10 m/s standing");
+        assertEquals(CrewJolt.Tier.STAGGER, felt.get(1).outcome().tier(), "10 m/s seated is 3.5");
+        assertEquals(1L, book.pulses(), "the damper was asked once");
+        assertTrue(effects.resolve(pulse, List.of(bridge, aft), 2L).isEmpty(), "a pulse is felt once");
+        assertEquals(1L, effects.count(CrewJolt.Tier.KNOCKDOWN));
     }
 
     private DamperBook book(GravityPowerPort port) {

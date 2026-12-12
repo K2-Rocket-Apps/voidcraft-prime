@@ -908,14 +908,20 @@ public final class ContactEpisodeBook {
             return;
         }
         long best = 0;
+        CollisionWitness sliding = null;
         for (Fact fact : group) {
             if (fact.witness.isPresent()) {
-                best = Math.max(best, SlideMeasure.of(fact.witness.orElseThrow()).work(SlideMeasure.NOMINAL_FRICTION));
+                long work = SlideMeasure.of(fact.witness.orElseThrow()).work(SlideMeasure.NOMINAL_FRICTION);
+                if (work > best) {
+                    best = work;
+                    sliding = fact.witness.orElseThrow();
+                }
             }
         }
         if (best <= 0) {
             return;
         }
+        episode.slideWitness = sliding;
         WorkLedger admitted = episode.ledger.admit(best, config.caps().maxJoulesPerEpisode()).orElse(null);
         if (admitted == null) {
             event(EventKind.LEDGER_MISMATCH, episode.id, best, "slide admission arithmetic refused");
@@ -943,6 +949,13 @@ public final class ContactEpisodeBook {
             event(EventKind.SLIDE_GATED, episode.id, kept, "gate " + CollisionGate.SCRAPE_DAMAGE.key() + " is off");
         } else {
             event(EventKind.SLIDE_PENDING, episode.id, kept, "slide " + episode.pulses + " pending");
+            // A measured slide validates an episode whose impact pulse was suppressed: its pending work may be
+            // reserved, and only a validated episode may plan (the live Strake drop refused OBSERVED -> PLANNED).
+            if (episode.state == EpisodeState.OBSERVED) {
+                move(episode, EpisodeState.VALIDATED, EpisodeReason.WITNESS_VALIDATED, at);
+            } else if (episode.state == EpisodeState.DEFERRED && episode.held == EpisodeState.OBSERVED) {
+                episode.held = EpisodeState.VALIDATED;
+            }
         }
         durable(episode);
     }
@@ -1354,6 +1367,18 @@ public final class ContactEpisodeBook {
         return history.stream().map(RecentDiagnostic::episode).toList();
     }
 
+    /**
+     * Issue #676 (C9): the witness whose slip admitted an episode's newest slide work. A graze can part in the step
+     * it slid, so by P7 the ship's latest witness may no longer be the sliding one; a scrape binds this one instead.
+     *
+     * @param id an episode
+     * @return its newest sliding witness, empty when it has slid nowhere or is not live
+     */
+    public Optional<CollisionWitness> slideWitness(EpisodeId id) {
+        Live episode = find(id);
+        return episode == null ? Optional.empty() : Optional.ofNullable(episode.slideWitness);
+    }
+
     /** The latest discovery decision for this ship, including refusals that opened no episode. */
     public Optional<CollisionWitnessTracker.Result> latestWitness(ShipKey ship) {
         return Optional.ofNullable(latestWitness.get(ship));
@@ -1490,7 +1515,8 @@ public final class ContactEpisodeBook {
         if (target == EpisodeState.PLANNED && episode.ledger.reserved() == 0) {
             target = episode.ledger.pending() > 0 ? EpisodeState.VALIDATED : EpisodeState.COMMITTED;
         }
-        if (target == EpisodeState.DEFERRED || target.terminal()) {
+        if (target == EpisodeState.DEFERRED || target.terminal()
+                || target == EpisodeState.OBSERVED && episode.ledger.pending() > 0) {
             target = EpisodeState.VALIDATED;
         }
         move(episode, target, EpisodeReason.RESUMED, Mark.NONE);
@@ -1672,6 +1698,8 @@ public final class ContactEpisodeBook {
         long epochGeneration;
         /** How the episode was classified when it opened (Issue #664, B6); never reclassified. */
         ContactAuthorization authorization = ContactAuthorization.LEGACY;
+        /** Issue #676 (C9): the witness whose slip admitted the newest slide work; never persisted. */
+        CollisionWitness slideWitness;
         /**
          * The closing speed whose work the episode holds (Issue #666, B8); NaN when not known (read back from a
          * save), which keeps a later re-contact a crash of its own.

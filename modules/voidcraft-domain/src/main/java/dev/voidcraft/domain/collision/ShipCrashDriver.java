@@ -92,6 +92,8 @@ public final class ShipCrashDriver {
     /** Slide work spent by committed scrapes on both hulls. */
     private final Map<EpisodeId, Long> slideSpent = new HashMap<>();
     private long scrapes;
+    /** Issue #676 (C9): why a finished episode did not start a scrape, for {@code collision stats}. */
+    private final Map<String, Long> scrapeMisses = new java.util.TreeMap<>();
     private final List<Staged> staged = new ArrayList<>();
     private final Deque<Outcome> recent = new ArrayDeque<>();
     private long committedSlices;
@@ -180,26 +182,24 @@ public final class ShipCrashDriver {
                 || damage.defenseUp(b).isPresent()) {
             return false;
         }
-        var latest = book.latestWitness(a.ship()).flatMap(CollisionWitnessTracker.Result::witness);
-        if (latest.isEmpty() || !(latest.get().bodyB() instanceof CollisionWitness.Body other)
-                || !latest.get().bodyA().before().kinematics().ship().equals(a)
-                || !other.before().kinematics().ship().equals(b)) {
-            return false;
+        Optional<CollisionWitness> latest = book.latestWitness(a.ship())
+                .flatMap(CollisionWitnessTracker.Result::witness).filter(w -> pairSlip(w, a, b));
+        Optional<CollisionWitness> chosen = latest.isPresent() ? latest
+                : book.slideWitness(episode.id()).filter(w -> pairSlip(w, a, b));
+        if (chosen.isEmpty()) {
+            return scrapeMiss("no sliding witness");
         }
-        CollisionWitness witness = latest.get();
+        CollisionWitness witness = chosen.get();
         EpisodeId id = episode.id();
         long step = witness.bodyA().after().callback();
         if (step <= scraped.getOrDefault(id, id.firstCallback() - 1)) {
-            return false;
+            return scrapeMiss("witness already worn");
         }
         scraped.put(id, step);
         SlideMeasure slide = SlideMeasure.of(witness);
-        if (slide.slipSpeed() < dev.voidcraft.model.collision.ScrapeMath.STATIC_SLIP) {
-            return false;
-        }
         long budget = Math.min(episode.ledger().pending(), slideAdmitted(episode) - slideSpent.getOrDefault(id, 0L));
         if (budget <= 0) {
-            return false;
+            return scrapeMiss("no slide work left");
         }
         var caps = config.get().caps();
         Optional<Patched> trackA = track(episode, witness, true, slide, caps);
@@ -224,13 +224,27 @@ public final class ShipCrashDriver {
                     new Joules(share[1]), Joules.ZERO));
         }
         if (!cursorsA.containsKey(id) && !cursorsB.containsKey(id)) {
-            return false;
+            return scrapeMiss(trackA.isEmpty() && trackB.isEmpty() ? "no surface track"
+                    : profileA == null && profileB == null ? "no surface profile" : "no share");
         }
         splits.put(id, new CoupledCrushFront.Split(share[0], share[1], budget - share[0] - share[1],
                 "scrape"));
         scrapes++;
         record(now, id, "scrape slip=" + Math.round(slide.slipSpeed() * 10) / 10.0, share[0], share[1], 0, 0);
         return true;
+    }
+
+    /** Whether a witness is this pair sliding along each other fast enough to wear (C9). */
+    private static boolean pairSlip(CollisionWitness witness, ShipHandle a, ShipHandle b) {
+        return witness.bodyB() instanceof CollisionWitness.Body other
+                && witness.bodyA().before().kinematics().ship().equals(a)
+                && other.before().kinematics().ship().equals(b)
+                && SlideMeasure.of(witness).slipSpeed() >= dev.voidcraft.model.collision.ScrapeMath.STATIC_SLIP;
+    }
+
+    private boolean scrapeMiss(String why) {
+        scrapeMisses.merge(why, 1L, Long::sum);
+        return false;
     }
 
     /** The slide work the book admitted for an episode, net of its caps: the only work a scrape spends. */
@@ -788,6 +802,7 @@ public final class ShipCrashDriver {
     public String describe() {
         return "ship crash #669: committed=" + committedSlices + " joulesA=" + joulesA + " joulesB=" + joulesB
                 + " cellsA=" + cellsA + " cellsB=" + cellsB + " rolledBack=" + rolledBack + " cursors="
-                + (cursorsA.size() + cursorsB.size()) + " scrapes=" + scrapes + " lastRefusal=" + lastRefusal;
+                + (cursorsA.size() + cursorsB.size()) + " scrapes=" + scrapes + " scrapeMisses=" + scrapeMisses
+                + " lastRefusal=" + lastRefusal;
     }
 }

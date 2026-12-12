@@ -107,6 +107,17 @@ public final class DamperBook {
     }
 
     /**
+     * Which damper serves a ship-local point: the generator whose field holds it.
+     *
+     * @param ship the ship
+     * @param point the point, ship-local
+     * @return the generator, empty when no field holds the point
+     */
+    public Optional<ComponentKey> servingAt(ShipKey ship, ModelPoint point) {
+        return gravity.sourceAt(Objects.requireNonNull(ship, "ship"), Objects.requireNonNull(point, "point"));
+    }
+
+    /**
      * Puts one pulse against the damper serving a ship-local point.
      *
      * @param ship the ship

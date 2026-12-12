@@ -39,7 +39,7 @@ public enum CollisionGate {
      * lands the behaviour.
      */
     public static final Set<CollisionGate> IMPLEMENTED = Set.of(SHIP_TERRAIN_DAMAGE, SHIP_SHIP_DAMAGE, SCRAPE_DAMAGE,
-            STRUCTURAL_SHOCK);
+            STRUCTURAL_SHOCK, CREW_EFFECTS);
 
     private static final Map<String, CollisionGate> BY_KEY = index();
 

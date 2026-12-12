@@ -153,11 +153,42 @@ public final class CrewJolt {
      */
     public static Outcome assess(Pulse pulse, ModelPoint at, ModelVector deckUp, Posture posture,
             DamperCapacity damper, double headroom, double transientServed, Ratings ratings) {
+        Objects.requireNonNull(damper, "damper");
+        return assess(pulse, at, deckUp, posture, (size, peak) -> damper.absorb(size, peak, headroom,
+                transientServed), ratings);
+    }
+
+    /** What a damper takes of the velocity change at one point; asked only for a pulse sharp enough to feel. */
+    @FunctionalInterface
+    public interface Absorber {
+
+        /**
+         * @param size the velocity change at the point, m/s
+         * @param peak its peak acceleration, m/s^2
+         * @return what was absorbed and what reached the crew
+         */
+        DamperCapacity.Absorption absorb(double size, double peak);
+    }
+
+    /**
+     * As {@link #assess(Pulse, ModelPoint, ModelVector, Posture, DamperCapacity, double, double, Ratings)}, with the
+     * damper's answer given by its owner (the {@link dev.voidcraft.domain.gravity.DamperBook} spends real headroom).
+     *
+     * @param pulse the measured pulse
+     * @param at where the crew member stands, model coordinates
+     * @param deckUp the deck's up on the hull's axes, unit length or zero when weightless
+     * @param posture their posture
+     * @param absorber the damper serving them
+     * @param ratings the rules
+     * @return the outcome
+     */
+    public static Outcome assess(Pulse pulse, ModelPoint at, ModelVector deckUp, Posture posture, Absorber absorber,
+            Ratings ratings) {
+        Objects.requireNonNull(absorber, "absorber");
         Objects.requireNonNull(pulse, "pulse");
         Objects.requireNonNull(at, "at");
         Objects.requireNonNull(deckUp, "deckUp");
         Objects.requireNonNull(posture, "posture");
-        Objects.requireNonNull(damper, "damper");
         Objects.requireNonNull(ratings, "ratings");
         ModelVector delta = pulse.deltaAt(at);
         double size = delta.length();
@@ -168,7 +199,7 @@ public final class CrewJolt {
         if (peak < ratings.minimumPeak()) {
             return Outcome.NONE;
         }
-        DamperCapacity.Absorption absorption = damper.absorb(size, peak, headroom, transientServed);
+        DamperCapacity.Absorption absorption = absorber.absorb(size, peak);
         // The crew member keeps going the way the hull was: thrown against the change of her velocity.
         ModelVector felt = delta.scaled(-absorption.felt() / size);
         double scaled = switch (posture) {
