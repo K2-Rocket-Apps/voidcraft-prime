@@ -483,4 +483,20 @@ class ContactAuthorizationTest {
         book.retire(A.ship(), 2);
         assertTrue(grants.grantsOf(A.ship(), 2).isEmpty());
     }
+
+    @Test
+    void aLevelDockWithinItsToleranceIsControlledEvenWhileAWiderSettlingGrantHolds() {
+        ContactEpisodeBook book = book();
+        ContactAuthorizations grants = book.authorizations();
+        grants.recover(A.ship(), Cause.CREATED, 1);
+        grants.grant(A.ship(), new ContactAuthorizations.Ship(B.ship()), Cause.TRACTOR_DOCK,
+                ContactAuthorizations.CONTROLLED_TOLERANCE, 1, 1_000);
+        java.util.OptionalDouble level = java.util.OptionalDouble.of(0.0);
+        assertEquals(Kind.CONTROLLED, grants.classify(A.ship(), Optional.of(B.ship()), 2.0, level, 2).kind(),
+                "the dock names the contact more exactly than the settling grant");
+        assertEquals(Kind.RECOVERY, grants.classify(A.ship(), Optional.of(B.ship()), 2.0,
+                java.util.OptionalDouble.of(45.0), 2).kind(), "rolled, the dock does not apply; settling still does");
+        assertEquals(Kind.RECOVERY, grants.classify(A.ship(), Optional.of(B.ship()), 8.0, level, 2).kind(),
+                "over the dock's tolerance, the wider settling grant still applies");
+    }
 }

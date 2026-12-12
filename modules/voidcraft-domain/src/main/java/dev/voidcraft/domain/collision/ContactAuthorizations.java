@@ -329,7 +329,7 @@ public final class ContactAuthorizations {
             boolean inTolerance = speed <= grant.tolerance()
                     && (grant.cause().kind() != ContactAuthorization.Kind.CONTROLLED || aligned);
             if (inTolerance) {
-                if (within == null || grant.tolerance() > within.tolerance()) {
+                if (within == null || preferred(grant, within)) {
                     within = grant;
                 }
             } else if (over == null || grant.tolerance() > over.tolerance()) {
@@ -346,6 +346,20 @@ public final class ContactAuthorizations {
                     recorded, true);
         }
         return ContactAuthorization.impact(recorded);
+    }
+
+    /**
+     * A producer's own {@code CONTROLLED} grant, met level and within its tolerance, names the contact more
+     * exactly than a broad settling grant the ship also holds, so it wins over a wider {@code RECOVERY}; between
+     * grants of one standing the wider tolerance wins.
+     */
+    private static boolean preferred(Grant candidate, Grant current) {
+        boolean candidateControlled = candidate.cause().kind() == ContactAuthorization.Kind.CONTROLLED;
+        boolean currentControlled = current.cause().kind() == ContactAuthorization.Kind.CONTROLLED;
+        if (candidateControlled != currentControlled) {
+            return candidateControlled;
+        }
+        return candidate.tolerance() > current.tolerance();
     }
 
     /**

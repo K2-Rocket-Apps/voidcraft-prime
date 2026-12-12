@@ -474,6 +474,8 @@ A `CONTROLLED` contact must also be aligned: the two ships' up axes at first con
 frames) may differ by at most `CONTROLLED_TILT_DEGREES` (30°). Heading is free, because a craft may be docked turned.
 An alignment nobody measured (terrain, or an unknown frame) does not authorize a dock. Kinetic shields (#672) ask the
 same question with the two hulls' frames, so a docking craft passes her carrier's raised bubble only slowly and level.
+A level `CONTROLLED` grant within its tolerance wins over a wider `RECOVERY` grant the ship also holds (a craft just
+launched or built still settling), so a slow, level dock is classed as a dock and not as settling.
 
 Known limits: a recovering ship (at most 200 ticks) takes no damage from any body closing at 12 m/s or less (the issue
 asks for "no impact energy from any overlap"); a pad or clamp grant covers the whole world, not a region, for 10 m/s
