@@ -241,10 +241,9 @@ def main():
                 if children[0].poll() is not None:
                     raise RuntimeError("physics activation participant exited")
                 if os.environ.get("COLLISION_CLIENT") == "1":
-                    from PIL import ImageGrab
                     frames = OUT / f"camera-{tag}"
                     frames.mkdir(exist_ok=True)
-                    ImageGrab.grab(xdisplay=display).save(frames / f"{case}-{repeat + 1}.png")
+                    grab_still(display, frames / f"{case}-{repeat + 1}.png")
         server.collide("reset", expect=r"collision reset .*remaining=0")
         server.command("stop")
         if server.process.wait(timeout=120) != 0:
@@ -302,53 +301,46 @@ def main():
                 path.write_bytes(content)
 
 
+def ffmpeg_executable():
+    """A system ffmpeg, or the static binary the imageio-ffmpeg wheel ships (it has x11grab)."""
+    executable = shutil.which("ffmpeg")
+    if executable is None:
+        try:
+            import imageio_ffmpeg
+            executable = imageio_ffmpeg.get_ffmpeg_exe()
+        except ImportError as missing:
+            raise RuntimeError("COLLISION_CLIENT=1 needs ffmpeg or the imageio-ffmpeg package") from missing
+    return executable
+
+
+def grab_still(display, path):
+    """One frame of the camera client's X display, by ffmpeg's x11grab (no Python imaging library needed)."""
+    subprocess.run([ffmpeg_executable(), "-nostdin", "-y", "-loglevel", "error", "-f", "x11grab", "-i", display,
+                    "-frames:v", "1", str(path)], check=True, timeout=60)
+
+
 class FrameRecorder:
-    """COLLISION_VIDEO=1: grabs the camera client's X display with PIL and pipes raw frames to ffmpeg (a system one,
-    or the binary the imageio-ffmpeg wheel ships), so a runner without an x11grab-capable ffmpeg can still film."""
+    """COLLISION_VIDEO=1: films the camera client's X display with ffmpeg's x11grab into an H.264 file."""
 
     RATE = 15
 
     def __init__(self, display, video, log):
-        import threading
-        executable = shutil.which("ffmpeg")
-        if executable is None:
-            try:
-                import imageio_ffmpeg
-                executable = imageio_ffmpeg.get_ffmpeg_exe()
-            except ImportError as missing:
-                raise RuntimeError("COLLISION_VIDEO=1 needs ffmpeg or the imageio-ffmpeg package") from missing
-        self.display = display
-        self.process = subprocess.Popen([executable, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
-                                         "rgb24", "-s", "1280x720", "-r", str(self.RATE), "-i", "-", "-c:v",
-                                         "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
-                                         str(video)], stdin=subprocess.PIPE, stdout=log.open("w"),
-                                        stderr=subprocess.STDOUT)
-        self.running = True
-        self.thread = threading.Thread(target=self.run, daemon=True)
-        self.thread.start()
-
-    def run(self):
-        from PIL import ImageGrab
-        period = 1.0 / self.RATE
-        due = time.monotonic()
-        while self.running:
-            frame = ImageGrab.grab(xdisplay=self.display).convert("RGB").resize((1280, 720))
-            try:
-                self.process.stdin.write(frame.tobytes())
-            except (BrokenPipeError, ValueError):
-                return
-            due += period
-            # Hold the frame rate: a slow grab repeats nothing and skips nothing, it only lags.
-            time.sleep(max(0.0, due - time.monotonic()))
+        self.process = subprocess.Popen([ffmpeg_executable(), "-y", "-loglevel", "error", "-f", "x11grab",
+                                         "-framerate", str(self.RATE), "-i", display, "-vf",
+                                         "scale=1280:720", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+                                         "-pix_fmt", "yuv420p", str(video)], stdin=subprocess.PIPE,
+                                        stdout=log.open("w"), stderr=subprocess.STDOUT)
 
     def stop(self):
-        self.running = False
-        self.thread.join(timeout=10)
+        # "q" asks ffmpeg to finish the file cleanly, so the MP4 gets its index.
         with contextlib.suppress(Exception):
-            self.process.stdin.close()
+            self.process.stdin.write(b"q")
+            self.process.stdin.flush()
             self.process.wait(timeout=60)
         if self.process.poll() is None:
             self.process.terminate()
+            with contextlib.suppress(Exception):
+                self.process.wait(timeout=30)
 
 
 MANIFEST = {}
