@@ -29,3 +29,7 @@ nothing reserved. Its last approach speed was 78.68 m/s. The fastest subsequent 
 
 The flight regression checks the committed solution read by PropulsionInspector for lines 2–4 of
 `inspect flight`, including the tick stamp after the carve.
+
+The [post-review repeat](bedrock-repeat.json) spent the same budget across three commits and
+reached 37.02 m/s after contact. The 300-tick trace had consecutive physics steps, no dropped
+records, no refused transaction and no ledger mismatch.

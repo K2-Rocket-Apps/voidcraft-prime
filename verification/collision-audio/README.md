@@ -19,3 +19,8 @@ Four clusters yielded six one-shots including the last, severe, contact. The gat
 The JVM Sound engine thread used 9.409 ms CPU over the following 1,053.7 ms, including unrelated
 audio work in that interval. The sample excludes native mixer CPU. The integration test compares
 the full block map and ledger on every commit tick with and without draining presentation events.
+
+The [post-review repeat](repeat.log.txt) admitted the same four clusters and six one-shots. The two
+scrapes stopped after 20 and 23 ticks. The sound thread used 3.971 ms CPU in 871.9 ms. The post-damper
+jolt of 17.92 m/s yielded 2.150 degrees of camera motion at full intensity. Both extracts can be
+checked independently with the same audio judge.
