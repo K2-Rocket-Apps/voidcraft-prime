@@ -35,6 +35,13 @@ B3_EXPECT = {"b3-drop-stone-10": ("FLOOR_IMPACT", "RIGID"), "b3-drop-stone-30": 
              "b3-drop-slab-10": ("FLOOR_IMPACT", "PARTIAL"), "b3-overhang-30": ("OVERHEAD_IMPACT", "RIGID"),
              "b3-ramp-20": ("SLOPE_IMPACT", "RIGID"), "b3-lateral-100": (None, None)}
 B8_CASES = [f"b8-{mode}-{kind}" for mode in ("coast", "contact") for kind in ("strake", "endeavour")]
+# Issue #651 (B4): the first live ground-crash damage. A hull dropped onto a pad with shipTerrainDamage on and a
+# calibration configured must lose blocks through P7/P8; a slow drop must lose none. The whole run is configured with
+# the gate on when any B4 case is named, so every ground case in that run can damage.
+B4_CASES = ["b4-drop-stone-10", "b4-drop-stone-40", "b4-drop-stone-80", "b4-drop-dirt-40", "b4-drop-stone-1"]
+B4_EXPECT_DAMAGE = {"b4-drop-stone-1": False}
+B4_CONFIG = ("version=1\ncaps.max_impact_speed=300\ngate.shipTerrainDamage=true\ncalibration.version=1\n"
+             "calibration.eu_per_rate=1\ncalibration.joules_per_rate=1000\n")
 
 
 class Server:
@@ -113,8 +120,8 @@ class Server:
 
 def main():
     cases = sys.argv[1:] or CASES
-    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B8_CASES for case in cases):
-        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B8_CASES))
+    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES for case in cases):
+        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
     if not 1 <= repeats <= 3:
         raise ValueError("COLLISION_REPEATS must be 1..3")
@@ -154,7 +161,9 @@ def main():
         world = f"voidcraft-collision-{tag}"
         (RUN / "eula.txt").write_text("eula=true\n")
         (RUN / "config").mkdir(exist_ok=True)
-        if any(case in A2_CASES + A4_CASES for case in cases):
+        if any(case in B4_CASES for case in cases):
+            collision_config.write_text(B4_CONFIG)
+        elif any(case in A2_CASES + A4_CASES for case in cases):
             collision_config.write_text("version=1\ncaps.max_impact_speed=300\n")
         # #644: COLLISION_WORLD_RESIDENCY=false turns off Voidcraft's own world-chunk tickets (ADR-0030), so a hull can
         # reach terrain nobody holds loaded. Default: as shipped.
@@ -220,6 +229,8 @@ def main():
                     b3_ground_cases(server, case, evidence)
                 elif case in B8_CASES:
                     b8_mass_cases(server, case, evidence)
+                elif case in B4_CASES:
+                    b4_crash_cases(server, case, evidence)
                 elif case in ("drop", "rest"):
                     server.collide("fixture stone 0 80 0", dimension, r"collision fixture=stone")
                     ship = server.hull(dimension=dimension, y=100)
@@ -258,6 +269,9 @@ def main():
         b3 = [row for row in evidence if row["label"] in B3_CASES]
         if b3:
             witnesses_passed = judge_ground(b3) and witnesses_passed
+        b4 = [row for row in evidence if row["label"] in B4_CASES and "committed" in row]
+        if b4:
+            witnesses_passed = judge_crashes(b4) and witnesses_passed
         a4 = [row for row in evidence if row["label"] in A4_CASES]
         if a4:
             witnesses_passed = judge_episodes(a4) and witnesses_passed
@@ -352,7 +366,8 @@ CAMERA_POSE = {"drop": GROUND_VIEW, "rest": GROUND_VIEW, "a1-ground": GROUND_VIE
                "a4-ground": GROUND_VIEW, "a2-ships": SHIP_VIEW, "a4-ships": SHIP_VIEW, "a1-ships": SHIP_VIEW,
                "miss": SHIP_VIEW, "a2-wall": WALL_VIEW, "a2-thin": WALL_VIEW, "a1-wall": WALL_VIEW,
                **{f"speed{v}": WALL_VIEW for v in (5, 10, 30, 100, 300)}}
-GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground"}
+GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground", *B3_CASES, *B4_CASES}
+CAMERA_POSE.update({case: GROUND_VIEW for case in B3_CASES + B4_CASES})
 CAMERA_DIMENSION = {case: "minecraft:overworld" for case in GROUND_CASES}
 
 
@@ -420,6 +435,49 @@ def b3_ground_cases(server, case, evidence):
     evidence.append(row)
     print("B3 " + json.dumps(row), flush=True)
     server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def crash_counters(server):
+    """The ground-crash driver's counters from `collision stats`: committed slices, joules and crushed cells."""
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    text = "".join(server.lines[offset:])
+    match = re.search(r"ground crash #651: committed=(\d+) joules=(\d+) cells=(\d+)", text)
+    return tuple(int(value) for value in match.groups()) if match else (0, 0, 0)
+
+
+def b4_crash_cases(server, case, evidence):
+    """Drop a hull onto a pad with ship-terrain damage on, then read what P7/P8 committed and the hull's blocks."""
+    ground = "minecraft:overworld"
+    _, _, surface, speed = case.split("-")
+    server.collide(f"fixture {surface} 0 80 0", ground, r"collision fixture=")
+    ship = server.hull(dimension=ground, y=100)
+    time.sleep(6)
+    before = crash_counters(server)
+    a1_record(server, evidence, case, f"drop {ship} 10 -{float(speed):g}", 260, ground)
+    time.sleep(3)
+    after = crash_counters(server)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ground crash #651:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joules=" in line]
+    row = {"label": case, "ship": "ship#" + str(ship), "committed": after[0] - before[0],
+           "joules": after[1] - before[1], "cells": after[2] - before[2], "outcomes": outcomes[-6:]}
+    evidence.append(row)
+    print("B4 " + json.dumps(row), flush=True)
+    time.sleep(4)  # hold the wreck in frame for the film
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def judge_crashes(rows):
+    ok = True
+    for row in rows:
+        damaging = B4_EXPECT_DAMAGE.get(row["label"], True)
+        good = (row["cells"] > 0 and row["committed"] > 0) if damaging else row["cells"] == 0
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected {'crushed cells' if damaging else 'none'};"
+              f" committed={row['committed']} joules={row['joules']} cells={row['cells']}", flush=True)
+        ok = ok and good
+    return ok
 
 
 def judge_ground(rows):

@@ -39,7 +39,9 @@ class CollisionConfigTest {
     void everyGateIsOffByDefaultAndNothingIsImplementedYet() {
         assertTrue(CollisionConfig.DEFAULTS.gates().isEmpty());
         assertFalse(CollisionConfig.DEFAULTS.anyGateOn());
-        assertTrue(CollisionGate.IMPLEMENTED.isEmpty(), "update this test with the issue that lands a behaviour");
+        // Issue #651 (B4) landed ship-against-terrain damage; every other gate is still refused.
+        assertEquals(Set.of(CollisionGate.SHIP_TERRAIN_DAMAGE), CollisionGate.IMPLEMENTED,
+                "update this test with the issue that lands a behaviour");
         assertEquals(9, CollisionGate.values().length);
         for (CollisionGate gate : CollisionGate.values()) {
             assertFalse(CollisionConfig.DEFAULTS.allows(gate, OVERWORLD));
@@ -53,6 +55,9 @@ class CollisionConfigTest {
     @Test
     void turningAGateOnBeforeItsImplementationExistsIsRefusedByName() {
         for (CollisionGate gate : CollisionGate.values()) {
+            if (CollisionGate.IMPLEMENTED.contains(gate)) {
+                continue;
+            }
             String reason = refusal(file("gate." + gate.key(), "true"), CollisionGate.IMPLEMENTED);
             assertTrue(reason.contains(gate.key()) && reason.contains(gate.owner())
                     && reason.contains("not in this build"), reason);

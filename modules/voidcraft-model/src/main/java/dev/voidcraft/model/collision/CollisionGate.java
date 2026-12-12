@@ -37,7 +37,7 @@ public enum CollisionGate {
      * The gates whose behaviour exists in this build. An implementing issue adds its gate here in the same change that
      * lands the behaviour.
      */
-    public static final Set<CollisionGate> IMPLEMENTED = Set.of();
+    public static final Set<CollisionGate> IMPLEMENTED = Set.of(SHIP_TERRAIN_DAMAGE);
 
     private static final Map<String, CollisionGate> BY_KEY = index();
 

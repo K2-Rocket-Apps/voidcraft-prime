@@ -101,6 +101,7 @@ public final class DamageEngine implements ShipLifecycleListener {
     private final Map<ShipKey, PendingContact> pendingContacts = new LinkedHashMap<>();
     private final Map<ShipKey, BlockRegion> contactReservations = new LinkedHashMap<>();
     private Optional<ContactInputs> contactInputs = Optional.empty();
+    private Optional<dev.voidcraft.domain.collision.ContactCrushPlanner> contactPlanner = Optional.empty();
     private TickStamp tick = new TickStamp(0L);
     private long nextBlockPlanId = 1L;
     private long damagePublicationFailures;
@@ -268,6 +269,22 @@ public final class DamageEngine implements ShipLifecycleListener {
     public void useContactView(ContactCrushView view, MechanicalMaterialCatalog mechanical) {
         contactInputs = Optional.of(new ContactInputs(Objects.requireNonNull(view, "view"),
                 new MechanicalCellDamage(mechanical, materials, state)));
+        contactPlanner = contactInputs.map(inputs -> new dev.voidcraft.domain.collision.ContactCrushPlanner(
+                inputs.view(), inputs.mechanical()));
+    }
+
+    /**
+     * Issue #651 (B4): a crush planner over the same resident view and mechanical damage this engine admits contact
+     * slices with, so the collision producer previews exactly what P7 will stage. Empty until
+     * {@link #useContactView} installs a view.
+     */
+    public Optional<dev.voidcraft.domain.collision.ContactCrushPlanner> contactPlanner() {
+        return contactPlanner;
+    }
+
+    /** @return the resident contact view {@link #useContactView} installed, empty before it */
+    public Optional<ContactCrushView> contactView() {
+        return contactInputs.map(ContactInputs::view);
     }
 
     /** Stages one server-authored P7 slice. Deferrals leave the offer with the collision caller. */

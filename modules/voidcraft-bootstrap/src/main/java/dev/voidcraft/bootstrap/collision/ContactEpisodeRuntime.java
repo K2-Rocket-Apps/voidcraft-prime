@@ -42,6 +42,9 @@ public final class ContactEpisodeRuntime {
     private long writeFailures;
     private long lastWriteNanos;
     private final CollisionStatistics statistics = new CollisionStatistics();
+    /** Issue #651 (B4): the ground-crash driver's own lines for {@code collision stats}. */
+    private volatile java.util.function.Supplier<List<String>> groundCrash =
+            () -> List.of("ground crash #651: not running");
     private Consumer<ContactEpisodeBook.Event> eventObserver = event -> { };
 
     private ContactEpisodeRuntime(FileContactEpisodeStore store, ContactEpisodeBook book, List<String> bootLines) {
@@ -153,6 +156,15 @@ public final class ContactEpisodeRuntime {
     }
 
     /** Read or clear counters, with pending work derived from the current authoritative book. */
+    /**
+     * Issue #651 (B4): what {@code collision stats} prints for the ground-crash driver.
+     *
+     * @param lines its counters and recent outcomes
+     */
+    public void useGroundCrash(java.util.function.Supplier<List<String>> lines) {
+        groundCrash = java.util.Objects.requireNonNull(lines, "lines");
+    }
+
     public List<String> stats(boolean reset) {
         if (reset) {
             statistics.reset();
@@ -182,7 +194,7 @@ public final class ContactEpisodeRuntime {
         List<String> lines = new ArrayList<>();
         lines.add("collision stats since reset: candidate-pairs=" + counts.candidatePairs() + " sweeps="
                 + counts.sweeps() + " patches=" + counts.patches() + " cells-sampled=" + counts.cellsSampled()
-                + " cells-mutated=unavailable (#651)");
+                + " cells-mutated=see ground crash #651");
         lines.add("episodes: started=" + events.get(ContactEpisodeBook.EventKind.OPENED) + " closed="
                 + events.get(ContactEpisodeBook.EventKind.CLOSED) + " cancelled="
                 + events.get(ContactEpisodeBook.EventKind.CANCELLED) + " duplicates="
@@ -194,6 +206,7 @@ public final class ContactEpisodeRuntime {
                 + (pendingSaturated ? "+ (saturated)" : "") + " reserved=" + reserved
                 + (reservedSaturated ? "+ (saturated)" : "") + " ledger-mismatches="
                 + events.get(ContactEpisodeBook.EventKind.LEDGER_MISMATCH));
+        lines.addAll(groundCrash.get());
         lines.add("witness reasons #645: " + counts.reasons());
         lines.add("episode events #647: " + events);
         long[] ticks = counts.tickNanos();

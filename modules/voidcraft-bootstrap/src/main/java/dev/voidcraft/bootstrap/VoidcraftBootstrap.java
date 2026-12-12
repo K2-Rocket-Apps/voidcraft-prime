@@ -598,6 +598,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private dev.voidcraft.domain.collision.CollisionWitnessTracker collisionWitnesses;
     /** Issue #647, A4: the durable contact episodes and their joule ledgers; null when their store could not open. */
     private volatile dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime contactEpisodes;
+    /** Issue #651 (B4): P7/P8 ground-crash damage from the episode book's pending work; null while stopped. */
+    private volatile dev.voidcraft.domain.collision.GroundCrashDriver groundCrash;
     private long collisionWorkNanos;
     private volatile dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldPersister;
     /** Repair drone spec: every fitted ship's drones and their saves; null while no server runs. */
@@ -1330,6 +1332,48 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (contactEpisodes != null) {
             // Issue #650 (B3): the inspector names a ground contact's surface from the world cell's own material.
             contactEpisodes.useTerrainMaterial(collisionGeometry);
+            // Issue #651 (B4): ground crashes become hull damage through the damage engine's contact ingress, only
+            // while the shipTerrainDamage gate, the dimension and a calibration all allow it.
+            dev.voidcraft.domain.damage.DamageEngine crushEngine = damage;
+            groundCrash = new dev.voidcraft.domain.collision.GroundCrashDriver(contactEpisodes.book(),
+                    this::collisionConfig, new dev.voidcraft.domain.collision.GroundContactColumns(collisionGeometry),
+                    new dev.voidcraft.domain.collision.GroundCrashDriver.Damage() {
+                        @Override
+                        public Optional<dev.voidcraft.domain.collision.ContactCrushPlanner> planner() {
+                            return crushEngine.contactPlanner();
+                        }
+
+                        @Override
+                        public Optional<ContactCrushView> view() {
+                            return crushEngine.contactView();
+                        }
+
+                        @Override
+                        public Optional<Long> frameVersion(dev.voidcraft.model.ship.ShipHandle ship) {
+                            return crushEngine.boundFrameVersion(ship);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.damage.DamageResult<DamagePlan> admit(
+                                ContactDamageRequest request) {
+                            return damageDriver.admitContact(request);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.damage.DamageResult<dev.voidcraft.model.damage.DamageCommit> commit(
+                                DamagePlan plan) {
+                            return damageDriver.commitContact(plan);
+                        }
+                    });
+            dev.voidcraft.domain.collision.GroundCrashDriver crashLines = groundCrash;
+            contactEpisodes.useGroundCrash(() -> {
+                List<String> lines = new java.util.ArrayList<>();
+                lines.add(crashLines.describe());
+                var recent = crashLines.recent();
+                recent.subList(Math.max(0, recent.size() - 6), recent.size())
+                        .forEach(outcome -> lines.add("  " + outcome));
+                return lines;
+            });
         }
         collisionWorkNanos = 0;
         // Issue #664 (B6): scenario, hangar, tractor and match code grant soft contacts through this one facade.
@@ -4113,6 +4157,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     // Fail closed, as when the store cannot open: no book for the rest of the run, and nothing dealt.
                     LOGGER.error("Voidcraft contact episodes failed and are off for this run", failure);
                     contactEpisodes = null;
+                    groundCrash = null;
                 }
             }
             if (episodeBook != null) {
@@ -4430,8 +4475,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         for (var ship : active.ships().directory().activeShips()) {
             active.pointDefense().engage(ship, active.ships().tick());
         }
+        dev.voidcraft.domain.collision.GroundCrashDriver crashes = groundCrash;
+        if (crashes != null) {
+            // P7, before the damage queue resolves: one bounded crush slice per crashed hull is planned and admitted.
+            crashes.resolve(active.ships().tick());
+        }
         active.damageDriver().resolve();
         active.damageDriver().commit();
+        if (crashes != null) {
+            // P8, beside the damage commit: the admitted crush slices commit and settle their episodes' ledgers.
+            crashes.commit(active.ships().tick());
+        }
         // After the commit, so a hit resolved this tick is answered before its correlation expires.
         active.fireResults().ledger().endTick(active.ships().tick());
         for (var ship : active.ships().directory().activeShips()) {
@@ -4658,6 +4712,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         collisionWitnesses = null;
         dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime stoppingEpisodes = contactEpisodes;
         contactEpisodes = null;
+        groundCrash = null;
         if (stoppingEpisodes != null) {
             try {
                 stoppingEpisodes.writeAll(stoppingEpisodes.book().snapshot().tick());

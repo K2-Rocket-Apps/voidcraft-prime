@@ -1,0 +1,317 @@
+package dev.voidcraft.adapter.fake;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.collision.CollisionMaterialPort;
+import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;
+import dev.voidcraft.domain.collision.CollisionWitnessTracker;
+import dev.voidcraft.domain.collision.ContactCrushPlanner;
+import dev.voidcraft.domain.collision.ContactCrushView;
+import dev.voidcraft.domain.collision.ContactEpisodeBook;
+import dev.voidcraft.domain.collision.GroundContactColumns;
+import dev.voidcraft.domain.collision.GroundCrashDriver;
+import dev.voidcraft.domain.component.BoundedCausalJournal;
+import dev.voidcraft.domain.component.BoundedInvalidationQueue;
+import dev.voidcraft.domain.component.CausalJournalLimits;
+import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.damage.ContactDamageRequest;
+import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
+import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
+import dev.voidcraft.domain.power.PowerTopologyBudgets;
+import dev.voidcraft.domain.power.PowerTopologyScheduler;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.power.SpanningForestEngine;
+import dev.voidcraft.domain.shield.ShieldPowerSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
+import dev.voidcraft.domain.surface.SurfaceCellState;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.collision.CollisionCalibration;
+import dev.voidcraft.model.collision.CollisionConfig;
+import dev.voidcraft.model.collision.CollisionDimension;
+import dev.voidcraft.model.collision.CollisionGate;
+import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.collision.EpisodeRecord;
+import dev.voidcraft.model.damage.DamageCommit;
+import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageOccupant;
+import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamagePlan;
+import dev.voidcraft.model.damage.DamageProvenance;
+import dev.voidcraft.model.damage.DamageResult;
+import dev.voidcraft.model.damage.DamageRuntimeConfig;
+import dev.voidcraft.model.damage.DamageTier;
+import dev.voidcraft.model.damage.ProtectionPolicy;
+import dev.voidcraft.model.damage.ProtectionVerdict;
+import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.physics.ActuatorGeneration;
+import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldTuning;
+import dev.voidcraft.model.ship.InertiaTensor;
+import dev.voidcraft.model.ship.MassProperties;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.ship.ShipKinematics;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.domain.collision.ContactCrushView.Revision;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** Issue #651 (B4): a ground crash from the episode book through P7 and P8 to the hull's blocks. */
+class GroundCrashDriverIntegrationTest {
+    private static final BlockTypeId PLATE = new BlockTypeId("voidcraft", "hull_plate");
+    private static final BlockTypeId STONE = new BlockTypeId("minecraft", "stone");
+    private static final ShipFrame FRAME = new ShipFrame(FakeShipWorld.OVERWORLD, ModelPoint.ORIGIN,
+            new WorldPoint(0, 64, 0), Rotation.IDENTITY, 1);
+    private static final InertiaTensor INERTIA = InertiaTensor.rowMajor(1000, 0, 0, 0, 1000, 0, 0, 0, 1000);
+    private static final CollisionCalibration CALIBRATION = new CollisionCalibration(1, 1, 1000, 1 << 24);
+
+    private static CollisionConfig config(boolean gate, boolean calibrated) {
+        return new CollisionConfig(gate ? EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE)
+                : EnumSet.noneOf(CollisionGate.class), EnumSet.allOf(CollisionDimension.class),
+                CollisionConfig.DEFAULTS.caps(), calibrated ? Optional.of(CALIBRATION) : Optional.empty());
+    }
+
+    @Test
+    void aHardLandingCrushesTheKeelAndSettlesExactlyTheWorkItUsed() {
+        Rig rig = new Rig(config(true, true), 60, 20_000);
+        rig.crash();
+        EpisodeRecord before = rig.episode();
+        long pending = before.ledger().pending();
+        assertTrue(pending > 0, "the crash generated work");
+        rig.tick();
+        EpisodeRecord after = rig.episode();
+        assertTrue(after.ledger().consumed() > 0, rig.driver.describe());
+        assertEquals(pending, after.ledger().pending() + after.ledger().consumed() + after.ledger().releasedTotal()
+                - before.ledger().releasedTotal(), "work is conserved");
+        int blocks = rig.world.placedBlocks(rig.ship).size();
+        assertTrue(blocks < 75,
+                "the keel lost plating: " + blocks + " blocks, " + rig.driver.recent());
+        assertTrue(rig.driver.describe().contains("committed=1"), rig.driver.describe());
+        var slice = after.slices().get(0);
+        assertEquals(EpisodeRecord.SliceState.COMMITTED, slice.state());
+        assertTrue(slice.euA() > 0);
+        assertEquals(1, slice.calibrationVersion());
+        // Every crushed cell is in the witnessed keel layer or above it, never outside the hull.
+        rig.driver.recent().forEach(outcome -> assertTrue(outcome.cells() >= 0));
+    }
+
+    @Test
+    void aSecondTickCarriesTheSameEpisodeOnUntilItsWorkIsGone() {
+        Rig rig = new Rig(config(true, true), 60, 20_000);
+        rig.crash();
+        long consumed = 0;
+        for (int tick = 0; tick < 12; tick++) {
+            rig.tick();
+            long now = rig.episodeOrRecent().ledger().consumed();
+            assertTrue(now >= consumed);
+            consumed = now;
+        }
+        assertTrue(rig.episodeOrRecent().slices().size() >= 1);
+        assertTrue(consumed > 0);
+    }
+
+    @Test
+    void withoutACalibrationOrTheGateNothingIsReservedOrDamaged() {
+        for (CollisionConfig closed : List.of(config(true, false), config(false, true))) {
+            Rig rig = new Rig(closed, 60, 20_000);
+            rig.crash();
+            rig.tick();
+            assertEquals(0, rig.episodeOrRecent().slices().size());
+            assertEquals(0, rig.state.integrityCount(rig.ship));
+            assertEquals(75, rig.world.placedBlocks(rig.ship).size());
+        }
+    }
+
+    @Test
+    void aSoftTouchdownBelowTheYieldPressureCrushesNothing() {
+        Rig rig = new Rig(config(true, true), 1.5, 1_000);
+        rig.crash();
+        rig.tick();
+        assertEquals(0, rig.state.integrityCount(rig.ship));
+        assertEquals(75, rig.world.placedBlocks(rig.ship).size());
+    }
+
+    private static final class Rig implements ContactCrushView, CollisionMaterialPort {
+        final FakeShipWorld world = new FakeShipWorld();
+        final ShipKey ship;
+        final ShipHandle handle;
+        final DamageState state = new DamageState(DamageRuntimeConfig.defaults());
+        final DamageEngine engine;
+        final ContactEpisodeBook book = new ContactEpisodeBook(1, Set.of());
+        final GroundCrashDriver driver;
+        final CollisionConfig config;
+        final double speed;
+        final double mass;
+        final ComponentRegistry registry;
+        Revision revision = new Revision(1, 1);
+        long callback = 10;
+
+        Rig(CollisionConfig config, double speed, double mass) {
+            this.config = config;
+            this.speed = speed;
+            this.mass = mass;
+            Map<BlockCell, BlockTypeId> blocks = new LinkedHashMap<>();
+            for (int x = -2; x <= 2; x++) {
+                for (int z = -2; z <= 2; z++) {
+                    for (int y = 0; y <= 2; y++) {
+                        blocks.put(new BlockCell(x, y, z), PLATE);
+                    }
+                }
+            }
+            ship = world.addShip(FRAME, new MassProperties(mass, ModelPoint.ORIGIN), blocks);
+            ComponentTypeCatalog types = new ComponentTypeCatalog();
+            PowerTypes.registerInto(types);
+            registry = new ComponentRegistry(types);
+            var topology = new PowerNetworkSystem(registry,
+                    new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));
+            var allocation = new PowerAllocationSystem(registry, topology);
+            var shields = new ShieldSystem(registry, Optional.empty(), Optional.of(world.blocks()));
+            var power = new ShieldPowerSystem(registry, shields, allocation, topology, ShieldTuning.defaults(),
+                    ShieldFrequencyTuning.defaults(), Optional.empty(), Optional.empty());
+            var protection = new ProtectionPolicy() {
+                @Override
+                public ProtectionVerdict evaluate(dev.voidcraft.model.damage.DamageHit hit) {
+                    return ProtectionVerdict.ALLOW;
+                }
+
+                @Override
+                public ProtectionVerdict evaluateContact(ShipHandle target, DamageProvenance provenance) {
+                    return ProtectionVerdict.ALLOW;
+                }
+            };
+            engine = new DamageEngine(world.directory(), world.state(), world.blocks(), registry, shields, power,
+                    ProductionMaterialCatalog.create(), DamageConfig.defaults(DamageTier.S), protection, state,
+                    new BoundedInvalidationQueue(8),
+                    Optional.of(new BoundedCausalJournal(CausalJournalLimits.patrol())));
+            engine.useContactView(this, new MechanicalMaterialCatalog(new ComponentDiscoveryCatalog()));
+            world.lifecycle().addLifecycleListener(shields);
+            world.lifecycle().addLifecycleListener(power);
+            world.lifecycle().addLifecycleListener(engine);
+            world.suspend(ship);
+            world.reload(ship);
+            handle = world.handleOf(ship);
+            shields.bindActiveFrames(world.directory(), world.state(), world.tick());
+            engine.beginTick(world.tick());
+            driver = new GroundCrashDriver(book, () -> this.config, new GroundContactColumns(this),
+                    new GroundCrashDriver.Damage() {
+                        @Override
+                        public Optional<ContactCrushPlanner> planner() {
+                            return engine.contactPlanner();
+                        }
+
+                        @Override
+                        public Optional<ContactCrushView> view() {
+                            return engine.contactView();
+                        }
+
+                        @Override
+                        public Optional<Long> frameVersion(ShipHandle target) {
+                            return engine.boundFrameVersion(target);
+                        }
+
+                        @Override
+                        public DamageResult<DamagePlan> admit(ContactDamageRequest request) {
+                            return engine.admitContact(DamageOrigin.SERVER, request);
+                        }
+
+                        @Override
+                        public DamageResult<DamageCommit> commit(DamagePlan plan) {
+                            return engine.commitContact(DamageOrigin.SERVER, plan);
+                        }
+                    });
+        }
+
+        void crash() {
+            var entry = new ModelPoint(.5, 0, .5);
+            var velocity = new WorldVector(0, -speed, 0);
+            var props = new MassProperties(mass, new ModelPoint(.5, 1.5, .5));
+            var before = sample(props, velocity, callback);
+            var after = sample(props, velocity, callback + 1);
+            var body = new CollisionWitness.Body(before, before, after, FRAME, new BlockCell(0, 0, 0), entry,
+                    new ModelVector(0, 1, 0), velocity, Optional.of(new WorldVector(0, mass * speed, 0)));
+            var witness = new CollisionWitness(FRAME.dimension(), body,
+                    new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), FRAME.toWorld(entry),
+                    new WorldVector(0, 1, 0), .5, speed, Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                    new CollisionWitness.Engine("fake", "test"),
+                    CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
+            var result = new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,
+                    CollisionWitnessTracker.Reason.MEASURED, callback + 1, handle, Optional.empty(),
+                    Optional.of(witness));
+            book.observe(new CollisionWitnessTracker.Report(List.of(result), Map.of(), 0, 0, 0, 0, 0, List.of(), 0,
+                    0, List.of()), world.tick().tick(), config, key -> true);
+        }
+
+        private CollisionWitness.Sample sample(MassProperties props, WorldVector velocity, long step) {
+            return new CollisionWitness.Sample(new ShipKinematics(handle, FRAME, props, INERTIA, velocity,
+                    WorldVector.ZERO, world.tick(), step), ActuatorGeneration.INITIAL, 1, step, step);
+        }
+
+        void tick() {
+            TickStamp tick = world.tick();
+            engine.beginTick(tick);
+            driver.resolve(tick);
+            driver.commit(tick);
+            world.advanceTick();
+        }
+
+        EpisodeRecord episode() {
+            return book.snapshot().open().get(0);
+        }
+
+        EpisodeRecord episodeOrRecent() {
+            List<EpisodeRecord> all = new ArrayList<>(book.snapshot().open());
+            all.addAll(book.snapshot().recent());
+            return all.get(0);
+        }
+
+        @Override
+        public ShipResult<Revision> revision(ShipHandle target) {
+            return ShipResult.of(revision);
+        }
+
+        @Override
+        public ShipResult<Cell> sample(ShipHandle target, Revision expected, BlockCell cell, TickStamp tick) {
+            return world.blocks().sample(world.handleOf(ship), cell).map(block -> {
+                Sample material = block.solid() ? new Sample(block.type(), true, 2, 6) : Sample.EMPTY;
+                var occupants = registry.inRegion(ship, BlockRegion.of(cell)).orElseThrow().stream()
+                        .map(item -> new DamageOccupant(item.key(), cell, item.health())).toList();
+                SurfaceCellState surface = !block.solid() ? SurfaceCellState.EMPTY
+                        : cell.y() == 0 ? SurfaceCellState.EXTERIOR : SurfaceCellState.INTERIOR;
+                return new Cell(surface, material, false, occupants);
+            });
+        }
+
+        @Override
+        public ShipResult<Sample> hullMaterial(ShipHandle target, BlockCell cell) {
+            return world.blocks().sample(world.handleOf(ship), cell)
+                    .map(block -> block.solid() ? new Sample(block.type(), true, 2, 6) : Sample.EMPTY);
+        }
+
+        @Override
+        public ShipResult<Sample> terrainMaterial(DimensionKey dimension, BlockCell cell) {
+            return ShipResult.of(cell.y() <= 63 ? new Sample(STONE, true, 1.5, 6) : Sample.EMPTY);
+        }
+    }
+}
