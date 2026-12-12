@@ -507,6 +507,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.computer.LumenRuntime lumen;
     /** Issue #139: committed reactor heat and conduit load, written onto the blocks that show them. */
     private volatile dev.voidcraft.bootstrap.presentation.EmissiveStateProjection emissive;
+    /** Issue #677 (D1): dented and crushed cells shown to nearby players as crack overlays. */
+    private volatile dev.voidcraft.bootstrap.presentation.DentProjection dents;
     /** Issue #716: the flak turrets' shots and lay, for the client's turret renderer; presentation only. */
     private volatile dev.voidcraft.bootstrap.weapon.FlakTurretPresentation flakTurrets;
     private volatile dev.voidcraft.bootstrap.weapon.FlakImpactPresentation flakImpacts;
@@ -3169,6 +3171,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glowProjection =
                 new dev.voidcraft.bootstrap.presentation.EmissiveStateProjection(server, ships);
         emissive = glowProjection;
+        dents = new dev.voidcraft.bootstrap.presentation.DentProjection(server, ships, damageState);
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 glowProjection.forget(transition.after().ship());
@@ -4377,6 +4380,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
             navigationRuntime.tick(server.getTickCount(), activeKeys);
         }
+        dev.voidcraft.bootstrap.presentation.DentProjection dentProjection = dents;
+        if (dentProjection != null) {
+            dentProjection.tick();
+        }
         SimulationClock clock = simulationClock;
         if (clock != null && !clock.steppedThisTick()) {
             return;
@@ -4804,6 +4811,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             gravityServer = null;
             residencyAdapter = null;
             emissive = null;
+            dents = null;
             flakTurrets = null;
             flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
@@ -5098,6 +5106,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             gravityServer = null;
             residencyAdapter = null;
             emissive = null;
+            dents = null;
             flakTurrets = null;
             flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;

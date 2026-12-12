@@ -31,6 +31,19 @@ public final class MechanicalMaterialCatalog {
     }
 
     private static final DeformationStages STAGES = new DeformationStages(25, 60);
+
+    /**
+     * Issue #677 (D1): the deformation thresholds of one block type. Every row of version 1 shares one set; the
+     * lookup is by type so a later row may differ.
+     *
+     * @param type the block type
+     * @return its thresholds
+     */
+    public static DeformationStages stagesOf(BlockTypeId type) {
+        Objects.requireNonNull(type, "type");
+        Deformable profile = PROFILES.get(type);
+        return profile == null ? STAGES : profile.profile().deformationStages();
+    }
     private static final BlockTypeId CHEST = new BlockTypeId("minecraft", "chest");
     private static final BlockTypeId TRAPPED_CHEST = new BlockTypeId("minecraft", "trapped_chest");
     private static final BlockTypeId BARREL = new BlockTypeId("minecraft", "barrel");
