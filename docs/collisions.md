@@ -796,3 +796,14 @@ each struck cell (protection, occupancy, material, integrity and the same strike
 ### Not yet covered
 
 Ship-against-ship rams carry no shock yet (`ShipCrashDriver` plans none); scrapes carry none by design.
+
+## Crew alerts (Issue #685, E3, first slice)
+
+A committed collision slice (`DamageKind.CONTACT`) raises `HULL_CRUSHED` through `ShipAlertFeed`, not the weapons'
+`HULL_BREACH` event: WARNING when the slice crushed a block away, CAUTION when it only dented the hull, nothing for a
+slice of component shock alone. It names the first cell changed, lives 200 ticks and is announced to everyone aboard,
+so a crash's slices update one alert. The breach condition (`ShipConditionDerivation`) still holds while a crushed hull
+is open. Still to come under E3: the Helm's collision warning and `IMPACT:` result, hard landing and gear overload (B7),
+shield impact (C5), polarization depleted (C7), support disconnected (D2), and the Damage Control, Engineering and MSD
+rows.
+

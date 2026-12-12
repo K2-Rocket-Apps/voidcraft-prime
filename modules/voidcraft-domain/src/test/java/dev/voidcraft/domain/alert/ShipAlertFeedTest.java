@@ -16,6 +16,7 @@ import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.damage.DamageKind;
+import dev.voidcraft.model.damage.BlockIntegrityChange;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.EnergyAccount;
 import dev.voidcraft.model.damage.PartitionVerdict;
@@ -139,6 +140,40 @@ class ShipAlertFeedTest {
         assertEquals(AlertLevel.CRITICAL, breach.level());
         assertEquals(Optional.of(ShipAlertSubject.cell(breached)), breach.subject());
         assertEquals(ShipAlertView.nominal(), alerts.view(OTHER, TICK), "only the plan's own ship is told");
+    }
+
+    @Test
+    @DisplayName("a crash that crushed a block away raises HULL_CRUSHED at WARNING, not a breach")
+    void aCrashThatRemovedHullIsCrushedNotBreached() {
+        BlockCell crushed = new BlockCell(2, 0, 9);
+        feed.onDamageCommitted(contact(List.of(new BlockMutation.RemoveBlock(crushed)), List.of()), TICK);
+
+        ShipAlertView view = alerts.view(OWN, TICK);
+        assertEquals(1, view.alerts().size());
+        ShipAlert alert = only(view, ShipAlertKind.HULL_CRUSHED);
+        assertEquals(AlertLevel.WARNING, alert.level());
+        assertEquals(Optional.of(ShipAlertSubject.cell(crushed)), alert.subject());
+        assertEquals(ShipAlertView.nominal(), alerts.view(OTHER, TICK), "only the plan's own ship is told");
+    }
+
+    @Test
+    @DisplayName("a crash that only dented the hull raises HULL_CRUSHED at CAUTION naming the dented cell")
+    void aCrashThatOnlyDentedIsACaution() {
+        BlockCell dented = new BlockCell(-1, 0, 4);
+        feed.onDamageCommitted(contact(List.of(), List.of(new BlockIntegrityChange(dented,
+                new BlockTypeId("voidcraft", "hull_plate"), 10, 10, 6))), TICK);
+
+        ShipAlert alert = only(alerts.view(OWN, TICK), ShipAlertKind.HULL_CRUSHED);
+        assertEquals(AlertLevel.CAUTION, alert.level());
+        assertEquals(Optional.of(ShipAlertSubject.cell(dented)), alert.subject());
+    }
+
+    @Test
+    @DisplayName("a crash slice that changed no cell (component shock alone) raises nothing")
+    void aCrashSliceThatChangedNoCellRaisesNothing() {
+        feed.onDamageCommitted(contact(List.of(), List.of()), TICK);
+
+        assertEquals(ShipAlertView.nominal(), alerts.view(OWN, TICK));
     }
 
     @Test
@@ -275,6 +310,13 @@ class ShipAlertFeedTest {
 
     private static ShieldFailureEvent failure(ShieldRegion region, ShieldFailureEvent.Kind kind) {
         return new ShieldFailureEvent(OWN, region, kind, Optional.empty(), Optional.empty(), TICK);
+    }
+
+    private static DamagePlan contact(List<BlockMutation> mutations, List<BlockIntegrityChange> dents) {
+        return new DamagePlan(DamagePlan.SCHEMA_VERSION, new ShipHandle(OWN, ShipEpoch.INITIAL), 8L, 8L,
+                DamageKind.CONTACT, "collision:ce-1-1:1", mutations, List.of(), dents, List.of(),
+                EnergyAccount.afterShield(1, 0, 0), new SplitObservation(PartitionVerdict.CONNECTED, 0, 1), List.of(),
+                List.of(), false);
     }
 
     private static DamagePlan plan(List<BlockMutation> mutations) {

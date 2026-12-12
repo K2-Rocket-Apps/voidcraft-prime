@@ -17,6 +17,7 @@ import dev.voidcraft.model.alert.ShipAlertKind;
 import dev.voidcraft.model.alert.ShipAlertSubject;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.bridge.AlertLevel;
+import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.lock.TargetRef;
@@ -97,6 +98,10 @@ public final class ShipAlertFeed
     public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(tick, "tick");
+        if (plan.kind() == DamageKind.CONTACT) {
+            crushed(plan, tick);
+            return;
+        }
         // A breach is a committed plan that removed hull. A plan that only weakened blocks or
         // struck components is not one: those raise nothing here and surface through the
         // conditions they cause, if any.
@@ -106,6 +111,25 @@ public final class ShipAlertFeed
                         Optional.of(ShipAlertSubject.cell(removed.cell())), AlertLevel.CRITICAL, tick);
                 return;
             }
+        }
+    }
+
+    /**
+     * Issue #685 (E3): a crash's committed slice is "hull crushed", not a breach. WARNING when it took a block away,
+     * CAUTION when it only dented the hull; nothing when it changed no cell (a slice of component shock alone).
+     */
+    private void crushed(DamagePlan plan, TickStamp tick) {
+        for (BlockMutation mutation : plan.mutations()) {
+            if (mutation instanceof BlockMutation.RemoveBlock removed) {
+                alerts.raise(plan.ship().ship(), ShipAlertKind.HULL_CRUSHED,
+                        Optional.of(ShipAlertSubject.cell(removed.cell())), AlertLevel.WARNING, tick);
+                return;
+            }
+        }
+        if (!plan.integrityChanges().isEmpty()) {
+            alerts.raise(plan.ship().ship(), ShipAlertKind.HULL_CRUSHED,
+                    Optional.of(ShipAlertSubject.cell(plan.integrityChanges().get(0).cell())), AlertLevel.CAUTION,
+                    tick);
         }
     }
 
