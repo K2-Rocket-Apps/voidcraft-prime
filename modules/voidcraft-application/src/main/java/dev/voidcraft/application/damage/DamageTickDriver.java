@@ -79,6 +79,18 @@ public final class DamageTickDriver {
         return engine.commitContact(DamageOrigin.SERVER, plan);
     }
 
+    /** Issue #668 (C1): what a commit of a staged contact plan would answer, without committing it. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public java.util.Optional<dev.voidcraft.model.damage.DamageFault> preflightContact(DamagePlan plan) {
+        return engine.preflightContact(plan);
+    }
+
+    /** Issue #668 (C1): drop a staged contact plan the coordinator will not commit. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void abandonContact(DamagePlan plan) {
+        engine.abandonContact(plan);
+    }
+
     @CalledIn({TickPhase.P2_APPLY_STRUCTURE_EVENTS, TickPhase.P6_SOLVE_SYSTEMS})
     public void begin(TickStamp tick) {
         engine.beginTick(Objects.requireNonNull(tick, "tick"));

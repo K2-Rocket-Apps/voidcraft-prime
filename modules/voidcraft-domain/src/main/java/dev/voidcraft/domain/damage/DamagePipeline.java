@@ -499,6 +499,42 @@ public final class DamagePipeline {
         return commit(origin, plan, tick, null);
     }
 
+    /**
+     * Issue #668 (C1): every check {@link #commitContact} makes before it mutates anything, and nothing else: no
+     * invalidation, no budget, no state. A plan that passes can still be refused only by the block adapter itself or
+     * the invalidation queue while it applies.
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    Optional<DamageFault> preflightContact(DamagePlan plan, TickStamp tick) {
+        Objects.requireNonNull(plan, "plan");
+        if (plan.kind() != DamageKind.CONTACT || invalidatedHitIds.contains(plan.hitId())
+                || !admission.isAdmitted(plan) || !admission.isNextToCommit(plan)) {
+            return Optional.of(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, plan.ship(), "CONTACT_NOT_ADMITTED"));
+        }
+        if (!hull.loaded()) {
+            return Optional.of(DamageFault.of(DamageFaultCode.SHIP_NOT_LOADED, plan.ship()));
+        }
+        if (!hull.handle().equals(plan.ship())) {
+            return Optional.of(DamageFault.of(hull.handle().ship().equals(plan.ship().ship())
+                    ? DamageFaultCode.EPOCH_SUPERSEDED : DamageFaultCode.CROSS_OWNER, plan.ship()));
+        }
+        if (plan.sequence() <= lastCommittedSequence.getOrDefault(plan.ship().ship().value(), 0L)) {
+            return Optional.of(DamageFault.of(DamageFaultCode.STALE_SEQUENCE, plan.ship()));
+        }
+        ContactAdmission contact = admittedContacts.get(plan);
+        if (contact == null) {
+            return Optional.of(DamageFault.of(DamageFaultCode.INVALID_HIT, plan.ship()));
+        }
+        var refusal = validateContact(contact, tick);
+        if (refusal.isPresent()) {
+            return refusal;
+        }
+        if (!damageState.canApplyIntegrity(plan.ship().ship(), plan.integrityChanges())) {
+            return Optional.of(DamageFault.of(DamageFaultCode.STATE_CAPACITY, plan.ship()));
+        }
+        return Optional.empty();
+    }
+
     @CalledIn(TickPhase.P8_COMMIT)
     DamageResult<DamageCommit> commitContact(DamagePlan plan, TickStamp tick, BoundedInvalidationQueue invalidations) {
         return commit(DamageOrigin.SERVER, plan, tick, Objects.requireNonNull(invalidations));

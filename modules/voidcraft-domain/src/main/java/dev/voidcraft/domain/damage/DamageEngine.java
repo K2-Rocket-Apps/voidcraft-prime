@@ -400,6 +400,58 @@ public final class DamageEngine implements ShipLifecycleListener {
         return committed;
     }
 
+    /**
+     * Issue #668 (C1): whether {@link #commitContact} would accept this admitted plan now, without committing,
+     * invalidating or spending anything. The coordinator preflights both ships of a pair before it commits either.
+     *
+     * @param plan the plan {@link #admitContact} staged this tick
+     * @return the fault the commit would answer, or empty
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public Optional<DamageFault> preflightContact(DamagePlan plan) {
+        Objects.requireNonNull(plan, "plan");
+        ShipKey key = plan.ship().ship();
+        PendingContact pending = pendingContacts.get(key);
+        DamagePipeline pipeline = pipelines.get(key);
+        if (pending == null || pending.plan() != plan || pipeline == null) {
+            return Optional.of(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, plan.ship(), "CONTACT_NOT_ADMITTED"));
+        }
+        if (!frames.containsKey(key)) {
+            return Optional.of(DamageFault.of(DamageFaultCode.INVALID_HIT, plan.ship(), "CONTACT_FRAME_UNAVAILABLE"));
+        }
+        BlockRegion region = contactReservations.remove(key);
+        try {
+            if (!canReserveDamageRegion(key, region)) {
+                return Optional.of(DamageFault.of(DamageFaultCode.TOPOLOGY_DEFERRED, plan.ship()));
+            }
+        } finally {
+            contactReservations.put(key, region);
+        }
+        return pipeline.preflightContact(plan, tick);
+    }
+
+    /**
+     * Issue #668 (C1): release a plan {@link #admitContact} staged that the coordinator will not commit (its pair
+     * partner was deferred), so the ship's next contact slice is admitted in order. Idempotent.
+     *
+     * @param plan the staged plan
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public void abandonContact(DamagePlan plan) {
+        Objects.requireNonNull(plan, "plan");
+        ShipKey key = plan.ship().ship();
+        PendingContact pending = pendingContacts.get(key);
+        if (pending == null || pending.plan() != plan) {
+            return;
+        }
+        pendingContacts.remove(key);
+        contactReservations.remove(key);
+        DamagePipeline pipeline = pipelines.get(key);
+        if (pipeline != null && !pipeline.invalidated(plan)) {
+            pipeline.abandon(plan);
+        }
+    }
+
     private boolean canReserveDamageRegion(ShipKey ship, BlockRegion region) {
         if (contactReservations.isEmpty()) {
             return invalidations.canReserveRegion(ship, region, invalidationReservations);

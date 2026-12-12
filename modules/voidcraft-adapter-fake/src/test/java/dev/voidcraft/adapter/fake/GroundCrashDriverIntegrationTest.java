@@ -258,6 +258,16 @@ class GroundCrashDriverIntegrationTest {
                         public DamageResult<DamageCommit> commit(DamagePlan plan) {
                             return engine.commitContact(DamageOrigin.SERVER, plan);
                         }
+
+                        @Override
+                        public Optional<dev.voidcraft.model.damage.DamageFault> preflight(DamagePlan plan) {
+                            return engine.preflightContact(plan);
+                        }
+
+                        @Override
+                        public void abandon(DamagePlan plan) {
+                            engine.abandonContact(plan);
+                        }
                     });
         }
 

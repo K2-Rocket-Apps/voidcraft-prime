@@ -580,3 +580,31 @@ ledger until the book closes the episode.
 - Terrain deformation: B9.
 - The issue's material matrix, three hull sizes, two-client and restart acceptance: these are tracked on #651
   itself.
+
+## The slice coordinator and its journal (Issue #668, C1)
+
+Every collision slice's damage is committed through `ContactSliceCoordinator` ([ADR-0169](decisions/0169-contact-episodes-work-ledger-and-the-two-ship-coordinator.md)
+"D9 as built"): one reservation for both sides in P7, journalled before anything is staged; in P8 a preflight of every
+side in ship-key order (`DamageEngine.preflightContact`, which mutates nothing), then each side's commit in ship-key
+order, each recorded in the journal as `COMMITTING` before it runs and `COMMITTED` after. A transient fault on either
+side rolls the whole slice back; a protected, nonresident or absent side has its share refused by name and the other
+side commits only its own share. The ground-crash driver (#651) commits through it too.
+
+The journal is `<world>/voidcraft/collision/slices/slice-<generation>-<ordinal>-<n>.journal`, one small text file per
+slice in flight, deleted once the episode shards hold the settlement. At boot it answers the book's commit probe, so
+a slice committed before a crash is settled from what committed and never committed again; a side whose commit never
+started goes back to pending. An unreadable file is set aside as `.unreadable` and its episode's reserved slices are
+refused in full. `collision stats` prints the coordinator line (`committed`, `rolledBack`, `refused`, `journalHeld`,
+`journalWrites`, `journalMeanMs`, `journalBytes`).
+
+`-Dvoidcraft.collision.faultPause=after-reserve|between-commits|before-acknowledge|before-publish` (with the developer
+flag only) blocks the server thread at that point of the first slice to reach it and logs
+`collision fault pause reached`, for a `kill -KILL` harness.
+
+## Broad flat landings (live finding, 2026-12-12)
+
+A flat keel that lands off the block grid touches up to four ground cells under every hull cell in the same instant.
+The tracker used to discard a pair whose simultaneous first-contact patches exceeded `MAX_PATCHES_PER_PAIR` (128) as
+`BUDGET`; a 7x7 test hull dropped at 38 m/s was therefore never witnessed, and only its 1.4 m/s rebound was. It now
+keeps the first 128 in its fixed visiting order and witnesses the impact from them
+(`CollisionWitnessBroadFaceTest`, a 12x12 keel making 576 patches).

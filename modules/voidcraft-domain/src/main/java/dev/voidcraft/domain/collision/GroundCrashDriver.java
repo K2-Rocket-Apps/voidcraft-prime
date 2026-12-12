@@ -1,6 +1,5 @@
 package dev.voidcraft.domain.collision;
 
-import dev.voidcraft.domain.collision.ContactEpisodeBook.Receipt;
 import dev.voidcraft.domain.collision.ContactEpisodeBook.Reserved;
 import dev.voidcraft.domain.collision.ContactEpisodeBook.SliceRef;
 import dev.voidcraft.domain.damage.ContactDamageRequest;
@@ -16,6 +15,7 @@ import dev.voidcraft.model.collision.MechanicalToGameEnergy;
 import dev.voidcraft.model.damage.DamageBudget;
 import dev.voidcraft.model.damage.DamageCommit;
 import dev.voidcraft.model.damage.DamageConfig;
+import dev.voidcraft.model.damage.DamageFault;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.DamageTier;
@@ -88,6 +88,35 @@ public final class GroundCrashDriver {
 
         @CalledIn(TickPhase.P8_COMMIT)
         DamageResult<DamageCommit> commit(DamagePlan plan);
+
+        /** Issue #668 (C1): the fault a commit of this staged plan would answer, without committing it. */
+        @CalledIn(TickPhase.P8_COMMIT)
+        Optional<DamageFault> preflight(DamagePlan plan);
+
+        /** Issue #668 (C1): drop a staged plan the coordinator will not commit. */
+        @CalledIn(TickPhase.P8_COMMIT)
+        void abandon(DamagePlan plan);
+    }
+
+    /**
+     * Whether a damage fault refuses a side's share for good (protected, nonresident, gone) or rolls the whole slice
+     * back for a later tick (a budget, region or sequence that may clear).
+     *
+     * @param fault the fault
+     * @return the coordinator's verdict
+     */
+    public static ContactSliceCoordinator.Preflight verdict(Optional<DamageFault> fault) {
+        if (fault.isEmpty()) {
+            return ContactSliceCoordinator.Preflight.PASS;
+        }
+        String why = fault.get().code() + fault.get().detail().map(detail -> " " + detail).orElse("");
+        return switch (fault.get().code()) {
+            case PROTECTED, CROSS_OWNER, SHIP_NOT_LOADED, REGION_NOT_RESIDENT, UNAUTHORIZED_ORIGIN,
+                    INTERNAL_INGRESS_FORBIDDEN, INVALID_HIT, STATE_CAPACITY ->
+                    ContactSliceCoordinator.Preflight.refuse(why);
+            case STALE_SEQUENCE, EPOCH_SUPERSEDED, RATE_LIMITED, BUDGET_DEFERRED, SERVER_BUDGET_DEFERRED,
+                    TOPOLOGY_DEFERRED -> ContactSliceCoordinator.Preflight.retry(why);
+        };
     }
 
     /** What one tick did, for {@code inspect collision} and the range's judge. */
@@ -103,6 +132,7 @@ public final class GroundCrashDriver {
             int calibration) { }
 
     private final ContactEpisodeBook book;
+    private final ContactSliceCoordinator coordinator;
     private final Supplier<CollisionConfig> config;
     private final GroundContactColumns columns;
     private final Damage damage;
@@ -118,7 +148,21 @@ public final class GroundCrashDriver {
 
     public GroundCrashDriver(ContactEpisodeBook book, Supplier<CollisionConfig> config, GroundContactColumns columns,
             Damage damage) {
+        this(book, new ContactSliceCoordinator(book, ContactSliceJournal.NONE, ContactSliceCoordinator.Faults.NONE),
+                config, columns, damage);
+    }
+
+    /**
+     * @param book the episode book
+     * @param coordinator the slice coordinator every commit goes through (Issue #668)
+     * @param config the collision configuration
+     * @param columns the footprint measurer
+     * @param damage the damage engine's contact ingress
+     */
+    public GroundCrashDriver(ContactEpisodeBook book, ContactSliceCoordinator coordinator,
+            Supplier<CollisionConfig> config, GroundContactColumns columns, Damage damage) {
         this.book = Objects.requireNonNull(book, "book");
+        this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.config = Objects.requireNonNull(config, "config");
         this.columns = Objects.requireNonNull(columns, "columns");
         this.damage = Objects.requireNonNull(damage, "damage");
@@ -141,7 +185,14 @@ public final class GroundCrashDriver {
                 continue;
             }
             planned++;
-            plan(episode, current.energy(), tick, now);
+            try {
+                plan(episode, current.energy(), tick, now);
+            } catch (RuntimeException refused) {
+                // One episode's bad geometry or binding ends that episode's crash work, never the server tick.
+                lastRefusal = "episode " + episode.id().text() + " refused: " + refused;
+                finish(episode.id(), now, "refused: " + refused.getClass().getSimpleName() + " "
+                        + refused.getMessage(), 0);
+            }
         }
         cursors.keySet().retainAll(open);
         finished.retainAll(open);
@@ -190,22 +241,28 @@ public final class GroundCrashDriver {
             lastRefusal = "no bound frame for " + episode.a();
             return;
         }
-        var reservation = book.reserve(episode.id(), spent, 0, now);
+        var reservation = coordinator.reserve(episode.id(), spent, 0, now);
         if (!(reservation instanceof Reserved reserved)) {
             lastRefusal = ((ContactEpisodeBook.ReserveRefused) reservation).reason();
             return;
         }
         if (!reserved.slice().equals(plan.slice())) {
-            book.acknowledge(rolledBack(reserved.slice()), now);
+            coordinator.rollBack(reserved.slice(), "slice mismatch", now);
             cursors.remove(episode.id());
             lastRefusal = "the book reserved " + reserved.slice().causeRef() + " for " + plan.causeRef();
             return;
         }
         var request = new ContactDamageRequest(plan, frame.get(), (int) eu,
                 ContactDamageRequest.Layer.NOT_CONSULTED, ContactDamageRequest.Layer.NOT_CONSULTED);
-        var admitted = damage.admit(request);
+        DamageResult<DamagePlan> admitted;
+        try {
+            admitted = damage.admit(request);
+        } catch (RuntimeException refused) {
+            coordinator.rollBack(reserved.slice(), "admission threw " + refused, now);
+            throw refused;
+        }
         if (!admitted.isAvailable()) {
-            book.acknowledge(rolledBack(reserved.slice()), now);
+            coordinator.rollBack(reserved.slice(), "admission refused", now);
             retry(episode.id(), cursor);
             lastRefusal = "admission " + admitted.fault().map(Object::toString).orElse("refused");
             record(now, episode.id(), "admission refused", spent, 0, 0);
@@ -240,38 +297,105 @@ public final class GroundCrashDriver {
                 mass * witness.closingSpeed() / GroundContactColumns.STEP_SECONDS / area);
         var caps = config.get().caps();
         var kept = measured.size() > caps.maxCellsPerPatch() ? measured.subList(0, caps.maxCellsPerPatch()) : measured;
-        var patch = ContactPatch.capture(episode, 0, episode.a(), witness, pressure, kept, caps);
+        // Bind to the episode patch this witness is (the opening witness names its first patch; a later one may name
+        // another). A witness that names none of them is not believed: the episode is finished, never the tick.
+        int ordinal = -1;
+        for (int i = 0; i < episode.patches().size(); i++) {
+            var anchor = episode.patches().get(i);
+            if (anchor.cellA().equals(witness.bodyA().cell()) && anchor.world().equals(witness.point())
+                    && anchor.normal().equals(witness.normal())) {
+                ordinal = i;
+                break;
+            }
+        }
+        if (ordinal < 0) {
+            finish(episode.id(), now, "witness names no episode patch", 0);
+            return null;
+        }
+        ContactPatch patch;
+        try {
+            patch = ContactPatch.capture(episode, ordinal, episode.a(), witness, pressure, kept, caps);
+        } catch (IllegalArgumentException refused) {
+            finish(episode.id(), now, "patch refused: " + refused.getMessage(), 0);
+            return null;
+        }
         var cursor = planner.start(episode, patch, revision.orElseThrow(), new Joules(episode.ledger().pending()),
                 Joules.ZERO);
         cursors.put(episode.id(), cursor);
         return cursor;
     }
 
-    /** P8: commit every staged slice and settle it in the book. */
+    /** P8: commit every staged slice through the coordinator and settle it in the book. */
     @CalledIn(TickPhase.P8_COMMIT)
     public void commit(TickStamp tick) {
         long now = tick.tick();
         for (Staged slice : staged) {
-            var committed = damage.commit(slice.damage());
             long spent = slice.contact().spent().value();
-            if (!committed.isAvailable()) {
-                book.acknowledge(rolledBack(slice.slice()), now);
-                retry(slice.episode(), cursors.get(slice.episode()));
-                rolledBack++;
-                lastRefusal = "commit " + committed.fault().map(Object::toString).orElse("refused");
-                record(now, slice.episode(), "rolled back", spent, 0, 0);
-                continue;
+            var result = coordinator.settle(slice.slice(), List.of(side(slice)), now);
+            switch (result.outcome()) {
+                case COMMITTED -> {
+                    int cells = slice.contact().crushedCells().size();
+                    committedSlices++;
+                    committedJoules += result.consumedA();
+                    crushedCells += cells;
+                    record(now, slice.episode(), "committed " + result.detail(), result.consumedA(), slice.eu(),
+                            cells);
+                    adopt(slice);
+                }
+                case ROLLED_BACK -> {
+                    retry(slice.episode(), cursors.get(slice.episode()));
+                    rolledBack++;
+                    lastRefusal = result.detail();
+                    record(now, slice.episode(), "rolled back", spent, 0, 0);
+                }
+                case REFUSED -> {
+                    lastRefusal = result.detail();
+                    finish(slice.episode(), now, "refused: " + result.detail(), spent);
+                }
             }
-            var ack = book.acknowledge(new Receipt(slice.slice(), Receipt.Outcome.COMMITTED, spent, 0, 0, slice.eu(),
-                    0, slice.calibration()), now);
-            int cells = slice.contact().crushedCells().size();
-            committedSlices++;
-            committedJoules += spent;
-            crushedCells += cells;
-            record(now, slice.episode(), "committed " + ack.outcome(), spent, slice.eu(), cells);
-            adopt(slice);
         }
         staged.clear();
+    }
+
+    private ContactSliceCoordinator.Side side(Staged slice) {
+        return new ContactSliceCoordinator.Side() {
+            @Override
+            public dev.voidcraft.model.ship.ShipKey ship() {
+                return slice.slice().episode().a();
+            }
+
+            @Override
+            public long joules() {
+                return slice.contact().spent().value();
+            }
+
+            @Override
+            public long eu() {
+                return slice.eu();
+            }
+
+            @Override
+            public int calibration() {
+                return slice.calibration();
+            }
+
+            @Override
+            public ContactSliceCoordinator.Preflight preflight() {
+                return verdict(damage.preflight(slice.damage()));
+            }
+
+            @Override
+            public Optional<String> commit() {
+                var committed = damage.commit(slice.damage());
+                return committed.isAvailable() ? Optional.empty()
+                        : Optional.of(committed.fault().map(Object::toString).orElse("refused"));
+            }
+
+            @Override
+            public void abandon() {
+                damage.abandon(slice.damage());
+            }
+        };
     }
 
     private void adopt(Staged slice) {
@@ -319,10 +443,6 @@ public final class GroundCrashDriver {
         record(now, id, why, joules, 0, 0);
     }
 
-    private static Receipt rolledBack(SliceRef slice) {
-        return new Receipt(slice, Receipt.Outcome.ROLLED_BACK, 0, 0, 0, 0, 0, 0);
-    }
-
     private void record(long now, EpisodeId id, String what, long joules, long eu, int cells) {
         recent.addLast(new Outcome(now, id, what, joules, eu, cells));
         while (recent.size() > RECENT) {
@@ -333,6 +453,11 @@ public final class GroundCrashDriver {
     /** @return the last outcomes, oldest first */
     public List<Outcome> recent() {
         return List.copyOf(recent);
+    }
+
+    /** @return the coordinator every slice goes through */
+    public ContactSliceCoordinator coordinator() {
+        return coordinator;
     }
 
     /** @return one line for {@code collision stats} */

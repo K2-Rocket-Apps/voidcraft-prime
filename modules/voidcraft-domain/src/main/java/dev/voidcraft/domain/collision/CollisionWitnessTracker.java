@@ -649,7 +649,6 @@ public final class CollisionWitnessTracker {
         private Cell supportHull;
         private Cell supportWorld;
         private double firstFraction = Double.POSITIVE_INFINITY;
-        private boolean patchOverflow;
 
         PairScan(Body a, Body b, Work work, List<Patch> matched) {
             this.a = a;
@@ -750,15 +749,15 @@ public final class CollisionWitnessTracker {
             }
             double fraction = patch.sweep.fraction();
             if (fraction < firstFraction) {
-                if (firstFraction - fraction > SIMULTANEOUS_FRACTION_TOLERANCE) {
-                    patchOverflow = false;
-                }
                 firstFraction = fraction;
                 patches.removeIf(other -> other.sweep.fraction() > firstFraction + SIMULTANEOUS_FRACTION_TOLERANCE);
             }
             if (fraction <= firstFraction + SIMULTANEOUS_FRACTION_TOLERANCE) {
                 if (patches.size() >= MAX_PATCHES_PER_PAIR) {
-                    patchOverflow = true;
+                    // A broad flat face lands on many cells in the same instant (a 7x7 keel off the block grid
+                    // touches up to 196 ground cells). The cells are visited in a fixed order, so the kept set is
+                    // deterministic; the impact is witnessed from them rather than discarded as over budget.
+                    work.truncatedPatches++;
                 } else {
                     patches.add(patch);
                 }
@@ -766,8 +765,8 @@ public final class CollisionWitnessTracker {
         }
 
         void finish(CollisionConfig config) {
-            if (failure != null || patchOverflow) {
-                work.add(a, b, Classification.UNAVAILABLE, failure == null ? Reason.BUDGET : failure);
+            if (failure != null) {
+                work.add(a, b, Classification.UNAVAILABLE, failure);
                 return;
             }
             if (contactWithoutHit == Reason.INITIAL_OVERLAP) {
@@ -1046,6 +1045,8 @@ public final class CollisionWitnessTracker {
         int pairs;
         int cellPairs;
         int tests;
+        /** Simultaneous first-contact patches beyond {@link #MAX_PATCHES_PER_PAIR}, not kept. */
+        int truncatedPatches;
         int cells;
         long age;
         final List<Long> physicsCaptureCostsNanos = new ArrayList<>();

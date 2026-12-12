@@ -164,6 +164,53 @@ boundary:
 4. **What the coordinator may not do.** It may not submit "A, then B" as two independent requests, may not apply a
    physical impulse (Valkyrien Skies owns impulses; plan section 5.4), and may not settle a slice it did not reserve.
 
+#### D9 as built (Issue #668, C1)
+
+**The guarantee, in one sentence** (`ContactSliceCoordinator.GUARANTEE`, quoted verbatim by
+`ContactSliceCoordinatorTest.theGuaranteeIsTheAdrSentence`):
+
+> Every side of a collision slice is debited at most once, by the side's own committed damage, and a slice no side
+> committed returns its whole share to the episode; whatever fails and whenever the server stops, a restart settles
+> each journalled slice from what committed and never commits it again.
+
+`ContactSliceCoordinator` is the one path: `reserve` (P7) reserves the slice once for both sides and writes the
+journal's intent before anything is staged (a journal that cannot be written reserves nothing); `settle` (P8)
+preflights every side in ship-key order through `DamageEngine.preflightContact`, which runs every check
+`commitContact` would make and mutates nothing, then commits the sides that passed in ship-key order. This is point
+2's second option: **B's preflight is made unable to fail after A commits**, because preflight and commit run on the
+same thread in the same P8 with nothing between them. `aSecondSideThatFailsAfterTheFirstCommittedIsRefusedNotRetried`
+is the required test that fails B's commit after A's: B's share is refused by name and never retried, because A's
+cannot be uncommitted.
+
+What each answer does:
+
+| Preflight or commit | Slice |
+|---|---|
+| a side answers a transient fault (budget, region, sequence, topology) | whole slice `ROLLED_BACK`, every staged plan abandoned, nothing committed |
+| a side is protected, cross-owner, nonresident, gone, or absent | that side's share `REFUSED` by name; the other side commits **its own share only** |
+| the first side's commit fails | whole slice `ROLLED_BACK` |
+| the second side's commit fails after the first committed | the second side's share `REFUSED` |
+
+**The journal** (`FileContactSliceJournal`, `<world>/voidcraft/collision/slices/slice-<generation>-<ordinal>-<n>.journal`)
+records each side's stage: `RESERVED`, `COMMITTING` (written durably *before* its commit runs), `COMMITTED` (with
+what it consumed) or `REFUSED`. At boot it answers the book's `CommitProbe`: a `COMMITTED` side keeps its consumption;
+a `COMMITTING` side (its commit may have run, unrecorded) or a `REFUSED` one is refused; a side still `RESERVED`
+never started, so its share goes back to pending and is planned again. That last rule is what makes a crash between
+the two commits converge to the uninterrupted run instead of losing B's share. An unreadable journal file is set aside
+as `.unreadable` and its episode's reserved slices are refused in full. Entries are deleted once the book's saved
+ledger holds their settlement. `-Dvoidcraft.collision.faultPause=after-reserve|between-commits|before-acknowledge|
+before-publish` (developer flag only) blocks the server thread there for a `kill -KILL` harness.
+
+This also closes the B4 restart gap: the ground-crash driver (#651) commits through the same coordinator, so a
+ground-crash slice committed before a crash is settled from its journal, not rolled back and re-run.
+
+Evidence, in process: every fault point at slices 0, 1 and 2, with the sides handed in A-first and B-first, converges
+to the same per-ship damage and ledger as the uninterrupted run; 1,000 seeded random interleavings of dropped,
+reordered and duplicated deliveries and crashes at random points end with the ships' damage equal to the ledger's
+consumption and the ledger conserved. Journal cost is reported by `collision stats` (`journalBytes`, `journalFiles`,
+`journalMeanMs`): one file of about 200 bytes per slice, written with `SYNC` two to four times per slice. The live
+`kill -KILL` run at each fault point needs C2's two-sided crush and lands with F2 #687.
+
 ### D10. The Nullstar ledger's shape is followed, not shared (register D-16)
 
 `NullstarLedger` (ADR-0165) is the in-repo precedent: an exact, move-only ledger (`pool + inFlight + buckets ==

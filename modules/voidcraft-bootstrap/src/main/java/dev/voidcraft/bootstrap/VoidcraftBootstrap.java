@@ -1336,7 +1336,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // while the shipTerrainDamage gate, the dimension and a calibration all allow it.
             dev.voidcraft.domain.damage.DamageEngine crushEngine = damage;
             groundCrash = new dev.voidcraft.domain.collision.GroundCrashDriver(contactEpisodes.book(),
-                    this::collisionConfig, new dev.voidcraft.domain.collision.GroundContactColumns(collisionGeometry),
+                    contactEpisodes.coordinator(), this::collisionConfig,
+                    new dev.voidcraft.domain.collision.GroundContactColumns(collisionGeometry),
                     new dev.voidcraft.domain.collision.GroundCrashDriver.Damage() {
                         @Override
                         public Optional<dev.voidcraft.domain.collision.ContactCrushPlanner> planner() {
@@ -1368,6 +1369,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         public dev.voidcraft.model.damage.DamageResult<dev.voidcraft.model.damage.DamageCommit> commit(
                                 DamagePlan plan) {
                             return damageDriver.commitContact(plan);
+                        }
+
+                        @Override
+                        public Optional<dev.voidcraft.model.damage.DamageFault> preflight(DamagePlan plan) {
+                            return damageDriver.preflightContact(plan);
+                        }
+
+                        @Override
+                        public void abandon(DamagePlan plan) {
+                            damageDriver.abandonContact(plan);
                         }
                     });
             dev.voidcraft.domain.collision.GroundCrashDriver crashLines = groundCrash;
