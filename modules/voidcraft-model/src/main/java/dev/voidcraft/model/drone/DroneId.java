@@ -5,7 +5,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import java.util.Optional;
 
 /**
- * One repair drone's server identity (ADR-0172). A drone acts through {@code RepairSystem} as an ordinary actor, so it
+ * One repair drone's server identity (ADR-0178). A drone acts through {@code RepairSystem} as an ordinary actor, so it
  * owns one reserved {@link ActorKey} in a range no player, NPC, ship computer or automation uses. The number is the
  * carrier's ship key times {@link #SLOTS} plus the drone's slot aboard her, so two ships never mint the same drone,
  * loaded or not, and a fabricated replacement takes the slot of the drone it replaces.

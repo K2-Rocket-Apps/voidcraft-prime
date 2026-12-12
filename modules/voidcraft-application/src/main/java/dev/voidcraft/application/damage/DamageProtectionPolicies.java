@@ -28,7 +28,7 @@ public final class DamageProtectionPolicies {
     /** A match ship rammed while the server has switched ramming damage off in matches (Issue #670). */
     public static final String COLLISION_RAMMING_OFF_REASON = "COLLISION_RAMMING_OFF";
 
-    /** Who owns a ship, for the collision policy's "same owner" rule (Issue #670, ADR-0172). */
+    /** Who owns a ship, for the collision policy's "same owner" rule (Issue #670, ADR-0178). */
     @FunctionalInterface
     public interface ShipOwners {
         /** Nobody owns any ship. */
@@ -111,7 +111,7 @@ public final class DamageProtectionPolicies {
 
     /**
      * As {@link #configured(DamageClaimRegistry, ScopedDamageClaims, UnclaimedShips, MatchSides)}, with the collision
-     * policy of Issue #670 (ADR-0172) deciding contact damage; see {@link #contact}.
+     * policy of Issue #670 (ADR-0178) deciding contact damage; see {@link #contact}.
      *
      * @param claims the operator's configured claims
      * @param scoped claims server state registered for ships it created
@@ -165,7 +165,7 @@ public final class DamageProtectionPolicies {
     }
 
     /**
-     * The collision policy (Issue #670, ADR-0172), decided only from server state: the witnessed other body, the
+     * The collision policy (Issue #670, ADR-0178), decided only from server state: the witnessed other body, the
      * measured responsibility, claims, match sides and owners.
      *
      * <ol>

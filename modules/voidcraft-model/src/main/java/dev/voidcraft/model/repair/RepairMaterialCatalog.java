@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Grade-correct repair costs (design spec section 9, Issue #780, ADR-0172).
+ * Grade-correct repair costs (design spec section 9, Issue #780, ADR-0178).
  *
  * <p>Before this catalog every family had one grade-blind recipe, so destroyed capital armour came back as capital
  * armour for one {@code hull_plating}. The catalog keeps each family's tool and duration and replaces the cost and the

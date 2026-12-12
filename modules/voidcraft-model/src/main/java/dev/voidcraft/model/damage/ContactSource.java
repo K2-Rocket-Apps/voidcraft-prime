@@ -20,7 +20,7 @@ public record ContactSource(DimensionKey dimension, Optional<ShipHandle> otherSh
 
     /**
      * Who drove a contact, from the damaged ship's point of view. Computed only from server state: each body's own
-     * share of the closing speed along the contact normal (ADR-0172).
+     * share of the closing speed along the contact normal (ADR-0178).
      */
     public enum Responsibility {
         /** The damaged ship drove into the other body; the other contributed little or nothing. */

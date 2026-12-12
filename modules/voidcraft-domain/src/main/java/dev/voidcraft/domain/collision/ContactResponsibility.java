@@ -5,7 +5,7 @@ import dev.voidcraft.model.damage.ContactSource.Responsibility;
 import dev.voidcraft.model.space.WorldVector;
 
 /**
- * Who drove a ship-against-ship contact (Issue #670, C3; ADR-0172), measured only from the witness's own server state:
+ * Who drove a ship-against-ship contact (Issue #670, C3; ADR-0178), measured only from the witness's own server state:
  * each body's pre-contact point velocity along the contact normal. A body whose own share of the closing speed is at
  * least {@link #SHARE} drove the contact. A ship that was standing still, or moving away, is not responsible for a ram.
  */

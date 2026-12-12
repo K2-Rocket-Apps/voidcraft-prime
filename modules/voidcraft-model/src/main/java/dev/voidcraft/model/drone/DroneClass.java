@@ -4,7 +4,7 @@ import dev.voidcraft.model.component.ComponentGrade;
 import java.util.Objects;
 
 /**
- * The fixed tuning of one drone class, spec sections 6, 10 and 11 (ADR-0172).
+ * The fixed tuning of one drone class, spec sections 6, 10 and 11 (ADR-0178).
  *
  * <p>Durations are server ticks at 20 per second. The battery is kept in integer charge units so that flight and
  * charging are exact: a full battery holds {@code batteryTicks * rechargeTicks} units, flight spends
