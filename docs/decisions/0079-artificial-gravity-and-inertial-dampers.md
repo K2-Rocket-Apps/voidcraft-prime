@@ -392,3 +392,11 @@ powered dampers cannot absorb).
 - **The hold is not broken.** The effect is applied to a held player in the ship's frame: no teleport and no snap. A
   player is never moved out of the hull by this feature.
 - **Behind `crewEffects`.** Nothing reaches a player unless the gate is on.
+- **One damper charge a field.** `CrewEffects` charges a damper once per pulse: the first crew member its field holds
+  spends its headroom, and everyone else in that field feels the same share of their own change, because a field damps
+  the room, not each body in it.
+- **As built.** `CrewEffectsHook` drains the episode book's crew pulses after P8, so only admitted pulses (the gate,
+  the dimension and damage protection all allowing them) reach anyone. A player the field holds stands at the feet
+  the hold accepted; one riding a seat on her sits; one aboard and held by nothing floats. A stagger is two seconds
+  of Slowness II, a knockdown three of Slowness IV, Weakness and Nausea, and an injury a knockdown plus vanilla
+  "flew into a wall" damage. Each assessment is logged on `voidcraft/collision` as `crew <ship> <player> <tier> ...`.

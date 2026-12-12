@@ -64,6 +64,12 @@ C9_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrain
 # shock must cost the engine health (a "shock voidcraft:main_engine" outcome whose components fall) and the slice must
 # still conserve its work. The engine block stays: shock never removes a block.
 D3_CASES = ["d3-drop-engine-40"]
+# Issue #681 (D5): the real camera client stands on an Endeavour's bridge, held by her field, while she is dropped
+# onto the ground at about 40 m/s: the server must assess that player once for the pulse and apply a tier.
+D5_CASES = ["d5-crew-endeavour-40"]
+# Blueprint cells on her bridge deck (floor y = 1), as scripts/endeavour-planet-smoke.py stands players on them.
+ENDEAVOUR_BRIDGE = [(0, 2, 14), (1, 2, 14), (-1, 2, 14), (0, 2, 15), (1, 2, 13), (-1, 2, 13), (3, 2, 14),
+                    (-3, 2, 14), (0, 2, 10), (1, 2, 10), (-1, 2, 10), (3, 2, 10), (-3, 2, 10)]
 D3_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n",
                               "gate.shipTerrainDamage=true\ngate.structuralShock=true\n")
 C2_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.shipShipDamage=true\n")
@@ -146,7 +152,7 @@ class Server:
 def main():
     cases = sys.argv[1:] or CASES
     known = CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + D3_CASES + B8_CASES + C2_CASES + C9_CASES \
-        + C9_SHIP_CASES + B4_HULL_CASES + C2_HULL_CASES
+        + C9_SHIP_CASES + B4_HULL_CASES + C2_HULL_CASES + D5_CASES
     if any(case not in known for case in cases):
         raise ValueError("cases: " + " ".join(known))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
@@ -192,7 +198,7 @@ def main():
         # file, so D3 ran without structuralShock and its shock could never happen.
         gates = []
         if any(case in B4_CASES + B4_HULL_CASES + C2_CASES + C2_HULL_CASES + C9_CASES + C9_SHIP_CASES + D3_CASES
-               for case in cases):
+               + D5_CASES for case in cases):
             gates.append("gate.shipTerrainDamage=true")
         if any(case in C2_CASES + C2_HULL_CASES + C9_SHIP_CASES for case in cases):
             gates.append("gate.shipShipDamage=true")
@@ -200,6 +206,8 @@ def main():
             gates.append("gate.scrapeDamage=true")
         if any(case in D3_CASES for case in cases):
             gates.append("gate.structuralShock=true")
+        if any(case in D5_CASES for case in cases):
+            gates.append("gate.crewEffects=true")
         if gates:
             collision_config.write_text(B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "\n".join(gates) + "\n"))
         elif any(case in A2_CASES + A4_CASES for case in cases):
@@ -283,6 +291,8 @@ def main():
                     c2_hull_cases(server, case, evidence)
                 elif case in D3_CASES:
                     d3_shock_cases(server, case, evidence)
+                elif case in D5_CASES:
+                    d5_crew_cases(server, case, evidence)
                 elif case in C2_CASES:
                     c2_ram_cases(server, case, evidence)
                 elif case in ("drop", "rest"):
@@ -329,6 +339,9 @@ def main():
         d3 = [row for row in evidence if row["label"] in D3_CASES and "shocks" in row]
         if d3:
             witnesses_passed = judge_shocks(d3) and witnesses_passed
+        d5 = [row for row in evidence if row["label"] in D5_CASES and "felt" in row]
+        if d5:
+            witnesses_passed = judge_crew(d5) and witnesses_passed
         c2 = [row for row in evidence if row["label"] in C2_CASES + C2_HULL_CASES and "committed" in row]
         if c2:
             witnesses_passed = judge_rams(c2) and witnesses_passed
@@ -436,10 +449,10 @@ CAMERA_POSE = {"drop": GROUND_VIEW, "rest": GROUND_VIEW, "a1-ground": GROUND_VIE
 # Real hulls: side-on to an Endeavour or Strake dropped at z = 400, and to the ram between z = 250 and 450.
 HULL_GROUND_VIEW = "-70 -35 400 facing 0 -50 400"
 HULL_SHIP_VIEW = "-110 135 350 facing 0 120 350"
-CAMERA_POSE.update({case: HULL_GROUND_VIEW for case in B4_HULL_CASES})
+CAMERA_POSE.update({case: HULL_GROUND_VIEW for case in B4_HULL_CASES + D5_CASES})
 CAMERA_POSE.update({case: HULL_SHIP_VIEW for case in C2_HULL_CASES})
 GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground", *B3_CASES, *B4_CASES, *D3_CASES, *C9_CASES,
-                *B4_HULL_CASES}
+                *B4_HULL_CASES, *D5_CASES}
 CAMERA_POSE.update({case: GROUND_VIEW for case in B3_CASES + B4_CASES + D3_CASES + C9_CASES})
 CAMERA_DIMENSION = {case: "minecraft:overworld" for case in GROUND_CASES}
 
@@ -640,6 +653,87 @@ def d3_shock_cases(server, case, evidence):
     print("D3 " + json.dumps(row), flush=True)
     time.sleep(4)
     server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def d5_crew_cases(server, case, evidence):
+    """Stand the camera player on a falling Endeavour's bridge; the crash must reach them as a tier, once."""
+    ground = "minecraft:overworld"
+    speed = float(case.split("-")[-1])
+    if os.environ.get("COLLISION_CLIENT") != "1":
+        evidence.append({"label": case, "felt": [], "skipped": "needs COLLISION_CLIENT=1: a real client is held"})
+        print(f"D5 {case} skipped: no real client to stand aboard", flush=True)
+        return
+    near = "-40 -40 400"
+    server.command(f"execute in {ground} run tp CollisionPilot {near}")
+    ship, ox, oy, oz = a1_spawned(server, "endeavour", 0, -60, 400)
+    time.sleep(8)
+    shields_down(server, ship, ground)
+    server.command(f"voidcraftdev helm {ship} idle")
+    offset = server.command(f"voidcraftdev inspect ship {ship}")
+    frame = server.wait(r"modelAnchor=ModelPoint\[x=([-0-9.E]+), y=([-0-9.E]+), z=([-0-9.E]+)\], "
+                        r"worldAnchor=WorldPoint\[x=([-0-9.E]+), y=([-0-9.E]+), z=([-0-9.E]+)\]", offset, timeout=30)
+    model = [float(frame[i]) for i in (1, 2, 3)]
+    world = [float(frame[i]) for i in (4, 5, 6)]
+    origin = (ox, oy, oz)
+    stand = None
+    for cell in ENDEAVOUR_BRIDGE:
+        yard = [math.floor(model[i] + origin[i] + cell[i] + 0.5 - world[i]) for i in range(3)]
+
+        def test(dx, dy, dz, verb, block="minecraft:air"):
+            at = f"{yard[0] + dx} {yard[1] + dy} {yard[2] + dz}"
+            asked = server.command(f"execute in {ground} {verb} block {at} {block}")
+            found = server.wait(r"Test (passed|failed)", asked, timeout=10)
+            return found[1] == "passed"
+        if test(0, 0, 0, "if") and test(0, 1, 0, "if") and test(0, -1, 0, "unless"):
+            stand = (yard[0] + 0.5 - model[0], yard[1] - model[1] + 0.05, yard[2] + 0.5 - model[2])
+            break
+    if stand is None:
+        evidence.append({"label": case, "felt": [], "skipped": "no clear bridge cell"})
+        print(f"D5 {case}: no clear bridge cell to stand on", flush=True)
+        return
+    # Survival first: spectator or a flying creative player is not held to a hull; adventure takes the injury.
+    server.command("gamemode adventure CollisionCamera")
+
+    def board(srv):
+        srv.command(f"voidcraftdev planet board {ship} CollisionCamera {stand[0]:.2f} {stand[1]:.2f} {stand[2]:.2f}")
+
+    # Dropped from 40 m at 30 m/s: about 41 m/s at the ground, a second after the start, with her crew aboard.
+    mark = len(server.lines)
+    a1_record(server, evidence, case, f"drop {ship} 40 -{max(1.0, speed - 10):g}", 300, ground, during=board,
+              pilot=near)
+    time.sleep(3)
+    felt = [line.strip() for line in server.lines[mark:] if re.search(r"\bcrew ship#\d+ CollisionCamera ", line)]
+    boarded = [line.strip() for line in server.lines[mark:] if "boarded CollisionCamera" in line]
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"crew effects #681:", offset, timeout=30)
+    time.sleep(1)
+    counts = [line.strip() for line in server.lines[offset:] if "crew effects #681:" in line]
+    row = {"label": case, "ship": "ship#" + str(ship), "stand": stand, "boarded": boarded[-1:], "felt": felt,
+           "counts": counts[-1:]}
+    evidence.append(row)
+    print("D5 " + json.dumps(row), flush=True)
+    time.sleep(4)
+    server.command("gamemode spectator CollisionCamera")
+    server.command("voidcraftdev ship despawn all")
+    time.sleep(3)
+
+
+def judge_crew(rows):
+    ok = True
+    for row in rows:
+        if "skipped" in row:
+            print(f"FAIL {row['label']}: {row['skipped']}", flush=True)
+            ok = False
+            continue
+        tiers = [re.search(r"CollisionCamera (\w+) (\w+)", line) for line in row["felt"]]
+        tiers = [(m[1], m[2]) for m in tiers if m]
+        felt = [t for t in tiers if t[0] in ("STAGGER", "KNOCKDOWN", "INJURY")]
+        keys = [re.search(r"episode=(\S+) pulse=(\d+)", line) for line in row["felt"]]
+        good = bool(felt) and len(keys) == len({(k[1], k[2]) for k in keys if k})
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected the crash to reach the player on her bridge as"
+              f" a tier, once a pulse; tiers={tiers} boarded={row['boarded']} counts={row['counts']}", flush=True)
+        ok = ok and good
+    return ok
 
 
 def judge_shocks(rows):

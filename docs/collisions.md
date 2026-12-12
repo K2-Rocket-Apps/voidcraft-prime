@@ -802,6 +802,23 @@ each struck cell (protection, occupancy, material, integrity and the same strike
 
 Ship-against-ship rams carry no shock yet (`ShipCrashDriver` plans none); scrapes carry none by design.
 
+## Crew effects (Issue #681, D5)
+
+`gate.crewEffects` lets an admitted crash pulse reach the players aboard the hull (ADR-0079 Amendment 5). The episode
+book queues one `CrewPulse` per hull per admitted impact (the hull's measured change of velocity and spin across the
+response, from A2's witness), and `CrewEffectsHook` drains it after P8, so a pulse that the gate, the dimension or damage
+protection refused reaches nobody. `CrewEffects` assesses each player once a pulse (`CrewPulseLedger`) and charges the
+serving damper (Issue #682) once a pulse a field; `CrewJolt` turns the felt change into a tier. The outcome is logged as
+`crew <ship> <player> <tier> <posture> felt= absorbed= health= generator= episode= pulse= tick=` on
+`voidcraft/collision`, and `collision stats` prints a `crew effects #681:` line with the tier counts.
+
+- Unit: `CrewJoltTest` (tiers, posture, deck direction, a slow push and ordinary flight feel nothing, the spin lever
+  arm, one ram on three dampers), `DamperCapacityTest`, and `DamperBookIntegrationTest` through real discovery and power
+  (two crew in one field share one damper charge, a pulse is felt once). `SlideWorkTest` checks one crew pulse a hull.
+- Live: `scripts/collision-range-smoke.sh d5-crew-endeavour-40` with `COLLISION_CLIENT=1` boards the real camera client
+  onto an Endeavour's bridge (`/voidcraftdev planet board`) as she is dropped onto the ground, and judges its tier from
+  the server's `crew` line.
+
 ## Crew alerts (Issue #685, E3, first slice)
 
 A committed collision slice (`DamageKind.CONTACT`) raises `HULL_CRUSHED` through `ShipAlertFeed`, not the weapons'

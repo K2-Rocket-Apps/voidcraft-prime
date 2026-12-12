@@ -61,6 +61,17 @@ saved: after a restart every damper is full.
 
 `/voidcraftdev dampers` prints every generator's damper on every loaded ship.
 
+## Crew effects of a crash (Issue #681)
+
+With `gate.crewEffects=true` in `config/voidcraft-collision.properties`, what a hull's dampers cannot absorb of a
+crash reaches the players aboard her (ADR-0079 Amendment 5). Seated crew feel about a third of it, crew standing in a
+field feel the part across the deck in full and the part into the deck at 0.6, and crew aboard with no field feel
+half as much again. The felt change picks a tier: a jolt from 0.5 m/s (nothing yet; E2 adds the shake), a stagger from
+3 m/s (Slowness II), a knockdown from 8 m/s (Slowness IV, Weakness and Nausea) and an injury from 15 m/s (a knockdown
+and up to 12 health). Nobody is moved or teleported. Each player is assessed once a pulse; `collision stats` prints the
+tier counts on its `crew effects #681` line, and the server log has one `crew ...` line on `voidcraft/collision` for
+each assessment.
+
 ## Diagnostics
 
 - Every release is logged on `voidcraft/gravity` with its cause: `NO_DECK`, `NO_FIELD`, `NOT_ABOARD`, `SHIP_GONE`,
