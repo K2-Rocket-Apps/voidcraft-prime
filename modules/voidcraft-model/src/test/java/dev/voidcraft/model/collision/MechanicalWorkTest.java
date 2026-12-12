@@ -49,6 +49,13 @@ class MechanicalWorkTest {
         assertEquals(0, PROFILE.deformationStages().stage(12, 12));
         assertEquals(1, PROFILE.deformationStages().stage(12, 9));
         assertEquals(2, PROFILE.deformationStages().stage(12, 4));
+        // Issue #677 (D1): the derived stage; whatever lost the integrity, the same value gives the same stage.
+        assertEquals(DeformationStage.INTACT, DeformationStage.of(PROFILE.deformationStages(), 12, 12));
+        assertEquals(DeformationStage.STRAINED, DeformationStage.of(PROFILE.deformationStages(), 12, 11));
+        assertEquals(DeformationStage.DENTED, DeformationStage.of(PROFILE.deformationStages(), 12, 9));
+        assertEquals(DeformationStage.CRUSHED, DeformationStage.of(PROFILE.deformationStages(), 12, 4));
+        assertFalse(DeformationStage.STRAINED.visible());
+        assertTrue(DeformationStage.DENTED.visible());
     }
 
     @Test

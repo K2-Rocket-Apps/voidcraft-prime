@@ -41,6 +41,19 @@ public final class ContactCrushPlanner {
         double multiplier(ContactPatch patch, ContactPatch.Column column, BlockCell cell);
     }
 
+    /**
+     * Issue #677 (D1): how much harder a cell is to yield because of what stands behind and beside it. The load's
+     * force is divided by it, so support decides whether a cell yields and never how much work exists.
+     */
+    @FunctionalInterface
+    public interface Backing {
+        /** No support model: every cell yields at its own material's pressure. */
+        Backing NONE = (view, patch, revision, cell, tick) -> 1;
+
+        double yieldMultiplier(ContactCrushView view, ContactPatch patch, Revision revision, BlockCell cell,
+                TickStamp tick);
+    }
+
     /** Remaining scan and mutation room supplied by one hit and its caller's tick admission. */
     public record Limits(int scans, int mutations) {
         public Limits {
@@ -120,15 +133,22 @@ public final class ContactCrushPlanner {
     private final ContactCrushView view;
     private final MechanicalCellDamage mechanical;
     private final SupportWeight support;
+    private final Backing backing;
 
     public ContactCrushPlanner(ContactCrushView view, MechanicalCellDamage mechanical) {
         this(view, mechanical, (patch, column, cell) -> 1);
     }
 
     public ContactCrushPlanner(ContactCrushView view, MechanicalCellDamage mechanical, SupportWeight support) {
+        this(view, mechanical, support, Backing.NONE);
+    }
+
+    public ContactCrushPlanner(ContactCrushView view, MechanicalCellDamage mechanical, SupportWeight support,
+            Backing backing) {
         this.view = Objects.requireNonNull(view);
         this.mechanical = Objects.requireNonNull(mechanical);
         this.support = Objects.requireNonNull(support);
+        this.backing = Objects.requireNonNull(backing);
     }
 
     public Cursor start(EpisodeRecord episode, ContactPatch patch, Revision revision, Joules normal,
@@ -385,9 +405,13 @@ public final class ContactCrushPlanner {
                 }
                 double area = path.column().areaSquareMetres();
                 // Issue #676 (C9): a slide's track wears its surface in shear; every other patch crushes.
+                double supported = backing.yieldMultiplier(view, before.patch, before.revision, cell, tick);
+                if (!(supported > 0) || !Double.isFinite(supported)) {
+                    throw new IllegalArgumentException("support multiplier must be finite and positive");
+                }
                 var load = new MechanicalWork.Load(before.patch.scrape() ? MechanicalWork.Mode.SHEAR
                         : MechanicalWork.Mode.COMPRESSION, MechanicalWork.Loading.DYNAMIC,
-                        area * before.patch.pressurePa(), area);
+                        area * before.patch.pressurePa() / supported, area);
                 var prediction = mechanical.plan(before.patch.target().ship(), cell, sample, false, load,
                         new Joules(Math.min(allocation.work(), remaining)));
                 if (prediction.contact() == Barrier.NO_CONTACT) {

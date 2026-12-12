@@ -269,8 +269,10 @@ public final class DamageEngine implements ShipLifecycleListener {
     public void useContactView(ContactCrushView view, MechanicalMaterialCatalog mechanical) {
         contactInputs = Optional.of(new ContactInputs(Objects.requireNonNull(view, "view"),
                 new MechanicalCellDamage(mechanical, materials, state)));
+        // Issue #677 (D1): the production planner reads each contact cell's bounded local support.
         contactPlanner = contactInputs.map(inputs -> new dev.voidcraft.domain.collision.ContactCrushPlanner(
-                inputs.view(), inputs.mechanical()));
+                inputs.view(), inputs.mechanical(), (patch, column, cell) -> 1,
+                new dev.voidcraft.domain.collision.LocalSupport()));
     }
 
     /**
