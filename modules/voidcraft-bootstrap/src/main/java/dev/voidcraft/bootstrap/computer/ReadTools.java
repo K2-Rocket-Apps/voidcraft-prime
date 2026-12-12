@@ -66,7 +66,11 @@ final class ReadTools {
                         Set.of(), false, ToolSchema.none(), this::overview),
                 tool("helm_status", "Read the Helm's flight picture as the Helm console shows it: speed and"
                         + " attitude, control authority, degraded thrusters and why, the selected navigation target"
-                        + " and tow state.", Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION), true,
+                        + " and tow state, the hull's last collision (lastImpact: IMPACT or SCRAPE, the face, what"
+                        + " took it and the speed, for ten seconds) and the collision warning (warning: CAUTION or"
+                        + " COLLISION from a sensed contact or the ground ahead, the time to it and closing speed;"
+                        + " TERRAIN NO DATA where the ground ahead is not loaded).",
+                        Set.of(CommandDomain.FLIGHT, CommandDomain.NAVIGATION), true,
                         ToolSchema.none(), (caller, args) -> readout(caller, "helm", BridgeReadoutProjection::helm,
                                 readout -> readout.helm().present(), "FLIGHT")),
                 tool("autopilot_status", "Read what the autopilot is doing: mode, status (en route, arrived, tracking,"

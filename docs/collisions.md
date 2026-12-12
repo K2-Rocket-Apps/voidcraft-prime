@@ -809,8 +809,20 @@ Each hull's share of a committed slice is also an `ImpactReport` (`useImpacts` o
 Helm is answered with, in the manner of a fire result: `IMPACT: FWD HULL 12.4 m/s`, or `SCRAPE: VENTRAL HULL 29.9 m/s`
 for a slide's track. The side is the face the blow came through (the patch's outward normal on her own axes, ties as
 the shield faces break them) and the speed the closing speed, or the slip for a scrape. The server logs each on
-`voidcraft/collision` as `impact ship#N <words> episode= joules= cells=`; delivering it to the Helm seat is next.
-Still to come under E3: the Helm's collision warning and the seat delivery of the `IMPACT:` result, hard landing and gear overload (B7),
-shield impact (C5), polarization depleted (C7), support disconnected (D2), and the Damage Control, Engineering and MSD
-rows.
+`voidcraft/collision` as `impact ship#N <words> episode= joules= cells=`. `RecentImpacts` keeps each hull's last one for
+200 server ticks and the Helm projection carries it (`HelmImpactProjection`, seven bytes); the Helm console draws it
+above its panel and in the flight view.
+
+The Helm's collision warning is `CollisionWarning` (pure: two spheres moving straight, the time to first touch and the
+closing speed; CAUTION within 15 s and 10 m of margin, COLLISION when they touch within 5 s; the ground by the time to
+the first solid cell of a probe along her velocity). `HelmCollisionWatch` computes it at most once a tick, only for a
+ship whose Helm readout is being built, from the nearest 32 contacts her crew's sensor ledger discloses
+(`SensedCollisionContacts`: a cloaked or unscanned ship is never there, so it never warns, and the contact's token is
+not sent) and a probe of at most 64 cells and 256 m (`WorldTerrainProbe`) that loads no chunk: an unloaded cell is
+`TERRAIN NO DATA`, never clear. It rides in the Helm projection (`HelmWarningProjection`, seven bytes) and is drawn as
+`COLLISION CONTACT 4.8 s 40.0 m/s`. Lumen's `helm_status` renders both, so "computer, are we going to hit anything?"
+reads the same feed. Autopilot, `CourseKeeper` and ENGAGE ALL do not act on it (a separate issue).
+
+Still to come under E3: hard landing and gear overload (B7), shield impact (C5), polarization depleted (C7), support
+disconnected (D2), the warning on the seat HUD and flight strip, and the Damage Control, Engineering and MSD rows.
 
