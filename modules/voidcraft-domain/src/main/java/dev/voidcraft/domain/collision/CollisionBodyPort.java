@@ -9,7 +9,10 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
 
-/** Measurement-only developer seam; no engine types, and no changes to supplied ships' blocks. */
+/**
+ * Measurement-only developer seam; no engine types. It changes no ship's blocks except through {@link #carve}, the
+ * deliberate removal Issue #666 (B8) measures.
+ */
 public interface CollisionBodyPort {
     record Body(ShipHandle ship, ShipFrame frame, BlockRegion extent) { }
     record Observation(ShipKinematics kinematics, long globalStep, double deltaSeconds, long capturedNanos) { }
@@ -41,6 +44,13 @@ public interface CollisionBodyPort {
     /** Contact events refused by the bounded queue, and events seen for bodies not being recorded. */
     long contactsDropped();
     long contactsUnselected();
+    /**
+     * Issue #666 (B8): remove up to {@code count} occupied cells of the ship, outermost layer of {@code face} first
+     * ({@code front} is +z, {@code side} is +x), without drops.
+     *
+     * @return the number of cells removed
+     */
+    int carve(Body body, int count, String face);
     List<String> ownedShips();
     String reset();
 }

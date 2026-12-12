@@ -22,6 +22,7 @@ teleport command that the existing test-ship turn seam uses. No VS type leaves i
 /voidcraftdev collide graze <ship> <target-ship> <speed> <angle-deg>
 /voidcraftdev collide target <ship> <stationary|away|toward|spin> <speed-or-spin>
 /voidcraftdev collide rest <ship>
+/voidcraftdev collide carve <ship> <1-10000> <front|side>
 /voidcraftdev collide stop
 /voidcraftdev collide reset
 ```
@@ -36,7 +37,9 @@ it does not pin the body, zero its velocity or prevent a collision from changing
 `record` sets the next case's duration (default 400 game ticks). A launch/rest starts one recorder, limited to two
 bodies. Stop/reset abort an unfinished case, which the acceptance judge refuses as incomplete. Drop requires a
 range-owned solid pad under the ship, sets her lowest cell to the requested height above its surface and releases
-her with `vy` (default zero). Supplied ships' blocks are never changed. The uniform material plates are 7×7×1,
+her with `vy` (default zero). Supplied ships' blocks are never changed, except by `carve` (Issue #666, B8): it removes
+up to the given number of a ship's occupied cells, outermost layer first, from her +z face (`front`) or her +x side
+(`side`), without drops, and is accepted while a case records, which logs a `carve` row at that tick. The uniform material plates are 7×7×1,
 assembled through the existing test assembler; capital *material* on this plate is not a capital-sized hull.
 
 Fixtures require empty world cells. Pads are 33×33; a step adds one layer to its forward half, the 45° ramp rises
@@ -110,6 +113,20 @@ keeps a player connected for VS physics activation; it produces no evidence and 
 `COLLISION_CLIENT=1` additionally starts one real development client under a free Xvfb display from :101 upward,
 uses it only as a spectator camera, and retains PNG framebuffers. It requires Xvfb and Pillow. No test here uses
 the occupied :89–:100 displays. Existing `scripts/client-smoke.sh` separately verifies client startup.
+With `COLLISION_VIDEO=1` as well, the camera stands side-on to each case and the whole run is filmed to
+`crashes-<tag>.mp4` (frames grabbed with Pillow and encoded by a system ffmpeg, or the one the `imageio-ffmpeg`
+package ships). CI's `collision-video` job (Actions -> CI -> Run workflow, `collision_video`) runs exactly that on the
+shared runner and keeps the video as an artifact.
+
+### B8 mass feedback cases (#666)
+
+`b8-coast-strake`, `b8-coast-endeavour` (spawned in `voidcraft:space` and set coasting at 5 m/s) and
+`b8-contact-strake`, `b8-contact-endeavour` (spawned resting on the overworld ground) each record 300 ticks while the
+driver carves 1 and 100 cells from the bow and then 5,000 from the side. `python3
+scripts/collision-mass-feedback-analyze.py build/reports/runtime/collision-range/feasibility-<tag>.json` prints the
+table: the engine's mass and the body's speed, momentum and spin either side of the step where its mass changed, and
+the anchor's position jump against what its velocity predicted. It refuses a run where a removal never changed the
+mass. Evidence goes under `verification/collision-mass-feedback/`.
 
 ### A1 feasibility cases (#644)
 

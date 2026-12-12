@@ -52,6 +52,38 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     private final Map<ShipHandle, BlockRegion> regions = new HashMap<>();
     private final Map<ShipHandle, String> fullDigests = new HashMap<>();
     private boolean censusOverflow;
+    /** Dirty cells the census follows between two ticks; above a carve's largest removal (#666). */
+    private static final int CENSUS_DIRTY_CELLS = 16_384;
+
+    @Override
+    public int carve(Body body, int count, String face) {
+        requireThread();
+        ServerLevel level = level(body.frame().dimension());
+        BlockCell min = body.extent().min();
+        BlockCell max = body.extent().max();
+        boolean front = face.equals("front");
+        int removed = 0;
+        // Outermost layer first: +z for the bow, +x for the side; within a layer, top down.
+        int outer = front ? max.z() : max.x();
+        int inner = front ? min.z() : min.x();
+        for (int layer = outer; layer >= inner && removed < count; layer--) {
+            for (int y = max.y(); y >= min.y() && removed < count; y--) {
+                int from = front ? min.x() : min.z();
+                int to = front ? max.x() : max.z();
+                for (int across = from; across <= to && removed < count; across++) {
+                    BlockPos at = front ? new BlockPos(across, y, layer) : new BlockPos(layer, y, across);
+                    if (level.getBlockState(at).isAir()) {
+                        continue;
+                    }
+                    if (level.setBlock(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),
+                            Block.UPDATE_CLIENTS)) {
+                        removed++;
+                    }
+                }
+            }
+        }
+        return removed;
+    }
 
     @Override
     public void struckFace(Body body, String axis, double direction) {
@@ -76,10 +108,10 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         contacts = new VsNativeContacts(8192, ships::physicsStep);
         ships.blocks().addStructureListener(change -> {
             if (!census.containsKey(change.ship())) { return; }
-            if (change.region().cellCount() > 4096) { censusOverflow = true; return; }
+            if (change.region().cellCount() > CENSUS_DIRTY_CELLS) { censusOverflow = true; return; }
             Set<BlockPos> pending = dirty.computeIfAbsent(change.ship(), key -> new HashSet<>());
             for (BlockPos at : BlockPos.betweenClosed(pos(change.region().min()), pos(change.region().max()))) {
-                if (pending.size() >= 4096) { censusOverflow = true; break; }
+                if (pending.size() >= CENSUS_DIRTY_CELLS) { censusOverflow = true; break; }
                 pending.add(at.immutable());
             }
         });

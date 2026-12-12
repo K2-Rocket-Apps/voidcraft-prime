@@ -92,6 +92,11 @@ public final class ContactEpisodeBook {
     public static final int MAX_FLOORS = 4_096;
     /** The most events the trace keeps. */
     public static final int MAX_EVENTS = 256;
+    /**
+     * Issue #666 (B8): ticks after a separation during which the same pair touching again is the same crash going one
+     * layer deeper, not a new one, when the separated episode's work removed (or is removing) the contacted cells.
+     */
+    public static final long CONTINUATION_TICKS = 40;
     /** The candidate restitution handed to A3: zero, so the measured loss decides whenever it is lower. */
     public static final double RESTITUTION = 0.0;
 
@@ -102,6 +107,11 @@ public final class ContactEpisodeBook {
         REFUSED_COMMIT, DEFERRED, RESUMED, SEPARATED, CLOSED, CANCELLED, EXPIRED, DUPLICATE_FACT, STALE_EPOCH,
         DUPLICATE_ACK, ACK_REJECTED, REHYDRATED, RECONCILED_COMMITTED, RECONCILED_ROLLED_BACK, RECONCILED_UNSEEN,
         RECONCILE_REJECTED, REHYDRATE_SKIPPED, RETIRED, LEDGER_MISMATCH,
+        /**
+         * Issue #666 (B8): a re-contact within {@link #CONTINUATION_TICKS} of a separation whose work removed the
+         * contacted cells; only closing speed above the earlier contact's admits work.
+         */
+        CONTINUATION,
         /** Issue #664 (B6): the episode opened as an authorized soft contact and admits no impact work. */
         AUTHORIZED_SOFT_CONTACT,
         /** Issue #664 (B6): a grant applied but the closing speed exceeded its tolerance: an impact. */
@@ -276,6 +286,9 @@ public final class ContactEpisodeBook {
      * that persists, or one a player can recreate by placing blocks, is granted once, not again and again. A teleport,
      * a dimension change or a new incarnation clears it. Bounded by {@link ContactAuthorizations#MAX_SHIPS}.
      */
+    /** Issue #666 (B8): the pair's last separation, for the deeper-layer re-contact rule; bounded like the floors. */
+    private record Continuation(EpisodeId episode, double closingSpeed, boolean removing, long untilTick) { }
+    private final LinkedHashMap<PairKey, Continuation> continuations = new LinkedHashMap<>();
     private final Set<ShipKey> overlapGranted = new java.util.LinkedHashSet<>();
 
     /**
@@ -677,6 +690,7 @@ public final class ContactEpisodeBook {
                 impacts.size()));
         opened.epochGeneration = generation;
         opened.authorization = authorizations.classify(pair.a, pair.b, selected.closingSpeed(), tick);
+        opened.closingSpeed = selected.closingSpeed();
         episodes.put(id, opened);
         live.put(pair, opened);
         dirty.add(id.a());
@@ -699,8 +713,39 @@ public final class ContactEpisodeBook {
             durable(opened);
             return true;
         }
+        Continuation continuation = continuations.remove(pair);
+        if (continuation != null && tick <= continuation.untilTick() && removing(continuation)) {
+            // Issue #666 (B8): the earlier contact's work took away the cells it touched, the bodies parted by a
+            // few centimetres and met again one layer deeper. That is the same crash: the earlier pulse already
+            // holds the work of the speed it was admitted at, so only closing speed above it is new work. A change
+            // of mass or centre of mass alone can therefore never add joules.
+            double before = continuation.closingSpeed();
+            double now = selected.closingSpeed();
+            opened.closingSpeed = Math.max(before, now);
+            double share = now > before ? 1 - (before / now) * (before / now) : 0;
+            long joules = (long) Math.floor(best * share);
+            event(EventKind.CONTINUATION, id, joules, String.format(java.util.Locale.ROOT,
+                    "re-contact %.2f m/s after %s at %.2f m/s", now, continuation.episode(), before));
+            if (joules <= 0) {
+                opened.armed = false;
+                event(EventKind.PULSE_SUPPRESSED, id, 0, "re-contact adds no closing speed");
+                durable(opened);
+                return true;
+            }
+            admitPulse(opened, joules, basis, impacts.size(), at, config);
+            return true;
+        }
         admitPulse(opened, best, basis, impacts.size(), at, config);
         return true;
+    }
+
+    private boolean removing(Continuation continuation) {
+        Live earlier = episodes.get(continuation.episode());
+        if (earlier == null) {
+            return continuation.removing();
+        }
+        WorkLedger ledger = earlier.ledger;
+        return ledger.consumed() > 0 || ledger.pending() > 0 || ledger.reserved() > 0;
     }
 
     private static List<CollisionWitness> impacts(List<Fact> group) {
@@ -825,6 +870,16 @@ public final class ContactEpisodeBook {
             PairKey pair = new PairKey(episode.id.a(), episode.id.b());
             live.remove(pair, episode);
             floor(pair, at);
+            if (!Double.isNaN(episode.closingSpeed) && episode.ledger.generated() > 0) {
+                WorkLedger ledger = episode.ledger;
+                continuations.remove(pair);
+                continuations.put(pair, new Continuation(episode.id, episode.closingSpeed,
+                        ledger.consumed() > 0 || ledger.pending() > 0 || ledger.reserved() > 0,
+                        tick + CONTINUATION_TICKS));
+                while (continuations.size() > MAX_FLOORS) {
+                    continuations.remove(continuations.keySet().iterator().next());
+                }
+            }
             event(EventKind.SEPARATED, episode.id, episode.ledger.pending(),
                     String.format(java.util.Locale.ROOT, "anchors %.3f m apart", gap));
             finishIfDone(episode, EpisodeReason.SEPARATED, at);
@@ -1070,6 +1125,7 @@ public final class ContactEpisodeBook {
 
     private void end(ShipKey ship, long now, EpisodeReason reason) {
         tick = now;
+        continuations.keySet().removeIf(pair -> pair.a.equals(ship) || pair.b.map(ship::equals).orElse(false));
         boolean changed = false;
         for (Live episode : List.copyOf(episodes.values())) {
             if (episode.id.a().equals(ship) || episode.id.b().map(ship::equals).orElse(false)) {
@@ -1494,6 +1550,11 @@ public final class ContactEpisodeBook {
         long epochGeneration;
         /** How the episode was classified when it opened (Issue #664, B6); never reclassified. */
         ContactAuthorization authorization = ContactAuthorization.LEGACY;
+        /**
+         * The closing speed whose work the episode holds (Issue #666, B8); NaN when not known (read back from a
+         * save), which keeps a later re-contact a crash of its own.
+         */
+        double closingSpeed = Double.NaN;
 
         Live(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, List<EpisodeRecord.Patch> patches, Mark at,
                 long tick) {

@@ -82,6 +82,30 @@ final class EpisodeFixtures {
                 CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
     }
 
+    /**
+     * As {@link #ontoGround(ShipHandle, long, double)} with the body's published mass and centre of mass changed, as
+     * after a crush commit removed blocks (Issue #666, B8).
+     */
+    static CollisionWitness ontoGround(ShipHandle a, long callback, double speed, double massKg, ModelPoint centre) {
+        CollisionWitness base = ontoGround(a, callback, speed);
+        CollisionWitness.Body body = base.bodyA();
+        MassProperties mass = new MassProperties(massKg, centre);
+        return new CollisionWitness(base.dimension(), new CollisionWitness.Body(withMass(body.before(), mass),
+                withMass(body.beforeResponse(), mass), withMass(body.after(), mass), body.contactFrame(), body.cell(),
+                body.point(), body.normal(), body.preContactPointVelocity(),
+                Optional.of(new WorldVector(0, massKg * speed, 0))), base.bodyB(), base.point(), base.normal(),
+                base.stepFraction(), base.closingSpeed(), base.engineImpulse(), base.confidence(), base.engine(),
+                base.provenance(), base.separationMetres());
+    }
+
+    private static CollisionWitness.Sample withMass(CollisionWitness.Sample sample, MassProperties mass) {
+        ShipKinematics k = sample.kinematics();
+        return new CollisionWitness.Sample(new ShipKinematics(k.ship(), k.frame(), mass, k.momentOfInertia(),
+                k.linearVelocityMetresPerSecond(), k.angularVelocityRadiansPerSecond(), k.sourceTick(),
+                k.physTickIndex()), sample.actuatorGeneration(), sample.frameVersion(), sample.callback(),
+                sample.capturedNanos());
+    }
+
     static CollisionWitness ontoGround(ShipHandle a, long callback, double speed) {
         return ontoGround(a, callback, speed, 0, 0, new BlockCell(0, 0, 0));
     }

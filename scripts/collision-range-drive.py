@@ -26,6 +26,8 @@ A1_CASES = ["a1-ground", "a1-slide", "a1-wall", "a1-thin", "a1-overworld-wall", 
 A2_CASES = ["a2-wall", "a2-ships", "a2-thin", "a2-ground", "a2-timescale"]
 # Issue #647 (A4): the real backend's witnesses feeding the contact episode book, no production damage.
 A4_CASES = ["a4-ground", "a4-ships"]
+# Issue #666 (B8): blocks removed from a coasting ship and from a ship resting on the ground, measured step by step.
+B8_CASES = [f"b8-{mode}-{kind}" for mode in ("coast", "contact") for kind in ("strake", "endeavour")]
 
 
 class Server:
@@ -104,8 +106,8 @@ class Server:
 
 def main():
     cases = sys.argv[1:] or CASES
-    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES for case in cases):
-        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES))
+    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES + B8_CASES for case in cases):
+        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES + B8_CASES))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
     if not 1 <= repeats <= 3:
         raise ValueError("COLLISION_REPEATS must be 1..3")
@@ -190,15 +192,8 @@ def main():
             server.wait("CollisionCamera joined the game", timeout=900)
             server.command("gamemode spectator CollisionCamera")
             if os.environ.get("COLLISION_VIDEO") == "1":
-                if not shutil.which("ffmpeg"):
-                    raise RuntimeError("COLLISION_VIDEO=1 requires ffmpeg")
                 time.sleep(15)  # let the client finish loading terrain before the first frame
-                recorder = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "x11grab",
-                                             "-video_size", "1280x720", "-framerate", "20", "-i", display,
-                                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
-                                             "-pix_fmt", "yuv420p", str(OUT / f"crashes-{tag}.mp4")],
-                                            stdin=subprocess.PIPE, stdout=(OUT / f"ffmpeg-{tag}.log").open("w"),
-                                            stderr=subprocess.STDOUT)
+                recorder = FrameRecorder(display, OUT / f"crashes-{tag}.mp4", OUT / f"ffmpeg-{tag}.log")
         for repeat in range(repeats):
             for case in cases:
                 print(f"RUN {case} repeat={repeat + 1}/{repeats}", flush=True)
@@ -214,6 +209,8 @@ def main():
                     a2_witness_cases(server, case, evidence)
                 elif case in A4_CASES:
                     a4_episode_cases(server, case, evidence, RUN / world / "voidcraft" / "collision")
+                elif case in B8_CASES:
+                    b8_mass_cases(server, case, evidence)
                 elif case in ("drop", "rest"):
                     server.collide("fixture stone 0 80 0", dimension, r"collision fixture=stone")
                     ship = server.hull(dimension=dimension, y=100)
@@ -266,11 +263,8 @@ def main():
             return result.returncode or int(not witnesses_passed)
         return int(not witnesses_passed)
     finally:
-        if recorder and recorder.poll() is None:
-            with contextlib.suppress(Exception):
-                recorder.communicate(b"q", timeout=30)  # 'q' finalizes the MP4 index
-            if recorder.poll() is None:
-                recorder.terminate()
+        if recorder:
+            recorder.stop()
         if server and server.process.poll() is None:
             with contextlib.suppress(Exception):
                 server.command("voidcraftdev collide reset")
@@ -294,6 +288,55 @@ def main():
                 path.unlink(missing_ok=True)
             else:
                 path.write_bytes(content)
+
+
+class FrameRecorder:
+    """COLLISION_VIDEO=1: grabs the camera client's X display with PIL and pipes raw frames to ffmpeg (a system one,
+    or the binary the imageio-ffmpeg wheel ships), so a runner without an x11grab-capable ffmpeg can still film."""
+
+    RATE = 15
+
+    def __init__(self, display, video, log):
+        import threading
+        executable = shutil.which("ffmpeg")
+        if executable is None:
+            try:
+                import imageio_ffmpeg
+                executable = imageio_ffmpeg.get_ffmpeg_exe()
+            except ImportError as missing:
+                raise RuntimeError("COLLISION_VIDEO=1 needs ffmpeg or the imageio-ffmpeg package") from missing
+        self.display = display
+        self.process = subprocess.Popen([executable, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
+                                         "rgb24", "-s", "1280x720", "-r", str(self.RATE), "-i", "-", "-c:v",
+                                         "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
+                                         str(video)], stdin=subprocess.PIPE, stdout=log.open("w"),
+                                        stderr=subprocess.STDOUT)
+        self.running = True
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def run(self):
+        from PIL import ImageGrab
+        period = 1.0 / self.RATE
+        due = time.monotonic()
+        while self.running:
+            frame = ImageGrab.grab(xdisplay=self.display).convert("RGB").resize((1280, 720))
+            try:
+                self.process.stdin.write(frame.tobytes())
+            except (BrokenPipeError, ValueError):
+                return
+            due += period
+            # Hold the frame rate: a slow grab repeats nothing and skips nothing, it only lags.
+            time.sleep(max(0.0, due - time.monotonic()))
+
+    def stop(self):
+        self.running = False
+        self.thread.join(timeout=10)
+        with contextlib.suppress(Exception):
+            self.process.stdin.close()
+            self.process.wait(timeout=60)
+        if self.process.poll() is None:
+            self.process.terminate()
 
 
 MANIFEST = {}
@@ -330,6 +373,31 @@ def a1_spawned(server, kind, x, y, z):
     found = server.wait(r"spawned as ship#(\d+) at cell\((-?\d+), (-?\d+), (-?\d+)\)", offset, timeout=900)
     server.wait(r"lifecycle ship " + found[1] + r" ACTIVE", 0, timeout=60)
     return found[1], int(found[2]), int(found[3]), int(found[4])
+
+
+def b8_mass_cases(server, case, evidence):
+    """Remove 1, then 100, then 5,000 blocks (bow, then side) while the range records every physics step."""
+    _, mode, kind = case.split("-")
+    if mode == "coast":
+        dimension = "voidcraft:space"
+        offset = server.command(f"execute in {dimension} run voidcraftdev ship spawn {kind} 0 120 400")
+        ship = server.wait(r"spawned as ship#(\d+) at cell", offset, timeout=900)[1]
+        server.wait(r"lifecycle ship " + ship + r" ACTIVE", 0, timeout=60)
+        time.sleep(4)
+        server.collide(f"target {ship} away 5", dimension, r"collision target=")
+    else:
+        dimension = "minecraft:overworld"
+        ship, _, _, _ = a1_spawned(server, kind, 0, -60, 400)
+        time.sleep(8)  # settled on the ground: in contact for the whole recording
+
+    def removals(srv):
+        for count, face in ((1, "front"), (100, "front"), (5000, "side")):
+            time.sleep(3)
+            srv.collide(f"carve {ship} {count} {face}", dimension, r"collision carve ship=")
+
+    a1_record(server, evidence, case, f"rest {ship}", 300, dimension, during=removals, pilot="0 130 380")
+    server.command(f"voidcraftdev ship despawn all")
+    time.sleep(3)
 
 
 def a2_witness_cases(server, case, evidence):

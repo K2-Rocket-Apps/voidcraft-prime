@@ -70,6 +70,15 @@ public final class CollisionRange {
             return List.of(String.format(java.util.Locale.ROOT, "collision where ship=%s at %.3f %.3f %.3f",
                     where.ship(), at.x(), at.y(), at.z()));
         }
+        if (command instanceof CollisionCommand.Carve carve) {
+            // Allowed while a case records: B8 measures the body's motion across the change, step by step.
+            int removed = port.carve(port.body(carve.ship()), carve.count(), carve.face());
+            if (writer != null) {
+                writer.offer(gson.toJson(Map.of("type", "carve", "tick", ticks, "ship", carve.ship(),
+                        "face", carve.face(), "requested", carve.count(), "removed", removed)));
+            }
+            return List.of("collision carve ship=" + carve.ship() + " face=" + carve.face() + " removed=" + removed);
+        }
         if (writer != null) { throw new IllegalStateException("a collision case is running; stop or wait first"); }
         if (command instanceof CollisionCommand.Record record) {
             duration = record.ticks();
