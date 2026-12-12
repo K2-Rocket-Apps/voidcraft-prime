@@ -89,8 +89,8 @@ public final class ShipContactColumns {
             return Optional.empty();
         }
         // The other hull's cells the slice can meet: half a block outward from the plane point at first contact, and
-        // the one just hull-side of the plane point at the compression pose (at 100 m/s of closing the slice travels 1.7 m in
-        // a step and has passed the first). Each is measured; the larger slice wins.
+        // the one just hull-side of the plane point at the compression pose (at 100 m/s of closing the slice travels
+        // 1.7 m in a step and has passed the first). Each is measured; the larger slice wins.
         WorldVector outward = first.toWorld(inward).scaled(-1);
         List<WorldPoint> candidates = List.of(first.toWorld(plane).plus(outward.scaled(0.5)),
                 compressed.toWorld(plane).plus(outward.scaled(-1e-6)));
