@@ -566,8 +566,26 @@ public final class ShipCrashDriver {
         record(now, id, why, 0, 0, 0, 0);
     }
 
+    private java.util.function.Consumer<Outcome> auditor = outcome -> { };
+
+    /**
+     * Issue #670 (C3): every outcome (split, protection, commit, refusal) is also handed here, for the server's
+     * {@code voidcraft/collision} audit log.
+     *
+     * @param auditor the observer; must not throw
+     */
+    public void useAuditor(java.util.function.Consumer<Outcome> auditor) {
+        this.auditor = Objects.requireNonNull(auditor, "auditor");
+    }
+
     private void record(long now, EpisodeId id, String what, long a, long b, int crushedA, int crushedB) {
-        recent.addLast(new Outcome(now, id, what, a, b, crushedA, crushedB));
+        Outcome outcome = new Outcome(now, id, what, a, b, crushedA, crushedB);
+        recent.addLast(outcome);
+        try {
+            auditor.accept(outcome);
+        } catch (RuntimeException ignored) {
+            // The audit is a log line; it never changes an outcome.
+        }
         while (recent.size() > RECENT) {
             recent.removeFirst();
         }

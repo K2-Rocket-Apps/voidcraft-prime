@@ -27,6 +27,8 @@ public final class DamageProtectionRuntime {
     private volatile boolean invalidFile;
     /** Who owns each ship, for the collision policy (Issue #670); bootstrap installs the survival ownership book. */
     private volatile DamageProtectionPolicies.ShipOwners owners = DamageProtectionPolicies.ShipOwners.NONE;
+    /** Which ships' beams hold each ship (Issue #670); bootstrap installs the tractor system. */
+    private volatile DamageProtectionPolicies.ShipTugs tugs = DamageProtectionPolicies.ShipTugs.NONE;
     /** {@code -Dvoidcraft.match.ramming=off} turns ramming damage between match ships off (Issue #670). */
     public static final String MATCH_RAMMING_PROPERTY = "voidcraft.match.ramming";
 
@@ -68,7 +70,7 @@ public final class DamageProtectionRuntime {
         String ramming = System.getProperty(MATCH_RAMMING_PROPERTY, "on").trim();
         boolean matchRamming = !(ramming.equalsIgnoreCase("off") || ramming.equalsIgnoreCase("false"));
         ProtectionPolicy configured = DamageProtectionPolicies.configured(
-                claims, scoped, unclaimed, sides, () -> owners, matchRamming);
+                claims, scoped, unclaimed, sides, () -> owners, () -> tugs, matchRamming);
         // Issue #314: a file that never parsed names no ship, so it cannot speak for a match ship either; her side
         // still decides, and an operator's typo does not turn every match into one nobody can damage.
         this.policy = new ProtectionPolicy() {
@@ -95,6 +97,15 @@ public final class DamageProtectionRuntime {
      */
     public void useOwners(DamageProtectionPolicies.ShipOwners owners) {
         this.owners = Objects.requireNonNull(owners, "owners");
+    }
+
+    /**
+     * Installs which ships' tractor beams hold each ship, read by the collision policy (Issue #670).
+     *
+     * @param tugs the tow lookup
+     */
+    public void useTugs(DamageProtectionPolicies.ShipTugs tugs) {
+        this.tugs = Objects.requireNonNull(tugs, "tugs");
     }
 
     /** @return what a ship no claim names answers */

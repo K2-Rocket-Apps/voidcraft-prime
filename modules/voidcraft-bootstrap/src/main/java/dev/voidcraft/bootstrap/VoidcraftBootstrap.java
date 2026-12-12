@@ -1396,6 +1396,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     contactEpisodes.coordinator(), this::collisionConfig,
                     new dev.voidcraft.domain.collision.ShipContactColumns(collisionGeometry), crushIngress);
             dev.voidcraft.domain.collision.GroundCrashDriver crashLines = groundCrash;
+            // Issue #670 (C3): every ram's split, protection refusal and commit on voidcraft/collision, server-side only.
+            org.slf4j.Logger collisionAudit = LoggerFactory.getLogger("voidcraft/collision");
+            shipCrash.useAuditor(outcome -> collisionAudit.info("ram {} tick {}: {} joulesA={} joulesB={}"
+                    + " cellsA={} cellsB={}", outcome.episode(), outcome.tick(), outcome.what(),
+                    outcome.joulesA(), outcome.joulesB(), outcome.cellsA(), outcome.cellsB()));
             dev.voidcraft.domain.collision.ShipCrashDriver ramLines = shipCrash;
             contactEpisodes.useGroundCrash(() -> {
                 List<String> lines = new java.util.ArrayList<>();
@@ -2117,6 +2122,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // and the same shield fields; the protection question is the configured damage policy, with
         // non-damaging interactions allowed when that policy is unconfigured.
         TractorSystem tractors = new TractorSystem(registry, TractorPowerPort.ofAllocation(allocation));
+        // Issue #670 (C3): a held ship's contacts belong to her tug.
+        protection.useTugs(tractors::tugsOf);
         tractors.useLineOfFire(new TractorLineOfFire(ships.blocks(), ships.locator(), ships.state(),
                 shields.fieldLookup()));
         tractors.useProtection(TractorProtectionPolicies.nonDamaging(protection.policy()));

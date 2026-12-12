@@ -116,6 +116,46 @@ class CollisionProtectionPolicyTest {
                 decide(Responsibility.TARGET, UnclaimedShips.OPEN, onlyOther, none, true));
     }
 
+    @Test
+    void aShipDraggedIntoTheGroundByAStrangersBeamIsNotResponsible() {
+        var tug = new ShipKey(3);
+        DamageProtectionPolicies.ShipTugs held = ship -> ship.equals(TARGET.ship()) ? Set.of(tug) : Set.of();
+        DamageProtectionPolicies.ShipOwners split = ship -> Optional.of(ship.equals(TARGET.ship()) ? ALICE : BOB);
+        DamageProtectionPolicies.ShipOwners mine = ship -> Optional.of(ALICE);
+        var ground = DamageProvenance.collision(ContactSource.terrain(DIM, new BlockCell(0, 0, 0)));
+        var ram = DamageProvenance.collision(ContactSource.ship(DIM, OTHER, Responsibility.TARGET));
+        assertEquals(DamageProtectionPolicies.COLLISION_NOT_RESPONSIBLE_REASON, policy(split, held, MatchSides.NONE)
+                .evaluateContact(TARGET, ground).reason());
+        assertEquals(DamageProtectionPolicies.COLLISION_NOT_RESPONSIBLE_REASON, policy(split, held, MatchSides.NONE)
+                .evaluateContact(TARGET, ram).reason(), "her motion into the other ship is her tug's");
+        assertEquals("ALLOW", policy(mine, held, MatchSides.NONE).evaluateContact(TARGET, ground).reason(),
+                "her own owner's tug");
+        assertEquals("ALLOW", policy(split, DamageProtectionPolicies.ShipTugs.NONE, MatchSides.NONE)
+                .evaluateContact(TARGET, ground).reason(), "not held");
+        var red = new SideId("red");
+        var blue = new SideId("blue");
+        assertEquals("ALLOW", policy(DamageProtectionPolicies.ShipOwners.NONE, held,
+                sides(Map.of(TARGET.ship(), red, tug, blue))).evaluateContact(TARGET, ground).reason());
+        assertEquals(DamageProtectionPolicies.FRIENDLY_FIRE_REASON, policy(DamageProtectionPolicies.ShipOwners.NONE,
+                held, sides(Map.of(TARGET.ship(), red, tug, red))).evaluateContact(TARGET, ground).reason());
+    }
+
+    @Test
+    void theTugRammingHerOwnTowStillCountsHerOwnMotion() {
+        DamageProtectionPolicies.ShipTugs heldByOther = ship -> ship.equals(TARGET.ship()) ? Set.of(OTHER.ship())
+                : Set.of();
+        DamageProtectionPolicies.ShipOwners split = ship -> Optional.of(ship.equals(TARGET.ship()) ? ALICE : BOB);
+        var ram = DamageProvenance.collision(ContactSource.ship(DIM, OTHER, Responsibility.OTHER));
+        assertEquals(DamageProtectionPolicies.COLLISION_NOT_RESPONSIBLE_REASON,
+                policy(split, heldByOther, MatchSides.NONE).evaluateContact(TARGET, ram).reason());
+    }
+
+    private dev.voidcraft.model.damage.ProtectionPolicy policy(DamageProtectionPolicies.ShipOwners owners,
+            DamageProtectionPolicies.ShipTugs tugs, MatchSides sides) {
+        return DamageProtectionPolicies.configured(claims, scoped, UnclaimedShips.OPEN, sides, () -> owners,
+                () -> tugs, true);
+    }
+
     private static MatchSides sides(Map<ShipKey, SideId> map) {
         return new MatchSides() {
             @Override

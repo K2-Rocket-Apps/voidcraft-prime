@@ -45,7 +45,7 @@ B4_CONFIG = ("version=1\ncaps.max_impact_speed=300\ngate.shipTerrainDamage=true\
 # Issue #669 (C2): the first live ram. A plate hull runs into a second hull at rest in space with shipShipDamage on:
 # two plate hulls must both commit work in the same slices; plate into belt armor must put more on the plate; a 2 m/s
 # touch must commit nothing.
-C2_CASES = ["c2-ram-plate-40", "c2-ram-armor-40", "c2-ram-plate-2"]
+C2_CASES = ["c2-ram-plate-40", "c2-ram-armor-40", "c2-ram-plate-2", "c2-ram-claimed-40"]
 C2_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.shipShipDamage=true\n")
 
 
@@ -189,6 +189,7 @@ def main():
         MANIFEST.update(path=OUT / f"feasibility-{tag}.json",
                         head={"environment": f"environment-{tag}.json", "serverLog": log.name})
         server = Server(log)
+        server.world_dir = RUN / world
         server.wait("For help, type", timeout=900)
         metadata["backendConfig"] = {p.name: p.read_text() for p in (RUN / "config/valkyrienskies").glob("*.toml")
                                      if p.name in ("vs-core-server.toml", "valkyrienskies-server.toml")}
@@ -499,9 +500,18 @@ def c2_ram_cases(server, case, evidence):
     """Ram a plate hull into a second hull at rest in space, then read what both hulls committed."""
     _, _, material, speed = case.split("-")
     ship = server.hull()
-    target = server.hull(material="hull_plate" if material == "plate" else "belt_armor", z=40)
+    target = server.hull(material="belt_armor" if material == "armor" else "hull_plate", z=40)
+    claims = server.world_dir / "voidcraft" / "damage-claims.txt"
+    if material == "claimed":
+        # Issue #670 (C3): the target at rest is claimed; the unclaimed rammer drove the contact. Only the rammer may
+        # be crushed, and the claimed hull must commit nothing.
+        claims.parent.mkdir(parents=True, exist_ok=True)
+        claims.write_text(f"ship.{target}=actor:1\n")
+        offset = server.command("voidcraft protection reload")
+        server.wait(r"(?i)reload|claims", offset, timeout=30)
     time.sleep(6)
     before = ram_counters(server)
+    audit_from = len(server.lines)
     a1_record(server, evidence, case, f"ram {ship} {target} {speed}", int(1300 / int(speed)) + 120)
     time.sleep(3)
     after = ram_counters(server)
@@ -512,10 +522,14 @@ def c2_ram_cases(server, case, evidence):
     delta = [a - b for a, b in zip(after, before)]
     row = {"label": case, "rammer": "ship#" + str(ship), "target": "ship#" + str(target), "committed": delta[0],
            "joulesA": delta[1], "joulesB": delta[2], "cellsA": delta[3], "cellsB": delta[4],
-           "outcomes": outcomes[-6:]}
+           "outcomes": outcomes[-6:],
+           "refusals": [line.strip() for line in server.lines[audit_from:] if "COLLISION_NOT_RESPONSIBLE" in line][:4]}
     evidence.append(row)
     print("C2 " + json.dumps(row), flush=True)
     time.sleep(4)  # hold both wrecks in frame for the film
+    if material == "claimed":
+        claims.unlink(missing_ok=True)
+        server.command("voidcraft protection reload")
     server.collide("reset", expect=r"collision reset .*remaining=0")
 
 
@@ -523,7 +537,11 @@ def judge_rams(rows):
     ok = True
     for row in rows:
         a, b = row["joulesA"], row["joulesB"]
-        if row["label"].endswith("-2"):
+        if "claimed" in row["label"]:
+            protected = bool(row.get("refusals"))
+            good = row["committed"] > 0 and a > 0 and b == 0 and row["cellsB"] == 0 and protected
+            expected = "the rammer crushed, the claimed hull at rest refused COLLISION_NOT_RESPONSIBLE and untouched"
+        elif row["label"].endswith("-2"):
             good, expected = row["committed"] == 0, "nothing committed"
         elif "armor" in row["label"]:
             # The rammer is made first, so it has the lower identity: A is the plate rammer and B the armor.
