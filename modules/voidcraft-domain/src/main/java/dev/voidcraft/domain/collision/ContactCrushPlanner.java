@@ -162,6 +162,83 @@ public final class ContactCrushPlanner {
         return cursor.afterCommit(cursor.revision, cursor.revision, false, episode.nextSlice());
     }
 
+    /**
+     * Issue #669 (C2): carry a cursor past a slice its own side took nothing from, because the other hull's share
+     * committed (or this side's was refused) under that sequence. The frontier and the structure revision are this
+     * hull's and did not change.
+     *
+     * @param cursor the cursor planned under the settled sequence
+     * @param episode the episode after the slice settled
+     * @return the same frontier at the episode's next sequence
+     */
+    public Cursor resequence(Cursor cursor, EpisodeRecord episode) {
+        requireEpisode(episode, cursor.patch);
+        boolean targetIsA = cursor.patch.target().equals(episode.a());
+        if (episode.nextSlice() - 1 != cursor.sequence || episode.awaitingSettlement()
+                || episode.slices().stream().noneMatch(slice -> slice.sequence() == cursor.sequence
+                && slice.state() != EpisodeRecord.SliceState.RESERVED
+                && (targetIsA ? slice.consumedA() : slice.consumedB()) == 0)) {
+            throw new IllegalArgumentException("episode did not settle this cursor's sequence without it");
+        }
+        return cursor.afterCommit(cursor.revision, cursor.revision, false, episode.nextSlice());
+    }
+
+    /**
+     * Issue #669 (C2): the crush front a patch presents along its own inward normal, outermost layer first, for
+     * {@link CoupledCrushFront#split}. Layer {@code d} is the cells at depth {@code d} of every column: its work is
+     * the work left in those cells (integrity already lost is not counted again), its yield the weakest of them. A
+     * rigid or protected cell is a layer that never yields; an empty depth is skipped. Read-only.
+     *
+     * @param patch the patch
+     * @param revision the hull revision the patch was bound under
+     * @param tick the tick of the read
+     * @param depth the most layers to read
+     * @return the layers, empty when the hull could not be read
+     */
+    public List<CoupledCrushFront.Layer> front(ContactPatch patch, Revision revision, TickStamp tick, int depth) {
+        List<CoupledCrushFront.Layer> layers = new ArrayList<>();
+        for (int d = 0; d < depth; d++) {
+            long yieldPa = Long.MAX_VALUE;
+            long work = 0;
+            boolean any = false;
+            var seen = new java.util.HashSet<BlockCell>();
+            for (var path : patch.paths()) {
+                if (d >= path.spans().size()) {
+                    continue;
+                }
+                BlockCell cell = path.spans().get(d).cell();
+                if (!seen.add(cell)) {
+                    continue;
+                }
+                any = true;
+                var read = view.sample(patch.target(), revision, cell, tick);
+                if (!read.isAvailable()) {
+                    return List.of();
+                }
+                var data = read.orElseThrow();
+                if (!data.surface().occupied() || !data.material().contact()) {
+                    continue;
+                }
+                double area = path.column().areaSquareMetres();
+                var load = new MechanicalWork.Load(MechanicalWork.Mode.COMPRESSION, MechanicalWork.Loading.DYNAMIC,
+                        area * 4.0 * dev.voidcraft.model.collision.MechanicalMaterialProfile.MAX_YIELD_PA, area);
+                var prediction = mechanical.plan(patch.target().ship(), cell, data.material(),
+                        data.protectedCell(), load, new Joules(Long.MAX_VALUE / 4));
+                if (prediction.contact() instanceof Deformable deformable) {
+                    yieldPa = Math.min(yieldPa, deformable.profile().impactYieldPa());
+                    work = Math.addExact(work, prediction.consumed().value());
+                } else if (prediction.contact() != Barrier.NO_CONTACT) {
+                    work = Math.max(work, 1);
+                }
+            }
+            if (!any) {
+                break;
+            }
+            layers.add(new CoupledCrushFront.Layer(yieldPa, work));
+        }
+        return List.copyOf(layers);
+    }
+
     private Cursor atSurface(ContactPatch patch, Revision revision, long normal, Joules tangential, long minimum,
             boolean reconciled) {
         Objects.requireNonNull(revision);

@@ -10,8 +10,8 @@ import java.util.TreeMap;
  * issue that implements it lands and the owner enables it; turning one on in configuration before then is refused by
  * name.
  *
- * <p>{@link #IMPLEMENTED} is the single place an implementing issue records that its behaviour exists. It is empty
- * now: no collision behaviour has shipped.
+ * <p>{@link #IMPLEMENTED} is the single place an implementing issue records that its behaviour exists: ship against
+ * terrain (B4 #651) and ship against ship (C2 #669) so far.
  */
 public enum CollisionGate {
     /** A ship against world blocks: crush damage to the hull (B4 #651, B9 #667). */
@@ -37,7 +37,7 @@ public enum CollisionGate {
      * The gates whose behaviour exists in this build. An implementing issue adds its gate here in the same change that
      * lands the behaviour.
      */
-    public static final Set<CollisionGate> IMPLEMENTED = Set.of(SHIP_TERRAIN_DAMAGE);
+    public static final Set<CollisionGate> IMPLEMENTED = Set.of(SHIP_TERRAIN_DAMAGE, SHIP_SHIP_DAMAGE);
 
     private static final Map<String, CollisionGate> BY_KEY = index();
 

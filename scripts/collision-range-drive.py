@@ -42,6 +42,11 @@ B4_CASES = ["b4-drop-stone-10", "b4-drop-stone-40", "b4-drop-stone-80", "b4-drop
 B4_EXPECT_DAMAGE = {"b4-drop-stone-1": False}
 B4_CONFIG = ("version=1\ncaps.max_impact_speed=300\ngate.shipTerrainDamage=true\ncalibration.version=1\n"
              "calibration.eu_per_rate=1\ncalibration.joules_per_rate=1000\n")
+# Issue #669 (C2): the first live ram. A plate hull runs into a second hull at rest in space with shipShipDamage on:
+# two plate hulls must both commit work in the same slices; plate into belt armor must put more on the plate; a 2 m/s
+# touch must commit nothing.
+C2_CASES = ["c2-ram-plate-40", "c2-ram-armor-40", "c2-ram-plate-2"]
+C2_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.shipShipDamage=true\n")
 
 
 class Server:
@@ -120,8 +125,10 @@ class Server:
 
 def main():
     cases = sys.argv[1:] or CASES
-    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES for case in cases):
-        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES))
+    if any(case not in CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES + C2_CASES
+               for case in cases):
+        raise ValueError("cases: " + " ".join(CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + B8_CASES
+                                              + C2_CASES))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
     if not 1 <= repeats <= 3:
         raise ValueError("COLLISION_REPEATS must be 1..3")
@@ -161,7 +168,9 @@ def main():
         world = f"voidcraft-collision-{tag}"
         (RUN / "eula.txt").write_text("eula=true\n")
         (RUN / "config").mkdir(exist_ok=True)
-        if any(case in B4_CASES for case in cases):
+        if any(case in C2_CASES for case in cases):
+            collision_config.write_text(C2_CONFIG)
+        elif any(case in B4_CASES for case in cases):
             collision_config.write_text(B4_CONFIG)
         elif any(case in A2_CASES + A4_CASES for case in cases):
             collision_config.write_text("version=1\ncaps.max_impact_speed=300\n")
@@ -233,6 +242,8 @@ def main():
                     b8_mass_cases(server, case, evidence)
                 elif case in B4_CASES:
                     b4_crash_cases(server, case, evidence)
+                elif case in C2_CASES:
+                    c2_ram_cases(server, case, evidence)
                 elif case in ("drop", "rest"):
                     server.collide("fixture stone 0 80 0", dimension, r"collision fixture=stone")
                     ship = server.hull(dimension=dimension, y=100)
@@ -274,6 +285,9 @@ def main():
         b4 = [row for row in evidence if row["label"] in B4_CASES and "committed" in row]
         if b4:
             witnesses_passed = judge_crashes(b4) and witnesses_passed
+        c2 = [row for row in evidence if row["label"] in C2_CASES]
+        if c2:
+            witnesses_passed = judge_rams(c2) and witnesses_passed
         a4 = [row for row in evidence if row["label"] in A4_CASES]
         if a4:
             witnesses_passed = judge_episodes(a4) and witnesses_passed
@@ -365,7 +379,8 @@ GROUND_VIEW = "-15 87 -9 facing 0 82 0"
 SHIP_VIEW = "-26 84 22 facing 0 80 24"
 WALL_VIEW = "-26 84 34 facing 0 80 36"
 CAMERA_POSE = {"drop": GROUND_VIEW, "rest": GROUND_VIEW, "a1-ground": GROUND_VIEW, "a2-ground": GROUND_VIEW,
-               "a4-ground": GROUND_VIEW, "a2-ships": SHIP_VIEW, "a4-ships": SHIP_VIEW, "a1-ships": SHIP_VIEW,
+               "a4-ground": GROUND_VIEW, "a2-ships": SHIP_VIEW, "a4-ships": SHIP_VIEW,
+               **{case: SHIP_VIEW for case in C2_CASES}, "a1-ships": SHIP_VIEW,
                "miss": SHIP_VIEW, "a2-wall": WALL_VIEW, "a2-thin": WALL_VIEW, "a1-wall": WALL_VIEW,
                **{f"speed{v}": WALL_VIEW for v in (5, 10, 30, 100, 300)}}
 GROUND_CASES = {"drop", "rest", "a1-ground", "a2-ground", "a4-ground", *B3_CASES, *B4_CASES}
@@ -469,6 +484,56 @@ def b4_crash_cases(server, case, evidence):
     print("B4 " + json.dumps(row), flush=True)
     time.sleep(4)  # hold the wreck in frame for the film
     server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def ram_counters(server):
+    """The ship-crash driver's counters: committed slices, joules on each hull and crushed cells on each."""
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ship crash #669:", offset, timeout=30)
+    text = "".join(server.lines[offset:])
+    match = re.search(r"ship crash #669: committed=(\d+) joulesA=(\d+) joulesB=(\d+) cellsA=(\d+) cellsB=(\d+)", text)
+    return tuple(int(value) for value in match.groups()) if match else (0, 0, 0, 0, 0)
+
+
+def c2_ram_cases(server, case, evidence):
+    """Ram a plate hull into a second hull at rest in space, then read what both hulls committed."""
+    _, _, material, speed = case.split("-")
+    ship = server.hull()
+    target = server.hull(material="hull_plate" if material == "plate" else "belt_armor", z=40)
+    time.sleep(6)
+    before = ram_counters(server)
+    a1_record(server, evidence, case, f"ram {ship} {target} {speed}", int(1300 / int(speed)) + 120)
+    time.sleep(3)
+    after = ram_counters(server)
+    offset = server.command("voidcraftdev collision stats")
+    server.wait(r"ship crash #669:", offset, timeout=30)
+    time.sleep(1)
+    outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joulesA=" in line]
+    delta = [a - b for a, b in zip(after, before)]
+    row = {"label": case, "rammer": "ship#" + str(ship), "target": "ship#" + str(target), "committed": delta[0],
+           "joulesA": delta[1], "joulesB": delta[2], "cellsA": delta[3], "cellsB": delta[4],
+           "outcomes": outcomes[-6:]}
+    evidence.append(row)
+    print("C2 " + json.dumps(row), flush=True)
+    time.sleep(4)  # hold both wrecks in frame for the film
+    server.collide("reset", expect=r"collision reset .*remaining=0")
+
+
+def judge_rams(rows):
+    ok = True
+    for row in rows:
+        a, b = row["joulesA"], row["joulesB"]
+        if row["label"].endswith("-2"):
+            good, expected = row["committed"] == 0, "nothing committed"
+        elif "armor" in row["label"]:
+            # The rammer is made first, so it has the lower identity: A is the plate rammer and B the armor.
+            good, expected = row["committed"] > 0 and a > b, "the plate rammer takes more than the armor"
+        else:
+            good, expected = row["committed"] > 0 and a > 0 and b > 0, "both hulls commit work"
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected {expected}; committed={row['committed']}"
+              f" joulesA={a} joulesB={b} cellsA={row['cellsA']} cellsB={row['cellsB']}", flush=True)
+        ok = ok and good
+    return ok
 
 
 def judge_crashes(rows):

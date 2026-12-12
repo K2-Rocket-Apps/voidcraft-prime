@@ -34,7 +34,8 @@ on:
         description: Cases for the filmed collision range (scripts/collision-range-smoke.sh arguments).
         type: string
         default: >-
-          b4-drop-stone-40 b4-drop-stone-80 b4-drop-dirt-40 b4-drop-stone-10 b4-drop-stone-1 a2-ships a2-wall
+          b4-drop-stone-40 b4-drop-stone-80 b4-drop-dirt-40 b4-drop-stone-10 b4-drop-stone-1 c2-ram-plate-40
+          c2-ram-armor-40 c2-ram-plate-2 a2-ships a2-wall
           speed100 b3-overhang-30 b3-ramp-20 b8-contact-strake
 
 # Least privilege. No job here publishes, deploys, or comments, so nothing needs

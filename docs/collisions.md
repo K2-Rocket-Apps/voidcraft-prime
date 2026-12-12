@@ -608,3 +608,45 @@ The tracker used to discard a pair whose simultaneous first-contact patches exce
 `BUDGET`; a 7x7 test hull dropped at 38 m/s was therefore never witnessed, and only its 1.4 m/s rebound was. It now
 keeps the first 128 in its fixed visiting order and witnesses the impact from them
 (`CollisionWitnessBroadFaceTest`, a 12x12 keel making 576 patches).
+
+## Ship-against-ship crush (Issue #669, C2)
+
+`ShipCrashDriver` is the two-hull counterpart of the ground-crash driver, behind its own gate
+(`gate.shipShipDamage`, `CollisionGate.SHIP_SHIP_DAMAGE`). For each open episode between two ships with pending work:
+
+1. **Measure both hulls.** `ShipContactColumns` clips the witnessed exterior cell of each hull, and the eight beside
+   it on the contact plane, against the other hull's resident cell beyond it (`ContactFootprint`), at the pose one
+   physics step of pre-contact *relative* point velocity would have reached. Each hull gets a patch of its own on the
+   same episode patch ordinal.
+2. **Divide the work once.** `ContactCrushPlanner.front` reads each patch's layers along its own inward normal (the
+   integrity work left in each depth, its weakest impact yield; a rigid or protected cell never yields), and
+   `CoupledCrushFront.split` divides the episode's pending joules: the front that yields at the lower pressure takes
+   work until its layer is crushed, equal fronts (within 1%) share by compliance, and below both yields, or once a
+   hull is passed through, the rest is retained (not deformation). The force is common to both hulls
+   (effective normal mass times closing speed over one step); each hull's own patch is loaded with that force over its
+   own measured area. No ship name, class, mass or block count enters the division.
+3. **One slice, both sides.** Each tick each hull's cursor previews one bounded slice; the coordinator (C1) reserves
+   both shares under one sequence, both are admitted, and in P8 each side commits at most once in ship-key order. A
+   hull whose share is refused for good (protected, not loaded) stops; the other's damage stands. A slice neither
+   commits returns to pending and both cursors retry. A hull that spent nothing in a slice its partner committed is
+   carried to the next sequence (`ContactCrushPlanner.resequence`).
+
+A raised shield face or hull polarization on **either** ship gates the episode off (`gated: A shield up`): body
+against bubble (#672), shield against shield (#673) and polarization under impact (#674) come later, and a ram never
+reaches a hull through a defence.
+
+`collision stats` prints `ship crash #669: committed= joulesA= joulesB= cellsA= cellsB= rolledBack= cursors=
+lastRefusal=`, then each episode's split (`split <rule> retained= pressure= joulesA= joulesB=`) and each slice.
+
+### Verification
+
+- `CoupledCrushFrontTest`: equal materials split to the joule, a rigid side sends everything to the soft one, the
+  weaker front crushes first then armour behind it shares evenly, below both yields nothing deforms, a passed-through
+  hull retains the rest, 5,000 random fronts never create or lose a joule, and swapping A and B mirrors the split.
+- `ShipCrashDriverIntegrationTest` (real `DamageEngine`, fake ships): two plate hulls both lose integrity in the first
+  slice, split evenly; plate into belt armour puts the work on the plate and leaves the armour untouched; a target
+  moving away generates less work; no gate, no damage; a shield on either hull gates the ram; every consumed joule is
+  one side's committed slice.
+- Live: `scripts/collision-range-smoke.sh c2-ram-plate-40 c2-ram-armor-40 c2-ram-plate-2` rams a plate hull at 40 m/s
+  into a resting plate hull (both must commit), into a belt-armour hull (the plate rammer must take more) and at
+  2 m/s (nothing commits), judged from `collision stats`.

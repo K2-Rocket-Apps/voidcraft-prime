@@ -39,8 +39,10 @@ class CollisionConfigTest {
     void everyGateIsOffByDefaultAndNothingIsImplementedYet() {
         assertTrue(CollisionConfig.DEFAULTS.gates().isEmpty());
         assertFalse(CollisionConfig.DEFAULTS.anyGateOn());
-        // Issue #651 (B4) landed ship-against-terrain damage; every other gate is still refused.
-        assertEquals(Set.of(CollisionGate.SHIP_TERRAIN_DAMAGE), CollisionGate.IMPLEMENTED,
+        // Issue #651 (B4) landed ship-against-terrain damage and #669 (C2) ship-against-ship; every other gate is
+        // still refused.
+        assertEquals(Set.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SHIP_SHIP_DAMAGE),
+                CollisionGate.IMPLEMENTED,
                 "update this test with the issue that lands a behaviour");
         assertEquals(9, CollisionGate.values().length);
         for (CollisionGate gate : CollisionGate.values()) {
@@ -63,7 +65,7 @@ class CollisionConfigTest {
                     && reason.contains("not in this build"), reason);
         }
         // Turning it explicitly off is fine.
-        assertTrue(CollisionConfigParser.parse(file("gate.shipShipDamage", "false"), Set.of()).gates().isEmpty());
+        assertTrue(CollisionConfigParser.parse(file("gate.kineticShields", "false"), Set.of()).gates().isEmpty());
         // Once an implementing issue registers its gate, only that gate can be switched on.
         Set<CollisionGate> landed = EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE);
         CollisionConfig on = CollisionConfigParser.parse(file("gate.shipTerrainDamage", "true"), landed);
@@ -231,7 +233,7 @@ class CollisionConfigTest {
                 "caps.max_cells_per_patch", "64"), "c.properties", landed);
         String text = String.join("\n", load.describe());
         assertTrue(text.contains("gate.shipTerrainDamage = on (file)"), text);
-        assertTrue(text.contains("gate.shipShipDamage = off (default)  [not implemented: C2 #669]"), text);
+        assertTrue(text.contains("gate.kineticShields = off (default)  [not implemented: C5 #672]"), text);
         assertTrue(text.contains("caps.max_cells_per_patch = 64 (file)"), text);
         assertTrue(text.contains("caps.max_impact_speed = 100.0 m/s (default)"), text);
         assertTrue(text.contains("calibration = none (default): conversion refuses"), text);
