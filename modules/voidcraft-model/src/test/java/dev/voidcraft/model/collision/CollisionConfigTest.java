@@ -39,10 +39,12 @@ class CollisionConfigTest {
     void everyGateIsOffByDefaultAndNothingIsImplementedYet() {
         assertTrue(CollisionConfig.DEFAULTS.gates().isEmpty());
         assertFalse(CollisionConfig.DEFAULTS.anyGateOn());
-        // Issue #651 (B4) landed ship-against-terrain damage, #669 (C2) ship-against-ship, #676 (C9) scrapes and
-        // #679 (D3) structural shock; every other gate is still refused.
+        // Issue #651 (B4) landed ship-against-terrain damage, #669 (C2) ship-against-ship, #676 (C9) scrapes,
+        // #679 (D3) structural shock, #681 (D5) crew effects and #672 (C5) kinetic shields; every other gate is
+        // still refused.
         assertEquals(Set.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SHIP_SHIP_DAMAGE,
-                CollisionGate.SCRAPE_DAMAGE, CollisionGate.STRUCTURAL_SHOCK),
+                CollisionGate.SCRAPE_DAMAGE, CollisionGate.STRUCTURAL_SHOCK, CollisionGate.CREW_EFFECTS,
+                CollisionGate.KINETIC_SHIELDS),
                 CollisionGate.IMPLEMENTED,
                 "update this test with the issue that lands a behaviour");
         assertEquals(9, CollisionGate.values().length);
@@ -234,7 +236,7 @@ class CollisionConfigTest {
                 "caps.max_cells_per_patch", "64"), "c.properties", landed);
         String text = String.join("\n", load.describe());
         assertTrue(text.contains("gate.shipTerrainDamage = on (file)"), text);
-        assertTrue(text.contains("gate.kineticShields = off (default)  [not implemented: C5 #672]"), text);
+        assertTrue(text.contains("gate.shieldOnShield = off (default)  [not implemented: C6 #673]"), text);
         assertTrue(text.contains("caps.max_cells_per_patch = 64 (file)"), text);
         assertTrue(text.contains("caps.max_impact_speed = 100.0 m/s (default)"), text);
         assertTrue(text.contains("calibration = none (default): conversion refuses"), text);

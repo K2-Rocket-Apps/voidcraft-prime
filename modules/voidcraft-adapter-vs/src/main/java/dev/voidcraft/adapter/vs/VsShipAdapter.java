@@ -2080,6 +2080,13 @@ public final class VsShipAdapter {
                 } else {
                     applyWrench(physShip, frame.wrench(), view.centreOfMassInModel());
                 }
+                if (!frame.impulse().equals(Wrench.ZERO) && delta > 0.0
+                        && frameExpiry.firstStep(view.engineId(), frame.frameVersion())) {
+                    // Issue #672: a shield bubble's resistance is an impulse, applied as a force over this one step and
+                    // never again for this frame, however late the next frame is.
+                    applyWrench(physShip, new Wrench(frame.impulse().forceNewtons().scaled(1.0 / delta),
+                            frame.impulse().torqueNewtonMetres().scaled(1.0 / delta)), view.centreOfMassInModel());
+                }
             }
             if (flightRecorder != null) {
                 recordFlightStep(physShip, view, incarnation, frame, expired, weightSupport, brake,

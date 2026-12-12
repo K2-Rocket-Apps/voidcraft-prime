@@ -98,6 +98,19 @@ final class VsActuatorFrameExpiry {
         return expired;
     }
 
+    /**
+     * Whether the step {@link #expired} has just counted is the first one this frame version was applied on: the one
+     * step a frame's one-time impulse is applied (Issue #672). Physics thread, after {@code expired} for this ship.
+     *
+     * @param engineId the engine ship
+     * @param frameVersion the frame being applied
+     * @return true on that frame's first step only
+     */
+    boolean firstStep(long engineId, long frameVersion) {
+        Track track = tracks.get(engineId);
+        return track != null && track.frameVersion == frameVersion && track.steps == 1;
+    }
+
     /** Forgets a ship. Game thread; the map is concurrent. */
     void forget(long engineId) {
         tracks.remove(engineId);
