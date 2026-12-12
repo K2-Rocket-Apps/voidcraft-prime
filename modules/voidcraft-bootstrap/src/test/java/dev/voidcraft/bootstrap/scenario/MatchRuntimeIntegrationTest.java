@@ -220,6 +220,46 @@ class MatchRuntimeIntegrationTest {
         assertEquals(0, rig.runtime.faults());
     }
 
+    /** Issue #664: staging, the countdown and the reset each start the match's ships over as recovery. */
+    @Test
+    void theCountdownAndTheResetStartEveryMatchShipOverAsRecovery() {
+        dev.voidcraft.domain.collision.ContactEpisodeBook book =
+                new dev.voidcraft.domain.collision.ContactEpisodeBook(1, java.util.Set.of());
+        Rig rig = new Rig();
+        java.util.function.LongSupplier now = () -> rig.harness.systems.now().tick();
+        dev.voidcraft.bootstrap.collision.SoftContactGrants.install(() -> java.util.Optional.of(book), now);
+        try {
+            var grants = book.authorizations();
+            rig.start(OptionalInt.of(10));
+            rig.until(MatchState.COUNTDOWN, 6_000);
+            long countdown = now.getAsLong();
+            List<ShipKey> ships = List.of(rig.ship("Endeavour A1"), rig.ship("Endeavour B1"));
+            for (ShipKey ship : ships) {
+                var held = grants.grantsOf(ship, countdown).stream().filter(grant -> grant.cause()
+                        == dev.voidcraft.model.collision.ContactAuthorization.Cause.MATCH_STAGING).toList();
+                assertEquals(1, held.size(), "one staging grant: " + held);
+                assertTrue(held.get(0).grantedTick() >= countdown - 1,
+                        "the countdown granted it afresh: " + held + " at " + countdown);
+                assertEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.RECOVERY,
+                        grants.classify(ship, java.util.Optional.empty(), 3.0, countdown).kind());
+                assertEquals(dev.voidcraft.model.collision.ContactAuthorization.Kind.IMPACT,
+                        grants.classify(ship, java.util.Optional.empty(), 40.0, countdown).kind(),
+                        "a 40 m/s crash during the countdown is still a crash");
+            }
+            List<CrewSeat> seats = rig.seats();
+            rig.until(MatchState.ENDED, COUNTDOWN + 10 * 20 + 10);
+            long beforeReset = now.getAsLong();
+            resetsCleanly(rig, seats);
+            for (ShipKey ship : ships) {
+                assertTrue(grants.grantsOf(ship, now.getAsLong()).stream().anyMatch(grant -> grant.cause()
+                        == dev.voidcraft.model.collision.ContactAuthorization.Cause.MATCH_STAGING
+                        && grant.grantedTick() > beforeReset), "the reset ended her episodes and granted afresh");
+            }
+        } finally {
+            dev.voidcraft.bootstrap.collision.SoftContactGrants.install(java.util.Optional::empty, () -> 0);
+        }
+    }
+
     /** ADR-0120 D4 rule 6: a match nobody is connected to for 60 s is abandoned and reset, with no winner. */
     @Test
     void aMatchNobodyIsConnectedToIsAbandoned() {

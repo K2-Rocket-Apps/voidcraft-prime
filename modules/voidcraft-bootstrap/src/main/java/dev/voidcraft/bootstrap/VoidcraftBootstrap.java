@@ -1499,8 +1499,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
 
                         @Override
-                        public boolean exempt(ShipKey defender, ShipKey intruder, double closing, long now) {
-                            return barrierGrants.classify(defender, Optional.of(intruder), closing, now).kind()
+                        public boolean exempt(ShipKey defender, ShipKey intruder, double closing,
+                                double tiltDegrees, long now) {
+                            return barrierGrants.classify(defender, Optional.of(intruder), closing,
+                                    java.util.OptionalDouble.of(tiltDegrees), now).kind()
                                     != dev.voidcraft.model.collision.ContactAuthorization.Kind.IMPACT;
                         }
                     }, this::collisionConfig);

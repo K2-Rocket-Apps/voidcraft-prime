@@ -844,6 +844,12 @@ public final class MatchRuntime implements MatchControl {
             return;
         }
         transition(current, MatchState.COUNTDOWN, now, "every ship is built");
+        // Issue #664 (B6): the countdown starts every match ship clean. Whatever she touched while she was built and
+        // settled ends with an explicit terminal state, and she settles from here as recovery, not as a crash.
+        for (ShipKey ship : List.copyOf(current.sided)) {
+            guard(current, "end the contact episodes of " + ship + " at the countdown",
+                    () -> dev.voidcraft.bootstrap.collision.SoftContactGrants.matchStaged(ship));
+        }
         // ADR-0122: staging's own work per tick (the run's series) is logged here; the whole server tick is logged
         // once the transition tick has been measured too (recordWholeTick).
         LOGGER.info("match {} staging work: {}", current.number, current.run.metrics().summary());

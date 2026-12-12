@@ -171,7 +171,7 @@ class KineticShieldBarrierTest {
         }
 
         @Override
-        public boolean exempt(ShipKey defender, ShipKey intruder, double closing, long now) {
+        public boolean exempt(ShipKey defender, ShipKey intruder, double closing, double tiltDegrees, long now) {
             return exempt;
         }
 

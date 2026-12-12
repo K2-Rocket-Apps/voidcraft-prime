@@ -51,6 +51,11 @@ public final class ContactAuthorizations {
     public static final double SUPPORT_TOLERANCE = 10.0;
     /** The closing-speed tolerance of a controlled approach (bay recovery, tractor DOCK), m/s. */
     public static final double CONTROLLED_TOLERANCE = 5.0;
+    /**
+     * Issue #664 section 3.2: a controlled contact (bay recovery, tractor DOCK) must also be aligned. The two ships'
+     * up axes may differ by at most this many degrees; heading is free, as a craft may be docked turned.
+     */
+    public static final double CONTROLLED_TILT_DEGREES = 30.0;
 
     /** Which bodies a grant covers, besides its own ship. */
     public sealed interface Scope permits AnyBody, World, Ship {
@@ -299,11 +304,31 @@ public final class ContactAuthorizations {
      * @return the decision to store on the episode
      */
     public ContactAuthorization classify(ShipKey a, Optional<ShipKey> b, double closingSpeed, long now) {
+        return classify(a, b, closingSpeed, java.util.OptionalDouble.empty(), now);
+    }
+
+    /**
+     * Classify a contact that is about to open an episode, knowing how far the two ships' up axes differ.
+     *
+     * @param a participant A
+     * @param b participant B, empty for terrain
+     * @param closingSpeed the closing speed at first contact, m/s
+     * @param tiltDegrees the angle between the two ships' up axes, empty when not measured (terrain, or unknown):
+     *     a {@code CONTROLLED} grant then does not apply, because a dock it cannot see aligned is not a dock
+     * @param now the simulation tick
+     * @return the decision to store on the episode
+     */
+    public ContactAuthorization classify(ShipKey a, Optional<ShipKey> b, double closingSpeed,
+            java.util.OptionalDouble tiltDegrees, long now) {
         double speed = Double.isFinite(closingSpeed) ? Math.abs(closingSpeed) : Double.MAX_VALUE;
+        boolean aligned = tiltDegrees.isPresent() && Double.isFinite(tiltDegrees.getAsDouble())
+                && tiltDegrees.getAsDouble() <= CONTROLLED_TILT_DEGREES;
         Grant within = null;
         Grant over = null;
         for (Grant grant : applicable(a, b, now)) {
-            if (speed <= grant.tolerance()) {
+            boolean inTolerance = speed <= grant.tolerance()
+                    && (grant.cause().kind() != ContactAuthorization.Kind.CONTROLLED || aligned);
+            if (inTolerance) {
                 if (within == null || grant.tolerance() > within.tolerance()) {
                     within = grant;
                 }

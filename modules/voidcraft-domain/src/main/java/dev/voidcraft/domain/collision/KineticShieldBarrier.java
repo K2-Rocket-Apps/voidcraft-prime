@@ -50,17 +50,18 @@ import java.util.function.Supplier;
  * A's bubble, the ellipsoid {@link ShieldBubbleShape#around} fits round her field box, which is where weapons meet the
  * shield and what clients draw. The test looks {@link #LOOKAHEAD_SECONDS} ahead along their relative motion, so a fast
  * hull is met before it is through the shell. A hull whose centre of mass is already inside the bubble is inside it
- * (it launched from there, or got through an overloaded face) and is not resisted, as a shot fired from inside is not.
+ * (it launched from there, or got through an overloaded face) and is not resisted, as a shot fired from inside is not;
+ * a hull the bubble was holding a moment ago is still an intruder, even if its centre has crept across the shell.
  *
- * <p><b>The law.</b> The resistance cancels the closing speed {@code v} along the bubble's outward normal at the contact,
- * and nothing more: it is perfectly inelastic, so the pair's kinetic energy can only fall. The energy that takes is the
- * pair's normal kinetic energy {@code mu v^2 / 2} ({@code mu} the reduced mass), converted to EU by the server's one
- * calibration ({@link MechanicalToGameEnergy}, layer {@link CollisionLayerKind#SHIELD}) and spent from the face through
- * the shield system's own impact accounting ({@code planImpact}/{@code commitImpact}): drain, heat, collapse and
- * recovery follow the existing rules. When the face's charge holds all of it, the closing speed goes to zero. When it
- * does not, the face collapses by the existing collapse rule and the hull keeps the speed the absorbed energy could not
- * take, {@code sqrt(v^2 - 2 E / mu)}, which is the ordinary hull contact's (C2's) remaining energy. Nothing is
- * returned as rebound, so no rebound energy is ever counted again as hull damage.
+ * <p><b>The law.</b> The resistance cancels the closing speed {@code v} along the bubble's outward normal at the
+ * contact, and nothing more: it is perfectly inelastic, so the pair's kinetic energy can only fall. The energy that
+ * takes is the pair's normal kinetic energy {@code mu v^2 / 2} ({@code mu} the reduced mass), converted to EU by the
+ * server's one calibration ({@link MechanicalToGameEnergy}, layer {@link CollisionLayerKind#SHIELD}) and spent from the
+ * face through the shield system's own impact accounting ({@code planImpact}/{@code commitImpact}): drain, heat,
+ * collapse and recovery follow the existing rules. When the face's charge holds all of it, the closing speed goes to
+ * zero. When it does not, the face collapses by the existing collapse rule and the hull keeps the speed the absorbed
+ * energy could not take, {@code sqrt(v^2 - 2 E / mu)}, which is the ordinary hull contact's (C2's) remaining energy.
+ * Nothing is returned as rebound, so no rebound energy is ever counted again as hull damage.
  *
  * <p><b>The force.</b> The impulse {@code mu (v - v')} is applied along the normal at both centres of mass, equal and
  * opposite, as each ship's {@code ActuatorFrame} one-time impulse: the physics thread applies it on the first step it
@@ -120,9 +121,10 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
          * @param defender the bubble's ship
          * @param intruder the hull's ship
          * @param closing the closing speed, m/s
+         * @param tiltDegrees the angle between the two ships' up axes, for a dock's alignment
          * @param now the simulation tick
          */
-        boolean exempt(ShipKey defender, ShipKey intruder, double closing, long now);
+        boolean exempt(ShipKey defender, ShipKey intruder, double closing, double tiltDegrees, long now);
     }
 
     /** One planned face drain. */
@@ -240,6 +242,15 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
                 .map(side -> own.get().regions().get(side))
                 .filter(face -> face != null && face.enabled() && !face.emitters().isEmpty())
                 .map(face -> ShieldFrequencyMath.clampDeciGhz(ShieldFrequencyMath.toDeciGhz(face.frequency())));
+    }
+
+    /** @return the angle between two ships' up axes, in degrees */
+    static double tilt(Body a, Body b) {
+        ModelVector up = new ModelVector(0, 1, 0);
+        WorldVector upA = a.kinematics().frame().rotation().rotate(up);
+        WorldVector upB = b.kinematics().frame().rotation().rotate(up);
+        double cosine = upA.dot(upB) / Math.max(1.0e-12, upA.length() * upB.length());
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, cosine))));
     }
 
     /** @return whether a face can resist anything */
@@ -377,7 +388,7 @@ public final class KineticShieldBarrier implements ExternalWrenchSource {
             return new Contact(defender.ship(), intruder.ship(), geometry.region, closing, 0, 0, 0, 0.0, closing,
                     Result.FACE_DOWN, now);
         }
-        if (world.exempt(defender.ship(), intruder.ship(), closing, now)) {
+        if (world.exempt(defender.ship(), intruder.ship(), closing, tilt(a, b), now)) {
             exempted++;
             return new Contact(defender.ship(), intruder.ship(), geometry.region, closing, 0, 0, 0, 0.0, closing,
                     Result.EXEMPT, now);

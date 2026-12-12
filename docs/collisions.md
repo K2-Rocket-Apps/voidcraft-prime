@@ -451,10 +451,10 @@ the ship holds as `grants #664: ...`.
 | `RECOVERY` (`TELEPORTED`, `DIMENSION_CHANGED`, `NEW_INCARNATION`) | A2's tracker refusing a step for that reason (`/vs teleport`, `space go`, a dimension change); a scenario turning a ship in place; `WarpRuntime` letting a held hull go; `PlanetRuntime` ending an arrival's crew hold | any body | 12 m/s | as above |
 | `RECOVERY` (`INITIAL_OVERLAP`) | A2 seeing a ship begin a step in overlap with a body it was never seen to reach; **once per ship per boot** until a teleport, dimension change or new incarnation | that body only | 12 m/s | as above |
 | `RECOVERY` (`BAY_LAUNCH`) | `HangarService` when a launch completes | her carrier only | 12 m/s | as above |
-| `RECOVERY` (`MATCH_STAGING`) | `MatchRuntime` when a ship is sided at staging; at reset her open episodes end `FORGOTTEN` first | any body | 12 m/s | as above |
+| `RECOVERY` (`MATCH_STAGING`) | `MatchRuntime` when a ship is sided at staging, again when the countdown starts and again at reset; each time her open episodes end `FORGOTTEN` first | any body | 12 m/s | as above |
 | `SUPPORTED` (`SPAWN_PAD`, `DRYDOCK`) | a scenario, spawn or drydock clamp letting a held ship go (`holdStill(false)`) | the world | 10 m/s (a 4 m drop is 8.9 m/s) | seen clear of everything (lifted off) as above, or 600 ticks |
-| `CONTROLLED` (`BAY_RECOVERY`) | `HangarService` each tick a recovery runs | craft and carrier | 5 m/s | 40 ticks after the last refresh |
-| `CONTROLLED` (`TRACTOR_DOCK`) | a tractor link latching or changing into DOCK | emitter ship and that target | 5 m/s | that link leaving DOCK or ending (12,000 ticks at most) |
+| `CONTROLLED` (`BAY_RECOVERY`) | `HangarService` each tick a recovery runs | craft and carrier | 5 m/s and up axes within 30° | 40 ticks after the last refresh |
+| `CONTROLLED` (`TRACTOR_DOCK`) | a tractor link latching or changing into DOCK | emitter ship and that target | 5 m/s and up axes within 30° | that link leaving DOCK or ending (12,000 ticks at most) |
 
 Rules: a grant only ever removes impact work, only for its ship and scope, only until it ends, and only while the
 closing speed at first contact is at or under its tolerance. Above it the episode is an **impact** with
@@ -470,17 +470,28 @@ never persisted or replicated, written by server systems through `SoftContactGra
 player command reaches it. Bounded: 8 grants a ship, 4,096 ships, O(grants of the two participants) per opened
 episode, and a settle pass over ships holding a grant only.
 
+A `CONTROLLED` contact must also be aligned: the two ships' up axes at first contact (from the witness's own pre-contact
+frames) may differ by at most `CONTROLLED_TILT_DEGREES` (30°). Heading is free, because a craft may be docked turned.
+An alignment nobody measured (terrain, or an unknown frame) does not authorize a dock. Kinetic shields (#672) ask the
+same question with the two hulls' frames, so a docking craft passes her carrier's raised bubble only slowly and level.
+
 Known limits: a recovering ship (at most 200 ticks) takes no damage from any body closing at 12 m/s or less (the issue
 asks for "no impact energy from any overlap"); a pad or clamp grant covers the whole world, not a region, for 10 m/s
-or less until she is seen clear of everything; `CONTROLLED` checks relative speed but not alignment (issue section 3.2
-asks for both); match countdown has no hook of its own (staging and reset do).
+or less until she is seen clear of everything.
 
 Verification: `ContactAuthorizationTest` (every rule positive and negative, the 60 m/s dock, a third body ramming a
 recovering ship, expiry by observed state and by timer, a soft contact followed by a real hit on the same pair, a
 repeated overlap granted once, resting ships purging expired grants, per-target DOCK revocation, the codec and a later
 boot, schema 1, the inspector, bounds).
-The live list in #664 section 7 (sandbox, spawn, hangar, capture, copy, teleport, restart, match) needs the A6 range's
-cases and has not been run yet.
+Alignment: `aDockIsControlledOnlyWhileTheShipsAreAligned`. Integration, over every production system in process:
+`HangarServiceTest.issue664ALaunchAndARecoveryAreSoftOnlyAgainstHerCarrierAndOnlySlowly` (a bay launch is recovery
+against her carrier only, a recovery is controlled only slow and level, a 60 m/s launch and a third ship are impacts),
+`CaptureScenarioIntegrationTest.theCapturesDockAloneIsAControlledContact` (the capture's DOCK grants its pair, its TOW
+grants nothing, and no DOCK grant outlives its link) and
+`MatchRuntimeIntegrationTest.theCountdownAndTheResetStartEveryMatchShipOverAsRecovery` (staging, countdown and reset each
+end the ships' episodes and grant afresh; a 40 m/s crash in the countdown is still a crash).
+The live list in #664 section 7 (sandbox, spawn, hangar, capture, copy, teleport, restart, match, `timescale 0.25`)
+needs the A6 range's cases and has not been run: live Minecraft testing was skipped at the owner's request.
 
 
 ## Kinetic shields (Issue #672, C5)
