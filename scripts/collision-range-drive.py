@@ -199,7 +199,9 @@ def main():
                                              stdout=(OUT / f"xvfb-{tag}.log").open("w"), stderr=subprocess.STDOUT))
             camera = RUN / "collision-camera"
             camera.mkdir(exist_ok=True)
-            (camera / "options.txt").write_text("onboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:8\n")
+            (camera / "options.txt").write_text("onboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:8\n"
+                                               "tutorialStep:none\njoinedFirstServer:true\nchatVisibility:2\n"
+                                               "skipMultiplayerWarning:true\n")
             env = dict(os.environ, DISPLAY=display)
             children.append(subprocess.Popen(["./gradlew", "runClient", "--no-daemon", "--console=plain",
                                                "--args=--gameDir " + str(camera) + " --username CollisionCamera"
@@ -359,9 +361,9 @@ class FrameRecorder:
 
 MANIFEST = {}
 # COLLISION_VIDEO=1 (with COLLISION_CLIENT=1): where the camera stands for each case, side-on to the impact.
-GROUND_VIEW = "-26 92 -14 facing 0 84 0"
-SHIP_VIEW = "-38 86 22 facing 0 80 24"
-WALL_VIEW = "-38 86 34 facing 0 80 36"
+GROUND_VIEW = "-15 87 -9 facing 0 82 0"
+SHIP_VIEW = "-26 84 22 facing 0 80 24"
+WALL_VIEW = "-26 84 34 facing 0 80 36"
 CAMERA_POSE = {"drop": GROUND_VIEW, "rest": GROUND_VIEW, "a1-ground": GROUND_VIEW, "a2-ground": GROUND_VIEW,
                "a4-ground": GROUND_VIEW, "a2-ships": SHIP_VIEW, "a4-ships": SHIP_VIEW, "a1-ships": SHIP_VIEW,
                "miss": SHIP_VIEW, "a2-wall": WALL_VIEW, "a2-thin": WALL_VIEW, "a1-wall": WALL_VIEW,

@@ -51,7 +51,6 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     private final Map<ShipHandle, Set<BlockPos>> dirty = new HashMap<>();
     private final Map<ShipHandle, BlockRegion> regions = new HashMap<>();
     private final Map<ShipHandle, String> fullDigests = new HashMap<>();
-    private boolean censusOverflow;
     /** Dirty cells the census follows between two ticks; above a carve's largest removal (#666). */
     private static final int CENSUS_DIRTY_CELLS = 16_384;
 
@@ -108,10 +107,14 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         contacts = new VsNativeContacts(8192, ships::physicsStep);
         ships.blocks().addStructureListener(change -> {
             if (!census.containsKey(change.ship())) { return; }
-            if (change.region().cellCount() > CENSUS_DIRTY_CELLS) { censusOverflow = true; return; }
             Set<BlockPos> pending = dirty.computeIfAbsent(change.ship(), key -> new HashSet<>());
+            if (change.region().cellCount() + pending.size() > CENSUS_DIRTY_CELLS) {
+                // A change too broad to follow cell by cell (a 5,000-block carve's bounding box): count the ship
+                // again once, from the world, on her next census (bounded by the 1,000,000-cell extent limit).
+                recount(change.ship());
+                return;
+            }
             for (BlockPos at : BlockPos.betweenClosed(pos(change.region().min()), pos(change.region().max()))) {
-                if (pending.size() >= CENSUS_DIRTY_CELLS) { censusOverflow = true; break; }
                 pending.add(at.immutable());
             }
         });
@@ -199,10 +202,15 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         return "collision fixture=" + request.kind() + " blocks=" + plan.size() + " dimension=" + dimension;
     }
 
+    private void recount(ShipHandle ship) {
+        census.remove(ship);
+        dirty.remove(ship);
+        fullDigests.remove(ship);
+    }
+
     @Override
     public Blocks blocks(Body body) {
         requireThread();
-        if (censusOverflow) { throw new IllegalStateException("collision census dirty budget exceeded"); }
         ServerLevel level = level(body.frame().dimension());
         Map<BlockPos, BlockState> states = census.computeIfAbsent(body.ship(), key -> {
             if (body.extent().cellCount() > 1000000) {
@@ -257,7 +265,6 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         regions.clear();
         fullDigests.clear();
         dirty.clear();
-        censusOverflow = false;
     }
 
     @Override public List<Observation> drain() { return observations.drain(); }
