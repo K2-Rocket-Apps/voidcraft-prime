@@ -650,3 +650,71 @@ lastRefusal=`, then each episode's split (`split <rule> retained= pressure= joul
 - Live: `scripts/collision-range-smoke.sh c2-ram-plate-40 c2-ram-armor-40 c2-ram-plate-2` rams a plate hull at 40 m/s
   into a resting plate hull (both must commit), into a belt-armour hull (the plate rammer must take more) and at
   2 m/s (nothing commits), judged from `collision stats`.
+
+## Collision events and effects (Issue #683, E1)
+
+A committed collision is drawn on the struck hull, from authoritative outcomes only.
+
+- **Cue.** In P8, once a slice committed, `GroundCrashDriver` and `ShipCrashDriver` offer one `CollisionCue` per
+  committed hull to `CollisionCueBook`. A rolled-back, refused or protected slice offers none. A cue carries:
+  - the ship key and the episode;
+  - the kind: `CRUSH`, or `SCRAPE` for a C9 wear slice;
+  - the ship-local anchor: the centroid of the cells the slice took, or the patch centroid when it took none;
+  - the struck face's outward normal;
+  - a band from the committed joules: `LIGHT` < 1 MJ ≤ `MODERATE` < 10 MJ ≤ `HEAVY` < 100 MJ ≤ `SEVERE`;
+  - for a scrape, a track end up to 6 m along the way the hull slid.
+- **Book cap.** The book holds 64 cues a tick. Past that a decorative cue is dropped first, then the newest, and
+  every drop is counted.
+- **Wire.** `CollisionEventWire`, `voidcraft:collision_event`, server to client: a version byte, then 1 to 16
+  events. Each event carries the client-facing ship id, never the server key, and the episode's generation and
+  ordinal. Ship-local points are doubles: shipyard coordinates sit near 28 million, where a float resolves only 2 m.
+  The decoder refuses:
+  - a wrong version;
+  - a bad ordinal;
+  - a non-finite coordinate;
+  - a normal that is not unit length;
+  - a track end on anything but a scrape;
+  - a short or long buffer;
+  - anything over 1,522 bytes.
+- **Who is sent it.** `CollisionEventProjection` (bootstrap) drains the book every server tick. It sends each player
+  in the ship's dimension within 160 m of the anchor at most 16 events a tick (`overflow` counts the rest). A ship
+  her stealth field hides is not shown to anyone who is not aboard her, the same rule as ADR-0148's hull field
+  events. The D1 crack overlays (`DentProjection`) now follow that rule too. Nothing is replayed to a late joiner;
+  the world already shows the damage.
+- **Drawing.** `CollisionEffectsClient` carries the anchor into the world with the ship's current render transform,
+  so a burst lands on a moving, turning hull.
+  - `CollisionEffectPlan` asks for at most 16 particles an event: sparks and smoke for a crush; for a scrape, sparks
+    at up to 8 points along the track.
+  - The particles come out of the shared hull-spark budget (`HullImpactSparkBudget`, capped per tick by the
+    graphics preset's `hullSparksPerTick`), so a burst of collisions costs no more than a burst of weapon hits.
+  - The layout is seeded by the event, so two clients draw the same burst.
+  - A shield contact and an absorbed blow ask for nothing here. Their own presentations draw them when C5 and C7
+    send those kinds.
+  - The first 64 effects of a session are logged on `voidcraft/collision` (`collision vfx CRUSH HEAVY ship=…
+    at=(…) particles=…`), as evidence of where they were drawn.
+- **Kill switch.** `-Dvoidcraft.collisionVfx=off` draws nothing and changes nothing else.
+- **Diagnostics.** `collision stats` prints `collision cues #683: offered= dropped= drained= pending=; sent= bytes=
+  overflow= unplaced=` and the dent presenter's line.
+
+### Verification
+
+- `CollisionEventWireTest`: a full batch of every kind round-trips under its ceiling, and a shipyard anchor keeps its
+  half block. A wrong version, too many events, a bad kind, a non-unit normal, a NaN, a stray track end, and a short,
+  long or oversized buffer are each refused.
+- `CollisionCueBookTest`: a 100-contact burst keeps 64 cues and every crush over every scuff; a full book refuses
+  and counts.
+- `CollisionEffectPlanTest`: no kind or band asks for more than 16 particles; a crush gets only its grant and bursts
+  out through the struck face; a scrape trail runs from its anchor to its end over 8 points; the same event gives
+  the same burst.
+- `GroundCrashDriverIntegrationTest`: a hard landing gives one crush cue at the keel facing down, and a belly slide
+  gives scrape cues whose tracks run the way the hull slid.
+- Live: the filmed collision range run carries a real client. Its log holds the drawn effects and the server's
+  `collision stats` holds what was sent.
+
+### Not yet covered
+
+- `BREACH` and `CONTACT_CUE` are defined but not yet emitted. `SHIELD_CONTACT` and `FIELD_ABSORB` wait for C5 and
+  C7.
+- Frame-time percentiles with effects on and off on an Endeavour and a Tempest crush.
+- The renderer matrix (vanilla, Sodium, Iris) needs a real GPU display, not this container's Xvfb.
+- A graphics-page switch: only the system property turns the effects off for now.

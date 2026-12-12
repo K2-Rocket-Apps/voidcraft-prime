@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.server.MinecraftServer;
@@ -39,9 +41,18 @@ public final class DentProjection {
     private final VsShipAdapter ships;
     private final DentPresenter presenter;
     private final Map<ShipKey, ShipHandle> handles = new HashMap<>();
+    private final BiPredicate<ShipKey, UUID> hidden;
 
-    public DentProjection(MinecraftServer server, VsShipAdapter ships, DamageState damage) {
+    /**
+     * @param server the server
+     * @param ships the ship adapter
+     * @param damage the authoritative integrity
+     * @param hidden whether a ship is hidden from a player: a stealthed ship's dents are not sent to outsiders
+     */
+    public DentProjection(MinecraftServer server, VsShipAdapter ships, DamageState damage,
+            BiPredicate<ShipKey, UUID> hidden) {
         this.server = Objects.requireNonNull(server, "server");
+        this.hidden = Objects.requireNonNull(hidden, "hidden");
         this.ships = Objects.requireNonNull(ships, "ships");
         Objects.requireNonNull(damage, "damage");
         this.presenter = new DentPresenter(new DentPresenter.Source() {
@@ -86,7 +97,7 @@ public final class DentProjection {
                 double dx = player.getX() - world.x();
                 double dy = player.getY() - world.y();
                 double dz = player.getZ() - world.z();
-                if (dx * dx + dy * dy + dz * dz <= range) {
+                if (dx * dx + dy * dy + dz * dz <= range && !hidden.test(mark.ship(), player.getUUID())) {
                     player.connection.send(packet);
                 }
             }

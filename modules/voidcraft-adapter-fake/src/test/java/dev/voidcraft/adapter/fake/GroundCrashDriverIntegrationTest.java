@@ -96,6 +96,8 @@ class GroundCrashDriverIntegrationTest {
     @Test
     void aHardLandingCrushesTheKeelAndSettlesExactlyTheWorkItUsed() {
         Rig rig = new Rig(config(true, true), 60, 20_000);
+        var cues = new dev.voidcraft.domain.collision.CollisionCueBook();
+        rig.driver.cues(cues);
         rig.crash();
         EpisodeRecord before = rig.episode();
         long pending = before.ledger().pending();
@@ -115,6 +117,15 @@ class GroundCrashDriverIntegrationTest {
         assertEquals(1, slice.calibrationVersion());
         // Every crushed cell is in the witnessed keel layer or above it, never outside the hull.
         rig.driver.recent().forEach(outcome -> assertTrue(outcome.cells() >= 0));
+        // Issue #683 (E1): one committed slice is one crush cue at the keel, facing down out of the hull.
+        var shown = cues.drain();
+        assertEquals(1, shown.size(), cues.describe());
+        var cue = shown.get(0);
+        assertEquals(dev.voidcraft.model.collision.CollisionCue.Kind.CRUSH, cue.kind());
+        assertEquals(rig.handle.ship(), cue.ship());
+        assertEquals(-1, cue.normal().y(), 1e-9);
+        assertTrue(cue.anchor().y() >= 0 && cue.anchor().y() < 3, "at the keel: " + cue.anchor());
+        assertTrue(cues.drain().isEmpty(), "drained once");
     }
 
     private static CollisionConfig scrapes() {
@@ -125,10 +136,13 @@ class GroundCrashDriverIntegrationTest {
     @Test
     void aBellySlideWearsTheKeelLayerAndNothingAboveIt() {
         Rig rig = new Rig(scrapes(), 1.5, 20_000);
+        var cues = new dev.voidcraft.domain.collision.CollisionCueBook();
+        rig.driver.cues(cues);
         rig.crash();
         for (int tick = 0; tick < 4; tick++) {
             rig.tick();
         }
+        cues.drain();
         int intact = rig.state.integrityCount(rig.ship);
         for (int step = 0; step < 20; step++) {
             rig.slide(30 - step, 29 - step, 20_000 * 9.81 * 0.05 * 12); // a hard belly slide: 12 g on the keel
@@ -143,6 +157,11 @@ class GroundCrashDriverIntegrationTest {
         var ledger = rig.episodeOrRecent().ledger();
         assertEquals(ledger.generated(), ledger.pending() + ledger.reserved() + ledger.consumed()
                 + ledger.releasedTotal(), "the ledger balances");
+        // Issue #683 (E1): the wear is shown as scrape cues whose tracks run along the slide, +x.
+        var scraped = cues.drain().stream()
+                .filter(cue -> cue.kind() == dev.voidcraft.model.collision.CollisionCue.Kind.SCRAPE).toList();
+        assertTrue(!scraped.isEmpty(), cues.describe());
+        scraped.forEach(cue -> assertTrue(cue.pathEnd().orElseThrow().x() > cue.anchor().x(), cue.toString()));
     }
 
     @Test
@@ -153,7 +172,7 @@ class GroundCrashDriverIntegrationTest {
         assertTrue(armor < plate, "capital armor's track is shallower: armor " + armor + " plate " + plate);
     }
 
-    /** Integrity points the keel lost over the belly slide of {@link #aBellySlideWearsTheKeelLayerAndNothingAboveIt}. */
+    /** Integrity points the keel lost over {@link #aBellySlideWearsTheKeelLayerAndNothingAboveIt}'s slide. */
     private static long keelLoss(BlockTypeId keel) {
         Rig rig = new Rig(scrapes(), 1.5, 20_000, keel);
         rig.crash();

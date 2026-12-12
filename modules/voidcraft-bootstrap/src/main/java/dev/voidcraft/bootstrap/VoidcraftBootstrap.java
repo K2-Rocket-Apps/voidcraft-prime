@@ -509,6 +509,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.presentation.EmissiveStateProjection emissive;
     /** Issue #677 (D1): dented and crushed cells shown to nearby players as crack overlays. */
     private volatile dev.voidcraft.bootstrap.presentation.DentProjection dents;
+    /** Issue #683 (E1): committed collision cues the crash drivers offer, drained by {@link #collisionEvents}. */
+    private volatile dev.voidcraft.domain.collision.CollisionCueBook collisionCues;
+    private volatile dev.voidcraft.bootstrap.presentation.CollisionEventProjection collisionEvents;
     /** Issue #716: the flak turrets' shots and lay, for the client's turret renderer; presentation only. */
     private volatile dev.voidcraft.bootstrap.weapon.FlakTurretPresentation flakTurrets;
     private volatile dev.voidcraft.bootstrap.weapon.FlakImpactPresentation flakImpacts;
@@ -1397,8 +1400,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
             shipCrash = new dev.voidcraft.domain.collision.ShipCrashDriver(contactEpisodes.book(),
                     contactEpisodes.coordinator(), this::collisionConfig,
                     new dev.voidcraft.domain.collision.ShipContactColumns(collisionGeometry), crushIngress);
+            // Issue #683 (E1): both drivers offer each committed slice as a presentation cue.
+            collisionCues = new dev.voidcraft.domain.collision.CollisionCueBook();
+            groundCrash.cues(collisionCues);
+            shipCrash.cues(collisionCues);
             dev.voidcraft.domain.collision.GroundCrashDriver crashLines = groundCrash;
-            // Issue #670 (C3): every ram's split, protection refusal and commit on voidcraft/collision, server-side only.
+            // Issue #670 (C3): every ram's split, protection refusal and commit on voidcraft/collision, server side
+            // only.
             org.slf4j.Logger collisionAudit = LoggerFactory.getLogger("voidcraft/collision");
             shipCrash.useAuditor(outcome -> collisionAudit.info("ram {} tick {}: {} joulesA={} joulesB={}"
                     + " cellsA={} cellsB={}", outcome.episode(), outcome.tick(), outcome.what(),
@@ -1414,6 +1422,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 var rams = ramLines.recent();
                 rams.subList(Math.max(0, rams.size() - 6), rams.size())
                         .forEach(outcome -> lines.add("  " + outcome));
+                var events = collisionEvents;
+                lines.add(events == null ? "collision events #683: not running" : events.describe());
+                var shownDents = dents;
+                lines.add(shownDents == null ? "dents #677: not running" : shownDents.describe());
                 return lines;
             });
         }
@@ -3171,7 +3183,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glowProjection =
                 new dev.voidcraft.bootstrap.presentation.EmissiveStateProjection(server, ships);
         emissive = glowProjection;
-        dents = new dev.voidcraft.bootstrap.presentation.DentProjection(server, ships, damageState);
+        // A stealthed ship's dents and collision effects are kept from everyone not aboard her (ADR-0148 D5).
+        java.util.function.BiPredicate<ShipKey, java.util.UUID> hiddenFromPlayer = (ship, player) -> {
+            var defense = hullFieldReplication;
+            return defense != null && defense.hiddenFrom(ship, player);
+        };
+        dents = new dev.voidcraft.bootstrap.presentation.DentProjection(server, ships, damageState, hiddenFromPlayer);
+        dev.voidcraft.domain.collision.CollisionCueBook cueBook = collisionCues;
+        collisionEvents = cueBook == null ? null
+                : new dev.voidcraft.bootstrap.presentation.CollisionEventProjection(server, ships, cueBook,
+                        hiddenFromPlayer);
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 glowProjection.forget(transition.after().ship());
@@ -4384,6 +4405,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (dentProjection != null) {
             dentProjection.tick();
         }
+        dev.voidcraft.bootstrap.presentation.CollisionEventProjection collisionEventSender = collisionEvents;
+        if (collisionEventSender != null) {
+            collisionEventSender.tick();
+        }
         SimulationClock clock = simulationClock;
         if (clock != null && !clock.steppedThisTick()) {
             return;
@@ -4812,6 +4837,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             residencyAdapter = null;
             emissive = null;
             dents = null;
+            collisionEvents = null;
             flakTurrets = null;
             flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
@@ -5107,6 +5133,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             residencyAdapter = null;
             emissive = null;
             dents = null;
+            collisionEvents = null;
             flakTurrets = null;
             flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;

@@ -19,7 +19,8 @@ public final class CollisionFixtures {
     }
 
     public static List<Cell> terrain(String kind) {
-        if (!Set.of("stone", "bedrock", "dirt", "slab", "step", "ramp", "wall", "overhang", "thin", "water").contains(kind)) {
+        if (!Set.of("stone", "bedrock", "dirt", "slab", "step", "ramp", "wall", "overhang", "thin", "water")
+                .contains(kind)) {
             throw new IllegalArgumentException("unknown collision terrain: " + kind);
         }
         List<Cell> cells = new ArrayList<>();

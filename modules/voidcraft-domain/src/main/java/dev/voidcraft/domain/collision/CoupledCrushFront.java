@@ -160,7 +160,8 @@ public final class CoupledCrushFront {
 
     /** {@code step * weight / total}, rounded half up (the odd joule of an even split goes to A). */
     private static long roundedShare(long step, long weight, long total) {
-        java.math.BigInteger product = java.math.BigInteger.valueOf(step).multiply(java.math.BigInteger.valueOf(weight));
+        java.math.BigInteger product = java.math.BigInteger.valueOf(step)
+                .multiply(java.math.BigInteger.valueOf(weight));
         java.math.BigInteger[] qr = product.divideAndRemainder(java.math.BigInteger.valueOf(total));
         long q = qr[0].longValueExact();
         return qr[1].shiftLeft(1).compareTo(java.math.BigInteger.valueOf(total)) >= 0 ? q + 1 : q;

@@ -113,6 +113,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.transporter.TransporterClient.registerAll();
         dev.voidcraft.adapter.fabric.client.transporter.TransportEffects.registerAll();
         dev.voidcraft.adapter.fabric.client.defense.HullFieldClient.registerAll();
+        // Issue #683 (E1): committed collisions drawn as bounded particle bursts on the struck hull.
+        dev.voidcraft.adapter.fabric.client.collision.CollisionEffectsClient.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
         // ADR-0136: Lumen, the ship computer: its channel, the Computer Station screen, the overlay and push-to-talk.
         dev.voidcraft.adapter.fabric.client.computer.LumenClientRegistrations.registerAll();

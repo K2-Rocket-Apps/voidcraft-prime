@@ -77,6 +77,7 @@ public final class ShipCrashDriver {
 
     private record Staged(EpisodeId episode, SliceRef slice, List<Part> parts) { }
 
+    private CollisionCueBook cues;
     private final ContactEpisodeBook book;
     private final ContactSliceCoordinator coordinator;
     private final Supplier<CollisionConfig> config;
@@ -523,6 +524,15 @@ public final class ShipCrashDriver {
     }
 
     /** P8: settle every staged two-sided slice through the coordinator. */
+    /**
+     * Issue #683 (E1): where committed slices are offered as presentation cues; null shows nothing.
+     *
+     * @param book the cue book
+     */
+    public void cues(CollisionCueBook book) {
+        this.cues = book;
+    }
+
     @CalledIn(TickPhase.P8_COMMIT)
     public void commit(TickStamp tick) {
         long now = tick.tick();
@@ -557,6 +567,14 @@ public final class ShipCrashDriver {
                     }
                     record(now, slice.episode(), "committed " + result.detail(), result.consumedA(),
                             result.consumedB(), crushedA, crushedB);
+                    if (cues != null) {
+                        for (Part part : slice.parts()) {
+                            if (result.committed().contains(ship(slice.episode(), part.sideA()))) {
+                                long joules = part.sideA() ? result.consumedA() : result.consumedB();
+                                CollisionCueBook.of(part.contact(), joules, now).ifPresent(cues::offer);
+                            }
+                        }
+                    }
                     adopt(slice, result);
                 }
                 case ROLLED_BACK -> {

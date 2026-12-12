@@ -26,7 +26,7 @@ public final class SoftContactGrants {
      * ends sooner once she is seen clear of everything (lifted off).
      */
     public static final long SUPPORT_TICKS = 600;
-    /** How long a controlled-approach grant lasts after its last refresh, ticks: a refreshed grant, not a standing one. */
+    /** How long a controlled-approach grant lasts after its last refresh, ticks: refreshed, never standing. */
     public static final long CONTROLLED_TICKS = 40;
 
     private static volatile Supplier<Optional<ContactEpisodeBook>> book = Optional::empty;
@@ -48,7 +48,8 @@ public final class SoftContactGrants {
     }
 
     /**
-     * A ship let go onto her pad, pylons or clamps: the world under her, at {@link ContactAuthorizations#SUPPORT_TOLERANCE}.
+     * A ship let go onto her pad, pylons or clamps: the world under her, at
+     * {@link ContactAuthorizations#SUPPORT_TOLERANCE}.
      *
      * @param ship the ship
      * @param cause {@code SPAWN_PAD} or {@code DRYDOCK}
@@ -60,8 +61,8 @@ public final class SoftContactGrants {
     }
 
     /**
-     * A ship created, launched, staged or moved in place: any body, at {@link ContactAuthorizations#RECOVERY_TOLERANCE},
-     * until she is seen settled.
+     * A ship created, launched, staged or moved in place: any body, at
+     * {@link ContactAuthorizations#RECOVERY_TOLERANCE}, until she is seen settled.
      *
      * @param ship the ship
      * @param cause a recovery cause

@@ -1029,6 +1029,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - **Collision diagnostics** (Issue #662, A9): `/voidcraftdev inspect collision <ship> [episode]` and
   `/voidcraftdev collision stats [reset]` read bounded retained evidence, work ledgers and the server tick sample;
   collision lifecycle events join the Bug Recorder trace. See [Reading a collision](docs/dev-commands.md#reading-a-collision).
+- **Collision events** (Issue #683, E1, [`docs/collisions.md`](docs/collisions.md)): committed crush and scrape slices
+  become `CollisionCue`s (`CollisionCueBook`, 64 a tick), sent on `voidcraft:collision_event` (`CollisionEventWire`, 16
+  a packet) to players within 160 m who are not kept out by stealth, and drawn by `CollisionEffectsClient` from the
+  shared hull-spark budget. `-Dvoidcraft.collisionVfx=off` draws none; `collision stats` prints what was sent.
 - **Planet transitions** (Issue #39, [ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)):
   `/voidcraftdev planet bind-earth|park|board|approach|where|status|cancel` drives the staged space-to-surface prototype
   (`PlanetRuntime` over `PlanetTransferCoordinator`); `-Dvoidcraft.planet.faultPause=<stage>` holds a transfer at a

@@ -145,6 +145,7 @@ public final class GroundCrashDriver {
     private record Staged(EpisodeId episode, ContactDamagePlan contact, DamagePlan damage, SliceRef slice, long eu,
             int calibration) { }
 
+    private CollisionCueBook cues;
     private final ContactEpisodeBook book;
     private final ContactSliceCoordinator coordinator;
     private final Supplier<CollisionConfig> config;
@@ -437,6 +438,15 @@ public final class GroundCrashDriver {
         return cursor;
     }
 
+    /**
+     * Issue #683 (E1): where committed slices are offered as presentation cues; null shows nothing.
+     *
+     * @param book the cue book
+     */
+    public void cues(CollisionCueBook book) {
+        this.cues = book;
+    }
+
     /** P8: commit every staged slice through the coordinator and settle it in the book. */
     @CalledIn(TickPhase.P8_COMMIT)
     public void commit(TickStamp tick) {
@@ -454,6 +464,9 @@ public final class GroundCrashDriver {
                             cells);
                     if (slice.contact().patch().scrape()) {
                         slideSpent.merge(slice.episode(), result.consumedA(), Long::sum);
+                    }
+                    if (cues != null) {
+                        CollisionCueBook.of(slice.contact(), result.consumedA(), now).ifPresent(cues::offer);
                     }
                     adopt(slice);
                 }
