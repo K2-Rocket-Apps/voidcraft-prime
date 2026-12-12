@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.presentation;
 
+import dev.voidcraft.adapter.fabric.collision.DentOverlayNetworking;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.domain.collision.DentPresenter;
 import dev.voidcraft.domain.damage.DamageState;
@@ -20,8 +21,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
-import net.minecraft.core.BlockPos;
-import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -90,15 +89,13 @@ public final class DentProjection {
             }
             BlockCell cell = mark.cell();
             WorldPoint world = frame.toWorld(new ModelPoint(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5));
-            var packet = new ClientboundBlockDestructionPacket(breakerId(mark.ship(), cell),
-                    new BlockPos(cell.x(), cell.y(), cell.z()), mark.progress());
             double range = RANGE_METRES * RANGE_METRES;
             for (ServerPlayer player : level.players()) {
                 double dx = player.getX() - world.x();
                 double dy = player.getY() - world.y();
                 double dz = player.getZ() - world.z();
                 if (dx * dx + dy * dy + dz * dz <= range && !hidden.test(mark.ship(), player.getUUID())) {
-                    player.connection.send(packet);
+                    DentOverlayNetworking.send(player, breakerId(mark.ship(), cell), cell, mark.progress());
                 }
             }
         }
