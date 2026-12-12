@@ -255,6 +255,8 @@ def main():
                                                "--args=--gameDir " + str(camera) + " --username CollisionCamera"
                                                f" --quickPlayMultiplayer 127.0.0.1:{port}"], cwd=ROOT, env=env,
                                               stdout=(OUT / f"camera-{tag}.log").open("w"), stderr=subprocess.STDOUT))
+            global CAMERA_LOG
+            CAMERA_LOG = OUT / f"camera-{tag}.log"
             server.wait("CollisionCamera joined the game", timeout=900)
             server.command("gamemode spectator CollisionCamera")
             if os.environ.get("COLLISION_VIDEO") == "1":
@@ -655,6 +657,16 @@ def d3_shock_cases(server, case, evidence):
     server.collide("reset", expect=r"collision reset .*remaining=0")
 
 
+CAMERA_LOG = None
+
+
+def camera_lines(pattern):
+    """Issue #684: the real client's own log lines matching `pattern` (empty without a camera client)."""
+    if CAMERA_LOG is None or not CAMERA_LOG.exists():
+        return []
+    return [line.strip() for line in CAMERA_LOG.read_text(errors="replace").splitlines() if re.search(pattern, line)]
+
+
 def d5_crew_cases(server, case, evidence):
     """Stand the camera player on a falling Endeavour's bridge; the crash must reach them as a tier, once."""
     ground = "minecraft:overworld"
@@ -709,7 +721,9 @@ def d5_crew_cases(server, case, evidence):
     time.sleep(1)
     counts = [line.strip() for line in server.lines[offset:] if "crew effects #681:" in line]
     row = {"label": case, "ship": "ship#" + str(ship), "stand": stand, "boarded": boarded[-1:], "felt": felt,
-           "counts": counts[-1:]}
+           "counts": counts[-1:], "camera": CAMERA_LOG is not None,
+           # E2 (#684): what the boarded player's own client heard and felt.
+           "jolts": camera_lines(r"collision jolt felt="), "audio": camera_lines(r"collision (audio|scrape) ")}
     evidence.append(row)
     print("D5 " + json.dumps(row), flush=True)
     time.sleep(4)
@@ -733,6 +747,15 @@ def judge_crew(rows):
         print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected the crash to reach the player on her bridge as"
               f" a tier, once a pulse; tiers={tiers} boarded={row['boarded']} counts={row['counts']}", flush=True)
         ok = ok and good
+        if row.get("camera"):
+            # E2 (#684): her client shook by what she felt (one jolt a tier the server sent) and heard the crash.
+            jolts = row.get("jolts", [])
+            audio = [line for line in row.get("audio", []) if "decision=" not in line and "cues=[" in line
+                     and "cues=[]" not in line]
+            sound = bool(jolts) and len(jolts) == len(felt) and bool(audio)
+            print(f"{'PASS' if sound else 'FAIL'} e2-{row['label']}: expected her client to shake once a felt tier"
+                  f" and to hear the crash; jolts={jolts[-3:]} audio={audio[-3:]}", flush=True)
+            ok = ok and sound
     return ok
 
 
