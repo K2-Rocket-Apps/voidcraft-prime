@@ -88,29 +88,41 @@ public final class ShipContactColumns {
         if (hull.isEmpty()) {
             return Optional.empty();
         }
-        // The other hull's cell beyond the plane point at first contact: half a block outward from the target.
-        WorldPoint outside = first.toWorld(plane).plus(first.toWorld(inward).scaled(-0.5));
-        ModelPoint inOther = otherFrame.toModel(outside);
-        BlockCell otherCell = new BlockCell((int) Math.floor(inOther.x()), (int) Math.floor(inOther.y()),
-                (int) Math.floor(inOther.z()));
-        var opposing = material.hullMaterial(otherShip, otherCell).value()
-                .filter(CollisionMaterialPort.Sample::contact);
-        if (opposing.isEmpty()) {
-            return Optional.empty();
-        }
+        // The other hull's cells the slice can meet: half a block outward from the plane point at first contact, and
+        // the one just hull-side of the plane point at the compression pose (at 100 m/s of closing the slice travels 1.7 m in
+        // a step and has passed the first). Each is measured; the larger slice wins.
+        WorldVector outward = first.toWorld(inward).scaled(-1);
+        List<WorldPoint> candidates = List.of(first.toWorld(plane).plus(outward.scaled(0.5)),
+                compressed.toWorld(plane).plus(outward.scaled(-1e-6)));
         ContactPatch.Column best = null;
-        for (BlockCollisionBox hullBox : hull.get().shape()) {
-            for (BlockCollisionBox otherBox : opposing.get().shape()) {
-                Optional<ContactPatch.Column> measured;
-                try {
-                    measured = ContactFootprint.measure(first, new ContactFootprint.Shape(compressed, cell, hullBox),
-                            new ContactFootprint.Shape(otherFrame, otherCell, otherBox), plane, inward, fraction);
-                } catch (IllegalArgumentException outOfBounds) {
-                    measured = Optional.empty();
-                }
-                if (measured.isPresent() && (best == null
-                        || measured.get().areaSquareMetres() > best.areaSquareMetres())) {
-                    best = measured.get();
+        BlockCell previous = null;
+        for (WorldPoint outside : candidates) {
+            ModelPoint inOther = otherFrame.toModel(outside);
+            BlockCell otherCell = new BlockCell((int) Math.floor(inOther.x()), (int) Math.floor(inOther.y()),
+                    (int) Math.floor(inOther.z()));
+            if (otherCell.equals(previous)) {
+                continue;
+            }
+            previous = otherCell;
+            var opposing = material.hullMaterial(otherShip, otherCell).value()
+                    .filter(CollisionMaterialPort.Sample::contact);
+            if (opposing.isEmpty()) {
+                continue;
+            }
+            for (BlockCollisionBox hullBox : hull.get().shape()) {
+                for (BlockCollisionBox otherBox : opposing.get().shape()) {
+                    Optional<ContactPatch.Column> measured;
+                    try {
+                        measured = ContactFootprint.measure(first,
+                                new ContactFootprint.Shape(compressed, cell, hullBox),
+                                new ContactFootprint.Shape(otherFrame, otherCell, otherBox), plane, inward, fraction);
+                    } catch (IllegalArgumentException outOfBounds) {
+                        measured = Optional.empty();
+                    }
+                    if (measured.isPresent() && (best == null
+                            || measured.get().areaSquareMetres() > best.areaSquareMetres())) {
+                        best = measured.get();
+                    }
                 }
             }
         }

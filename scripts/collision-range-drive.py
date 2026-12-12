@@ -39,7 +39,9 @@ B8_CASES = [f"b8-{mode}-{kind}" for mode in ("coast", "contact") for kind in ("s
 # calibration configured must lose blocks through P7/P8; a slow drop must lose none. The whole run is configured with
 # the gate on when any B4 case is named, so every ground case in that run can damage.
 B4_CASES = ["b4-drop-stone-10", "b4-drop-stone-40", "b4-drop-stone-80", "b4-drop-dirt-40", "b4-drop-stone-1"]
-B4_EXPECT_DAMAGE = {"b4-drop-stone-1": False}
+# What each drop must leave: "crushed" cells destroyed, "dented" work committed to the keel without a destroyed cell
+# (Issue #677/D1: 10 m/s onto stone strains and dents plate, it does not punch it out), "none" nothing destroyed.
+B4_EXPECT_DAMAGE = {"b4-drop-stone-1": "none", "b4-drop-stone-10": "dented"}
 B4_CONFIG = ("version=1\ncaps.max_impact_speed=300\ngate.shipTerrainDamage=true\ncalibration.version=1\n"
              "calibration.eu_per_rate=1\ncalibration.joules_per_rate=1000\n")
 # Issue #669 (C2): the first live ram. A plate hull runs into a second hull at rest in space with shipShipDamage on:
@@ -670,9 +672,14 @@ def judge_rams(rows):
 def judge_crashes(rows):
     ok = True
     for row in rows:
-        damaging = B4_EXPECT_DAMAGE.get(row["label"], True)
-        good = (row["cells"] > 0 and row["committed"] > 0) if damaging else row["cells"] == 0
-        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected {'crushed cells' if damaging else 'none'};"
+        expect = B4_EXPECT_DAMAGE.get(row["label"], "crushed")
+        if expect == "crushed":
+            good = row["cells"] > 0 and row["committed"] > 0
+        elif expect == "dented":
+            good = row["committed"] > 0 and row["joules"] > 0
+        else:
+            good = row["cells"] == 0
+        print(f"{'PASS' if good else 'FAIL'} {row['label']}: expected {expect};"
               f" committed={row['committed']} joules={row['joules']} cells={row['cells']}", flush=True)
         ok = ok and good
     return ok

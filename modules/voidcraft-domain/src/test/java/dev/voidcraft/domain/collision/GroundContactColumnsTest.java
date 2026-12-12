@@ -74,6 +74,16 @@ class GroundContactColumnsTest {
     }
 
     @Test
+    void aFastKeelWhoseSliceHasPassedTheTopLayerStillMeetsTheGroundBelowIt() {
+        // 90 m/s for one 60 Hz step is 1.5 m: the compressed slice is below the top stone layer by then.
+        var witness = EpisodeFixtures.ontoGround(A, 10, 90);
+        var columns = new GroundContactColumns(new Port(c -> c.y() == 0, c -> c.y() <= 63, false))
+                .measure(witness);
+        assertEquals(9, columns.size());
+        columns.forEach(column -> assertEquals(1, column.areaSquareMetres(), 1e-9));
+    }
+
+    @Test
     void aShipAgainstAShipIsNotAGroundContact() {
         var witness = EpisodeFixtures.shipOnShip(A, EpisodeFixtures.ship(2), 10, 10, 64, new BlockCell(0, 0, 0));
         assertTrue(new GroundContactColumns(new Port(c -> true, c -> true, false)).measure(witness).isEmpty());

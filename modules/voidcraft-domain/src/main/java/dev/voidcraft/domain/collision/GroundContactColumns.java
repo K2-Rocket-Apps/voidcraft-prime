@@ -88,23 +88,36 @@ public final class GroundContactColumns {
         if (hull.isEmpty()) {
             return Optional.empty();
         }
-        // The ground cell beneath the plane point at first contact: half a block outward from the hull.
-        WorldPoint outside = first.toWorld(plane).plus(first.toWorld(inward).scaled(-0.5));
-        BlockCell ground = new BlockCell((int) Math.floor(outside.x()), (int) Math.floor(outside.y()),
-                (int) Math.floor(outside.z()));
-        var terrain = material.terrainMaterial(first.dimension(), ground).value()
-                .filter(CollisionMaterialPort.Sample::contact);
-        if (terrain.isEmpty()) {
-            return Optional.empty();
-        }
+        // The ground cells the slice can meet: the one half a block outward from the plane point at first contact,
+        // and the one just hull-side of the plane point at the compression pose (a fast hull's slice has passed
+        // below the first by the end of one step: 72 m/s moves it 1.2 m). Its depth is that one cell, so a deep
+        // slice is measured short, never long. Each is measured; the larger slice wins.
+        WorldVector outward = first.toWorld(inward).scaled(-1);
+        WorldPoint atFirst = first.toWorld(plane).plus(outward.scaled(0.5));
+        WorldPoint atCompression = compressed.toWorld(plane).plus(outward.scaled(-1e-6));
         ContactPatch.Column best = null;
-        for (BlockCollisionBox hullBox : hull.get().shape()) {
-            for (BlockCollisionBox groundBox : terrain.get().shape()) {
-                var measured = ContactFootprint.measure(first, new ContactFootprint.Shape(compressed, cell, hullBox),
-                        new ContactFootprint.Shape(world, ground, groundBox), plane, inward, fraction);
-                if (measured.isPresent() && (best == null
-                        || measured.get().areaSquareMetres() > best.areaSquareMetres())) {
-                    best = measured.get();
+        BlockCell previous = null;
+        for (WorldPoint outside : List.of(atFirst, atCompression)) {
+            BlockCell ground = new BlockCell((int) Math.floor(outside.x()), (int) Math.floor(outside.y()),
+                    (int) Math.floor(outside.z()));
+            if (ground.equals(previous)) {
+                continue;
+            }
+            previous = ground;
+            var terrain = material.terrainMaterial(first.dimension(), ground).value()
+                    .filter(CollisionMaterialPort.Sample::contact);
+            if (terrain.isEmpty()) {
+                continue;
+            }
+            for (BlockCollisionBox hullBox : hull.get().shape()) {
+                for (BlockCollisionBox groundBox : terrain.get().shape()) {
+                    var measured = ContactFootprint.measure(first,
+                            new ContactFootprint.Shape(compressed, cell, hullBox),
+                            new ContactFootprint.Shape(world, ground, groundBox), plane, inward, fraction);
+                    if (measured.isPresent() && (best == null
+                            || measured.get().areaSquareMetres() > best.areaSquareMetres())) {
+                        best = measured.get();
+                    }
                 }
             }
         }
