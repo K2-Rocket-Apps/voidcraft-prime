@@ -4896,7 +4896,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 failure.operation(), failure.ship(), failure.retryAfterCalls(), failure.cause()));
         active.powerPersister().saveDirty(active.power());
         active.allocationPersister().saveDirty(active.allocation());
-        active.reactorPersister().saveDirty(active.reactors());
+        active.reactorPersister().saveDirty(active.reactors(), failure -> LOGGER.error(
+                "Voidcraft reactor {} failed for {}; pending state retained, retry in {} ticks",
+                failure.operation(), failure.ship(), failure.retryAfterCalls(), failure.cause()));
         active.atmospherePersister().saveDirty(active.atmosphere(), active.atmosphereGas());
         active.hazardPersister().saveDirty(active.hazards());
         active.combatStatusPersister().saveDirty(active.combatStatus());
@@ -5248,7 +5250,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     failure.operation(), failure.ship(), failure.cause()));
             active.powerPersister().flush(active.power());
             active.allocationPersister().saveDirty(active.allocation());
-            active.reactorPersister().saveDirty(active.reactors());
+            active.reactorPersister().flush(active.reactors(), failure -> LOGGER.error(
+                    "Voidcraft reactor {} did not flush for {} during shutdown; pending state was not saved",
+                    failure.operation(), failure.ship(), failure.cause()));
             active.emergencyCablePersister().saveDirty(active.emergencyCables(), active.ships().tick());
         } finally {
             try {
