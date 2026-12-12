@@ -4658,7 +4658,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.bootstrap.collision.CrewEffectsHook crewJolts = crewEffects;
         if (crewJolts != null) {
             // Issue #681 (D5): after the commit, so only admitted pulses reach the crew.
-            crewJolts.tick(server, active.ships().tick());
+            crewJolts.tick(server, active.ships().tick().tick());
         }
         // After the commit, so a hit resolved this tick is answered before its correlation expires.
         active.fireResults().ledger().endTick(active.ships().tick());
