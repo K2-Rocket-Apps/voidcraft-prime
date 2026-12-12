@@ -18,7 +18,7 @@ class ContactEpisodeRuntimeDiagnosticsTest {
         var runtime = ContactEpisodeRuntime.open(directory, List.of(), 1).orElseThrow();
         var report = new CollisionWitnessTracker.Report(List.of(),
                 Map.of(CollisionWitnessTracker.Reason.STALE_FRAME, 2), 3, 7, 11, 0, 0, List.of(), 0, 0, List.of());
-        runtime.observe(report, 2, CollisionConfig.DEFAULTS, ship -> true);
+        runtime.observe(report, 2, CollisionConfig.GATES_OFF, ship -> true);
         runtime.recordTick(1_000_000, 50_000_000);
         String before = String.join("\n", runtime.stats(false));
         assertTrue(before.contains("candidate-pairs=3"));

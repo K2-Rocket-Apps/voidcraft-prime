@@ -28,8 +28,24 @@ public record CollisionConfig(Set<CollisionGate> gates, Set<CollisionDimension> 
     /** The file format's version. */
     public static final int VERSION = 1;
 
-    /** Every gate off, both dimensions named, placeholder caps, no calibration. */
-    public static final CollisionConfig DEFAULTS = new CollisionConfig(Set.of(),
+    /**
+     * The gates a server has on when its file does not say otherwise: every implemented one. Owner decision D-18
+     * (2026-11-14): collision damage is on for survival and normal play; a Fleet Battle narrows it off
+     * ({@link #forFleetBattle()}) and an operator can switch any gate, dimension or the whole system off.
+     */
+    public static final Set<CollisionGate> DEFAULT_GATES = CollisionGate.IMPLEMENTED;
+
+    /**
+     * What a server runs with no {@code voidcraft-collision.properties}: every implemented gate on, both dimensions,
+     * the default caps and {@link CollisionCalibration#SURVIVAL_DEFAULT}. Before 2026-12-12 every gate was off and
+     * there was no calibration, so a stock jar dealt no collision damage at all.
+     */
+    public static final CollisionConfig DEFAULTS = new CollisionConfig(DEFAULT_GATES,
+            EnumSet.allOf(CollisionDimension.class), CollisionCaps.DEFAULTS,
+            Optional.of(CollisionCalibration.SURVIVAL_DEFAULT));
+
+    /** Every gate off, both dimensions named, default caps, no calibration: the measuring baseline tests start from. */
+    public static final CollisionConfig GATES_OFF = new CollisionConfig(Set.of(),
             EnumSet.allOf(CollisionDimension.class), CollisionCaps.DEFAULTS, Optional.empty());
 
     /** The switched-off configuration: every gate off, no dimension, no calibration. */

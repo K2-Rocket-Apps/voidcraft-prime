@@ -92,7 +92,7 @@ public record CollisionConfigLoad(CollisionConfig config, Outcome outcome, Strin
                 + origin("damper.transient_joules"));
         lines.add(config.calibration().map(c -> "calibration = v" + c.version() + ": " + c.euPerRate() + " EU per "
                 + c.joulesPerRate() + " J, at most " + c.maxEuPerConversion() + " EU per conversion"
-                + origin("calibration.eu_per_rate")).orElse("calibration = none (default): conversion refuses"));
+                + origin("calibration.eu_per_rate")).orElse("calibration = none: conversion refuses"));
         return List.copyOf(lines);
     }
 

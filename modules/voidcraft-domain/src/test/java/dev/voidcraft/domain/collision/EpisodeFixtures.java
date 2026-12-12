@@ -47,7 +47,7 @@ final class EpisodeFixtures {
     /** Every damage gate on, so work stays pending for a planner. */
     static final CollisionConfig OPEN = new CollisionConfig(
             EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SHIP_SHIP_DAMAGE),
-            EnumSet.allOf(CollisionDimension.class), CollisionConfig.DEFAULTS.caps(), Optional.empty());
+            EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.empty());
 
     private EpisodeFixtures() {
     }

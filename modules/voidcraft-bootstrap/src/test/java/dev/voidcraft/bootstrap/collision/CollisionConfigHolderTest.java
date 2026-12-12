@@ -37,11 +37,14 @@ class CollisionConfigHolderTest {
     }
 
     @Test
-    void aMissingFileIsTheDefaultsWithEveryGateOff() {
+    void aMissingFileIsTheDefaultsWithEveryImplementedGateOnAndCalibrated() {
+        // Owner decision D-18: collision damage is on for survival. A stock jar with no file deals it.
         CollisionConfigHolder holder = holder(dir, null, CollisionGate.IMPLEMENTED);
         assertEquals(CollisionConfigLoad.Outcome.NO_FILE, holder.current().outcome());
         assertEquals(CollisionConfig.DEFAULTS, holder.config());
-        assertTrue(holder.current().bootLine().startsWith("Collisions: OFF"), holder.current().bootLine());
+        assertTrue(holder.current().bootLine().startsWith("Collisions: ON"), holder.current().bootLine());
+        assertInstanceOf(MechanicalToGameEnergy.Converted.class,
+                holder.config().energy().convert(new Joules(1_000), CollisionLayerKind.MATERIAL));
         holder.logBootLine();
     }
 

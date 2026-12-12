@@ -12,7 +12,9 @@ import java.util.TreeSet;
 /**
  * Reads {@code voidcraft-collision.properties} (Issue #660). An unknown key, a bad value, a value above a ceiling, a
  * newer version, or a gate turned on before its implementation exists refuses the whole file by name; the caller then
- * keeps collisions off. Nothing is clamped and nothing falls back to "on".
+ * keeps collisions off. Nothing is clamped and nothing falls back to "on". A key left out takes its default: every
+ * implemented gate on ({@link CollisionConfig#DEFAULT_GATES}, owner decision D-18) and, with no calibration keys,
+ * {@link CollisionCalibration#SURVIVAL_DEFAULT}.
  *
  * <pre>
  * version=1
@@ -70,7 +72,8 @@ public final class CollisionConfigParser {
         }
         Set<CollisionGate> gates = EnumSet.noneOf(CollisionGate.class);
         for (CollisionGate gate : CollisionGate.values()) {
-            if (flag(values, GATE + gate.key(), false)) {
+            if (flag(values, GATE + gate.key(),
+                    CollisionConfig.DEFAULT_GATES.contains(gate) && implemented.contains(gate))) {
                 if (!implemented.contains(gate)) {
                     throw new IllegalArgumentException("gate " + gate.key() + " cannot be turned on: its behaviour ("
                             + gate.owner() + ") is not in this build");
@@ -135,7 +138,7 @@ public final class CollisionConfigParser {
             any |= values.containsKey(key);
         }
         if (!any) {
-            return Optional.empty();
+            return Optional.of(CollisionCalibration.SURVIVAL_DEFAULT);
         }
         for (String key : required) {
             if (!values.containsKey(key)) {

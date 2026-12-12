@@ -44,7 +44,7 @@ class ContactEpisodeRestartTest {
     private static final ShipHandle A = ship(7);
     private static final ShipHandle B = ship(9);
     private static final dev.voidcraft.model.collision.CollisionConfig GATED =
-            dev.voidcraft.model.collision.CollisionConfig.DEFAULTS;
+            dev.voidcraft.model.collision.CollisionConfig.GATES_OFF;
 
     /** What a store would hold: each shard's bytes, written and deleted as the book says. */
     private static final class Disk {

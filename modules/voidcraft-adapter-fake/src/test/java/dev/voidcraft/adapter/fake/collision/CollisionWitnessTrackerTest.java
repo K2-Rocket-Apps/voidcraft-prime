@@ -128,7 +128,7 @@ final class CollisionWitnessTrackerTest {
         offer(2, 0.99, -0.2);
         run();
         var witness = onlyWitness();
-        book.observe(tracker.latest(), 2, CollisionConfig.DEFAULTS, key -> true);
+        book.observe(tracker.latest(), 2, CollisionConfig.GATES_OFF, key -> true);
         var episode = book.snapshot().open().get(0);
         var trace = assertInstanceOf(ContactSolution.Solved.class, ContactMath.solve(witness, 0)).trace();
         assertEquals(trace.ledger().authorizedJoules().value(), episode.ledger().generated());
@@ -144,7 +144,7 @@ final class CollisionWitnessTrackerTest {
         offer(6, 0.68, -2);
         run();
         assertEquals(4, tracker.latest().poses().size(), tracker.latest()::toString);
-        book.observe(tracker.latest(), 3, CollisionConfig.DEFAULTS, key -> true);
+        book.observe(tracker.latest(), 3, CollisionConfig.GATES_OFF, key -> true);
         assertTrue(book.snapshot().open().isEmpty(), book.snapshot()::toString);
         assertEquals(dev.voidcraft.model.collision.EpisodeState.CLOSED, book.snapshot().recent().get(0).state());
         assertEquals(1, book.snapshot().recent().get(0).pulses());
@@ -357,7 +357,7 @@ final class CollisionWitnessTrackerTest {
 
     private void run() {
         tracker.ingest();
-        tracker.discover(new TickStamp(2), CollisionConfig.DEFAULTS, 11);
+        tracker.discover(new TickStamp(2), CollisionConfig.GATES_OFF, 11);
     }
 
     private static final class Geometry implements CollisionGeometryPort {

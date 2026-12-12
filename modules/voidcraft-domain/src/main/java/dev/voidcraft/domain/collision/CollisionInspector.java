@@ -15,10 +15,10 @@ import java.util.Optional;
 public final class CollisionInspector {
     private CollisionInspector() { }
 
-    /** Inspect one ship's current or retained contact, optionally selecting the printed episode id. */
+    /** Inspect one ship's current or retained contact against a configuration with every gate off. */
     public static List<String> inspect(ContactEpisodeBook book, ShipKey ship, Optional<String> requested,
             long nowNanos) {
-        return inspect(book, ship, requested, nowNanos, CollisionConfig.DEFAULTS);
+        return inspect(book, ship, requested, nowNanos, CollisionConfig.GATES_OFF);
     }
 
     /** The configuration is the current server setting; stored slices retain their own calibration version. */

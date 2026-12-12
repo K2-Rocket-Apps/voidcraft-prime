@@ -25,7 +25,7 @@ class SlideWorkTest {
     private static final ShipHandle A = ship(7);
     private static final CollisionConfig SCRAPES = new CollisionConfig(
             EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SCRAPE_DAMAGE),
-            EnumSet.allOf(CollisionDimension.class), CollisionConfig.DEFAULTS.caps(), Optional.empty());
+            EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.empty());
 
     private static ContactEpisodeBook opened(CollisionConfig config) {
         var book = new ContactEpisodeBook(1, Set.of());

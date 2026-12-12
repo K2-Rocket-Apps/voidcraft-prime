@@ -90,7 +90,7 @@ class GroundCrashDriverIntegrationTest {
     private static CollisionConfig config(boolean gate, boolean calibrated) {
         return new CollisionConfig(gate ? EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE)
                 : EnumSet.noneOf(CollisionGate.class), EnumSet.allOf(CollisionDimension.class),
-                CollisionConfig.DEFAULTS.caps(), calibrated ? Optional.of(CALIBRATION) : Optional.empty());
+                CollisionConfig.GATES_OFF.caps(), calibrated ? Optional.of(CALIBRATION) : Optional.empty());
     }
 
     @Test
@@ -138,7 +138,7 @@ class GroundCrashDriverIntegrationTest {
 
     private static CollisionConfig scrapes() {
         return new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SCRAPE_DAMAGE),
-                EnumSet.allOf(CollisionDimension.class), CollisionConfig.DEFAULTS.caps(), Optional.of(CALIBRATION));
+                EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
     }
 
     @Test
@@ -233,7 +233,7 @@ class GroundCrashDriverIntegrationTest {
     private static final BlockTypeId ENGINE = new BlockTypeId("voidcraft", "main_engine");
 
     private static CollisionConfig shock(int permille) {
-        var caps = CollisionConfig.DEFAULTS.caps();
+        var caps = CollisionConfig.GATES_OFF.caps();
         return new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.STRUCTURAL_SHOCK),
                 EnumSet.allOf(CollisionDimension.class), new dev.voidcraft.model.collision.CollisionCaps(
                         caps.maxJoulesPerEpisode(), caps.maxCellsPerPatch(), caps.maxPendingEpisodesPerShip(),

@@ -48,8 +48,8 @@ class CollisionStatisticsTest {
         var witness = EpisodeFixtures.ontoGround(EpisodeFixtures.ship(7), 1, 2);
         var report = EpisodeFixtures.report(EpisodeFixtures.impact(witness));
         stats.report(report);
-        book.observe(report, 1, CollisionConfig.DEFAULTS, key -> true);
-        book.observe(report, 2, CollisionConfig.DEFAULTS, key -> true);
+        book.observe(report, 1, CollisionConfig.GATES_OFF, key -> true);
+        book.observe(report, 2, CollisionConfig.GATES_OFF, key -> true);
         assertEquals(1, stats.snapshot().events().get(EventKind.OPENED));
         assertEquals(1, stats.snapshot().events().get(EventKind.DUPLICATE_FACT));
     }
