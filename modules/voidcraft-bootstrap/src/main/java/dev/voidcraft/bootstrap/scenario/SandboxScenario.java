@@ -523,6 +523,13 @@ public final class SandboxScenario implements ScenarioDefinition {
                 (r, ship) -> HorizonHull.blueprint().asSource(), HorizonHull.fitted()));
         steps.add(PresetDroneCommissioner.step("horizon-drone-bays", HorizonHull.SHIP_NAME,
                 PresetDroneBays.HORIZON));
+        // Her streamed build held her still (ScenarioBuild.streamedShip, task #54) so a half-built hull could not
+        // tip; once she is whole she has to be let go, or Valkyrien Skies keeps her static and no thrust moves her.
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "horizon-let-go", "let her go, whole", r -> {
+            ScenarioShip ship = r.context().ship(HorizonHull.SHIP_NAME);
+            boolean released = r.context().stage().holdStill(ship.key(), false);
+            r.note(HorizonHull.SHIP_NAME + " let go" + (released ? "" : " (the engine no longer had her)"));
+        }).asStaging());
         CrewedShip horizon = new CrewedShip(HorizonHull.SHIP_NAME);
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "horizon-setup-engineer", horizon,
                 EnumSet.of(CombatSteps.Station.ENGINEERING, CombatSteps.Station.HELM)));

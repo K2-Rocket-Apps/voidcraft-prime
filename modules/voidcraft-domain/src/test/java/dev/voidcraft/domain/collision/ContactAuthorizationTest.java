@@ -499,4 +499,24 @@ class ContactAuthorizationTest {
         assertEquals(Kind.RECOVERY, grants.classify(A.ship(), Optional.of(B.ship()), 8.0, level, 2).kind(),
                 "over the dock's tolerance, the wider settling grant still applies");
     }
+
+    @Test
+    void aBayRecoveryWinsOverHerLaunchGrantLevelAndTheLaunchGrantStillCoversHerRolled() {
+        ContactEpisodeBook book = book();
+        ContactAuthorizations grants = book.authorizations();
+        grants.grant(A.ship(), new ContactAuthorizations.Ship(B.ship()), Cause.BAY_LAUNCH,
+                ContactAuthorizations.RECOVERY_TOLERANCE, 1, ContactAuthorizations.MAX_RECOVERY_TICKS);
+        grants.grant(A.ship(), new ContactAuthorizations.Ship(B.ship()), Cause.BAY_RECOVERY,
+                ContactAuthorizations.CONTROLLED_TOLERANCE, 1, 40);
+        java.util.OptionalDouble level = java.util.OptionalDouble.of(0.0);
+        ContactAuthorization docked = grants.classify(A.ship(), Optional.of(B.ship()), 2.0, level, 2);
+        assertEquals(Kind.CONTROLLED, docked.kind());
+        assertEquals(Cause.BAY_RECOVERY, docked.cause());
+        ContactAuthorization rolled = grants.classify(A.ship(), Optional.of(B.ship()), 2.0,
+                java.util.OptionalDouble.of(45.0), 2);
+        assertEquals(Cause.BAY_LAUNCH, rolled.cause(), "while her launch grant lives it covers her carrier, any tilt");
+        grants.revoke(A.ship(), Cause.BAY_LAUNCH);
+        assertEquals(Kind.IMPACT, grants.classify(A.ship(), Optional.of(B.ship()), 2.0,
+                java.util.OptionalDouble.of(45.0), 2).kind(), "once it ends, rolled is an impact");
+    }
 }
