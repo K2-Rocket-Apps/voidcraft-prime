@@ -188,6 +188,31 @@ class ShipCrashDriverIntegrationTest {
     }
 
     @Test
+    void aFlankGrazeWearsBothHullsAlongTheTrack() {
+        CollisionConfig grazes = new CollisionConfig(EnumSet.of(CollisionGate.SHIP_SHIP_DAMAGE,
+                CollisionGate.SCRAPE_DAMAGE), EnumSet.allOf(CollisionDimension.class), CollisionConfig.DEFAULTS.caps(),
+                Optional.of(CALIBRATION));
+        Rig rig = new Rig(grazes, PLATE, PLATE, 2, 0);
+        rig.crash();
+        for (int tick = 0; tick < 4; tick++) {
+            rig.tick();
+        }
+        int beforeA = rig.state.integrityCount(rig.a);
+        int beforeB = rig.state.integrityCount(rig.b);
+        for (int step = 0; step < 20; step++) {
+            rig.graze(rig.callback + 2 + 2L * step, 30 - step, 29 - step, rig.mass * 9.81 * 12 / 60);
+            rig.tick();
+        }
+        assertTrue(rig.driver.describe().contains("scrapes=") && !rig.driver.describe().contains("scrapes=0"),
+                rig.driver.describe() + " " + rig.driver.recent());
+        assertTrue(rig.state.integrityCount(rig.a) > beforeA, "A's flank wore: " + rig.driver.recent());
+        assertTrue(rig.state.integrityCount(rig.b) > beforeB, "B's flank wore: " + rig.driver.recent());
+        var ledger = rig.episodeOrRecent().ledger();
+        assertEquals(ledger.generated(), ledger.pending() + ledger.reserved() + ledger.consumed()
+                + ledger.releasedTotal(), "the ledger balances");
+    }
+
+    @Test
     void workIsConservedAcrossTheWholeRam() {
         Rig rig = new Rig(config(true), PLATE, ARMOR, 60, 0);
         rig.crash();
@@ -367,6 +392,37 @@ class ShipCrashDriverIntegrationTest {
                     CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
             var result = new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,
                     CollisionWitnessTracker.Reason.MEASURED, callback + 1, handleA, Optional.of(handleB),
+                    Optional.of(witness));
+            book.observe(new CollisionWitnessTracker.Report(List.of(result), Map.of(), 0, 0, 0, 0, 0, List.of(), 0,
+                    0, List.of()), world.tick().tick(), config, key -> true);
+        }
+
+        /**
+         * Issue #676 (C9): A slides along B's -x face in +z at {@code slip} m/s (barely closing in x), and the step
+         * leaves it at {@code slipAfter}; {@code normalImpulse} is the face's normal impulse over the step.
+         */
+        void graze(long step, double slip, double slipAfter, double normalImpulse) {
+            var propsA = new MassProperties(mass, new ModelPoint(.5, 1.5, .5));
+            var propsB = new MassProperties(mass, new ModelPoint(.5, 1.5, .5));
+            var entryA = new ModelPoint(3, 1.5, .5);
+            var entryB = new ModelPoint(-2, 1.5, .5);
+            var normal = new ModelVector(-1, 0, 0);
+            var before = new WorldVector(0.5, 0, slip);
+            var after = new WorldVector(0, 0, slipAfter);
+            var bodyA = new CollisionWitness.Body(sample(handleA, FRAME_A, propsA, before, step),
+                    sample(handleA, FRAME_A, propsA, before, step),
+                    sample(handleA, FRAME_A, propsA, after, step + 1), FRAME_A, new BlockCell(2, 1, 0),
+                    entryA, normal, before, Optional.of(new WorldVector(-normalImpulse, 0, 0)));
+            var bodyB = new CollisionWitness.Body(sample(handleB, FRAME_B, propsB, WorldVector.ZERO, step),
+                    sample(handleB, FRAME_B, propsB, WorldVector.ZERO, step),
+                    sample(handleB, FRAME_B, propsB, WorldVector.ZERO, step + 1), FRAME_B, new BlockCell(-2, 1, 0),
+                    entryB, normal, WorldVector.ZERO, Optional.of(new WorldVector(normalImpulse, 0, 0)));
+            var witness = new CollisionWitness(FRAME_A.dimension(), bodyA, bodyB, FRAME_A.toWorld(entryA),
+                    new WorldVector(-1, 0, 0), .5, 0.5, Optional.empty(),
+                    CollisionWitness.Confidence.MEASURED, new CollisionWitness.Engine("fake", "test"),
+                    CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
+            var result = new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,
+                    CollisionWitnessTracker.Reason.MEASURED, step + 1, handleA, Optional.of(handleB),
                     Optional.of(witness));
             book.observe(new CollisionWitnessTracker.Report(List.of(result), Map.of(), 0, 0, 0, 0, 0, List.of(), 0,
                     0, List.of()), world.tick().tick(), config, key -> true);

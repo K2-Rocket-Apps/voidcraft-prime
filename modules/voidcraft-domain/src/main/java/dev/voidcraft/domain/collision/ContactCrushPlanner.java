@@ -259,6 +259,20 @@ public final class ContactCrushPlanner {
         return List.copyOf(layers);
     }
 
+    /**
+     * Issue #676 (C9): the mechanical profile of a patch's first surface cell, which a scrape shares its work by.
+     * Empty when the cell is not resident, not occupied, or does not deform (it is then rigid).
+     */
+    public Optional<dev.voidcraft.model.collision.MechanicalMaterialProfile> surface(ContactPatch patch,
+            Revision revision, TickStamp tick) {
+        BlockCell cell = patch.paths().get(0).spans().get(0).cell();
+        var read = view.sample(patch.target(), revision, cell, tick);
+        if (!read.isAvailable() || read.orElseThrow().protectedCell() || !read.orElseThrow().surface().occupied()) {
+            return Optional.empty();
+        }
+        return mechanical.profileOf(read.orElseThrow().material());
+    }
+
     private Cursor atSurface(ContactPatch patch, Revision revision, long normal, Joules tangential, long minimum,
             boolean reconciled) {
         Objects.requireNonNull(revision);

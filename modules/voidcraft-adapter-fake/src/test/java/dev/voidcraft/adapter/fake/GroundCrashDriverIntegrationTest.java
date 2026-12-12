@@ -146,6 +146,31 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void capitalArmorWearsLessThanPlateForTheSameSlide() {
+        long plate = keelLoss(PLATE);
+        long armor = keelLoss(new BlockTypeId("voidcraft", "capital_armor"));
+        assertTrue(plate > 0, "the plate keel wore");
+        assertTrue(armor < plate, "capital armor's track is shallower: armor " + armor + " plate " + plate);
+    }
+
+    /** Integrity points the keel lost over the belly slide of {@link #aBellySlideWearsTheKeelLayerAndNothingAboveIt}. */
+    private static long keelLoss(BlockTypeId keel) {
+        Rig rig = new Rig(scrapes(), 1.5, 20_000, keel);
+        rig.crash();
+        for (int tick = 0; tick < 4; tick++) {
+            rig.tick();
+        }
+        var before = rig.state.snapshotIntegrityAfter(rig.ship, Optional.empty(), 1000).entries();
+        long lostBefore = before.stream().mapToLong(e -> e.maximum() - e.remaining()).sum();
+        for (int step = 0; step < 20; step++) {
+            rig.slide(30 - step, 29 - step, 20_000 * 9.81 * 0.05 * 12);
+            rig.tick();
+        }
+        var after = rig.state.snapshotIntegrityAfter(rig.ship, Optional.empty(), 1000).entries();
+        return after.stream().mapToLong(e -> e.maximum() - e.remaining()).sum() - lostBefore;
+    }
+
+    @Test
     void aHullRestingWithoutSlipIsNeverScraped() {
         Rig rig = new Rig(scrapes(), 1.5, 20_000);
         rig.crash();
@@ -226,6 +251,10 @@ class GroundCrashDriverIntegrationTest {
         Optional<String> defense = Optional.empty();
 
         Rig(CollisionConfig config, double speed, double mass) {
+            this(config, speed, mass, PLATE);
+        }
+
+        Rig(CollisionConfig config, double speed, double mass, BlockTypeId keel) {
             this.config = config;
             this.speed = speed;
             this.mass = mass;
@@ -233,7 +262,7 @@ class GroundCrashDriverIntegrationTest {
             for (int x = -2; x <= 2; x++) {
                 for (int z = -2; z <= 2; z++) {
                     for (int y = 0; y <= 2; y++) {
-                        blocks.put(new BlockCell(x, y, z), PLATE);
+                        blocks.put(new BlockCell(x, y, z), y == 0 ? keel : PLATE);
                     }
                 }
             }

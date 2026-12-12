@@ -86,6 +86,13 @@ public final class ShipCrashDriver {
     private final Map<EpisodeId, ContactCrushPlanner.Cursor> cursorsB = new HashMap<>();
     private final Map<EpisodeId, CoupledCrushFront.Split> splits = new HashMap<>();
     private final Set<EpisodeId> finished = new HashSet<>();
+    /** Issue #676 (C9): the last witness step each episode was scraped at. */
+    private final Map<EpisodeId, Long> scraped = new HashMap<>();
+    /** The ledger's generated work when the impact's crush finished: what follows is slide work. */
+    private final Map<EpisodeId, Long> slideBase = new HashMap<>();
+    /** Slide work spent by committed scrapes on both hulls. */
+    private final Map<EpisodeId, Long> slideSpent = new HashMap<>();
+    private long scrapes;
     private final List<Staged> staged = new ArrayList<>();
     private final Deque<Outcome> recent = new ArrayDeque<>();
     private long committedSlices;
@@ -122,6 +129,21 @@ public final class ShipCrashDriver {
         int planned = 0;
         for (EpisodeRecord episode : book.snapshot().open()) {
             open.add(episode.id());
+            if (planned < EPISODES_PER_TICK && episode.b().isPresent() && finished.contains(episode.id())
+                    && episode.ledger().pending() > 0 && !episode.awaitingSettlement()
+                    && !episode.state().terminal() && episode.state() != EpisodeState.DEFERRED
+                    && current.allows(CollisionGate.SCRAPE_DAMAGE, episode.id().dimension())
+                    && current.allows(CollisionGate.SHIP_SHIP_DAMAGE, episode.id().dimension())) {
+                // Issue #676 (C9): the impact's crush is done and the hulls have slid along each other since: wear
+                // both surfaces, one layer deep, with the measured sliding work shared by their shear strength.
+                try {
+                    if (scrapeStart(episode, tick, now)) {
+                        finished.remove(episode.id());
+                    }
+                } catch (RuntimeException refused) {
+                    lastRefusal = "scrape " + episode.id().text() + " refused: " + refused;
+                }
+            }
             if (planned >= EPISODES_PER_TICK || episode.b().isEmpty() || finished.contains(episode.id())
                     || episode.ledger().pending() <= 0 || episode.awaitingSettlement()
                     || episode.state().terminal() || episode.state() == EpisodeState.DEFERRED
@@ -141,6 +163,111 @@ public final class ShipCrashDriver {
         cursorsB.keySet().retainAll(open);
         splits.keySet().retainAll(open);
         finished.retainAll(open);
+        scraped.keySet().retainAll(open);
+        slideBase.keySet().retainAll(open);
+        slideSpent.keySet().retainAll(open);
+    }
+
+    /**
+     * Issue #676 (C9): binds the pair's newest witness as a surface track on each hull and starts a cursor on each
+     * over its share of the slide work admitted since the impact's crush finished. A protected hull is rigid: the
+     * other takes the whole share (C3).
+     */
+    private boolean scrapeStart(EpisodeRecord episode, TickStamp tick, long now) {
+        var planner = damage.planner();
+        var view = damage.view();
+        ShipHandle a = episode.a();
+        ShipHandle b = episode.b().orElseThrow();
+        if (planner.isEmpty() || view.isEmpty() || damage.defenseUp(a).isPresent()
+                || damage.defenseUp(b).isPresent()) {
+            return false;
+        }
+        var latest = book.latestWitness(a.ship()).flatMap(CollisionWitnessTracker.Result::witness);
+        if (latest.isEmpty() || !(latest.get().bodyB() instanceof CollisionWitness.Body other)
+                || !latest.get().bodyA().before().kinematics().ship().equals(a)
+                || !other.before().kinematics().ship().equals(b)) {
+            return false;
+        }
+        CollisionWitness witness = latest.get();
+        EpisodeId id = episode.id();
+        long step = witness.bodyA().after().callback();
+        if (step <= scraped.getOrDefault(id, id.firstCallback())) {
+            return false;
+        }
+        scraped.put(id, step);
+        SlideMeasure slide = SlideMeasure.of(witness);
+        if (slide.slipSpeed() < dev.voidcraft.model.collision.ScrapeMath.STATIC_SLIP) {
+            return false;
+        }
+        long budget = Math.min(episode.ledger().pending(), episode.ledger().generated()
+                - slideBase.getOrDefault(id, episode.ledger().generated()) - slideSpent.getOrDefault(id, 0L));
+        if (budget <= 0) {
+            return false;
+        }
+        var caps = config.get().caps();
+        Optional<Patched> trackA = track(episode, witness, true, slide, caps);
+        Optional<Patched> trackB = track(episode, witness, false, slide, caps);
+        if (trackA.isPresent() && damage.protectedFrom(a, DamageProvenance.collision(trackA.get().patch.source()))
+                .isPresent()) {
+            trackA = Optional.empty();
+        }
+        if (trackB.isPresent() && damage.protectedFrom(b, DamageProvenance.collision(trackB.get().patch.source()))
+                .isPresent()) {
+            trackB = Optional.empty();
+        }
+        var profileA = trackA.flatMap(p -> planner.get().surface(p.patch, p.revision, tick)).orElse(null);
+        var profileB = trackB.flatMap(p -> planner.get().surface(p.patch, p.revision, tick)).orElse(null);
+        long[] share = dev.voidcraft.model.collision.ScrapeMath.share(budget, profileA, profileB);
+        if (share[0] > 0 && profileA != null) {
+            cursorsA.put(id, planner.get().start(episode, trackA.get().patch, trackA.get().revision,
+                    new Joules(share[0]), Joules.ZERO));
+        }
+        if (share[1] > 0 && profileB != null) {
+            cursorsB.put(id, planner.get().start(episode, trackB.get().patch, trackB.get().revision,
+                    new Joules(share[1]), Joules.ZERO));
+        }
+        if (!cursorsA.containsKey(id) && !cursorsB.containsKey(id)) {
+            return false;
+        }
+        splits.put(id, new CoupledCrushFront.Split(share[0], share[1], budget - share[0] - share[1],
+                "scrape"));
+        scrapes++;
+        record(now, id, "scrape slip=" + Math.round(slide.slipSpeed() * 10) / 10.0, share[0], share[1], 0, 0);
+        return true;
+    }
+
+    /** One hull's surface track: the measured columns, one layer deep, under the slide's own contact pressure. */
+    private Optional<Patched> track(EpisodeRecord episode, CollisionWitness witness, boolean targetIsA,
+            SlideMeasure slide, dev.voidcraft.model.collision.CollisionCaps caps) {
+        List<ContactPatch.Column> measured = columns.measure(witness, targetIsA);
+        if (measured.isEmpty()) {
+            return Optional.empty();
+        }
+        List<ContactPatch.Column> surface = new ArrayList<>();
+        for (ContactPatch.Column column : measured) {
+            if (surface.size() == caps.maxCellsPerPatch()) {
+                break;
+            }
+            surface.add(new ContactPatch.Column(column.exterior(), column.centroid(), column.areaSquareMetres(),
+                    Math.min(1.0, column.depthMetres()), column.firstFraction()));
+        }
+        ShipHandle target = targetIsA ? episode.a() : episode.b().orElseThrow();
+        var view = damage.view();
+        if (view.isEmpty()) {
+            return Optional.empty();
+        }
+        var revision = view.get().revision(target);
+        if (!revision.isAvailable()) {
+            return Optional.empty();
+        }
+        double area = surface.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
+        double pressure = Math.min(2.0 * MechanicalMaterialProfile.MAX_YIELD_PA, slide.normalForceNewtons() / area);
+        try {
+            return Optional.of(new Patched(ContactPatch.scrape(episode, target, witness, pressure, surface, caps),
+                    revision.orElseThrow()));
+        } catch (IllegalArgumentException refused) {
+            return Optional.empty();
+        }
     }
 
     private void plan(EpisodeRecord episode, MechanicalToGameEnergy energy, TickStamp tick, long now) {
@@ -425,6 +552,9 @@ public final class ShipCrashDriver {
                     }
                     cellsA += crushedA;
                     cellsB += crushedB;
+                    if (slice.parts().stream().anyMatch(part -> part.contact().patch().scrape())) {
+                        slideSpent.merge(slice.episode(), result.consumedA() + result.consumedB(), Long::sum);
+                    }
                     record(now, slice.episode(), "committed " + result.detail(), result.consumedA(),
                             result.consumedB(), crushedA, crushedB);
                     adopt(slice, result);
@@ -530,8 +660,16 @@ public final class ShipCrashDriver {
             }
         }
         if (!cursorsA.containsKey(id) && !cursorsB.containsKey(id)) {
-            finished.add(id);
+            markFinished(id);
         }
+    }
+
+    /** The episode's crush work is done; what the book admits from here on is slide work (C9). */
+    private void markFinished(EpisodeId id) {
+        finished.add(id);
+        splits.remove(id);
+        book.snapshot().open().stream().filter(open -> open.id().equals(id)).findFirst()
+                .ifPresent(open -> slideBase.putIfAbsent(id, open.ledger().generated()));
     }
 
     private void retry(EpisodeId id) {
@@ -562,7 +700,7 @@ public final class ShipCrashDriver {
 
     private void finish(EpisodeId id, long now, String why) {
         restart(id);
-        finished.add(id);
+        markFinished(id);
         record(now, id, why, 0, 0, 0, 0);
     }
 
@@ -605,6 +743,6 @@ public final class ShipCrashDriver {
     public String describe() {
         return "ship crash #669: committed=" + committedSlices + " joulesA=" + joulesA + " joulesB=" + joulesB
                 + " cellsA=" + cellsA + " cellsB=" + cellsB + " rolledBack=" + rolledBack + " cursors="
-                + (cursorsA.size() + cursorsB.size()) + " lastRefusal=" + lastRefusal;
+                + (cursorsA.size() + cursorsB.size()) + " scrapes=" + scrapes + " lastRefusal=" + lastRefusal;
     }
 }

@@ -53,6 +53,17 @@ public final class MechanicalCellDamage {
         return new Prediction(contact, work.yielded(), work.consumed(), work.remaining(), change, mutation);
     }
 
+    /**
+     * Issue #676 (C9): the mechanical profile a sample deforms with, empty for air, a barrier or bedrock.
+     *
+     * @param sample the cell's material
+     * @return its profile
+     */
+    public java.util.Optional<dev.voidcraft.model.collision.MechanicalMaterialProfile> profileOf(Sample sample) {
+        return mechanical.resolve(sample, false) instanceof Deformable deformable
+                ? java.util.Optional.of(deformable.profile()) : java.util.Optional.empty();
+    }
+
     /** Collision planners carry this health consequence in the same atomic transaction as the block change. */
     public static ComponentHealth occupantAfter(ComponentHealth before, BlockIntegrityChange change) {
         return ComponentStrike.healthAfterCellDamage(before, change.before() - change.after(), change.destroyed());
