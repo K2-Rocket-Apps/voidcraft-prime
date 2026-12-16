@@ -158,15 +158,16 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     }
 
     @Override
-    public void move(Body body, WorldPoint position, WorldVector velocity, WorldVector spin) {
+    public void move(Body body, WorldPoint position, WorldVector velocity, WorldVector spin, boolean opposing) {
         requireThread();
         ServerLevel level = level(body.frame().dimension());
         long id = ships.engineIdFor(body.ship().ship()).orElseThrow();
         // The supported teleport command already used by VsTestShipFixture.turn, with its velocity triples.
         // A range launch deliberately normalises orientation to world axes for reproducible fixture geometry.
         String command = String.format(Locale.ROOT,
-                "vs teleport @v[id=%d] %.9f %.9f %.9f (0 0 0) (%.9f %.9f %.9f) (%.9f %.9f %.9f)",
-                id, position.x(), position.y(), position.z(), velocity.x(), velocity.y(), velocity.z(),
+                "vs teleport @v[id=%d] %.9f %.9f %.9f (0 %d 0) (%.9f %.9f %.9f) (%.9f %.9f %.9f)",
+                id, position.x(), position.y(), position.z(), opposing ? 180 : 0,
+                velocity.x(), velocity.y(), velocity.z(),
                 spin.x(), spin.y(), spin.z());
         ships.markCollisionTeleport(body.ship());
         int result = server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withLevel(level)
@@ -226,6 +227,17 @@ public final class VsCollisionBodies implements CollisionBodyPort {
             }
         }
         return "collision fixture=" + request.kind() + " blocks=" + plan.size() + " dimension=" + dimension;
+    }
+
+    @Override
+    public void damaged(dev.voidcraft.model.damage.DamagePlan plan) {
+        if (!census.containsKey(plan.ship()) || plan.mutations().isEmpty()) { return; }
+        var pending = dirty.computeIfAbsent(plan.ship(), key -> new HashSet<>());
+        if (pending.size() + plan.mutations().size() > CENSUS_DIRTY_CELLS) {
+            recount(plan.ship());
+            return;
+        }
+        for (var mutation : plan.mutations()) { pending.add(pos(mutation.cell())); }
     }
 
     private void recount(ShipHandle ship) {

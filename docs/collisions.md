@@ -11,6 +11,10 @@ Later issues extend it with their own sections. **With the default settings coll
 D-18, wired 2026-12-12): every implemented gate, both dimensions and a default calibration. Before that date a stock jar
 had every gate off and no calibration, so ships flown into the ground or each other took nothing.
 
+The [Endeavour investigation](design/collision-impact-investigation.md) documents the live limits of
+the current footprint, energy accounting and propagation. The inspector separates generated impact
+and slide joules before caps. A pending balance alone does not show whether a driver has a live cursor.
+
 ## CONTACT damage ingress (Issue #663)
 
 [ADR-0177](decisions/0177-contact-damage-ingress.md) defines the server path from a B2 crush slice into the damage

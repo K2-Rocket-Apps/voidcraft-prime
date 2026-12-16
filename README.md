@@ -36,23 +36,23 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-File counts refreshed on **2026-11-27** for the Ship Assembly Core (#815), based on
-`develop` at `80cd54d2d` plus this change, from the tracked tree paths. The commit count names that base.
+File counts use `develop` at `2b3aef32e` plus the [Endeavour collision investigation](docs/design/collision-impact-investigation.md).
+The commit count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
-| Commits on the `develop` base | **1,599** through `80cd54d2d` |
-| ADR Markdown files in `docs/decisions/` | **178** (ADR-0172 and ADR-0173 added 2026-11-23 on `feat/repair-drone-system`) |
-| Java files under `modules/` | **3,432 production** (`src/main`) and **1,658 test-source** (`src/test`) |
-| Blockstate JSON definitions | **146**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **171**, including collision and assembly-core verification |
-| Tracked files under `scripts/` | **183**, including nested files |
+| Commits on the `develop` base | **1,758** through `2b3aef32e` |
+| ADR Markdown files in `docs/decisions/` | **185** |
+| Java files under `modules/` | **3,545 production** (`src/main`) and **1,724 test-source** (`src/test`) |
+| Blockstate JSON definitions | **208**. `ClientAssetCompletenessTest` checks registered assets |
+| Top-level directories under `verification/` | **176**, including collision and assembly-core verification |
+| Tracked files under `scripts/` | **191**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|
 | Collision discovery, witnessed contact, and configuration | Implemented **with crash damage on by default**: bounded immutable physics steps feed a server-side swept occupied-cell contact finder and response verifier (including delayed Classic reactions). `CollisionConfig`, the energy-conversion contract and `ContactMath` supply the settings and patch kinematics. The durable contact episode book admits one pulse per crash and reconciles its joule ledger. Operators can inspect retained witnesses and episodes, read collision counters and tick costs, and join episode lifecycle events to a Bug Recorder export (#662). The six implemented collision gates (ground crash #651, ship ram #669, scrapes #676, structural shock #679, crew effects #681, kinetic shields #672) default on with a default 1 EU per 1,000 J calibration (owner decision D-18); the other three gates are not built | [Collision reference](docs/collisions.md), [Reading a collision](docs/dev-commands.md#reading-a-collision), [live witness verification](verification/collision-witness/README.md); #645, #646, #647, #660, #662; `scripts/collision-range-smoke.sh a4-ground a4-ships` |
-| Hull surface index for contact sampling | Implemented on demanded hulls, including Cosco: per-section occupied/exterior cells, explicit `UNKNOWN`/`STALE` results, and incremental invalidation on changes/damage. The merged #645 collision witness discovery now consumes this surface data; downstream crash-damage planning is not built | ADR-0164, #661 (PR #721), #645 (PR #730); `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`) |
+| Hull surface index for contact sampling | Implemented on demanded hulls, including Cosco: per-section occupied/exterior cells, explicit `UNKNOWN`/`STALE` results, and incremental invalidation on changes/damage. The merged #645 collision witness discovery now consumes this surface data. Ground and ship crash drivers use the resulting contact geometry | ADR-0164, #661 (PR #721), #645 (PR #730); `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`) |
 | Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player. A thrust command the game thread stops replacing (a stalled server) switches to weight support and bounded spin braking after 15 physics steps, and the Helm flies on the body's latest pose and velocity even while her actuator set changes every tick (#599) | ADR-0006/0007/0008, ADR-0145, ADR-0146, ADR-0167; `scripts/dev-ship-spawn-smoke.sh`, `scripts/ship-launch-repro.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
 | Component registry, incremental discovery, spatial index | Implemented and composed | ADR-0009/0010; 25,000-placement convergence fixture |

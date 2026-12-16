@@ -1,0 +1,65 @@
+"""Trace checks must not pass a second wall collision off as a ram."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from measure import read_case
+
+
+class EvidenceTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.folder = Path(directory.name)
+        self.case = dict(report="trace.jsonl", request="ram 1 2 15", dimension="voidcraft:space",
+                         label="endeavour-pair-30")
+        snapshot = "components: live=375\npower: networks=1\n"
+        inspect = "defense ship#{}: polarize=off\nfield 1 STABLE cells=2\n" + snapshot + "4 achieved:F=(0,0,0)\n"
+        self.log = ("collision reset ships=0\ncollision shields ship=1 up=false\ncollision shields ship=2 up=false\n"
+                    + snapshot * 2 + "collision started report=trace.jsonl\n"
+                    "open ce-1-1 space ship#1@1 vs ship#2@1 state=PARTIALLY_PENDING separated=true "
+                    "J generated=100 pending=60 reserved=0 consumed=30 released{cap=10}\n"
+                    "kinematics #646: normal=x closing=30.000 sliding=0.000 effective-mass=1.0\n"
+                    "physics J #646: available=100.0 authorized=100 basis=IDEAL_ONLY\n"
+                    + inspect.format(1) + inspect.format(2) + "4 achieved:F=(0,0,20)\n" * 2)
+        frame = dict(preStep=1, preResponseStep=1, postStep=2)
+        self.hit = dict(type="collisionWitness", classification="VALIDATED", ship=1, shipB=2,
+                        bodyA=frame, bodyB=frame, worldNormal=dict(x=0, y=0, z=-1), closingSpeed=30)
+        self.rows = [dict(type="start", command=self.case["request"], dimension=self.case["dimension"],
+                          bodies=[1, 2], ticks=1), self.hit]
+        for ship in (1, 2):
+            for step in (1, 2):
+                self.rows.append(dict(type="physics", ship=ship, step=step, mass=10, spin=[0, 0, 0],
+                                      velocity=[0, 0, 15 if step == 1 else -4]))
+            self.rows.append(dict(type="blocks", ship=ship, count=2436))
+            self.rows.append(dict(type="crush", ship=ship, cells=2, opened=2, bowDepth=1, spent=15,
+                                  area=1.8, pressure=100, stop="WORK_EXHAUSTED", units=4, components=[]))
+        self.rows.append(dict(type="end", reason="complete", ticks=1, dropped=0, contactsDropped=0, writerDropped=0))
+
+    def read(self):
+        (self.folder / self.case["report"]).write_text("\n".join(map(json.dumps, self.rows)))
+        return read_case(self.folder, self.log, self.case)
+
+    def test_measures_commits_even_with_an_unchanged_census(self):
+        result = self.read()
+        self.assertEqual([], result["problems"])
+        self.assertEqual(10, result["episodes"][0]["released"])
+        self.assertEqual(2, result["bodies"][0]["cells"])
+        self.assertEqual(0, result["bodies"][0]["netLost"])
+        self.assertEqual(2, result["bodies"][0]["sealed"])
+
+    def test_rejects_wall_in_pair_lane_and_a_false_slow_hit(self):
+        self.hit.pop("shipB")
+        self.assertIn("terrain contact during pair run", self.read()["problems"])
+        self.hit.update(shipB=2, closingSpeed=0.001)
+        self.assertIn("closing speed differs from command by over 2%", self.read()["problems"])
+
+    def test_rejects_dropped_rows_and_unbalanced_work(self):
+        self.rows[-1]["writerDropped"] = 1
+        with self.assertRaisesRegex(ValueError, "Incomplete trace"):
+            self.read()
+        self.rows[-1]["writerDropped"] = 0
+        self.log = self.log.replace("pending=60", "pending=61")
+        with self.assertRaisesRegex(ValueError, "Unbalanced ledger"):
+            self.read()

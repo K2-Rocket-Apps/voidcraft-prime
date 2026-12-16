@@ -138,8 +138,12 @@ public final class CollisionInspector {
             lines.add("  A=" + patch.cellA() + " B=" + patch.cellB() + " point=" + patch.world()
                     + " normal=" + patch.normal());
         }
-        lines.add("shield #672, hull field #674, material #651: no landed collision consumer");
-        lines.add("cells planned/committed/deferred/refused and consequences: owned by #649 and #651");
+        long slide = episode.entries().stream().filter(entry -> entry.type() == EpisodeRecord.EntryType.SLIDE)
+                .mapToLong(EpisodeRecord.Entry::joules).sum();
+        lines.add("generated J before caps #647: impact=" + (ledger.generated() - slide) + " slide=" + slide
+                + " separated=" + episode.separated());
+        lines.add("pending J is a balance, not a scheduled slice. See collision stats for ground #651 and ram #669"
+                + " commits, cursors and refusals.");
         String reason = episode.history().isEmpty() ? "none retained"
                 : episode.history().get(episode.history().size() - 1).reason().toString();
         lines.add("closure #647: state=" + episode.state() + " reason=" + reason + " transitions="

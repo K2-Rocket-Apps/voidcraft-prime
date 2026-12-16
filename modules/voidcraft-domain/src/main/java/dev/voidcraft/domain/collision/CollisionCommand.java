@@ -50,8 +50,14 @@ public sealed interface CollisionCommand {
                 }
                 case "target" -> {
                     size(a, 4);
-                    if (!Set.of("stationary", "away", "toward", "spin").contains(a[2])) { throw bad(); }
-                    yield new Target(a[1], a[2], number(a[3], 0, a[2].equals("spin") ? 10 : 1000));
+                    if (!Set.of("stationary", "away", "toward", "opposing", "spin", "raise").contains(a[2])) {
+                        throw bad();
+                    }
+                    yield new Target(a[1], a[2], number(a[3], 0, switch (a[2]) {
+                        case "spin" -> 10;
+                        case "raise" -> 256;
+                        default -> 1000;
+                    }));
                 }
                 case "fixture", "hull" -> {
                     size(a, 5);

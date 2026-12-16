@@ -102,11 +102,13 @@ public final class CollisionRange {
             var body = port.body(target.ship());
             WorldVector velocity = switch (target.mode()) {
                 case "away" -> new WorldVector(0, 0, target.speed());
-                case "toward" -> new WorldVector(0, 0, -target.speed());
+                case "toward", "opposing" -> new WorldVector(0, 0, -target.speed());
                 default -> WorldVector.ZERO;
             };
             WorldVector spin = target.mode().equals("spin") ? new WorldVector(0, target.speed(), 0) : WorldVector.ZERO;
-            port.move(body, body.frame().worldAnchor(), velocity, spin);
+            WorldPoint at = body.frame().worldAnchor();
+            if (target.mode().equals("raise")) { at = at.plus(new WorldVector(0, target.speed(), 0)); }
+            port.move(body, at, velocity, spin, target.mode().equals("opposing"));
             return List.of("collision target=" + target.ship() + " mode=" + target.mode() + " value=" + target.speed());
         }
         if (command instanceof CollisionCommand.Drop drop) {
@@ -156,7 +158,7 @@ public final class CollisionRange {
     }
 
     private void launch(CollisionBodyPort.Body body, WorldPoint point, WorldVector velocity, WorldVector spin) {
-        try { port.move(body, point, velocity, spin); }
+        try { port.move(body, point, velocity, spin, false); }
         catch (RuntimeException failure) { finish("launch-refused: " + failure.getMessage()); throw failure; }
     }
 
@@ -201,6 +203,37 @@ public final class CollisionRange {
         start.put("java", System.getProperty("java.version"));
         start.put("jvm", java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments());
         writer.offer(gson.toJson(start));
+    }
+
+    /** Called only after the damage transaction has committed. No extra world reads on the commit path. */
+    public void committed(dev.voidcraft.model.damage.DamagePlan plan,
+            dev.voidcraft.domain.damage.ContactDamageRequest contact) {
+        if (writer == null) { return; }
+        var selected = bodies.stream().filter(body -> body.ship().equals(plan.ship())).findFirst();
+        if (selected.isEmpty()) { return; }
+        port.damaged(plan);
+        if (contact == null) { return; }
+        var crush = contact.plan();
+        int bow = selected.get().extent().max().z();
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("type", "crush");
+        row.put("ship", plan.ship().ship().value());
+        row.put("tick", ticks);
+        row.put("episode", crush.slice().episode().text());
+        row.put("slice", crush.slice().slice());
+        row.put("spent", crush.spent().value());
+        row.put("stop", crush.stop());
+        row.put("area", crush.patch().areaSquareMetres());
+        row.put("pressure", crush.patch().pressurePa());
+        row.put("scanned", crush.scannedCells());
+        row.put("units", crush.mutationUnits());
+        row.put("cells", crush.crushedCells().size());
+        row.put("opened", crush.openedCells().size());
+        row.put("bowDepth", crush.crushedCells().stream().mapToInt(c -> bow - c.z() + 1).max().orElse(0));
+        row.put("components", plan.componentStrikes().stream().map(strike -> Map.of(
+                "key", strike.key().toString(), "before", strike.healthBefore().current(),
+                "after", strike.healthAfter().current(), "cell", cell(strike.cell()))).toList());
+        writer.offer(gson.toJson(row));
     }
 
     public void tick() {

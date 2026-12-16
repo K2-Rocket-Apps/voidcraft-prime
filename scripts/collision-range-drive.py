@@ -102,7 +102,7 @@ class Server:
         self.process.stdin.flush()
         return offset
 
-    def wait(self, pattern, offset=0, timeout=120):
+    def wait(self, pattern, offset=0, timeout=120, camera=None):
         deadline = time.monotonic() + timeout
         with self.condition:
             while time.monotonic() < deadline:
@@ -112,6 +112,8 @@ class Server:
                         return found
                 if self.process.poll() is not None:
                     raise RuntimeError("server exited before " + pattern)
+                if camera is not None and camera.poll() is not None:
+                    raise RuntimeError(f"camera exited before joining, see {CAMERA_LOG}")
                 self.condition.wait(min(1, max(0, deadline - time.monotonic())))
         raise TimeoutError("server did not report " + pattern)
 
@@ -152,10 +154,14 @@ class Server:
         return path
 
 
+ENDEAVOUR_CASES = [f"endeavour-{mode}-{v}" for mode in ("pair", "cliff", "wall")
+                   for v in (2, 5, 10, 30, 50, 60, 100, 300)]
+
+
 def main():
     cases = sys.argv[1:] or CASES
-    known = CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + D3_CASES + B8_CASES + C2_CASES + C9_CASES \
-        + C9_SHIP_CASES + B4_HULL_CASES + C2_HULL_CASES + D5_CASES
+    known = ENDEAVOUR_CASES + CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + D3_CASES + B8_CASES \
+        + C2_CASES + C9_CASES + C9_SHIP_CASES + B4_HULL_CASES + C2_HULL_CASES + D5_CASES
     if any(case not in known for case in cases):
         raise ValueError("cases: " + " ".join(known))
     repeats = int(os.environ.get("COLLISION_REPEATS", "3"))
@@ -215,7 +221,11 @@ def main():
         # gates it measures and switches the rest off explicitly.
         named = {line.split("=")[0] for line in gates}
         offs = [f"{key}=false" for key in IMPLEMENTED_GATES if key not in named]
-        if gates:
+        if any(case in ENDEAVOUR_CASES for case in cases):
+            if not all(case in ENDEAVOUR_CASES for case in cases):
+                raise ValueError("run Endeavour measurements separately with default gates")
+            collision_config.write_text("version=1\n")
+        elif gates:
             collision_config.write_text(B4_CONFIG.replace("gate.shipTerrainDamage=true\n",
                                                           "\n".join(gates + offs) + "\n"))
         elif any(case in A2_CASES + A4_CASES for case in cases):
@@ -272,21 +282,24 @@ def main():
                                               stdout=(OUT / f"camera-{tag}.log").open("w"), stderr=subprocess.STDOUT))
             global CAMERA_LOG
             CAMERA_LOG = OUT / f"camera-{tag}.log"
-            server.wait("CollisionCamera joined the game", timeout=900)
+            server.wait("CollisionCamera joined the game", timeout=900, camera=children[-1])
             server.command("gamemode spectator CollisionCamera")
             if os.environ.get("COLLISION_VIDEO") == "1":
                 time.sleep(15)  # let the client finish loading terrain before the first frame
                 recorder = FrameRecorder(display, OUT / f"crashes-{tag}.mp4", OUT / f"ffmpeg-{tag}.log")
+                print("CAMERA START", time.time(), flush=True)
         for repeat in range(repeats):
             for case in cases:
                 print(f"RUN {case} repeat={repeat + 1}/{repeats}", flush=True)
                 server.collide("reset", expect=r"collision reset .*remaining=0")
                 dimension = "minecraft:overworld" if case in ("drop", "rest") else "voidcraft:space"
                 server.command(f"execute in {dimension} run tp CollisionPilot 0 90 20")
-                if os.environ.get("COLLISION_CLIENT") == "1":
+                if os.environ.get("COLLISION_CLIENT") == "1" and case not in ENDEAVOUR_CASES:
                     server.command(f"execute in {CAMERA_DIMENSION.get(case, dimension)} run tp CollisionCamera "
                                    + CAMERA_POSE.get(case, "20 90 -20 45 15"))
-                if case.startswith("a1-"):
+                if case in ENDEAVOUR_CASES:
+                    endeavour_case(server, case, evidence)
+                elif case.startswith("a1-"):
                     feasibility(server, case, evidence)
                 elif case in A2_CASES:
                     a2_witness_cases(server, case, evidence)
@@ -345,6 +358,11 @@ def main():
             manifest.write_text(json.dumps({"environment": f"environment-{tag}.json", "serverLog": log.name,
                                             "cases": evidence}, indent=2) + "\n")
             print("FEASIBILITY-MANIFEST " + str(manifest), flush=True)
+        if any(case in ENDEAVOUR_CASES for case in cases):
+            analyzer = ROOT / "verification/endeavour-collisions/measure.py"
+            with (OUT / f"endeavour-{tag}.json").open("w") as result:
+                return subprocess.run([sys.executable, str(analyzer), str(manifest), "--check"],
+                                      stdout=result).returncode
         a2 = [row for row in evidence if row["label"].startswith("a2-")]
         witnesses_passed = judge_witnesses(a2) if a2 else True
         b3 = [row for row in evidence if row["label"] in B3_CASES and "ground" in row]
@@ -575,6 +593,78 @@ def b4_crash_cases(server, case, evidence):
 def shields_down(server, ship, dimension):
     """Stand a real hull's whole shield down as Tactical's ON/OFF control does: a bubble would take the blow."""
     server.collide(f"shields {ship} off", dimension, r"collision shields ship=\S+ up=false")
+
+
+def endeavour_case(server, case, evidence):
+    """Production defaults. Bow to bow at the requested closing speed, or bow into a thick stone cliff."""
+    _, mode, value = case.split("-")
+    speed = int(value)
+    space = "voidcraft:space"
+    dimension = "minecraft:overworld" if mode == "cliff" else space
+    height = 95 if mode == "cliff" else 165
+    near = f"-35 {height} 335"
+    if os.environ.get("COLLISION_CLIENT") == "1":
+        center = 401 if mode == "pair" and speed >= 300 else 341 if mode == "pair" else 337
+        server.command(f"execute in {dimension} run tp CollisionCamera -56 {height+10} {center-18}"
+                       f" facing 0 {height} {center}")
+    server.command(f"execute in {dimension} run tp CollisionPilot {near}")
+    a = spawned_in(server, "endeavour", 0, 120, 250, dimension)
+    ships = [a]
+    if mode == "pair":
+        target_z = 450 if speed >= 300 else 330
+        ships.append(spawned_in(server, "endeavour", 0, 120, target_z, space))
+    time.sleep(2)
+    for ship in ships:
+        shields_down(server, ship, dimension)
+        server.command(f"voidcraftdev helm {ship} idle")
+        # In space, stage both ships well clear of their assembly pads before assigning velocity.
+        if dimension == space:
+            server.collide(f"target {ship} raise 40", dimension, r"collision target=")
+    time.sleep(1)
+    offset = server.collide(f"where {a}", dimension)
+    at = server.wait(r"collision where ship=\S+ at (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)", offset)
+    x, y, z = map(float, at.groups())
+    if mode != "pair":
+        wall = round(z) + 36
+        fill = f"execute in {dimension} run fill -22 {height-18} {wall} 22 {height+18} {wall+15}"
+        offset = server.command(fill + " minecraft:stone")
+        server.wait("Successfully filled|No blocks were filled", offset, timeout=12)
+        time.sleep(1)
+        # Launch level, clear of the ground, with enough approach time for post-teleport physics.
+        # In gravity the slow runs need a shorter gap to avoid dropping below the cliff.
+        runup = min(60, max(2, speed * 0.6))
+        dz = wall - z - 23.6 - runup
+        launch = f"ram {a} {x} {y} {wall} {speed} offset 0 {height-y:.4f} {dz:.4f}"
+    else:
+        launch = f"ram {a} {ships[1]} {speed/2}"
+    print("BEGIN", case, ships, flush=True)
+    for ship in ships:
+        for view in ("defense", "component", "power", "flight"):
+            server.command(f"voidcraftdev inspect {view} {ship}")
+    time.sleep(0.5)
+    if os.environ.get("COLLISION_CLIENT") == "1":
+        print("CAMERA LAUNCH", case, time.time(), flush=True)
+    if mode == "pair":
+        server.collide(f"target {ships[1]} opposing {speed/2}", space, r"collision target=")
+    ticks = 78 + int(800 / speed) if mode == "pair" else 65
+    a1_record(server, evidence, case, launch, ticks, dimension, pilot=near)
+    server.command("voidcraftdev collision stats")
+    server.command("voidcraftdev collision episodes")
+    for ship in ships:
+        for view in ("collision", "defense", "component", "power", "flight"):
+            server.command(f"voidcraftdev inspect {view} {ship}")
+        server.command(f"voidcraftdev helm {ship} forward")
+    time.sleep(1)
+    for ship in ships:
+        server.command(f"voidcraftdev inspect flight {ship}")
+    time.sleep(0.5)
+    server.command("voidcraftdev ship despawn all")
+    time.sleep(2)
+    # Vanilla fill in this disposable world is outside the collision fixture registry.
+    # Leaving stone here intercepts both ships in a subsequent pair run.
+    if mode != "pair":
+        offset = server.command(fill + " minecraft:air replace minecraft:stone")
+        server.wait("Successfully filled", offset, timeout=12)
 
 
 def b4_hull_cases(server, case, evidence):

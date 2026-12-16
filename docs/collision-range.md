@@ -20,7 +20,7 @@ teleport command that the existing test-ship turn seam uses. No VS type leaves i
 /voidcraftdev collide ram <ship> <target-ship> <speed> [offset x y z] [spin wx wy wz]
 /voidcraftdev collide ram <ship> <x> <y> <z> <speed> [offset x y z] [spin wx wy wz]
 /voidcraftdev collide graze <ship> <target-ship> <speed> <angle-deg>
-/voidcraftdev collide target <ship> <stationary|away|toward|spin> <speed-or-spin>
+/voidcraftdev collide target <ship> <stationary|away|toward|opposing|spin|raise> <value>
 /voidcraftdev collide rest <ship>
 /voidcraftdev collide carve <ship> <1-10000> <front|side>
 /voidcraftdev collide stop
@@ -31,7 +31,9 @@ Use the ship# reported by `status`, once discovery has completed. Numeric ship t
 distinct forms; malformed, repeated, trailing, non-finite and out-of-bound arguments are refused before mutation.
 Speed is bounded to 1,000 m/s, spin components to ±10 rad/s, offsets to ±256 m and drop height to 256 m. These are
 tool resource limits, not promises about what the engine can detect. Graze rotates the aim direction horizontally
-by 0–90 degrees. Moving targets use +Z for away and −Z for toward; spin is about world Y. Rest only observes:
+by 0–90 degrees. Moving targets use +Z for away and −Z for toward. Opposing also moves along −Z but
+turns the target 180 degrees so its bow faces the rammer. Raise stages a ship 0–256 metres higher at rest.
+Spin is about world Y. Rest only observes:
 it does not pin the body, zero its velocity or prevent a collision from changing it.
 
 `record` sets the next case's duration (default 400 game ticks). A launch/rest starts one recorder, limited to two
@@ -196,3 +198,12 @@ above the supported speeds, absence of new impacts at rest, and refusal on a rin
 The witness rows name the sweep and response steps independently. A configuration value records the backend
 requested at launch. Use the saved server log and environment file to audit that setting. `witnessStats` records
 candidate work, processing time and ring occupancy as bounded per-tick aggregates.
+
+### Endeavour impact measurements
+
+See [the reproduction commands and measurements](../verification/endeavour-collisions/README.md).
+The range refreshes its census after a committed damage transaction, including edits silent to structure
+listeners. A recorded CONTACT produces a `crush` row for each committed participant with spent joules,
+area, pressure, scan and mutation counts, affected components and their health changes. `bowDepth` counts
+layers from the original local +Z limit and is meaningful only for bow-first runs. A fresh field or
+remnant can keep a cell non-air after the hull block there was destroyed.

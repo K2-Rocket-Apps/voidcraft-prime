@@ -168,6 +168,8 @@ class CollisionDiagnosticsTest {
         assertTrue(output.contains("witness"));
         assertTrue(output.contains("closing=2.000"));
         assertTrue(output.contains("generated=2000"));
+        assertTrue(output.contains("impact=2000 slide=0"));
+        assertTrue(output.contains("separated=false"));
         assertTrue(output.contains("released=2000"));
         assertTrue(output.contains("error=0"));
         assertTrue(output.contains("#651"));

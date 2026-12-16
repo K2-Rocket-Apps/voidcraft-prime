@@ -36,9 +36,11 @@ public interface CollisionBodyPort {
     Body body(String token);
     void struckFace(Body body, String axis, double direction);
     double supportHeight(Body body);
-    void move(Body body, WorldPoint position, WorldVector velocity, WorldVector spin);
+    void move(Body body, WorldPoint position, WorldVector velocity, WorldVector spin, boolean opposing);
     String fixture(CollisionCommand.Fixture request, DimensionKey dimension);
     Blocks blocks(Body body);
+    /** Invalidate the range census for silent, successfully committed damage transactions. */
+    void damaged(dev.voidcraft.model.damage.DamagePlan plan);
     void observe(List<ShipHandle> bodies);
     List<Observation> drain();
     long dropped();

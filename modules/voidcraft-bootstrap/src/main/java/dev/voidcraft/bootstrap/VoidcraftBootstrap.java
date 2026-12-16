@@ -1338,7 +1338,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         damage.addCommitObserver(new DamageCommitObserver() {
             @Override
             public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
-                // The Bug Recorder's existing weapon trace follows fire results.
+                if (collisionRange != null) { collisionRange.committed(plan, null); }
             }
 
             @Override
@@ -1347,6 +1347,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 if (recorder != null) {
                     recorder.contactDamage(plan, request);
                 }
+                if (collisionRange != null) { collisionRange.committed(plan, request); }
             }
         });
         // Issue #647, A4: the contact episode book, read back from <world>/voidcraft/collision/ and reconciled before
