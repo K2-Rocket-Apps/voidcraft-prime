@@ -173,8 +173,10 @@ public final class CollisionAudioClient {
                 : at.distanceSquared(eye.x, eye.y, eye.z) <= NEAR_BLOCKS * NEAR_BLOCKS
                         ? CombatAudio.HullVantage.ABOARD_NEAR : CombatAudio.HullVantage.ABOARD_FAR;
         CollisionSoundPlan.Material material = material(client, event);
+        var n = event.normal();
+        double outwardY = transform.transformDirection(new Vector3d(n.x(), n.y(), n.z())).normalize().y;
         CollisionSoundPlan.Planned plan = CollisionSoundPlan.plan(event.kind(), event.band(), event.against(),
-                material, vantage, AccessibilityHolder.get(), settings.volume());
+                material, vantage, AccessibilityHolder.get(), settings.volume(), outwardY);
         double distance = at.distanceSquared(eye.x, eye.y, eye.z);
         boolean audible = !plan.toViewer().isEmpty()
                 || plan.atAnchor().stream().anyMatch(play -> CombatAudio.audible(play.cue(), distance));

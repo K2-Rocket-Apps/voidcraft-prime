@@ -43,6 +43,13 @@ final class CollisionSoundPlanTest {
     }
 
     @Test
+    void strikingACliffSidewaysDoesNotSoundLikeALanding() {
+        assertEquals(List.of(CombatCue.COLLISION_IMPACT_HEAVY, CombatCue.COLLISION_CRUSH),
+                cues(CollisionSoundPlan.plan(Kind.CRUSH, Band.HEAVY, Against.GROUND, Material.ARMOR,
+                        HullVantage.OUTSIDE, CONFIG, 1, 0)));
+    }
+
+    @Test
     void theGroundAddsALandingThud() {
         assertEquals(List.of(CombatCue.COLLISION_LANDING_THUD),
                 cues(plan(Kind.CRUSH, Band.LIGHT, Against.GROUND, Material.PLATING, HullVantage.OUTSIDE)));

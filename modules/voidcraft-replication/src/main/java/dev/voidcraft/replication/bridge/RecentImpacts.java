@@ -2,6 +2,7 @@ package dev.voidcraft.replication.bridge;
 
 import dev.voidcraft.contract.bridge.HelmImpactProjection;
 import dev.voidcraft.domain.collision.ImpactReport;
+import dev.voidcraft.model.collision.EpisodeId;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.Map;
 import java.util.Objects;
@@ -19,7 +20,7 @@ public final class RecentImpacts {
     /** How long a Helm shows an impact: ten seconds of server ticks. */
     public static final long HOLD_TICKS = 200;
 
-    private record Entry(HelmImpactProjection impact, long at) { }
+    private record Entry(EpisodeId episode, HelmImpactProjection impact, long at) { }
 
     private final Map<ShipKey, Entry> last = new ConcurrentHashMap<>();
     private final LongSupplier serverTick;
@@ -39,9 +40,18 @@ public final class RecentImpacts {
     public void accept(ImpactReport report) {
         Objects.requireNonNull(report, "report");
         HelmImpactProjection.Layer layer = HelmImpactProjection.Layer.valueOf(report.layer().name());
-        HelmImpactProjection impact = new HelmImpactProjection(report.scrape(), report.side(), layer,
-                HelmImpactProjection.decis(report.speed()), Math.min(HelmImpactProjection.MAX_CELLS, report.cells()));
-        last.put(report.ship(), new Entry(impact, serverTick.getAsLong()));
+        long now = serverTick.getAsLong();
+        last.compute(report.ship(), (key, previous) -> {
+            long cells = report.cells();
+            if (previous != null && previous.episode().equals(report.episode())
+                    && previous.impact().scrape() == report.scrape() && previous.impact().layer() == layer
+                    && now >= previous.at() && now - previous.at() < HOLD_TICKS) {
+                cells += previous.impact().cells();
+            }
+            var impact = new HelmImpactProjection(report.scrape(), report.side(), layer,
+                    HelmImpactProjection.decis(report.speed()), (int) Math.min(HelmImpactProjection.MAX_CELLS, cells));
+            return new Entry(report.episode(), impact, now);
+        });
     }
 
     /**

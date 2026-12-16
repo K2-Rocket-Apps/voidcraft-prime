@@ -98,6 +98,13 @@ public final class CollisionSoundPlan {
      */
     public static Planned plan(CollisionCue.Kind kind, CollisionCue.Band band, CollisionCue.Against against,
             Material material, CombatAudio.HullVantage vantage, AccessibilityConfig config, double collisionVolume) {
+        return plan(kind, band, against, material, vantage, config, collisionVolume, -1);
+    }
+
+    /** A wall or ceiling impact does not have a landing transient. The normal points out of the hull. */
+    public static Planned plan(CollisionCue.Kind kind, CollisionCue.Band band, CollisionCue.Against against,
+            Material material, CombatAudio.HullVantage vantage, AccessibilityConfig config, double collisionVolume,
+            double outwardY) {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(band, "band");
         Objects.requireNonNull(against, "against");
@@ -112,7 +119,7 @@ public final class CollisionSoundPlan {
             case GEAR_FAILURE -> plan.add(CombatCue.COLLISION_GEAR_FAILURE, weight(band), metal);
             case CONTACT_CUE -> plan.add(CombatCue.COLLISION_BUMP, 0.5, metal);
             case CRUSH -> {
-                boolean ground = against == CollisionCue.Against.GROUND;
+                boolean ground = against == CollisionCue.Against.GROUND && outwardY < -0.7;
                 switch (band) {
                     case LIGHT -> {
                         if (ground) {
