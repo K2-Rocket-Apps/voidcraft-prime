@@ -1544,10 +1544,29 @@ public final class ContactEpisodeBook {
 
     /** A policy veto is neither hull damage nor evidence of energy drained from a shield bank. */
     public void refusePending(EpisodeId id) {
+        releasePending(id, ReleaseReason.REFUSED);
+    }
+
+    void overloaded(EpisodeId id) {
+        releasePending(id, ReleaseReason.BACKPRESSURE);
+    }
+
+    /** The original surface no longer exists. Never carry its friction credit onto a different surface. */
+    void lostSlide(EpisodeRecord record, long spent) {
+        var episode = episodes.get(record.id());
+        if (episode == null || !episode.ledger.equals(record.ledger()) || episode.progress.isPresent()
+                || record.entries().stream().filter(e -> e.type() == EpisodeRecord.EntryType.IMPACT).count() > 1
+                || spent < 0 || record.ledger().pending() > ImpactBudget.slideAdmitted(record) - spent) {
+            return;
+        }
+        releasePending(record.id(), ReleaseReason.RESISTED);
+    }
+
+    private void releasePending(EpisodeId id, ReleaseReason reason) {
         var episode = episodes.get(id);
         if (episode == null || episode.state.terminal() || episode.ledger.reserved() != 0) { return; }
         episode.progress = Optional.empty();
-        episode.ledger = episode.ledger.release(episode.ledger.pending(), ReleaseReason.REFUSED).orElseThrow();
+        episode.ledger = episode.ledger.release(episode.ledger.pending(), reason).orElseThrow();
         durable(episode);
         finishIfDone(episode, EpisodeReason.SEPARATED, Mark.NONE);
         publish();

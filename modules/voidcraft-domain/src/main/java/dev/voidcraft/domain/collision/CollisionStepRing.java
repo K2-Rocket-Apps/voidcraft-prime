@@ -13,7 +13,10 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 /** P1's bounded handoff of whole dimension steps. One physics writer and one game-thread reader. */
 public final class CollisionStepRing {
     public static final int MAX_BODIES = 128;
-    public static final int CAPACITY = 32;
+    /** One second of 60 Hz callbacks plus headroom, still inside the 1.5 second freshness limit. */
+    public static final int CAPACITY = 64;
+    /** Keep the previous per-tick bound on capture traversal, pose reporting and narrow phase. */
+    static final int MAX_DRAIN = 32;
 
     public record Body(CollisionWitness.Sample sample, double deltaSeconds, boolean fixed, boolean sleeping,
             boolean loadFreeze, boolean unmodelledForces, long motionGeneration,
@@ -74,7 +77,7 @@ public final class CollisionStepRing {
 
     public CollisionStepRing(int capacity) {
         if (capacity < 2 || capacity > CAPACITY || Integer.bitCount(capacity) != 1) {
-            throw new IllegalArgumentException("collision ring capacity must be a power of two in 2..32");
+            throw new IllegalArgumentException("collision ring capacity must be a power of two in 2.." + CAPACITY);
         }
         this.capacity = capacity;
         current = new Producer(capacity);
@@ -96,11 +99,13 @@ public final class CollisionStepRing {
         if (producer.dropped.get() == 0 && size == 0) {
             return new Drain(List.of(), 0, 0);
         }
-        var frames = new ArrayList<Step>(size);
-        for (long index = head; index < tail; index++) {
+        // Retain an ordered suffix across the tick boundary. A real overrun still fences all frames.
+        long end = head + Math.min(size, MAX_DRAIN);
+        var frames = new ArrayList<Step>(Math.min(size, MAX_DRAIN));
+        for (long index = head; index < end; index++) {
             frames.add(producer.slots.getAndSet((int) (index & (capacity - 1)), null));
         }
-        producer.consumed = tail;
+        producer.consumed = end;
         long lost = producer.dropped.get();
         if (lost != 0) {
             clear();

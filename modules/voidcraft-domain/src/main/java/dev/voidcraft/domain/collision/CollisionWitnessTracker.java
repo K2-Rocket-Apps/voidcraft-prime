@@ -91,7 +91,7 @@ public final class CollisionWitnessTracker {
      * The most poses one report carries: every body of every step a drain can hold, so watching never truncates and
      * no watched ship is starved of the consecutive poses separation needs.
      */
-    public static final int MAX_POSES = CollisionStepRing.CAPACITY * CollisionStepRing.MAX_BODIES;
+    public static final int MAX_POSES = CollisionStepRing.MAX_DRAIN * CollisionStepRing.MAX_BODIES;
 
     private record Body(CollisionStepRing.Body before, CollisionStepRing.Body after, BlockRegion extent,
             CollisionSweep.Motion motion, WorldAabb bounds, WorldVector deltaVelocity, CollisionWitness.Engine engine) {

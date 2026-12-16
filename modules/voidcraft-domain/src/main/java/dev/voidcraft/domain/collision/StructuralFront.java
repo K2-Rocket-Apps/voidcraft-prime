@@ -41,7 +41,6 @@ final class StructuralFront {
         this.allowance = allowance;
         origin = patch;
         this.force = force;
-
     }
 
     static StructuralFront restore(EpisodeRecord episode, boolean sideA, CrushProgress.Side saved) {
@@ -97,6 +96,12 @@ final class StructuralFront {
         Integer previous = queued.putIfAbsent(cell, mask);
         if (previous == null) { waiting.addLast(cell); }
         else if (previous != 0) { queued.put(cell, previous | mask); }
+    }
+
+    /** Reserve enough checkpoint space before changing a hull. One removal can enqueue six neighbours. */
+    boolean fits(ContactDamagePlan plan) {
+        return plan == null || queued.size() + plan.patch().columns().size()
+                + FACES.length * plan.changes().size() <= CrushProgress.Side.MAX_WAITING;
     }
 
     /** Called after, and only after, the coordinator confirms this side's receipt. */
@@ -207,12 +212,14 @@ final class StructuralFront {
 
     private static int faces(List<BlockCollisionBox> shape) {
         int mask = 0;
-        for (var b : shape) {
-            mask |= (b.maxX() == 1 ? 1 : 0) | (b.minX() == 0 ? 2 : 0)
-                    | (b.maxY() == 1 ? 4 : 0) | (b.minY() == 0 ? 8 : 0)
-                    | (b.maxZ() == 1 ? 16 : 0) | (b.minZ() == 0 ? 32 : 0);
-        }
+        for (var b : shape) { mask |= faces(b); }
         return mask;
+    }
+
+    private static int faces(BlockCollisionBox box) {
+        return (box.maxX() == 1 ? 1 : 0) | (box.minX() == 0 ? 2 : 0)
+                | (box.maxY() == 1 ? 4 : 0) | (box.minY() == 0 ? 8 : 0)
+                | (box.maxZ() == 1 ? 16 : 0) | (box.minZ() == 0 ? 32 : 0);
     }
 
     private ContactPatch.Column column(ContactCrushView.Cell data, BlockCell cell) {
@@ -221,12 +228,12 @@ final class StructuralFront {
             return null;
         }
         int mask = queued.getOrDefault(cell, 0);
-        if (mask != 0 && (faces(shape) & mask) == 0) { return null; }
         // Use the largest contiguous bearing face. Break ties geometrically, never by shape enumeration.
         BlockCollisionBox box = null;
         double area = 0;
         var n = origin.inwardNormal();
         for (var b : shape) {
+            if (mask != 0 && (faces(b) & mask) == 0) { continue; }
             double x = b.maxX() - b.minX();
             double y = b.maxY() - b.minY();
             double z = b.maxZ() - b.minZ();

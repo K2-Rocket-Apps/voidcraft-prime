@@ -39,7 +39,7 @@ public final class FileContactSliceJournal implements ContactSliceJournal {
 
     /** The format's version; a newer one is set aside, never guessed at. */
     public static final int VERSION = 2;
-    /** A journal file is a few hundred bytes; anything above this is not one. */
+    /** Bound the encoded episode, two full queues, receipt and checksum before reading. */
     public static final int MAX_BYTES = 640 * 1024;
 
     private static final Pattern NAME = Pattern.compile("slice-(\\d+)-(\\d+)-(\\d+)\\.journal");

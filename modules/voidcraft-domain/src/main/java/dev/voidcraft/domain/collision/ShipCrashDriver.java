@@ -339,6 +339,14 @@ public final class ShipCrashDriver {
             }
             return;
         }
+        var active = fronts.get(id);
+        if (active != null && (active.a != null && !active.a.fits(planA)
+                || active.b != null && !active.b.fits(planB))) {
+            book.overloaded(id);
+            fronts.remove(id);
+            finish(id, now, "front checkpoint capacity exceeded");
+            return;
+        }
         List<Part> parts = new ArrayList<>();
         for (ContactDamagePlan plan : new ContactDamagePlan[] {planA, planB}) {
             if (plan == null) {

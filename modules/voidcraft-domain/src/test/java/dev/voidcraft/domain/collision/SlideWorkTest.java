@@ -78,6 +78,24 @@ class SlideWorkTest {
     }
 
     @Test
+    void aMissingSlideSurfaceOnlyRetiresTheUnspentFrictionAfterNormalSettlement() {
+        var book = opened(SCRAPES);
+        book.observe(report(impact(sliding(A, 2, 30, 29, 9_810))), 2, SCRAPES, ship -> true);
+        var both = book.snapshot().open().get(0);
+        book.lostSlide(both, 0);
+        assertEquals(both.ledger(), book.snapshot().open().get(0).ledger());
+        book.finishNormal(both.id(), 0);
+        var slip = book.snapshot().open().get(0);
+        assertEquals(29_500, slip.ledger().pending());
+        book.lostSlide(slip, 0);
+        book.lostSlide(slip, 0);
+        var settled = book.snapshot().open().get(0).ledger();
+        assertEquals(0, settled.pending());
+        assertEquals(29_500, settled.released(WorkLedger.ReleaseReason.RESISTED));
+        assertEquals(0, settled.consumed());
+    }
+
+    @Test
     void noSlipOrNoMeasuredLossAdmitsNothing() {
         var book = opened(SCRAPES);
         long before = book.snapshot().open().get(0).ledger().generated();

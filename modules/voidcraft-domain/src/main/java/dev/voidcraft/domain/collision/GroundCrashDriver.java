@@ -267,7 +267,7 @@ public final class GroundCrashDriver {
                 // Issue #676 (C9): the impact's crush is done, and the hull has slid since: wear the footprint it
                 // now stands on, one surface layer deep, with the measured sliding work.
                 try {
-                    if (scrapeStart(episode, now)) {
+                    if (scrapeStart(episode, tick)) {
                         finished.remove(episode.id());
                     }
                 } catch (RuntimeException refused) {
@@ -303,7 +303,8 @@ public final class GroundCrashDriver {
      * Issue #676 (C9): binds the slide's newest witness as a surface track and starts a cursor over the pending slide
      * work. Only a witness newer than the last one worn, of this hull on terrain, with measured slip, is used.
      */
-    private boolean scrapeStart(EpisodeRecord episode, long now) {
+    private boolean scrapeStart(EpisodeRecord episode, TickStamp tick) {
+        long now = tick.tick();
         var planner = damage.planner();
         var view = damage.view();
         if (planner.isEmpty() || view.isEmpty() || damage.defenseUp(episode.a(), Optional.empty()).isPresent()) {
@@ -321,6 +322,18 @@ public final class GroundCrashDriver {
         if (step <= scraped.getOrDefault(episode.id(), episode.id().firstCallback() - 1)) {
             return scrapeMiss("witness already worn");
         }
+        var revision = view.get().revision(episode.a());
+        if (!revision.isAvailable()) {
+            return scrapeMiss("no hull revision");
+        }
+        var anchor = view.get().sample(episode.a(), revision.orElseThrow(), witness.bodyA().cell(), tick);
+        if (!anchor.isAvailable()) { return scrapeMiss("surface unavailable"); }
+        var cell = anchor.orElseThrow();
+        if (!cell.surface().occupied() && !cell.material().contact()) {
+            scraped.put(episode.id(), step);
+            book.lostSlide(episode, slideSpent.getOrDefault(episode.id(), 0L));
+            return scrapeMiss("surface removed");
+        }
         SlideMeasure slide = SlideMeasure.of(witness);
         List<ContactPatch.Column> measured = columns.measure(witness);
         if (measured.isEmpty()) {
@@ -334,10 +347,6 @@ public final class GroundCrashDriver {
             }
             surface.add(new ContactPatch.Column(column.exterior(), column.centroid(), column.areaSquareMetres(),
                     Math.min(1.0, column.depthMetres()), column.firstFraction()));
-        }
-        var revision = view.get().revision(episode.a());
-        if (!revision.isAvailable()) {
-            return scrapeMiss("no hull revision");
         }
         double area = surface.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
         // A surface wears when the contact pressure drives its asperities past their shear yield; what it can spend
@@ -479,6 +488,13 @@ public final class GroundCrashDriver {
                 }
                 finish(episode.id(), now, "stopped " + plan.stop(), 0);
             }
+            return;
+        }
+        var active = fronts.get(episode.id());
+        if (active != null && !active.fits(plan)) {
+            book.overloaded(episode.id());
+            fronts.remove(episode.id());
+            finish(episode.id(), now, "front checkpoint capacity exceeded", 0);
             return;
         }
         var converted = energy.convert(plan.spent(), CollisionLayerKind.MATERIAL);
