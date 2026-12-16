@@ -21,6 +21,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayDeque;
@@ -708,6 +709,32 @@ public final class ContactEpisodeBook {
         return java.util.OptionalDouble.of(Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, cosine)))));
     }
 
+    private static final List<ModelVector> AXES = List.of(new ModelVector(1, 0, 0),
+            new ModelVector(0, 1, 0), new ModelVector(0, 0, 1));
+
+    /** A sweep can touch both sides of a shared voxel edge. Prefer the pair with a bearing face.
+     * An isolated edge is still a witness. This only orders candidates from the same callback.
+     */
+    static boolean seam(CollisionWitness witness) {
+        if (!(witness.bodyB() instanceof CollisionWitness.Body b)) { return false; }
+        var a = witness.bodyA();
+        return tangentGap(a, b) || tangentGap(b, a);
+    }
+
+    private static boolean tangentGap(CollisionWitness.Body a, CollisionWitness.Body b) {
+        var half = new ModelVector(0.5, 0.5, 0.5);
+        var centre = a.contactFrame().toWorld(a.cell().cornerInModel().plus(half));
+        var other = b.contactFrame().toWorld(b.cell().cornerInModel().plus(half));
+        for (var axis : AXES) {
+            if (Math.abs(axis.dot(a.normal())) > 1e-6) { continue; }
+            var world = a.contactFrame().toWorld(axis);
+            var local = b.contactFrame().toModel(world);
+            double radius = (Math.abs(local.x()) + Math.abs(local.y()) + Math.abs(local.z())) / 2;
+            if (Math.abs(world.dot(other.minus(centre))) >= 0.5 + radius - 1e-6) { return true; }
+        }
+        return false;
+    }
+
     private boolean openEpisode(PairKey pair, List<Fact> group, Fact head, Mark at, CollisionConfig config,
             ImpactBudget.Limit sharing) {
         List<CollisionWitness> impacts = impacts(group);
@@ -730,6 +757,7 @@ public final class ContactEpisodeBook {
         }
         List<EpisodeRecord.Patch> patches = new ArrayList<>();
         long best = -1;
+        boolean edge = true;
         ContactTrace.Basis basis = ContactTrace.Basis.NOT_CLOSING;
         CollisionWitness selected = opening;
         ContactSolution selectedSolution = null;
@@ -741,9 +769,13 @@ public final class ContactEpisodeBook {
             if (selectedSolution == null) {
                 selectedSolution = solution;
             }
-            if (solution instanceof ContactSolution.Solved solved
-                    && solved.trace().ledger().authorizedJoules().value() > best) {
-                best = solved.trace().ledger().authorizedJoules().value();
+            if (solution instanceof ContactSolution.Solved solved) {
+                long work = solved.trace().ledger().authorizedJoules().value();
+                boolean onEdge = seam(witness);
+                boolean preferFace = work > 0 && best > 0 && edge != onEdge;
+                if (preferFace ? onEdge : work <= best) { continue; }
+                edge = onEdge;
+                best = work;
                 basis = solved.trace().ledger().basis();
                 selected = witness;
                 selectedSolution = solution;

@@ -227,3 +227,27 @@ digests, block totals, bounds and active columns on both sampled sides of impact
 saw 2,436 blocks per ship before, 2,394 at the damage marker and further changes to emergency
 coverage afterward. The environment restarted while launching the reconnecting guest, ending
 the server and display before the last comparison. The incomplete run fails the reconnect check.
+
+## Retesting the problem cases
+
+[Defense and burst retest](defenses.json) extended the defense window and included the
+intermediate geometry probe from 92f607042, new handoff and lost-anchor checks. The 300 m/s
+pair made 2,333 openings per ship, disabled all 375 components each and produced zero forward
+thrust. No callbacks were lost in this repetition. The ledger closed. Whole-tick p95 was 94.872 ms
+and the maximum was 231.529 ms. 154 of 799 samples exceeded 50 ms. Collision-only p95 was
+39.413 ms. A development compilation also ran on this host during part of the measurement.
+Do not use that run to qualify production scheduling.
+
+With shields on, the run counted two kinetic overloads, followed by 513,866,684 J paid by
+the hulls at 29.9818 m/s. Both lost 77 blocks. That counter cannot establish the amount debited
+from each bank. With polarization on, a 30 m/s contact produced zero hull mutations and released
+all 566,052,250 J as refused. This is the existing raised-field gate. A local field-energy model
+would require an additional authoritative transaction.
+
+The rotating contact still selected an edge-only cell pair. The solver had several witnessed
+cell pairs at the same callback. It chose one at a common tangent boundary whose hull projection
+had no area on the other side. The driver refused to substitute an unwitnessed cell. A second
+change now orders positive solutions with actual tangential overlap ahead of edge-only ones,
+retaining an isolated edge if it is the sole witness. The glancing test also retained slip on
+a removed contact. If both anchor reads are resident and a surface was removed without either
+side retaining a surface track, the driver now retires the outstanding shear separately.

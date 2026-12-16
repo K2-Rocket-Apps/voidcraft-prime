@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
@@ -59,6 +60,26 @@ class ShipContactColumnsTest {
         assertEquals(1, columns.size());
         assertEquals(1, columns.get(0).areaSquareMetres(), 1e-9);
         assertTrue(new ShipContactColumns(new Port(cell::equals, c -> false)).measure(hit, true).isEmpty());
+    }
+
+    @Test
+    void aCoincidentEdgeIsNotAFullBearingFace() {
+        var hit = EpisodeFixtures.shipOnShip(A, B, 10, 30, 64, new BlockCell(0, 4, 0));
+        var a = hit.bodyA();
+        var b = (CollisionWitness.Body) hit.bodyB();
+        var edgeA = atEdge(a, a.cell());
+        var edgeB = atEdge(b, b.cell().offset(0, 1, 0));
+        var edge = new CollisionWitness(hit.dimension(), edgeA, edgeB, a.contactFrame().toWorld(edgeA.point()),
+                hit.normal(), hit.stepFraction(), hit.closingSpeed(), hit.engineImpulse(), hit.confidence(),
+                hit.engine(), hit.provenance(), hit.separationMetres());
+        assertTrue(ContactEpisodeBook.seam(edge));
+        assertTrue(!ContactEpisodeBook.seam(hit));
+    }
+
+    private static CollisionWitness.Body atEdge(CollisionWitness.Body body, BlockCell cell) {
+        var point = body.point().plus(new dev.voidcraft.model.space.ModelVector(0, 0.5, 0));
+        return new CollisionWitness.Body(body.before(), body.beforeResponse(), body.after(), body.contactFrame(),
+                cell, point, body.normal(), body.preContactPointVelocity(), body.derivedImpulse());
     }
 
     @Test
