@@ -228,10 +228,19 @@ public final class ShipCrashDriver {
         var caps = config.get().caps();
         Optional<Patched> trackA = track(episode, witness, true, slide, caps);
         Optional<Patched> trackB = track(episode, witness, false, slide, caps);
-        if (trackA.isEmpty() && trackB.isEmpty()
-                && (gone(anchorA.orElseThrow()) || gone(anchorB.orElseThrow()))) {
-            book.lostSlide(episode, slideSpent.getOrDefault(id, 0L));
-            return scrapeMiss("contact surface removed");
+        if (trackA.isEmpty() && trackB.isEmpty()) {
+            long spent = slideSpent.getOrDefault(id, 0L);
+            if (gone(anchorA.orElseThrow()) || gone(anchorB.orElseThrow())) {
+                book.lostSlide(episode, spent);
+                return scrapeMiss("contact surface removed");
+            }
+            if (episode.separated()) {
+                book.refuseSeparatedSlide(episode, spent);
+            } else {
+                // An unmeasurable track has not been worn. Recheck it after publication or separation.
+                scraped.remove(id);
+            }
+            return scrapeMiss("no surface track");
         }
         if (trackA.isPresent() && damage.protectedFrom(a, DamageProvenance.collision(trackA.get().patch.source()))
                 .isPresent()) {

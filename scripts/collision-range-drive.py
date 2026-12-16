@@ -793,11 +793,12 @@ def b4_hull_cases(server, case, evidence):
     outcomes = [line.strip() for line in server.lines[offset:] if "episode=" in line and "joules=" in line]
     row = {"label": case, "ship": "ship#" + str(ship), "committed": after[0] - before[0],
            "joules": after[1] - before[1], "cells": after[2] - before[2], "outcomes": outcomes[-6:]}
+    trace = [json.loads(line) for line in (OUT / evidence[-1]["report"]).read_text().splitlines()]
+    row.update(normal_failures(trace, int(ship)))
     if pad == "bedrock":
         current = episodes(server)
         row["impacts"] = [item for key, item in current.items() if key not in previous
                           and item["a"] == row["ship"] and item["b"] == "terrain" and item["pulses"]]
-        trace = [json.loads(line) for line in (OUT / evidence[-1]["report"]).read_text().splitlines()]
         end = trace[-1]
         physics = [r for r in trace if r["type"] == "physics"]
         row["complete"] = (end["type"] == "end" and end["reason"] == "complete" and end["ticks"] == 300
@@ -1179,6 +1180,17 @@ def judge_rams(rows):
     return ok
 
 
+def normal_failures(trace, ship):
+    """A later rolling scrape cannot qualify a full-sized hull's primary landing."""
+    normal = [r for r in trace if r["type"] == "crush" and r["ship"] == ship and not r["scrape"]]
+    if normal:
+        normal = [r for r in normal if r["episode"] == normal[0]["episode"]]
+    positions = {tuple(c[k] for k in "xyz") for r in normal for c in r["destroyed"]}
+    return {"normalOpenings": len(positions), "normalLayers": len({c[1] for c in positions}),
+            "normalTicks": len({r["tick"] for r in normal if r["opened"]}),
+            "normalWork": sum(r["spent"] for r in normal)}
+
+
 def judge_crashes(rows):
     ok = True
     for row in rows:
@@ -1189,6 +1201,9 @@ def judge_crashes(rows):
             good = row["committed"] > 0 and row["joules"] > 0
         else:
             good = row["cells"] == 0
+        if row["label"] in B4_HULL_CASES:
+            good = (good and row["normalOpenings"] > 2 and row["normalTicks"] > 1
+                    and row["normalLayers"] > 1 and row["normalWork"] > 0)
         if row["label"] == "b4-bedrock-strake-80":
             impacts = row["impacts"]
             good = (good and row["committed"] >= 2 and len(impacts) == 1 and impacts[0]["pulses"] == 1

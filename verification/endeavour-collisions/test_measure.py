@@ -76,3 +76,12 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn("damage exceeds measured loss", problems)
         sample["case"] = "endeavour-pair-2"
         self.assertIn("settling contact damaged a hull", list(acceptance(sample)))
+
+    def test_rolling_or_secondary_damage_cannot_qualify_the_primary_drop(self):
+        import runpy
+        driver = runpy.run_path(str(Path(__file__).resolve().parents[2] / "scripts/collision-range-drive.py"))
+        trace = [dict(type="crush", ship=1, scrape=scrape, episode=episode, spent=12, opened=1,
+                      destroyed=[dict(x=0, y=tick, z=0)], tick=tick)
+                 for tick, episode, scrape in ((1, 1, False), (2, 1, True), (3, 2, False))]
+        self.assertEqual(dict(normalOpenings=1, normalLayers=1, normalTicks=1, normalWork=12),
+                         driver["normal_failures"](trace, 1))

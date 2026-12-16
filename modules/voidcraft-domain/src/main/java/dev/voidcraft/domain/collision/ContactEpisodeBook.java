@@ -1585,13 +1585,24 @@ public final class ContactEpisodeBook {
 
     /** The original surface no longer exists. Never carry its friction credit onto a different surface. */
     void lostSlide(EpisodeRecord record, long spent) {
+        retireSlide(record, spent, ReleaseReason.RESISTED);
+    }
+
+    /** A separated contact whose resident faces have no valid shear quote must not carry
+     * its credit over to another encounter. The missing measurement is an explicit refusal.
+     */
+    void refuseSeparatedSlide(EpisodeRecord record, long spent) {
+        if (record.separated()) { retireSlide(record, spent, ReleaseReason.REFUSED); }
+    }
+
+    private void retireSlide(EpisodeRecord record, long spent, ReleaseReason reason) {
         var episode = episodes.get(record.id());
         if (episode == null || !episode.ledger.equals(record.ledger()) || episode.progress.isPresent()
                 || record.entries().stream().filter(e -> e.type() == EpisodeRecord.EntryType.IMPACT).count() > 1
                 || spent < 0 || record.ledger().pending() > ImpactBudget.slideAdmitted(record) - spent) {
             return;
         }
-        releasePending(record.id(), ReleaseReason.RESISTED);
+        releasePending(record.id(), reason);
     }
 
     private void releasePending(EpisodeId id, ReleaseReason reason) {

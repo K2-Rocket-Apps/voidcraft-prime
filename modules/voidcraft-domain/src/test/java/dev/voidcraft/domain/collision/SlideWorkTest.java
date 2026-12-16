@@ -87,6 +87,8 @@ class SlideWorkTest {
         book.finishNormal(both.id(), 0);
         var slip = book.snapshot().open().get(0);
         assertEquals(29_500, slip.ledger().pending());
+        book.refuseSeparatedSlide(slip, 0);
+        assertEquals(slip.ledger(), book.snapshot().open().get(0).ledger());
         book.lostSlide(slip, 0);
         book.lostSlide(slip, 0);
         var settled = book.snapshot().open().get(0).ledger();
