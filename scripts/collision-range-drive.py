@@ -605,13 +605,13 @@ def mountain_route(server):
     offset = server.command("execute positioned 0 160 0 run locate biome minecraft:jagged_peaks")
     biome = server.wait(r"jagged_peaks.*?\[(-?\d+), [~\d-]+, (-?\d+)\]", offset, timeout=180)
     x, z = map(int, biome.groups())
-    corridor = f"{x-40} {z-505} {x+40} {z+60}"
+    corridor = f"{x-40} {z-375} {x+40} {z+60}"
     server.command("forceload add " + corridor)
     offset = server.command(f"tp CollisionPilot {x} 240 {z-100}")
     server.wait("Teleported CollisionPilot", offset)
     time.sleep(8)
     samples = {}
-    for at in range(z-472, z+57, 8):
+    for at in range(z-368, z+57, 8):
         for _ in range(15):
             offset = server.command(f"execute positioned {x} 0 {at} positioned over world_surface"
                                     " run tp CollisionPilot ~ ~ ~")
@@ -625,9 +625,9 @@ def mountain_route(server):
             raise RuntimeError(f"no resident height at {x}, {at}")
     routes = []
     for final, summit in samples.items():
-        if final < z-232:
+        if final < z-216:
             continue
-        surface = max(h for at, h in samples.items() if final-224 <= at <= final-56)
+        surface = max(h for at, h in samples.items() if final-144 <= at <= final-56)
         routes.append((summit-surface, final, summit, surface))
     rise, final, summit, surface = max(routes)
     if rise < 18:
@@ -663,7 +663,7 @@ def endeavour_case(server, case, evidence):
             server.command(f"execute in {dimension} run tp CollisionCamera -56 {height+10} {center-18}"
                        f" facing 0 {height} {center}")
     server.command(f"execute in {dimension} run tp CollisionPilot {near}")
-    a = (spawned_in(server, "endeavour", mx, height+20, mz-245, dimension) if mountain else
+    a = (spawned_in(server, "endeavour", mx, height+20, mz-163, dimension) if mountain else
          spawned_in(server, "endeavour", 0, 120, 250, dimension))
     ships = [a]
     if two:
@@ -687,7 +687,7 @@ def endeavour_case(server, case, evidence):
     at = server.wait(r"collision where ship=\S+ at (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)", offset)
     x, y, z = map(float, at.groups())
     if mountain:
-        launch = f"ram {a} {x} {y} {mz} {speed} offset {mx-x:.4f} {height-y:.4f} {mz-180-z:.4f}"
+        launch = f"ram {a} {x} {y} {mz} {speed} offset {mx-x:.4f} {height-y:.4f} {mz-112-z:.4f}"
     elif not two:
         wall = round(z) + 36
         chunks = f"-48 {wall-215} 48 {wall+24}"

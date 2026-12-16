@@ -212,6 +212,7 @@ public final class GroundCrashDriver {
     private long crushedCells;
     private long committedJoules;
     private String lastRefusal = "none";
+    private int nextEpisode;
 
     public GroundCrashDriver(ContactEpisodeBook book, Supplier<CollisionConfig> config, GroundContactColumns columns,
             Damage damage) {
@@ -251,7 +252,12 @@ public final class GroundCrashDriver {
         Set<EpisodeId> open = new HashSet<>();
         CollisionConfig current = config.get();
         int planned = 0;
-        for (EpisodeRecord episode : book.snapshot().open()) {
+        // Continue after the last attempted episode. A nonresident page must not monopolize P7.
+        var records = book.snapshot().open();
+        int start = records.size() <= EPISODES_PER_TICK ? 0 : nextEpisode % records.size();
+        for (int index = 0; index < records.size(); index++) {
+            int position = (start + index) % records.size();
+            var episode = records.get(position);
             open.add(episode.id());
             if (planned < EPISODES_PER_TICK && episode.b().isEmpty() && finished.contains(episode.id())
                     && episode.ledger().pending() > 0 && !episode.awaitingSettlement()
@@ -275,6 +281,7 @@ public final class GroundCrashDriver {
                 continue;
             }
             planned++;
+            nextEpisode = position + 1;
             try {
                 plan(episode, current.energy(), tick, now);
             } catch (RuntimeException refused) {
