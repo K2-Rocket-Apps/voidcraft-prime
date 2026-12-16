@@ -433,6 +433,17 @@ class ContactEpisodeBookTest {
     }
 
     @Test
+    void unloadingPausesTheResidentPlanningHorizon() {
+        ContactEpisodeBook book = book();
+        observe(book, report(impact(ontoGround(A, 1, 2.0))), 1, OPEN);
+        book.observe(report(), 2, OPEN, ship -> false);
+        book.observe(report(), 1302, OPEN, ship -> true);
+        assertEquals(2_000, book.snapshot().open().get(0).ledger().pending());
+        book.observe(report(), 2603, OPEN, ship -> true);
+        assertEquals(0, book.snapshot().open().get(0).ledger().pending());
+    }
+
+    @Test
     void nonresidentEpisodesAreHeldThenExpire() {
         ContactEpisodeBook book = book();
         observe(book, report(impact(ontoGround(A, 1, 2.0))), 1, OPEN);

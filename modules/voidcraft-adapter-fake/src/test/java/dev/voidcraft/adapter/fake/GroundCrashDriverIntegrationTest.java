@@ -9,6 +9,8 @@ import dev.voidcraft.domain.collision.CollisionWitnessTracker;
 import dev.voidcraft.domain.collision.ContactCrushPlanner;
 import dev.voidcraft.domain.collision.ContactCrushView;
 import dev.voidcraft.domain.collision.ContactEpisodeBook;
+import dev.voidcraft.domain.collision.ContactSliceCoordinator;
+import dev.voidcraft.domain.collision.ContactSliceJournal;
 import dev.voidcraft.domain.collision.GroundContactColumns;
 import dev.voidcraft.domain.collision.GroundCrashDriver;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
@@ -177,6 +179,30 @@ class GroundCrashDriverIntegrationTest {
         }
         assertEquals(control.episodeOrRecent().ledger(), rebooted.episodeOrRecent().ledger());
         assertEquals(control.world.placedBlocks(control.ship), rebooted.world.placedBlocks(rebooted.ship));
+    }
+
+    @Test
+    void recoveringTheFirstCommittedJournalWithoutAShardKeepsTheNextWave() {
+        var rig = new Rig(config(true, true), 100, 100_000);
+        rig.driver.limitRangeSlice(2);
+        rig.crash();
+        rig.tick();
+        var first = rig.episode();
+        long paid = first.ledger().consumed();
+        assertTrue(paid > 0);
+        var journals = rig.receipts.values();
+        rig.book = new ContactEpisodeBook(2, Set.of());
+        rig.book.rehydrate(ContactSliceJournal.recover(List.of(), journals),
+                ContactSliceJournal.probe(journals, List.of()), rig.world.tick().tick());
+        rig.bindDriver();
+        assertEquals(first.nextSlice(), rig.episode().nextSlice());
+        assertEquals(paid, rig.episode().ledger().consumed());
+        assertEquals(0, rig.episode().ledger().reserved());
+        for (int step = 2; step < 10; step++) {
+            rig.revision = new ContactCrushView.Revision(1, step);
+            rig.tick();
+        }
+        assertTrue(rig.episodeOrRecent().ledger().consumed() > paid);
     }
 
     private static CollisionConfig scrapes() {
@@ -416,6 +442,7 @@ class GroundCrashDriverIntegrationTest {
         final DamageEngine engine;
         ContactEpisodeBook book = new ContactEpisodeBook(1, Set.of());
         GroundCrashDriver driver;
+        final Map<ContactSliceJournal.Key, ContactSliceJournal.Entry> receipts = new LinkedHashMap<>();
         final CollisionConfig config;
         final double speed;
         final double mass;
@@ -485,7 +512,15 @@ class GroundCrashDriverIntegrationTest {
         }
 
         void bindDriver() {
-            driver = new GroundCrashDriver(book, () -> this.config, new GroundContactColumns(this),
+            var journal = new ContactSliceJournal() {
+                @Override
+                public void write(Entry entry) { receipts.put(entry.key(), entry); }
+
+                @Override
+                public void remove(Key key) { receipts.remove(key); }
+            };
+            var coordinator = new ContactSliceCoordinator(book, journal, ContactSliceCoordinator.Faults.NONE);
+            driver = new GroundCrashDriver(book, coordinator, () -> this.config, new GroundContactColumns(this),
                     new GroundCrashDriver.Damage() {
                         @Override
                         public Optional<ContactCrushPlanner> planner() {

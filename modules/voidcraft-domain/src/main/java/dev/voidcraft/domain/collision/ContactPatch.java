@@ -125,7 +125,7 @@ public final class ContactPatch {
     }
 
     /** Face-connected structural loads inherit their original contact identity and local direction. */
-    ContactPatch(ContactPatch origin, List<Column> cells, double pressure) {
+    ContactPatch(ContactPatch origin, List<Column> cells, double pressure, boolean opening) {
         if (origin.scrape || cells.isEmpty() || cells.size() > MAX_CELLS || !(pressure > 0)
                 || !Double.isFinite(pressure)) {
             throw new IllegalArgumentException("invalid transmitted load");
@@ -143,7 +143,7 @@ public final class ContactPatch {
         tangentialVelocity = origin.tangentialVelocity;
         pressurePa = pressure;
         scrape = false;
-        transmitted = true;
+        transmitted = !opening;
         areaSquareMetres = cells.stream().mapToDouble(Column::areaSquareMetres).sum();
         var weighted = WorldVector.ZERO;
         var loaded = new ArrayList<Path>();

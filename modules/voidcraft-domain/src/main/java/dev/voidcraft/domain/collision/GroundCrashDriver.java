@@ -434,7 +434,7 @@ public final class GroundCrashDriver {
             }
             var front = fronts.get(episode.id());
             if (front == null) {
-                cursor = start(episode, planner.get(), view.get(), now);
+                cursor = start(episode, planner.get(), view.get(), tick, now);
             } else {
                 long work = ImpactBudget.remaining(episode, front.allowance());
                 if (work == 0 || !front.pending()) {
@@ -468,7 +468,7 @@ public final class GroundCrashDriver {
                 if (revision.isAvailable()) {
                     cursors.put(episode.id(), planner.get().reconcile(cursor, revision.orElseThrow()));
                 }
-            } else if (plan.stop() == ContactDamagePlan.Stop.NONRESIDENT
+            } else if (plan.truncated() || plan.stop() == ContactDamagePlan.Stop.NONRESIDENT
                     || plan.stop() == ContactDamagePlan.Stop.WORK_UNAVAILABLE) {
                 return;
             } else if (plan.terminal() || plan.stop() != ContactDamagePlan.Stop.TICK_LIMIT) {
@@ -524,7 +524,7 @@ public final class GroundCrashDriver {
     }
 
     private ContactCrushPlanner.Cursor start(EpisodeRecord episode, ContactCrushPlanner planner,
-            ContactCrushView view, long now) {
+            ContactCrushView view, TickStamp tick, long now) {
         var diagnostic = book.diagnostic(episode.id());
         if (diagnostic.isEmpty() || !(diagnostic.get().witness().bodyB() instanceof CollisionWitness.Terrain)) {
             finish(episode.id(), now, "no terrain witness", 0);
@@ -542,6 +542,21 @@ public final class GroundCrashDriver {
         if (!revision.isAvailable()) {
             return null;
         }
+        // The terrain projection can cross a recessed hull at an oblique angle. A lateral
+        // neighbour in that plane may be interior, even when the witnessed cell is exterior.
+        // Filter independently before apportionment. Never bypass the planner's exposure check.
+        var exposed = new ArrayList<ContactPatch.Column>();
+        for (var column : measured) {
+            var read = view.sample(episode.a(), revision.orElseThrow(), column.exterior(), tick);
+            if (!read.isAvailable()) { return null; }
+            var data = read.orElseThrow();
+            if (data.surface() == dev.voidcraft.domain.surface.SurfaceCellState.EXTERIOR
+                    && data.material().contact()) {
+                exposed.add(column);
+            }
+        }
+        measured = exposed;
+        if (measured.isEmpty()) { return null; }
         double area = measured.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
         double mass = diagnostic.get().trace().map(trace -> trace.effectiveNormalMassKg())
                 .filter(value -> value > 0 && Double.isFinite(value))
@@ -671,6 +686,15 @@ public final class GroundCrashDriver {
             }
 
             @Override
+            public Optional<CrushProgress> continuationAfterCommit() {
+                var front = fronts.get(slice.episode());
+                if (front == null) { return Optional.empty(); }
+                front.committed(slice.contact());
+                return Optional.of(new CrushProgress(front.allowance(), StructuralFront.save(front),
+                        Optional.empty()));
+            }
+
+            @Override
             public Optional<String> commit() {
                 var committed = damage.commit(slice.damage());
                 return committed.isAvailable() ? Optional.empty()
@@ -689,7 +713,6 @@ public final class GroundCrashDriver {
         cursors.remove(slice.episode());
         var front = fronts.get(slice.episode());
         if (front != null && record.isPresent()) {
-            front.committed(slice.contact());
             book.checkpoint(slice.episode(), new CrushProgress(front.allowance(), StructuralFront.save(front),
                     Optional.empty()));
             return;

@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.collision.ContactEpisodeBook;
+import dev.voidcraft.domain.collision.ContactSliceJournal;
+import dev.voidcraft.model.collision.CrushProgress;
 import dev.voidcraft.model.collision.ContactEpisodeCodec;
 import dev.voidcraft.model.collision.EpisodeId;
 import dev.voidcraft.model.collision.EpisodeRecord;
@@ -56,6 +58,32 @@ class FileContactEpisodeStoreTest {
 
     private static ContactEpisodeBook.ShardWrite write(long ship, EpisodeRecord... records) {
         return new ContactEpisodeBook.ShardWrite(new ShipKey(ship), List.of(records), Map.of());
+    }
+
+    @Test
+    void journalAloneRecoversAReservedWaveAndFencesAnAmbiguousMutation() throws Exception {
+        var wave = new CrushProgress.Side(0, dev.voidcraft.model.space.Rotation.IDENTITY, 4,
+                dev.voidcraft.model.damage.ContactSource.Responsibility.TARGET, new ModelPoint(.5, 0, .5),
+                1, 10, 500, 1, 500, false,
+                List.of(new CrushProgress.Candidate(new BlockCell(0, 1, 0), 8)));
+        var initial = episode(11, 1, 1_000).withProgress(new CrushProgress(800, Optional.of(wave), Optional.empty()));
+        var book = new ContactEpisodeBook(2, java.util.Set.of());
+        book.rehydrate(List.of(initial), ContactEpisodeBook.CommitProbe.NOTHING_COMMITS, 5);
+        var slice = (ContactEpisodeBook.Reserved) book.reserve(initial.id(), 300, 0, 6);
+        var intent = ContactSliceJournal.Entry.intent(slice.slice(), 300, 0).checkpoint(book.snapshot().open().get(0));
+        var journal = FileContactSliceJournal.open(world.resolve("slices"));
+        journal.write(intent);
+        assertEquals(intent, journal.load().entries().get(0));
+        journal.write(intent.with(intent.a().committing()));
+        var saved = journal.load();
+        var restored = new ContactEpisodeBook(3, java.util.Set.of());
+        restored.rehydrate(ContactSliceJournal.recover(List.of(), saved.entries()),
+                ContactSliceJournal.probe(saved.entries(), saved.unreadableEpisodes()), 1);
+        var state = restored.snapshot().open().get(0);
+        assertEquals(700, state.ledger().pending());
+        assertEquals(300, state.ledger().releasedTotal());
+        assertEquals(slice.slice().slice() + 1, state.nextSlice());
+        assertTrue(state.progress().orElseThrow().a().isEmpty());
     }
 
     @Test

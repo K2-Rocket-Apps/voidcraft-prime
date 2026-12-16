@@ -406,7 +406,8 @@ public final class ShipCrashDriver {
     }
 
     private static boolean waiting(ContactDamagePlan plan) {
-        return plan != null && (plan.stop() == ContactDamagePlan.Stop.NONRESIDENT
+        return plan != null && (plan.truncated() && plan.spent().value() == 0
+                || plan.stop() == ContactDamagePlan.Stop.NONRESIDENT
                 || plan.stop() == ContactDamagePlan.Stop.WORK_UNAVAILABLE);
     }
 
@@ -499,6 +500,9 @@ public final class ShipCrashDriver {
                 Math.min(ceiling, force / side.area), caps));
         Optional<Patched> patchedB = sideB.flatMap(side -> patch(episode, patchOrdinal, witness, side,
                 Math.min(ceiling, force / side.area), caps));
+        if (sideA.isPresent() && patchedA.isEmpty() || sideB.isPresent() && patchedB.isEmpty()) {
+            return false;
+        }
         // Issue #670 (C3): a hull the server protects from this contact stands as an unyielding front, so the hull
         // responsible for the contact takes the work; with both protected, nothing is crushed.
         Optional<String> shieldedA = patchedA.flatMap(p -> damage.protectedFrom(p.patch.target(),
@@ -552,10 +556,10 @@ public final class ShipCrashDriver {
         var id = episode.id();
         // A hull with no measurable footprint presents an unyielding front: the other takes the work.
         List<CoupledCrushFront.Layer> rigid = List.of(new CoupledCrushFront.Layer(Long.MAX_VALUE, Long.MAX_VALUE));
-        List<CoupledCrushFront.Layer> frontA = patchedA.map(p -> planner.front(p.patch, p.revision, tick,
-                FRONT_DEPTH)).filter(layers -> !layers.isEmpty()).orElse(rigid);
-        List<CoupledCrushFront.Layer> frontB = patchedB.map(p -> planner.front(p.patch, p.revision, tick,
-                FRONT_DEPTH)).filter(layers -> !layers.isEmpty()).orElse(rigid);
+        var frontA = patchedA.map(p -> planner.front(p.patch, p.revision, tick, FRONT_DEPTH)).orElse(rigid);
+        var frontB = patchedB.map(p -> planner.front(p.patch, p.revision, tick, FRONT_DEPTH)).orElse(rigid);
+        // A present but unreadable side is not evidence of an infinitely rigid hull.
+        if (frontA.isEmpty() || frontB.isEmpty()) { return false; }
         CoupledCrushFront.Split split = CoupledCrushFront.split(frontA, frontB, pending, contact);
         splits.put(id, split);
         if (split.toA() > 0 && patchedA.isPresent()) {
@@ -721,6 +725,15 @@ public final class ShipCrashDriver {
             }
 
             @Override
+            public Optional<CrushProgress> continuationAfterCommit() {
+                var active = fronts.get(slice.episode());
+                if (active == null) { return Optional.empty(); }
+                (part.sideA() ? active.a : active.b).committed(part.contact());
+                return Optional.of(new CrushProgress(active.allowance, StructuralFront.save(active.a),
+                        StructuralFront.save(active.b)));
+            }
+
+            @Override
             public Optional<String> commit() {
                 var committed = damage.commit(part.damage());
                 return committed.isAvailable() ? Optional.empty()
@@ -739,14 +752,19 @@ public final class ShipCrashDriver {
         Fronts active = fronts.get(id);
         if (active != null) {
             restart(id);
+            var a = active.a;
+            var b = active.b;
             for (Part part : slice.parts()) {
-                if (!result.committed().contains(ship(id, part.sideA()))) {
-                    markFinished(id);
-                    return;
+                if (result.committed().contains(ship(id, part.sideA()))) { continue; }
+                if (part.sideA()) {
+                    a = null;
+                } else {
+                    b = null;
                 }
-                (part.sideA() ? active.a : active.b).committed(part.contact());
             }
-            checkpoint(id, active);
+            var updated = new Fronts(a, b, active.allowance);
+            fronts.put(id, updated);
+            checkpoint(id, updated);
             return;
         }
         var record = book.snapshot().open().stream().filter(open -> open.id().equals(id)).findFirst();

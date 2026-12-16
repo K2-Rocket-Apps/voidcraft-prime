@@ -112,6 +112,11 @@ public final class ContactSliceCoordinator {
         /** @return empty when committed, else why not */
         Optional<String> commit();
 
+        /** Advance the local wave only after the physical mutation succeeded, before journalling COMMITTED. */
+        default Optional<dev.voidcraft.model.collision.CrushProgress> continuationAfterCommit() {
+            return Optional.empty();
+        }
+
         /** Drops the staged plan without committing it. */
         void abandon();
     }
@@ -186,6 +191,10 @@ public final class ContactSliceCoordinator {
             return reservation;
         }
         Entry intent = Entry.intent(reserved.slice(), reserved.toA(), reserved.toB());
+        var record = book.snapshot().open().stream().filter(row -> row.id().equals(episode)).findFirst();
+        if (record.isPresent() && record.get().progress().isPresent()) {
+            intent = intent.checkpoint(record.get());
+        }
         if (!write(intent)) {
             book.acknowledge(rolledBack(reserved.slice()), now);
             return new ContactEpisodeBook.ReserveRefused("the slice journal could not be written: " + lastFault);
@@ -310,6 +319,10 @@ public final class ContactSliceCoordinator {
                 continue;
             }
             committed.add(side.ship());
+            var advanced = side.continuationAfterCommit();
+            if (advanced.isPresent() && entry.checkpoint().isPresent()) {
+                entry = entry.checkpoint(entry.checkpoint().get().withProgress(advanced.get()));
+            }
             entry = entry.with(shareOf(entry, side.ship()).committed(side.joules(), side.eu(), side.calibration()));
             entries.put(key, entry);
             // The commit is the truth now; a journal that cannot record it is reported, and the probe answers this

@@ -2,7 +2,12 @@ package dev.voidcraft.domain.collision;
 
 import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.collision.EpisodeRecord;
+import dev.voidcraft.model.collision.WorkLedger;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Deformation ceiling for one witnessed response. The book retains the ideal admission for audit.
@@ -13,10 +18,43 @@ import dev.voidcraft.model.space.WorldVector;
 record ImpactBudget(double before, double after, double external, long loss, long slide, long normal) {
     static ImpactBudget measure(ContactEpisodeBook.Diagnostic evidence) {
         return measure(evidence.witness(), evidence.trace().orElseThrow().ledger().authorizedJoules().value(),
-                evidence.sharing());
+                evidence.limit());
     }
 
-    static ImpactBudget measure(CollisionWitness witness, long ideal, int sharing) {
+    record Limit(int pairs, long perPair) {
+        static final Limit SINGLE = new Limit(1, Long.MAX_VALUE);
+    }
+
+    /** A shared reaction belongs to a connected set of contacts. Sum signed work on unique bodies
+     * before clamping, so a neighbour gaining kinetic energy cancels the donor's loss.
+     */
+    static Limit shared(List<CollisionWitness> witnesses, int pairs) {
+        if (pairs <= 1) { return Limit.SINGLE; }
+        Map<ShipKey, CollisionWitness.Body> bodies = new LinkedHashMap<>();
+        for (var witness : witnesses) {
+            if (!add(bodies, witness.bodyA())
+                    || witness.bodyB() instanceof CollisionWitness.Body other && !add(bodies, other)) {
+                return new Limit(pairs, 0);
+            }
+        }
+        double drop = 0;
+        for (var body : bodies.values()) {
+            var mean = velocity(body, false).plus(velocity(body, true)).scaled(0.5);
+            drop += spin(body, false) - spin(body, true)
+                    - body.derivedImpulse().orElse(WorldVector.ZERO).dot(mean);
+        }
+        return new Limit(pairs, Double.isFinite(drop) ? Math.max(0, (long) drop) / pairs : 0);
+    }
+
+    private static boolean add(Map<ShipKey, CollisionWitness.Body> bodies, CollisionWitness.Body body) {
+        if (changed(body)) { return false; }
+        var key = body.beforeResponse().kinematics().ship().ship();
+        var old = bodies.putIfAbsent(key, body);
+        return old == null || old.beforeResponse().equals(body.beforeResponse()) && old.after().equals(body.after())
+                && old.derivedImpulse().equals(body.derivedImpulse());
+    }
+
+    static ImpactBudget measure(CollisionWitness witness, long ideal, Limit limit) {
         var a = witness.bodyA();
         var b = witness.bodyB() instanceof CollisionWitness.Body body ? body : null;
         double invA = inverse(a);
@@ -36,11 +74,13 @@ record ImpactBudget(double before, double after, double external, long loss, lon
         double external = mass * post.minus(pre).minus(reaction).dot(pre.plus(post)) / 2;
         double drop = before + external - after;
         long loss = Double.isFinite(drop) ? Math.max(0, (long) drop) : 0;
-        long slide = Math.min(loss, SlideMeasure.of(witness).work(SlideMeasure.NOMINAL_FRICTION)) / sharing;
+        long usable = Math.min(limit.perPair(), loss / limit.pairs());
+        long friction = SlideMeasure.of(witness).work(SlideMeasure.NOMINAL_FRICTION);
+        long slide = Math.min(usable, friction / limit.pairs());
         // D-08: use a quarter-block settling drop at standard gravity as the unassisted
         // touchdown threshold. Beyond yield the measured loss already excludes elastic rebound.
         double speed = witness.closingSpeed();
-        long normal = speed * speed <= 2 * 9.80665 * 0.25 ? 0 : Math.min(ideal, loss / sharing - slide);
+        long normal = speed * speed <= 2 * 9.80665 * 0.25 ? 0 : Math.min(ideal, usable - slide);
         return new ImpactBudget(before, after, external, loss, slide, normal);
     }
 
@@ -52,7 +92,9 @@ record ImpactBudget(double before, double after, double external, long loss, lon
     static long remaining(EpisodeRecord episode, long normal) {
         long first = episode.entries().stream().filter(e -> e.type() == EpisodeRecord.EntryType.IMPACT)
                 .findFirst().map(e -> e.joules() - e.capped()).orElse(0L);
-        return Math.min(episode.ledger().pending(), Math.max(0, Math.min(normal, first) - episode.ledger().consumed()));
+        var ledger = episode.ledger();
+        long spent = ledger.consumed() + ledger.released(WorkLedger.ReleaseReason.REFUSED);
+        return Math.min(ledger.pending(), Math.max(0, Math.min(normal, first) - spent));
     }
 
     static long slideAdmitted(EpisodeRecord episode) {

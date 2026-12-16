@@ -70,6 +70,13 @@ public record EpisodeRecord(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, 
                 ContactAuthorization.LEGACY);
     }
 
+    /** The same reservation with the queue advanced by the sides the durable journal proves. */
+    public EpisodeRecord withProgress(CrushProgress next) {
+        return new EpisodeRecord(id, a, b, state, held, patches, first, last, watermark, apart, separated, armed,
+                pulses, continuing, entries, slices, nextSlice, ledger, sequence, history, openedTick, progressTick,
+                dormantSince, authorization, Optional.of(next));
+    }
+
     /** The most contact anchors one episode keeps. */
     public static final int MAX_PATCHES = 8;
     /** The most ledger entries one episode keeps. */

@@ -136,7 +136,7 @@ public final class ContactEpisodeBook {
 
     /** The original evidence and selected solution, retained without recalculating contact physics. */
     public record Diagnostic(CollisionWitness witness, Optional<ContactTrace> trace,
-            Optional<ContactSolution.Refused> refusal, int totalPatches, int sharing) { }
+            Optional<ContactSolution.Refused> refusal, int totalPatches, ImpactBudget.Limit limit) { }
 
     /** A transition carries the stable identity even when no episode snapshot has been published yet. */
     public record TransitionNotice(EpisodeId episode, EpisodeRecord.Transition transition) { }
@@ -389,7 +389,7 @@ public final class ContactEpisodeBook {
                 continue;
             }
             long consumed = receipt.consumedA() + receipt.consumedB();
-            long refused = receipt.outcome() == Receipt.Outcome.REFUSED ? 0 : receipt.refused();
+            long refused = receipt.refused();
             long total = consumed + refused;
             WorkLedger reserved = episode.ledger.reserve(total).orElse(null);
             WorkLedger next = reserved == null ? null : reserved.settle(total, consumed, refused).orElse(null);
@@ -475,19 +475,11 @@ public final class ContactEpisodeBook {
             for (Fact fact : facts.getOrDefault(callback, List.of())) {
                 byPair.computeIfAbsent(fact.pair, key -> new ArrayList<>()).add(fact);
             }
-            // A callback contains a body's total reaction, not an independent impulse per neighbour.
-            // Count pairs, never individual patches. Both participants must fit their own share.
-            Map<ShipKey, Integer> uses = new HashMap<>();
+            var limits = sharedLimits(byPair);
             for (var group : byPair.entrySet()) {
-                if (group.getValue().stream().anyMatch(f -> f.witness.isPresent())) {
-                    uses.merge(group.getKey().a, 1, Integer::sum);
-                    group.getKey().b.ifPresent(key -> uses.merge(key, 1, Integer::sum));
-                }
-            }
-            for (Map.Entry<PairKey, List<Fact>> group : byPair.entrySet()) {
                 var pair = group.getKey();
-                int sharing = Math.max(uses.getOrDefault(pair.a, 1), pair.b.map(uses::get).orElse(1));
-                if (applyFacts(pair, group.getValue(), at, config, sharing)) {
+                if (applyFacts(pair, group.getValue(), at, config,
+                        limits.getOrDefault(pair, ImpactBudget.Limit.SINGLE))) {
                     touched.add(group.getKey());
                 }
             }
@@ -606,8 +598,43 @@ public final class ContactEpisodeBook {
         return Optional.of(new Fact(result.callback(), pair, first, second, kind, witness));
     }
 
+    private static Map<PairKey, ImpactBudget.Limit> sharedLimits(Map<PairKey, List<Fact>> groups) {
+        if (groups.size() < 2) { return Map.of(); }
+        Map<ShipKey, List<PairKey>> touching = new HashMap<>();
+        for (var entry : groups.entrySet()) {
+            if (entry.getValue().stream().noneMatch(f -> f.witness.isPresent())) { continue; }
+            var pair = entry.getKey();
+            touching.computeIfAbsent(pair.a, key -> new ArrayList<>()).add(pair);
+            pair.b.ifPresent(b -> touching.computeIfAbsent(b, key -> new ArrayList<>()).add(pair));
+        }
+        Map<PairKey, ImpactBudget.Limit> limits = new HashMap<>();
+        for (var root : groups.keySet()) {
+            if (limits.containsKey(root) || !touching.containsKey(root.a)) { continue; }
+            var connected = new java.util.LinkedHashSet<PairKey>();
+            var queue = new ArrayDeque<ShipKey>();
+            queue.add(root.a);
+            while (!queue.isEmpty()) {
+                var edges = touching.remove(queue.removeFirst());
+                if (edges == null) { continue; }
+                for (var pair : edges) {
+                    if (connected.add(pair)) {
+                        queue.add(pair.a);
+                        pair.b.ifPresent(queue::add);
+                    }
+                }
+            }
+            if (connected.size() < 2) { continue; }
+            var witnesses = connected.stream().flatMap(pair -> groups.get(pair).stream())
+                    .flatMap(f -> f.witness.stream()).toList();
+            var limit = ImpactBudget.shared(witnesses, connected.size());
+            for (var pair : connected) { limits.put(pair, limit); }
+        }
+        return limits;
+    }
+
     /** @return whether the pair is touching at this step */
-    private boolean applyFacts(PairKey pair, List<Fact> group, Mark at, CollisionConfig config, int sharing) {
+    private boolean applyFacts(PairKey pair, List<Fact> group, Mark at, CollisionConfig config,
+            ImpactBudget.Limit sharing) {
         Live episode = live.get(pair);
         Fact head = group.get(0);
         Mark floor = floors.get(pair);
@@ -682,7 +709,7 @@ public final class ContactEpisodeBook {
     }
 
     private boolean openEpisode(PairKey pair, List<Fact> group, Fact head, Mark at, CollisionConfig config,
-            int sharing) {
+            ImpactBudget.Limit sharing) {
         List<CollisionWitness> impacts = impacts(group);
         if (impacts.isEmpty()) {
             return false;
@@ -939,7 +966,8 @@ public final class ContactEpisodeBook {
      * legitimately admits new work every step: zero slip, or nothing measurably lost, admits nothing, so a resting hull
      * under static friction never does. Soft (authorized) contacts admit no slide either.
      */
-    private void slide(Live episode, List<Fact> group, Mark at, CollisionConfig config, int sharing) {
+    private void slide(Live episode, List<Fact> group, Mark at, CollisionConfig config,
+            ImpactBudget.Limit sharing) {
         if (episode.authorization.kind().soft()) {
             return;
         }
@@ -1103,6 +1131,9 @@ public final class ContactEpisodeBook {
             return;
         }
         if (episode.dormantSince >= 0) {
+            // Only loaded ticks count against the planning horizon.
+            long elapsed = Math.max(0, episode.dormantSince - episode.progressTick);
+            episode.progressTick = tick - elapsed;
             episode.dormantSince = -1;
             // A ship that comes back may have moved while unloaded: separation starts again from fresh poses.
             episode.apart = 0;
@@ -1512,7 +1543,7 @@ public final class ContactEpisodeBook {
     }
 
     /** A policy veto is neither hull damage nor evidence of energy drained from a shield bank. */
-    void refusePending(EpisodeId id) {
+    public void refusePending(EpisodeId id) {
         var episode = episodes.get(id);
         if (episode == null || episode.state.terminal() || episode.ledger.reserved() != 0) { return; }
         episode.progress = Optional.empty();

@@ -278,9 +278,13 @@ public final class ContactEpisodeCodec {
         out.writeByte(wave.responsibility().ordinal());
         writeTriple(out, wave.centre().x(), wave.centre().y(), wave.centre().z());
         writeTriple(out, wave.area(), wave.closing(), wave.force());
+        out.writeDouble(wave.pressure());
+        out.writeBoolean(wave.opening());
         out.writeShort(wave.layer());
         out.writeShort(wave.waiting().size());
-        for (var cell : wave.waiting()) {
+        for (var candidate : wave.waiting()) {
+            var cell = candidate.cell();
+            out.writeByte(candidate.faces());
             out.writeShort(cell.x() - (int) wave.centre().x());
             out.writeShort(cell.y() - (int) wave.centre().y());
             out.writeShort(cell.z() - (int) wave.centre().z());
@@ -297,15 +301,19 @@ public final class ContactEpisodeCodec {
         double area = in.readDouble();
         double speed = in.readDouble();
         double force = in.readDouble();
+        double pressure = in.readDouble();
+        boolean opening = in.readBoolean();
         int layer = in.readUnsignedShort();
         int count = bounded(in.readUnsignedShort(), CrushProgress.Side.MAX_WAITING);
-        List<BlockCell> cells = new ArrayList<>(count);
+        List<CrushProgress.Candidate> cells = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            cells.add(new BlockCell((int) centre.x() + in.readShort(), (int) centre.y() + in.readShort(),
-                    (int) centre.z() + in.readShort()));
+            int mask = in.readUnsignedByte();
+            var cell = new BlockCell((int) centre.x() + in.readShort(), (int) centre.y() + in.readShort(),
+                    (int) centre.z() + in.readShort());
+            cells.add(new CrushProgress.Candidate(cell, mask));
         }
         return Optional.of(new CrushProgress.Side(ordinal, rotation, frame, role, centre, area, speed, force,
-                layer, cells));
+                layer, pressure, opening, cells));
     }
 
     private static EpisodeRecord read(DataInputStream in, short version) throws IOException {

@@ -33,7 +33,16 @@ def read_case(folder, log, case):
         physics[ship] = {r["step"]: r for r in steps}
     hits = [r for r in rows if r["type"] == "collisionWitness" and r["classification"] == "VALIDATED"
             and [r["ship"]] + ([r["shipB"]] if r.get("shipB") is not None else []) == ships]
+    # Irregular slopes can produce several simultaneous witnesses. Match the inspector's
+    # selected callback and cell rather than treating the first (often vertical) patch as primary.
+    selected = re.search(r"witness #645: step=(\d+) .*?selected-cell-A=cell\((-?\d+), (-?\d+), (-?\d+)\)", after)
     first = hits[0] if hits else None
+    if selected:
+        for hit in hits:
+            if hit["globalStep"] == int(selected[1]) and [hit["bodyA"]["cell"][k] for k in "xyz"] == list(
+                    map(int, selected.group(2, 3, 4))):
+                first = hit
+                break
     speed = int(case["label"].split("-")[-1])
     problems = []
     if not first:
@@ -52,6 +61,11 @@ def read_case(folder, log, case):
     if first:
         result["normal"] = [round(first["worldNormal"][k], 5) for k in "xyz"]
     result["problems"] = problems
+    auth = re.search(r"authorization #664: (.+)", after)
+    if auth:
+        result["authorization"] = auth[1]
+        if auth[1].startswith("RECOVERY"):
+            problems.append("launch recovery suppressed the impact")
     timings = [r for r in rows if r["type"] == "timing"]
     for key in ("wholeNs", "collisionNs"):
         if timings:
@@ -99,7 +113,7 @@ def read_case(folder, log, case):
         ledgers = list(distinct.values())
     if len(ledgers) > 1:
         # A later OBSERVED touch can never own the primary solve or any of the material work.
-        inactive = [e for e in ledgers if e["generated"] == 0 and e["state"] == "OBSERVED"]
+        inactive = [e for e in ledgers if e["generated"] == 0]
         if len(inactive) < len(ledgers):
             result["otherTouches"] = inactive
             ledgers = [e for e in ledgers if e not in inactive]
@@ -125,7 +139,7 @@ def read_case(folder, log, case):
                     cells=sum(r["cells"] for r in commits), opened=sum(r["opened"] for r in commits),
                     bowDepth=max((r["bowDepth"] for r in commits), default=0),
                     spent=sum(r["spent"] for r in commits), commits=len(commits),
-                    struck=len({s["key"] for s in strikes}), disabled=len({s["key"] for s in strikes if not s["after"]}))
+                    struck=len({s["key"] for s in strikes}), disabled=len({s["key"] for s in strikes if s["before"] and not s["after"]}))
         defense = re.search(rf"defense ship#{ship}: polarize=(\w+).*?(?=components: live=)", after, re.S)
         if defense:
             body["polarization"] = defense[1]
@@ -142,7 +156,7 @@ def read_case(folder, log, case):
                 if any(sum(x["work"] for x in r["changes"]) + r["shockJ"] != r["spent"] for r in commits):
                     problems.append(f"ship {ship} material work and shock do not reconcile")
                 body["shockJ"] = sum(r["shockJ"] for r in commits)
-                body["removed"] = len(cells)
+                body["removed"] = body["opened"]
                 remaining = {tuple(x["cell"][k] for k in "xyz"): x["after"]
                              for r in commits for x in r["changes"]}
                 body["damagedSurvivors"] = sorted(v for v in remaining.values() if v)

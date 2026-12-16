@@ -228,14 +228,14 @@ public final class CollisionRange {
         row.put("scanned", crush.scannedCells());
         row.put("units", crush.mutationUnits());
         row.put("cells", crush.crushedCells().size());
-        row.put("destroyed", crush.crushedCells().stream().map(CollisionRange::cell).toList());
+        row.put("destroyed", crush.openedCells().stream().map(CollisionRange::cell).toList());
         row.put("changes", crush.changes().stream().map(c -> Map.of("cell", cell(c.integrity().cell()),
                 "before", c.integrity().before(), "after", c.integrity().after(), "work", c.work().value(),
                 "material", c.integrity().type().toString())).toList());
         row.put("shockJ", crush.shocks().stream().mapToLong(s -> s.work().value()).sum());
         row.put("scrape", crush.patch().scrape());
         row.put("opened", crush.openedCells().size());
-        row.put("bowDepth", crush.crushedCells().stream().mapToInt(c -> bow - c.z() + 1).max().orElse(0));
+        row.put("bowDepth", crush.openedCells().stream().mapToInt(c -> bow - c.z() + 1).max().orElse(0));
         row.put("components", plan.componentStrikes().stream().map(strike -> Map.of(
                 "key", strike.key().toString(), "before", strike.healthBefore().current(),
                 "after", strike.healthAfter().current(), "cell", cell(strike.cell()))).toList());

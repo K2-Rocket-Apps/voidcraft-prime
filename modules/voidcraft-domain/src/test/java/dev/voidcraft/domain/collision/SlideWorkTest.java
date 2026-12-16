@@ -45,7 +45,7 @@ class SlideWorkTest {
         assertEquals(2, pairs.size());
         for (var pair : pairs) {
             var diagnostic = book.diagnostic(pair.id()).orElseThrow();
-            assertEquals(2, diagnostic.sharing());
+            assertEquals(2, diagnostic.limit().pairs());
             var split = ImpactBudget.measure(diagnostic);
             assertTrue(split.normal() > 0);
             assertTrue(split.normal() + split.slide() <= split.loss() / 2);
@@ -55,11 +55,12 @@ class SlideWorkTest {
     @Test
     void anOpeningSlideKeepsItsMeasuredTangentialLossSeparate() {
         var witness = sliding(A, 2, 30, 29, 9_810);
-        var measured = ImpactBudget.measure(witness, 0, 1);
+        var measured = ImpactBudget.measure(witness, 0, ImpactBudget.Limit.SINGLE);
         assertEquals(29_500, measured.slide());
         assertEquals(0, measured.normal());
         assertTrue(measured.loss() >= measured.slide());
-        assertEquals(measured.slide() / 2, ImpactBudget.measure(witness, 0, 2).slide());
+        assertEquals(measured.slide() / 2, ImpactBudget.measure(witness, 0,
+                new ImpactBudget.Limit(2, Long.MAX_VALUE)).slide());
     }
 
     @Test

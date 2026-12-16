@@ -18,10 +18,19 @@ public record CrushProgress(long allowance, Optional<Side> a, Optional<Side> b) 
         }
     }
 
+    /** Local cell with the faces through which a committed neighbour loads it. Zero for direct loads. */
+    public record Candidate(BlockCell cell, int faces) {
+        public Candidate {
+            Objects.requireNonNull(cell);
+            if (faces < 0 || faces >= 64) { throw new IllegalArgumentException("invalid face mask"); }
+        }
+    }
+
     /** Ordered, unprocessed neighbours. A restored driver samples them again, never replaying a plan. */
     public record Side(int ordinal, Rotation orientation, long frameVersion,
             ContactSource.Responsibility responsibility,
-            ModelPoint centre, double area, double closing, double force, int layer, List<BlockCell> waiting) {
+            ModelPoint centre, double area, double closing, double force, int layer,
+            double pressure, boolean opening, List<Candidate> waiting) {
         public static final int MAX_WAITING = 32768;
 
         public Side {
@@ -30,6 +39,7 @@ public record CrushProgress(long allowance, Optional<Side> a, Optional<Side> b) 
             waiting = List.copyOf(waiting);
             if (!(area > 0 && area <= 2 * CollisionCaps.CELLS_CEILING && force > 0 && Double.isFinite(force)
                     && closing > 0 && Double.isFinite(closing)) || ordinal < 0 || ordinal >= EpisodeRecord.MAX_PATCHES
+                    || !Double.isFinite(pressure) || pressure < 0
                     || layer < 0 || layer > waiting.size() || waiting.size() > MAX_WAITING
                     || !Double.isFinite(centre.x()) || !Double.isFinite(centre.y()) || !Double.isFinite(centre.z())) {
                 throw new IllegalArgumentException("invalid crush wave");

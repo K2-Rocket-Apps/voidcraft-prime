@@ -409,15 +409,19 @@ class ShipCrashDriverIntegrationTest {
             var entryB = new ModelPoint(-2, 1.5, .5);
             var normal = new ModelVector(-1, 0, 0);
             var before = new WorldVector(0.5, 0, slip);
-            var after = new WorldVector(0, 0, slipAfter);
+            // Equal masses exchange the measured tangential impulse. No unmodelled thruster braking.
+            double delta = (slip - slipAfter) / 2;
+            var after = new WorldVector(0, 0, slip - delta);
             var bodyA = new CollisionWitness.Body(sample(handleA, FRAME_A, propsA, before, step),
                     sample(handleA, FRAME_A, propsA, before, step),
                     sample(handleA, FRAME_A, propsA, after, step + 1), FRAME_A, new BlockCell(2, 1, 0),
-                    entryA, normal, before, Optional.of(new WorldVector(-normalImpulse, 0, 0)));
+                    entryA, normal, before, Optional.of(new WorldVector(-normalImpulse, 0, -mass * delta)));
             var bodyB = new CollisionWitness.Body(sample(handleB, FRAME_B, propsB, WorldVector.ZERO, step),
                     sample(handleB, FRAME_B, propsB, WorldVector.ZERO, step),
-                    sample(handleB, FRAME_B, propsB, WorldVector.ZERO, step + 1), FRAME_B, new BlockCell(-2, 1, 0),
-                    entryB, normal, WorldVector.ZERO, Optional.of(new WorldVector(normalImpulse, 0, 0)));
+                    sample(handleB, FRAME_B, propsB, new WorldVector(0, 0, delta), step + 1), FRAME_B,
+                    new BlockCell(-2, 1, 0),
+                    entryB, normal, WorldVector.ZERO,
+                    Optional.of(new WorldVector(normalImpulse, 0, mass * delta)));
             var witness = new CollisionWitness(FRAME_A.dimension(), bodyA, bodyB, FRAME_A.toWorld(entryA),
                     new WorldVector(-1, 0, 0), .5, 0.5, Optional.empty(),
                     CollisionWitness.Confidence.MEASURED, new CollisionWitness.Engine("fake", "test"),

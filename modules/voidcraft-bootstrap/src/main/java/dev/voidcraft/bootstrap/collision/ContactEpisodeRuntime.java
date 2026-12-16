@@ -84,8 +84,16 @@ public final class ContactEpisodeRuntime {
             var journal = dev.voidcraft.persistence.collision.FileContactSliceJournal.open(directory.resolve("slices"));
             var slices = journal.load();
             ContactEpisodeBook book = new ContactEpisodeBook(store.generation(), loaded.fenced());
-            book.rehydrate(loaded.episodes(), dev.voidcraft.domain.collision.ContactSliceJournal.probe(
+            var records = dev.voidcraft.domain.collision.ContactSliceJournal.recover(loaded.episodes(),
+                    slices.entries());
+            book.rehydrate(records, dev.voidcraft.domain.collision.ContactSliceJournal.probe(
                     slices.entries(), slices.unreadableEpisodes()), tick);
+            for (var record : records) {
+                if (slices.unreadableEpisodes().stream().anyMatch(lost ->
+                        lost[0] == record.id().generation() && lost[1] == record.id().ordinal())) {
+                    book.refusePending(record.id());
+                }
+            }
             for (ShipKey ship : swept) {
                 book.forget(ship, tick);
             }
@@ -298,7 +306,9 @@ public final class ContactEpisodeRuntime {
                 }
             }
             bootEntries = List.of();
-            coordinator.prune(tick, ContactEpisodeBook.CONTINUATION_TICKS + 200);
+            // A journal now contains enough geometry to resume a front even without a shard.
+            // Retire closed intents once the retirement itself has reached disk.
+            coordinator.prune(tick, 0);
         }
     }
 

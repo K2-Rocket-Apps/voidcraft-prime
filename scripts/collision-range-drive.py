@@ -647,14 +647,14 @@ def endeavour_case(server, case, evidence):
     dimension = "minecraft:overworld" if mountain or mode == "cliff" else space
     height = 95 if mode == "cliff" else 165
     near = f"-35 {height} 335"
-    if two and speed >= 50:
+    if two and (speed >= 50 or speed == 10):
         near = "-30 165 398"
         server.command(f"execute in {space} run forceload add -40 210 40 555")
     if mountain:
         mx, mz, height, chunks = mountain_route(server)
         near = f"{mx-35} {height+20} {mz-50}"
     if os.environ.get("COLLISION_CLIENT") == "1":
-        center = 401 if mode == "pair" and speed >= 100 else 341
+        center = 401 if mode == "pair" and (speed >= 100 or speed == 10) else 341
         if two and mode != "pair":
             center = 475 if speed >= 50 else 355
         if mountain:
@@ -667,7 +667,7 @@ def endeavour_case(server, case, evidence):
          spawned_in(server, "endeavour", 0, 120, 250, dimension))
     ships = [a]
     if two:
-        target_z = 450 if speed >= 100 or mode != "pair" and speed >= 50 else 330
+        target_z = 450 if speed == 10 or speed >= 100 or mode != "pair" and speed >= 50 else 330
         kind = "strake" if mode == "strake" else "endeavour"
         ships.append(spawned_in(server, kind, 0, 120, target_z, space))
     time.sleep(2)
@@ -700,6 +700,8 @@ def endeavour_case(server, case, evidence):
         # Launch level, clear of the ground, with enough approach time for post-teleport physics.
         # In gravity the slow runs need a shorter gap to avoid dropping below the cliff.
         runup = min(150, max(2, speed * (1.3 if speed >= 100 else 0.6)))
+        if mode == "wall" and speed in (5, 10):
+            runup = speed * 5
         dz = wall - z - 23.6 - runup
         launch = f"ram {a} {x} {y} {wall} {speed} offset 0 {height-y:.4f} {dz:.4f}"
     else:
@@ -726,6 +728,10 @@ def endeavour_case(server, case, evidence):
         ticks = 150 + int(800 / speed)
     # Record past separation. A paid front can still be progressing after both ships have rebounded.
     ticks = max(ticks, 800 if speed >= 200 else 540 if speed >= 100 else 250 if speed >= 50 else 130)
+    if two and speed == 10:
+        ticks = max(ticks, 420)
+    elif mode == "wall" and speed in (5, 10):
+        ticks = max(ticks, 230)
     a1_record(server, evidence, case, launch, ticks, dimension, pilot=near)
     server.command("voidcraftdev collision stats")
     ledgers = episodes(server)
@@ -750,7 +756,7 @@ def endeavour_case(server, case, evidence):
     time.sleep(2)
     # Vanilla fill in this disposable world is outside the collision fixture registry.
     # Leaving stone here intercepts both ships in a subsequent pair run.
-    if two and speed >= 50:
+    if two and (speed >= 50 or speed == 10):
         server.command(f"execute in {space} run forceload remove -40 210 40 555")
     if mountain:
         server.command("forceload remove " + chunks)

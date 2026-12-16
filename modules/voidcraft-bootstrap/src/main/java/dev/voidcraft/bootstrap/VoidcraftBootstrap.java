@@ -4764,6 +4764,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         dev.voidcraft.domain.collision.GroundCrashDriver crashes = groundCrash;
         dev.voidcraft.domain.collision.ShipCrashDriver rams = shipCrash;
+        long planningStarted = System.nanoTime();
         if (crashes != null) {
             // P7, before the damage queue resolves: one bounded crush slice per crashed hull is planned and admitted.
             crashes.resolve(active.ships().tick());
@@ -4771,8 +4772,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (rams != null) {
             rams.resolve(active.ships().tick());
         }
+        collisionWorkNanos += System.nanoTime() - planningStarted;
         active.damageDriver().resolve();
         active.damageDriver().commit();
+        long settlementStarted = System.nanoTime();
         if (crashes != null) {
             // P8, beside the damage commit: the admitted crush slices commit and settle their episodes' ledgers.
             crashes.commit(active.ships().tick());
@@ -4780,6 +4783,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (rams != null) {
             rams.commit(active.ships().tick());
         }
+        collisionWorkNanos += System.nanoTime() - settlementStarted;
         dev.voidcraft.domain.collision.KineticShieldBarrier barrier = kineticShields;
         if (barrier != null) {
             // P8, after the damage commit: bubble contacts spend their faces against the same bank revision the
