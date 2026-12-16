@@ -91,6 +91,14 @@ entities), placed back where they stood on her deck. **Stepping out of the bubbl
 portal) leaves you in deep space at the point on the lane where she was, with a message, an alert and a marker on the
 map. A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
 
+## Hull visibility on arrival
+
+When Valkyrien Skies publishes a jump greater than 2,000 metres, the client takes the destination pose in both its
+ship tick and its render frame. This keeps the hull beside the passengers when the ship crosses space in one move.
+A newly tracked ship still streams its shipyard chunks and compiles its meshes. Compare the server's block census to
+the observer's block and mesh counts when investigating a missing hull. The
+[two-client regression](../verification/issue-791-warp-hull/README.md) gives the reproduction and commands.
+
 ## Hazards
 
 Each lane can hold hazards (`data/voidcraft/warp/hazards.json`; an operator's `<world>/voidcraft/warp-hazards.json`
