@@ -314,3 +314,25 @@ adjacent hull plates. A different contact contributed 12 later scrape openings f
 The amended judge uses primary, non-scrape coordinates and ticks. The narrow vertical load
 path still limits this impact, and the test did not record a complete primary ledger. It needs
 a multi-patch bearing and ground support test before qualifying high-speed landings.
+
+## LAN host and rejoin
+
+[LAN result](lan-sync.json) and [ordered census changes](sync-timeline.tsv) cover the real host
+and guest on the same computer. The first launch could not open the old display numbers after
+the workspace restart. The retry used displays 117 and 118. Both real clients matched every
+server sample at the intact, damaged and rejoined checkpoints, including the positions and
+block states hashed by the census. The LAN and dedicated 30 m/s recordings both committed
+257,200,009 J in 15 commits on each ship and opened 77 cells each.
+
+The stricter stability assertion **failed**. At the LAN damage checkpoint both ships held
+2,400 non-air blocks. The guest left at 17:38:53. Both server counts rose to 2,402 at 17:40:07,
+nine seconds before the guest returned at 17:40:16. The server was running ship systems
+throughout, including drone bay operation. These snapshots cannot attribute those two blocks
+to a particular system. The guest did receive exactly the damaged state held by the host at the
+last checkpoint. Establishing persistent damage independent of moving parts, repairs and
+containment will require tracking the damaged cell set through these changes.
+
+Whole-server p95 / max during the 199 samples with two players was 264.5 / 1,093.6 ms dedicated
+and 124.2 / 810.8 ms integrated. The game clients rendered in software on the same four-core
+allocation as the server, with periodic full ship censuses and recording enabled. The multi-client
+performance gate remains open. These are local-loopback results only.
