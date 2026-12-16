@@ -10,6 +10,8 @@ import dev.voidcraft.persistence.io.FileReplace;
 import dev.voidcraft.model.collision.ContactEpisodeCodec;
 import dev.voidcraft.model.collision.EpisodeRecord;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -273,8 +275,16 @@ public final class FileContactSliceJournal implements ContactSliceJournal {
 
     private void writeAtomically(Path file, byte[] bytes) throws IOException {
         Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.write(temporary, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
-                StandardOpenOption.WRITE, StandardOpenOption.SYNC);
+        // SYNC on a stream forces every intermediate 8 KiB chunk. The receipt becomes visible only
+        // at rename, so force the complete temporary file (including metadata) once before that.
+        try (var channel = FileChannel.open(temporary, StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+            var buffer = ByteBuffer.wrap(bytes);
+            while (buffer.hasRemaining()) {
+                channel.write(buffer);
+            }
+            channel.force(true);
+        }
         FileReplace.atomically(temporary, file);
         try {
             directoryForce.force(file.getParent());

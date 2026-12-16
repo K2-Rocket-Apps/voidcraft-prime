@@ -251,3 +251,42 @@ change now orders positive solutions with actual tangential overlap ahead of edg
 retaining an isolated edge if it is the sole witness. The glancing test also retained slip on
 a removed contact. If both anchor reads are resident and a surface was removed without either
 side retaining a surface track, the driver now retires the outstanding shear separately.
+
+## Mountain after queue and shear fixes
+
+[Final natural-slope recording](mountain-retest.json) used 6ed31736f, before the file-write
+optimization described below. The witnessed normal speed was 95.6568 m/s. The forward world
+velocity component fell from +95.54 to −5.46 m/s. The server continued the load through rebound.
+From ticks 32 to 279, 145 commits opened 1,941 blocks, leaving 495 of the initial 2,436.
+The damaged region spanned 27 × 10 × 44 blocks, reaching 48 blocks from the bow. Component
+health fell to zero on 325 components. Power split from one network into five. The helm
+achieved zero forward force.
+
+The measured loss was 11,393,969,389 J. Of 10,479,543,544 J admitted, 6,120,537,336 J went
+into the ship, including 37,333,336 J in shock. Of the 4,359,006,208 J resisted, 37,782,481 J
+was shear on a surface already destroyed. No scrape debit was claimed. Separation closed the
+episode with nothing pending, reserved or expired. This repetition had no witness loss.
+
+70 of 539 measured ticks exceeded 50 ms. Whole-tick median, p95, p99 and maximum were
+23.830, 103.735, 254.171 and 838.597 ms respectively. Of the longest tick, 87.6 ms fell inside
+the collision measurement. The worst collision phase took 316.849 ms on a different tick.
+There were 580 journal writes for 145 commits with no write failures, averaging 5.720 ms.
+The worst spikes have not been eliminated.
+
+### Journal write cost
+
+A local alternating microbenchmark wrote 24 random buffers of each size per method. Each operation
+included creating a temporary file, forcing its contents and metadata, atomic replacement and
+forcing the parent directory. It verified byte equality on every readback. The second method
+forces the file once after the final byte and before rename. No receipt boundary is removed.
+
+| Bytes | Stream SYNC median / p95 ms | FileChannel force median / p95 ms |
+| ---: | ---: | ---: |
+| 4,800 | 1.450 / 4.233 | 1.810 / 4.692 |
+| 18,000 | 3.211 / 7.340 | 1.489 / 4.348 |
+| 96,000 | 12.379 / 17.962 | 2.522 / 6.980 |
+| 600,000 | 31.433 / 71.010 | 3.779 / 6.914 |
+
+This helps large records. There was no improvement at 4,800 bytes. The microbenchmark shared
+the host with the range and does not predict whole-server timing. Synchronous storage latency
+remains a risk at fleet scale.
