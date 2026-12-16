@@ -1,0 +1,135 @@
+{
+  "environment": "environment-1797463450998410222.json",
+  "serverLog": "server-1797463450998410222.log",
+  "cases": [
+    {
+      "label": "c2-ram-plate-2",
+      "request": "ram 1 2 2",
+      "dimension": "voidcraft:space",
+      "report": "range-1797463500454-1.jsonl"
+    },
+    {
+      "label": "c2-ram-plate-2",
+      "rammer": "ship#1",
+      "target": "ship#2",
+      "committed": 0,
+      "joulesA": 0,
+      "joulesB": 0,
+      "cellsA": 0,
+      "cellsB": 0,
+      "outcomes": [
+        "tick=587 episode=ce-1-1 response loss=47951 slide=0 normal=0 joulesA=0 joulesB=0 cellsA=0 cellsB=0",
+        "tick=587 episode=ce-1-1 recoverable response joulesA=0 joulesB=0 cellsA=0 cellsB=0"
+      ],
+      "refusals": []
+    },
+    {
+      "label": "c2-ram-armor-40",
+      "request": "ram 3 4 40",
+      "dimension": "voidcraft:space",
+      "report": "range-1797463556132-2.jsonl"
+    },
+    {
+      "label": "c2-ram-armor-40",
+      "rammer": "ship#3",
+      "target": "ship#4",
+      "committed": 3,
+      "joulesA": 18666668,
+      "joulesB": 0,
+      "cellsA": 3,
+      "cellsB": 0,
+      "outcomes": [
+        "tick=1348 episode=ce-1-2 split A's front is weaker retained=0 pressure=11824055 joulesA=6865920 joulesB=0 cellsA=0 cellsB=0",
+        "tick=1348 episode=ce-1-2 committed committed (APPLIED) joulesA=6000000 joulesB=0 cellsA=0 cellsB=0",
+        "tick=1349 episode=ce-1-2 split A's front is weaker retained=0 pressure=4199098 joulesA=865920 joulesB=0 cellsA=0 cellsB=0",
+        "tick=1349 episode=ce-1-2 committed committed (APPLIED) joulesA=666668 joulesB=0 cellsA=0 cellsB=0",
+        "tick=1350 episode=ce-1-2 split A's front is weaker retained=0 pressure=2014273 joulesA=199252 joulesB=0 cellsA=0 cellsB=0",
+        "tick=1350 episode=ce-1-2 both fronts stopped joulesA=0 joulesB=0 cellsA=0 cellsB=0"
+      ],
+      "refusals": []
+    },
+    {
+      "label": "c9-slide-stone-12-settle",
+      "request": "drop 5 1",
+      "dimension": "minecraft:overworld",
+      "report": "range-1797463579147-3.jsonl"
+    },
+    {
+      "label": "c9-slide-stone-12",
+      "request": "ram 5 -400 81.5 -400 12 offset 0 2 0",
+      "dimension": "minecraft:overworld",
+      "report": "range-1797463591334-4.jsonl"
+    },
+    {
+      "label": "c9-slide-stone-12-rest",
+      "request": "rest 5",
+      "dimension": "minecraft:overworld",
+      "report": "range-1797463607535-5.jsonl"
+    },
+    {
+      "label": "c9-slide-stone-12",
+      "ship": "ship#5",
+      "committed": 2,
+      "joules": 666670,
+      "cells": 0,
+      "scrapes": 3,
+      "restCommitted": 0,
+      "outcomes": [
+        "tick=2052 episode=ce-1-5 stopped WORK_EXHAUSTED joules=0 eu=0 cells=0",
+        "tick=2058 episode=ce-1-4 scrape 6 surface cells slip=5.3 joules=9478 eu=0 cells=0",
+        "tick=2058 episode=ce-1-4 stopped NO_PROGRESS joules=0 eu=0 cells=0",
+        "tick=2058 episode=ce-1-5 scrape 6 surface cells slip=5.3 joules=447028 eu=0 cells=0",
+        "tick=2058 episode=ce-1-5 committed committed (APPLIED) joules=400002 eu=400 cells=0",
+        "tick=2059 episode=ce-1-5 stopped NO_PROGRESS joules=0 eu=0 cells=0"
+      ]
+    },
+    {
+      "label": "c9-graze-ships-30",
+      "request": "ram 6 3.486 80 39.848 30 offset -10.2 0 0",
+      "dimension": "voidcraft:space",
+      "report": "range-1797463654234-6.jsonl"
+    },
+    {
+      "label": "c9-graze-ships-30",
+      "rammer": "ship#6",
+      "target": "ship#7",
+      "committed": 1,
+      "joulesA": 133334,
+      "joulesB": 133334,
+      "cellsA": 0,
+      "cellsB": 0,
+      "scrapes": 1,
+      "outcomes": [
+        "tick=3276 episode=ce-1-6 committed committed (APPLIED) joulesA=133334 joulesB=133334 cellsA=0 cellsB=0",
+        "tick=3277 episode=ce-1-6 both fronts stopped joulesA=0 joulesB=0 cellsA=0 cellsB=0",
+        "tick=3275 episode=ce-1-6 response loss=384126 slide=353415 normal=30711 joulesA=0 joulesB=0 cellsA=0 cellsB=0",
+        "tick=3275 episode=ce-1-6 split equal fronts share by compliance retained=0 pressure=2986320 joulesA=15356 joulesB=15355 cellsA=0 cellsB=0",
+        "tick=3275 episode=ce-1-6 both fronts stopped joulesA=0 joulesB=0 cellsA=0 cellsB=0",
+        "tick=3276 episode=ce-1-6 scrape slip=29.9 joulesA=176708 joulesB=176707 cellsA=0 cellsB=0",
+        "tick=3276 episode=ce-1-6 committed committed (APPLIED) joulesA=133334 joulesB=133334 cellsA=0 cellsB=0",
+        "tick=3277 episode=ce-1-6 both fronts stopped joulesA=0 joulesB=0 cellsA=0 cellsB=0"
+      ]
+    },
+    {
+      "label": "b4-hull-endeavour-40",
+      "request": "drop 8 20 -40",
+      "dimension": "minecraft:overworld",
+      "report": "range-1797463685547-7.jsonl"
+    },
+    {
+      "label": "b4-hull-endeavour-40",
+      "ship": "ship#8",
+      "committed": 9,
+      "joules": 32000000,
+      "cells": 17,
+      "outcomes": [
+        "tick=3978 episode=ce-1-8 scrape 2 surface cells slip=0.5 joules=18970072 eu=0 cells=0",
+        "tick=3978 episode=ce-1-8 committed committed (APPLIED) joules=3200000 eu=3200 cells=2",
+        "tick=4016 episode=ce-1-8 scrape 1 surface cells slip=0.5 joules=16045162 eu=0 cells=0",
+        "tick=4016 episode=ce-1-8 committed committed (APPLIED) joules=1600000 eu=1600 cells=1",
+        "tick=4039 episode=ce-1-8 scrape 2 surface cells slip=0.2 joules=14717747 eu=0 cells=0",
+        "tick=4039 episode=ce-1-8 committed committed (APPLIED) joules=3200000 eu=3200 cells=2"
+      ]
+    }
+  ]
+}

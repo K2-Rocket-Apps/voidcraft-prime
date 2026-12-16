@@ -290,3 +290,27 @@ forces the file once after the final byte and before rename. No receipt boundary
 This helps large records. There was no improvement at 4,800 bytes. The microbenchmark shared
 the host with the range and does not predict whole-server timing. Synchronous storage latency
 remains a risk at fleet scale.
+
+## Off-axis and material controls
+
+[Angle and repeat trials](angles.json) confirmed the rotating contact at 29.7779 m/s.
+The new bearing-face selection produced 18 and 44 openings, reaching eight blocks from the
+bow on each ship. It settled the 266,659,486 J response ceiling with 126,138 J resisted.
+The repeat offset run again produced 1,513 and 513 openings. The centered 30 m/s repeat
+opened 77 on each side. The glancing impact still left 257,499,491 J of measured slip
+pending after separation. The two faces were readable but the range had no valid shear track.
+The next change explicitly refuses such a quote only after separation. This prevents a phantom
+debit and makes the missing shear work visible. A refusal is not a successful scrape.
+
+The additional [range controls](controls.json) recorded on a disposable dedicated server include
+a 2 m/s plate touch with no work and a 40 m/s ram in which plate paid 18,666,668 J and the
+armored target paid zero. A 12 m/s slide wore the keel for 666,670 J. Rest afterward committed
+nothing. A 30 m/s grazing fixture paid 133,334 J on each flank. These are calibration controls.
+
+The full Endeavour's vertical 40 m/s launch reached 42.7084 m/s normal speed. The old range
+judge called the result 17 cells. The primary failure was only five openings in four ticks on
+two vertical layers, consuming 12.8 MJ. It ran through a gravity generator, two conduits and two
+adjacent hull plates. A different contact contributed 12 later scrape openings for 19.2 MJ.
+The amended judge uses primary, non-scrape coordinates and ticks. The narrow vertical load
+path still limits this impact, and the test did not record a complete primary ledger. It needs
+a multi-patch bearing and ground support test before qualifying high-speed landings.
