@@ -4524,6 +4524,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
             long wholeTick = tickStartedNanos == 0L ? -1L : System.nanoTime() - tickStartedNanos;
             var collisionTimer = contactEpisodes;
+            if (collisionRange != null && wholeTick >= 0L) {
+                collisionRange.timing(wholeTick, collisionWorkNanos);
+            }
             if (collisionTimer != null && wholeTick >= 0L) {
                 collisionTimer.recordTick(collisionWorkNanos, wholeTick);
             }

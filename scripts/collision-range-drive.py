@@ -154,8 +154,9 @@ class Server:
         return path
 
 
-ENDEAVOUR_CASES = [f"endeavour-{mode}-{v}" for mode in ("pair", "cliff", "wall")
-                   for v in (2, 5, 10, 30, 50, 60, 100, 300)]
+ENDEAVOUR_SHIPS = ("pair", "parked", "offset", "stern", "strake", "glance", "rotate", "shield", "polarized")
+ENDEAVOUR_CASES = [f"endeavour-{mode}-{v}" for mode in (*ENDEAVOUR_SHIPS, "cliff", "wall", "mountain")
+                   for v in (2, 5, 10, 30, 50, 60, 100, 200, 300)]
 
 
 def main():
@@ -240,8 +241,12 @@ def main():
             raise ValueError("COLLISION_WORLD_RESIDENCY must be true or false")
         (RUN / "config/voidcraft-server.json").write_text(
             '{"schema":1,"profile":"development","devCommands":true,"vs":{"worldResidency":' + residency + '}}\n')
+        natural = any(case.startswith("endeavour-mountain-") for case in cases)
+        if natural and not all(case.startswith("endeavour-mountain-") for case in cases):
+            raise ValueError("natural mountain cases need a separate generated overworld")
+        terrain = "normal" if natural else "flat"
         (RUN / "server.properties").write_text(
-            f"level-name={world}\nlevel-seed=659\nlevel-type=minecraft\\:flat\ngenerate-structures=false\n"
+            f"level-name={world}\nlevel-seed=659\nlevel-type=minecraft\\:{terrain}\ngenerate-structures=false\n"
             f"server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\nenforce-secure-profile=false\n"
             "view-distance=8\nsimulation-distance=8\nmax-players=2\nspawn-protection=0\n"
             "spawn-npcs=false\nspawn-animals=false\nspawn-monsters=false\nsync-chunk-writes=false\n")
@@ -361,7 +366,7 @@ def main():
         if any(case in ENDEAVOUR_CASES for case in cases):
             analyzer = ROOT / "verification/endeavour-collisions/measure.py"
             with (OUT / f"endeavour-{tag}.json").open("w") as result:
-                return subprocess.run([sys.executable, str(analyzer), str(manifest), "--check"],
+                return subprocess.run([sys.executable, str(analyzer), str(manifest), "--check", "--acceptance"],
                                       stdout=result).returncode
         a2 = [row for row in evidence if row["label"].startswith("a2-")]
         witnesses_passed = judge_witnesses(a2) if a2 else True
@@ -595,27 +600,84 @@ def shields_down(server, ship, dimension):
     server.collide(f"shields {ship} off", dimension, r"collision shields ship=\S+ up=false")
 
 
+def mountain_route(server):
+    """Survey the natural north slope in a disposable seeded overworld. No terrain is placed or cleared."""
+    offset = server.command("execute positioned 0 160 0 run locate biome minecraft:jagged_peaks")
+    biome = server.wait(r"jagged_peaks.*?\[(-?\d+), [~\d-]+, (-?\d+)\]", offset, timeout=180)
+    x, z = map(int, biome.groups())
+    corridor = f"{x-40} {z-505} {x+40} {z+60}"
+    server.command("forceload add " + corridor)
+    offset = server.command(f"tp CollisionPilot {x} 240 {z-100}")
+    server.wait("Teleported CollisionPilot", offset)
+    time.sleep(8)
+    samples = {}
+    for at in range(z-472, z+57, 8):
+        for _ in range(15):
+            offset = server.command(f"execute positioned {x} 0 {at} positioned over world_surface"
+                                    " run tp CollisionPilot ~ ~ ~")
+            try:
+                pos = server.wait(r"Teleported CollisionPilot to [-.\d]+, ([-.\d]+),", offset, timeout=2)
+                samples[at] = int(float(pos[1]))
+                break
+            except TimeoutError:
+                continue
+        else:
+            raise RuntimeError(f"no resident height at {x}, {at}")
+    routes = []
+    for final, summit in samples.items():
+        if final < z-232:
+            continue
+        surface = max(h for at, h in samples.items() if final-224 <= at <= final-56)
+        routes.append((summit-surface, final, summit, surface))
+    rise, final, summit, surface = max(routes)
+    if rise < 18:
+        raise RuntimeError(f"no unobstructed northern approach at {x} {z}: {samples}")
+    altitude = round((surface+summit)/2) + 6
+    print("MOUNTAIN", x, z, "approach", final, altitude, "profile", samples, flush=True)
+    return x, final, altitude, corridor
+
+
 def endeavour_case(server, case, evidence):
     """Production defaults. Bow to bow at the requested closing speed, or bow into a thick stone cliff."""
     _, mode, value = case.split("-")
     speed = int(value)
+    two = mode in ENDEAVOUR_SHIPS
     space = "voidcraft:space"
-    dimension = "minecraft:overworld" if mode == "cliff" else space
+    mountain = mode == "mountain"
+    dimension = "minecraft:overworld" if mountain or mode == "cliff" else space
     height = 95 if mode == "cliff" else 165
     near = f"-35 {height} 335"
+    if two and speed >= 50:
+        near = "-30 165 398"
+        server.command(f"execute in {space} run forceload add -40 210 40 555")
+    if mountain:
+        mx, mz, height, chunks = mountain_route(server)
+        near = f"{mx-35} {height+20} {mz-50}"
     if os.environ.get("COLLISION_CLIENT") == "1":
-        center = 401 if mode == "pair" and speed >= 300 else 341 if mode == "pair" else 337
-        server.command(f"execute in {dimension} run tp CollisionCamera -56 {height+10} {center-18}"
+        center = 401 if mode == "pair" and speed >= 100 else 341
+        if two and mode != "pair":
+            center = 475 if speed >= 50 else 355
+        if mountain:
+            server.command(f"tp CollisionCamera {mx-66} {height+15} {mz-42} facing {mx} {height} {mz-20}")
+        else:
+            server.command(f"execute in {dimension} run tp CollisionCamera -56 {height+10} {center-18}"
                        f" facing 0 {height} {center}")
     server.command(f"execute in {dimension} run tp CollisionPilot {near}")
-    a = spawned_in(server, "endeavour", 0, 120, 250, dimension)
+    a = (spawned_in(server, "endeavour", mx, height+20, mz-245, dimension) if mountain else
+         spawned_in(server, "endeavour", 0, 120, 250, dimension))
     ships = [a]
-    if mode == "pair":
-        target_z = 450 if speed >= 300 else 330
-        ships.append(spawned_in(server, "endeavour", 0, 120, target_z, space))
+    if two:
+        target_z = 450 if speed >= 100 or mode != "pair" and speed >= 50 else 330
+        kind = "strake" if mode == "strake" else "endeavour"
+        ships.append(spawned_in(server, kind, 0, 120, target_z, space))
     time.sleep(2)
     for ship in ships:
-        shields_down(server, ship, dimension)
+        if mode == "shield":
+            server.collide(f"shields {ship} on", dimension, r"collision shields ship=\S+ up=true")
+        else:
+            shields_down(server, ship, dimension)
+        if mode == "polarized":
+            server.command(f"voidcraftdev defense {ship} polarize on")
         server.command(f"voidcraftdev helm {ship} idle")
         # In space, stage both ships well clear of their assembly pads before assigning velocity.
         if dimension == space:
@@ -624,19 +686,31 @@ def endeavour_case(server, case, evidence):
     offset = server.collide(f"where {a}", dimension)
     at = server.wait(r"collision where ship=\S+ at (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)", offset)
     x, y, z = map(float, at.groups())
-    if mode != "pair":
+    if mountain:
+        launch = f"ram {a} {x} {y} {mz} {speed} offset {mx-x:.4f} {height-y:.4f} {mz-180-z:.4f}"
+    elif not two:
         wall = round(z) + 36
+        chunks = f"-48 {wall-215} 48 {wall+24}"
+        server.command(f"execute in {dimension} run forceload add {chunks}")
+        time.sleep(1)
         fill = f"execute in {dimension} run fill -22 {height-18} {wall} 22 {height+18} {wall+15}"
         offset = server.command(fill + " minecraft:stone")
         server.wait("Successfully filled|No blocks were filled", offset, timeout=12)
         time.sleep(1)
         # Launch level, clear of the ground, with enough approach time for post-teleport physics.
         # In gravity the slow runs need a shorter gap to avoid dropping below the cliff.
-        runup = min(60, max(2, speed * 0.6))
+        runup = min(150, max(2, speed * (1.3 if speed >= 100 else 0.6)))
         dz = wall - z - 23.6 - runup
         launch = f"ram {a} {x} {y} {wall} {speed} offset 0 {height-y:.4f} {dz:.4f}"
     else:
-        launch = f"ram {a} {ships[1]} {speed/2}"
+        target_speed = speed / 2 if mode == "pair" else 0
+        launch = f"ram {a} {ships[1]} {speed - target_speed}"
+        if mode == "offset":
+            launch += " offset 0 1 0"
+        if mode == "glance":
+            launch = f"graze {a} {ships[1]} {speed} 45"
+        if mode == "rotate":
+            launch += " spin 0 0.18 0"
     print("BEGIN", case, ships, flush=True)
     for ship in ships:
         for view in ("defense", "component", "power", "flight"):
@@ -644,12 +718,26 @@ def endeavour_case(server, case, evidence):
     time.sleep(0.5)
     if os.environ.get("COLLISION_CLIENT") == "1":
         print("CAMERA LAUNCH", case, time.time(), flush=True)
-    if mode == "pair":
-        server.collide(f"target {ships[1]} opposing {speed/2}", space, r"collision target=")
+    if two:
+        facing = "stationary" if mode in ("stern", "strake") else "opposing"
+        server.collide(f"target {ships[1]} {facing} {target_speed}", space, r"collision target=")
     ticks = 78 + int(800 / speed) if mode == "pair" else 65
+    if two and mode != "pair":
+        ticks = 150 + int(800 / speed)
+    # Record past separation. A paid front can still be progressing after both ships have rebounded.
+    ticks = max(ticks, 800 if speed >= 200 else 540 if speed >= 100 else 250 if speed >= 50 else 130)
     a1_record(server, evidence, case, launch, ticks, dimension, pilot=near)
     server.command("voidcraftdev collision stats")
-    server.command("voidcraftdev collision episodes")
+    ledgers = episodes(server)
+    candidates = [key for key, ledger in ledgers.items() if ledger["a"] == f"ship#{a}"]
+    largest = max(candidates, key=lambda key: ledgers[key]["generated"], default=None)
+    if largest:
+        # The wreck may have settled onto the ground. Query the primary pulse by ID before inspecting the last touch.
+        server.command(f"voidcraftdev inspect collision {a} {largest}")
+    if mode == "offset" and os.environ.get("COLLISION_EXPIRY") == "1":
+        # Keep the world live and the helm idle past the 1,200-tick pending horizon.
+        time.sleep(65)
+        server.command("voidcraftdev collision episodes")
     for ship in ships:
         for view in ("collision", "defense", "component", "power", "flight"):
             server.command(f"voidcraftdev inspect {view} {ship}")
@@ -662,9 +750,14 @@ def endeavour_case(server, case, evidence):
     time.sleep(2)
     # Vanilla fill in this disposable world is outside the collision fixture registry.
     # Leaving stone here intercepts both ships in a subsequent pair run.
-    if mode != "pair":
+    if two and speed >= 50:
+        server.command(f"execute in {space} run forceload remove -40 210 40 555")
+    if mountain:
+        server.command("forceload remove " + chunks)
+    elif not two:
         offset = server.command(fill + " minecraft:air replace minecraft:stone")
         server.wait("Successfully filled", offset, timeout=12)
+        server.command(f"execute in {dimension} run forceload remove {chunks}")
 
 
 def b4_hull_cases(server, case, evidence):
@@ -1066,6 +1159,9 @@ def judge_rams(rows):
             expected = "the rammer crushed, the claimed hull at rest refused COLLISION_NOT_RESPONSIBLE and untouched"
         elif row["label"].endswith("-2"):
             good, expected = row["committed"] == 0, "nothing committed"
+        elif row["label"] in ("c2-hull-endeavour-30", "c2-hull-endeavour-100"):
+            good = row["committed"] > 1 and min(a, b) > 0 and min(row["cellsA"], row["cellsB"]) > 2
+            expected = "both full hulls progress beyond the two exposed fittings over multiple commits"
         elif "armor" in row["label"]:
             # The rammer is made first, so it has the lower identity: A is the plate rammer and B the armor.
             good, expected = row["committed"] > 0 and a > b, "the plate rammer takes more than the armor"

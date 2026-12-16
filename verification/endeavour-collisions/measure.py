@@ -13,7 +13,8 @@ def read_case(folder, log, case):
             or any(end[k] for k in ("dropped", "contactsDropped", "writerDropped"))):
         raise ValueError(f"Incomplete trace {case}")
     ships = start["bodies"]
-    pair = case["label"].startswith("endeavour-pair-")
+    mode = case["label"].split("-")[1]
+    pair = mode not in ("cliff", "wall", "mountain")
     if (len(ships) != (2 if pair else 1) or start["command"] != case["request"]
             or start["dimension"] != case["dimension"]):
         raise ValueError(f"Wrong launch {case}")
@@ -21,7 +22,8 @@ def read_case(folder, log, case):
     before, after = log.split(tag, 1)
     before = before.rsplit("collision reset ships=", 1)[-1]
     after = after.split("collision reset ships=", 1)[0]
-    if not all(f"collision shields ship={ship} up=false" in before for ship in ships):
+    up = "true" if mode == "shield" else "false"
+    if not all(f"collision shields ship={ship} up={up}" in before for ship in ships):
         raise ValueError(f"Unverified shields {case}")
     physics = {}
     for ship in ships:
@@ -36,9 +38,9 @@ def read_case(folder, log, case):
     problems = []
     if not first:
         problems.append("no validated witness")
-    elif first["worldNormal"]["z"] > -0.99:
+    elif mode not in ("mountain", "rotate", "glance") and first["worldNormal"]["z"] > -0.99:
         problems.append("wrong contact normal")
-    elif abs(first["closingSpeed"] - speed) > speed * 0.02:
+    elif mode not in ("mountain", "rotate", "glance") and abs(first["closingSpeed"] - speed) > speed * 0.02:
         problems.append("closing speed differs from command by over 2%")
     if len(ships) == 2 and any(r["type"] == "collisionWitness" and r["classification"] == "VALIDATED"
                                and r.get("shipB") is None for r in rows):
@@ -50,6 +52,13 @@ def read_case(folder, log, case):
     if first:
         result["normal"] = [round(first["worldNormal"][k], 5) for k in "xyz"]
     result["problems"] = problems
+    timings = [r for r in rows if r["type"] == "timing"]
+    for key in ("wholeNs", "collisionNs"):
+        if timings:
+            samples = sorted(r[key] / 1e6 for r in timings)
+            result[key[:-2] + "Ms"] = {f"p{q}": round(samples[math.ceil(q * len(samples) / 100) - 1], 3)
+                                       for q in (50, 95, 99, 100)}
+            result[key[:-2] + "Ms"].update(samples=len(samples), over50=sum(x > 50 for x in samples))
     timed = re.search(r"collision tick: window=(\d+) mean=([\d.]+) p95=([\d.]+) max=([\d.]+)", after)
     if timed:
         result["windowTicks"] = int(timed[1])
@@ -66,6 +75,11 @@ def read_case(folder, log, case):
         result["idealJ"] = float(solve[1])
         result["authorizedJ"] = int(solve[2])
         result["basis"] = solve[3]
+    response = re.search(r"response J: relative-pre=([\d.]+) relative-post=([\d.]+) external=([-\d.]+) "
+                         r"loss=(\d+) slide=(\d+) normal=(\d+)", after)
+    if response:
+        result["responseJ"] = dict(zip(("pre", "post", "external", "loss", "slide", "normal"),
+                                      [float(x) for x in response.groups()]))
     ledgers = []
     for m in re.finditer(r"(?:open|ended) (ce-\d+-\d+) \w+ ship#(\d+)@\d+ vs (\S+) state=(\w+).*?"
                          r"J generated=(\d+) pending=(\d+) reserved=(\d+) consumed=(\d+) released\{([^}]*)\}", after):
@@ -76,7 +90,19 @@ def read_case(folder, log, case):
             raise ValueError(f"Unbalanced ledger {case}")
         ledgers.append(dict(separated="separated=true" in m[0], id=m[1], opponent=m[3], state=m[4],
                             generated=int(m[5]), pending=int(m[6]), reserved=int(m[7]),
-                            consumed=int(m[8]), released=released))
+                            consumed=int(m[8]), released=released,
+                            reasons={k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", m[9])}))
+    # Opening and post-expiry inspections refer to the same ledger. Keep both snapshots for audit.
+    distinct = {entry["id"]: entry for entry in ledgers}
+    if len(distinct) < len(ledgers):
+        result["snapshots"] = ledgers
+        ledgers = list(distinct.values())
+    if len(ledgers) > 1:
+        # A later OBSERVED touch can never own the primary solve or any of the material work.
+        inactive = [e for e in ledgers if e["generated"] == 0 and e["state"] == "OBSERVED"]
+        if len(inactive) < len(ledgers):
+            result["otherTouches"] = inactive
+            ledgers = [e for e in ledgers if e not in inactive]
     if len(ledgers) != 1:
         problems.append("expected a single episode, check secondary contacts")
     elif not ledgers[0]["separated"] or ledgers[0]["reserved"]:
@@ -104,11 +130,24 @@ def read_case(folder, log, case):
         if defense:
             body["polarization"] = defense[1]
             body["sealed"] = sum(map(int, re.findall(r"field \d+ STABLE cells=(\d+)", defense[0])))
-        if body.get("polarization") != "off":
-            problems.append(f"ship {ship} polarization off unverified")
+        if (body.get("polarization") != "off") != (mode == "polarized") or not body.get("polarization"):
+            problems.append(f"ship {ship} polarization state unverified")
         if commits:
             body.update(area=commits[0]["area"], pressurePa=round(commits[0]["pressure"]),
                         stop=commits[-1]["stop"], peakUnits=max(r["units"] for r in commits))
+            body["firstTick"] = commits[0].get("tick")
+            body["lastTick"] = commits[-1].get("tick")
+            cells = [cell for r in commits for cell in r.get("destroyed", [])]
+            if "changes" in commits[0]:
+                if any(sum(x["work"] for x in r["changes"]) + r["shockJ"] != r["spent"] for r in commits):
+                    problems.append(f"ship {ship} material work and shock do not reconcile")
+                body["shockJ"] = sum(r["shockJ"] for r in commits)
+                body["removed"] = len(cells)
+                remaining = {tuple(x["cell"][k] for k in "xyz"): x["after"]
+                             for r in commits for x in r["changes"]}
+                body["damagedSurvivors"] = sorted(v for v in remaining.values() if v)
+            if cells:
+                body["extent"] = [max(c[k] for c in cells) - min(c[k] for c in cells) + 1 for k in "xyz"]
         if strikes:
             body["healthLost"] = sum(s["before"] - s["after"] for s in strikes)
         if first:
@@ -133,6 +172,25 @@ def read_case(folder, log, case):
     return result
 
 
+def acceptance(row):
+    """Full-size range regression guards. These are observations, never runtime damage thresholds."""
+    mode, speed = row["case"].split("-")[1:]
+    bodies = row["bodies"]
+    if not row.get("wholeMs"):
+        yield "missing server timing"
+    if int(speed) == 2 and mode != "cliff" and any(b["spent"] for b in bodies):
+        yield "settling contact damaged a hull"
+    if int(speed) >= 30 and mode in ("pair", "parked", "offset", "wall", "cliff", "mountain"):
+        if any(b.get("removed", 0) <= 2 or b["commits"] < 2 or b["bowDepth"] < 2 for b in bodies):
+            yield "impact failed to progress beyond the exterior fittings"
+        if any(b["disabled"] == 0 for b in bodies):
+            yield "no subsystem failures"
+        if any(e["reserved"] or e["pending"] or "expired" in e["reasons"] for e in row["episodes"]):
+            yield "unresolved impact energy"
+        if sum(b["spent"] for b in bodies) > row.get("responseJ", {}).get("loss", 0):
+            yield "damage exceeds measured loss"
+
+
 def main(path):
     manifest = json.loads(path.read_text())
     log = (path.parent / manifest["serverLog"]).read_text()
@@ -140,6 +198,9 @@ def main(path):
                if case["label"].startswith("endeavour-")]
     if not results:
         raise ValueError("No Endeavour cases")
+    if "--acceptance" in sys.argv:
+        for row in results:
+            row["problems"].extend(acceptance(row))
     print(json.dumps(results, indent=2))
     if "--check" in sys.argv:
         failed = False

@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from measure import read_case
+from measure import acceptance, read_case
 
 
 class EvidenceTest(unittest.TestCase):
@@ -63,3 +63,15 @@ class EvidenceTest(unittest.TestCase):
         self.log = self.log.replace("pending=60", "pending=61")
         with self.assertRaisesRegex(ValueError, "Unbalanced ledger"):
             self.read()
+
+    def test_one_block_or_unspent_work_does_not_pass(self):
+        sample = self.read()
+        sample["case"] = "endeavour-pair-100"
+        for body in sample["bodies"]:
+            body.update(removed=1, commits=1, bowDepth=1, disabled=1)
+        problems = list(acceptance(sample))
+        self.assertIn("impact failed to progress beyond the exterior fittings", problems)
+        self.assertIn("unresolved impact energy", problems)
+        self.assertIn("damage exceeds measured loss", problems)
+        sample["case"] = "endeavour-pair-2"
+        self.assertIn("settling contact damaged a hull", list(acceptance(sample)))
