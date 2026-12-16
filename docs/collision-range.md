@@ -207,3 +207,26 @@ listeners. A recorded CONTACT produces a `crush` row for each committed particip
 area, pressure, scan and mutation counts, affected components and their health changes. `bowDepth` counts
 layers from the original local +Z limit and is meaningful only for bow-first runs. A fresh field or
 remnant can keep a cell non-air after the hull block there was destroyed.
+
+### Progressive Endeavour acceptance
+
+Run the dedicated server cases on separate disposable worlds. Each group owns the Gradle outputs.
+
+```bash
+COLLISION_REPEATS=1 scripts/collision-range-smoke.sh endeavour-offset-100 endeavour-pair-{2,5,10,30,50,100,200,300}
+COLLISION_REPEATS=1 scripts/collision-range-smoke.sh endeavour-wall-{2,5,10,30,50,100,200,300}
+COLLISION_REPEATS=1 scripts/collision-range-smoke.sh endeavour-mountain-100
+```
+
+The offset case sends the rammer one metre above a stationary opposed Endeavour. Wall cases use
+a thick stone target in space. Cliff cases use stone in gravity. Mountain cases generate a normal
+overworld, locate jagged peaks and survey a rising approach. No blocks are placed in the mountain.
+Report the witnessed normal speed, including changes from gravity and drag. The inspector accepts
+an explicit episode ID so that a later soft touch cannot silently replace the primary solve.
+
+The analyzer accepts historical traces in measurement mode. The range also passes `--acceptance`
+to check actual progression, subsystem strikes, the response ceiling, balanced per-cell work and
+safe settling. Every `timing` row measures elapsed tick work through the bootstrap end callback,
+including recording overhead. The final tick closes the report before this callback can write its
+timing. The dedicated camera is a real game client. The protocol participant keeps physics active.
+See [results and qualifications](../verification/progressive-collisions/README.md).

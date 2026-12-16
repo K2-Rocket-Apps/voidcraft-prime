@@ -157,6 +157,12 @@ def read_case(folder, log, case):
                     problems.append(f"ship {ship} material work and shock do not reconcile")
                 body["shockJ"] = sum(r["shockJ"] for r in commits)
                 body["removed"] = body["opened"]
+                body["scrapeJ"] = sum(r["spent"] for r in commits if r["scrape"])
+                body["failureTicks"] = len({r["tick"] for r in commits if r["opened"]})
+                if len({(r["episode"], r["slice"]) for r in commits}) != len(commits):
+                    problems.append(f"ship {ship} repeated commit")
+                if any(len(r["destroyed"]) != r["opened"] for r in commits):
+                    problems.append(f"ship {ship} removal count disagrees with coordinates")
                 remaining = {tuple(x["cell"][k] for k in "xyz"): x["after"]
                              for r in commits for x in r["changes"]}
                 body["damagedSurvivors"] = sorted(v for v in remaining.values() if v)
@@ -170,17 +176,24 @@ def read_case(folder, log, case):
             post = physics[ship][witness["postStep"]]
             body.update(step=witness["preStep"], preResponse=witness["preResponseStep"],
                         responseStep=witness["postStep"], mass=pre["mass"],
+                        velocityPre=pre["velocity"], velocityResponse=physics[ship][witness["preResponseStep"]]["velocity"],
+                        velocityPost=post["velocity"], spinBefore=pre["spin"], spinAfter=post["spin"],
                         vzPre=round(pre["velocity"][2], 4), vzPost=round(post["velocity"][2], 4),
                         spinPost=round(math.hypot(*post["spin"]), 4),
                         translationalJ=round(0.5 * pre["mass"] * math.hypot(*pre["velocity"]) ** 2),
                         translationalAfterJ=round(0.5 * post["mass"] * math.hypot(*post["velocity"]) ** 2))
         for name, pattern in [("live", r"components: live=(\d+)"), ("networks", r"power: networks=(\d+)")]:
-            body[name] = [int(re.findall(pattern, section)[i]) for section in (before, after)]
+            matches = [re.findall(pattern, section) for section in (before, after)]
+            if any(len(values) != len(ships) for values in matches):
+                problems.append(f"ship {ship} incomplete {name} probes")
+            body[name] = [int(values[i]) if len(values) == len(ships) else None for values in matches]
         forces = re.findall(r"4 achieved:F=\([^,]+,[^,]+,([-\d.]+)\)", after)
         body["forwardN"] = float(forces[len(ships) + i]) if len(forces) == 2 * len(ships) else None
         if body["forwardN"] is None:
             problems.append(f"ship {ship} missing forward probe")
         result["bodies"].append(body)
+    if any("shockJ" in body for body in result["bodies"]):
+        result["shockJ"] = sum(b.get("shockJ", 0) for b in result["bodies"])
     if sum(b["spent"] for b in result["bodies"]) != sum(l["consumed"] for l in ledgers):
         problems.append("commit trace and episode work disagree")
     return result
@@ -194,13 +207,21 @@ def acceptance(row):
         yield "missing server timing"
     if int(speed) == 2 and mode != "cliff" and any(b["spent"] for b in bodies):
         yield "settling contact damaged a hull"
-    if int(speed) >= 30 and mode in ("pair", "parked", "offset", "wall", "cliff", "mountain"):
+    if mode in ("shield", "polarized") and any(b["spent"] for b in bodies):
+        yield "raised defense passed damage through its veto"
+    if int(speed) >= 30 and mode in ("pair", "parked", "offset", "wall", "cliff", "mountain", "strake"):
         if any(b.get("removed", 0) <= 2 or b["commits"] < 2 or b["bowDepth"] < 2 for b in bodies):
             yield "impact failed to progress beyond the exterior fittings"
+        if any(b.get("failureTicks", 0) < 2 for b in bodies):
+            yield "no progressive removals on distinct ticks"
         if any(b["disabled"] == 0 for b in bodies):
             yield "no subsystem failures"
         if any(e["reserved"] or e["pending"] or "expired" in e["reasons"] for e in row["episodes"]):
             yield "unresolved impact energy"
+        if int(speed) >= 100 and mode in ("wall", "mountain") and any(b.get("forwardN") != 0 for b in bodies):
+            yield "catastrophic direct terrain impact retained propulsion"
+        if any(e["reasons"].get("backpressure") for e in row["episodes"]):
+            yield "checkpoint or episode capacity exceeded"
         if sum(b["spent"] for b in bodies) > row.get("responseJ", {}).get("loss", 0):
             yield "damage exceeds measured loss"
 

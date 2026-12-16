@@ -1,5 +1,11 @@
 # Collisions
 
+For the in-progress #643 overhaul see [ADR-0180](decisions/0180-measured-collision-loads.md)
+and [live Endeavour evidence](../verification/progressive-collisions/README.md).
+The ideal solver admission is an upper bound. Inspect the response loss and releases alongside
+committed joules. A spent opening patch can now feed a connected structural front across ticks.
+The sections below describe the underlying stages and their original qualification runs.
+
 The collision material and retained-wear contract is specified in
 [ADR-0175](decisions/0175-mechanical-hull-materials.md), including the versioned calibration table.
 

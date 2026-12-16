@@ -36,17 +36,17 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-File counts use `develop` at `2b3aef32e` plus the [Endeavour collision investigation](docs/design/collision-impact-investigation.md).
+File counts use `develop` at `2b3aef32e` plus the [Endeavour collision changes](docs/design/collision-impact-investigation.md).
 The commit count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
 | Commits on the `develop` base | **1,758** through `2b3aef32e` |
-| ADR Markdown files in `docs/decisions/` | **185** |
-| Java files under `modules/` | **3,545 production** (`src/main`) and **1,724 test-source** (`src/test`) |
+| ADR Markdown files in `docs/decisions/` | **186** |
+| Java files under `modules/` | **3,548 production** (`src/main`) and **1,724 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**. `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **176**, including collision and assembly-core verification |
+| Top-level directories under `verification/` | **177**, including collision and assembly-core verification |
 | Tracked files under `scripts/` | **191**, including nested files |
 
 | System | State | Evidence |

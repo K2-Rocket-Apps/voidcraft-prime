@@ -72,6 +72,7 @@ class EvidenceTest(unittest.TestCase):
         problems = list(acceptance(sample))
         self.assertIn("impact failed to progress beyond the exterior fittings", problems)
         self.assertIn("unresolved impact energy", problems)
+        self.assertIn("no progressive removals on distinct ticks", problems)
         self.assertIn("damage exceeds measured loss", problems)
         sample["case"] = "endeavour-pair-2"
         self.assertIn("settling contact damaged a hull", list(acceptance(sample)))
