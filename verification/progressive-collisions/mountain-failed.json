@@ -1,0 +1,115 @@
+[
+  {
+    "case": "endeavour-mountain-100",
+    "report": "range-1797459908058-1.jsonl",
+    "ticks": 540,
+    "closing": 95.6568,
+    "normal": [
+      0.00139,
+      0.0,
+      -1.0
+    ],
+    "problems": [
+      "impact failed to progress beyond the exterior fittings",
+      "no subsystem failures",
+      "unresolved impact energy"
+    ],
+    "wholeMs": {
+      "p50": 25.801,
+      "p95": 71.895,
+      "p99": 124.508,
+      "p100": 273.07,
+      "samples": 539,
+      "over50": 55
+    },
+    "collisionMs": {
+      "p50": 15.817,
+      "p95": 38.953,
+      "p99": 90.355,
+      "p100": 174.168,
+      "samples": 539,
+      "over50": 20
+    },
+    "windowTicks": 1170,
+    "p95ms": 26.4407,
+    "maxMs": 174.1678,
+    "sliding": 5.431,
+    "effectiveKg": 2282297.554,
+    "idealJ": 10441761075.239,
+    "authorizedJ": 10441761075,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 11530738757.095,
+      "post": 137485151.497,
+      "external": 715781.515,
+      "loss": 11393969387.0,
+      "slide": 37782479.0,
+      "normal": 10441761075.0
+    },
+    "otherTouches": [
+      {
+        "separated": true,
+        "id": "ce-1-2",
+        "opponent": "terrain",
+        "state": "CLOSED",
+        "generated": 0,
+        "pending": 0,
+        "reserved": 0,
+        "consumed": 0,
+        "released": 0,
+        "reasons": {}
+      }
+    ],
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-1",
+        "opponent": "terrain",
+        "state": "VALIDATED",
+        "generated": 10479543554,
+        "pending": 37782479,
+        "reserved": 0,
+        "consumed": 0,
+        "released": 10441761075,
+        "reasons": {
+          "resisted": 10441761075
+        }
+      }
+    ],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 1,
+        "initial": 2436,
+        "netLost": 0,
+        "cells": 0,
+        "opened": 0,
+        "bowDepth": 0,
+        "spent": 0,
+        "commits": 0,
+        "struck": 0,
+        "disabled": 0,
+        "polarization": "off",
+        "sealed": 0,
+        "step": 379,
+        "preResponse": 379,
+        "responseStep": 380,
+        "mass": 2516200.0,
+        "vzPre": 95.5376,
+        "vzPost": -5.4637,
+        "spinPost": 0.8081,
+        "translationalJ": 11530558352,
+        "translationalAfterJ": 47119224,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  }
+]
