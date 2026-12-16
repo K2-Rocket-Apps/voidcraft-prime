@@ -6,6 +6,21 @@ Start with the [original investigation](../../docs/design/collision-impact-inves
 The [camera recording](progressive-impacts.mp4) shows an earlier iteration. See the run index below
 before comparing individual frames with the later server measurements.
 
+## Latest evidence by scenario
+
+| Scenario | Observation | Recording |
+| --- | --- | --- |
+| Offset 100 m/s | 1,513 and 513 openings, with no balance outstanding, repeated | [Repeat](angles.json) |
+| Centered 30 m/s | 77 openings and 26 disabled components per ship | [Repeat](angles.json) |
+| Centered 100 m/s | 1,019 openings on each hull, both still able to deliver thrust | [Speed sweep](retest.json) |
+| Centered 300 m/s | 2,333 openings per ship, all components lost, no callback losses in the repeat | [Burst retest](defenses.json) |
+| Jagged peaks, 95.6568 m/s | 1,941 openings over 145 ticks, zero forward thrust, tick overruns | [Mountain retest](mountain-retest.json) |
+| Tilted or oblique | Rotating contact now loads the hull. Unmeasurable shear refused on separation | [Angle retest](angle-retest.json) |
+| Multiplayer | Hull digests agree at measured checkpoints. One interrupted reconnect and one stability failure | [Dedicated](interrupted-sync.json), [LAN](lan-sync.json) |
+
+These recordings span several builds. The detailed tables preserve earlier failures. This is
+not a single-build qualification. The independent client run does not establish human playability.
+
 ## The one-block report
 
 The offset reproduction launches a 2,516,200 kg Endeavour at 100 m/s one metre above an identical
@@ -336,3 +351,13 @@ Whole-server p95 / max during the 199 samples with two players was 264.5 / 1,093
 and 124.2 / 810.8 ms integrated. The game clients rendered in software on the same four-core
 allocation as the server, with periodic full ship censuses and recording enabled. The multi-client
 performance gate remains open. These are local-loopback results only.
+
+## Final off-axis retest
+
+The [last two launches](angle-retest.json) used the same production sources as the final local
+build. Both ledgers closed with zero pending or reserved. The 29.7779 m/s rotating hit opened
+18 and 44 cells and paid 266,533,348 J. A 30 m/s oblique run gave 21.2132 m/s along the normal.
+It opened 36 and 16 cells, disabling five and two components. Normal work paid 126,416,672 J
+with 185,316 J resisted. The separate 257,499,497 J shear quote was refused after separation.
+No valid track survived for it. The fixture flank wear succeeded, but significant shear on
+the full-size angled ram remains unmodeled. A balanced release is not evidence of tearing.
