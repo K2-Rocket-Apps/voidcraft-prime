@@ -51,6 +51,17 @@ class ShipContactColumnsTest {
     }
 
     @Test
+    void theExactWitnessSurvivesACrossingOfTwoThinHulls() {
+        var cell = new BlockCell(0, 4, 0);
+        var thin = new Port(cell::equals, cell::equals);
+        var hit = EpisodeFixtures.shipOnShip(A, B, 10, 120, 64, cell);
+        var columns = new ShipContactColumns(thin).measure(hit, true);
+        assertEquals(1, columns.size());
+        assertEquals(1, columns.get(0).areaSquareMetres(), 1e-9);
+        assertTrue(new ShipContactColumns(new Port(cell::equals, c -> false)).measure(hit, true).isEmpty());
+    }
+
+    @Test
     void aGroundContactIsNotAShipContact() {
         var witness = EpisodeFixtures.ontoGround(A, 10, 30);
         assertTrue(new ShipContactColumns(SLABS).measure(witness, true).isEmpty());

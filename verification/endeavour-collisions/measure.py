@@ -61,6 +61,14 @@ def read_case(folder, log, case):
     if first:
         result["normal"] = [round(first["worldNormal"][k], 5) for k in "xyz"]
     result["problems"] = problems
+    if mode == "shield":
+        pattern = r"kinetic shields #672: held=(\d+) overloaded=(\d+)"
+        initial = re.findall(pattern, log.split(tag, 1)[0])
+        final = re.search(pattern, after)
+        if final:
+            previous = initial[-1] if initial else (0, 0)
+            result["kinetic"] = {name: int(value) - int(start) for name, value, start
+                                 in zip(("held", "overloaded"), final.groups(), previous)}
     auth = re.search(r"authorization #664: (.+)", after)
     if auth:
         result["authorization"] = auth[1]
@@ -207,8 +215,17 @@ def acceptance(row):
         yield "missing server timing"
     if int(speed) == 2 and mode != "cliff" and any(b["spent"] for b in bodies):
         yield "settling contact damaged a hull"
-    if mode in ("shield", "polarized") and any(b["spent"] for b in bodies):
-        yield "raised defense passed damage through its veto"
+    if mode == "polarized" and any(b["spent"] for b in bodies):
+        yield "polarized contact requires a defense receipt"
+    if mode in ("rotate", "glance", "shield", "polarized"):
+        if any(e["reserved"] or e["pending"] or "expired" in e["reasons"] for e in row["episodes"]):
+            yield "unresolved impact energy"
+    if mode == "shield":
+        kinetic = row.get("kinetic", {})
+        if not kinetic or sum(kinetic.values()) <= 0:
+            yield "no kinetic shield outcome"
+        if any(b["spent"] for b in bodies) and not kinetic.get("overloaded"):
+            yield "hull work without an observed shield overload"
     if int(speed) >= 30 and mode in ("pair", "parked", "offset", "wall", "cliff", "mountain", "strake"):
         if any(b.get("removed", 0) <= 2 or b["commits"] < 2 or b["bowDepth"] < 2 for b in bodies):
             yield "impact failed to progress beyond the exterior fittings"

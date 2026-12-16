@@ -75,7 +75,31 @@ public final class ShipContactColumns {
                 BlockCell cell = lateral(witnessed, axis, i, j);
                 ModelPoint plane = cell.cornerInModel().plus(clamp(toPoint));
                 column(targetShip, otherShip, first, compressed, otherFrame, cell, plane, inward,
-                        witness.stepFraction()).ifPresent(columns::add);
+                        witness.stepFraction(), Optional.empty()).ifPresent(columns::add);
+            }
+        }
+        // An edge can meet between both projected probes, especially with rotation or a thin
+        // opposing wall. Re-clip the actual witnessed pair at an intermediate compression pose.
+        // Never synthesize an area for a point or substitute an unrelated neighbour as the anchor.
+        if (columns.stream().noneMatch(column -> column.exterior().equals(witnessed))) {
+            var facing = other.cell();
+            var point = witnessed.cornerInModel().plus(clamp(toPoint));
+            double distance = travel.length();
+            if (distance > 0) {
+                double fraction = Math.min(1, 0.5 / distance);
+                var pose = new ShipFrame(first.dimension(), first.modelAnchor(),
+                        first.worldAnchor().plus(travel.scaled(fraction)), first.rotation(), first.scale());
+                double depth = -first.toWorld(inward).dot(travel) * fraction;
+                if (depth > 0) {
+                    var middle = witnessed.cornerInModel().plus(clamp(toPoint.plus(inward.scaled(depth / 2))));
+                    var measured = column(targetShip, otherShip, first, pose, otherFrame, witnessed, middle,
+                            inward, witness.stepFraction(), Optional.of(facing));
+                    if (measured.isEmpty()) {
+                        measured = column(targetShip, otherShip, first, pose, otherFrame, witnessed, point,
+                                inward, witness.stepFraction(), Optional.of(facing));
+                    }
+                    measured.ifPresent(columns::add);
+                }
             }
         }
         return List.copyOf(columns);
@@ -83,7 +107,7 @@ public final class ShipContactColumns {
 
     private Optional<ContactPatch.Column> column(ShipHandle targetShip, ShipHandle otherShip, ShipFrame first,
             ShipFrame compressed, ShipFrame otherFrame, BlockCell cell, ModelPoint plane, ModelVector inward,
-            double fraction) {
+            double fraction, Optional<BlockCell> anchor) {
         var hull = material.hullMaterial(targetShip, cell).value().filter(CollisionMaterialPort.Sample::contact);
         if (hull.isEmpty()) {
             return Optional.empty();
@@ -92,14 +116,15 @@ public final class ShipContactColumns {
         // the one just hull-side of the plane point at the compression pose (at 100 m/s of closing the slice travels
         // 1.7 m in a step and has passed the first). Each is measured; the larger slice wins.
         WorldVector outward = first.toWorld(inward).scaled(-1);
-        List<WorldPoint> candidates = List.of(first.toWorld(plane).plus(outward.scaled(0.5)),
+        List<WorldPoint> candidates = anchor.isPresent() ? List.of(first.toWorld(plane)) : List.of(
+                first.toWorld(plane).plus(outward.scaled(0.5)),
                 compressed.toWorld(plane).plus(outward.scaled(-1e-6)));
         ContactPatch.Column best = null;
         BlockCell previous = null;
         for (WorldPoint outside : candidates) {
             ModelPoint inOther = otherFrame.toModel(outside);
-            BlockCell otherCell = new BlockCell((int) Math.floor(inOther.x()), (int) Math.floor(inOther.y()),
-                    (int) Math.floor(inOther.z()));
+            BlockCell otherCell = anchor.orElseGet(() -> new BlockCell((int) Math.floor(inOther.x()),
+                    (int) Math.floor(inOther.y()), (int) Math.floor(inOther.z())));
             if (otherCell.equals(previous)) {
                 continue;
             }

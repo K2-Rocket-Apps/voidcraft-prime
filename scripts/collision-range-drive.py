@@ -728,7 +728,7 @@ def endeavour_case(server, case, evidence):
         ticks = 150 + int(800 / speed)
     # Record past separation. A paid front can still be progressing after both ships have rebounded.
     ticks = max(ticks, 800 if speed >= 200 else 540 if speed >= 100 else 250 if speed >= 50 else 130)
-    if two and speed == 10:
+    if two and (speed == 10 or mode in ("shield", "polarized")):
         ticks = max(ticks, 420)
     elif mode == "wall" and speed in (5, 10):
         ticks = max(ticks, 230)
