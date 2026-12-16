@@ -40,13 +40,24 @@ import java.util.Optional;
  * @param openedTick the simulation tick the episode opened
  * @param progressTick the simulation tick of the latest admission, reservation or settlement
  * @param dormantSince the simulation tick a participant became nonresident, or {@code -1}
+ * @param progress pending normal load after the most recent settlement
  * @param authorization how the episode was classified when it opened (Issue #664, B6); never reclassified
  */
 public record EpisodeRecord(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, EpisodeState state,
         EpisodeState held, List<Patch> patches, Mark first, Mark last, Mark watermark, int apart, boolean separated,
         boolean armed, long pulses, long continuing, List<Entry> entries, List<Slice> slices, long nextSlice,
         WorkLedger ledger, long sequence, List<Transition> history, long openedTick, long progressTick,
-        long dormantSince, ContactAuthorization authorization) {
+        long dormantSince, ContactAuthorization authorization, Optional<CrushProgress> progress) {
+
+    public EpisodeRecord(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, EpisodeState state,
+            EpisodeState held, List<Patch> patches, Mark first, Mark last, Mark watermark, int apart, boolean separated,
+            boolean armed, long pulses, long continuing, List<Entry> entries, List<Slice> slices, long nextSlice,
+            WorkLedger ledger, long sequence, List<Transition> history, long openedTick, long progressTick,
+            long dormantSince, ContactAuthorization authorization) {
+        this(id, a, b, state, held, patches, first, last, watermark, apart, separated, armed, pulses, continuing,
+                entries, slices, nextSlice, ledger, sequence, history, openedTick, progressTick, dormantSince,
+                authorization, Optional.empty());
+    }
 
     /** An episode classified as an ordinary impact ({@link ContactAuthorization#LEGACY}). */
     public EpisodeRecord(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, EpisodeState state,
@@ -215,6 +226,17 @@ public record EpisodeRecord(EpisodeId id, ShipHandle a, Optional<ShipHandle> b, 
         Objects.requireNonNull(last, "last");
         Objects.requireNonNull(watermark, "watermark");
         Objects.requireNonNull(ledger, "ledger");
+        if (progress.isPresent()) {
+            var saved = progress.get();
+            if (saved.b().isPresent() && b.isEmpty() || saved.allowance() > ledger.generated()) {
+                throw new IllegalArgumentException("crush checkpoint does not belong to episode");
+            }
+            for (var side : List.of(saved.a(), saved.b())) {
+                if (side.isPresent() && side.get().ordinal() >= patches.size()) {
+                    throw new IllegalArgumentException("unknown crush anchor");
+                }
+            }
+        }
         Objects.requireNonNull(authorization, "authorization");
         patches = List.copyOf(patches);
         entries = List.copyOf(entries);

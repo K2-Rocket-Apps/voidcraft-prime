@@ -427,7 +427,8 @@ public final class ContactCrushPlanner {
                 if (head.expected() != null && !head.expected().matches(sample)) {
                     return stopped(slice, before, Stop.CHANGED_PROFILE, scanned, limits);
                 }
-                if (head.offset() == 0 && head.expected() == null && cellData.surface() != SurfaceCellState.EXTERIOR
+                if (!before.patch.transmitted() && head.offset() == 0 && head.expected() == null
+                        && cellData.surface() != SurfaceCellState.EXTERIOR
                         && !(before.reconciled && cellData.surface() == SurfaceCellState.EMPTY)) {
                     return stopped(slice, before, Stop.CHANGED_PROFILE, scanned, limits);
                 }

@@ -34,6 +34,35 @@ class SlideWorkTest {
     }
 
     @Test
+    void responseSharingCountsPartnersAndNotDuplicateSamples() {
+        var book = new ContactEpisodeBook(1, Set.of());
+        var cell = new dev.voidcraft.model.space.BlockCell(0, 0, 0);
+        var ab = impact(EpisodeFixtures.shipOnShip(A, ship(8), 1, 30, 64, cell));
+        var ac = impact(EpisodeFixtures.shipOnShip(A, ship(9), 1, 30, 64, cell));
+        book.observe(EpisodeFixtures.report(java.util.List.of(ac, ab, ab), java.util.List.of()),
+                1, EpisodeFixtures.OPEN, key -> true);
+        var pairs = book.snapshot().open();
+        assertEquals(2, pairs.size());
+        for (var pair : pairs) {
+            var diagnostic = book.diagnostic(pair.id()).orElseThrow();
+            assertEquals(2, diagnostic.sharing());
+            var split = ImpactBudget.measure(diagnostic);
+            assertTrue(split.normal() > 0);
+            assertTrue(split.normal() + split.slide() <= split.loss() / 2);
+        }
+    }
+
+    @Test
+    void anOpeningSlideKeepsItsMeasuredTangentialLossSeparate() {
+        var witness = sliding(A, 2, 30, 29, 9_810);
+        var measured = ImpactBudget.measure(witness, 0, 1);
+        assertEquals(29_500, measured.slide());
+        assertEquals(0, measured.normal());
+        assertTrue(measured.loss() >= measured.slide());
+        assertEquals(measured.slide() / 2, ImpactBudget.measure(witness, 0, 2).slide());
+    }
+
+    @Test
     void aSlipThatLosesSpeedAdmitsFrictionTimesNormalTimesDistance() {
         var book = opened(SCRAPES);
         long before = book.snapshot().open().get(0).ledger().generated();

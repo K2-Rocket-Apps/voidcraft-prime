@@ -378,13 +378,14 @@ class ShipCrashDriverIntegrationTest {
             var normal = new ModelVector(-1, 0, 0);
             // Equal masses, perfectly plastic: each side's impulse is the reduced mass times the closing speed.
             double impulse = mass / 2 * (speed - away);
+            var centre = new WorldVector((speed + away) / 2, 0, 0);
             var bodyA = new CollisionWitness.Body(sample(handleA, FRAME_A, propsA, velocityA, callback),
                     sample(handleA, FRAME_A, propsA, velocityA, callback),
-                    sample(handleA, FRAME_A, propsA, velocityA, callback + 1), FRAME_A, new BlockCell(2, 1, 0),
+                    sample(handleA, FRAME_A, propsA, centre, callback + 1), FRAME_A, new BlockCell(2, 1, 0),
                     entryA, normal, velocityA, Optional.of(new WorldVector(-impulse, 0, 0)));
             var bodyB = new CollisionWitness.Body(sample(handleB, FRAME_B, propsB, velocityB, callback),
                     sample(handleB, FRAME_B, propsB, velocityB, callback),
-                    sample(handleB, FRAME_B, propsB, velocityB, callback + 1), FRAME_B, new BlockCell(-2, 1, 0),
+                    sample(handleB, FRAME_B, propsB, centre, callback + 1), FRAME_B, new BlockCell(-2, 1, 0),
                     entryB, normal, velocityB, Optional.of(new WorldVector(impulse, 0, 0)));
             var witness = new CollisionWitness(FRAME_A.dimension(), bodyA, bodyB, FRAME_A.toWorld(entryA),
                     new WorldVector(-1, 0, 0), .5, speed - away, Optional.empty(),

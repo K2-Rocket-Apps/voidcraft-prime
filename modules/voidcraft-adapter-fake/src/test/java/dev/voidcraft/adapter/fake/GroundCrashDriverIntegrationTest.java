@@ -136,6 +136,49 @@ class GroundCrashDriverIntegrationTest {
         assertEquals(after.ledger().consumed(), impact.joules());
     }
 
+    @Test
+    void elasticReboundAndGentleSettlingHaveNoDeformationWork() {
+        for (double speed : List.of(2.0, 60.0)) {
+            Rig rig = new Rig(config(true, true), speed, 20_000);
+            rig.crash(speed == 2 ? 0 : speed);
+            rig.tick();
+            assertEquals(75, rig.world.placedBlocks(rig.ship).size());
+            var ledger = rig.episodeOrRecent().ledger();
+            assertEquals(0, ledger.consumed());
+            assertEquals(ledger.generated(), ledger.releasedTotal());
+        }
+    }
+
+    @Test
+    void committedWaveRestartsWithoutTheOriginalWitnessOrReplayingTheKeel() throws Exception {
+        var control = new Rig(config(true, true), 100, 100_000);
+        var rebooted = new Rig(config(true, true), 100, 100_000);
+        for (Rig rig : List.of(control, rebooted)) {
+            rig.driver.limitRangeSlice(2);
+            rig.crash();
+            rig.tick();
+            long first = rig.episode().ledger().consumed();
+            assertTrue(first > 0);
+            rig.tick();
+            assertEquals(first, rig.episode().ledger().consumed(), "awaiting surface publication");
+            if (rig == rebooted) {
+                rig.restart();
+                rig.driver.limitRangeSlice(2);
+                assertEquals(first, rig.episode().ledger().consumed());
+            }
+            for (int step = 2; step < 120; step++) {
+                rig.revision = new ContactCrushView.Revision(1, step);
+                rig.tick();
+            }
+            var ledger = rig.episodeOrRecent().ledger();
+            assertTrue(ledger.consumed() > first, rig.driver.recent().toString());
+            assertEquals(0, ledger.pending() + ledger.reserved());
+            assertEquals(ledger.generated(), ledger.consumed() + ledger.releasedTotal());
+        }
+        assertEquals(control.episodeOrRecent().ledger(), rebooted.episodeOrRecent().ledger());
+        assertEquals(control.world.placedBlocks(control.ship), rebooted.world.placedBlocks(rebooted.ship));
+    }
+
     private static CollisionConfig scrapes() {
         return new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SCRAPE_DAMAGE),
                 EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
@@ -371,8 +414,8 @@ class GroundCrashDriverIntegrationTest {
         final ShipHandle handle;
         final DamageState state = new DamageState(DamageRuntimeConfig.defaults());
         final DamageEngine engine;
-        final ContactEpisodeBook book = new ContactEpisodeBook(1, Set.of());
-        final GroundCrashDriver driver;
+        ContactEpisodeBook book = new ContactEpisodeBook(1, Set.of());
+        GroundCrashDriver driver;
         final CollisionConfig config;
         final double speed;
         final double mass;
@@ -438,6 +481,10 @@ class GroundCrashDriverIntegrationTest {
             handle = world.handleOf(ship);
             shields.bindActiveFrames(world.directory(), world.state(), world.tick());
             engine.beginTick(world.tick());
+            bindDriver();
+        }
+
+        void bindDriver() {
             driver = new GroundCrashDriver(book, () -> this.config, new GroundContactColumns(this),
                     new GroundCrashDriver.Damage() {
                         @Override
@@ -482,14 +529,29 @@ class GroundCrashDriverIntegrationTest {
                     });
         }
 
+        void restart() throws Exception {
+            var saved = book.drainDirty().get(0);
+            var bytes = dev.voidcraft.model.collision.ContactEpisodeCodec.encode(ship, saved.episodes());
+            var loaded = dev.voidcraft.model.collision.ContactEpisodeCodec.decode(ship, bytes);
+            assertEquals(saved.episodes(), loaded);
+            assertTrue(loaded.get(0).progress().isPresent());
+            book = new ContactEpisodeBook(2, Set.of());
+            book.rehydrate(loaded, ContactEpisodeBook.CommitProbe.NOTHING_COMMITS, world.tick().tick());
+            bindDriver();
+        }
+
         void crash() {
+            crash(0);
+        }
+
+        void crash(double rebound) {
             var entry = new ModelPoint(.5, 0, .5);
             var velocity = new WorldVector(0, -speed, 0);
             var props = new MassProperties(mass, new ModelPoint(.5, 1.5, .5));
             var before = sample(props, velocity, callback);
-            var after = sample(props, velocity, callback + 1);
+            var after = sample(props, new WorldVector(0, rebound, 0), callback + 1);
             var body = new CollisionWitness.Body(before, before, after, FRAME, new BlockCell(0, 0, 0), entry,
-                    new ModelVector(0, 1, 0), velocity, Optional.of(new WorldVector(0, mass * speed, 0)));
+                    new ModelVector(0, 1, 0), velocity, Optional.of(new WorldVector(0, mass * (speed + rebound), 0)));
             var witness = new CollisionWitness(FRAME.dimension(), body,
                     new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), FRAME.toWorld(entry),
                     new WorldVector(0, 1, 0), .5, speed, Optional.empty(), CollisionWitness.Confidence.MEASURED,
@@ -511,7 +573,8 @@ class GroundCrashDriverIntegrationTest {
             var before = sample(props, velocity, callback);
             var after = sample(props, new WorldVector(slipAfter, 0, 0), callback + 1);
             var body = new CollisionWitness.Body(before, before, after, FRAME, new BlockCell(0, 0, 0), entry,
-                    new ModelVector(0, 1, 0), velocity, Optional.of(new WorldVector(0, normalImpulse, 0)));
+                    new ModelVector(0, 1, 0), velocity,
+                    Optional.of(new WorldVector(mass * (slipAfter - slip), normalImpulse, 0)));
             var witness = new CollisionWitness(FRAME.dimension(), body,
                     new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), FRAME.toWorld(entry),
                     new WorldVector(0, 1, 0), .5, .5, Optional.empty(), CollisionWitness.Confidence.MEASURED,

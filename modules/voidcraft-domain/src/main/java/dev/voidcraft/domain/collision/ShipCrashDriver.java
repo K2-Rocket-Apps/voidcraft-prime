@@ -4,9 +4,11 @@ import dev.voidcraft.domain.collision.ContactEpisodeBook.Reserved;
 import dev.voidcraft.domain.collision.ContactEpisodeBook.SliceRef;
 import dev.voidcraft.domain.damage.ContactDamageRequest;
 import dev.voidcraft.model.collision.CollisionConfig;
+import dev.voidcraft.model.collision.CollisionCue;
 import dev.voidcraft.model.collision.CollisionGate;
 import dev.voidcraft.model.collision.CollisionLayerKind;
 import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.collision.CrushProgress;
 import dev.voidcraft.model.collision.EpisodeId;
 import dev.voidcraft.model.collision.EpisodeRecord;
 import dev.voidcraft.model.collision.EpisodeState;
@@ -42,7 +44,7 @@ import java.util.function.Supplier;
  * <ol>
  *   <li>P7: measure each hull's columns against the other's resident cells ({@link ShipContactColumns}), bind one
  *   patch on each hull, read the crush front each presents ({@link ContactCrushPlanner#front}) and divide the
- *   episode's work between them once, by materials and depth alone ({@link CoupledCrushFront#split}); then each tick
+ *   episode's remaining work between them on each wave ({@link CoupledCrushFront#split}); then each tick
  *   preview one bounded slice on each hull, reserve both shares under one sequence through the slice coordinator
  *   (Issue #668) and stage both with the damage engine's contact ingress;</li>
  *   <li>P8: settle the slice through the coordinator: each side commits at most once, a side whose commit is refused
@@ -86,6 +88,8 @@ public final class ShipCrashDriver {
     private final Map<EpisodeId, ContactCrushPlanner.Cursor> cursorsA = new HashMap<>();
     private final Map<EpisodeId, ContactCrushPlanner.Cursor> cursorsB = new HashMap<>();
     private final Map<EpisodeId, CoupledCrushFront.Split> splits = new HashMap<>();
+    private record Fronts(StructuralFront a, StructuralFront b, long allowance) { }
+    private final Map<EpisodeId, Fronts> fronts = new HashMap<>();
     private final Set<EpisodeId> finished = new HashSet<>();
     /** Issue #676 (C9): the last witness step each episode was scraped at. */
     private final Map<EpisodeId, Long> scraped = new HashMap<>();
@@ -163,6 +167,7 @@ public final class ShipCrashDriver {
         cursorsA.keySet().retainAll(open);
         cursorsB.keySet().retainAll(open);
         splits.keySet().retainAll(open);
+        fronts.keySet().retainAll(open);
         finished.retainAll(open);
         scraped.keySet().retainAll(open);
         slideSpent.keySet().retainAll(open);
@@ -197,7 +202,8 @@ public final class ShipCrashDriver {
         }
         scraped.put(id, step);
         SlideMeasure slide = SlideMeasure.of(witness);
-        long budget = Math.min(episode.ledger().pending(), slideAdmitted(episode) - slideSpent.getOrDefault(id, 0L));
+        long budget = Math.min(episode.ledger().pending(), ImpactBudget.slideAdmitted(episode)
+                - slideSpent.getOrDefault(id, 0L));
         if (budget <= 0) {
             return scrapeMiss("no slide work left");
         }
@@ -247,17 +253,6 @@ public final class ShipCrashDriver {
         return false;
     }
 
-    /** The slide work the book admitted for an episode, net of its caps: the only work a scrape spends. */
-    private static long slideAdmitted(EpisodeRecord episode) {
-        long total = 0;
-        for (EpisodeRecord.Entry entry : episode.entries()) {
-            if (entry.type() == EpisodeRecord.EntryType.SLIDE) {
-                total = Math.addExact(total, Math.max(0, entry.joules() - entry.capped()));
-            }
-        }
-        return total;
-    }
-
     /** One hull's surface track: the measured columns, one layer deep, under the slide's own contact pressure. */
     private Optional<Patched> track(EpisodeRecord episode, CollisionWitness witness, boolean targetIsA,
             SlideMeasure slide, dev.voidcraft.model.collision.CollisionCaps caps) {
@@ -305,10 +300,17 @@ public final class ShipCrashDriver {
                 .or(() -> damage.defenseUp(b, Optional.of(a)).map(layer -> "B " + layer));
         if (defense.isPresent()) {
             lastRefusal = defense.get() + " up: contact through it is #672/#673/#674";
+            book.refusePending(episode.id());
             finish(episode.id(), now, "gated: " + defense.get() + " up");
             return;
         }
         EpisodeId id = episode.id();
+        var previous = fronts.get(id);
+        if (previous != null && (previous.a != null && !previous.a.bound(episode, true)
+                || previous.b != null && !previous.b.bound(episode, false))) {
+            restart(id);
+            fronts.remove(id);
+        }
         if (!splits.containsKey(id) && !start(episode, planner.get(), view.get(), tick, now)) {
             return;
         }
@@ -321,11 +323,12 @@ public final class ShipCrashDriver {
             restart(id);
             return;
         }
+        if (waiting(planA) || waiting(planB)) { return; }
         planA = settleIdle(id, planA, cursorsA);
         planB = settleIdle(id, planB, cursorsB);
         if (planA == null && planB == null) {
             if (!cursorsA.containsKey(id) && !cursorsB.containsKey(id)) {
-                finish(id, now, "both fronts stopped");
+                stopPages(id, now, "both fronts stopped");
             }
             return;
         }
@@ -395,6 +398,11 @@ public final class ShipCrashDriver {
         }
     }
 
+    private static boolean waiting(ContactDamagePlan plan) {
+        return plan != null && (plan.stop() == ContactDamagePlan.Stop.NONRESIDENT
+                || plan.stop() == ContactDamagePlan.Stop.WORK_UNAVAILABLE);
+    }
+
     private static boolean stale(ContactDamagePlan plan) {
         return plan != null && plan.spent().value() == 0 && plan.stop() == ContactDamagePlan.Stop.STALE_REVISION;
     }
@@ -414,6 +422,34 @@ public final class ShipCrashDriver {
     private boolean start(EpisodeRecord episode, ContactCrushPlanner planner, ContactCrushView view, TickStamp tick,
             long now) {
         EpisodeId id = episode.id();
+        if (!fronts.containsKey(id) && episode.progress().isPresent()) {
+            var saved = episode.progress().get();
+            fronts.put(id, new Fronts(saved.a().map(s -> StructuralFront.restore(episode, true, s)).orElse(null),
+                    saved.b().map(s -> StructuralFront.restore(episode, false, s)).orElse(null), saved.allowance()));
+        }
+        Fronts next = fronts.get(id);
+        if (next != null) {
+            long work = ImpactBudget.remaining(episode, next.allowance);
+            if (work == 0) {
+                finish(id, now, "deformation allowance spent");
+                return false;
+            }
+            double fraction = (double) work / next.allowance;
+            int cap = config.get().caps().maxCellsPerPatch();
+            var a = advance(next.a, view, tick, cap, fraction);
+            var b = advance(next.b, view, tick, cap, fraction);
+            if (a.isEmpty() && next.a != null && next.a.pending()
+                    || b.isEmpty() && next.b != null && next.b.pending()) {
+                return false;
+            }
+            if (a.isEmpty() && b.isEmpty()) {
+                finish(id, now, "no connected backing");
+                return false;
+            }
+            double pressure = Math.min(a.map(p -> p.patch.pressurePa()).orElse(Double.MAX_VALUE),
+                    b.map(p -> p.patch.pressurePa()).orElse(Double.MAX_VALUE));
+            return split(episode, planner, tick, now, a, b, pressure, work);
+        }
         var diagnostic = book.diagnostic(id);
         if (diagnostic.isEmpty() || !(diagnostic.get().witness().bodyB() instanceof CollisionWitness.Body)) {
             finish(id, now, "no ship witness");
@@ -472,16 +508,47 @@ public final class ShipCrashDriver {
             patchedB = Optional.empty();
         }
         if (patchedA.isEmpty() && patchedB.isEmpty() && (shieldedA.isPresent() || shieldedB.isPresent())) {
+            book.refusePending(id);
             finish(id, now, "protected: neither hull may be crushed");
             return false;
         }
+        var budget = ImpactBudget.measure(diagnostic.get());
+        long work = budget.remaining(episode);
+        record(now, id, "response loss=" + budget.loss() + " slide=" + budget.slide()
+                + " normal=" + work, 0, 0, 0, 0);
+        if (work == 0) {
+            book.finishNormal(id, budget.normal());
+            finish(id, now, "recoverable response");
+            return false;
+        }
+        long allowance = budget.normal();
+        fronts.put(id, new Fronts(patchedA.map(p -> new StructuralFront(p.patch, force, allowance)).orElse(null),
+                patchedB.map(p -> new StructuralFront(p.patch, force, allowance)).orElse(null), allowance));
+        checkpoint(id, fronts.get(id));
+        return split(episode, planner, tick, now, patchedA, patchedB, contact, work);
+    }
+
+    private void checkpoint(EpisodeId id, Fronts active) {
+        book.checkpoint(id, new CrushProgress(active.allowance, StructuralFront.save(active.a),
+                StructuralFront.save(active.b)));
+    }
+
+    private static Optional<Patched> advance(StructuralFront front, ContactCrushView view, TickStamp tick,
+            int cap, double fraction) {
+        if (front == null || !front.pending()) { return Optional.empty(); }
+        var ready = front.read(view, tick, cap, fraction);
+        return ready == null ? Optional.empty() : Optional.of(new Patched(ready.patch(), ready.revision()));
+    }
+
+    private boolean split(EpisodeRecord episode, ContactCrushPlanner planner, TickStamp tick, long now,
+            Optional<Patched> patchedA, Optional<Patched> patchedB, double contact, long pending) {
+        var id = episode.id();
         // A hull with no measurable footprint presents an unyielding front: the other takes the work.
         List<CoupledCrushFront.Layer> rigid = List.of(new CoupledCrushFront.Layer(Long.MAX_VALUE, Long.MAX_VALUE));
         List<CoupledCrushFront.Layer> frontA = patchedA.map(p -> planner.front(p.patch, p.revision, tick,
                 FRONT_DEPTH)).filter(layers -> !layers.isEmpty()).orElse(rigid);
         List<CoupledCrushFront.Layer> frontB = patchedB.map(p -> planner.front(p.patch, p.revision, tick,
                 FRONT_DEPTH)).filter(layers -> !layers.isEmpty()).orElse(rigid);
-        long pending = episode.ledger().pending();
         CoupledCrushFront.Split split = CoupledCrushFront.split(frontA, frontB, pending, contact);
         splits.put(id, split);
         if (split.toA() > 0 && patchedA.isPresent()) {
@@ -492,10 +559,11 @@ public final class ShipCrashDriver {
             cursorsB.put(id, planner.start(episode, patchedB.get().patch, patchedB.get().revision,
                     new Joules(split.toB()), Joules.ZERO));
         }
-        record(now, id, "split " + split.why() + " retained=" + split.retained() + " pressure="
+        record(now, id, "split " + split.why().replace("passed through", "page exhausted")
+                + " retained=" + split.retained() + " pressure="
                 + Math.round(contact), split.toA(), split.toB(), 0, 0);
         if (!cursorsA.containsKey(id) && !cursorsB.containsKey(id)) {
-            finish(id, now, "no front yields: " + split.why());
+            stopPages(id, now, "no front yields: " + split.why());
             return false;
         }
         return true;
@@ -592,7 +660,7 @@ public final class ShipCrashDriver {
                         if (result.committed().contains(ship(slice.episode(), part.sideA()))) {
                             long joules = part.sideA() ? result.consumedA() : result.consumedB();
                             if (cues != null) {
-                                CollisionCueBook.of(part.contact(), joules, now).ifPresent(cues::offer);
+                                cues.committed(part.contact(), joules, now, CollisionCue.Against.SHIP);
                             }
                             report(part.contact(), joules, now);
                         }
@@ -661,6 +729,19 @@ public final class ShipCrashDriver {
 
     private void adopt(Staged slice, ContactSliceCoordinator.Result result) {
         EpisodeId id = slice.episode();
+        Fronts active = fronts.get(id);
+        if (active != null) {
+            restart(id);
+            for (Part part : slice.parts()) {
+                if (!result.committed().contains(ship(id, part.sideA()))) {
+                    markFinished(id);
+                    return;
+                }
+                (part.sideA() ? active.a : active.b).committed(part.contact());
+            }
+            checkpoint(id, active);
+            return;
+        }
         var record = book.snapshot().open().stream().filter(open -> open.id().equals(id)).findFirst();
         var view = damage.view();
         var planner = damage.planner();
@@ -704,9 +785,24 @@ public final class ShipCrashDriver {
         }
     }
 
-    /** The episode's crush work is done; the slide work the book admitted is the scrape's (C9). */
+    private void stopPages(EpisodeId id, long now, String why) {
+        var active = fronts.get(id);
+        if (active != null) {
+            boolean moreA = active.a != null && active.a.stopPage();
+            boolean moreB = active.b != null && active.b.stopPage();
+            if (moreA || moreB) {
+                restart(id);
+                checkpoint(id, active);
+                return;
+            }
+        }
+        finish(id, now, why);
+    }
+
     private void markFinished(EpisodeId id) {
         finished.add(id);
+        var active = fronts.remove(id);
+        if (active != null) { book.finishNormal(id, active.allowance); }
         splits.remove(id);
     }
 

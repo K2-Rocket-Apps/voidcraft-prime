@@ -7,6 +7,7 @@ import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -28,6 +29,28 @@ public final class CollisionCueBook {
     public static final double MAX_TRACK = 6;
 
     private final List<CollisionCue> pending = new ArrayList<>();
+    private record Pulse(ContactPatch patch, long joules, long tick) { }
+    private final ArrayDeque<Pulse> recent = new ArrayDeque<>();
+
+    /** Draw at the new fracture. Rate severity over a quarter second of committed work on this hull. */
+    void committed(ContactDamagePlan contact, long joules, long tick, CollisionCue.Against against) {
+        var patch = contact.patch();
+        while (!recent.isEmpty() && (tick - recent.getFirst().tick() >= 5 || tick < recent.getFirst().tick()
+                || recent.size() >= 5 * MAX_PER_TICK)) {
+            recent.removeFirst();
+        }
+        long total = joules;
+        if (!patch.scrape()) {
+            for (var pulse : recent) {
+                if (pulse.patch().episode().equals(patch.episode()) && pulse.patch().target().equals(patch.target())) {
+                    total += pulse.joules();
+                }
+            }
+            recent.addLast(new Pulse(patch, joules, tick));
+        }
+        of(contact, total, tick, against).ifPresent(this::offer);
+    }
+
     private long offered;
     private long dropped;
     private long drained;

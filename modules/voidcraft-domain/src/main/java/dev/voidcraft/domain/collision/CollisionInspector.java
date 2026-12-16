@@ -110,6 +110,11 @@ public final class CollisionInspector {
                     trace.ledger().priorNormalEnergy(), trace.ledger().idealRebound(),
                     trace.ledger().idealDissipated(), trace.ledger().authorizedJoules().value(),
                     trace.ledger().basis()));
+            var budget = ImpactBudget.measure(diagnostic.get());
+            lines.add(String.format(Locale.ROOT,
+                    "response J: relative-pre=%.3f relative-post=%.3f external=%.3f loss=%d slide=%d normal=%d",
+                    budget.before(), budget.after(), budget.external(), budget.loss(), budget.slide(),
+                    budget.normal()));
             trace.ledger().observed().ifPresent(observed -> lines.add(String.format(Locale.ROOT,
                     "measured J #646: pre=%.3f post=%.3f external=%.3f dissipated=%.3f unattributed=%.3f",
                     observed.preKinetic(), observed.postKinetic(), observed.externalWork(),

@@ -3,6 +3,7 @@ package dev.voidcraft.domain.collision;
 import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.collision.CollisionCaps;
 import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.collision.CrushProgress;
 import dev.voidcraft.model.collision.EpisodeId;
 import dev.voidcraft.model.collision.EpisodeRecord;
 import dev.voidcraft.model.damage.ContactSource;
@@ -95,6 +96,67 @@ public final class ContactPatch {
     private final List<Path> paths;
     /** Issue #676 (C9): a sliding contact's surface track, crushed in shear one surface layer deep. */
     private final boolean scrape;
+    private final boolean transmitted;
+
+    /** Restore the coordinate binding only. A new resident read supplies every plan cell. */
+    ContactPatch(EpisodeRecord record, boolean sideA, CrushProgress.Side saved) {
+        episode = record.id();
+        ordinal = saved.ordinal();
+        var anchor = record.patches().get(ordinal);
+        target = sideA ? record.a() : record.b().orElseThrow();
+        source = record.b().isEmpty() ? ContactSource.terrain(episode.dimension(), anchor.cellB())
+                : ContactSource.ship(episode.dimension(), sideA ? record.b().get() : record.a(),
+                        saved.responsibility());
+        var point = sideA ? anchor.pointA() : anchor.pointB().orElseThrow();
+        frame = new ShipFrame(episode.dimension(), point, anchor.world(), saved.orientation(), 1);
+        frameVersion = saved.frameVersion();
+        witnessCallback = episode.firstCallback();
+        worldNormal = sideA ? anchor.normal() : anchor.normal().scaled(-1);
+        inwardNormal = frame.toModel(worldNormal);
+        localCentroid = saved.centre();
+        worldCentroid = frame.toWorld(localCentroid);
+        areaSquareMetres = saved.area();
+        closingSpeed = saved.closing();
+        tangentialVelocity = WorldVector.ZERO;
+        pressurePa = 0;
+        scrape = false;
+        transmitted = true;
+        paths = List.of();
+    }
+
+    /** Face-connected structural loads inherit their original contact identity and local direction. */
+    ContactPatch(ContactPatch origin, List<Column> cells, double pressure) {
+        if (origin.scrape || cells.isEmpty() || cells.size() > MAX_CELLS || !(pressure > 0)
+                || !Double.isFinite(pressure)) {
+            throw new IllegalArgumentException("invalid transmitted load");
+        }
+        episode = origin.episode;
+        ordinal = origin.ordinal;
+        target = origin.target;
+        source = origin.source;
+        frame = origin.frame;
+        frameVersion = origin.frameVersion;
+        witnessCallback = origin.witnessCallback;
+        worldNormal = origin.worldNormal;
+        inwardNormal = origin.inwardNormal;
+        closingSpeed = origin.closingSpeed;
+        tangentialVelocity = origin.tangentialVelocity;
+        pressurePa = pressure;
+        scrape = false;
+        transmitted = true;
+        areaSquareMetres = cells.stream().mapToDouble(Column::areaSquareMetres).sum();
+        var weighted = WorldVector.ZERO;
+        var loaded = new ArrayList<Path>();
+        for (var cell : cells) {
+            weighted = weighted.plus(cell.centroid().minus(origin.worldCentroid).scaled(cell.areaSquareMetres()));
+            loaded.add(new Path(cell, frame.toModel(cell.centroid()), List.of(new Span(cell.exterior(), 0, 1))));
+        }
+        paths = List.copyOf(loaded);
+        worldCentroid = origin.worldCentroid.plus(weighted.scaled(1 / areaSquareMetres));
+        localCentroid = frame.toModel(worldCentroid);
+    }
+
+    boolean transmitted() { return transmitted; }
 
     /**
      * Binds server-measured manifold columns to the witness's pose and motion. A2's point witness alone supplies
@@ -136,6 +198,7 @@ public final class ContactPatch {
     private ContactPatch(EpisodeRecord admitted, int ordinal, ShipHandle target, CollisionWitness witness,
             double pressurePa, List<Column> columns, int maxCells, boolean scrape) {
         this.scrape = scrape;
+        this.transmitted = false;
         this.episode = admitted.id();
         this.target = Objects.requireNonNull(target);
         CollisionWitness.Body a = witness.bodyA();
@@ -268,7 +331,7 @@ public final class ContactPatch {
     public ModelVector inwardNormal() { return inwardNormal; }
     public double areaSquareMetres() { return areaSquareMetres; }
     public double closingSpeed() { return closingSpeed; }
-    public double firstFraction() { return paths.get(0).column().firstFraction(); }
+    public double firstFraction() { return paths.isEmpty() ? 0 : paths.get(0).column().firstFraction(); }
     public WorldVector tangentialVelocity() { return tangentialVelocity; }
     public double pressurePa() { return pressurePa; }
     public List<Column> columns() { return paths.stream().map(Path::column).toList(); }

@@ -7,15 +7,16 @@ import dev.voidcraft.model.collision.ContactAuthorization;
 import dev.voidcraft.model.collision.ContactMath;
 import dev.voidcraft.model.collision.ContactSolution;
 import dev.voidcraft.model.collision.ContactTrace;
+import dev.voidcraft.model.collision.CrushProgress;
 import dev.voidcraft.model.collision.EpisodeId;
 import dev.voidcraft.model.collision.EpisodeReason;
-import dev.voidcraft.model.collision.EpisodeRecord;
 import dev.voidcraft.model.collision.EpisodeRecord.Mark;
 import dev.voidcraft.model.collision.EpisodeRecord.Slice;
 import dev.voidcraft.model.collision.EpisodeRecord.SliceState;
+import dev.voidcraft.model.collision.EpisodeRecord;
 import dev.voidcraft.model.collision.EpisodeState;
-import dev.voidcraft.model.collision.WorkLedger;
 import dev.voidcraft.model.collision.WorkLedger.ReleaseReason;
+import dev.voidcraft.model.collision.WorkLedger;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
@@ -37,8 +38,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.Predicate;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * The server's contact episodes and their joule ledgers (Issue #647, A4; ADR-0169). Game thread only: every method
@@ -135,7 +136,7 @@ public final class ContactEpisodeBook {
 
     /** The original evidence and selected solution, retained without recalculating contact physics. */
     public record Diagnostic(CollisionWitness witness, Optional<ContactTrace> trace,
-            Optional<ContactSolution.Refused> refusal, int totalPatches) { }
+            Optional<ContactSolution.Refused> refusal, int totalPatches, int sharing) { }
 
     /** A transition carries the stable identity even when no episode snapshot has been published yet. */
     public record TransitionNotice(EpisodeId episode, EpisodeRecord.Transition transition) { }
@@ -474,8 +475,19 @@ public final class ContactEpisodeBook {
             for (Fact fact : facts.getOrDefault(callback, List.of())) {
                 byPair.computeIfAbsent(fact.pair, key -> new ArrayList<>()).add(fact);
             }
+            // A callback contains a body's total reaction, not an independent impulse per neighbour.
+            // Count pairs, never individual patches. Both participants must fit their own share.
+            Map<ShipKey, Integer> uses = new HashMap<>();
+            for (var group : byPair.entrySet()) {
+                if (group.getValue().stream().anyMatch(f -> f.witness.isPresent())) {
+                    uses.merge(group.getKey().a, 1, Integer::sum);
+                    group.getKey().b.ifPresent(key -> uses.merge(key, 1, Integer::sum));
+                }
+            }
             for (Map.Entry<PairKey, List<Fact>> group : byPair.entrySet()) {
-                if (applyFacts(group.getKey(), group.getValue(), at, config)) {
+                var pair = group.getKey();
+                int sharing = Math.max(uses.getOrDefault(pair.a, 1), pair.b.map(uses::get).orElse(1));
+                if (applyFacts(pair, group.getValue(), at, config, sharing)) {
                     touched.add(group.getKey());
                 }
             }
@@ -504,7 +516,12 @@ public final class ContactEpisodeBook {
                 }
             }
         }
+        Map<ShipKey, CollisionWitnessTracker.Pose> latest = new HashMap<>();
+        poses.values().forEach(latest::putAll);
         for (Live episode : List.copyOf(episodes.values())) {
+            if (episode.progress.isPresent() && !episode.state.terminal()) {
+                refreshParticipants(episode, latest);
+            }
             housekeep(episode, resident);
         }
         lastObserveNanos = System.nanoTime() - started;
@@ -590,7 +607,7 @@ public final class ContactEpisodeBook {
     }
 
     /** @return whether the pair is touching at this step */
-    private boolean applyFacts(PairKey pair, List<Fact> group, Mark at, CollisionConfig config) {
+    private boolean applyFacts(PairKey pair, List<Fact> group, Mark at, CollisionConfig config, int sharing) {
         Live episode = live.get(pair);
         Fact head = group.get(0);
         Mark floor = floors.get(pair);
@@ -628,9 +645,9 @@ public final class ContactEpisodeBook {
                     // (it ended, or this hit is above its tolerance). The soft episode, which holds no work, ends,
                     // and this step opens an episode of its own: a soft classification never hides a real impact.
                     cancel(episode, EpisodeReason.AUTHORIZATION_ENDED, Mark.NONE);
-                    return openEpisode(pair, group, head, at, config);
+                    return openEpisode(pair, group, head, at, config, sharing);
                 }
-                slide(episode, group, at, config);
+                slide(episode, group, at, config, sharing);
                 if (!impacts.isEmpty()) {
                     episode.continuing += impacts.size();
                     event(EventKind.PULSE_SUPPRESSED, episode.id, 0,
@@ -646,7 +663,7 @@ public final class ContactEpisodeBook {
             event(EventKind.DUPLICATE_FACT, null, 0, "step " + at.callback() + " is at or before a closed episode");
             return false;
         }
-        return openEpisode(pair, group, head, at, config);
+        return openEpisode(pair, group, head, at, config, sharing);
     }
 
     /**
@@ -664,7 +681,8 @@ public final class ContactEpisodeBook {
         return java.util.OptionalDouble.of(Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, cosine)))));
     }
 
-    private boolean openEpisode(PairKey pair, List<Fact> group, Fact head, Mark at, CollisionConfig config) {
+    private boolean openEpisode(PairKey pair, List<Fact> group, Fact head, Mark at, CollisionConfig config,
+            int sharing) {
         List<CollisionWitness> impacts = impacts(group);
         if (impacts.isEmpty()) {
             return false;
@@ -718,7 +736,7 @@ public final class ContactEpisodeBook {
                 selectedSolution instanceof ContactSolution.Solved solved ? Optional.of(solved.trace())
                         : Optional.empty(),
                 selectedSolution instanceof ContactSolution.Refused refused ? Optional.of(refused) : Optional.empty(),
-                impacts.size()));
+                impacts.size(), sharing));
         opened.epochGeneration = generation;
         opened.authorization = authorizations.classify(pair.a, pair.b, selected.closingSpeed(), tilt(selected), tick);
         opened.closingSpeed = selected.closingSpeed();
@@ -774,7 +792,7 @@ public final class ContactEpisodeBook {
         crewPulses(opened, selected);
         // Issue #676 (C9): a glancing first contact slides in the very step it opens. A graze that parts the hulls
         // in that step has no continuing step to admit it in, so its slip is admitted here, as the first slide.
-        slide(opened, group, at, config);
+        slide(opened, group, at, config, sharing);
         return true;
     }
 
@@ -921,7 +939,7 @@ public final class ContactEpisodeBook {
      * legitimately admits new work every step: zero slip, or nothing measurably lost, admits nothing, so a resting hull
      * under static friction never does. Soft (authorized) contacts admit no slide either.
      */
-    private void slide(Live episode, List<Fact> group, Mark at, CollisionConfig config) {
+    private void slide(Live episode, List<Fact> group, Mark at, CollisionConfig config, int sharing) {
         if (episode.authorization.kind().soft()) {
             return;
         }
@@ -929,7 +947,10 @@ public final class ContactEpisodeBook {
         CollisionWitness sliding = null;
         for (Fact fact : group) {
             if (fact.witness.isPresent()) {
-                long work = SlideMeasure.of(fact.witness.orElseThrow()).work(SlideMeasure.NOMINAL_FRICTION);
+                var witness = fact.witness.orElseThrow();
+                var opening = diagnostics.get(episode.id);
+                if (episode.first.equals(at) && opening != null && witness != opening.witness()) { continue; }
+                long work = ImpactBudget.measure(witness, 0, sharing).slide();
                 if (work > best) {
                     best = work;
                     sliding = fact.witness.orElseThrow();
@@ -1041,6 +1062,27 @@ public final class ContactEpisodeBook {
         } else {
             episode.touch();
         }
+    }
+
+    /** Separated fronts also survive unloading and reboot, when the old live pair no longer receives facts. */
+    private void refreshParticipants(Live episode, Map<ShipKey, CollisionWitnessTracker.Pose> poses) {
+        var a = poses.get(episode.id.a());
+        var b = episode.id.b().map(poses::get).orElse(null);
+        if (a == null || episode.id.b().isPresent() && b == null) { return; }
+        if (!episode.id.dimension().equals(a.dimension()) || b != null && !a.dimension().equals(b.dimension())) {
+            cancel(episode, EpisodeReason.DIMENSION_CHANGED, Mark.NONE);
+            return;
+        }
+        if (episode.epochGeneration == generation && (a.ship().epoch().value() < episode.a.epoch().value()
+                || b != null && b.ship().epoch().value() < episode.b.orElseThrow().epoch().value())) {
+            return;
+        }
+        if (!a.ship().equals(episode.a) || b != null && !b.ship().equals(episode.b.orElseThrow())) {
+            episode.a = a.ship();
+            episode.b = Optional.ofNullable(b).map(CollisionWitnessTracker.Pose::ship);
+            durable(episode);
+        }
+        episode.epochGeneration = generation;
     }
 
     private void housekeep(Live episode, Predicate<ShipKey> resident) {
@@ -1469,6 +1511,43 @@ public final class ContactEpisodeBook {
         retireIfFinished(episode);
     }
 
+    /** A policy veto is neither hull damage nor evidence of energy drained from a shield bank. */
+    void refusePending(EpisodeId id) {
+        var episode = episodes.get(id);
+        if (episode == null || episode.state.terminal() || episode.ledger.reserved() != 0) { return; }
+        episode.progress = Optional.empty();
+        episode.ledger = episode.ledger.release(episode.ledger.pending(), ReleaseReason.REFUSED).orElseThrow();
+        durable(episode);
+        finishIfDone(episode, EpisodeReason.SEPARATED, Mark.NONE);
+        publish();
+    }
+
+    void checkpoint(EpisodeId id, CrushProgress progress) {
+        var episode = episodes.get(id);
+        if (episode == null || episode.state.terminal() || episode.ledger.reserved() != 0) { return; }
+        episode.progress = Optional.of(progress);
+        durable(episode);
+    }
+
+    /** End only this normal pulse. The independently admitted sliding credit stays available for shear. */
+    void finishNormal(EpisodeId id, long allowance) {
+        Live episode = episodes.get(id);
+        if (episode == null || episode.state.terminal() || episode.ledger.reserved() != 0) { return; }
+        var ledger = episode.ledger;
+        long impact = episode.entries.stream().filter(e -> e.type() == EpisodeRecord.EntryType.IMPACT)
+                .findFirst().map(e -> e.joules() - e.capped()).orElse(0L);
+        episode.progress = Optional.empty();
+        long returned = Math.max(0, impact - allowance - ledger.released(ReleaseReason.RESPONSE_LIMIT));
+        long resisted = Math.max(0, Math.min(impact, allowance) - ledger.consumed()
+                - ledger.released(ReleaseReason.RESISTED) - ledger.released(ReleaseReason.REFUSED));
+        if (returned + resisted > ledger.pending()) { return; }
+        episode.ledger = ledger.release(returned, ReleaseReason.RESPONSE_LIMIT).orElseThrow()
+                .release(resisted, ReleaseReason.RESISTED).orElseThrow();
+        durable(episode);
+        finishIfDone(episode, EpisodeReason.SEPARATED, Mark.NONE);
+        publish();
+    }
+
     private void finishIfDone(Live episode, EpisodeReason reason, Mark at) {
         if (episode.state.terminal()) {
             retireIfFinished(episode);
@@ -1722,6 +1801,7 @@ public final class ContactEpisodeBook {
         /** The generation whose ship epochs {@link #a} and {@link #b} hold; 0 until this boot binds them. */
         long epochGeneration;
         /** How the episode was classified when it opened (Issue #664, B6); never reclassified. */
+        Optional<CrushProgress> progress = Optional.empty();
         ContactAuthorization authorization = ContactAuthorization.LEGACY;
         /** Issue #676 (C9): the witness whose slip admitted the newest slide work; never persisted. */
         CollisionWitness slideWitness;
@@ -1773,6 +1853,7 @@ public final class ContactEpisodeBook {
             this.openedTick = record.openedTick();
             this.progressTick = record.progressTick();
             this.dormantSince = record.dormantSince();
+            this.progress = record.progress();
             this.authorization = record.authorization();
             if (state == EpisodeState.DEFERRED) {
                 deferReason = record.history().isEmpty() ? EpisodeReason.NONRESIDENT
@@ -1789,7 +1870,7 @@ public final class ContactEpisodeBook {
         EpisodeRecord record() {
             return new EpisodeRecord(id, a, b, state, held, patches, first, last, watermark, apart, separated, armed,
                     pulses, continuing, entries, slices, nextSlice, ledger, sequence, List.copyOf(history),
-                    openedTick, progressTick, dormantSince, authorization);
+                    openedTick, progressTick, dormantSince, authorization, progress);
         }
     }
 }

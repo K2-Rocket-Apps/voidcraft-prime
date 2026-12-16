@@ -421,7 +421,7 @@ class ContactAuthorizationTest {
         EpisodeRecord episode = only(book);
         byte[] v2 = ContactEpisodeCodec.encode(A.ship(), List.of(episode));
         // Strip the B6 tail (1 + 1 + 8 + 8 + 1 bytes before the CRC), mark it schema 1 and re-checksum.
-        int tail = 19;
+        int tail = 19 + 17; // Also remove the two schema 3 release amounts.
         byte[] v1 = new byte[v2.length - tail];
         System.arraycopy(v2, 0, v1, 0, v1.length - 4);
         v1[5] = (byte) ContactEpisodeCodec.VERSION_WITHOUT_AUTHORIZATION;
