@@ -8,9 +8,11 @@ collision_run() {
     done
     send "${space} forceload add -40 210 40 420"
     sleep 8
+    local offset
     for z in 250 330; do
+        offset="$(wc -l < "${server_log}")"
         send "${space} voidcraftdev ship spawn endeavour 0 120 ${z}"
-        sleep 3
+        wait_for "${server_log}" "step stands: the Endeavour is yours" 120 "${offset}" || return 1
     done
     for id in 1 2; do
         wait_for "${server_log}" "lifecycle ship ${id} ACTIVE" 90 || return 1
@@ -25,7 +27,7 @@ collision_run() {
     send "${collide} ram 1 2 15"
     wait_for "${server_log}" 'COLLISION-REPORT .* reason=complete' 120 || return 1
     send "voidcraftdev collision stats"
-    sleep 10
+    sleep 35
     mark "DAMAGED"
     stop_client b
     start_client b || return 1

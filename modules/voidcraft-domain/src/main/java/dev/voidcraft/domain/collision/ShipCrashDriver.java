@@ -207,7 +207,18 @@ public final class ShipCrashDriver {
         if (step <= scraped.getOrDefault(id, id.firstCallback() - 1)) {
             return scrapeMiss("witness already worn");
         }
+        var revA = view.get().revision(a);
+        var revB = view.get().revision(b);
+        if (!revA.isAvailable() || !revB.isAvailable()) { return scrapeMiss("no hull revision"); }
+        var anchorA = view.get().sample(a, revA.orElseThrow(), witness.bodyA().cell(), tick);
+        var anchorB = view.get().sample(b, revB.orElseThrow(),
+                ((CollisionWitness.Body) witness.bodyB()).cell(), tick);
+        if (!anchorA.isAvailable() || !anchorB.isAvailable()) { return scrapeMiss("surface unavailable"); }
         scraped.put(id, step);
+        if (gone(anchorA.orElseThrow()) && gone(anchorB.orElseThrow())) {
+            book.lostSlide(episode, slideSpent.getOrDefault(id, 0L));
+            return scrapeMiss("both surfaces removed");
+        }
         SlideMeasure slide = SlideMeasure.of(witness);
         long budget = Math.min(episode.ledger().pending(), ImpactBudget.slideAdmitted(episode)
                 - slideSpent.getOrDefault(id, 0L));
@@ -253,6 +264,10 @@ public final class ShipCrashDriver {
                 && witness.bodyA().before().kinematics().ship().equals(a)
                 && other.before().kinematics().ship().equals(b)
                 && SlideMeasure.of(witness).slipSpeed() >= dev.voidcraft.model.collision.ScrapeMath.STATIC_SLIP;
+    }
+
+    private static boolean gone(ContactCrushView.Cell cell) {
+        return !cell.surface().occupied() && !cell.material().contact();
     }
 
     private boolean scrapeMiss(String why) {

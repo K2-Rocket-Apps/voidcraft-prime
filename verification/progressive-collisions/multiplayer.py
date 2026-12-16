@@ -20,8 +20,8 @@ for name in ("server", "client-a", "client-b"):
             active.clear()
             seen.clear()
         match = census[source].search(line)
-        if match and census["CENSUS"].search(match.group(1)):
-            sample = census["census"](match.group(1))
+        if match and census["CENSUS"].search(match.group(match.lastindex)):
+            sample = census["census"](match.group(match.lastindex))
             seen[sample["ship"]] = sample
         columns = census[source + "_COLUMNS"].search(line)
         if columns:
@@ -35,16 +35,18 @@ for name in ("server", "client-a", "client-b"):
             errors.append(name + " crashed")
     for marker in markers:
         ships = checks.get(marker, {})
-        if set(ships) != {1, 2} or any(b["hidden"] or not b.get("columns") for b in ships.values()):
+        if (len(ships) != 2 or set(ships) != set(checks.get("INTACT", {}))
+                or any(b["hidden"] or not b.get("columns") for b in ships.values())):
             errors.append(f"{name} missing hull or columns at {marker}")
-        if ships != result["server"].get(marker):
+        if name != "server" and ships != result["server"].get(marker, {}):
             errors.append(f"{name} differs from server at {marker}")
-    if checks.get("DAMAGED") != checks.get("REJOINED"):
+    if "REJOINED" in checks and checks.get("DAMAGED") != checks["REJOINED"]:
         errors.append(name + " changed during reconnect")
-for ship in (1, 2):
+# The census uses VS backend IDs. They need not equal the two Voidcraft command handles.
+for ship in result["server"].get("INTACT", {}):
     before = result["server"].get("INTACT", {}).get(ship, {}).get("blocks", 0)
     after = result["server"].get("DAMAGED", {}).get(ship, {}).get("blocks", 0)
-    if after <= 0 or before - after < 10:
+    if before != 2436 or after <= 0 or before - after < 10:
         errors.append(f"no substantial net hull loss on {ship}")
 status = (root / "processes.txt").read_text()
 if "WAIT-TIMEOUT" in status or "SERVER_STATUS=0" not in status or status.count("CLIENT_GROUP_b=") != 2:
