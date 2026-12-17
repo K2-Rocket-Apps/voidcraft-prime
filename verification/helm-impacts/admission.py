@@ -56,7 +56,21 @@ def verify(log, mode, minimum, require_excavation=False):
     excavation = {}
     drops = 0
     receipts = []
+    separated = set()
+    paid_before_separation = {}
     for line in log:
+        # The game can consume multiple physics callbacks before a single world commit.
+        # Preserve the order of the game-thread separation and receipt notifications.
+        if 'HELMAPART ' in line:
+            key, _, _, _, count, *_ = line.split('HELMAPART ')[1].split()
+            if int(count) >= 3:  # ContactEpisodeBook.SEPARATION_STEPS in recorded flights
+                separated.add(key)
+        if 'HELMSEPARATED ' in line:
+            separated.add(line.split('HELMSEPARATED ')[1].split()[0])
+        if 'HELMPAID ' in line:
+            key, _, _, a, b, _ = line.split('HELMPAID ')[1].split()
+            if key not in separated:
+                paid_before_separation[key] = paid_before_separation.get(key, 0) + int(a) + int(b)
         if 'HELMBALANCE ' in line or 'HELMPAID ' in line or 'HELMENERGY ' in line:
             receipts.append(line)
         if 'ASCENTTOUR KEY ' in line and ' pressed' in line and 'not pressed' not in line:
@@ -166,6 +180,9 @@ def verify(log, mode, minimum, require_excavation=False):
                 episode = matches[0]
                 if episode['kinetic_drop'] is None:
                     errors.append(f'{label} lacks stable pre/post energy samples')
+                key = episode['episode']
+                if key in separated and 2 * paid_before_separation.get(key, 0) <= episode['consumed']:
+                    errors.append(f'{label} paid at least half of episode work after separation')
                 outstanding = episode['pending'] + episode['reserved']
                 if outstanding:
                     errors.append(f'{label} episode unsettled at end of capture ({outstanding} J)')

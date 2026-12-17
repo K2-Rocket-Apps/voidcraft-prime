@@ -1084,3 +1084,23 @@ retains pending or reserved work at the end, even if every payment adds
 up. A terminal explicit release can settle the remainder. Run
 `python3 -m unittest discover -s verification/helm-impacts` and repeat
 the mountain check with `--require-excavation`.
+
+### The same server tick can already be too late (#1008, #995)
+
+In the instrumented ridgeSolid10 run the pre-response forward speed was
+137.837 m/s and the post-response speed was −18.682 m/s. The witness at
+callback 38606 measured 137.782 m/s. Before the first payment, callbacks
+38612, 38618 and 38624 placed the closest patch 0.735, 1.147 and 1.562 m
+apart. All three observations reached the episode book on tick 282.
+By the time P7 prepared the opening, the episode was separated. The
+terrain gate forbade excavation. P8 still spent 79,733,335 J on one
+opening during that tick. By tick 526 the ledger had spent 59,871,737,335 J
+in 142 payments, opened 1,845 cells, and released 433,740 J as resisted.
+
+The flight used an experimental weather guard with a projection error, so
+it cannot establish release performance. It does establish notification
+order on the game thread. The disposable instrumenter now emits
+HELMSEPARATED at confirmed separation. Admission checks the placement
+of HELMPAID relative to that notification or the older three-consecutive-step
+HELMAPART trace, scoped to the episode. Even a passing order check would
+not prove that a paid layer changed the native velocity.

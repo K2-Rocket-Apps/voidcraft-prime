@@ -172,6 +172,21 @@ def vertical_ledger(fall=101, spend=2, late=1):
 
 
 class ReceiptTimingTest(unittest.TestCase):
+    def test_same_server_tick_cannot_hide_separation_before_opening_payment(self):
+        for marker in ('HELMAPART ce-1-2 38624 6438 1.5621100294021286 3 false',
+                       'HELMSEPARATED ce-1-2'):
+            rows = vertical_ledger()
+            rows.insert(-2, marker)
+            with self.subTest(marker=marker), self.assertRaisesRegex(SystemExit, 'fall.*after separation'):
+                verify(rows, 'vertical', 30)
+
+    def test_only_confirmed_separation_of_the_same_episode_counts(self):
+        rows = vertical_ledger()
+        rows.insert(-2, 'HELMAPART ce-1-2 38618 6437 1.1470676945907679 2 false')
+        rows.insert(-2, 'HELMAPART ce-1-9 38624 6438 1.5621100294021286 3 false')
+        rows.insert(-1, 'HELMAPART ce-1-2 38624 6438 1.5621100294021286 3 false')
+        verify(rows, 'vertical', 30)
+
     def test_a_balanced_partial_ledger_cannot_prove_final_damage(self):
         for outstanding in ('7 0', '0 7'):
             rows = vertical_ledger()
@@ -184,7 +199,6 @@ class ReceiptTimingTest(unittest.TestCase):
         rows[-3] = rows[-3].replace('ground 3 0 0 3', 'ground 10 7 0 3')
         rows.append('HELMBALANCE ce-1-2 101 22 1 ground 10 0 0 3 7 {RESISTED=7}')
         verify(rows, 'vertical', 30)
-
 
     def test_an_earlier_ground_episode_cannot_cover_a_different_impulse(self):
         with self.assertRaisesRegex(SystemExit, 'fall missing unique episode'):

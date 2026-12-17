@@ -166,3 +166,6 @@ anchor='\n        episode.ledger = next;\n'
 inject(file('ContactEpisodeBook'),anchor,anchor+'''
         System.out.println("HELMPAID " + episode.id + " " + slice.sequence() + " " + tick + " "
                 + receipt.consumedA() + " " + receipt.consumedB() + " " + receipt.outcome());\n''')
+
+anchor='            episode.separated = true;'
+inject(file('ContactEpisodeBook'),anchor,anchor+'\n            System.out.println("HELMSEPARATED " + episode.id);')
