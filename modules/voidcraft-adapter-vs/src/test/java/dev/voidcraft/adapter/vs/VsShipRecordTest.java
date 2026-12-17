@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.hullfield.HullFieldTypes;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipKey;
@@ -13,6 +15,40 @@ import dev.voidcraft.model.time.TickStamp;
 import org.junit.jupiter.api.Test;
 
 class VsShipRecordTest {
+
+    @Test
+    void aMixedPlanStillInvalidatesEarlierSamplesRegardlessOfMutationOrder() {
+        var field = HullFieldTypes.BREACH_FIELD_BLOCK;
+        var record = new VsShipRecord(new ShipKey(1L), 7L, new DimensionKey("minecraft", "overworld"),
+                2, new TickStamp(0L));
+        long start = record.collisionMotionGeneration().get();
+        for (boolean first : new boolean[] {true, false}) {
+            boolean phases = VsShipRecord.fieldPhase(field, first);
+            phases &= VsShipRecord.fieldPhase(field, !first);
+            record.collisionEdit(phases, false);
+        }
+        assertEquals(start + 2, record.collisionMotionGeneration().get());
+        assertFalse(record.onlyHullRemovalsSince(start));
+    }
+
+    @Test
+    void changingAFieldPhasePreservesThePhysicalSampleAndThePrecedingRemoval() {
+        var record = new VsShipRecord(new ShipKey(1L), 7L, new DimensionKey("minecraft", "overworld"),
+                2, new TickStamp(0L));
+        var generation = record.collisionMotionGeneration();
+        long start = generation.get();
+        record.collisionEdit(false, true);
+        var field = HullFieldTypes.BREACH_FIELD_BLOCK;
+        record.collisionEdit(VsShipRecord.fieldPhase(field, true), false);
+        assertEquals(start + 1, generation.get(), "the same non-solid field still has the same mass");
+        assertTrue(record.onlyHullRemovalsSince(start));
+        // Actually adding a field changes mass, even when its contact shape is empty.
+        record.collisionEdit(VsShipRecord.fieldPhase(field, false), false);
+        assertEquals(start + 2, generation.get());
+        assertFalse(record.onlyHullRemovalsSince(start));
+        assertFalse(VsShipRecord.fieldPhase(new BlockTypeId("voidcraft", "hull_plate"), true));
+        assertFalse(VsShipRecord.fieldPhase(new BlockTypeId("other", "breach_field"), true));
+    }
 
     @Test
     void onlyConsecutiveConfirmedRemovalsInThisIncarnationCanExplainAStaleFrame() {

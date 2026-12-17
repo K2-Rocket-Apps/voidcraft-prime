@@ -273,3 +273,36 @@ class MountainCaptureTest(unittest.TestCase):
             rows.append('HELMEXCAVATION minecraft:stone 1')
             with self.subTest(proof=proof), self.assertRaisesRegex(SystemExit, 'rock'):
                 verify(rows, 'mountain', 90, require_excavation=True)
+
+
+class RotatingContactTest(unittest.TestCase):
+    def test_ridge_can_throw_the_contact_out_while_the_centre_keeps_moving_forward(self):
+        rows = [r.replace('z=-10', 'z=6.68') for r in mountain(1, 100)]
+        rows[4] += ' departure=18.0'
+        with self.assertRaisesRegex(SystemExit, 'mountain work.*after rebound'):
+            verify(rows, 'mountain', 90)
+
+    def test_rotation_can_separate_a_pair_with_positive_axial_closure(self):
+        rows = [r.replace('z=-10', 'z=52') for r in axial(1, 100)]
+        rows[4] += ' departure=1.1'
+        with self.assertRaisesRegex(SystemExit, 'pair work.*after rebound'):
+            verify(rows, 'pair', 90)
+
+    def test_one_lifting_corner_does_not_prove_the_whole_face_has_rebounded(self):
+        rows = [r.replace('z=-10', 'z=52') for r in axial(1, 100)]
+        rows[4] += ' departure=1.1'
+        rows.append('HELMHIT 88 MEASURED 98 bodies=1/2 departure=-0.8')
+        verify(rows, 'pair', 90)
+
+    def test_falling_ship_can_lift_the_keel_while_its_centre_is_descending(self):
+        rows = [r.replace('y=1 z=0', 'y=-6 z=0').replace('bodies=1/ground', 'bodies=1/ground departure=8.9')
+                for r in vertical_ledger(spend=1, late=2)]
+        with self.assertRaisesRegex(SystemExit, 'fall.*after rebound'):
+            verify(rows, 'vertical', 30)
+
+    def test_underside_must_pay_during_response_even_when_the_centre_keeps_rising(self):
+        rows = [r.replace('bodies=1/2', 'bodies=1/2 departure=5')
+                .replace('1 2 4 0 0 4 0', '1 2 9 0 0 9 0') for r in vertical_ledger()]
+        rows.append('HELMPAID ce-1-1 2 10 5 0 COMMITTED')
+        with self.assertRaisesRegex(SystemExit, 'underside.*after rebound'):
+            verify(rows, 'vertical', 30)

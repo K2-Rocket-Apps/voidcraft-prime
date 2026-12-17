@@ -3380,6 +3380,7 @@ public final class VsShipAdapter {
             boolean added = false;
             boolean removed = false;
             boolean replaced = false;
+            boolean onlyFieldPhases = true;
             Map<BlockPos, BlockState> before = new LinkedHashMap<>();
             for (BlockMutation mutation : plan.mutations()) {
                 BlockPos pos = new BlockPos(
@@ -3395,6 +3396,7 @@ public final class VsShipAdapter {
                     BlockProperties requested = BlockProperties.NONE;
                     if (mutation instanceof BlockMutation.RemoveBlock) {
                         desired = Blocks.AIR.defaultBlockState();
+                        onlyFieldPhases = false;
                         removed |= !previous.isAir();
                     } else if (mutation instanceof BlockMutation.SetBlock set) {
                         Block block = BuiltInRegistries.BLOCK.get(
@@ -3405,6 +3407,7 @@ public final class VsShipAdapter {
                         desired = VsBlockProperties.apply(VsBlockFacings.applyFacing(
                                 block.defaultBlockState(), set.facing()), set.properties());
                         requested = set.properties();
+                        onlyFieldPhases &= VsShipRecord.fieldPhase(set.type(), previous.is(block));
                         added |= previous.isAir();
                         replaced |= !previous.isAir();
                     } else {
@@ -3420,11 +3423,8 @@ public final class VsShipAdapter {
                                 "live block mutation did not take effect at " + pos);
                     }
                 }
-                long generation = record.collisionMotionGeneration().incrementAndGet();
+                record.collisionEdit(onlyFieldPhases, !notifyStructure && removed && !added && !replaced);
                 record.capitalDrag().workload().changed();
-                if (!notifyStructure && removed && !added && !replaced) {
-                    record.recordHullRemoval(generation);
-                }
                 if (notifyStructure) {
                     ShipStructureChange change = new ShipStructureChange(
                             record.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),

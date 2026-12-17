@@ -12,7 +12,7 @@ ROCK = {'minecraft:' + material for material in (
 
 
 
-def rebound_errors(samples, step, context, paid):
+def rebound_errors(samples, step, context, paid, departing=False):
     """Isolated +Z helm pair only. Credit the entire outward tick, including late work."""
     response = [s for s, tick in samples if tick == context and s[1] == step]
     by_ship = {s[2]: s for s in response}
@@ -22,7 +22,7 @@ def rebound_errors(samples, step, context, paid):
     if pilot[3][2] <= target[3][2]:
         return ['no axial approach at the response']
     separating = target[4][2] - pilot[4][2]
-    if separating <= 0.35:
+    if separating <= 0.35 and not departing:
         return []  # No immediate axial rebound. This does not certify coupling.
     if context not in paid or context + 1 not in paid:
         return ['missing response tick work counters']
@@ -59,6 +59,7 @@ def verify(log, mode, minimum, require_excavation=False):
     if require_excavation and mode != 'mountain':
         raise ValueError('excavation check requires a terrain-enabled mountain flight')
     missing = {}
+    departures = {}
     excavation = {}
     cuts = {}
     tick = None
@@ -114,6 +115,11 @@ def verify(log, mode, minimum, require_excavation=False):
         if 'HELMHIT ' in line and ' MEASURED ' in line:
             step, _, speed, *_ = line.split('HELMHIT ')[1].split()
             bodies = re.search(r' bodies=(\d+)/(\d+|ground)\b', line)
+            if bodies:
+                key = int(step), frozenset(bodies.groups())
+                marker = re.search(r' departure=(\S+)', line)
+                speed_out = float(marker[1]) if marker else None
+                departures.setdefault(key, []).append(speed_out)
             measured.append((int(step), float(speed), set(bodies.groups()) if bodies else None))
     if not samples or not ship or not ground:
         raise ValueError("incomplete server trace")
@@ -169,6 +175,15 @@ def verify(log, mode, minimum, require_excavation=False):
             elif len(set(motion[0][5])) != 1:
                 errors.append(f'{label} geometry changed for ship {body} at {step}: {motion[0][5]}')
         speed = max((v for i, v, pair in measured if i == step and pair == target), default=0)
+        # A hull pivoting around a cliff can leave the contact even though
+        # its centre is still approaching. Treat simultaneous points as one
+        # manifold. One outward corner cannot speak for a loaded neighbour.
+        outgoing = departures.get((step, frozenset(target)), [])
+        if any(v is not None for v in outgoing):
+            if any(v is None or not math.isfinite(v) for v in outgoing):
+                errors.append(f'{label} incomplete contact departure velocities')
+            print(label, 'signed point speeds after response m/s', outgoing)
+        departing = bool(outgoing) and all(v is not None and v > 0.35 for v in outgoing)
         if any(i == step and pair is None for i, _, pair in measured):
             print(label, 'legacy unbound witness', [v for i, v, pair in measured if i == step and pair is None])
         # HELMTRACE precedes driver execution. Give each ship one server turn
@@ -201,10 +216,11 @@ def verify(log, mode, minimum, require_excavation=False):
                     errors.append(f'{label} missing episode payment on the response tick')
                 if not is_ground and min(episode['by_next_tick_a'], episode['by_next_tick_b']) <= 0:
                     errors.append(f'{label} needs payments on both hulls by the next tick')
-                if label == 'fall' and after[1] > 0.35 and 2 * episode['first_tick'] <= episode['consumed']:
-                    errors.append('fall paid at least half of episode work after rebound')
+                if (mode == 'vertical' and (departing or label == 'fall' and after[1] > 0.35)
+                        and 2 * episode['first_tick'] <= episode['consumed']):
+                    errors.append(f'{label} paid at least half of episode work after rebound')
         if label == 'pair':
-            errors.extend(rebound_errors(samples, step, context, paid))
+            errors.extend(rebound_errors(samples, step, context, paid, departing))
         if require_excavation:
             # As with hull counters, take a difference across the response and its next tick.
             # Only use this in the isolated, operator-enabled exposed-rock scenario.
@@ -227,7 +243,7 @@ def verify(log, mode, minimum, require_excavation=False):
                     rock += sum(j for material, j in edits if material in ROCK)
                 if rock <= 0:
                     errors.append('missing fresh rock excavation')
-        if label == 'mountain' and after[2] < -0.35:
+        if label == 'mountain' and (departing or after[2] < -0.35):
             errors.extend(mountain_rebound_errors(context, frames))
     if errors:
         raise SystemExit('FAIL ' + ', '.join(errors))

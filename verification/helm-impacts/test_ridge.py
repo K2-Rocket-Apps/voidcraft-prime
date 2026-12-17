@@ -28,6 +28,7 @@ class RidgeTest(unittest.TestCase):
             subprocess.run([sys.executable, str(Path(__file__).with_name('instrument.py')), tmp, *options],
                            check=True)
             self.book = (target / files[-1].relative_to(root)).read_text()
+            self.bootstrap = (target / files[2].relative_to(root)).read_text()
             self.fracture = (target / files[-2].relative_to(root)).read_text()
             return (bridge / 'PlanetAscentTour.java').read_text()
 
@@ -65,3 +66,11 @@ class RidgeTest(unittest.TestCase):
         self.generate('--ridge')
         self.assertIn('HELMEXCAVATION ', self.fracture)
         self.assertLess(self.fracture.index('!edit.get().remove()'), self.fracture.index('HELMEXCAVATION '))
+
+    def test_witness_logs_both_material_points_after_the_response(self):
+        self.generate()
+        self.assertIn(' departure=', self.bootstrap)
+        self.assertIn('body.after().kinematics()', self.bootstrap)
+        self.assertIn('frame().toWorld(body.point())', self.bootstrap)
+        self.assertIn('angularVelocityRadiansPerSecond().cross', self.bootstrap)
+        self.assertIn('w.impulseResidual()', self.bootstrap)

@@ -124,11 +124,24 @@ inject(file('VoidcraftBootstrap'),anchor,anchor+'''
             if (!testReport.counts().isEmpty()) {
                 System.out.println("HELMTRACE " + active.ships().tick().tick() + " " + testReport.counts()
                         + " " + shipCrash.describe() + " " + groundCrash.describe());
+                java.util.function.Function<dev.voidcraft.model.collision.CollisionWitness.Body,
+                        dev.voidcraft.model.space.WorldVector> velocityAfter = body -> {
+                    var motion = body.after().kinematics();
+                    var centre = motion.frame().toWorld(motion.mass().centreOfMassInModel());
+                    var lever = motion.frame().toWorld(body.point()).minus(centre);
+                    return motion.linearVelocityMetresPerSecond()
+                            .plus(motion.angularVelocityRadiansPerSecond().cross(lever));
+                };
                 for (var event : testReport.results()) {
                     event.witness().ifPresent(w -> System.out.println("HELMHIT " + event.callback() + " "
                             + event.reason() + " " + w.closingSpeed() + " " + w.normal() + " " + w.point()
                             + " bodies=" + event.bodyA().ship().value() + "/"
-                            + event.shipB().map(h -> Long.toString(h.ship().value())).orElse("ground")));
+                            + event.shipB().map(h -> Long.toString(h.ship().value())).orElse("ground")
+                            + " departure=" + velocityAfter.apply(w.bodyA()).minus(
+                                    w.bodyB() instanceof dev.voidcraft.model.collision.CollisionWitness.Body other
+                                            ? velocityAfter.apply(other)
+                                            : dev.voidcraft.model.space.WorldVector.ZERO).dot(w.normal())
+                            + " impulseResidual=" + w.impulseResidual()));
                 }
             }''')
 anchor='ShipKinematics b = after.sample().kinematics();'

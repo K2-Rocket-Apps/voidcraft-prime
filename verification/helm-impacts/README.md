@@ -1348,3 +1348,41 @@ world edit. For an exposed-rock run, --require-excavation reconciles
 prices against the two server counter changes and requires actual rock.
 Snow, foliage, a late edit or a positive counter alone cannot qualify.
 Earlier recordings lack this material proof and need a new flight.
+
+### Rotating contacts and revision changes (#1005–#1008)
+
+Record the signed relative point speed after the response using the
+observed motion of each ship. Transform the original material point and
+centre of mass through the new frame. Add angular velocity crossed with
+the lever arm to centre velocity. Subtract B from A and project onto the
+original normal from B toward A. Fixed terrain has no point velocity.
+A positive speed means opening. The log also includes the sum of derived
+impulses where available. These are observations and never authorize work.
+
+An outward speed over 0.35 m/s at every measured point of the same pair
+on the response callback now triggers the rebound timing check even with
+continued centre approach. One lifting corner alongside a loaded face
+cannot establish that. Existing axial and separation checks still apply.
+Earlier recordings do not have the point-speed field. In flight 16 the
+131.676 m/s ridge strike deflected the centre forward at 6.685 m/s.
+Separation preceded the first payment in the same tick. The hull consumed
+30,136,056,674 J and released 14,881,855,294 J as resisted. Terrain work
+was zero. The full flight failed strict admission.
+
+The shields-down Survival helm retest at 30.280 m/s recorded 8.940 m/s
+of separation, 6,184,000 J by reversal and 529,533,342 J eventually.
+The first plan on each hull removed one block. Each was followed by a
+breach field placement, which changes VS mass. The complete capture also
+contained 34 replacement plans whose sampled writes set stable fields.
+The old adapter invalidated motion on every phase change. Only plans
+writing the same field block at every cell may now retain the revision.
+Placement, removal, mixed plans and other block types still invalidate
+motion. All structure notifications remain in place. This change cannot
+correct the initial rebound or validate a hit across a real removal.
+
+Run the tests with
+
+```sh
+python3 -m unittest discover -s verification/helm-impacts
+./gradlew test --tests '*VsShipRecordTest'
+```

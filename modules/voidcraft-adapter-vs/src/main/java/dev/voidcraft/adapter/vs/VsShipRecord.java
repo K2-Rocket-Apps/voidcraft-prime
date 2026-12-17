@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
+import dev.voidcraft.domain.hullfield.HullFieldTypes;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.planet.PlanetTransfer.Id;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -96,6 +98,18 @@ final class VsShipRecord {
 
     AtomicLong collisionMotionGeneration() {
         return collisionMotionGeneration;
+    }
+
+    static boolean fieldPhase(BlockTypeId desired, boolean sameBlock) {
+        return sameBlock && HullFieldTypes.BREACH_FIELD_BLOCK.equals(desired);
+    }
+
+    void collisionEdit(boolean onlyFieldPhases, boolean damageRemoval) {
+        // A phase update on the same field changes neither mass nor collision shape. Its
+        // structure notification still goes out. Adding or losing the field changes VS mass.
+        if (onlyFieldPhases && !damageRemoval) { return; }
+        long generation = collisionMotionGeneration.incrementAndGet();
+        if (damageRemoval) { recordHullRemoval(generation); }
     }
 
     void recordHullRemoval(long generation) {
