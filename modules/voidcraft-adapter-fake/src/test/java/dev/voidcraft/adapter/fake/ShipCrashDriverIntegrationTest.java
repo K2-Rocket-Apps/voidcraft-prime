@@ -110,6 +110,35 @@ class ShipCrashDriverIntegrationTest {
     }
 
     @Test
+    void lateralBuriedColumnsMustNotCancelTheEntireExposedStrike() {
+        Rig rig = new Rig(config(true), PLATE, PLATE, 60, 0);
+        rig.recessed = true;
+        rig.crash();
+        rig.tick();
+        var ledger = rig.episodeOrRecent().ledger();
+        assertTrue(ledger.consumed() > 0, rig.driver.recent().toString());
+        assertTrue(rig.state.integrityCount(rig.a) > 0 && rig.state.integrityCount(rig.b) > 0);
+    }
+
+    @Test
+    void punchingThroughTheLastFittingDoesNotTurnAirIntoARigidHull() {
+        Rig rig = new Rig(config(true), PLATE, ARMOR, 180, 0);
+        for (var cell : List.copyOf(rig.world.placedBlocks(rig.a).keySet())) {
+            if (!cell.equals(new BlockCell(2, 1, 0))) {
+                rig.world.authorBlockChange(rig.a, new dev.voidcraft.model.block.BlockMutation.RemoveBlock(cell));
+            }
+        }
+        rig.crash();
+        for (int i = 1; i < 15; i++) {
+            rig.revision = new ContactCrushView.Revision(1, i);
+            rig.tick();
+        }
+        assertTrue(rig.world.placedBlocks(rig.a).isEmpty());
+        assertEquals(0, rig.episodeOrRecent().slices().stream().mapToLong(EpisodeRecord.Slice::consumedB).sum(),
+                rig.driver.recent().toString());
+    }
+
+    @Test
     void twoEqualHullsBothLosePlatingInOneSlice() {
         Rig rig = new Rig(config(true), PLATE, PLATE, 60, 0);
         rig.crash();
@@ -260,6 +289,7 @@ class ShipCrashDriverIntegrationTest {
         long callback = 10;
         Optional<String> defenseB = Optional.empty();
         boolean protectB;
+        boolean recessed;
         final List<dev.voidcraft.model.damage.ContactSource> asked = new ArrayList<>();
 
         Rig(CollisionConfig config, BlockTypeId hullA, BlockTypeId hullB, double speed, double away) {
@@ -499,7 +529,8 @@ class ShipCrashDriverIntegrationTest {
                 var occupants = registry.inRegion(ship, BlockRegion.of(cell)).orElseThrow().stream()
                         .map(item -> new DamageOccupant(item.key(), cell, item.health())).toList();
                 SurfaceCellState surface = !block.solid() ? SurfaceCellState.EMPTY
-                        : boundary(cell) ? SurfaceCellState.EXTERIOR : SurfaceCellState.INTERIOR;
+                        : boundary(cell) && (!recessed || cell.y() == 1)
+                                ? SurfaceCellState.EXTERIOR : SurfaceCellState.INTERIOR;
                 return new Cell(surface, material, false, occupants);
             });
         }

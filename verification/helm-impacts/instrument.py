@@ -15,8 +15,8 @@ inject(bootstrap,anchor,'dev.voidcraft.adapter.fabric.client.bridge.PlanetAscent
 source=(root/'verification/planet-ascent-helm/PlanetAscentTour.java.txt').read_text()
 source=source.replace('creating a superflat world','creating seeded test world').replace('151L','659L').replace('WorldPresets.FLAT','mountain() ? WorldPresets.NORMAL : WorldPresets.FLAT')
 source=source.replace('"planet-ascent"', '"helm-crash-"+System.getenv("CRASH_TAG")')
-source=source.replace('"tp @s 0 -60 0 0 0"', 'mountain() ? "tp @s -2208 150 -2940 0 0" : "tp @s 0 -60 0 0 0"')
-source=source.replace('command(client, "voidcraftdev ship spawn endeavour 0 -60 30");','''command(client, mountain() ? "voidcraftdev ship spawn endeavour5 -2208 143 -2940"
+source=source.replace('"tp @s 0 -60 0 0 0"', 'mountain() ? "tp @s -2208 150 -3290 0 0" : "tp @s 0 -60 0 0 0"')
+source=source.replace('command(client, "voidcraftdev ship spawn endeavour 0 -60 30");','''command(client, mountain() ? "voidcraftdev ship spawn endeavour5 -2208 143 -3290"
             : pair() ? (second ? "voidcraftdev ship spawn endeavour 0 -60 " + System.getenv("LAUNCH_Z")
                     : "voidcraftdev ship spawn endeavour 0 -60 30")
             : second ? "voidcraftdev ship spawn endeavour5 0 -60 36" : "voidcraftdev ship spawn endeavour 0 -60 30");''')
@@ -25,7 +25,7 @@ source=source.replace('GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 12
                       'GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);\n'
                       '        GLFW.glfwSetWindowPos(client.getWindow().getWindow(), 0, 0);')
 source=source.replace('command(client, "time set noon");', 'command(client, "time set noon");\n'
-                      '        if (mountain()) { command(client, "forceload add -2240 -2940 -2177 -2208"); }')
+                      '        if (mountain()) { command(client, "forceload add -2240 -3290 -2177 -2432"); }')
 source=source.replace('at.y - 64', 'at.y - 360').replace('at.y + 64', 'at.y + 360')
 source=source.replace('script(client);','STEPS.clear(); stepIndex=0; script(client);')
 source=source.replace('LOGGER.warn("{} TIMEOUT {} after {} attempts", TAG, step.label(), stepAttempts);',
@@ -49,7 +49,7 @@ source=source[:a]+'''        if (!pair() || second) {
         watchTicks++;
         if (watchTicks % 5 == 0) {
             for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
-                    new AABBd(-3000, -120, -3000, 3000, 2500, 3000))) {
+                    new AABBd(-3000, -120, -3900, 3000, 2500, 3000))) {
                 var v = ship.getVelocity();
                 var p = ship.getTransform().getPositionInWorld();
                 if (ship.getId() == endeavourId && !pair() && !second && stopTick == 0

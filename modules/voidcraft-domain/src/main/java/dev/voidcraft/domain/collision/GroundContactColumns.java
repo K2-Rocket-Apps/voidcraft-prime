@@ -62,7 +62,6 @@ public final class GroundContactColumns {
         WorldVector travel = supported ? WorldVector.ZERO : body.preContactPointVelocity().scaled(STEP_SECONDS);
         ShipFrame compressed = new ShipFrame(first.dimension(), first.modelAnchor(),
                 first.worldAnchor().plus(travel), first.rotation(), first.scale());
-        if (supported) { compressed = first; }
         ShipFrame world = new ShipFrame(first.dimension(), ORIGIN, new WorldPoint(0, 0, 0), Rotation.IDENTITY, 1);
         ModelVector inward = body.normal();
         double length = inward.length();
@@ -78,7 +77,7 @@ public final class GroundContactColumns {
             for (int b = -1; b <= 1; b++) {
                 BlockCell cell = lateral(witnessed, axis, a, b);
                 ModelPoint plane = cell.cornerInModel().plus(clamp(toPoint));
-                column(ship, first, compressed, world, cell, plane, inward, witness.stepFraction())
+                column(ship, first, compressed, world, cell, plane, inward, witness.stepFraction(), supported)
                         .ifPresent(columns::add);
             }
         }
@@ -97,7 +96,7 @@ public final class GroundContactColumns {
                             first.worldAnchor().plus(offset), first.rotation(), first.scale());
                     var middle = witnessed.cornerInModel().plus(clamp(toPoint.plus(inward.scaled(depth / 2))));
                     clip(ship, first, pose, world, witnessed, middle, inward, witness.stepFraction(),
-                            List.of(target.cell())).ifPresent(c -> columns.add(0, c));
+                            List.of(target.cell()), false).ifPresent(c -> columns.add(0, c));
                 }
             }
         }
@@ -105,7 +104,8 @@ public final class GroundContactColumns {
     }
 
     private Optional<ContactPatch.Column> column(ShipHandle ship, ShipFrame first, ShipFrame compressed,
-            ShipFrame world, BlockCell cell, ModelPoint plane, ModelVector inward, double fraction) {
+            ShipFrame world, BlockCell cell, ModelPoint plane, ModelVector inward, double fraction,
+            boolean supported) {
         // The ground cells the slice can meet: the one half a block outward from the plane point at first contact,
         // and the one just hull-side of the plane point at the compression pose (a fast hull's slice has passed
         // below the first by the end of one step: 72 m/s moves it 1.2 m). Its depth is that one cell, so a deep
@@ -114,7 +114,7 @@ public final class GroundContactColumns {
         WorldPoint atFirst = first.toWorld(plane).plus(outward.scaled(0.5));
         WorldPoint atCompression = compressed.toWorld(plane).plus(outward.scaled(-1e-6));
         return clip(ship, first, compressed, world, cell, plane, inward, fraction,
-                List.of(grid(atFirst), grid(atCompression)));
+                List.of(grid(atFirst), grid(atCompression)), supported);
     }
 
     private static BlockCell grid(WorldPoint point) {
@@ -123,7 +123,7 @@ public final class GroundContactColumns {
 
     private Optional<ContactPatch.Column> clip(ShipHandle ship, ShipFrame first, ShipFrame compressed,
             ShipFrame world, BlockCell cell, ModelPoint plane, ModelVector inward, double fraction,
-            List<BlockCell> candidates) {
+            List<BlockCell> candidates, boolean supported) {
         var hull = material.hullMaterial(ship, cell).value().filter(CollisionMaterialPort.Sample::contact);
         if (hull.isEmpty()) {
             return Optional.empty();
@@ -143,7 +143,7 @@ public final class GroundContactColumns {
                     var measured = ContactFootprint.measure(first,
                             new ContactFootprint.Shape(compressed, cell, hullBox),
                             new ContactFootprint.Shape(world, ground, groundBox), plane, inward, fraction,
-                            compressed == first);
+                            supported);
                     if (measured.isPresent() && (best == null
                             || measured.get().areaSquareMetres() > best.areaSquareMetres())) {
                         best = measured.get();

@@ -485,7 +485,9 @@ public final class ShipCrashDriver {
                     || b.isEmpty() && next.b != null && next.b.pending()) {
                 return false;
             }
-            if (a.isEmpty() && b.isEmpty()) {
+            // An initially protected side is rigid. A previously loaded side with no material
+            // left in its path is an exit, never a new anvil for the unspent contact work.
+            if (a.isEmpty() && next.a != null || b.isEmpty() && next.b != null || a.isEmpty() && b.isEmpty()) {
                 finish(id, now, "no connected backing");
                 return false;
             }
@@ -531,9 +533,9 @@ public final class ShipCrashDriver {
         double interfaceArea = Math.max(areaA, areaB);
         double ceiling = 2.0 * MechanicalMaterialProfile.MAX_YIELD_PA;
         double contact = Math.min(ceiling, force / interfaceArea);
-        Optional<Patched> patchedA = sideA.flatMap(side -> patch(episode, patchOrdinal, witness, side,
+        Optional<Patched> patchedA = sideA.flatMap(side -> patch(episode, patchOrdinal, witness, side, tick,
                 Math.min(ceiling, force / side.area), caps));
-        Optional<Patched> patchedB = sideB.flatMap(side -> patch(episode, patchOrdinal, witness, side,
+        Optional<Patched> patchedB = sideB.flatMap(side -> patch(episode, patchOrdinal, witness, side, tick,
                 Math.min(ceiling, force / side.area), caps));
         if (sideA.isPresent() && patchedA.isEmpty() || sideB.isPresent() && patchedB.isEmpty()) {
             return false;
@@ -633,7 +635,7 @@ public final class ShipCrashDriver {
     }
 
     private Optional<Patched> patch(EpisodeRecord episode, int ordinal, CollisionWitness witness, Bound bound,
-            double pressure, dev.voidcraft.model.collision.CollisionCaps caps) {
+            TickStamp tick, double pressure, dev.voidcraft.model.collision.CollisionCaps caps) {
         var view = damage.view();
         if (view.isEmpty()) {
             return Optional.empty();
@@ -642,9 +644,21 @@ public final class ShipCrashDriver {
         if (!revision.isAvailable()) {
             return Optional.empty();
         }
+        // The projected neighbourhood can include buried cells on a stepped hull. They bear
+        // only after the exterior opens. Quoting them here invalidates the entire first page
+        // when the planner rechecks its exterior precondition.
+        var exposed = new ArrayList<ContactPatch.Column>();
+        for (var column : bound.columns) {
+            var read = view.get().sample(bound.target, revision.orElseThrow(), column.exterior(), tick);
+            if (!read.isAvailable()) { return Optional.empty(); }
+            if (read.orElseThrow().surface() == dev.voidcraft.domain.surface.SurfaceCellState.EXTERIOR) {
+                exposed.add(column);
+            }
+        }
+        if (exposed.isEmpty()) { return Optional.empty(); }
         try {
             return Optional.of(new Patched(ContactPatch.capture(episode, ordinal, bound.target, witness, pressure,
-                    bound.columns, caps), revision.orElseThrow()));
+                    exposed, caps), revision.orElseThrow()));
         } catch (IllegalArgumentException refused) {
             lastRefusal = "patch on " + bound.target + " refused: " + refused.getMessage();
             return Optional.empty();
