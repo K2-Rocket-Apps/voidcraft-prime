@@ -879,3 +879,42 @@ These measurements establish neither normal flight nor fleet performance.
 | Multiplayer and recovery | Earlier two-client digests agreed. Strict stability failed. See [repair reconciliation](../progressive-collisions/range-verification.md). Repeat dedicated, LAN, respawn, reconnect, late join, chunk reload and process interruption during active failure. |
 | Performance | Earlier whole-server ticks exceeded 50 ms. No fleet, allocation, packet, rendering or R710 certification. |
 | Integration | [Draft #996](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/996). No approved merge, no release JAR and no final-build video. Preserve the epic owner's sign-off. |
+
+### Ground contact on the main hull versus an island (#1007)
+
+For the two-ship vertical arena, run this command from the extracted pressure
+evidence directory. Substitute the flight number for both 14s to replay another
+recording. The seed selects the original upper hull by six-face connectivity.
+
+```sh
+python3 verification/hull_audit.py pressure/census/11.txt pressure/census/14.txt removal14-full.log -28669952,131,12290073
+```
+
+The audit assumes a clean arena, ship 1 on top, one ship strike followed by
+ground contacts and no construction. It pairs ground front changes with
+successful receipts, checks ordinals per episode, compares work and opening
+counts against the final counters, and accepts only air or the Voidcraft seal
+as a replacement. It restores those paid ground cells in memory and counts
+the size of the component containing each one immediately before landing.
+This tests connectivity. It cannot assign individual Krunch impulses.
+
+| Flight | Measured strike m/s | Upper / lower openings | Landing m/s | Ground openings | Size of section struck |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 14 | 77.90 | 216 / 3 | 36.11 | 24 | 2,216 |
+| 15 | 77.90 | 212 / 4 | 34.16 | 30 | 2,223 |
+
+Both ran automated Survival helm input with the revised support check and
+extra trace output. In flight 14 the server found the same three-cell nose
+and a singleton disconnected at tick 1261, before impact at the other end.
+The upper save had 231 air replacements and nine fields. In flight 15 the
+server found a singleton at tick 1288 and the save had 223 air replacements
+and 19 fields. Ground receipts totalled 89.1 and 106.2 MJ. Neither flight
+passed the primary response test. In flight 15 the ship changed vertical
+speed from −26.77 to +3.43 m/s at callback 26258. The earlier witness
+at 26204 cannot account for that callback. Only 44 MJ of ground work
+had committed by the reversal tick.
+
+In flights 8 and 10 all three ground removals were from a component of
+three. Flights 9 and 12 lack a complete match between front changes and
+payments, so the audit refuses to assign a component. Even when the main
+hull lands, the rigid response and material failure still need coupling.
