@@ -27,7 +27,7 @@ replace('command(client, "time set noon");',
 replace('command(client, "tp @s 0 -60 0 0 0");', 'command(client, "tp @s 0 128 0 0 0");')
 replace('command(client, "voidcraftdev ship spawn endeavour 0 -60 30");',
         'command(client, "voidcraftdev ship spawn endeavour 0 128 30");')
-replace("case WATCH, DONE -> { }", "case WATCH -> { }\n            case DONE -> client.stop();")
+replace("case WATCH, DONE -> { }", "case WATCH -> { }\n            case DONE -> { if (TerrainFlightProbe.finish(client)) client.stop(); }")
 replace('        if (spaceTicks == 1 || spaceTicks == 300) {',
         '''        if (p.y < 130 && bridge.isPresent() && watchTicks % 100 == 0) {
             // The assembly can finish before a busy integrated server grants the console lease.

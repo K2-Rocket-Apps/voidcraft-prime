@@ -29,9 +29,32 @@ run_pid=
 video_pid=
 profile_started=0
 
+client_pid() {
+    ps -eo pid=,ppid=,args= | awk -v launcher="${run_pid}" '
+        { parent[$1] = $2 }
+        $3 ~ /java$/ && / net\.fabricmc\.devlaunchinjector\.Main( |$)/ { candidate[$1] = 1 }
+        END {
+            for (id in candidate) {
+                p = id
+                for (i = 0; i < 8 && p > 1; i++) {
+                    if (p == launcher) {
+                        print id
+                        exit
+                    }
+                    p = parent[p] + 0
+                }
+            }
+        }'
+}
+
 cleanup() {
     if [[ -n "${video_pid}" ]]; then kill -INT "${video_pid}" 2>/dev/null || true; fi
-    if [[ -n "${run_pid}" ]]; then kill -TERM -- "-${run_pid}" 2>/dev/null || true; fi
+    if [[ -n "${run_pid}" ]]; then
+        local pid
+        pid="$(client_pid)"
+        if [[ -n "${pid}" ]]; then kill -TERM "${pid}" 2>/dev/null || true; fi
+        kill -TERM -- "-${run_pid}" 2>/dev/null || true
+    fi
     cp "${out}/bootstrap-backup" "${bootstrap}"
     cp "${out}/chase-backup" "${chase}"
     rm -f "${out}/bootstrap-backup" "${out}/chase-backup" "${fixture}" "${probe}"
@@ -104,8 +127,7 @@ while ! rg -q 'ASCENTTOUR DONE terrain flight' "${out}/client.log"; do
     fi
     if [[ "${TERRAIN_PROFILE:-0}" == 1 && "${profile_started}" == 0 ]] \
         && rg -q 'ASCENTTOUR step stand' "${out}/client.log"; then
-        java_pid="$(ps -eo pid=,pgid=,args= | awk -v pgid="${run_pid}" \
-            '$2 == pgid && /net.fabricmc.devlaunchinjector.Main/ {print $1; exit}')"
+        java_pid="$(client_pid)"
         if [[ -n "${java_pid}" ]]; then
             "${JAVA_HOME:?set JAVA_HOME for JFR}/bin/jcmd" "${java_pid}" JFR.start \
                 settings=profile dumponexit=true filename="${out}/flight.jfr" > "${out}/jfr.log" 2>&1 || true

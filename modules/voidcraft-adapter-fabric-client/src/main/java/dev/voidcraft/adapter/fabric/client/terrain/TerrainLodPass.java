@@ -47,6 +47,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
+import org.lwjgl.opengl.GL20;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -346,7 +347,7 @@ public final class TerrainLodPass {
         int targetRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
         int sourceAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
         int targetAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
-        int blendEquation = GL11.glGetInteger(GL14.GL_BLEND_EQUATION);
+        int blendEquation = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_RGB);
         int depthFunction = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(GL11.GL_LEQUAL);

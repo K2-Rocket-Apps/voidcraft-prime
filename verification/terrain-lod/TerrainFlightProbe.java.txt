@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import com.mojang.blaze3d.platform.GlStateManager;
+import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.client.helm.ChaseCamera;
 import java.io.IOException;
@@ -8,11 +9,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.world.effect.MobEffects;
 import org.joml.Vector3d;
+import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +37,11 @@ final class TerrainFlightProbe {
     private static double firstY;
     private static double lastY;
     private static boolean finished;
+    private static int checks;
+    private static int originalView;
+    private static int originalSimulation;
+    private static int originalTerrain;
+    private static CompletableFuture<Void> reload;
 
     private TerrainFlightProbe() {
     }
@@ -92,6 +102,66 @@ final class TerrainFlightProbe {
                 count, count / frameSeconds, ms(0.50), ms(0.95), ms(0.99), rssHighKiB / 1024.0,
                 tps, firstY, lastY));
         return true;
+    }
+
+    /** The separate recorded run also exercises resource reload, status fog and a settings toggle. */
+    static boolean finish(Minecraft client) {
+        if (!"1".equals(System.getenv("TERRAIN_VIDEO")) || !finished || client.player == null) {
+            return true;
+        }
+        checks++;
+        switch (checks) {
+            case 1 -> {
+                originalView = client.options.getEffectiveRenderDistance();
+                originalSimulation = client.options.simulationDistance().get();
+                originalTerrain = GraphicsSettingsHolder.get().terrainLod().chunks();
+                if (client.screen instanceof HelmConsoleScreen screen) {
+                    screen.keyPressed(GLFW.GLFW_KEY_X, 0, 0);
+                    screen.keyReleased(GLFW.GLFW_KEY_X, 0, 0);
+                }
+                client.player.connection.sendCommand("effect give @s minecraft:blindness 7 0 true");
+            }
+            case 45 -> {
+                LOG.info("TERRAIN CHECK blindness active={}", client.player.hasEffect(MobEffects.BLINDNESS));
+                shot(client, "terrain-check-blindness");
+                client.player.connection.sendCommand("effect clear @s minecraft:blindness");
+            }
+            case 80 -> reload = client.reloadResourcePacks();
+            case 81 -> {
+                if (!reload.isDone()) {
+                    checks--;
+                    return false;
+                }
+                LOG.info("TERRAIN CHECK reload successful={}", !reload.isCompletedExceptionally());
+            }
+            case 100 -> {
+                shot(client, "terrain-check-reloaded");
+                setTerrain(0);
+            }
+            case 125 -> {
+                shot(client, "terrain-check-disabled");
+                setTerrain(originalTerrain);
+            }
+            case 225 -> {
+                shot(client, "terrain-check-reenabled");
+                LOG.info("TERRAIN CHECK reenabled={} vanillaView={} simulation={}",
+                        GraphicsSettingsHolder.get().terrainLod().chunks() == originalTerrain,
+                        client.options.getEffectiveRenderDistance() == originalView,
+                        client.options.simulationDistance().get() == originalSimulation);
+                return true;
+            }
+            default -> { }
+        }
+        return false;
+    }
+
+    private static void shot(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+    }
+
+    private static void setTerrain(int chunks) {
+        var settings = GraphicsSettingsHolder.get();
+        GraphicsSettingsHolder.set(settings.withTerrainLod(settings.terrainLod().withChunks(chunks)));
     }
 
     private static double ms(double percentile) {
