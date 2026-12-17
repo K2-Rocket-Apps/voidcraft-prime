@@ -77,4 +77,28 @@ class FileEnvironmentStoreTest {
         assertEquals(book.state(ship, tuning), restored.state(ship, tuning));
         assertEquals(book.records().get(0).dose(), restored.records().get(0).dose());
     }
+
+    @Test
+    @DisplayName("loadInto restores a good file and leaves a newer-version file byte for byte")
+    void loadIntoSkipsABadFile() throws Exception {
+        FileEnvironmentStore store = new FileEnvironmentStore(directory);
+        EnvironmentTuning tuning = EnvironmentTuning.defaults();
+        ShipKey good = new ShipKey(21);
+        ShipEnvironmentBook book = new ShipEnvironmentBook();
+        book.sample(good, 20, new StellarExposure(1.0, 1_000, java.util.Optional.empty(), 0.0),
+                dev.voidcraft.model.environment.EnvironmentProtection.NONE, tuning);
+        store.saveAll(book);
+        ShipKey bad = new ShipKey(22);
+        byte[] bytes = EnvironmentStateCodec.encode(
+                bad, ShipThermalState.atCelsius(21.0, 21.0), CrewDoseState.NONE);
+        bytes[0] = 2;
+        Path file = directory.resolve("ship-22.dat");
+        Files.write(file, bytes);
+        ShipEnvironmentBook loaded = new ShipEnvironmentBook();
+        FileEnvironmentStore.LoadReport report = store.loadInto(loaded, 40);
+        assertEquals(1, report.loaded());
+        assertEquals(1, report.refused().size());
+        assertEquals(book.state(good, tuning), loaded.state(good, tuning));
+        assertArrayEquals(bytes, Files.readAllBytes(file));
+    }
 }

@@ -150,6 +150,47 @@ public record EnvironmentTuning(
                 4);
     }
 
+    /**
+     * The default numbers with the engine switched off.
+     *
+     * <p>A file that will not parse uses this so a bad config cannot heat a ship.
+     *
+     * @return defaults with {@code enabled} false
+     */
+    public static EnvironmentTuning disabled() {
+        EnvironmentTuning defaults = defaults();
+        return new EnvironmentTuning(
+                false,
+                defaults.degreesPerSolar(),
+                defaults.comfortCelsius(),
+                defaults.hullTimeConstantSeconds(),
+                defaults.interiorTimeConstantSeconds(),
+                defaults.warmCelsius(),
+                defaults.warningCelsius(),
+                defaults.strainCelsius(),
+                defaults.damageCelsius(),
+                defaults.maxCelsius(),
+                defaults.shieldWattsAtOneSolar(),
+                defaults.shieldThermalPermille(),
+                defaults.shieldRadiationPermille(),
+                defaults.hullAttenuationPermille(),
+                defaults.doseNanoGrayPerSolarSecond(),
+                defaults.noticeDoseNanoGray(),
+                defaults.strainDoseNanoGray(),
+                defaults.harmDoseNanoGray(),
+                defaults.acuteNanoGrayPerSecond(),
+                defaults.sampleIntervalTicks(),
+                defaults.shipsPerTick(),
+                defaults.warningIntervalTicks(),
+                defaults.strainIntervalTicks(),
+                defaults.damageIntervalTicks(),
+                defaults.warningHealth(),
+                defaults.strainHealth(),
+                defaults.damageHealth(),
+                defaults.strikesPerInterval(),
+                defaults.hullEnergy());
+    }
+
     private static void requirePositive(double value, double max, String name) {
         if (!Double.isFinite(value) || value <= 0.0 || value > max) {
             throw new IllegalArgumentException(name + " must be in (0, " + max + "], got " + value);

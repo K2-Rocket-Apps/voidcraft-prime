@@ -477,6 +477,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation spaceRelocation;
     /** Issue #660: the one collision configuration every collision issue reads. Server-only, never replicated. */
     private volatile dev.voidcraft.bootstrap.collision.CollisionConfigHolder collisionConfig;
+    private volatile dev.voidcraft.bootstrap.environment.EnvironmentHost environment;
+    private Path environmentConfigDirectory;
     private volatile ScenarioManager scenarioManager;
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
     private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
@@ -645,6 +647,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     }
 
     void initialize(Path configDirectory) {
+        environmentConfigDirectory = configDirectory;
         serverConfig = ServerConfig.load(configDirectory, System::getProperty,
                 message -> LOGGER.info("Voidcraft server config: {}", message));
         serverConfig.logLevel().ifPresent(level -> {
@@ -3618,6 +3621,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     shieldDirectory,
                     corruptOrUnsupported);
         }
+        try {
+            Path configDirectory = environmentConfigDirectory == null
+                    ? server.getWorldPath(LevelResource.ROOT).resolve("config")
+                    : environmentConfigDirectory;
+            environment = dev.voidcraft.bootstrap.environment.EnvironmentHost.open(
+                    server.getWorldPath(LevelResource.ROOT),
+                    configDirectory,
+                    System.getProperty(dev.voidcraft.model.environment.EnvironmentSwitch.PROPERTY));
+        } catch (RuntimeException failed) {
+            LOGGER.error("Voidcraft environmental engine did not start; ships will not heat", failed);
+            environment = null;
+        }
         Path powerDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("power");
@@ -4214,6 +4229,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 return applied.isAvailable() ? "up=" + up
                         : "refused=" + applied.fault().map(Object::toString).orElse("unknown");
             });
+            if (environment != null) {
+                devContext.useEnvironment(environment::report);
+            }
             DevCommandGatewayImpl devGateway =
                     new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock);
             devGateway.attachCollision(collisionRange);
@@ -4621,7 +4639,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         active.powerDriver().publishTopology();
         active.atmosphereDriver().publishTopology();
+        java.util.ArrayList<dev.voidcraft.domain.environment.EnvironmentRuntime.ShipPose> environmentPoses =
+                new java.util.ArrayList<>();
         for (var ship : active.ships().directory().activeShips()) {
+            dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
+            if (heating != null) {
+                heating.poseOf(ship, active.ships().state()).ifPresent(environmentPoses::add);
+            }
             // P5, then the one consequence a committed allocation has for physical repair work:
             // a temporary cable that spends its overload budget is marked here and burns out in
             // P8 beside the expiring ones.
@@ -4679,6 +4703,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // puts its projections into the belief of whoever can see this hull.
             active.ewar().solve(ship.ship(), active.ships().tick());
             active.decoyLaunchers().launch(ship.ship(), active.ships().tick());
+        }
+        dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
+        if (heating != null && spaceRuntime != null) {
+            heating.sample(
+                    environmentPoses,
+                    spaceRuntime.registry(),
+                    spaceRuntime.celestialTickNow(),
+                    dev.voidcraft.model.space.SectorLayout.standard());
         }
         // P6, after P5 served the emitters and before the flight solve: every tractor link's spring,
         // reel, range, arc, strain and heat, and its two wrenches into the ledger P10 publishes.
@@ -5305,6 +5337,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 }
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft crew persistence did not flush during shutdown", failure);
+            }
+            try {
+                dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
+                if (heating != null) {
+                    heating.save();
+                }
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft environmental state did not flush during shutdown", failure);
             }
             try {
                 dev.voidcraft.persistence.automation.AutomationPersister automationSaves = automationPersister;

@@ -113,8 +113,48 @@ public final class ShipEnvironmentBook {
                 tuning.hullAttenuationPermille(),
                 elapsedTicks / 20.0,
                 tuning);
-        held.put(ship, new Held(integrated.thermal(), integrated.dose(), tick));
+        held.put(ship, new Held(
+                integrated.thermal(), integrated.dose(), tick, exposure, protection, Optional.of(integrated)));
         return integrated;
+    }
+
+    /**
+     * The last sample stored for a ship, including the exposure and the shield block that produced it.
+     *
+     * @param ship the ship
+     * @return empty when the ship has never been sampled, including a ship only restored from disk
+     */
+    public Optional<Reading> reading(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Held found = held.get(ship);
+        if (found == null || found.sample().isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Reading(found.sample().orElseThrow(), found.exposure(), found.protection()));
+    }
+
+    /**
+     * Solar multiples from the last sample, or zero when the ship has not been sampled.
+     *
+     * @param ship the ship
+     * @return the last flux relative to the solar constant
+     */
+    public double solarMultiples(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Held found = held.get(ship);
+        return found == null ? 0.0 : found.exposure().solarMultiples();
+    }
+
+    /**
+     * The representative dose the book holds, or none when the ship is unknown.
+     *
+     * @param ship the ship
+     * @return the dose
+     */
+    public CrewDoseState dose(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Held found = held.get(ship);
+        return found == null ? CrewDoseState.NONE : found.dose();
     }
 
     /**
@@ -141,7 +181,8 @@ public final class ShipEnvironmentBook {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(thermal, "thermal");
         Objects.requireNonNull(dose, "dose");
-        held.put(ship, new Held(thermal, dose, tick));
+        held.put(ship, new Held(
+                thermal, dose, tick, StellarExposure.NONE, EnvironmentProtection.NONE, Optional.empty()));
     }
 
     /**
@@ -179,6 +220,27 @@ public final class ShipEnvironmentBook {
         return tick - found.sampledAt() >= tuning.sampleIntervalTicks();
     }
 
-    private record Held(ShipThermalState thermal, CrewDoseState dose, long sampledAt) {
+    /**
+     * One stored sample and the inputs that produced it.
+     *
+     * @param sample the integrated tick
+     * @param exposure the stellar sample
+     * @param protection the shield block applied to that sample
+     */
+    public record Reading(EnvironmentTick sample, StellarExposure exposure, EnvironmentProtection protection) {
+        public Reading {
+            Objects.requireNonNull(sample, "sample");
+            Objects.requireNonNull(exposure, "exposure");
+            Objects.requireNonNull(protection, "protection");
+        }
+    }
+
+    private record Held(
+            ShipThermalState thermal,
+            CrewDoseState dose,
+            long sampledAt,
+            StellarExposure exposure,
+            EnvironmentProtection protection,
+            Optional<EnvironmentTick> sample) {
     }
 }

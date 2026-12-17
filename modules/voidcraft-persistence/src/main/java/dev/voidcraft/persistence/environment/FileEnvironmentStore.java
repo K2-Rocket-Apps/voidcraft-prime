@@ -14,9 +14,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * One {@code ship-<key>.dat} file of environmental state per ship.
@@ -53,6 +56,78 @@ public final class FileEnvironmentStore {
      *
      * @param book the book
      */
+    /**
+     * Restores every readable ship file into the book.
+     *
+     * <p>A missing directory loads nothing. A file that will not decode is named in
+     * {@link LoadReport#refused()} and left byte for byte. The rest of the directory still loads.
+     *
+     * @param book the book to fill
+     * @param tick the tick the restored sample clock starts at
+     * @return how many ships loaded, and which files were refused
+     */
+    public LoadReport loadInto(ShipEnvironmentBook book, long tick) {
+        Objects.requireNonNull(book, "book");
+        if (!Files.isDirectory(directory)) {
+            return new LoadReport(0, List.of());
+        }
+        int loaded = 0;
+        List<Path> refused = new ArrayList<>();
+        try (Stream<Path> files = Files.list(directory)) {
+            for (Path file : files.filter(path -> isShipFile(path.getFileName().toString())).toList()) {
+                synchronized (lock(file)) {
+                    try {
+                        byte[] bytes = Files.readAllBytes(file);
+                        EnvironmentStateCodec.Snapshot snapshot = EnvironmentStateCodec.decode(bytes);
+                        String expected = PREFIX + snapshot.ship().value() + SUFFIX;
+                        if (!expected.equals(file.getFileName().toString())) {
+                            refused.add(file);
+                            continue;
+                        }
+                        book.restore(snapshot.ship(), snapshot.thermal(), snapshot.dose(), tick);
+                        loaded++;
+                    } catch (RuntimeException | IOException failed) {
+                        refused.add(file);
+                    }
+                }
+            }
+        } catch (IOException failed) {
+            throw new UncheckedIOException("failed to list " + directory, failed);
+        }
+        return new LoadReport(loaded, List.copyOf(refused));
+    }
+
+    /**
+     * How a directory load went.
+     *
+     * @param loaded ships restored
+     * @param refused files left byte for byte
+     */
+    public record LoadReport(int loaded, List<Path> refused) {
+        public LoadReport {
+            refused = List.copyOf(refused);
+            if (loaded < 0) {
+                throw new IllegalArgumentException("loaded must not be negative");
+            }
+        }
+    }
+
+    private static boolean isShipFile(String name) {
+        if (!name.startsWith(PREFIX) || !name.endsWith(SUFFIX)) {
+            return false;
+        }
+        String key = name.substring(PREFIX.length(), name.length() - SUFFIX.length());
+        if (key.isEmpty() || key.charAt(0) == '-') {
+            return false;
+        }
+        for (int i = 0; i < key.length(); i++) {
+            if (!Character.isDigit(key.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public void saveAll(ShipEnvironmentBook book) {
         Objects.requireNonNull(book, "book");
         for (EnvironmentStateCodec.Snapshot record : book.records()) {

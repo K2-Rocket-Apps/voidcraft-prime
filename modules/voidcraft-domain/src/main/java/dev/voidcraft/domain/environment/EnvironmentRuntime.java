@@ -19,10 +19,10 @@ import java.util.Objects;
  * One server tick of stellar exposure for the ships a caller says are active.
  *
  * <p>The caller supplies world positions and whether each ship is in {@code voidcraft:space}.
- * A ship that is not in space is sampled at zero stellar flux, so she sheds heat. Shields are
- * not read here: protection is {@link EnvironmentProtection#NONE} until the shield phase reserves
- * power and reports the block it actually achieved. The kill switch and
- * {@link EnvironmentTuning#enabled()} both leave the book untouched.
+ * A ship that is not in space is sampled at zero stellar flux, so she sheds heat. The pose
+ * carries the shield block for this sample; a caller that has not measured shields passes
+ * {@link EnvironmentProtection#NONE}. The kill switch and {@link EnvironmentTuning#enabled()}
+ * both leave the book untouched.
  */
 public final class EnvironmentRuntime {
 
@@ -83,7 +83,7 @@ public final class EnvironmentRuntime {
             StellarExposure exposure = pose.inSpace()
                     ? StellarField.exposure(pose.x(), pose.y(), pose.z(), registry, tick, layout, catalog)
                     : StellarExposure.NONE;
-            taken.add(book.sample(ship, tick, exposure, EnvironmentProtection.NONE, tuning));
+            taken.add(book.sample(ship, tick, exposure, pose.protection(), tuning));
         }
         return List.copyOf(taken);
     }
@@ -96,10 +96,27 @@ public final class EnvironmentRuntime {
      * @param y world metres
      * @param z world metres
      * @param inSpace true only in {@code voidcraft:space}
+     * @param protection the shield block for this sample
      */
-    public record ShipPose(ShipKey ship, double x, double y, double z, boolean inSpace) {
+    public record ShipPose(
+            ShipKey ship, double x, double y, double z, boolean inSpace, EnvironmentProtection protection) {
+
+        /**
+         * A pose whose shield block has not been measured yet.
+         *
+         * @param ship the ship
+         * @param x world metres
+         * @param y world metres
+         * @param z world metres
+         * @param inSpace true only in {@code voidcraft:space}
+         */
+        public ShipPose(ShipKey ship, double x, double y, double z, boolean inSpace) {
+            this(ship, x, y, z, inSpace, EnvironmentProtection.NONE);
+        }
+
         public ShipPose {
             Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(protection, "protection");
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
                 throw new IllegalArgumentException("ship position must be finite");
             }

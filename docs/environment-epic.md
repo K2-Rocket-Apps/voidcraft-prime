@@ -24,7 +24,7 @@ Tests: `StellarExposureTest`, 13 tests, all successful under `javac --release 17
 
 ## ENV-2 — Server runtime
 
-**Status:** the book, codec, stellar field, file store, kill-switch flag and tick runtime are on `cursor/environment-ship-book-e277`. They are not called from the server tick yet. Shield block is still `NONE`.
+**Status:** the book, codec, stellar field, file store and runtime are on `cursor/environment-ship-book-e277`. The server hook, world directory and inspect command are on `cursor/environment-server-tick-e277`. Shield block is still `NONE`.
 
 `StellarField` projects every admitted star through `CelestialRegistry` and skips planets. `EnvironmentRuntime.tick` samples due ships; a pose with `inSpace` false is zero flux and sheds heat. `FileEnvironmentStore` writes `ship-<key>.dat` through `FileReplace` and leaves a newer-version file byte for byte. `EnvironmentSwitch` recognises `-Dvoidcraft.environment=off`. `EnvironmentReport` formats the line the inspect command will print.
 
@@ -36,9 +36,9 @@ Acceptance so far:
 - [x] A save round-trips. Version 2 is refused and the file is left byte for byte. A refused replace leaves the previous file.
 - [x] Earth's packed distance from an admitted Sol is one solar constant. A planet adds nothing. Standing on the star is the photosphere.
 - [x] A ship outside space sheds. The kill switch and `enabled=false` sample nothing.
-- [ ] The server tick calls `EnvironmentRuntime` for active ships, and only those in `voidcraft:space` are marked in space.
-- [ ] The world directory is `<world>/voidcraft/environment/`, saved with the book and restored on boot.
-- [ ] `/voidcraftdev inspect environment <ship>` prints `EnvironmentReport`.
+- [x] The server tick calls `EnvironmentRuntime` for active ships, and only those in `voidcraft:space` are marked in space.
+- [x] The world directory is `<world>/voidcraft/environment/`, saved with the book and restored on boot.
+- [x] `/voidcraftdev inspect environment <ship>` prints `EnvironmentReport`.
 - [ ] Shield protection is still none. That is ENV-3.
 
 Tests, all successful under `javac --release 17` and `junit-platform-console-standalone` 1.11.4: `ShipEnvironmentBookTest` (4), `StellarFieldTest` (1), `EnvironmentRuntimeTest` (2), `FileEnvironmentStoreTest` (3), `EnvironmentSwitchTest` (1). Gradle still cannot configure; see `docs/environment.md`.
