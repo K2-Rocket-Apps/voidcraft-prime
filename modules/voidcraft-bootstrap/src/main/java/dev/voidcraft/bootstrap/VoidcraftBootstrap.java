@@ -3488,7 +3488,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     helmExtent.sizeMetres(ship).orElse(NOMINAL_HULL_SIZE_METRES) / 2));
                 }),
                 new dev.voidcraft.bootstrap.collision.SensedCollisionContacts(knowledge),
-                new dev.voidcraft.bootstrap.collision.WorldTerrainProbe(server));
+                new dev.voidcraft.bootstrap.collision.WorldTerrainProbe(collisionGeometry));
         bridgeReadouts.useWarnings(ship -> helmWatch.of(ship, server.getTickCount())
                 .map(dev.voidcraft.replication.bridge.HelmWarnings::project));
         // Issue #682 (D6): Engineering reads each generator's damper as the inspector does.

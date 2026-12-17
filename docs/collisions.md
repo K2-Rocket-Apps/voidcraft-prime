@@ -979,8 +979,9 @@ closing speed; CAUTION within 15 s and 10 m of margin, COLLISION when they touch
 the first solid cell of a probe along her velocity). `HelmCollisionWatch` computes it at most once a tick, only for a
 ship whose Helm readout is being built, from the nearest 32 contacts her crew's sensor ledger discloses
 (`SensedCollisionContacts`: a cloaked or unscanned ship is never there, so it never warns, and the contact's token is
-not sent) and a probe of at most 64 cells and 256 m (`WorldTerrainProbe`) that loads no chunk: an unloaded cell is
-`TERRAIN NO DATA`, never clear. It rides in the Helm projection (`HelmWarningProjection`, seven bytes) and is drawn as
+not sent) and a probe of at most 64 cells and 256 m (`WorldTerrainProbe`) using the same resident terrain adapter
+as impact detection. A ticket alone cannot guarantee that a full chunk is ready. If the queried cell or
+a neighbour needed to calculate its shape is unavailable, the ray ends with `TERRAIN NO DATA`. It rides in the Helm projection (`HelmWarningProjection`, seven bytes) and is drawn as
 `COLLISION CONTACT 4.8 s 40.0 m/s`. Lumen's `helm_status` renders both, so "computer, are we going to hit anything?"
 reads the same feed. Autopilot, `CourseKeeper` and ENGAGE ALL do not act on it (a separate issue).
 
