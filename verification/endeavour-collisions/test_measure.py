@@ -85,3 +85,26 @@ class EvidenceTest(unittest.TestCase):
                  for tick, episode, scrape in ((1, 1, False), (2, 1, True), (3, 2, False))]
         self.assertEqual(dict(normalOpenings=1, normalLayers=1, normalTicks=1, normalWork=12),
                          driver["normal_failures"](trace, 1))
+
+    def test_pair_after_reversal_must_fail_even_with_many_openings(self):
+        self.rows[0]["alignedCrushTicks"] = True
+        self.hit.update(tick=9, globalStep=2, geometry="SHIP", reason="MEASURED")
+        for row in self.rows:
+            if row["type"] == "physics":
+                row.update(globalStep=row["step"], tick=7+row["step"])
+                if row["ship"] == 2:
+                    row["velocity"][2] *= -1
+            if row["type"] == "crush":
+                row.update(tick=10)
+        late = self.read()
+        for body in late["bodies"]:
+            body.update(removed=100, commits=5, bowDepth=8, disabled=10, failureTicks=5)
+        self.assertIn("most work followed the approach", list(acceptance(late)))
+        self.assertEqual(0, late["timing"]["paidDuringApproach"])
+        for row in self.rows:
+            if row["type"] == "crush":
+                row.update(tick=9)
+        self.assertNotIn("most work followed the approach", list(acceptance(self.read())))
+
+    def test_pair_missing_timing_cannot_pass(self):
+        self.assertIn("missing axial approach timing", list(acceptance(self.read())))

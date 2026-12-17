@@ -3,6 +3,7 @@ import json
 import math
 from pathlib import Path
 import re
+import runpy
 import sys
 
 
@@ -61,6 +62,13 @@ def read_case(folder, log, case):
     if first:
         result["normal"] = [round(first["worldNormal"][k], 5) for k in "xyz"]
     result["problems"] = problems
+    if mode == "pair" and speed >= 30 and first:
+        # Use the same witness as the energy and geometry report, even if another strike follows.
+        timing = Path(__file__).resolve().parents[1] / "helm-impacts" / "contact_timing.py"
+        try:
+            result["timing"] = runpy.run_path(str(timing))["measure"](rows, primary=first)
+        except (KeyError, ValueError) as error:
+            result["timingError"] = str(error)
     if mode == "shield":
         pattern = r"kinetic shields #672: held=(\d+) overloaded=(\d+)"
         initial = re.findall(pattern, log.split(tag, 1)[0])
@@ -213,6 +221,11 @@ def acceptance(row):
     bodies = row["bodies"]
     if not row.get("wholeMs"):
         yield "missing server timing"
+    if mode == "pair" and int(speed) >= 30:
+        if "timing" not in row:
+            yield "missing axial approach timing"
+        elif row["timing"]["paidDuringApproach"] <= .5:
+            yield "most work followed the approach"
     if int(speed) == 2 and mode != "cliff" and any(b["spent"] for b in bodies):
         yield "settling contact damaged a hull"
     if mode == "polarized" and any(b["spent"] for b in bodies):

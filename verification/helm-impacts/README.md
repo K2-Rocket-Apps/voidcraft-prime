@@ -1227,3 +1227,27 @@ python3 verification/helm-impacts/range_digest.py report.jsonl 1 ship-one.txt
 python3 -m unittest discover -s verification/helm-impacts
 ./gradlew :test --tests '*RangeDigestTest'
 ```
+
+### Timing is mandatory in the Endeavour range (#995, #1005)
+
+On d43040607, the default-gate dedicated command below returned success for both
+full-sized stock pairs. The approach check failed on both recordings. The range
+judge now runs that same timing check for axial pair cases at 30 m/s and above.
+It uses the witness selected for the rest of the report. Missing timing fails
+acceptance. Passing this optimistic tick-level check alone cannot qualify coupling.
+
+```sh
+COLLISION_REPEATS=1 tini -s -- bash scripts/collision-range-smoke.sh endeavour-pair-30 endeavour-pair-100
+python3 verification/endeavour-collisions/measure.py build/reports/runtime/collision-range/feasibility-1797544708809156501.json --check --acceptance
+```
+
+| Recorded closure | First outward tick | Paid ticks | Work by end of approach | Opened / net lost per hull | Depth | Disabled per hull | p95 whole tick |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 30 m/s | 23 | 23–40 | 1.244% | 77 / 66 | 8 | 26 | 76.897 ms |
+| 100 m/s | 33 | 34–232 | 0% | 1,019 / 887 | 30 | 157 | 63.554 ms |
+
+Both ships still registered 10 MN of forward force after each trial. At 100 m/s
+the pair lost 6,206,936,764 J in the physics response. The episode generated
+6,289,469,451 J, consumed 6,206,782,048 J and released 82,687,403 J, with
+82,532,687 J above the response limit and 154,716 J resisted. Nothing remained
+pending. A closed ledger can still represent a failed crash.

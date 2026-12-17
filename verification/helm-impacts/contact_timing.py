@@ -7,11 +7,14 @@ penetration or work balance, and is intended for a single centered pair in isola
 import json, sys
 from collections import defaultdict
 
-def measure(rows):
+def measure(rows, primary=None):
     shift = 0 if rows[0].get("alignedCrushTicks") else 1
     hits = [r for r in rows if r['type']=='collisionWitness' and r.get('reason')=='MEASURED']
-    hit = max(hits, key=lambda r:r['closingSpeed'])
-    assert hit['geometry']=='SHIP' and abs(hit['worldNormal']['z'])>.9999
+    if not hits or (primary is not None and primary not in hits):
+        raise ValueError('no measured primary witness')
+    hit = primary if primary is not None else max(hits, key=lambda r:r['closingSpeed'])
+    if hit['geometry'] != 'SHIP' or abs(hit['worldNormal']['z']) <= .9999:
+        raise ValueError('expected an axial ship witness')
     bodies = [hit['ship'],hit['shipB']]
     frames = defaultdict(dict)
     work = defaultdict(int)
@@ -28,7 +31,8 @@ def measure(rows):
         raise ValueError('no positive crush payment following this contact')
     steps = [(f[bodies[0]], f[bodies[1]]) for n,f in sorted(frames.items())
              if n>=hit['globalStep'] and len(f)==2]
-    assert steps
+    if not steps:
+        raise ValueError("no paired physics samples")
     sign = hit['worldNormal']['z']
     closing = lambda a,b: -sign*(a['velocity'][2]-b['velocity'][2])
     bounce = next((a['tick'] for a,b in steps if closing(a,b)<-0.35),None)
