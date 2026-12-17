@@ -145,6 +145,20 @@ public final class ShipEnvironmentBook {
     }
 
     /**
+     * Every ship the book still holds, in insertion order, including the representative dose.
+     *
+     * @return an immutable copy
+     */
+    public List<EnvironmentStateCodec.Snapshot> records() {
+        List<EnvironmentStateCodec.Snapshot> copy = new ArrayList<>();
+        for (Map.Entry<ShipKey, Held> entry : held.entrySet()) {
+            Held value = entry.getValue();
+            copy.add(new EnvironmentStateCodec.Snapshot(entry.getKey(), value.thermal(), value.dose()));
+        }
+        return List.copyOf(copy);
+    }
+
+    /**
      * Every ship the book still holds, in insertion order.
      *
      * @return an immutable copy

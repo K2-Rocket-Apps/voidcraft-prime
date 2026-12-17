@@ -24,23 +24,24 @@ Tests: `StellarExposureTest`, 13 tests, all successful under `javac --release 17
 
 ## ENV-2 — Server runtime
 
-**Status:** the budgeted book and the versioned codec are on `cursor/environment-ship-book-e277`. Sampling the celestial registry, the world file, the inspect command and the kill switch are not.
+**Status:** the book, codec, stellar field, file store, kill-switch flag and tick runtime are on `cursor/environment-ship-book-e277`. They are not called from the server tick yet. Shield block is still `NONE`.
 
-`ShipEnvironmentBook` walks active ship keys from a rotating cursor and integrates at most `shipsPerTick` ships whose last sample is at least `sampleIntervalTicks` behind. Elapsed ticks become seconds, so a ship sampled every second matches one long step. `EnvironmentStateCodec` writes version 1: ship key, hull and interior millidegrees Celsius, and the representative dose. A newer version is refused. The bytes are not yet a file.
+`StellarField` projects every admitted star through `CelestialRegistry` and skips planets. `EnvironmentRuntime.tick` samples due ships; a pose with `inSpace` false is zero flux and sheds heat. `FileEnvironmentStore` writes `ship-<key>.dat` through `FileReplace` and leaves a newer-version file byte for byte. `EnvironmentSwitch` recognises `-Dvoidcraft.environment=off`. `EnvironmentReport` formats the line the inspect command will print.
 
 Acceptance so far:
 
 - [x] A fleet of four with a budget of two rotates instead of always sampling the lowest keys.
 - [x] Twenty one-second samples match one 20-second step. After 120 seconds at 6.7 solar the hull is WARNING.
 - [x] Leaving the star sheds the stored heat back to comfort.
-- [x] A save round-trips. Version 2 is refused.
-- [ ] Active ships in `voidcraft:space` sampled from `CelestialRegistry`.
-- [ ] `ship-<key>.dat` under `<world>/voidcraft/environment/`, atomic and Windows-safe.
-- [ ] `/voidcraftdev inspect environment <ship>`.
-- [ ] `-Dvoidcraft.environment=off` leaves the book idle.
-- [ ] A restart restores temperatures. Ships outside space shed heat at zero stellar flux.
+- [x] A save round-trips. Version 2 is refused and the file is left byte for byte. A refused replace leaves the previous file.
+- [x] Earth's packed distance from an admitted Sol is one solar constant. A planet adds nothing. Standing on the star is the photosphere.
+- [x] A ship outside space sheds. The kill switch and `enabled=false` sample nothing.
+- [ ] The server tick calls `EnvironmentRuntime` for active ships, and only those in `voidcraft:space` are marked in space.
+- [ ] The world directory is `<world>/voidcraft/environment/`, saved with the book and restored on boot.
+- [ ] `/voidcraftdev inspect environment <ship>` prints `EnvironmentReport`.
+- [ ] Shield protection is still none. That is ENV-3.
 
-Tests: `ShipEnvironmentBookTest`, 4 tests, all successful under the same `javac` and JUnit console run as ENV-1.
+Tests, all successful under `javac --release 17` and `junit-platform-console-standalone` 1.11.4: `ShipEnvironmentBookTest` (4), `StellarFieldTest` (1), `EnvironmentRuntimeTest` (2), `FileEnvironmentStoreTest` (3), `EnvironmentSwitchTest` (1). Gradle still cannot configure; see `docs/environment.md`.
 
 ## ENV-3 — Shield protection
 
