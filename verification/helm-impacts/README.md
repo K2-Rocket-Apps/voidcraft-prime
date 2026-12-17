@@ -70,6 +70,73 @@ multiplayer playthrough is claimed.
 | pairhelm | Two stock Endeavours spawned. Interaction did not open the second helm. | Invalid flight |
 | ridge4, with the ridge change | The pilot climbed to 204 m. The ship flew above the ridge and exceeded 156 m/s. | Miss, no impact |
 
+### Stock horizontal approaches
+
+In pair2 the second ship was unavailable to the pilot. The pair3 and pairfast
+pilots left the stationary target untouched, boarded the other Endeavour and used
+forward throttle. Shield availability was uncontrolled. These runs cannot certify
+the requested shields-down 30 or 100 m/s cases.
+
+* **pair3, standard gravity and 142 m spawn separation**. At callback 16022,
+  the normal closing speed was 26.6973 m/s. Each ship weighed 2,516,200 kg.
+  Along the approach axis, the attacker went from 26.697 to 9.437 m/s and the
+  target from rest to 17.206 m/s. Relative translational energy along that axis
+  fell from 448.33 to 37.97 MJ. That difference omits external work, spin and
+  off-axis velocity. Server tick 647 paid 2,368,000 and 3,200,000 J against
+  1 and 2 cells. By tick 677 the receipts totaled 30,733,334 and 379,783,344 J
+  across 10 and 113 cells. At most 1.36% of this work occurred by the first
+  outward tick. The admission check passes and the timing requirement fails.
+  Collision work through tick 703 averaged 37.06 ms, p95 145.53 ms, max 1,258.91 ms.
+* **pairfast, 1,570 m spawn separation**. Peak observed client forward speed was
+  60.37 m/s. Lateral drift of 13 m at the target produced a 50.55 m/s off-centre
+  hit at callback 25442. Tick 1523 paid 1.6 MJ against one cell. The stronger
+  response six callbacks later slowed the attacker from 48.39 to 29.16 m/s
+  along z. Motion generations 2/2/4 invalidated it. Four receipts paid 6.25 MJ
+  against five cells on B and nothing on A. At 1528 the barrier on A stopped
+  the remaining work. The workspace interrupted recording at pilot tick 1635
+  of 1700. The recovered video contains only the complete frames before that
+  interruption. The stream lost 57 steps after throttle engagement.
+* **Barrier regression**. In the controlled integration test, two identical
+  rams paid 72 MJ at first. A recovering barrier limited one to 72 MJ overall,
+  while the control spent 160 MJ. A committed normal wave now continues against
+  its existing allowance. A new contact and scrape still check the barrier.
+  Authorization and local material and polarization costs remain in the damage
+  path. That is a regression check on the gate. It does not recover lost impulses.
+
+* **retryfast, same helm pilot after the barrier change**. Tick 1303 saw a
+  49.895 m/s strike at callback 27026. The first receipt was 550,000 J on
+  one cell of B. At callback 27104 the attacking ship changed forward speed
+  from 42.01 to −0.35 m/s with a total velocity change of 43.12 m/s. The
+  target barely changed at that step. The 2/2/4 generation mismatch prevents
+  determining whether the larger response came from the ship or the ground.
+  The first pair episode ultimately paid 25,333,336 and 381,591,674 J over
+  2 and 129 cells across 26 receipts. The flight lost one callback during the
+  input period. Different contact conditions prevent attributing the improvement
+  in eventual work solely to the barrier change. The requested speed,
+  shield-off control, continuous evidence and physical coupling still fail.
+
+### Natural terrain and server stalls
+
+* **ridge5, default asynchronous physics**. At watch sample 400 the client
+  displayed +135.098 m/s along z. At sample 450 it displayed −26.718 m/s.
+  The 3,537 ms actuator stall spans a gap at server tick 776, with 125 steps
+  dropped and the buffered batch fenced. Ticks 777 and 778 reported 132 and 12
+  further drops. The whole flight lost 2,052 steps after input. The primary
+  normal speed and loss are unknown. Subsequent contact paid 638,200,004 J across
+  13 hull cells and zero on terrain. A later 9 m/s witness cannot validate the
+  missing strike.
+* **ridge7, synchronized comparison**. Same natural world seed and input sequence,
+  separate test config with synchronizePhysics=true. Different climb and approach.
+  A thread sample showed the server waiting for a chunk during a VS weather
+  occlusion check. No overflow recorded. Callbacks at the ridge included out of
+  envelope and stale refusals. Tick 785 admitted callback 14078 at 162.837 m/s
+  against a rock face with normal (0,0,−1). Forward velocity at that step changed
+  from 162.941 to 153.055 m/s. Tick 786 showed one ground commit of 33,383,335 J
+  over three cells, 28,583,335 J reported as shock, zero terrain work and three
+  stale frames. The client later showed 24.50 m/s along z. The trace ended before
+  the next full receipt window. This is an incomplete ledger. Changing synchronization
+  alone does not qualify the crash. No production server setting was changed.
+
 ### The second impulse
 
 In finalv1 the first near-vertical normal was (0.00032, 0.99820, −0.05995) at
@@ -169,6 +236,23 @@ The following regressions were red before their fixes.
   buried below the surface could cancel the entire first strike. The initial ship
   patch now filters out those cells before the material quote.
 
+### Reproduction and evidence files
+
+The separate evidence archive contains the range JSONL files and filtered client logs.
+The five 12-second excerpts in the diagnostic movie are pair3, finalv1, ridge5, ridge7
+and retryfast, in that order. The synchronized comparison and retries used temporary
+test worlds. Chunk streaming and poor frame rate are visible. These are client captures,
+not final-build demonstrations. The fall is logged from the second ship's console.
+There is no claim that the camera followed the falling ship to the ground.
+
+The archive's ledger CSV files join each batch of HELMSTEP samples to the next
+HELMTRACE game tick. The counters precede planning. The change columns compare only
+adjacent reported ticks. A missing delta is unknown. Multiple steps can share the
+same receipt window. The sample columns give translational kinetic energy and
+component changes in linear momentum from the measured velocities at the sampled
+mass. These include all external forces, omit spin work and do not establish a damage
+budget. HELMHIT is joined by callback. Some legacy logs lack body ids.
+
 ### Checks on the ridge change
 
 The new regression for observed load inside a solid voxel failed before the fix.
@@ -176,9 +260,32 @@ The through-passage control remains refused. A full ridge face and measured reac
 are still required. The targeted Gradle run passed 84 adapter tests, 240 domain tests,
 eight persistence tests, 82 cached model tests and 86 root tests. Formatting, source
 and bytecode boundaries and remapping passed. This is a selected run. The live gate
-itself has eight Python tests including four counterexamples that first passed
+itself has ten Python tests including four counterexamples that first passed
 incorrectly (stale totals, late payment, ground substitution and missing body ids).
-The earlier independent reviews predate these follow-up changes.
+The gate also fails after a physics overrun during flight. Initial world generation
+before controls engage is excluded. The earlier independent reviews predate these follow-up changes.
+
+A stationary keel supported against gravity still has predicted free-fall travel.
+A focused regression counted three unnecessary narrow-phase sweeps in the next
+step. The tracker now revalidates the support state and motion generation, then
+skips the terrain sweep when even the maximum tip speed is quiet at both ends.
+Loss of support and sliding wake the checks. Ship-pair discovery is independent.
+The focused suite with the barrier and resting tests passed all 89 cases.
+
+The subsequent targeted run at cc2f4397c passed 503 Java tests (87 adapter,
+240 domain, 82 model, eight persistence, 86 root), including cached results.
+The 33 range, five Endeavour and ten helm analysis tests passed. The separate
+live and timing gates remain red. An interrupted earlier run lost its process
+reaper during SystemProcessRunnerTest. A later format check caught a long test
+line. Both passed on rerun. The archive contains driverchecks with the Java
+selection, test XML and intermediate failure logs.
+
+```sh
+python3 -m unittest discover -s scripts -p 'test_collision*.py'
+python3 -m unittest discover -s verification/endeavour-collisions
+python3 -m unittest discover -s verification/helm-impacts
+tini -s -- ./gradlew --offline --no-daemon --max-workers=3 --console=plain build --continue
+```
 
 ## Acceptance still required
 
