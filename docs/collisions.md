@@ -683,7 +683,12 @@ Set `gate.terrainDeformation=true` in `config/voidcraft-collision.properties` to
 Leave it off on servers whose land claims do not veto anonymous actors through Fabric's before-break event.
 A player-placed stone block is indistinguishable from natural stone. Protect builds even when made of plain rock.
 
-The opening ground slice and new slide witnesses can spend work on world cells. Each clipped hull column
+The opening ground slice and new slide witnesses can spend work on world cells. Several physics steps
+can arrive together. If they include both the strike and separation, the first slice may still share the
+measured work with the ground during that same server tick. After separation, a later tick, another slice
+or a sliding contact cannot start a new excavation from that observation.
+
+Each clipped hull column
 traces its centroid from contact along one 60 Hz step of pre-response point motion. Leading columns go first
 so a trailing column cannot hide fresh rock ahead. A pitched hull may leave air between a
 column centre and the first contact plane. A rotated hull can supply the separating axis even when

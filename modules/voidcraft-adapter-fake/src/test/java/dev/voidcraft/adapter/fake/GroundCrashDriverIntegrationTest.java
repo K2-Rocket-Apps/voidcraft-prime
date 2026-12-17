@@ -197,6 +197,46 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void aWholeResponseInsideOneServerTickStillSharesItsOpeningWorkWithStone() {
+        // Flight 16 recorded admission, separation and the opening receipt in tick 326.
+        Rig rig = excavator(120);
+        rig.clearWithinReport = true;
+        rig.crash();
+        assertTrue(rig.episodeOrRecent().separated());
+        rig.tick();
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(18 * 256_000L, slice.consumedB());
+        assertEquals(slice.consumedA() + slice.consumedB(), rig.episodeOrRecent().ledger().consumed());
+        assertEquals(18, rig.dug.size());
+    }
+
+    @Test
+    void evenAnOpeningStrikeThatAlreadyClearedMustRespectALateVeto() {
+        Rig rig = excavator(120);
+        rig.clearWithinReport = true;
+        rig.crash();
+        rig.driver.resolve(rig.world.tick());
+        assertTrue(rig.dug.isEmpty());
+        rig.denied.add(new BlockCell(0, 63, 0));
+        rig.driver.commit(rig.world.tick());
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(16 * 256_000L, slice.consumedB());
+        assertEquals(2 * 256_000L, slice.refused());
+        assertTrue(!rig.dug.contains(new BlockCell(0, 62, 0)));
+    }
+
+    @Test
+    void aSeparatedContactCannotExcavateReplacementGroundOnALaterTick() {
+        Rig rig = excavator(120);
+        rig.clearWithinReport = true;
+        rig.crash();
+        assertTrue(rig.episodeOrRecent().separated());
+        rig.world.advanceTick();
+        rig.tick();
+        assertTrue(rig.dug.isEmpty());
+    }
+
+    @Test
     void aTwoMetreIntrusionPaysForTwoLayersOfRockInsideTheActualKeel() {
         Rig rig = excavator(120);
         rig.crash();
@@ -889,6 +929,8 @@ class GroundCrashDriverIntegrationTest {
             bindDriver();
         }
 
+        private boolean clearWithinReport;
+
         void crash() {
             crash(0);
         }
@@ -938,8 +980,15 @@ class GroundCrashDriverIntegrationTest {
                         CollisionWitnessTracker.Reason.MEASURED, callback + 1, handle, Optional.empty(),
                         Optional.of(hit)));
             }
+            var poses = new ArrayList<CollisionWitnessTracker.Pose>();
+            if (clearWithinReport) {
+                for (int i = 2; i <= 4; i++) {
+                    poses.add(new CollisionWitnessTracker.Pose(FRAME.dimension(), callback + i, callback + i,
+                            handle, FRAME, false, true));
+                }
+            }
             book.observe(new CollisionWitnessTracker.Report(results, Map.of(), 0, 0, 0, 0, 0, List.of(), 0,
-                    0, List.of()), world.tick().tick(), config, key -> true);
+                    0, poses), world.tick().tick(), config, key -> true);
         }
 
         /** Issue #676 (C9): the hull slides along the ground in +x, pressed down by its own weight. */

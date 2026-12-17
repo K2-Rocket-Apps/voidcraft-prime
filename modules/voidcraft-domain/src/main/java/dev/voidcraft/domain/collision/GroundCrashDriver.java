@@ -190,9 +190,13 @@ public final class GroundCrashDriver {
     }
 
     private long hullShare(EpisodeRecord episode, CollisionWitness witness, ContactPatch patch, long available,
-            GroundContactColumns.Footprint footprint) {
+            GroundContactColumns.Footprint footprint, long now) {
         var settings = config.get();
-        if (terrain == null || episode.separated() || settings.calibration().isEmpty()
+        // Several physics steps can arrive together. A measured strike that also cleared
+        // in this report shares its opening work with both surfaces. Never start a cut
+        // for an old separated contact or for slip after the normal load has gone.
+        boolean opening = !patch.scrape() && episode.openedTick() == now && episode.slices().isEmpty();
+        if (terrain == null || (episode.separated() && !opening) || settings.calibration().isEmpty()
                 || !settings.allows(CollisionGate.TERRAIN_DEFORMATION, episode.id().dimension())) {
             return available;
         }
@@ -385,7 +389,7 @@ public final class GroundCrashDriver {
         if (budget <= 0) {
             return scrapeMiss("no slide work since the crush");
         }
-        budget = hullShare(episode, witness, patch, budget, footprint);
+        budget = hullShare(episode, witness, patch, budget, footprint, tick.tick());
         cursors.put(episode.id(), planner.get().start(episode, patch, revision.orElseThrow(), new Joules(budget),
                 Joules.ZERO));
         scrapes++;
@@ -644,7 +648,7 @@ public final class GroundCrashDriver {
         if (share > 0) {
             shockShares.put(episode.id(), share);
         }
-        long hull = hullShare(episode, witness, patch, pending - share, footprint);
+        long hull = hullShare(episode, witness, patch, pending - share, footprint, now);
         var cursor = planner.start(episode, patch, revision.orElseThrow(), new Joules(hull), Joules.ZERO);
         cursors.put(episode.id(), cursor);
         return cursor;

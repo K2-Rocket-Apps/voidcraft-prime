@@ -1453,3 +1453,21 @@ removal-only poses, mismatched incarnations, drift and incoming motion
 cannot prove free flight. The original receipts and outstanding
 obligations stay with their original episode. Ground continuation is
 unchanged. Replay with MassFeedbackLedgerTest and CollisionWitnessTrackerTest.
+
+### Strike and clearance in one game tick (#1008)
+
+Ridge flight 16 measured 131.676 m/s at callback 39170. Tick 326 recorded
+an opening balance of 45,017,911,968 J, then separation, then a first
+receipt of 129,333,342 J on the ship and zero on terrain. The ground
+driver rejected all separated episodes before examining the material.
+GroundCrashDriverIntegrationTest reproduces the callback order with a
+known stone floor. The first run spent zero of the expected 4,608,000 J.
+Test the same-tick opening, a veto between reservation and commit, and
+a later tick with replacement ground. Keep the normal cost, pressure,
+protection and work accounting checks. The stone fixture isolates the
+ordering defect. It cannot identify the material in the original flight.
+
+The next Survival flight on 7be27376b missed the impact earlier. At callback
+41156, forward speed fell from 136.895 to 50.547 m/s. Mass stayed at
+7,265,200 kg. No witness reached the driver at that callback. This still
+fails the mandatory live mountain check.
