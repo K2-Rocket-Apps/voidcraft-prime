@@ -924,7 +924,8 @@ public final class CollisionWitnessTracker {
                 reach += CollisionSweep.EPSILON;
                 double widest = reach;
                 for (var cell : right) {
-                    widest = Math.max(widest, coordinate(cell.bounds.max(), axis) - coordinate(cell.bounds.min(), axis));
+                    widest = Math.max(widest,
+                            coordinate(cell.bounds.max(), axis) - coordinate(cell.bounds.min(), axis));
                 }
                 // Each right interval, expanded by the largest left span, covers at most
                 // eight row widths. The fixed row count bounds storage at eight bytes per
