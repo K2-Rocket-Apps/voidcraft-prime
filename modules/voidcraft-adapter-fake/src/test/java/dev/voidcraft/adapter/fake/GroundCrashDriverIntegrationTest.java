@@ -138,6 +138,65 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void simultaneousSeparatedKeelContactsShareTheOpeningWorkAndBothReachStone() {
+        Rig single = excavator(120);
+        single.crash();
+        single.tick();
+        for (double slope : new double[] {0, .000076}) {
+            Rig rig = excavator(120);
+            rig.extra = 2;
+            rig.slope = slope;
+            rig.crash();
+            rig.tick();
+            var event = rig.episodeOrRecent();
+            assertEquals(2, event.patches().size());
+            assertEquals(single.episodeOrRecent().ledger().generated(), event.ledger().generated());
+            assertTrue(rig.dug.contains(new BlockCell(2, 63, 0)), rig.dug::toString);
+            assertTrue(rig.dug.contains(new BlockCell(2, 62, 0)));
+            assertEquals(20, rig.dug.size());
+            var slice = event.slices().get(0);
+            assertEquals(20 * 256_000L, slice.consumedB());
+            assertEquals(slice.consumedA() + slice.consumedB(), event.ledger().consumed());
+        }
+    }
+
+    @Test
+    void revalidatedEarlierRidgeEntrySharesOnlyItsConfirmedResponse() {
+        Rig rig = excavator(120);
+        rig.extra = 2;
+        rig.previousEntry = true;
+        rig.slope = .000076;
+        rig.crash();
+        rig.tick();
+        var event = rig.episodeOrRecent();
+        assertEquals(2, event.patches().size());
+        assertTrue(rig.dug.contains(new BlockCell(2, 63, 0)), rig.dug::toString);
+        assertEquals(20 * 256_000L, event.slices().get(0).consumedB());
+    }
+
+    @Test
+    void aProtectedExtraContactDoesNotSpendItsRayOrPermitExcavationBehindIt() {
+        Rig rig = excavator(120);
+        rig.extra = 2;
+        rig.denied.add(new BlockCell(2, 63, 0));
+        rig.crash();
+        rig.tick();
+        assertEquals(18, rig.dug.size());
+        assertTrue(!rig.dug.contains(new BlockCell(2, 62, 0)));
+        assertEquals(18 * 256_000L, rig.episodeOrRecent().slices().get(0).consumedB());
+    }
+
+    @Test
+    void anotherWitnessOnAnAlreadyMeasuredColumnCannotWidenTheExcavation() {
+        Rig rig = excavator(120);
+        rig.extra = 1;
+        rig.crash();
+        rig.tick();
+        assertEquals(18, rig.dug.size());
+        assertEquals(18 * 256_000L, rig.episodeOrRecent().slices().get(0).consumedB());
+    }
+
+    @Test
     void aTwoMetreIntrusionPaysForTwoLayersOfRockInsideTheActualKeel() {
         Rig rig = excavator(120);
         rig.crash();
@@ -837,6 +896,9 @@ class GroundCrashDriverIntegrationTest {
         private boolean hullNormal;
         private double tilt;
         private double shift;
+        private int extra;
+        private boolean previousEntry;
+        private double slope;
         private double offset = .25;
 
         void crash(double rebound) {
@@ -860,7 +922,23 @@ class GroundCrashDriverIntegrationTest {
             var result = new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,
                     CollisionWitnessTracker.Reason.MEASURED, callback + 1, handle, Optional.empty(),
                     Optional.of(witness));
-            book.observe(new CollisionWitnessTracker.Report(List.of(result), Map.of(), 0, 0, 0, 0, 0, List.of(), 0,
+            var results = new java.util.ArrayList<CollisionWitnessTracker.Result>();
+            results.add(result);
+            if (extra != 0) {
+                var at = new ModelPoint(extra + .5, 0, .5);
+                var up = new WorldVector(slope, Math.sqrt(1 - slope * slope), 0);
+                var start = previousEntry ? sample(props, velocity, callback - 1) : before;
+                var second = new CollisionWitness.Body(start, before, after, frame, new BlockCell(extra, 0, 0),
+                        at, frame.toModel(up), velocity, body.derivedImpulse());
+                var hit = new CollisionWitness(FRAME.dimension(), second,
+                        new CollisionWitness.Terrain(new BlockCell(extra, 63, 0), 1), frame.toWorld(at),
+                        up, .5, -velocity.dot(up), Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                        witness.engine(), witness.provenance(), 0);
+                results.add(new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,
+                        CollisionWitnessTracker.Reason.MEASURED, callback + 1, handle, Optional.empty(),
+                        Optional.of(hit)));
+            }
+            book.observe(new CollisionWitnessTracker.Report(results, Map.of(), 0, 0, 0, 0, 0, List.of(), 0,
                     0, List.of()), world.tick().tick(), config, key -> true);
         }
 

@@ -831,6 +831,62 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void anEmbeddedLeadingSweepCannotHideADistinctLoadedColumnLaterInTheStep() {
+        // Ridge 13, 131.93 m/s. The first sweep was from a cell already in the terrain.
+        embeddedLead(3.1, 99);
+        var hit = onlyWitness();
+        assertEquals(new BlockCell(0, 0, 4), hit.bodyA().cell());
+        assertEquals(geometry.stern, ((CollisionWitness.Terrain) hit.bodyB()).cell());
+        assertEquals(132, hit.closingSpeed(), 1e-6);
+    }
+
+    @Test
+    void twoEmbeddedLeadingCellsCannotSuppressTheIndependentContact() {
+        geometry.parallelBacking = true;
+        embeddedLead(3.1, 99);
+        assertEquals(geometry.stern, ((CollisionWitness.Terrain) onlyWitness().bodyB()).cell());
+    }
+
+    @Test
+    void anEmbeddedLeadAndAnUnreachedSecondFaceDoNotProveContact() {
+        embeddedLead(2.5, 99);
+        assertReason(Reason.INITIAL_OVERLAP);
+    }
+
+    @Test
+    void anEmbeddedLeadAndAnUnresistedSecondFaceDoNotProveContact() {
+        embeddedLead(3.5, 132);
+        assertReason(Reason.INITIAL_OVERLAP);
+    }
+
+    @Test
+    void anAlternativeColumnCannotBypassALoadFreeze() {
+        embeddedLead(3.1, 99, true);
+        assertReason(Reason.LOAD_FREEZE);
+    }
+
+    private void embeddedLead(double end, double speed) {
+        embeddedLead(end, speed, false);
+    }
+
+    private void embeddedLead(double end, double speed, boolean frozen) {
+        var hull = new java.util.HashMap<>(Map.of(HULL, PLATE, new BlockCell(0, 0, 4), PLATE));
+        if (geometry.parallelBacking) { hull.put(new BlockCell(0, 0, -1), PLATE); }
+        var other = world.directory().resolve(world.addShip(frame(1.3), MASS, hull)).orElseThrow();
+        surfaces.demand(other.ship(), new TickStamp(2));
+        surfaces.tick(new TickStamp(2));
+        geometry.broad = true;
+        geometry.stern = new BlockCell(4, 0, 4);
+        geometry.backing = 3;
+        offer(1, List.of(body(other, 1, 1.3, 132)));
+        var after = body(other, 2, end, speed);
+        offer(2, List.of(new CollisionStepRing.Body(after.sample(), after.deltaSeconds(), after.fixed(),
+                after.sleeping(), frozen, after.unmodelledForces(), after.motionGeneration(),
+                after.knownLinearAcceleration())));
+        run();
+    }
+
+    @Test
     void alreadyEmbeddedCellCannotCreateAnImpactWithItsBacking() {
         geometry.backing = 3;
         offer(1, 1.3, 15);
@@ -1063,6 +1119,7 @@ final class CollisionWitnessTrackerTest {
         private boolean ridge;
         private int voidAt = -1;
         private int backing = -1;
+        private boolean parallelBacking;
         private BlockCell stern;
         /** Issue #651: the floor's section reported as a region far larger than the per-tick query budget. */
         private boolean wideSection;
@@ -1076,7 +1133,12 @@ final class CollisionWitnessTrackerTest {
 
         @Override
         public ShipResult<List<BlockRegion>> terrainSections(DimensionKey dimension, BlockRegion query, int limit) {
-            if (stern != null) { return ShipResult.of(List.of(BlockRegion.of(stern), BlockRegion.of(WALL))); }
+            if (stern != null) {
+                var ridge = backing < 1 ? BlockRegion.of(WALL)
+                        : BlockRegion.between(WALL, new BlockCell(backing, 0, 0));
+                if (parallelBacking) { ridge = BlockRegion.between(new BlockCell(2, 0, -1), ridge.max()); }
+                return ShipResult.of(List.of(BlockRegion.of(stern), ridge));
+            }
             if (rock != null) { return ShipResult.of(List.of(rock)); }
             if (!resident) {
                 return ShipResult.unavailable(FaultCode.REGION_NOT_RESIDENT);
@@ -1106,6 +1168,9 @@ final class CollisionWitnessTrackerTest {
             boolean ground = floor && cell.y() == -1 && cell.z() == 0 && Math.abs(cell.x()) <= 4;
             if (ridge && cell.y() == 0 && cell.z() == 0 && cell.x() >= 2 && cell.x() <= 27) {
                 return new Cell(cell.x() == voidAt ? Shape.EMPTY : Shape.FULL_CELL, 1);
+            }
+            if (parallelBacking && cell.y() == 0 && cell.z() == -1 && (cell.x() == 2 || cell.x() == 3)) {
+                return new Cell(Shape.FULL_CELL, 1);
             }
             if (cell.equals(stern)) { return new Cell(Shape.FULL_CELL, 1); }
             boolean backed = backing > 0 && cell.equals(new BlockCell(backing, 0, 0));

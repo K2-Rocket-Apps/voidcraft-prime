@@ -25,7 +25,7 @@ import java.util.Optional;
 public final class ContactPatch {
     public static final int MAX_CELLS = CollisionCaps.CELLS_CEILING;
     public static final double MAX_DEPTH_METRES = 64;
-    private static final double MAX_RADIUS_METRES = 128;
+    static final double MAX_RADIUS_METRES = 128;
     static final Comparator<BlockCell> CELL_ORDER = Comparator.comparingInt(BlockCell::x)
             .thenComparingInt(BlockCell::y).thenComparingInt(BlockCell::z);
 

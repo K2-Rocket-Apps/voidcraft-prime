@@ -1163,33 +1163,44 @@ public final class CollisionWitnessTracker {
 
         // A glancing corner can leave the surface while a different column takes
         // the reaction. Never turn a rejected entry into a hit on its own backing.
-        private void checkOtherColumns(Patch first, CollisionConfig config) {
-            if (alternatives == null || !matched.isEmpty() || !work.roomFor(1)) { return; }
-            var normal = first.sweep.normal();
-            double speed = -pointVelocity(a, first.sweep.point(), first.sweep.fraction()).dot(normal);
-            if (speed > config.caps().maxImpactSpeed()) { return; }
+        private boolean checkOtherColumns(List<Patch> rejected, CollisionConfig config) {
+            if (alternatives == null || !matched.isEmpty() || !work.roomFor(1)
+                    || readiness(a) != null || phantomSpin(a, rejected)) { return false; }
+            for (var first : rejected) {
+                var sweep = first.sweep;
+                double speed = -pointVelocity(a, sweep.point(), sweep.fraction()).dot(sweep.normal());
+                if (speed > config.caps().maxImpactSpeed()) { return false; }
+            }
             var ordered = new ArrayList<>(alternatives);
             ordered.sort(ARRIVAL);
             for (var p : ordered) {
                 var hit = p.sweep;
-                if (hit.fraction() <= first.sweep.fraction() + SIMULTANEOUS_FRACTION_TOLERANCE
-                        || hit.normal().dot(normal) < 0.95 || p.a.at.equals(first.a.at)
-                        || supportWorld != null && seam(p, supportWorld.at.y()) || alreadyEmbedded(p)) {
-                    continue;
-                }
-                var offset = p.b.at.centreInModel().minus(first.b.at.centreInModel());
-                var separation = new WorldVector(offset.x(), offset.y(), offset.z()).cross(normal);
-                if (separation.length() < 1) { continue; }
+                if (supportWorld != null && seam(p, supportWorld.at.y()) || alreadyEmbedded(p)
+                        || !independent(p, rejected)) { continue; }
                 var velocity = pointVelocity(a, hit.point(), hit.fraction());
                 double closing = -velocity.dot(hit.normal());
                 if (closing <= MIN_WALL_SPEED || closing > config.caps().maxImpactSpeed()
                         || CollisionResponse.classify(closing, a.deltaVelocity, WorldVector.ZERO, hit.normal(),
                                 a.before.fixed(), true) != CollisionResponse.MEASURED
                         || !reachesContact(a, null, hit, true) || !loadedAtFace(a, a, p, work)) { continue; }
-                // The rejected corner already passed readiness for this body and step.
                 recordMeasured(a, null, a, null, p, velocity, WorldVector.ZERO, closing, work);
-                return;
+                return true;
             }
+            return false;
+        }
+
+        private static boolean independent(Patch next, List<Patch> rejected) {
+            for (var first : rejected) {
+                var normal = first.sweep.normal();
+                if (next.sweep.fraction() <= first.sweep.fraction() + SIMULTANEOUS_FRACTION_TOLERANCE
+                        || next.sweep.normal().dot(normal) < 0.95 || next.a.at.equals(first.a.at)) {
+                    return false;
+                }
+                var offset = next.b.at.centreInModel().minus(first.b.at.centreInModel());
+                var separation = new WorldVector(offset.x(), offset.y(), offset.z()).cross(normal);
+                if (separation.dot(separation) < 1) { return false; }
+            }
+            return true;
         }
 
         private void finishContacts(CollisionConfig config, List<Patch> measured) {
@@ -1205,6 +1216,13 @@ public final class CollisionWitnessTracker {
             }
             if (contactWithoutHit == Reason.INITIAL_OVERLAP) {
                 if (b == null) {
+                    // The first wave may consist entirely of an already embedded hull crossing
+                    // its backing. It supplies no load. Keep looking for an independent, reached
+                    // column in the bounded sweep set, subject to the same response and rock tests.
+                    if (!patches.isEmpty() && alternatives != null && patches.stream().allMatch(this::alreadyEmbedded)
+                            && checkOtherColumns(patches, config)) {
+                        return;
+                    }
                     patches.removeIf(this::alreadyEmbedded);
                 } else if (matched.isEmpty()) {
                     // A newly swept layer may be struck while the original two cells still overlap.
@@ -1255,7 +1273,7 @@ public final class CollisionWitnessTracker {
             for (var patch : patches) {
                 var reason = admit(a, b, a, b, patch, config, work);
                 if (b == null && patches.size() == 1 && reason == Reason.OUT_OF_ENVELOPE) {
-                    checkOtherColumns(patch, config);
+                    checkOtherColumns(patches, config);
                 }
                 if (reason == Reason.NO_RESPONSE) {
                     awaitingResponse.add(patch);

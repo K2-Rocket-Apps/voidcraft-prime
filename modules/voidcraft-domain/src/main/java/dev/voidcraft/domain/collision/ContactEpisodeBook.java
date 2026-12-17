@@ -137,7 +137,12 @@ public final class ContactEpisodeBook {
 
     /** The original evidence and selected solution, retained without recalculating contact physics. */
     public record Diagnostic(CollisionWitness witness, Optional<ContactTrace> trace,
-            Optional<ContactSolution.Refused> refusal, int totalPatches, ImpactBudget.Limit limit) { }
+            Optional<ContactSolution.Refused> refusal, int totalPatches, ImpactBudget.Limit limit,
+            List<CollisionWitness> terrainWave) {
+        public Diagnostic {
+            terrainWave = List.copyOf(terrainWave);
+        }
+    }
 
     /** A transition carries the stable identity even when no episode snapshot has been published yet. */
     public record TransitionNotice(EpisodeId episode, EpisodeRecord.Transition transition) { }
@@ -759,21 +764,24 @@ public final class ContactEpisodeBook {
             return false;
         }
         List<EpisodeRecord.Patch> patches = new ArrayList<>();
+        List<CollisionWitness> terrainWave = new ArrayList<>();
         long best = -1;
         boolean edge = true;
         ContactTrace.Basis basis = ContactTrace.Basis.NOT_CLOSING;
         CollisionWitness selected = opening;
         ContactSolution selectedSolution = null;
         for (CollisionWitness witness : impacts) {
-            if (patches.size() < EpisodeRecord.MAX_PATCHES) {
-                patches.add(patch(witness));
-            }
+            boolean retained = patches.size() < EpisodeRecord.MAX_PATCHES;
+            if (retained) { patches.add(patch(witness)); }
             ContactSolution solution = ContactMath.solve(witness, RESTITUTION);
             if (selectedSolution == null) {
                 selectedSolution = solution;
             }
             if (solution instanceof ContactSolution.Solved solved) {
                 long work = solved.trace().ledger().authorizedJoules().value();
+                if (work > 0 && pair.b.isEmpty() && retained) {
+                    terrainWave.add(witness);
+                }
                 boolean onEdge = seam(witness);
                 boolean preferFace = work > 0 && best > 0 && edge != onEdge;
                 if (preferFace ? onEdge : work <= best) { continue; }
@@ -789,7 +797,11 @@ public final class ContactEpisodeBook {
         // is as likely past the cap as inside it. It takes the last kept slot; the opening patch stays first.
         EpisodeRecord.Patch chosen = patch(selected);
         if (!patches.contains(chosen)) {
-            patches.set(patches.size() - 1, chosen);
+            var evicted = patches.set(patches.size() - 1, chosen);
+            if (pair.b.isEmpty()) {
+                terrainWave.removeIf(hit -> patch(hit).equals(evicted));
+                terrainWave.add(selected);
+            }
         }
         EpisodeId id = new EpisodeId(opening.dimension(), pair.a, pair.b, generation, nextOrdinal++,
                 at.callback(), opening.bodyA().cell());
@@ -798,7 +810,7 @@ public final class ContactEpisodeBook {
                 selectedSolution instanceof ContactSolution.Solved solved ? Optional.of(solved.trace())
                         : Optional.empty(),
                 selectedSolution instanceof ContactSolution.Refused refused ? Optional.of(refused) : Optional.empty(),
-                impacts.size(), sharing));
+                impacts.size(), sharing, terrainWave));
         opened.epochGeneration = generation;
         opened.authorization = authorizations.classify(pair.a, pair.b, selected.closingSpeed(), tilt(selected), tick);
         opened.closingSpeed = selected.closingSpeed();

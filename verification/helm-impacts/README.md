@@ -1295,3 +1295,29 @@ terrain edits consumed 632,200 J. The ledger released 2,828,746,349 J
 above the response ceiling and 252,458 J as resisted. No energy
 remained pending or reserved. The run failed the reversal, separation
 and physics continuity checks. It does not demonstrate a gameplay fix.
+
+### Independent contacts on the same terrain impact (#1008)
+
+Two failures from full Endeavour 5 helm flights have separate regressions.
+
+* Flight 12 retained two measured contacts but used only the bow. Replaying
+  both sweeps against the recorded ship and the same-seed terrain survey
+  yields 0.0822 m² at the bow and a separate 0.0961 m² at the wing. The
+  crash driver now tests disjoint aligned hull paths on the same response.
+  Each terrain path uses its own pose and velocity. The episode still
+  credits one energy source. The integration test checks both edits,
+  accounting, duplicate columns and terrain protection.
+* Flight 13 turned from +131.93 to +99.10 m/s forward and gained 31.75 m/s
+  upward velocity. No witness, episode or edits were recorded. In the
+  full-size reconstruction an already embedded leading patch hid an
+  independent later contact. The tracker now checks the bounded candidate
+  set when all leading patches are embedded. It excludes the backing
+  behind every rejected patch. The replay used representative inertia,
+  full cubes and an earlier terrain survey because the actual region
+  files were empty. It recovered a candidate on spruce leaves. It cannot
+  identify which material carried the native impulse.
+
+Run the same tests above including GroundCrashDriverIntegrationTest and
+CollisionWitnessTrackerTest. The two measured areas and the alternative
+contact are replay results. Both original flights failed live acceptance.
+The native solver still controls the motion.

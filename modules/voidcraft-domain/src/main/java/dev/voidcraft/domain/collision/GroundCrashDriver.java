@@ -575,7 +575,7 @@ public final class GroundCrashDriver {
             return null;
         }
         CollisionWitness witness = diagnostic.get().witness();
-        var footprint = columns.footprint(witness);
+        var footprint = columns.opening(witness, diagnostic.get().terrainWave());
         List<ContactPatch.Column> measured = footprint.columns();
         if (measured.isEmpty()) {
             finish(episode.id(), now, "no measured footprint at " + witness.bodyA().cell() + " point "

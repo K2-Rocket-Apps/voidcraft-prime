@@ -68,21 +68,13 @@ public final class TerrainFracture {
     }
 
     /** Each footprint centroid sweeps its pre-response velocity for the same step as GroundContactColumns.
-     * With nine columns, each covering at most nine tiles, at most 81 * (4 + ceil(sqrt(3) * 5)) cells
+     * With up to 16 columns, each covering at most nine tiles, at most 144 * (4 + ceil(sqrt(3) * 5)) cells
      * can intersect. Charge full cells. Never let a grazing contact discount the cost of a whole block.
      */
     Plan plan(ContactPatch patch, CollisionWitness witness, long available, int limit,
             GroundContactColumns.Footprint footprint) {
-        var velocity = witness.bodyA().preContactPointVelocity();
-        double speed = velocity.length();
-        if (!(speed > 0 && speed <= CollisionCaps.SPEED_CEILING) || available <= 0
-                || !patch.episode().terrain() || velocity.dot(witness.normal()) > 0
-                || velocity.dot(witness.normal()) == 0 && (!patch.scrape()
-                || !(SlideMeasure.of(witness).normalForceNewtons() > 0))) {
-            return Plan.NONE;
-        }
-        var direction = new ModelVector(velocity.x(), velocity.y(), velocity.z()).scaled(1 / speed);
-        double travel = speed * GroundContactColumns.STEP_SECONDS;
+        if (available <= 0 || !patch.episode().terrain()) { return Plan.NONE; }
+        var primaryVelocity = witness.bodyA().preContactPointVelocity();
         var claimed = new HashSet<BlockCell>();
         var paths = new ArrayList<List<Cell>>();
         long total = 0;
@@ -91,22 +83,30 @@ public final class TerrainFracture {
         // start cell and stops its ray before it can reach fresh ground, but only for one sign of slip.
         var columns = new ArrayList<>(footprint.terrain(patch.columns()));
         columns.sort(java.util.Comparator.comparingDouble(column ->
-                -column.centroid().minus(witness.point()).dot(velocity)));
+                -column.centroid().minus(witness.point()).dot(primaryVelocity)));
         for (var column : columns) {
+            var hit = footprint.sources().getOrDefault(column.exterior(), witness);
+            var velocity = hit.bodyA().preContactPointVelocity();
+            double speed = velocity.length();
+            if (!(speed > 0 && speed <= CollisionCaps.SPEED_CEILING) || velocity.dot(hit.normal()) > 0
+                    || velocity.dot(hit.normal()) == 0 && (!patch.scrape()
+                    || !(SlideMeasure.of(hit).normalForceNewtons() > 0))) { continue; }
+            var direction = new ModelVector(velocity.x(), velocity.y(), velocity.z()).scaled(1 / speed);
+            double travel = speed * GroundContactColumns.STEP_SECONDS;
             var source = materials.hullMaterial(patch.target(), column.exterior()).value();
             if (source.isEmpty() || !(catalog.resolve(source.get(), false) instanceof Deformable hull)) {
                 continue;
             }
             var at = column.centroid();
-            if (patch.scrape() && velocity.dot(witness.normal()) == 0) {
-                at = at.plus(witness.normal().scaled(-1e-7));
+            if (patch.scrape() && velocity.dot(hit.normal()) == 0) {
+                at = at.plus(hit.normal().scaled(-1e-7));
             }
             // A tilted hull touches at an edge. Its column centroid can still be on the
             // air side of the measured plane. Count that approach against the original
             // travel. Never skip air behind the plane or after entering the first solid.
-            double approach = -velocity.dot(witness.normal()) / speed;
+            double approach = -velocity.dot(hit.normal()) / speed;
             double clearance = approach > 0 && !patch.scrape()
-                    ? clearance(witness, at, direction, approach) : 0;
+                    ? clearance(hit, at, direction, approach) : 0;
             var entry = new ModelPoint(at.x(), at.y(), at.z());
             var start = new BlockCell(inside(at.x(), direction.x()), inside(at.y(), direction.y()),
                     inside(at.z(), direction.z()));
