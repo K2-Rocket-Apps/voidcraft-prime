@@ -828,6 +828,7 @@ public final class CollisionWitnessTracker {
             if (cellsA.isEmpty() || cellsB.isEmpty()) {
                 return;
             }
+            var sweepPair = new CollisionSweep.CellPair(a.motion, motionB);
             var ordered = new ArrayList<>(cellsB);
             // A long keel presented broadside can exhaust the entire pair budget on disjoint z rows
             // when sweeping along x. Use the widest distribution of cell origins for this pair.
@@ -862,8 +863,7 @@ public final class CollisionWitnessTracker {
                         fail(Reason.BUDGET);
                         return;
                     }
-                    var sweep = CollisionSweep.first(
-                            a.motion, BlockRegion.of(left.at), motionB, BlockRegion.of(right.at));
+                    var sweep = sweepPair.first(left.at, right.at);
                     switch (sweep.status()) {
                         case HIT -> {
                             if (left.geometry.shape() != CollisionGeometryPort.Shape.FULL_CELL

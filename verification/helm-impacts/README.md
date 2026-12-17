@@ -600,6 +600,48 @@ two original playback fixtures. The experimental handoff still failed.
 Edit latency p95 was 424 ms. The slowest batch alone took 168.57 ms.
 Neither a reversal nor empty edit queues suffice as handoff criteria.
 
+## Sweeping the remaining hulls (#995, #1005)
+
+Two measured stock Endeavour poses in clearance.json still intersect after
+the ship edits complete. Repeated sweeps on those ships cost server time.
+During a separate automated helm experiment (helmturn8), a 5 ms sampler
+recorded 832 stacks within CollisionWitnessTracker.discover after the last
+tick with edits. 140 included the nested hypotenuse calculation for a box.
+These counts reflect sampling in a diagnostic client, not direct timings.
+
+The microbenchmark selects both sets of voxel centres at most 1.8 m apart
+from clearance.json. Each pose is the earlier endpoint of HELMSTEP, so the
+velocities are from the previous physics callback in the same dimension.
+It times only the resulting list of unit cell sweeps. Original 2476de96b and
+the optimized path ran in separate JVMs. Allocation is the median current
+thread byte count per pass over seven groups of 80 passes, after four warmup
+groups. The regression required at least 10% less allocation on each list
+and identical serialized results. The unchanged baseline failed at 100%
+of original allocation. The optimized code shares the two initial bases and
+the separating axes within one pair scan. It rebuilds the axes after rotation
+and uses the original rounded half-diagonal for a unit cell.
+
+| Recorded body pair | Near pairs | Original bytes | Optimized bytes |
+|---|---:|---:|---:|
+| helmturn1 | 2,204 | 2,940,336 | 1,036,376 |
+| helmturn2 | 445 | 571,048 | 204,824 |
+
+Both snapshots yielded only misses or initial overlaps. A second comparison
+used those same cells with 24 other translation and rotation combinations
+per pose. All 66,225 results including the two original lists matched, with
+8,100 hits. Those extra motions are arithmetic tests. The permanent
+CollisionSweepTest compares the cell path to individual region sweeps for
+each result field, including time, contact point and normal.
+
+A separate time-sliced writer in the isolated solver illustrates why the
+server timing gate remains open. In helmturn7, all 2,083 edits drained in
+order. The slowest edit batch took 25.36 ms. All 16 server ticks that
+applied edits exceeded 50 ms. Only 47 target and 41 pilot ship blocks had
+opened by the last inward sample. Failure to edit latency p95 was 2.06 s.
+The two bodies remained interlocked with 371 compressed box intersections.
+The prototype, experimental writer and pair filter stay outside gameplay.
+These measurements establish neither normal flight nor fleet performance.
+
 ## Acceptance still required
 
 | Area | Required evidence before release |
