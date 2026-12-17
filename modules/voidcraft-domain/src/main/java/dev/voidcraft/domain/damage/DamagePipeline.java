@@ -249,7 +249,7 @@ public final class DamagePipeline {
      * @return the view the resolve and the split observation share
      */
     public CellOccupancy occupancyView() {
-        return cell -> sampleWithPending(cell).map(BlockSample::solid);
+        return cell -> sampleWithPending(cell).map(StructuralPartition::carriesLoad);
     }
 
     /**
@@ -438,7 +438,7 @@ public final class DamagePipeline {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.STATE_CAPACITY, ship));
         }
         SplitObservation split = emptied.isEmpty() ? uncut()
-                : StructuralPartition.observe(cell -> hull.sample(cell).map(BlockSample::solid),
+                : StructuralPartition.observe(cell -> hull.sample(cell).map(StructuralPartition::carriesLoad),
                         emptied, config.partitionVisitBudget()).orElseThrow();
         int eu = request.hullEnergy();
         int absorbed = patch.absorption().stream().mapToInt(debit -> debit.eu()).sum();

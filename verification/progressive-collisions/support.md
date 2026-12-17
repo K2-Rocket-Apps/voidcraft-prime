@@ -39,6 +39,21 @@ For a clean checkout run the same suites through the normal Gradle build.
 The long cut test separates 300 cells from 1,000. It checks each of 600 ticks
 against the eight-visit maximum and requires zero visits when settled.
 
+## Emergency seals
+
+The VS adapter reports occupied positions for emergency seals. Counting them
+as load-bearing reconnected a cut nacelle during the repair walk. A field
+already in a brace could also hide the original cut. Both cases failed before
+the change. SupportLossTest checks that the machine stays disconnected in
+each case until a real plate reconnects it. The immediate and resumable walks
+now share the same structural predicate. The Ship API remains unchanged.
+
+An isolated run of the damage lifecycle, contact integration, support and
+persistence suites passed 85 tests. In instrumented Survival helm flight 14
+the server identified a disconnected three-block nose before landing.
+See the [saved-hull audit](../helm-impacts/README.md#ground-contact-on-the-main-hull-versus-an-island-1007)
+for the main-body ground hits and the separate nose-first failures.
+
 ## Remaining qualification
 
 This is a synthetic pylon on the fake Ship API with the real planner, damage

@@ -21,6 +21,35 @@ class SupportLossTest {
     private static final BlockCell CUT = new BlockCell(0, 0, 0);
 
     @Test
+    void emergencyFieldCannotCarryTheLoadOfASeveredPylon() {
+        var field = new BlockTypeId("voidcraft", "breach_field");
+        for (boolean before : List.of(false, true)) {
+            var rig = fixture();
+            var pod = rig.registry.recordsOf(rig.ship).get(1);
+            if (before) {
+                for (int x = -1; x <= 1; x++) {
+                    rig.world.authorBlockChange(rig.ship, new BlockMutation.SetBlock(
+                            CUT.offset(x, 1, 0), x == 0 ? field : PLATE));
+                }
+            }
+            rig.commit(rig.admit(rig.plan(1, 4_000_000), 100));
+            ticks(rig, 40);
+            if (!before) {
+                rig.world.authorBlockChange(rig.ship, new BlockMutation.SetBlock(CUT, field));
+                ticks(rig, 40);
+            }
+            assertEquals(ComponentOperatingState.DISCONNECTED, rig.registry.get(pod.key())
+                    .orElseThrow().operatingState(), "field in place before impact = " + before);
+            assertEquals(before ? 4 : 3, rig.state.support(rig.ship).orElseThrow().regions().get(0).count());
+            rig.world.authorBlockChange(rig.ship, new BlockMutation.SetBlock(CUT, PLATE));
+            ticks(rig, 40);
+            assertTrue(rig.state.support(rig.ship).isEmpty());
+            assertEquals(ComponentOperatingState.OPERATIONAL, rig.registry.get(pod.key())
+                    .orElseThrow().operatingState());
+        }
+    }
+
+    @Test
     void exactReplacementCallbacksSurviveCoalescedStructureEvents() {
         var rig = fixture();
         rig.commit(rig.admit(rig.plan(1, 4_000_000), 100));

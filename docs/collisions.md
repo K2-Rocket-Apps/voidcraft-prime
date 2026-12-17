@@ -993,7 +993,8 @@ A committed pylon cut can leave an intact engine without a load path. The server
 surviving blocks within a shared per-tick budget. A proven detached region keeps its blocks
 and mass on the original VS ship. Its machinery goes offline. The systems schematic tooltip
 says “support disconnected”. Replace the missing structural blocks to rejoin it. Repairing
-the engine alone cannot reconnect the hull. The developer inspections for collision and
+the engine alone cannot reconnect the hull. A temporary breach field seals a leak
+without restoring structural support. The developer inspections for collision and
 condition list unresolved checks and disconnected boxes.
 
 [ADR-0181](decisions/0181-structural-support.md) describes the observation limits and save

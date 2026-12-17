@@ -194,7 +194,7 @@ final class SupportPartitions {
                         retry.put(handle.ship(), now.tick() + 20);
                         return false;
                     }
-                    if (sample.orElseThrow().solid()) {
+                    if (StructuralPartition.carriesLoad(sample.orElseThrow())) {
                         if (owner == null) {
                             owner = new Part(cell);
                             parts.add(owner);

@@ -7,6 +7,9 @@ existing subsystem solves and their topology publication order.
 ## Decision
 
 The authoritative server observes six-face solid-cell connectivity through the Ship API.
+A temporary breach field can seal a room without carrying loads. Exclude it from
+both the immediate connectivity check and the budgeted walk, even when the adapter
+reports a placed block as solid. An actual structural replacement can restore support.
 A committed CONTACT removal that did not prove connectivity during planning schedules
 a fresh multi-source walk from its shores. Ordinary edits and later damage invalidate the
 walk. The largest touched solid component carries loads. Equal sizes use lexicographic

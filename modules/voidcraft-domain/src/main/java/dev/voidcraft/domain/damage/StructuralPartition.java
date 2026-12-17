@@ -1,5 +1,7 @@
 package dev.voidcraft.domain.damage;
 
+import dev.voidcraft.domain.hullfield.HullFieldTypes;
+import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.PartitionVerdict;
 import dev.voidcraft.model.damage.SplitObservation;
@@ -52,6 +54,11 @@ public final class StructuralPartition {
     }
 
     private StructuralPartition() {
+    }
+
+    /** The ship API reports all placed blocks. An emergency seal cannot carry a structural load. */
+    static boolean carriesLoad(BlockSample sample) {
+        return sample.solid() && !sample.type().equals(HullFieldTypes.BREACH_FIELD_BLOCK);
     }
 
     /**
