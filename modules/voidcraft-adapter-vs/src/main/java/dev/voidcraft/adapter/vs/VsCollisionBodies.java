@@ -249,6 +249,9 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     @Override
     public BlockCell referenceCell(Body body) {
         requireThread();
+        if (!CollisionBodyPort.fullCensus(body.extent())) {
+            throw new IllegalArgumentException("rest requires a whole-hull census");
+        }
         BlockPos at = census.get(body.ship()).keySet().stream()
                 .min(java.util.Comparator.<BlockPos>comparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ)
                         .thenComparingInt(BlockPos::getY)).orElseThrow();
@@ -259,10 +262,19 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     public Blocks blocks(Body body) {
         requireThread();
         ServerLevel level = level(body.frame().dimension());
+        BlockRegion region = regions.get(body.ship());
+        if (region == null) { throw new IllegalStateException("select the range face before recording"); }
+        int cells = 0;
+        MessageDigest digest = sha256();
+        for (BlockPos at : BlockPos.betweenClosed(pos(region.min()), pos(region.max()))) {
+            String value = at.toShortString() + "=" + level.getBlockState(at) + "\n";
+            digest.update(value.getBytes(StandardCharsets.UTF_8));
+            cells++;
+        }
+        if (!CollisionBodyPort.fullCensus(body.extent())) {
+            return Blocks.patch(region, HexFormat.of().formatHex(digest.digest()));
+        }
         Map<BlockPos, BlockState> states = census.computeIfAbsent(body.ship(), key -> {
-            if (body.extent().cellCount() > 1000000) {
-                throw new IllegalArgumentException("range census limited to 1,000,000 extent cells; no capital claim");
-            }
             Map<BlockPos, BlockState> initial = new HashMap<>();
             for (BlockPos at : BlockPos.betweenClosed(pos(body.extent().min()), pos(body.extent().max()))) {
                 BlockState state = level.getBlockState(at);
@@ -277,20 +289,12 @@ public final class VsCollisionBodies implements CollisionBodyPort {
                 if (state.isAir()) { states.remove(at); } else { states.put(at, state); }
             }
         }
-        BlockRegion region = regions.getOrDefault(body.ship(), body.extent());
         if (!fullDigests.containsKey(body.ship()) || (changed != null && !changed.isEmpty())) {
             MessageDigest whole = sha256();
             states.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry ->
                     whole.update((entry.getKey().toShortString() + "=" + entry.getValue() + "\n")
                             .getBytes(StandardCharsets.UTF_8)));
             fullDigests.put(body.ship(), HexFormat.of().formatHex(whole.digest()));
-        }
-        int cells = 0;
-        MessageDigest digest = sha256();
-        for (BlockPos at : BlockPos.betweenClosed(pos(region.min()), pos(region.max()))) {
-            String value = at.toShortString() + "=" + level.getBlockState(at) + "\n";
-            digest.update(value.getBytes(StandardCharsets.UTF_8));
-            cells++;
         }
         return new Blocks(states.size(), fullDigests.get(body.ship()), cells,
                 HexFormat.of().formatHex(digest.digest()));

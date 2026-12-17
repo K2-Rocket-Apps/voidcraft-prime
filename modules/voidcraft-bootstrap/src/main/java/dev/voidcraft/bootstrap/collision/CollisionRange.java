@@ -150,10 +150,11 @@ public final class CollisionRange {
             direction = ram.speed() == 0 ? direction : angled.velocity().scaled(1.0 / ram.speed());
         }
         boolean miss = ram.offset().length() > 0;
-        String axis = Math.abs(direction.x()) > Math.abs(direction.z()) ? "x" : "z";
-        double plane = axis.equals("x") ? aim.x() : aim.z();
+        String axis = dev.voidcraft.domain.collision.CollisionLaunch.axis(direction);
+        double plane = axis.equals("x") ? aim.x() : axis.equals("y") ? aim.y() : aim.z();
+        double along = axis.equals("x") ? direction.x() : axis.equals("y") ? direction.y() : direction.z();
         begin(text, miss ? "miss" : "speed", target == null ? List.of(body) : List.of(body, target), ram.speed(),
-                plane, axis, axis.equals("x") ? Math.signum(direction.x()) : Math.signum(direction.z()));
+                plane, axis, Math.signum(along));
         launch(body, origin.plus(ram.offset()), direction.scaled(ram.speed()), ram.spin());
     }
 
@@ -289,8 +290,8 @@ public final class CollisionRange {
                 }
                 var blocks = port.blocks(body);
                 writer.offer(gson.toJson(Map.of("type", "blocks", "ship", body.ship().ship().value(), "tick", ticks,
-                        "count", blocks.count(), "digest", blocks.digest(), "regionCells", blocks.regionCells(),
-                        "regionDigest", blocks.regionDigest())));
+                        "fullCensus", blocks.count() >= 0, "count", blocks.count(), "digest", blocks.digest(),
+                        "regionCells", blocks.regionCells(), "regionDigest", blocks.regionDigest())));
             }
         } catch (RuntimeException failure) {
             finish("observation-refused: " + failure.getMessage());

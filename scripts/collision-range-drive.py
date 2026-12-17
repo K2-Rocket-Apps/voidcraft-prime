@@ -78,12 +78,19 @@ D3_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n",
 C2_CONFIG = B4_CONFIG.replace("gate.shipTerrainDamage=true\n", "gate.shipTerrainDamage=true\ngate.shipShipDamage=true\n")
 
 
+def range_heap(cases):
+    # Follow the dedicated capital-hull harness for the flagship and the simultaneous two-capital case.
+    if any("-cosco-" in case or "-tempest-" in case for case in cases):
+        return ["-Dvoidcraft.runHeap=6G"]
+    return []
+
+
 class Server:
-    def __init__(self, log):
+    def __init__(self, log, cases=()):
         self.lines = []
         self.condition = threading.Condition()
         self.process = subprocess.Popen(["./gradlew", "runServer", "--no-daemon", "--console=plain",
-                                         "-Dvoidcraft.devCommands=true"], cwd=ROOT, stdin=subprocess.PIPE,
+                                         "-Dvoidcraft.devCommands=true", *range_heap(cases)], cwd=ROOT, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 
         def collect():
@@ -159,9 +166,218 @@ ENDEAVOUR_CASES = [f"endeavour-{mode}-{v}" for mode in (*ENDEAVOUR_SHIPS, "cliff
                    for v in (2, 5, 10, 30, 50, 60, 100, 200, 300)]
 
 
+QUALIFICATION_SPEEDS = (2, 5, 10, 30, 50, 100, 200, 300)
+QUALIFICATION_CASES = [
+    f"qualify-{mode}-{kind}-{v}" for v in QUALIFICATION_SPEEDS for kind in ("endeavour", "strake", "tempest")
+    for mode in ("belly", "direct", "overhead", "glance", "rotate", "intercept") if mode != "intercept"
+    or kind == "tempest"
+] + [f"qualify-belly-cosco-{v}" for v in QUALIFICATION_SPEEDS] + [
+    f"qualify-{mode}-{kind}-{v}" for v in (30, 50, 100) for kind in ("endeavour", "strake")
+    for mode in ("nose", "tail")]
+
+
+def drop_approach(speed):
+    # Set an initial condition, never the outcome. The trace still has to confirm the actual impact speed.
+    height = min(20, speed**2 / (2 * 9.81))
+    return height, -math.sqrt(max(0, speed**2 - 2 * 9.81 * height))
+
+
+def pitch_launch(ship, point, mode, speed, half_length, plane):
+    # In space, allow a second to pitch a quarter turn on approach. The measured normal decides what struck.
+    x, y, z = point
+    spin = math.pi / 2 if mode == "nose" else -math.pi / 2
+    return f"ram {ship} {x} {plane} {z} {speed} offset 0 {plane + half_length + speed - y} 0 spin {spin} 0 0"
+
+
+def vertical_contact(mode, hit):
+    axis, direction = {"belly": ("y", 1), "overhead": ("y", -1), "nose": ("z", -1), "tail": ("z", 1)}[mode]
+    return (hit["worldNormal"]["y"] * (-1 if mode == "overhead" else 1) > .9
+            and hit["bodyA"]["modelNormal"][axis] * direction > .9)
+
+
+def scrape_trail(trace):
+    """A moving track on one side of one episode, separate from a normal crush or refused slip quote."""
+    contacts = defaultdict(set)
+    for row in trace:
+        if row["type"] == "crush" and row["scrape"] and row["spent"] > 0:
+            for c in row["destroyed"]:
+                contacts[row["ship"], row["episode"]].add((row["tick"], tuple(c[k] for k in "xyz")))
+    return any(len({t for t, c in trail}) > 1 and len({c for t, c in trail}) > 1 for trail in contacts.values())
+
+
+def qualification_settled(ledger, spent):
+    released = ledger["released"]
+    return (not ledger["pending"] and not ledger["reserved"] and ledger["consumed"] == spent
+            and ledger["generated"] == spent + sum(released.values())
+            and not any(released.get(key) for key in ("expired", "refused", "backpressure")))
+
+
+def valid_census(row):
+    if not 0 < row["regionCells"] <= 729 or not row["regionDigest"]:
+        return False
+    if row.get("fullCensus", True):
+        return row["count"] >= 0 and bool(row["digest"])
+    return row["count"] == -1 and not row["digest"]
+
+
+def qualification_result(case, trace, current):
+    _, mode, kind, speed = case.split("-")
+    speed = int(speed)
+    start, end = trace[0], trace[-1]
+    ships = start["bodies"]
+    problems = []
+    if (end["type"] != "end" or end["reason"] != "complete" or end["ticks"] != start["ticks"]
+            or any(end[k] for k in ("dropped", "contactsDropped", "writerDropped"))
+            or any(r["ringDropped"] for r in trace if r["type"] == "witnessStats")):
+        problems.append("incomplete range recording")
+    times = sorted(r["wholeNs"] / 1e6 for r in trace if r["type"] == "timing")
+    if len(times) < start["ticks"] - 1:
+        problems.append("incomplete whole-server timings")
+    stats = {f"p{p}": times[math.ceil(len(times)*p/100)-1] for p in (50, 95, 99)} if times else {}
+    if times:
+        stats["max"] = times[-1]
+    bodies = {}
+    for ship in ships:
+        motion = [r for r in trace if r["type"] == "physics" and r["ship"] == ship]
+        if not motion or any(b["step"] != a["step"] + 1 for a, b in zip(motion, motion[1:])):
+            problems.append(f"missing physics steps on ship {ship}")
+        blocks = [r for r in trace if r["type"] == "blocks" and r["ship"] == ship]
+        if len(blocks) != start["ticks"] or any(not valid_census(r) for r in blocks):
+            problems.append(f"incomplete block samples on ship {ship}")
+        damage = [r for r in trace if r["type"] == "crush" and r["ship"] == ship]
+        bodies[ship] = dict(normal_failures(trace, ship), massKg=motion[0]["mass"] if motion else None,
+                            wholeCensus=bool(blocks and blocks[0].get("fullCensus", True)),
+                            disabled=len({c["key"] for r in damage for c in r["components"] if c["after"] == 0}),
+                            scrapeJ=sum(r["spent"] for r in damage if r["scrape"]))
+    hits = [r for r in trace if r["type"] == "collisionWitness" and r["classification"] == "VALIDATED"
+            and [r["ship"]] + ([r["shipB"]] if r.get("shipB") is not None else []) == ships]
+    vertical = mode in ("belly", "overhead", "nose", "tail")
+    if len(ships) != (1 if vertical else 2) or not hits:
+        problems.append("no validated witness for requested bodies")
+    elif vertical and not vertical_contact(mode, hits[0]):
+        problems.append("wrong vertical contact face")
+    elif mode in ("belly", "overhead", "direct", "intercept"):
+        if abs(hits[0]["closingSpeed"] - speed) > speed * (.15 if mode == "belly" else .03):
+            problems.append("measured closing speed differs from target")
+    spent = defaultdict(int)
+    for row in trace:
+        if row["type"] == "crush":
+            spent[row["episode"]] += row["spent"]
+    if speed == 2 and sum(spent.values()):
+        problems.append("gentle contact did damage")
+    if speed >= 30:
+        if not spent or any(not body["normalWork"] or body["normalTicks"] < 2 for body in bodies.values()):
+            problems.append("no progressive primary damage")
+        if mode in ("belly", "overhead") and any(b["normalLayers"] < 2 for b in bodies.values()):
+            problems.append("single-layer vertical failure")
+        if mode == "glance" and not scrape_trail(trace):
+            problems.append("missing paid moving shear track")
+    for episode in set(spent) | set(current):
+        if episode not in current or not qualification_settled(current[episode], spent[episode]):
+            problems.append(f"missing, unresolved or mismatched work for {episode}")
+    return dict(case=case, closing=hits[0]["closingSpeed"] if hits else None, wholeMs=stats,
+                bodies=bodies, episodes=current, problems=problems)
+
+
+def qualify_case(server, case, evidence):
+    """Default-gate full-size launches. Keep all simulation on, including real drydock release."""
+    _, mode, kind, value = case.split("-")
+    speed = int(value)
+    ground = mode == "belly"
+    dimension = "minecraft:overworld" if ground else "voidcraft:space"
+    prefix = f"execute in {dimension} run "
+    pair = mode in ("direct", "intercept", "glance", "rotate")
+    server.command(prefix + "tp CollisionPilot -40 90 240")
+    if kind == "cosco":
+        offset = server.command("voidcraftdev scenario sandbox ship cosco 0 -60 0")
+        ship = server.wait(r"ship (\d+) to /voidcraftdev", offset, timeout=1800)[1]
+    else:
+        ship = spawned_in(server, kind, 0, -60 if ground else 40, 250, dimension)
+    ships = [ship]
+    if pair:
+        gap = {"tempest": 390, "strake": 180, "endeavour": 96}[kind]
+        target = "endeavour" if mode == "intercept" else kind
+        server.command(prefix + f"tp CollisionPilot -40 90 {250 + gap}")
+        ships.append(spawned_in(server, target, 0, 40, 250 + gap, dimension))
+    time.sleep(8)
+
+    def where(key):
+        offset = server.collide(f"where {key}", dimension)
+        match = server.wait(r"collision where ship=\S+ at (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)", offset)
+        return tuple(map(float, match.groups()))
+
+    for key in ships:
+        shields_down(server, key, dimension)
+        if kind == "tempest" and (mode != "intercept" or key == ship):
+            server.command(f"voidcraftdev helm {key} up")
+            time.sleep(5)
+        server.command(f"voidcraftdev helm {key} idle")
+        if not ground:
+            raise_by = 180 - where(key)[1]
+            server.collide(f"target {key} raise {raise_by:.4f}", dimension, r"collision target=")
+        for view in ("component", "power", "flight"):
+            server.command(f"voidcraftdev inspect {view} {key}")
+    time.sleep(2)
+    x, y, z = where(ship)
+    cx, cy, cz = x, (-45 if ground else y), z
+    seconds = 5
+    fill = None
+    if ground:
+        height, velocity = drop_approach(speed)
+        launch = f"drop {ship} {height} {velocity}"
+    elif pair:
+        server.collide(f"target {ships[1]} opposing 0", dimension, r"collision target=")
+        tx, ty, tz = where(ships[1])
+        cx, cy, cz = tx, ty, tz
+        seconds = math.dist((x, y, z), (tx, ty, tz)) / speed
+        launch = f"ram {ship} {ships[1]} {speed}"
+        if mode == "glance":
+            launch = f"graze {ship} {ships[1]} {speed} 45"
+        elif mode == "rotate":
+            launch += " spin 0 0.18 0"
+    else:
+        # The disposable space pad is clear of the assembly site. Fill within vanilla's 32,768-cell limit.
+        if mode == "overhead":
+            cy = 250
+            launch = f"ram {ship} {x} {cy} {z} {speed}"
+            seconds = (cy - y) / speed
+        else:
+            cy = 110
+            length = 24 if kind == "endeavour" else 53
+            launch = pitch_launch(ship, (x, y, z), mode, speed, length, cy)
+        top = cy + 8 if mode == "overhead" else cy - 8
+        fill = prefix + f"fill {round(x)-29} {cy} {round(z)-29} {round(x)+29} {top} {round(z)+29}"
+        server.wait("Successfully filled", server.command(fill + " minecraft:stone"))
+    near = f"{cx-50} {cy+15} {cz-5}"
+    if os.environ.get("COLLISION_CLIENT") == "1":
+        server.command(prefix + f"tp CollisionCamera {cx-75} {cy+20} {cz-30} facing {cx} {cy} {cz}")
+        time.sleep(4)
+    prior = episodes(server)
+    ticks = math.ceil(20 * seconds) + (800 if speed >= 100 or kind in ("tempest", "cosco") else 250)
+    a1_record(server, evidence, case, launch, ticks, dimension, pilot=near)
+    current = {k: v for k, v in episodes(server).items() if k not in prior and v["a"] == f"ship#{ship}"}
+    server.command("voidcraftdev collision stats")
+    for key in ships:
+        for view in ("collision", "component", "power", "flight"):
+            server.command(f"voidcraftdev inspect {view} {key}")
+    path = OUT / evidence[-1]["report"]
+    trace = [json.loads(line) for line in path.read_text().splitlines()]
+    result = qualification_result(case, trace, current)
+    if trace[0]["command"] != launch or trace[0]["bodies"] != list(map(int, ships)):
+        result["problems"].append("recording does not match requested launch")
+    evidence[-1]["qualification"] = result
+    print("QUALIFICATION", json.dumps(result), flush=True)
+    time.sleep(2)
+    server.command("voidcraftdev scenario stop" if kind == "cosco" else "voidcraftdev ship despawn all")
+    time.sleep(4)
+    if fill:
+        server.wait("Successfully filled|No blocks were filled",
+                    server.command(fill + " minecraft:air replace minecraft:stone"))
+
+
 def main():
     cases = sys.argv[1:] or CASES
-    known = ENDEAVOUR_CASES + CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + D3_CASES + B8_CASES \
+    known = QUALIFICATION_CASES + ENDEAVOUR_CASES + CASES + A1_CASES + A2_CASES + A4_CASES + B3_CASES + B4_CASES + D3_CASES + B8_CASES \
         + C2_CASES + C9_CASES + C9_SHIP_CASES + B4_HULL_CASES + C2_HULL_CASES + D5_CASES
     if any(case not in known for case in cases):
         raise ValueError("cases: " + " ".join(known))
@@ -222,7 +438,11 @@ def main():
         # gates it measures and switches the rest off explicitly.
         named = {line.split("=")[0] for line in gates}
         offs = [f"{key}=false" for key in IMPLEMENTED_GATES if key not in named]
-        if any(case in ENDEAVOUR_CASES for case in cases):
+        if any(case in QUALIFICATION_CASES for case in cases):
+            if not all(case in QUALIFICATION_CASES for case in cases):
+                raise ValueError("run full-hull qualification separately with default gates")
+            collision_config.write_text("version=1\n")
+        elif any(case in ENDEAVOUR_CASES for case in cases):
             if not all(case in ENDEAVOUR_CASES for case in cases):
                 raise ValueError("run Endeavour measurements separately with default gates")
             collision_config.write_text("version=1\n")
@@ -256,7 +476,7 @@ def main():
             if len(cases) != 1:
                 raise ValueError("run the two-unit bedrock slice test separately")
             os.environ["COLLISION_RANGE_SMALL_SLICES"] = "1"
-        server = Server(log)
+        server = Server(log, cases)
         server.world_dir = RUN / world
         server.wait("For help, type", timeout=900)
         metadata["backendConfig"] = {p.name: p.read_text() for p in (RUN / "config/valkyrienskies").glob("*.toml")
@@ -302,7 +522,9 @@ def main():
                 if os.environ.get("COLLISION_CLIENT") == "1" and case not in ENDEAVOUR_CASES:
                     server.command(f"execute in {CAMERA_DIMENSION.get(case, dimension)} run tp CollisionCamera "
                                    + CAMERA_POSE.get(case, "20 90 -20 45 15"))
-                if case in ENDEAVOUR_CASES:
+                if case in QUALIFICATION_CASES:
+                    qualify_case(server, case, evidence)
+                elif case in ENDEAVOUR_CASES:
                     endeavour_case(server, case, evidence)
                 elif case.startswith("a1-"):
                     feasibility(server, case, evidence)
@@ -368,6 +590,8 @@ def main():
             with (OUT / f"endeavour-{tag}.json").open("w") as result:
                 return subprocess.run([sys.executable, str(analyzer), str(manifest), "--check", "--acceptance"],
                                       stdout=result).returncode
+        if any(case in QUALIFICATION_CASES for case in cases):
+            return int(any(row["qualification"]["problems"] for row in evidence))
         a2 = [row for row in evidence if row["label"].startswith("a2-")]
         witnesses_passed = judge_witnesses(a2) if a2 else True
         b3 = [row for row in evidence if row["label"] in B3_CASES and "ground" in row]
