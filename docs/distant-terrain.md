@@ -43,8 +43,8 @@ server payloads associated with the pass. The client render thread uploads and c
 clears all mesh work and GPU allocations. Camera-relative offsets are computed in double precision before
 conversion to the vertex pipeline.
 
-A quadtree selects world-aligned cells with 2–32 m interior spacing. Neighboring tile edges use the same height
-profile, and coarse parents cover tiles while a finer region streams in. At the vanilla edge, a small depth-tested
+A quadtree selects world-aligned cells with 2–64 m interior spacing. Neighboring tile edges use the same height
+profile, and 512 m coarse parents cover regions while finer tiles stream in. At the vanilla edge, a small depth-tested
 overlap fills background pixels behind opaque vanilla and ship geometry. The distant orientation and day/night
 brightness follow the main camera and its sky. Ship block rendering, physics and collision systems use their
 existing paths.

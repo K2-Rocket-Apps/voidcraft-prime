@@ -6,10 +6,10 @@ import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
-/** Meshes use tile-local X/Z and a shared eight-block height/color profile on every tile edge. */
+/** Meshes use tile-local X/Z and a shared sixteen-block height/color profile on every tile edge. */
 public final class TerrainLodMesh {
     private static final int CELLS = 8;
-    private static final int EDGE_STEP = 8;
+    private static final int EDGE_STEP = 16;
     public static final int MAX_VERTICES = (CELLS * CELLS * 4 + 4 * CELLS * 3) * 3;
     private final Vertex[] vertices;
     private final int count;

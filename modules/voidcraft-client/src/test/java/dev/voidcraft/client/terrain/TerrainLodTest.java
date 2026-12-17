@@ -21,7 +21,7 @@ class TerrainLodTest {
     @Test
     void adjacentFineAndCoarseEdgesFollowTheSameProfile() {
         var surface = (TerrainLodMesh.Surface) (x, z) -> new Sample(z * z + x, 0x779953);
-        for (int size : new int[] {16, 32, 64, 128, 256}) {
+        for (int size : new int[] {16, 32, 64, 128, 256, 512}) {
             Tile fine = new Tile(-16, -size, 16);
             Tile coarse = new Tile(0, -size, size);
             Map<Integer, Float> fineEdge = edge(TerrainLodMesh.build(fine, surface), 16);
@@ -33,10 +33,10 @@ class TerrainLodTest {
                     assertEquals(coincident, vertex.getValue(), 0.001);
                     continue;
                 }
-                int min = z / 8 * 8;
+                int min = z / 16 * 16;
                 float start = coarseEdge.get(min);
-                float end = coarseEdge.get(min + 8);
-                assertEquals(start + (end - start) * ((z - min) / 8f), vertex.getValue(), 0.001);
+                float end = coarseEdge.get(min + 16);
+                assertEquals(start + (end - start) * ((z - min) / 16f), vertex.getValue(), 0.001);
             }
         }
     }
@@ -67,7 +67,7 @@ class TerrainLodTest {
 
     @Test
     void coarseMeshFitsTheVertexLimit() {
-        var coarse = TerrainLodMesh.build(new Tile(0, 0, 256), (x, z) -> new Sample(70, 0x55aa55));
+        var coarse = TerrainLodMesh.build(new Tile(0, 0, 512), (x, z) -> new Sample(70, 0x55aa55));
         assertEquals(TerrainLodMesh.MAX_VERTICES, coarse.count());
         assertEquals(70, coarse.bottom());
         assertEquals(70, coarse.top());

@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 final class TerrainFlightProbe {
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/terrain-flight");
     private static final int WINDOW_SECONDS = 12;
+    private static final boolean RECORDING = "1".equals(System.getenv("TERRAIN_VIDEO"));
     private static final int START_Y = Integer.parseInt(System.getenv().getOrDefault("TERRAIN_FLIGHT_Y", "780"));
     private static final AtomicLong SERVER_TICKS = new AtomicLong();
     private static final long[] TIMES = new long[20_000];
@@ -65,7 +66,7 @@ final class TerrainFlightProbe {
             return chase;
         }
         double horizontal = Math.hypot(centre.x - chase.x(), centre.z - chase.z());
-        float pitch = 53;
+        float pitch = RECORDING ? 70 : 53;
         double above = horizontal * Math.tan(Math.toRadians(pitch));
         return new ChaseCamera.Pose(chase.x(), centre.y + above, chase.z(), chase.yaw(), pitch, chase.distance());
     }
@@ -106,7 +107,7 @@ final class TerrainFlightProbe {
 
     /** The separate recorded run also exercises resource reload, status fog and a settings toggle. */
     static boolean finish(Minecraft client) {
-        if (!"1".equals(System.getenv("TERRAIN_VIDEO")) || !finished || client.player == null) {
+        if (!RECORDING || !finished || client.player == null) {
             return true;
         }
         checks++;

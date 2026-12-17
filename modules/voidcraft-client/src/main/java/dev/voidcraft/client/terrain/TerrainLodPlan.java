@@ -8,7 +8,7 @@ import java.util.List;
 /** World-aligned quadtree leaves, ordered with distant coverage and the vanilla handoff first. */
 public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int overlap) {
     public static final int CHUNK = 16;
-    private static final int ROOT = 256;
+    private static final int ROOT = 512;
 
     public TerrainLodPlan {
         regions = List.copyOf(regions);

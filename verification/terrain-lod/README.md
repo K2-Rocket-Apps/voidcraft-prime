@@ -21,7 +21,7 @@ VSync is disabled, and the frame cap is 260. The twelve-second observation windo
 flight tick at or above Y 780. Override the threshold with `TERRAIN_FLIGHT_Y`. Output includes the altitude trace,
 FPS and frame-time percentiles, sampled maximum process RSS, and integrated-server TPS. It verifies the actual
 camera and checks that the Endeavour remains present on the client's transform path at the measured ticks.
-Capture is separate from the benchmark because FFmpeg can compete for CPU. `TERRAIN_PROFILE=1` starts JFR with
+Capture is separate from the benchmark because FFmpeg can compete for CPU. The recorded chase shot looks farther down. `TERRAIN_PROFILE=1` starts JFR with
 the JDK in `JAVA_HOME`. `LIBGL_ALWAYS_SOFTWARE=0` allows a hardware renderer on a suitably equipped host.
 
 The harness temporarily installs a witness and writes run options. It restores options and sources and retains the
