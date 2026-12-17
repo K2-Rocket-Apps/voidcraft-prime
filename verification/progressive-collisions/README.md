@@ -16,10 +16,10 @@ before comparing individual frames with the later server measurements.
 | Centered 300 m/s | 2,333 openings per ship, all components lost, no callback losses in the repeat | [Burst retest](defenses.json) |
 | Jagged peaks, 95.6568 m/s | 1,941 openings over 145 ticks, zero forward thrust, tick overruns | [Mountain retest](mountain-retest.json) |
 | Tilted or oblique | Rotating contact now loads the hull. Unmeasurable shear refused on separation | [Angle retest](angle-retest.json) |
-| Multiplayer | Hull digests agree at measured checkpoints. One interrupted reconnect and one stability failure | [Dedicated](interrupted-sync.json), [LAN](lan-sync.json) |
+| Multiplayer | Hull digests agree at all three checkpoints in both completed runs. Both stability checks failed | [Dedicated](dedicated-sync.json), [LAN](lan-sync.json) |
 
 These recordings span several builds. The detailed tables preserve earlier failures. This is
-not a single-build qualification. The independent client run does not establish human playability.
+not a single-build qualification. These independent client runs do not establish human playability.
 
 ## The one-block report
 
@@ -361,3 +361,39 @@ It opened 36 and 16 cells, disabling five and two components. Normal work paid 1
 with 185,316 J resisted. The separate 257,499,497 J shear quote was refused after separation.
 No valid track survived for it. The fixture flank wear succeeded, but significant shear on
 the full-size angled ram remains unmodeled. A balanced release is not evidence of tearing.
+
+## Local build evidence
+
+The final production code built as 97e12dc8b. Later commits contain verification data and
+documentation only. The mod targets Fabric on Minecraft 1.20.1, Java 17+, Fabric Loader
+0.17.2+, Fabric API, Valkyrien Skies 2.4.11+ and GeckoLib 4.8.4+. The JAR contains the load
+front and no temporary column or sync witnesses. This development build has SHA-256
+`f37c3b54f9a1feec6e19a301b78c33d13411f8180831b4d2b7aaced329cfa6df`.
+
+```bash
+tini -s -- ./gradlew --no-daemon --console=plain build --continue
+python3 -m unittest discover -s scripts -p 'test_collision*.py'
+python3 -m unittest discover -s verification/endeavour-collisions
+```
+
+The first full attempt stalled in SystemProcessRunnerTest waiting for an orphaned child
+process. PID 1 in this container did not reap it. The test worker was stopped. The unchanged
+suite then passed under a child subreaper. Gradle reported BUILD SUCCESSFUL in 15m 28s, with
+47 tasks executed and 47 up to date. Both source and bytecode boundary checks were clean.
+Formatting had zero findings. The root JUnit reports contained 4,725 cases, one skipped.
+Module reports contained 7,351 cases, four skipped. No failure or error was reported.
+The skips were from LocalRuntimeServiceTest and FileShieldStoreWindowsTest. The two Python
+commands passed 24 and five cases respectively. These local results do not constitute
+protected GitHub CI, an approved release, or owner playtest acceptance.
+
+## Dedicated reconnect retry
+
+The [completed dedicated replay](dedicated-sync.json) ran on fresh displays 119 and 120.
+It reproduced the LAN damage and all three comparisons of both local levels with the server.
+Each hull again lost 77 cells over 15 commits for 257,200,009 J at 30 m/s closing.
+All three levels reported 2,436, 2,400 and 2,402 blocks per ship in that order with matching
+per-ship digests and column sets. The guest left at 18:03:36. The server added two blocks to
+each hull by 18:04:46. The guest returned at 18:04:57. The strict stability assertion
+therefore failed again. This change preceded the reconnect in both tests. There was no
+client/server divergence at any of the measured checkpoints. The dedicated retry whole-tick
+p95 was 171.424 ms and the maximum was 1,179.120 ms over 199 recorded samples.
