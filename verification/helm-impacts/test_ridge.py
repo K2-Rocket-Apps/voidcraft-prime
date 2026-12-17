@@ -83,3 +83,11 @@ class RidgeTest(unittest.TestCase):
         self.assertNotIn('collide shields " + endeavourId', route)
         self.assertIn('System.getenv("WATCH_LENGTH")', route)
         self.assertIn('voidcraft.helm.forward', route)
+
+    def test_free_pair_removes_all_57_rows_of_both_stock_pads(self):
+        route = self.generate('--free-pair')
+        self.assertIn('centre - 22', route)
+        self.assertIn('centre + 34', route)
+        self.assertIn('minecraft:air replace minecraft:packed_ice', route)
+        self.assertIn('voidcraftdev collide shields 2 off', route)
+        self.assertNotIn('minecraft:air replace minecraft:packed_ice', self.generate('--space-pair'))

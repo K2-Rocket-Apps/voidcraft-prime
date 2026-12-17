@@ -1,7 +1,7 @@
 """Install the normal Helm regression tour in a disposable dev checkout only."""
 import pathlib as p, sys
-if sys.argv[2:] not in ([], ['--ridge'], ['--low-ridge'], ['--space-pair']):
-    raise SystemExit('usage: instrument.py disposable-checkout [--ridge|--low-ridge|--space-pair]')
+if sys.argv[2:] not in ([], ['--ridge'], ['--low-ridge'], ['--space-pair'], ['--free-pair']):
+    raise SystemExit('usage: instrument.py disposable-checkout [--ridge|--low-ridge|--space-pair|--free-pair]')
 root=p.Path(sys.argv[1]).resolve()
 assert (root/'.git').is_dir() and root != p.Path(__file__).resolve().parents[2]
 def file(name):
@@ -107,7 +107,7 @@ source=source[:a]+'''        if (!pair() || second) {
 '''+source[b:]
 if sys.argv[2:] == ['--low-ridge']:
     source=source.replace('mountain() ? 108 : -10', 'mountain() ? 96 : -10')
-if sys.argv[2:] == ['--space-pair']:
+if sys.argv[2:] in (['--space-pair'], ['--free-pair']):
     # This fixture creates two ships in a fresh world. VS engine IDs still
     # identify the render transforms. Only Voidcraft keys go to collide.
     source=source.replace('"tp @s 0 -60 0 0 0"', '"execute in voidcraft:space run tp @s 0 120 0 0 0"')
@@ -115,6 +115,16 @@ if sys.argv[2:] == ['--space-pair']:
     source=source.replace('if (pair() && !second) {', '''if (pair()) {
                     command(client, second ? "voidcraftdev collide shields 2 off"
                             : "voidcraftdev collide shields 1 off");
+                }
+                if (pair() && !second) {''')
+    # Allow the setup engineer to finish before starting the other ship.
+    source=source.replace('waitTicks = 200;', 'waitTicks = 420;')
+    if sys.argv[2:] == ['--free-pair']:
+        # SandboxScenario.endeavour lays an asymmetric 29 x 57 pad.
+        source=source.replace('if (pair() && !second) {', '''if (pair()) {
+                    int centre = second ? Integer.parseInt(System.getenv("LAUNCH_Z")) + 48 : 78;
+                    command(client, "fill -14 120 " + (centre - 22) + " 14 120 " + (centre + 34)
+                            + " minecraft:air replace minecraft:packed_ice");
                 }
                 if (pair() && !second) {''')
     source=source.replace('add("survival"', '''add("defenses", 10, () -> {

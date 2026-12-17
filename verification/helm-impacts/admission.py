@@ -52,7 +52,7 @@ def mountain_rebound_errors(context, frames):
     return []
 
 
-def verify(log, mode, minimum, require_excavation=False, require_shields_down=False):
+def verify(log, mode, minimum, require_excavation=False, require_shields_down=False, require_clear_pads=False):
     samples, measured, steps, errors = [], [], [], []
     controls, frames, paid = [], {}, {}
     ship = ground = None
@@ -63,7 +63,11 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
     excavation = {}
     if require_shields_down and mode != 'pair':
         raise ValueError('shield control check requires the two-ship helm run')
+    if require_clear_pads and mode != 'pair':
+        raise ValueError('pad check requires the two-ship helm run')
     shields = set()
+    pads = set()
+    pending_pad = None
     cuts = {}
     tick = None
     drops = 0
@@ -85,6 +89,19 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
                 paid_before_separation[key] = paid_before_separation.get(key, 0) + int(a) + int(b)
         if 'HELMBALANCE ' in line or 'HELMPAID ' in line or 'HELMENERGY ' in line:
             receipts.append(line)
+        if require_clear_pads:
+            if 'HELMHIT ' in line and '/ground' in line:
+                errors.append('ground contact in free-flight pair')
+            if not controls and 'ASCENTTOUR command /fill ' in line:
+                cmd = line.split('ASCENTTOUR command /fill ')[1].strip()
+                match = re.fullmatch(r'-14 120 (-?\d+) 14 120 (-?\d+) minecraft:air replace minecraft:packed_ice', cmd)
+                pending_pad = None
+                if match and int(match[2]) - int(match[1]) == 56:
+                    pending_pad = int(match[1])
+            if pending_pad is not None and 'ASCENTTOUR reply overlay=false: Successfully filled ' in line:
+                if line.rstrip().endswith('Successfully filled 1653 block(s)'):
+                    pads.add(pending_pad)
+                pending_pad = None
         if require_shields_down and 'ASCENTTOUR reply overlay=false: ' in line:
             reply = line.split('ASCENTTOUR reply overlay=false: ', 1)[1].strip()
             ack = re.match(r'collision shields ship=([12]) up=(true|false)\b', reply)
@@ -101,6 +118,8 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
                 if failure not in errors:
                     errors.append(failure)
         if 'ASCENTTOUR KEY ' in line and ' pressed' in line and 'not pressed' not in line:
+            if require_clear_pads and not controls and (len(pads) != 2 or 56 not in pads or min(pads) >= 0):
+                errors.append('missing both complete pad removals before helm input')
             if require_shields_down and not controls and shields != {'1', '2'}:
                 errors.append('shields not confirmed down for both Voidcraft ship keys before helm input')
             controls.append(line.split('KEY ')[1].split()[0])
@@ -278,6 +297,9 @@ if __name__ == '__main__':
                         help='require fresh terrain work for an operator-enabled exposed-rock mountain run')
     parser.add_argument('--require-shields-down', action='store_true',
                         help='require server replies for both ships before the first pair flight input')
+    parser.add_argument('--require-clear-pads', action='store_true',
+                        help='require both complete staging pads removed and no ground contacts')
     args = parser.parse_args()
     with open(args.file) as log:
-        verify(log, args.mode, args.minimum, args.require_excavation, args.require_shields_down)
+        verify(log, args.mode, args.minimum, args.require_excavation, args.require_shields_down,
+               args.require_clear_pads)

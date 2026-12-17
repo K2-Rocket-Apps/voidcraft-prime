@@ -327,3 +327,20 @@ class ShieldsDownTest(unittest.TestCase):
             rows = [ack.format(1), ack.format(2)] + trace() + ['ASCENTTOUR reply overlay=false: ' + log]
             with self.subTest(log=log), self.assertRaisesRegex(SystemExit, 'shields'):
                 verify(rows, 'pair', 90, require_shields_down=True)
+
+
+class FreePairTest(unittest.TestCase):
+    def test_both_entire_pads_must_be_removed_before_thrust_and_no_ground_hit_may_follow(self):
+        ack = 'ASCENTTOUR reply overlay=false: Successfully filled 1653 block(s)'
+        first = 'ASCENTTOUR command /fill -14 120 56 14 120 112 minecraft:air replace minecraft:packed_ice'
+        second = first.replace(' 56 ', ' -1274 ').replace(' 112 ', ' -1218 ')
+        setup = [first, ack, second, ack]
+        verify(setup + trace(), 'pair', 90, require_clear_pads=True)
+        for bad in ([], setup[:2], [first, ack, first, ack], [ack, ack], [first, ack, second],
+                    [first, ack, second, ack.replace('1653', '1537')],
+                    [first, ack, second.replace('-1218', '-1222'), ack]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(SystemExit, 'pad'):
+                verify(bad + trace() + setup, 'pair', 90, require_clear_pads=True)
+        with self.assertRaisesRegex(SystemExit, 'ground'):
+            verify(setup + trace() + ['HELMHIT 76 MEASURED 9.26 bodies=2/ground'], 'pair', 90,
+                   require_clear_pads=True)

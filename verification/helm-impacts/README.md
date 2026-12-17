@@ -1413,3 +1413,26 @@ python3 verification/helm-impacts/admission.py build/helm/stock100/client.log pa
 
 Use the original client log. The shorter trace can omit control replies.
 Report measured speed separately from the minimum admission threshold.
+
+### Separate a ram from a staging-pad strike (#1005)
+
+SandboxScenario places a packed-ice pad from x −14 to +14 and z −22 to
++34 about each stock Endeavour. Clearing only to +30 leaves four rows.
+In helmFree100b the first contact had a net impulse residual below
+0.001 N·s, yet the pilot hit the remaining lip at z=109. Reject that
+run for isolated-pair acceptance. Keep the original space-pair route as
+a supported-ship control.
+
+In a separate fresh disposable checkout use the following commands.
+
+```sh
+python3 verification/helm-impacts/instrument.py ../free-client --free-pair
+cd ../free-client
+LAUNCH_Z=-1300 WATCH_LENGTH=1850 bash verification/helm-impacts/run.sh pair free100 :116
+python3 verification/helm-impacts/admission.py build/helm/free100/client.log pair 90 --require-shields-down --require-clear-pads
+```
+
+Repeat with LAUNCH_Z=-130, a new run name and a 25 m/s minimum. Check
+the two distinct pad commands and two 1,653-block replies before flight.
+The check rejects a ground witness anywhere in the recording. A missing
+physics interval or substantial work delivered after rebound still fails.
