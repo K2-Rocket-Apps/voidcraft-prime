@@ -1,0 +1,170 @@
+package dev.voidcraft.model.environment;
+
+import dev.voidcraft.model.ship.ShipKey;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Per-ship environmental state and the sample budget.
+ *
+ * <p>One book is the server's memory for every ship it still remembers. A tick asks
+ * {@link #due(List, long, EnvironmentTuning)} for at most {@code shipsPerTick} ships whose last
+ * sample is at least {@code sampleIntervalTicks} behind, walking the fleet in ship-key order from
+ * a rotating cursor so a large fleet does not only ever heat its lowest keys. The integrator is
+ * analytic in the elapsed ticks, so a ship sampled every second and a ship sampled every five
+ * seconds reach the same temperature.
+ */
+public final class ShipEnvironmentBook {
+
+    private final Map<ShipKey, Held> held = new LinkedHashMap<>();
+    private int cursor;
+
+    /**
+     * The temperatures the book holds, or comfort when the ship has never been sampled.
+     *
+     * @param ship the ship
+     * @param tuning the comfort temperature
+     * @return the state
+     */
+    public ShipThermalState state(ShipKey ship, EnvironmentTuning tuning) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tuning, "tuning");
+        Held found = held.get(ship);
+        return found == null ? ShipThermalState.comfortable(tuning) : found.thermal();
+    }
+
+    /**
+     * Ships that should be integrated this tick, at most the budget, in key order from the cursor.
+     *
+     * @param active the ships that exist this tick; copied and sorted
+     * @param tick the server tick
+     * @param tuning the interval and the budget
+     * @return the ships to sample, possibly empty
+     */
+    public List<ShipKey> due(List<ShipKey> active, long tick, EnvironmentTuning tuning) {
+        Objects.requireNonNull(active, "active");
+        Objects.requireNonNull(tuning, "tuning");
+        if (active.isEmpty() || !tuning.enabled()) {
+            return List.of();
+        }
+        List<ShipKey> ordered = new ArrayList<>(active);
+        ordered.sort(Comparator.comparingLong(ShipKey::value));
+        int index = Math.floorMod(cursor, ordered.size());
+        List<ShipKey> picked = new ArrayList<>();
+        int examined = 0;
+        while (picked.size() < tuning.shipsPerTick() && examined < ordered.size()) {
+            ShipKey ship = ordered.get(index);
+            examined++;
+            index++;
+            if (index == ordered.size()) {
+                index = 0;
+            }
+            if (isDue(ship, tick, tuning)) {
+                picked.add(ship);
+            }
+        }
+        cursor = index;
+        return List.copyOf(picked);
+    }
+
+    /**
+     * Integrates one ship across the ticks since her last sample.
+     *
+     * <p>A ship with no sample yet is integrated across one sample interval, not across the whole
+     * time since the server booted.
+     *
+     * @param ship the ship
+     * @param tick the server tick, not before her last sample
+     * @param exposure the summed stellar sample; {@link StellarExposure#NONE} sheds heat
+     * @param protection the shield block for this interval
+     * @param tuning thresholds
+     * @return the tick result, also stored
+     */
+    public EnvironmentTick sample(
+            ShipKey ship,
+            long tick,
+            StellarExposure exposure,
+            EnvironmentProtection protection,
+            EnvironmentTuning tuning) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(exposure, "exposure");
+        Objects.requireNonNull(protection, "protection");
+        Objects.requireNonNull(tuning, "tuning");
+        Held previous = held.get(ship);
+        long elapsedTicks = previous == null
+                ? tuning.sampleIntervalTicks()
+                : Math.max(0L, tick - previous.sampledAt());
+        if (previous != null && tick < previous.sampledAt()) {
+            throw new IllegalArgumentException("sample tick " + tick + " is before " + previous.sampledAt());
+        }
+        ShipThermalState thermal = previous == null ? ShipThermalState.comfortable(tuning) : previous.thermal();
+        CrewDoseState dose = previous == null ? CrewDoseState.NONE : previous.dose();
+        EnvironmentTick integrated = EnvironmentTick.integrate(
+                thermal,
+                dose,
+                exposure.solarMultiples(),
+                exposure.radiationIndexPermille(),
+                protection,
+                tuning.hullAttenuationPermille(),
+                elapsedTicks / 20.0,
+                tuning);
+        held.put(ship, new Held(integrated.thermal(), integrated.dose(), tick));
+        return integrated;
+    }
+
+    /**
+     * Forgets a ship, for a despawn that should not come back hot.
+     *
+     * @param ship the ship
+     * @return the state it held, empty when it was unknown
+     */
+    public Optional<ShipThermalState> forget(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Held removed = held.remove(ship);
+        return removed == null ? Optional.empty() : Optional.of(removed.thermal());
+    }
+
+    /**
+     * Restores a ship from a save. The sample clock starts at {@code tick}.
+     *
+     * @param ship the ship
+     * @param thermal the saved temperatures
+     * @param dose the saved representative dose
+     * @param tick the tick the restore happens on
+     */
+    public void restore(ShipKey ship, ShipThermalState thermal, CrewDoseState dose, long tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(thermal, "thermal");
+        Objects.requireNonNull(dose, "dose");
+        held.put(ship, new Held(thermal, dose, tick));
+    }
+
+    /**
+     * Every ship the book still holds, in insertion order.
+     *
+     * @return an immutable copy
+     */
+    public Map<ShipKey, ShipThermalState> snapshot() {
+        Map<ShipKey, ShipThermalState> copy = new LinkedHashMap<>();
+        for (Map.Entry<ShipKey, Held> entry : held.entrySet()) {
+            copy.put(entry.getKey(), entry.getValue().thermal());
+        }
+        return Map.copyOf(copy);
+    }
+
+    private boolean isDue(ShipKey ship, long tick, EnvironmentTuning tuning) {
+        Held found = held.get(ship);
+        if (found == null) {
+            return true;
+        }
+        return tick - found.sampledAt() >= tuning.sampleIntervalTicks();
+    }
+
+    private record Held(ShipThermalState thermal, CrewDoseState dose, long sampledAt) {
+    }
+}

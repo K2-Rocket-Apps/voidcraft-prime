@@ -27,7 +27,7 @@ The shield watts, block permille, dose rate, band temperatures, harm intervals a
 
 ## What is wired
 
-This document starts with the pure law (`dev.voidcraft.model.environment`). Server sampling, persistence, shield power, harm, consoles and Lumen follow in their own changes and are named here when they land. GitHub issue creation was refused by the integration token (`Resource not accessible by integration`); the phase list lives in `docs/environment-epic.md` until an issue can be opened.
+This document starts with the pure law and the in-memory book (`ShipEnvironmentBook`, `EnvironmentStateCodec`). The book is not yet asked for ship positions, and the codec is not yet a world file. Shield power, harm, consoles and Lumen follow in their own changes and are named here when they land. GitHub issue creation was refused by the integration token (`Resource not accessible by integration`); the phase list lives in `docs/environment-epic.md` until an issue can be opened.
 
 ## Performance
 
