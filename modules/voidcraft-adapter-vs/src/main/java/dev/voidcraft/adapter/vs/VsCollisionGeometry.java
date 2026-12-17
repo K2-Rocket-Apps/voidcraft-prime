@@ -57,6 +57,7 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
             return ShipResult.unavailable(FaultCode.REQUEST_TOO_LARGE);
         }
         var result = new ArrayList<BlockRegion>();
+        var bounds = new TerrainSectionBounds();
         for (int x = lo.x() >> 4; x <= hi.x() >> 4; x++) {
             for (int z = lo.z() >> 4; z <= hi.z() >> 4; z++) {
                 LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
@@ -67,21 +68,21 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
                 int maxX = Math.min(hi.x(), (x << 4) + 15);
                 int minZ = Math.max(lo.z(), z << 4);
                 int maxZ = Math.min(hi.z(), (z << 4) + 15);
-                // Above a column's highest non-air block there is only air: clip to the chunk's own surface
-                // heightmap so a hull over flat ground reads the ground, not the sixteen-tall section of air it is
-                // in (the live Strake drop of Issue #651 spent 57,000 cells a step on that air).
-                int top = Integer.MIN_VALUE;
+                // Clip each section to columns which reach its base. A single high outcrop must
+                // not spend the entire query allowance on air above the rest of the slope.
+                bounds.reset(x << 4, z << 4);
                 for (int cx = minX; cx <= maxX; cx++) {
                     for (int cz = minZ; cz <= maxZ; cz++) {
-                        top = Math.max(top, chunk.getHeight(Heightmap.Types.WORLD_SURFACE, cx & 15, cz & 15));
+                        bounds.include(cx, cz, chunk.getHeight(Heightmap.Types.WORLD_SURFACE, cx & 15, cz & 15));
                     }
                 }
                 for (int y = lowY; y <= highY; y++) {
-                    int minY = Math.max(lo.y(), y << 4);
-                    int maxY = Math.min(Math.min(hi.y(), (y << 4) + 15), top);
-                    if (minY <= maxY && !chunk.getSection(y - level.getMinSection()).hasOnlyAir()) {
-                        result.add(BlockRegion.between(new BlockCell(minX, minY, minZ),
-                                new BlockCell(maxX, maxY, maxZ)));
+                    if (chunk.getSection(y - level.getMinSection()).hasOnlyAir()) {
+                        continue;
+                    }
+                    var region = bounds.clip(Math.max(lo.y(), y << 4), Math.min(hi.y(), (y << 4) + 15));
+                    if (region != null) {
+                        result.add(region);
                     }
                 }
             }

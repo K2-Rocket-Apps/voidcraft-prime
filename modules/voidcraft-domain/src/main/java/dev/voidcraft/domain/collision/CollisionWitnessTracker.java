@@ -1370,10 +1370,30 @@ public final class CollisionWitnessTracker {
                 return false;
             }
             var last = new BlockCell(floor(end.x()), floor(end.y()), floor(end.z()));
-            return last.equals(inside) || solidCover(response, inside, last, work);
+            return last.equals(inside) || solidCover(response, inside, last, work)
+                    || reboundedOffSide(response, hit.normal(), point, end, inside, last, work);
         }
         return swept == response && gap >= -CONTACT_REACH_SLOP_METRES && reachesContact(swept, null, hit, true)
                 && observedPointVelocity(response, point).dot(hit.normal()) >= -CollisionResponse.REST_SPEED;
+    }
+
+    // The adjacent sample started inside verified full rock. A corner may rebound through a
+    // lateral edge into air. Require retreat along the original load normal as well as motion
+    // through that one side, both explained by the measured point velocity in this step.
+    private boolean reboundedOffSide(Body response, WorldVector normal, WorldPoint point, WorldPoint end,
+            BlockCell inside, BlockCell last, Work work) {
+        var side = new WorldVector(last.x() - inside.x(), last.y() - inside.y(), last.z() - inside.z());
+        if (side.dot(side) != 1 || Math.abs(side.dot(normal)) > 0.05) { return false; }
+        var travel = end.minus(point);
+        var velocity = observedPointVelocity(response, end);
+        double dt = response.before.deltaSeconds();
+        double retreat = travel.dot(normal);
+        double lateral = travel.dot(side);
+        return retreat > 0 && retreat <= velocity.dot(normal) * dt + CONTACT_REACH_SLOP_METRES
+                && velocity.dot(side) > 0 && lateral > 0
+                && lateral <= velocity.dot(side) * dt + CONTACT_REACH_SLOP_METRES
+                && work.read(BlockRegion.of(last))
+                && geometry.terrainCell(response.bounds.dimension(), last).shape() == CollisionGeometryPort.Shape.EMPTY;
     }
 
     // A point can leave a side edge while the same two cells still bear on the entry face.

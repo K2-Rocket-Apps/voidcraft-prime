@@ -145,6 +145,44 @@ final class CollisionWitnessTrackerTest {
         assertEquals(3, witness.bodyA().after().kinematics().physTickIndex());
     }
 
+    // ridgeProbe, 40868/40874. The tracked corner entered two solid layers, then reversed
+    // 0.189 m along the normal and finished 0.020 m above the side of the second cell.
+    private void leaveRidge(double x, double z, double vz, double vx) {
+        geometry.backing = 3;
+        offer(1, List.of(pairBody(ship, 1, -4.014, .96, 0, 130)));
+        offer(2, List.of(pairBody(ship, 2, 2.486, .96, 0, 130)));
+        run();
+        assertReason(Reason.NO_RESPONSE);
+        offer(3, List.of(pairBody(ship, 3, x, z, vz, vx)));
+        run();
+    }
+
+    @Test
+    void anEmbeddedBowReversingOffTheSideOfARidgeCanLoadItsEntryFace() {
+        leaveRidge(2.297, 1.001, 1.2, -15.76);
+        var witness = onlyWitness();
+        assertEquals(130, witness.closingSpeed(), 1e-6);
+        assertEquals(2, witness.bodyA().beforeResponse().kinematics().physTickIndex());
+    }
+
+    @Test
+    void passingThroughTheSideWithoutRetreatingCannotAuthorizeTheEntryHit() {
+        leaveRidge(2.51, 1.001, 1.2, -15.76);
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    @Test
+    void exitingTheSideFasterThanTheMeasuredReboundCannotAuthorizeTheEntryHit() {
+        leaveRidge(2.297, 1.12, 1.2, -15.76);
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    @Test
+    void motionTowardTheRockCannotExplainClearanceAtItsSide() {
+        leaveRidge(2.297, 1.001, -1, -15.76);
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
     @Test
     void aDelayedReversalWithTwoVerifiedSolidLayersKeepsTheFirstContact() {
         geometry.backing = 3;

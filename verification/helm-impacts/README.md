@@ -602,6 +602,39 @@ Both admission checks failed with zero dropped steps. Breach field placements
 also advanced motion revisions in this flight. A restored or newly solid
 block must never be treated as a simple hull removal.
 
+### A reversed point leaving the side of a mountain (#1008)
+
+In ridgeProbe the tracked bow point entered two full cells at 131.89 m/s.
+The adjacent step 40874 changed centre velocity along z from +132.07 to
+−12.77 m/s. In the measured transforms the point moved 0.189 m back along
+z, ending 0.020 m above the side of the backing cell. Its final vertical
+velocity was +1.75 m/s. The old cover check required the exit cell to be solid.
+The speed limit fell to 30 m/s. Only a 0.001 m/s slide remained, no damage
+on that tick. The late receipts totaled 267.17 MJ over six cells. The entire
+flight dropped 2,910 samples, including later stalls.
+
+The adjacent response path now checks for an exit through exactly one side
+into verified empty space. It requires solid cover through the previous pose,
+retreat along the contact normal and outward side travel consistent with the
+measured velocity and step duration. The cell read shares the existing budget.
+The regression preserves rejection of rear exits, missing backing, wrong-way
+motion and excessive lateral travel. The timing gate still applies.
+
+The adapter now clips each terrain section using row and column maxima from
+the existing heightmap scan. The saved repeatw terrain in x −2256..−2177,
+z −2688..−2609, y 144..159 includes the rock struck at 38102. Thirteen
+section boxes covered 33,792 cells before and 28,424 after. Every potential
+solid location remained covered. This is a chosen measurement window, not
+a flight timing or the exact swept query.
+
+The subsequent ridgeReturn helm run measured 130.62 and 107.37 m/s on
+40514 and 40520. The path differed and did not exercise the new side exit.
+At tick 321 two columns encountered spruce leaves. Neither was eligible
+for excavation. Of 20,974.11 MJ later committed across 639 hull cells, only
+31.78 MJ and two cells were reported on the first tick. The largest velocity
+change corresponded to the smaller closing speed. There were 102 dropped
+steps. This run fails admission and provides no evidence of rock penetration.
+
 ## Surviving geometry after experimental pair filtering (#995)
 
 Two disposable integrated clients in separate runs used the normal Survival helm
