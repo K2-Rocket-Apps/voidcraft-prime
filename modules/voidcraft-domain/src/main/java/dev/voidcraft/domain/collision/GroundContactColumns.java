@@ -22,9 +22,8 @@ import java.util.Optional;
  *
  * <p>A2's witness names one point and one cell. The footprint is measured, not assumed: the witnessed exterior cell
  * and the eight cells beside it on the contact plane are each clipped against the world cell beneath them
- * ({@link ContactFootprint#measure}) with both cells' own resident collision shapes, at the compression pose the hull
- * would have reached had the ground not stopped it for one physics step (the pre-contact point velocity times the
- * step). A neighbour that is empty, not exterior to the ground, or that meets no ground contributes nothing, so a
+ * ({@link ContactFootprint#measure}) with both resident collision shapes during the first layer of compression.
+ * A neighbour that is empty, not exterior to the ground, or that meets no ground contributes nothing, so a
  * one-cell nacelle tip gets one column and a flat keel up to nine. Unread or unloaded cells contribute nothing; a
  * contact with no column is not planned.
  */
@@ -100,21 +99,20 @@ public final class GroundContactColumns {
                 }
             }
         }
+        // A reduced page budget must keep the cell that binds this patch to the witness.
+        columns.sort(java.util.Comparator.comparing(c -> !c.exterior().equals(witnessed)));
         return List.copyOf(columns);
     }
 
     private Optional<ContactPatch.Column> column(ShipHandle ship, ShipFrame first, ShipFrame compressed,
             ShipFrame world, BlockCell cell, ModelPoint plane, ModelVector inward, double fraction,
             boolean supported) {
-        // The ground cells the slice can meet: the one half a block outward from the plane point at first contact,
-        // and the one just hull-side of the plane point at the compression pose (a fast hull's slice has passed
-        // below the first by the end of one step: 72 m/s moves it 1.2 m). Its depth is that one cell, so a deep
-        // slice is measured short, never long. Each is measured; the larger slice wins.
+        // Use the facing voxel even when the projected end point is many layers underground.
         WorldVector outward = first.toWorld(inward).scaled(-1);
         WorldPoint atFirst = first.toWorld(plane).plus(outward.scaled(0.5));
-        WorldPoint atCompression = compressed.toWorld(plane).plus(outward.scaled(-1e-6));
+        WorldPoint atInterface = ContactFootprint.alongSurface(first, compressed, plane, outward);
         return clip(ship, first, compressed, world, cell, plane, inward, fraction,
-                List.of(grid(atFirst), grid(atCompression)), supported);
+                List.of(grid(atFirst), grid(atInterface)), supported);
     }
 
     private static BlockCell grid(WorldPoint point) {
@@ -140,7 +138,7 @@ public final class GroundContactColumns {
             }
             for (BlockCollisionBox hullBox : hull.get().shape()) {
                 for (BlockCollisionBox groundBox : terrain.get().shape()) {
-                    var measured = ContactFootprint.measure(first,
+                    var measured = ContactFootprint.entry(first,
                             new ContactFootprint.Shape(compressed, cell, hullBox),
                             new ContactFootprint.Shape(world, ground, groundBox), plane, inward, fraction,
                             supported);

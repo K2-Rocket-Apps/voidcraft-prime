@@ -65,6 +65,25 @@ class GroundContactColumnsTest {
     }
 
     @Test
+    void aFastKeelMeasuresTheFirstRidgeEvenWhenTheStepEndsInAir() {
+        var hit = EpisodeFixtures.ontoGround(A, 10, 130);
+        var port = new Port(c -> c.y() == 0, c -> c.y() == 63, false);
+        var footprint = new GroundContactColumns(port).measure(hit);
+        assertEquals(9, footprint.size());
+        assertEquals(hit.bodyA().cell(), footprint.get(0).exterior());
+        footprint.forEach(column -> assertEquals(1, column.areaSquareMetres(), 1e-9));
+    }
+
+    @Test
+    void aFastKeelDoesNotLoadAnUndergroundLayerAcrossAnAirGap() {
+        var hit = EpisodeFixtures.ontoGround(A, 10, 130);
+        var port = new Port(c -> c.y() == 0, c -> c.y() == 63 && c.x() == 0 || c.y() == 61, false);
+        var footprint = new GroundContactColumns(port).measure(hit);
+        assertEquals(3, footprint.size());
+        assertTrue(footprint.stream().allMatch(column -> column.exterior().x() == 0));
+    }
+
+    @Test
     void fastImpactCannotSkipTheSingleOccupiedRidgeCell() {
         var w = EpisodeFixtures.ontoGround(A, 10, 130);
         var ground = ((CollisionWitness.Terrain) w.bodyB()).cell();

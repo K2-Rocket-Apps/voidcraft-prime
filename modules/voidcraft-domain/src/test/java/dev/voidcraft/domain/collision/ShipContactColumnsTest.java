@@ -3,12 +3,19 @@ package dev.voidcraft.domain.collision;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 
@@ -60,6 +67,74 @@ class ShipContactColumnsTest {
         assertEquals(1, columns.size());
         assertEquals(1, columns.get(0).areaSquareMetres(), 1e-9);
         assertTrue(new ShipContactColumns(new Port(cell::equals, c -> false)).measure(hit, true).isEmpty());
+    }
+
+    @Test
+    void theWitnessStaysInTheFirstPageEvenWithASingleColumnBudget() {
+        var hit = EpisodeFixtures.shipOnShip(A, B, 10, 30, 64, new BlockCell(0, 4, 0));
+        var columns = new ShipContactColumns(SLABS).measure(hit, true);
+        assertEquals(hit.bodyA().cell(), columns.get(0).exterior());
+    }
+
+    @Test
+    void aFastCrossingCannotCollapseTwoBroadFacesToTheWitnessCell() {
+        var hit = EpisodeFixtures.shipOnShip(A, B, 10, 100, 64, new BlockCell(0, 4, 0));
+        Predicate<BlockCell> skin = c -> c.x() == 0 && Math.abs(c.y() - 4) <= 1 && Math.abs(c.z()) <= 1;
+        var probe = new ShipContactColumns(new Port(skin, skin));
+        for (boolean side : new boolean[] {true, false}) {
+            var columns = probe.measure(hit, side);
+            assertEquals(9, columns.stream().map(ContactPatch.Column::exterior).distinct().count());
+            assertEquals(9, columns.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum(), 1e-8);
+        }
+    }
+
+    @Test
+    void crossingTheFirstLayerCannotHalveItsMeasuredStroke() {
+        var cell = new BlockCell(0, 4, 0);
+        var probe = new ShipContactColumns(new Port(cell::equals, cell::equals));
+        for (double speed : new double[] {30, 59.99, 60, 60.01, 100, 300}) {
+            var hit = EpisodeFixtures.shipOnShip(A, B, 10, speed, 64, cell);
+            for (boolean side : new boolean[] {true, false}) {
+                var columns = probe.measure(hit, side);
+                assertEquals(1, columns.size());
+                assertEquals(Math.min(1, speed / 60), columns.get(0).depthMetres(), 1e-8, "at " + speed);
+            }
+        }
+    }
+
+    @Test
+    void aMissingFacingColumnCannotBeReplacedByMaterialAcrossTheGap() {
+        var hit = EpisodeFixtures.shipOnShip(A, B, 10, 150, 64, new BlockCell(0, 4, 0));
+        var probe = new ShipContactColumns(new Port(c -> c.x() == 0,
+                c -> c.x() == 0 && c.z() == 0 || c.x() == 2));
+        var columns = probe.measure(hit, true);
+        assertEquals(3, columns.size());
+        assertTrue(columns.stream().allMatch(column -> column.exterior().z() == 0));
+    }
+
+    @Test
+    void slightPitchAtTheHelmCannotLeaveOneHullWithOnlyTheTangentSliver() {
+        // Space helm flight, callback 33395: about 0.00075 rad pitch and virtually axial closure.
+        var space = new DimensionKey("voidcraft", "space");
+        var rotation = Rotation.ofAxisAngle(0, 0, 1, .00075);
+        var cell = new BlockCell(0, 0, 0);
+        var pointA = new ModelPoint(1, 0, .5);
+        var pointB = new ModelPoint(0, 0, .5);
+        var at = new WorldPoint(1, 0, .5);
+        var a = new ShipFrame(space, pointA, at, rotation, 1);
+        var b = new ShipFrame(space, pointB, at, Rotation.IDENTITY, 1);
+        var movedA = new ShipFrame(space, pointA, new WorldPoint(1.5, 0, .5), rotation, 1);
+        var movedB = new ShipFrame(space, pointB, new WorldPoint(.5, 0, .5), Rotation.IDENTITY, 1);
+        var box = BlockCollisionBox.FULL_CELL;
+        var left = ContactFootprint.entry(a, new ContactFootprint.Shape(movedA, cell, box),
+                new ContactFootprint.Shape(b, cell, box), pointA, a.toModel(new WorldVector(-1, 0, 0)), .5, false);
+        var right = ContactFootprint.entry(b, new ContactFootprint.Shape(movedB, cell, box),
+                new ContactFootprint.Shape(a, cell, box), pointB, new ModelVector(1, 0, 0), .5, false);
+        assertTrue(left.isPresent() && right.isPresent(), left + " vs " + right);
+        assertTrue(left.get().areaSquareMetres() > .99);
+        assertEquals(left.get().areaSquareMetres(), right.get().areaSquareMetres(), 1e-7);
+        assertEquals(.5, left.get().depthMetres(), .001);
+        assertEquals(left.get().depthMetres(), right.get().depthMetres(), 1e-7);
     }
 
     @Test

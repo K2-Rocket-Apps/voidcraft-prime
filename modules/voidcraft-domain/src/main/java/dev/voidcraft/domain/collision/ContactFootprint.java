@@ -5,6 +5,8 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +26,61 @@ public final class ContactFootprint {
 
     private ContactFootprint() { }
 
+    /** Keep the full slip along the surface, but probe immediately across the initial normal plane. */
+    static WorldPoint alongSurface(ShipFrame first, ShipFrame compressed, ModelPoint plane, WorldVector outward) {
+        var travel = compressed.worldAnchor().minus(first.worldAnchor());
+        return compressed.toWorld(plane).plus(outward.scaled(1e-6 - travel.dot(outward)));
+    }
+
+    /**
+     * Sample the first bearing layer during the relative sweep. If the contact plane would
+     * leave the opposing box before the end of the step, clip inside its projected interval.
+     * The slice must still have positive area and occupied depth in the actual two shapes.
+     * The probe changes neither body pose nor the displacement available to the solver.
+     */
+    static Optional<ContactPatch.Column> entry(ShipFrame first, Shape hull, Shape other,
+            ModelPoint plane, ModelVector inward, double fraction, boolean supported) {
+        if (supported) { return measure(first, hull, other, plane, inward, fraction, true); }
+        var outward = first.toWorld(inward).scaled(-1);
+        var travel = hull.frame().worldAnchor().minus(first.worldAnchor());
+        double approach = travel.dot(outward);
+        if (!(approach > 0)) { return Optional.empty(); }
+
+        var a = interval(hull, plane, inward);
+        var b = interval(other, other.frame().toModel(first.toWorld(plane)), other.frame().toModel(outward));
+        double touch = a.near + b.near;
+        double full = Math.min(a.far + b.near, b.far + a.near);
+        if (approach <= touch || full <= 0) { return Optional.empty(); }
+        if (approach > full) {
+            // At the first full overlap the thinner projection is just covered. A midpoint
+            // in time would halve the quoted stroke once travel exceeds one layer.
+            var offset = travel.scaled(full / approach);
+            var pose = new ShipFrame(first.dimension(), first.modelAnchor(), first.worldAnchor().plus(offset),
+                    first.rotation(), first.scale());
+            hull = new Shape(pose, hull.cell(), hull.box());
+            approach = full;
+        }
+        // A tilted face can be tangent at the witness. Both hulls must clip the same interior
+        // cross-section even when one initial contact is an edge and the other is a broad face.
+        double from = Math.max(a.near, approach - b.far);
+        double to = Math.min(a.far, approach - b.near);
+        if (to <= from) { return Optional.empty(); }
+        return slice(first, hull, other, plane, inward, fraction, false, (from + to) / 2);
+    }
+
+    private record Interval(double near, double far) { }
+
+    private static Interval interval(Shape shape, ModelPoint plane, ModelVector n) {
+        var box = shape.box();
+        var centre = shape.cell().cornerInModel().plus(new ModelVector((box.minX() + box.maxX()) / 2,
+                (box.minY() + box.maxY()) / 2, (box.minZ() + box.maxZ()) / 2));
+        double middle = centre.minus(plane).dot(n);
+        double half = (Math.abs(n.x()) * (box.maxX() - box.minX())
+                + Math.abs(n.y()) * (box.maxY() - box.minY())
+                + Math.abs(n.z()) * (box.maxZ() - box.minZ())) / 2;
+        return new Interval(middle - half, middle + half);
+    }
+
     /**
      * Measure a positive-area slice on the contact plane, and the length of occupied intruder geometry behind its
      * centroid along the inward normal. The contact plane is target-local, so a moving target can be sampled at
@@ -39,8 +96,13 @@ public final class ContactFootprint {
     static Optional<ContactPatch.Column> measure(ShipFrame firstContact, Shape hullAtCompression,
             Shape intruderAtCompression, ModelPoint planePoint, ModelVector inward, double firstFraction,
             boolean supportedSlide) {
-        var hull = hullAtCompression;
-        var intruder = intruderAtCompression;
+        return slice(firstContact, hullAtCompression, intruderAtCompression, planePoint, inward, firstFraction,
+                supportedSlide, 0);
+    }
+
+    private static Optional<ContactPatch.Column> slice(ShipFrame firstContact, Shape hull, Shape intruder,
+            ModelPoint planePoint, ModelVector inward, double firstFraction, boolean supportedSlide,
+            double interior) {
         if (!firstContact.isUnitScale() || !hull.frame().isUnitScale() || !intruder.frame().isUnitScale()
                 || !firstContact.dimension().equals(hull.frame().dimension())
                 || !firstContact.dimension().equals(intruder.frame().dimension())
@@ -50,6 +112,10 @@ public final class ContactFootprint {
         ModelVector plane = planePoint.minus(hull.cell().cornerInModel());
         if (plane.x() < 0 || plane.x() > 1 || plane.y() < 0 || plane.y() > 1 || plane.z() < 0 || plane.z() > 1) {
             throw new IllegalArgumentException("contact plane must be anchored in the exterior cell");
+        }
+        if (interior != 0) {
+            plane = plane.plus(inward.scaled(interior));
+            planePoint = planePoint.plus(inward.scaled(interior));
         }
         ModelVector tangent = Math.abs(inward.x()) < 0.75 ? new ModelVector(1, 0, 0) : new ModelVector(0, 1, 0);
         ModelVector u = inward.cross(tangent);
@@ -91,6 +157,16 @@ public final class ContactFootprint {
         double depth = Math.min(exit(otherCentre.x(), otherNormal.x(), box.minX(), box.maxX()),
                 Math.min(exit(otherCentre.y(), otherNormal.y(), box.minY(), box.maxY()),
                         exit(otherCentre.z(), otherNormal.z(), box.minZ(), box.maxZ())));
+        if (interior != 0) {
+            // Recover the occupied chord through the polygon centroid. Its entry, rather than
+            // the sampling plane, anchors the planner in the material's exterior cell.
+            var local = centre.minus(hull.cell().cornerInModel());
+            double back = Math.min(distance(local, inward.scaled(-1), hull.box()),
+                    distance(otherCentre, otherNormal.scaled(-1), box));
+            if (!(back >= 0)) { return Optional.empty(); }
+            centre = centre.plus(inward.scaled(-back));
+            depth = Math.min(depth, distance(local, inward, hull.box())) + back;
+        }
         if (supportedSlide && Math.abs(depth) <= 1e-12) {
             // Shear acts on the exposed material at the common plane. It has no normal penetration.
             // Limit its path to the thickness of this hull shape along the inward normal.
@@ -135,6 +211,11 @@ public final class ContactFootprint {
             from = to;
         }
         return retained;
+    }
+
+    private static double distance(ModelVector p, ModelVector n, BlockCollisionBox box) {
+        return Math.min(exit(p.x(), n.x(), box.minX(), box.maxX()),
+                Math.min(exit(p.y(), n.y(), box.minY(), box.maxY()), exit(p.z(), n.z(), box.minZ(), box.maxZ())));
     }
 
     private static double exit(double position, double direction, double min, double max) {

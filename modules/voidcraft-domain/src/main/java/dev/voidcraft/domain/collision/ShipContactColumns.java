@@ -22,8 +22,8 @@ import java.util.Optional;
  * other hull's resident cell in place of the world cell: the witnessed exterior cell of the target hull and the
  * eight cells beside it on the contact plane are each clipped against the other hull's cell beyond them
  * ({@link ContactFootprint#measure}), both with their own resident collision shapes. The target is advanced by the
- * pre-contact relative point velocity for one physics step, so the compression pose is the one the two hulls would
- * have reached had neither stopped the other. A neighbour that is empty, or that meets nothing of the other hull,
+ * pre-contact relative point velocity for up to one physics step, sampling inside the first bearing layer.
+ * A neighbour that is empty, or that meets nothing of the other hull,
  * contributes nothing; unread or unloaded cells contribute nothing.
  */
 @CalledOn(ThreadRole.GAME)
@@ -102,6 +102,8 @@ public final class ShipContactColumns {
                 }
             }
         }
+        // A reduced page budget must keep the cell that binds this patch to the witness.
+        columns.sort(java.util.Comparator.comparing(c -> !c.exterior().equals(witnessed)));
         return List.copyOf(columns);
     }
 
@@ -112,13 +114,12 @@ public final class ShipContactColumns {
         if (hull.isEmpty()) {
             return Optional.empty();
         }
-        // The other hull's cells the slice can meet: half a block outward from the plane point at first contact, and
-        // the one just hull-side of the plane point at the compression pose (at 100 m/s of closing the slice travels
-        // 1.7 m in a step and has passed the first). Each is measured; the larger slice wins.
+        // Probe just across the initial interface and inside its facing voxel. A later
+        // layer beyond a void cannot carry this load merely because the step ended there.
         WorldVector outward = first.toWorld(inward).scaled(-1);
         List<WorldPoint> candidates = anchor.isPresent() ? List.of(first.toWorld(plane)) : List.of(
                 first.toWorld(plane).plus(outward.scaled(0.5)),
-                compressed.toWorld(plane).plus(outward.scaled(-1e-6)));
+                ContactFootprint.alongSurface(first, compressed, plane, outward));
         ContactPatch.Column best = null;
         BlockCell previous = null;
         for (WorldPoint outside : candidates) {
@@ -138,9 +139,10 @@ public final class ShipContactColumns {
                 for (BlockCollisionBox otherBox : opposing.get().shape()) {
                     Optional<ContactPatch.Column> measured;
                     try {
-                        measured = ContactFootprint.measure(first,
+                        measured = ContactFootprint.entry(first,
                                 new ContactFootprint.Shape(compressed, cell, hullBox),
-                                new ContactFootprint.Shape(otherFrame, otherCell, otherBox), plane, inward, fraction);
+                                new ContactFootprint.Shape(otherFrame, otherCell, otherBox), plane, inward,
+                                fraction, false);
                     } catch (IllegalArgumentException outOfBounds) {
                         measured = Optional.empty();
                     }
