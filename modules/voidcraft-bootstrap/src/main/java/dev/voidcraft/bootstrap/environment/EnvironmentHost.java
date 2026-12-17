@@ -1,19 +1,29 @@
 package dev.voidcraft.bootstrap.environment;
 
+import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.environment.EnvironmentRuntime;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.space.CelestialRegistry;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.environment.CrewRadiationHarm;
 import dev.voidcraft.model.environment.EnvironmentProtection;
 import dev.voidcraft.model.environment.EnvironmentReport;
 import dev.voidcraft.model.environment.EnvironmentSwitch;
 import dev.voidcraft.model.environment.EnvironmentTuning;
 import dev.voidcraft.model.environment.EnvironmentTuningParser;
+import dev.voidcraft.model.environment.RadiationBand;
 import dev.voidcraft.model.environment.ShieldEnvironmentDemand;
 import dev.voidcraft.model.environment.ShipEnvironmentBook;
 import dev.voidcraft.model.environment.StellarCatalog;
 import dev.voidcraft.model.environment.StellarExposure;
+import dev.voidcraft.model.environment.ThermalBand;
+import dev.voidcraft.model.environment.ThermalHarm;
+import dev.voidcraft.model.environment.ThermalStrikeOrder;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerResult;
@@ -21,6 +31,7 @@ import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -46,7 +57,9 @@ import org.slf4j.LoggerFactory;
  * <p>Ships in {@code voidcraft:space} take stellar flux. Every other dimension is sampled at zero
  * so a hull that left the star sheds the heat it stored. A raised, charged shield face reserves
  * its environmental watts in P3 and the sample uses the block those watts bought. A collapsed,
- * empty, or starved bank blocks nothing. A bad config file leaves the engine off.
+ * empty, or starved bank blocks nothing. A warning, strain, or damage band takes component
+ * health on its interval, and a strain, harm, or acute dose hurts people aboard. A bad config
+ * file leaves the engine off.
  * {@code -Dvoidcraft.environment=off} does not read or write the world directory.
  */
 public final class EnvironmentHost {
@@ -61,6 +74,8 @@ public final class EnvironmentHost {
     private final FileEnvironmentStore store;
     private final boolean persist;
     private final Map<ShipKey, ShieldEnvironmentDemand.Demand> demands = new HashMap<>();
+    private final Map<ShipKey, Long> nextHarm = new HashMap<>();
+    private final Map<ShipKey, Long> nextCrew = new HashMap<>();
 
     private EnvironmentHost(
             EnvironmentRuntime runtime, EnvironmentTuning tuning, FileEnvironmentStore store, boolean persist) {
@@ -180,6 +195,97 @@ public final class EnvironmentHost {
      */
     public void discard(ShipKey ship) {
         demands.remove(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
+     * Applies one thermal interval when it is due. The first time a band is seen, the interval
+     * waits. A nominal or warm hull clears the wait. Call from P8.
+     *
+     * @param ship the ship
+     * @param registry where component health is committed
+     * @param celestialTick the overworld game time
+     * @param tick the simulation stamp written on the record
+     * @return how many components lost health
+     */
+    public int harm(ShipHandle ship, ComponentRegistry registry, long celestialTick, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(registry, "registry");
+        Objects.requireNonNull(tick, "tick");
+        if (!persist) {
+            return 0;
+        }
+        ShipKey key = ship.ship();
+        ThermalBand band = ThermalBand.of(runtime.book().state(key, tuning).hullCelsius(), tuning);
+        ThermalHarm harm = ThermalHarm.forBand(band, tuning);
+        if (!harm.active()) {
+            nextHarm.remove(key);
+            return 0;
+        }
+        Long due = nextHarm.get(key);
+        if (due == null || celestialTick < due) {
+            if (due == null) {
+                nextHarm.put(key, celestialTick + harm.intervalTicks());
+            }
+            return 0;
+        }
+        int applied = 0;
+        for (ComponentRecord record : ThermalStrikeOrder.choose(registry.recordsOf(key), harm.strikes())) {
+            int next = Math.max(0, record.health().current() - harm.healthEach());
+            ComponentOperatingState state = next == 0
+                    ? ComponentOperatingState.DESTROYED
+                    : record.operatingState();
+            ComponentResult<ComponentRecord> updated = registry.update(
+                    record.key(),
+                    key,
+                    record.revision(),
+                    record.health().withCurrent(next),
+                    state,
+                    record.extension(),
+                    ComponentCause.DAMAGE,
+                    tick);
+            if (updated.isAvailable()) {
+                applied++;
+            }
+        }
+        nextHarm.put(key, celestialTick + harm.intervalTicks());
+        if (applied > 0) {
+            LOGGER.info("Voidcraft heat struck {} component(s) on ship {} ({})", applied, key.value(), band);
+        }
+        return applied;
+    }
+
+    /**
+     * The hit points one crew interval takes, or zero when this tick is not a hit. The clock
+     * advances once per ship, so every person aboard shares one answer.
+     *
+     * @param ship the ship
+     * @param celestialTick the overworld game time
+     * @return the hurt, or zero
+     */
+    public float crewStrike(ShipKey ship, long celestialTick) {
+        Objects.requireNonNull(ship, "ship");
+        if (!persist) {
+            return 0.0f;
+        }
+        ShipEnvironmentBook book = runtime.book();
+        double rate = book.reading(ship)
+                .map(reading -> reading.sample().doseRateNanoGrayPerSecond())
+                .orElse(0.0);
+        RadiationBand band = RadiationBand.of(rate, book.dose(ship).accumulatedNanoGray(), tuning);
+        float amount = CrewRadiationHarm.amount(band);
+        if (amount <= 0.0f) {
+            nextCrew.remove(ship);
+            return 0.0f;
+        }
+        Long due = nextCrew.get(ship);
+        if (due == null || celestialTick < due) {
+            if (due == null) {
+                nextCrew.put(ship, celestialTick + CrewRadiationHarm.INTERVAL_TICKS);
+            }
+            return 0.0f;
+        }
+        nextCrew.put(ship, celestialTick + CrewRadiationHarm.INTERVAL_TICKS);
+        return amount;
     }
 
     /**

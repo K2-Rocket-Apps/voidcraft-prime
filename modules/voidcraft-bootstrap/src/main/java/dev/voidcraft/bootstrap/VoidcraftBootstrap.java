@@ -4924,6 +4924,26 @@ public final class VoidcraftBootstrap implements ModInitializer {
         for (var ship : active.ships().directory().activeShips()) {
             active.powerDriver().commitThermal(ship, active.ships().tick());
             active.shieldDriver().commit(ship, active.ships().tick());
+            dev.voidcraft.bootstrap.environment.EnvironmentHost striking = environment;
+            if (striking != null && spaceRuntime != null) {
+                // P8: a due thermal band takes health from sensors, computers, then life support.
+                striking.harm(ship, active.registry(), spaceRuntime.celestialTickNow(), active.ships().tick());
+            }
+        }
+        dev.voidcraft.bootstrap.environment.EnvironmentHost radiating = environment;
+        if (radiating != null && spaceRuntime != null) {
+            long celestial = spaceRuntime.celestialTickNow();
+            for (net.minecraft.server.level.ServerPlayer player : active.server().getPlayerList().getPlayers()) {
+                if (player.isSpectator()) {
+                    continue;
+                }
+                active.ships().shipCarrying(player).ifPresent(aboard -> {
+                    float amount = radiating.crewStrike(aboard, celestial);
+                    if (amount > 0.0f) {
+                        player.hurt(player.damageSources().generic(), amount);
+                    }
+                });
+            }
         }
         // P8, after the damage commit: tractor latches and breaks become state, a breaking link's ledger
         // entries are cleared before P10 can publish them, heat is written back, and alerts are raised.

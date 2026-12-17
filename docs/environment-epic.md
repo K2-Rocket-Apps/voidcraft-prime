@@ -55,7 +55,13 @@ Acceptance:
 
 ## ENV-4 — Harm
 
-Apply `ThermalHarm` through `ComponentRegistry` on a budget (sensors, then computers, then life support, then other components). Damage-band hull energy goes through `DamageTickDriver` as one small request per interval, not a per-block scan. Crew aboard accumulate dose; acute and harm bands use the vacuum-damage cadence in `CrewLifeSupportHook` with the environment's own damage type. If `ReactorMath` can take an ambient heat term without changing its conservation tests, a hot interior adds it; otherwise the reactor is left alone and the issue says so.
+On branch `cursor/environment-harm-e277`. A due warning, strain, or damage band strikes component health through `ComponentRegistry.update` in P8, cause `DAMAGE`, in order sensors, computers, life support, then the rest. The walk keeps at most `strikes` candidates of each rank. The first time a band is seen, the interval waits. Crew in strain, harm, or acute take 1, 2, or 4 hit points once a second, from the ship's transmitted rate and accumulated dose. Notice does not hurt.
+
+- [x] A dead component is skipped. Two strikes prefer a sensor and a computer over a thruster and life support.
+- [x] Strain is 1 hit point, acute is 4, notice is 0.
+- [ ] Hull energy is not submitted. Ray, blast, and contact do not mean stellar heat, and a new damage kind is a wire change.
+- [ ] Reactor ambient heat was left alone. `ReactorMath` has no external input, and adding one would reopen its conservation tests.
+- [ ] A live Endeavour losing a sensor under a warning band is ENV-6.
 
 ## ENV-5 — Consoles and Lumen
 
