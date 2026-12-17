@@ -46,10 +46,14 @@ def mountain_rebound_errors(context, frames):
     return []
 
 
-def verify(log, mode, minimum):
+def verify(log, mode, minimum, require_excavation=False):
     samples, measured, steps, errors = [], [], [], []
     controls, frames, paid = [], {}, {}
     ship = ground = None
+    if require_excavation and mode != 'mountain':
+        raise ValueError('excavation check requires a terrain-enabled mountain flight')
+    missing = {}
+    excavation = {}
     drops = 0
     receipts = []
     for line in log:
@@ -68,6 +72,9 @@ def verify(log, mode, minimum):
             dropped = re.search(r'\bOVERRUN=(\d+)', line)
             if controls and dropped:
                 drops += int(dropped.group(1))
+            if controls:
+                for kind, n in re.findall(r'\b(STALE_FRAME|STEP_GAP)=(\d+)', line):
+                    missing[kind] = missing.get(kind, 0) + int(n)
             samples.extend((s, tick) for s in steps)
             steps.clear()
             ship = re.search(r'ship crash #669: committed=(\d+).*?cellsA=(\d+) cellsB=(\d+)', line)
@@ -76,6 +83,8 @@ def verify(log, mode, minimum):
             if work:
                 paid[tick] = tuple(map(int, work.groups()))
             if ship and ground:
+                terrain = re.search(r'\bterrainJ=(\d+)', line[ground.end():])
+                excavation[tick] = int(terrain[1]) if terrain else None
                 frames[tick] = (tuple(map(int, ship.groups())), tuple(map(int, ground.groups())))
         if 'HELMHIT ' in line and ' MEASURED ' in line:
             step, _, speed, *_ = line.split('HELMHIT ')[1].split()
@@ -83,6 +92,9 @@ def verify(log, mode, minimum):
             measured.append((int(step), float(speed), set(bodies.groups()) if bodies else None))
     if not samples or not ship or not ground:
         raise ValueError("incomplete server trace")
+    for kind, count in sorted(missing.items()):
+        if count:
+            errors.append(f'incomplete physics after controls engaged {kind}={count}')
     if drops:
         errors.append(f'physics stream dropped {drops} steps after controls engaged')
     if mode == 'vertical':
@@ -162,6 +174,16 @@ def verify(log, mode, minimum):
                     errors.append('fall paid at least half of episode work after rebound')
         if label == 'pair':
             errors.extend(rebound_errors(samples, step, context, paid))
+        if require_excavation:
+            # As with hull counters, take a difference across the response and its next tick.
+            # Only use this in the isolated, operator-enabled exposed-rock scenario.
+            values = [excavation[k] for k in sorted(excavation) if k >= context]
+            if not all(t in excavation for t in range(context, context + 3)) or None in values:
+                errors.append('missing excavation counters')
+            elif any(b < a for a, b in zip(values, values[1:])):
+                errors.append('excavation counters regressed')
+            elif excavation[context + 2] <= excavation[context]:
+                errors.append('no fresh excavation by the next tick')
         if label == 'mountain' and after[2] < -0.35:
             errors.extend(mountain_rebound_errors(context, frames))
     if errors:
@@ -173,6 +195,8 @@ if __name__ == '__main__':
     parser.add_argument('file')
     parser.add_argument('mode', choices=['vertical', 'mountain', 'pair'])
     parser.add_argument('minimum', type=float)
+    parser.add_argument('--require-excavation', action='store_true',
+                        help='require fresh terrain work for an operator-enabled exposed-rock mountain run')
     args = parser.parse_args()
     with open(args.file) as log:
-        verify(log, args.mode, args.minimum)
+        verify(log, args.mode, args.minimum, args.require_excavation)

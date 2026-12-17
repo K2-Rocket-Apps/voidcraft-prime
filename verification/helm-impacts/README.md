@@ -918,3 +918,45 @@ In flights 8 and 10 all three ground removals were from a component of
 three. Flights 9 and 12 lack a complete match between front changes and
 payments, so the audit refuses to assign a component. Even when the main
 hull lands, the rigid response and material failure still need coupling.
+
+### East ridge and skipped physics steps (#1008)
+
+Use a fresh disposable clone. The version of the pilot with `--ridge`
+uses the recorded world seed 659 and x = −2172 m. The earlier route used
+−2208 m and first contacted spruce leaves. This second route crosses an
+area with stone, snow and dirt. The helm controls the ascent and the run
+toward the ridge. No collision velocity is injected. Setup commands warm
+the corridor, create the stock Endeavour 5 and seat the test pilot.
+Exact altitude and impact material can vary between flights.
+
+```sh
+git clone --local . ../east-ridge
+python3 verification/helm-impacts/instrument.py ../east-ridge --ridge
+mkdir -p ../east-ridge/run/config
+printf '%s\n' 'gate.terrainDeformation=true' > ../east-ridge/run/config/voidcraft-collision.properties
+(cd ../east-ridge && POWER_SHARE=0.68 bash verification/helm-impacts/run.sh mountain east1 :96)
+python3 verification/helm-impacts/admission.py ../east-ridge/build/helm/east1/client.log mountain 120 --require-excavation
+```
+
+For the separate operator-disabled control omit the properties file and
+`--require-excavation`. Check that terrain remains intact. For the enabled
+case the new flag requires increasing terrain work by the following tick,
+complete counters and no decrease. A later scrape cannot substitute for
+excavation during impact. Verify actual cells in the save independently.
+All modes reject stale frames, step gaps and overruns after helm input.
+
+In ridgeSolid1 callback 38252 began at 139.33 m/s forward with 70.52 GJ
+translational kinetic energy and ended at 137.88 m/s. Ship mass was
+7,265,200 kg. At tick 458 the tracker reported two out-of-envelope
+results, an initial overlap and a non-response. Tick 459 reported 69
+overwritten steps. The next observed forward speed was 0.55 m/s at
+38678. Tick 460 lost 32 samples to freshness and 461 reported a further
+77 overwritten. A later sliding witness at 38708 generated zero work.
+The final counters at tick 1692 showed zero hull receipts, zero cells
+and zero terrain work. The actual primary impulse is unobserved in this
+recording. The pre-impact kinetic energy is not a damage allowance.
+
+The generator regression failed before adding the east route. The
+resulting pilot source matched the recorded source byte for byte.
+Six negative checks failed before the capture and terrain checks.
+All 62 verification tests passed. The gameplay case stays open.

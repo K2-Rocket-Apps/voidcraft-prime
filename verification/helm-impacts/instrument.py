@@ -1,5 +1,7 @@
 """Install the normal Helm regression tour in a disposable dev checkout only."""
 import pathlib as p, sys
+if sys.argv[2:] not in ([], ['--ridge']):
+    raise SystemExit('usage: instrument.py disposable-checkout [--ridge]')
 root=p.Path(sys.argv[1]).resolve()
 assert (root/'.git').is_dir() and root != p.Path(__file__).resolve().parents[2]
 def file(name):
@@ -103,6 +105,16 @@ source=source[:a]+'''        if (!pair() || second) {
     }
 
 '''+source[b:]
+if sys.argv[2:] == ['--ridge']:
+    source=source.replace('-2208 ', '-2172 ')
+    source=source.replace('waitTicks = 100;', 'waitTicks = 720;', 1)
+    source=source.replace('mouseOnSlider(client, 1,', 'mouseOnSlider(client, Double.parseDouble(System.getenv("POWER_SHARE")),')
+    source=source.replace('if (mountain()) { command(client, "forceload add -2240 -3490 -2177 -2490"); }',
+                          """if (mountain()) {
+            for (int z = -3520; z < -2400; z += 256) {
+                command(client, "forceload add -2304 " + z + " -2113 " + (z + 255));
+            }
+        }""")
 (bootstrap.parent/'bridge/PlanetAscentTour.java').write_text(source)
 anchor='collisionWitnesses.discover(active.ships().tick(), collisionSettings, System.nanoTime());'
 inject(file('VoidcraftBootstrap'),anchor,anchor+'''

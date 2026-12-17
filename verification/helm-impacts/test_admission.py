@@ -205,3 +205,30 @@ class ReceiptTimingTest(unittest.TestCase):
         rows.append('HELMPAID ce-1-1 2 14 0 2 COMMITTED')
         with self.assertRaisesRegex(SystemExit, 'underside.*both hulls'):
             verify(rows, 'vertical', 30)
+
+
+class MountainCaptureTest(unittest.TestCase):
+    def test_stale_capture_or_gap_cannot_be_replaced_by_a_later_hit(self):
+        for marker in ('STEP_GAP=1', 'STALE_FRAME=32'):
+            with self.subTest(marker=marker), self.assertRaisesRegex(SystemExit, marker):
+                verify(mountain(8, 10)[:1] + ['HELMTRACE 8 {' + marker + '}'] + mountain(8, 10)[1:],
+                       'mountain', 90)
+
+    def test_loading_before_inputs_is_excluded(self):
+        verify(['HELMTRACE 8 {STALE_FRAME=32, STEP_GAP=1}'] + mountain(8, 10), 'mountain', 90)
+
+    def test_live_terrain_counter_requires_fresh_work_on_exposed_rock(self):
+        for values in [(0, 0, 0, 0), (4, 4, 4, 10), (2, 5, 5, 4), (1, 2, None, 2)]:
+            rows = mountain(8, 10)
+            for i, v in zip((3, 5, 6, 7), values):
+                if v is not None:
+                    rows[i] += f' terrainJ={v}'
+            with self.subTest(values=values), self.assertRaisesRegex(SystemExit, 'excavation'):
+                verify(rows, 'mountain', 90, require_excavation=True)
+
+    def test_response_excavation_and_operator_disabled_control(self):
+        rows = mountain(8, 10)
+        verify(rows, 'mountain', 90)
+        for i, v in zip((3, 5, 6, 7), (2, 3, 3, 4)):
+            rows[i] += f' terrainJ={v}'
+        verify(rows, 'mountain', 90, require_excavation=True)
