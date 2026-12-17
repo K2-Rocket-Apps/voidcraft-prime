@@ -43,6 +43,18 @@ component and all thrust. These were full hulls with controlled launches. The
 [recorded wall, terrain, defense and component matrix](../progressive-collisions/README.md#reading-the-results)
 spans several builds. The historical range verdicts do not test the timing criterion.
 
+For a single isolated axial pair, the script checks the share of post-witness work paid
+by the first non-closing sample or confirmed pass, whichever comes first (#995).
+A pass requires the entire trailing face of the incoming body's recorded world bounds
+to clear the opposing bounds along the original axis. Velocity can retain its sign.
+The historical rebound fraction remains for comparison. Earlier payments cannot
+satisfy this contact. An incomplete approach or zero payment fails explicitly.
+All seven archived runs still fail even with full credit for the last tick. In particular
+the 100 m/s trace paid only 0.1031% by tick 31. Tick resolution gives an upper bound
+and cannot establish the ordering of edits and motion within a tick. A separate
+substep trace is required for acceptance. Run the timing regressions with
+`python3 -m unittest discover -s verification/helm-impacts -p test_contact_timing.py`.
+
 ## Integrated-client reproductions
 
 Minecraft 1.20.1 with the pinned Fabric / VS runtime on a four-CPU cloud host, software
