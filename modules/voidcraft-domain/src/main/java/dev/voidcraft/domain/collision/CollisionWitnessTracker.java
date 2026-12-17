@@ -880,10 +880,10 @@ public final class CollisionWitnessTracker {
             double maxWidth = ordered.stream().mapToDouble(cell ->
                     coordinate(cell.bounds.max(), axis) - coordinate(cell.bounds.min(), axis))
                     .max().orElseThrow();
-            // Long parallel hulls can exhaust the candidate budget on disjoint rows
-            // before reaching the underside. A second projection skips those rows
+            // Dense terrain and long parallel hulls can exhaust the candidate budget on disjoint rows
+            // before reaching the loaded face. A second projection skips those rows
             // without changing sweep order or the limit on tested contacts.
-            var rows = b != null && (long) cellsA.size() * cellsB.size() > MAX_CELL_PAIRS
+            var rows = (long) cellsA.size() * cellsB.size() > MAX_CELL_PAIRS
                     ? new Rows(cellsA, ordered, widestAxis(ordered, axis)) : null;
             for (var left : cellsA) {
                 int from = firstPossible(ordered, coordinate(left.bounds.min(), axis) - maxWidth, axis);

@@ -435,6 +435,29 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void denseMountainSectionKeepsTheReversalInsideTheCandidateBudget() {
+        var hull = new java.util.HashMap<BlockCell, BlockTypeId>();
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                hull.put(new BlockCell(x, 0, z), PLATE);
+                hull.put(new BlockCell(x, 1, z), PLATE);
+            }
+        }
+        var handle = world.directory().resolve(world.addShip(frame(0), MASS, hull)).orElseThrow();
+        surfaces.demand(handle.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        geometry.broad = true;
+        geometry.rock = BlockRegion.between(new BlockCell(0, 3, 0), new BlockCell(15, 8, 15));
+        offer(1, List.of(vertical(handle, 1, 0.95, 130)));
+        offer(2, List.of(vertical(handle, 2, 0.99, -30)));
+        run();
+        var counts = tracker.latest().counts();
+        assertFalse(counts.containsKey(Reason.BUDGET), counts::toString);
+        assertTrue(counts.containsKey(Reason.MEASURED), counts::toString);
+        assertTrue(tracker.latest().sweptTests() >= 46 * 46, counts::toString);
+    }
+
+    @Test
     void broadUndersideKeepsRealContactsWithinPairBudget() {
         checkUnderside(9, 56);
     }
@@ -977,6 +1000,7 @@ final class CollisionWitnessTrackerTest {
         /** Issue #676 (C9): a floor of full cells at y = -1 under the hull, x from -4 to 4. */
         private boolean floor;
         private boolean broad;
+        private BlockRegion rock;
         private boolean step;
         private boolean floorFirst;
         private boolean ridge;
@@ -994,6 +1018,7 @@ final class CollisionWitnessTrackerTest {
 
         @Override
         public ShipResult<List<BlockRegion>> terrainSections(DimensionKey dimension, BlockRegion query, int limit) {
+            if (rock != null) { return ShipResult.of(List.of(rock)); }
             if (!resident) {
                 return ShipResult.unavailable(FaultCode.REGION_NOT_RESIDENT);
             }
@@ -1018,6 +1043,7 @@ final class CollisionWitnessTrackerTest {
 
         @Override
         public Cell terrainCell(DimensionKey dimension, BlockCell cell) {
+            if (rock != null && rock.contains(cell)) { return new Cell(Shape.FULL_CELL, 1); }
             boolean ground = floor && cell.y() == -1 && cell.z() == 0 && Math.abs(cell.x()) <= 4;
             if (ridge && cell.y() == 0 && cell.z() == 0 && cell.x() >= 2 && cell.x() <= 27) {
                 return new Cell(cell.x() == voidAt ? Shape.EMPTY : Shape.FULL_CELL, 1);

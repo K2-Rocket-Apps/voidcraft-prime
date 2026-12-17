@@ -960,3 +960,41 @@ The generator regression failed before adding the east route. The
 resulting pilot source matched the recorded source byte for byte.
 Six negative checks failed before the capture and terrain checks.
 All 62 verification tests passed. The gameplay case stays open.
+
+### Budget refusal during the primary reversal (#1008)
+
+Lowering the ascent cutoff to 96 in a separate recording (ridgeSolid3)
+gave a stock Endeavour 5 approach at 126.71 m/s. Two real consecutive
+responses reached the server. The first ended at 112.54 m/s forward.
+On callback 36740 the next reversed to −30.88 m/s, with both rotations
+and the change of angular velocity captured. Translational plus angular
+energy went from 53.755 GJ to 4.952 GJ on that second step. The known
+linear acceleration contribution was about +67.91 MJ. A budget refusal
+prevented that step from starting any damage transaction. A later
+scrape opened one cell for 0.6 MJ. The ridge remained intact.
+
+The terrain path sorted cells along one axis. Unlike the ship pair path
+it omitted the second-axis row index even for dense sections. The tracker
+stopped after requesting candidate 65,537, with only 1,258 actual swept
+tests on that step. The earlier, separate weather hypothesis did not
+explain this rejection. Minecraft recorded 42,633 chunk-generation events
+in the instrumented run through the post-impact sample, all inside the
+test area or shipyard. This does not rule out local chunk stalls. Later
+in the flight the server dropped 131 steps.
+
+The full-size replay used the two recorded intervals, the 2,436 occupied
+cells of a matching undamaged stock ship and a read-only terrain census.
+It reconstructed the centre from the assembled plate position, used the
+nominal stock tensor and treated occupied hull cells as full cubes.
+Thin snow and grass were empty. These are approximations. On the old
+tracker the two steps reproduced the same 19,902 cell reads, 1,310 sweeps
+and the same two verdicts as the live recording. With the index enabled
+they used 20,134 reads and 1,458 sweeps. The second step admitted a
+121.15 m/s normal hit on a full snow block backed by stone. The first
+step remained out of envelope. The replay stops at witness admission.
+
+The dense-section regression failed with BUDGET on the old tracker.
+It requires the measured response, including at least the opposed face
+and edge and corner sweeps. All 70 focused tests passed with the same
+query, pair, test, patch and drain ceilings. This change does not give
+the game control over the native collision response.
