@@ -57,9 +57,12 @@ public final class GroundContactColumns {
         if (!first.isUnitScale()) {
             return List.of();
         }
-        WorldVector travel = body.preContactPointVelocity().scaled(STEP_SECONDS);
+        boolean supported = body.preContactPointVelocity().dot(witness.normal()) == 0
+                && body.preContactPointVelocity().length() > 0 && SlideMeasure.of(witness).normalForceNewtons() > 0;
+        WorldVector travel = supported ? WorldVector.ZERO : body.preContactPointVelocity().scaled(STEP_SECONDS);
         ShipFrame compressed = new ShipFrame(first.dimension(), first.modelAnchor(),
                 first.worldAnchor().plus(travel), first.rotation(), first.scale());
+        if (supported) { compressed = first; }
         ShipFrame world = new ShipFrame(first.dimension(), ORIGIN, new WorldPoint(0, 0, 0), Rotation.IDENTITY, 1);
         ModelVector inward = body.normal();
         double length = inward.length();
@@ -139,7 +142,8 @@ public final class GroundContactColumns {
                 for (BlockCollisionBox groundBox : terrain.get().shape()) {
                     var measured = ContactFootprint.measure(first,
                             new ContactFootprint.Shape(compressed, cell, hullBox),
-                            new ContactFootprint.Shape(world, ground, groundBox), plane, inward, fraction);
+                            new ContactFootprint.Shape(world, ground, groundBox), plane, inward, fraction,
+                            compressed == first);
                     if (measured.isPresent() && (best == null
                             || measured.get().areaSquareMetres() > best.areaSquareMetres())) {
                         best = measured.get();

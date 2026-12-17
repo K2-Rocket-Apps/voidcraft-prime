@@ -39,7 +39,7 @@ public final class ContactEpisodeRuntime {
     /** Issue #668 (C1): the slice journal and the one coordinator every collision commit goes through. */
     private final dev.voidcraft.persistence.collision.FileContactSliceJournal journal;
     private final dev.voidcraft.domain.collision.ContactSliceCoordinator coordinator;
-    private List<dev.voidcraft.domain.collision.ContactSliceJournal.Key> bootEntries = List.of();
+    private List<dev.voidcraft.domain.collision.ContactSliceJournal.Entry> bootEntries = List.of();
     private final List<String> bootLines;
     private long lastWrite = Long.MIN_VALUE;
     private long bytesWritten;
@@ -105,8 +105,7 @@ public final class ContactEpisodeRuntime {
             for (String line : lines) {
                 LOGGER.info("Voidcraft {}", line);
             }
-            runtime.bootEntries = slices.entries().stream()
-                    .map(dev.voidcraft.domain.collision.ContactSliceJournal.Entry::key).toList();
+            runtime.bootEntries = List.copyOf(slices.entries());
             runtime.writeAll(tick);
             return Optional.of(runtime);
         } catch (IOException | RuntimeException failed) {
@@ -284,6 +283,8 @@ public final class ContactEpisodeRuntime {
         boolean anyFailed = false;
         for (ContactEpisodeBook.ShardWrite write : book.drainDirty()) {
             try {
+                journal.beforeShard(write, bootEntries);
+                journal.beforeShard(write, coordinator.held());
                 bytesWritten += store.write(write);
                 book.written(write);
             } catch (IOException | RuntimeException failed) {
@@ -297,15 +298,18 @@ public final class ContactEpisodeRuntime {
         lastWriteNanos = System.nanoTime() - started;
         if (!anyFailed) {
             // The book's saved ledger now holds every boot-time settlement: the journal need not answer them again.
-            for (var key : bootEntries) {
+            var failed = new java.util.ArrayList<dev.voidcraft.domain.collision.ContactSliceJournal.Entry>();
+            for (var entry : bootEntries) {
+                var key = entry.key();
                 try {
                     journal.remove(key);
-                } catch (IOException removeFailed) {
+                } catch (IOException | RuntimeException removeFailed) {
+                    failed.add(entry);
                     LOGGER.warn("Voidcraft collision slice {} journal not removed: {}", key.text(),
                             removeFailed.toString());
                 }
             }
-            bootEntries = List.of();
+            bootEntries = List.copyOf(failed);
             // A journal now contains enough geometry to resume a front even without a shard.
             // Retire closed intents once the retirement itself has reached disk.
             coordinator.prune(tick, 0);

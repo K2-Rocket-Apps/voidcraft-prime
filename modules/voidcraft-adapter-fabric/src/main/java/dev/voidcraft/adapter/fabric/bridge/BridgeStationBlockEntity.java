@@ -75,6 +75,13 @@ import net.minecraft.world.level.block.state.BlockState;
  * verification README for why.
  */
 public final class BridgeStationBlockEntity extends BlockEntity implements MenuProvider {
+    private static java.util.function.Consumer<Runnable> alertProjection = Runnable::run;
+
+    /** Bind at mod initialization. A change of lamp colour does not change hull geometry. */
+    public static void bindAlertProjection(java.util.function.Consumer<Runnable> projection) {
+        alertProjection = java.util.Objects.requireNonNull(projection);
+    }
+
 
     /** Engineering's status array size. */
     public static final int ENGINEERING_STATUS_SIZE = 30;
@@ -890,7 +897,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         BlockState state = getBlockState();
         if (write.isPresent() && state.hasProperty(BridgeStationBlock.ALERT_LEVEL)
                 && state.getValue(BridgeStationBlock.ALERT_LEVEL) != write.getAsInt()) {
-            level.setBlock(worldPosition, state.setValue(BridgeStationBlock.ALERT_LEVEL, write.getAsInt()), 3);
+            var lit = state.setValue(BridgeStationBlock.ALERT_LEVEL, write.getAsInt());
+            alertProjection.accept(() -> level.setBlock(worldPosition, lit, 3));
         }
     }
 

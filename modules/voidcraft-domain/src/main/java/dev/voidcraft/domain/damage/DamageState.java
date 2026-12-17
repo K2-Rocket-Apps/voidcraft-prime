@@ -281,6 +281,15 @@ public final class DamageState {
     public void replaced(ShipKey ship, BlockCell cell) {
         Objects.requireNonNull(cell, "cell");
         ShipState state = ships.get(Objects.requireNonNull(ship, "ship"));
+        // VS batches player edits into a single bounding box. Preserve exact candidate shores before
+        // that coalescing, even when the removed cell had no outstanding integrity deficit.
+        support(ship).ifPresent(cut -> {
+            if (cut.seeds().size() >= SupportCut.MAX_SEEDS || cut.seeds().contains(cell)) { return; }
+            var seeds = new ArrayList<>(cut.seeds());
+            seeds.add(cell);
+            support(ship, Optional.of(new SupportCut(cut.generation(), cut.ordinal(), cut.tick(), seeds,
+                    dev.voidcraft.model.damage.PartitionVerdict.INCONCLUSIVE, List.of())));
+        });
         if (state != null && state.integrity.remove(cell) != null) {
             changed(ship, state);
         }

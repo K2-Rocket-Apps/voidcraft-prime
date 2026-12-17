@@ -109,6 +109,15 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void rapidReboundFromExposedMountainFaceMustFitTheRemainingStep() {
+        // The hull reaches x=1 after 0.0025 s. The outward response at 20 m/s explains the gap.
+        offer(1, .8, 80);
+        offer(2, .05, -20);
+        run();
+        assertEquals(80, onlyWitness().closingSpeed(), 1e-6);
+    }
+
+    @Test
     void aThinRidgeCrossedWithoutStoppingDoesNotClaimAnUnrelatedResponse() {
         offer(1, 0.8, 130);
         offer(2, 6.8, 105);

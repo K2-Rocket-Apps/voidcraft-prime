@@ -99,6 +99,17 @@ class ShipCrashDriverIntegrationTest {
     }
 
     @Test
+    void scrapeCannotBypassTheShipCollisionGate() {
+        var cfg = new CollisionConfig(EnumSet.of(CollisionGate.SCRAPE_DAMAGE),
+                EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
+        var rig = new Rig(cfg, PLATE, PLATE, 2, 0);
+        rig.graze(10, 30, 20, 300_000);
+        var ledger = rig.episodeOrRecent().ledger();
+        assertTrue(ledger.generated() > 0);
+        assertEquals(0, ledger.pending());
+    }
+
+    @Test
     void twoEqualHullsBothLosePlatingInOneSlice() {
         Rig rig = new Rig(config(true), PLATE, PLATE, 60, 0);
         rig.crash();

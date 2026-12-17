@@ -39,20 +39,23 @@ final class YieldContact {
             var first = motion(left);
             var other = right != null ? motion(right) : ground(first.start());
             CollisionSweep.Result hit = null;
+            WorldPoint centre = null;
             double force = 0;
             for (var face : faces) {
                 var sweep = CollisionSweep.first(first, BlockRegion.of(face.a), other, BlockRegion.of(face.b));
                 if (sweep.status() != CollisionSweep.Status.HIT) { continue; }
                 if (hit == null || sweep.fraction() < hit.fraction() - 1e-6) {
                     hit = sweep;
+                    centre = sweep.point();
                     force = face.force;
                 } else if (Math.abs(hit.fraction() - sweep.fraction()) <= 1e-6
                         && hit.normal().dot(sweep.normal()) > .999) {
                     force += face.force;
+                    centre = centre.plus(sweep.point().minus(centre).scaled(face.force / force));
                 }
             }
             if (hit == null) { return Optional.empty(); }
-            var input = ContactInput.of(body(left), body(right), hit.point(), hit.normal(), 0,
+            var input = ContactInput.of(body(left), body(right), centre, hit.normal(), 0,
                     left.sample().callback());
             if (!(ContactMath.solve(input) instanceof ContactSolution.Solved solved)) { return Optional.empty(); }
             double speed = solved.trace().closingSpeed();
@@ -63,7 +66,7 @@ final class YieldContact {
             double stroke = Math.min(1, speed * left.deltaSeconds() * remaining);
             double j = Math.min(mass * speed * remaining, impulse(mass, speed, force, stroke));
             if (!(j > 0 && speed <= speedLimit) || !claimed.compareAndSet(false, true)) { return Optional.empty(); }
-            return Optional.of(new Load(left, right, hit.point(), hit.normal().scaled(j)));
+            return Optional.of(new Load(left, right, centre, hit.normal().scaled(j)));
         }
     }
 

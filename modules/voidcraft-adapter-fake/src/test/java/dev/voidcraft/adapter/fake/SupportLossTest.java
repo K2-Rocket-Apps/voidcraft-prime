@@ -21,6 +21,17 @@ class SupportLossTest {
     private static final BlockCell CUT = new BlockCell(0, 0, 0);
 
     @Test
+    void exactReplacementCallbacksSurviveCoalescedStructureEvents() {
+        var rig = fixture();
+        rig.commit(rig.admit(rig.plan(1, 4_000_000), 100));
+        ticks(rig, 40);
+        rig.state.replaced(rig.ship, CUT.offset(1, 0, 0));
+        rig.state.replaced(rig.ship, CUT.offset(2, 0, 0));
+        var seeds = rig.state.support(rig.ship).orElseThrow().seeds();
+        assertTrue(seeds.contains(CUT.offset(1, 0, 0)) && seeds.contains(CUT.offset(2, 0, 0)));
+    }
+
+    @Test
     void aRecheckNeverRestoresThePodWhenItsOutermostCellsAloneWereRemoved() {
         var rig = fixture();
         rig.commit(rig.admit(rig.plan(1, 4_000_000), 100));

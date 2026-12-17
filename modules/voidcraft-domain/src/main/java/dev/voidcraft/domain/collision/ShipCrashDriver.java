@@ -194,10 +194,8 @@ public final class ShipCrashDriver {
                 || damage.defenseUp(b, Optional.of(a)).isPresent()) {
             return false;
         }
-        Optional<CollisionWitness> latest = book.latestWitness(a.ship())
-                .flatMap(CollisionWitnessTracker.Result::witness).filter(w -> pairSlip(w, a, b));
-        Optional<CollisionWitness> chosen = latest.isPresent() ? latest
-                : book.slideWitness(episode.id()).filter(w -> pairSlip(w, a, b));
+        Optional<CollisionWitness> chosen = book.slideWitness(episode.id())
+                .filter(w -> pairSlip(w, a, b));
         if (chosen.isEmpty()) {
             return scrapeMiss("no sliding witness");
         }
@@ -565,11 +563,11 @@ public final class ShipCrashDriver {
         record(now, id, "response loss=" + budget.loss() + " slide=" + budget.slide()
                 + " normal=" + work, 0, 0, 0, 0);
         if (work == 0) {
-            book.finishNormal(id, budget.normal());
+            book.finishNormal(id, budget.principal(episode));
             finish(id, now, "recoverable response");
             return false;
         }
-        long allowance = budget.normal();
+        long allowance = budget.principal(episode);
         fronts.put(id, new Fronts(patchedA.map(p -> new StructuralFront(p.patch, force, allowance)).orElse(null),
                 patchedB.map(p -> new StructuralFront(p.patch, force, allowance)).orElse(null), allowance));
         checkpoint(id, fronts.get(id));

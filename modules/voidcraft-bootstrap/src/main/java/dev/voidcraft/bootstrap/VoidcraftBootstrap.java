@@ -641,6 +641,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     @Override
     public void onInitialize() {
         VsShipAdapter.registerAttachments();
+        dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity
+                .bindAlertProjection(VsShipAdapter::runProjectedStateMutation);
         initialize(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
     }
 

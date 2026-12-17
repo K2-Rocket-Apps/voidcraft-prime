@@ -102,6 +102,24 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void retiredShardCannotReopenAnUnprunedCheckpoint() throws Exception {
+        var rig = new Rig(config(true, true), 100, 100_000);
+        rig.driver.limitRangeSlice(2);
+        rig.crash();
+        rig.tick();
+        assertTrue(!ContactSliceJournal.recover(List.of(), rig.receipts.values()).isEmpty());
+        var writes = new java.util.ArrayList<ContactSliceJournal.Entry>();
+        ContactSliceJournal journal = new ContactSliceJournal() {
+            public void write(Entry entry) { writes.add(entry); }
+            public void remove(Key key) { throw new IllegalStateException("interrupted before prune"); }
+        };
+        var empty = new ContactEpisodeBook.ShardWrite(rig.ship, List.of(), Map.of());
+        journal.beforeShard(empty, rig.receipts.values());
+        writes.forEach(entry -> rig.receipts.put(entry.key(), entry));
+        assertTrue(ContactSliceJournal.recover(List.of(), rig.receipts.values()).isEmpty());
+    }
+
+    @Test
     void aTwoMetreIntrusionPaysForTwoLayersOfRockInsideTheActualKeel() {
         Rig rig = excavator(120);
         rig.crash();
@@ -138,6 +156,18 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void openingReservationRetryDoesNotDropExcavation() {
+        Rig rig = excavator(120);
+        rig.crash();
+        rig.failWrite = true;
+        rig.tick();
+        assertEquals(0, rig.dug.size());
+        rig.failWrite = false;
+        rig.tick();
+        assertEquals(18, rig.dug.size(), rig.driver.recent().toString());
+    }
+
+    @Test
     void replacementUnknownConstructionAndBedrockAreNeverExcavated() {
         Rig rig = excavator(120);
         rig.geology.put(new BlockCell(0, 63, 0), new Sample(new BlockTypeId("minecraft", "bedrock"), true, -1, 0));
@@ -148,6 +178,29 @@ class GroundCrashDriverIntegrationTest {
         rig.driver.commit(rig.world.tick());
         assertEquals(12, rig.dug.size());
         assertTrue(rig.dug.stream().noneMatch(cell -> cell.z() == 0));
+    }
+
+    @Test
+    void aLevelSlidingFootprintCutsTheLeadingEdgeWithoutChargingTheSameRockTwice() {
+        var cfg = new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE,
+                CollisionGate.SCRAPE_DAMAGE, CollisionGate.TERRAIN_DEFORMATION),
+                EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
+        for (int sign : List.of(-1, 1)) {
+            Rig rig = new Rig(cfg, 1.5, 100_000);
+            rig.crash();
+            rig.tick();
+            rig.slide(sign * 120, sign * 80, 300_000, 0);
+            rig.tick();
+            assertEquals(15, rig.dug.size(), rig.driver.describe());
+            assertEquals(15, Set.copyOf(rig.dug).size());
+            for (int x = -1; x <= 3; x++) {
+                for (int z = -1; z <= 1; z++) {
+                    assertTrue(rig.dug.contains(new BlockCell(sign * x, 63, z)));
+                }
+            }
+            assertEquals(15 * 86_800L, rig.episodeOrRecent().slices().stream()
+                    .mapToLong(EpisodeRecord.Slice::consumedB).sum());
+        }
     }
 
     @Test
@@ -616,10 +669,15 @@ class GroundCrashDriverIntegrationTest {
             bindDriver();
         }
 
+        boolean failWrite;
+
         void bindDriver() {
             var journal = new ContactSliceJournal() {
                 @Override
-                public void write(Entry entry) { receipts.put(entry.key(), entry); }
+                public void write(Entry entry) {
+                    if (failWrite) { throw new IllegalStateException("disk unavailable"); }
+                    receipts.put(entry.key(), entry);
+                }
 
                 @Override
                 public void remove(Key key) { receipts.remove(key); }
@@ -710,9 +768,13 @@ class GroundCrashDriverIntegrationTest {
 
         /** Issue #676 (C9): the hull slides along the ground in +x, pressed down by its own weight. */
         void slide(double slip, double slipAfter, double normalImpulse) {
+            slide(slip, slipAfter, normalImpulse, -0.5);
+        }
+
+        void slide(double slip, double slipAfter, double normalImpulse, double vertical) {
             callback += 2;
             var entry = new ModelPoint(.5, 0, .5);
-            var velocity = new WorldVector(slip, -0.5, 0);
+            var velocity = new WorldVector(slip, vertical, 0);
             var props = new MassProperties(mass, new ModelPoint(.5, 1.5, .5));
             var before = sample(props, velocity, callback);
             var after = sample(props, new WorldVector(slipAfter, 0, 0), callback + 1);
@@ -721,7 +783,8 @@ class GroundCrashDriverIntegrationTest {
                     Optional.of(new WorldVector(mass * (slipAfter - slip), normalImpulse, 0)));
             var witness = new CollisionWitness(FRAME.dimension(), body,
                     new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), FRAME.toWorld(entry),
-                    new WorldVector(0, 1, 0), .5, .5, Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                    new WorldVector(0, 1, 0), .5, Math.max(.001, -vertical), Optional.empty(),
+                    CollisionWitness.Confidence.MEASURED,
                     new CollisionWitness.Engine("fake", "test"),
                     CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
             var result = new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,

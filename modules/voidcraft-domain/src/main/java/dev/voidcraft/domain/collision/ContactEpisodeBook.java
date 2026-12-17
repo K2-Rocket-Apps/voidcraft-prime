@@ -980,16 +980,20 @@ public final class ContactEpisodeBook {
         if (!config.allows(gate, episode.id.dimension())) {
             episode.ledger = episode.ledger.release(pending, ReleaseReason.GATE_OFF).orElseThrow();
             event(EventKind.PULSE_GATED, episode.id, pending, "gate " + gate.key() + " is off");
-        } else if (unsettledCountOf(episode.id.a(), episode) >= config.caps().maxPendingEpisodesPerShip()
-                || episode.id.b().isPresent()
-                && unsettledCountOf(episode.id.b().get(), episode) >= config.caps().maxPendingEpisodesPerShip()
-                || unsettledCount(episode) >= config.caps().maxPendingEpisodesServer()) {
+        } else if (atCapacity(episode, config)) {
             episode.ledger = episode.ledger.release(pending, ReleaseReason.BACKPRESSURE).orElseThrow();
             event(EventKind.PULSE_BACKPRESSURE, episode.id, pending, "pending caps are full; refused, not queued");
         } else {
             event(EventKind.PULSE_PENDING, episode.id, pending, "pulse " + episode.pulses + " pending");
         }
         durable(episode);
+    }
+
+    private boolean atCapacity(Live episode, CollisionConfig config) {
+        return unsettledCountOf(episode.id.a(), episode) >= config.caps().maxPendingEpisodesPerShip()
+                || episode.id.b().isPresent()
+                && unsettledCountOf(episode.id.b().get(), episode) >= config.caps().maxPendingEpisodesPerShip()
+                || unsettledCount(episode) >= config.caps().maxPendingEpisodesServer();
     }
 
     /**
@@ -1043,9 +1047,14 @@ public final class ContactEpisodeBook {
         }
         episode.progressTick = tick;
         long kept = best - capped;
-        if (!config.allows(CollisionGate.SCRAPE_DAMAGE, episode.id.dimension())) {
+        var parent = episode.id.terrain() ? CollisionGate.SHIP_TERRAIN_DAMAGE : CollisionGate.SHIP_SHIP_DAMAGE;
+        if (!config.allows(CollisionGate.SCRAPE_DAMAGE, episode.id.dimension())
+                || !config.allows(parent, episode.id.dimension())) {
             episode.ledger = episode.ledger.release(kept, ReleaseReason.GATE_OFF).orElseThrow();
-            event(EventKind.SLIDE_GATED, episode.id, kept, "gate " + CollisionGate.SCRAPE_DAMAGE.key() + " is off");
+            event(EventKind.SLIDE_GATED, episode.id, kept, "slide or parent damage gate disabled");
+        } else if (atCapacity(episode, config)) {
+            episode.ledger = episode.ledger.release(kept, ReleaseReason.BACKPRESSURE).orElseThrow();
+            event(EventKind.PULSE_BACKPRESSURE, episode.id, kept, "slide refused at pending cap");
         } else {
             event(EventKind.SLIDE_PENDING, episode.id, kept, "slide " + episode.pulses + " pending");
             // A measured slide validates an episode whose impact pulse was suppressed: its pending work may be
@@ -1618,6 +1627,8 @@ public final class ContactEpisodeBook {
     void checkpoint(EpisodeId id, CrushProgress progress) {
         var episode = episodes.get(id);
         if (episode == null || episode.state.terminal() || episode.ledger.reserved() != 0) { return; }
+        // Validate before changing the live object. A later publish must never be the first check.
+        episode.record().withProgress(progress);
         episode.progress = Optional.of(progress);
         durable(episode);
     }

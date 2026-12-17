@@ -240,6 +240,21 @@ public interface ContactSliceJournal {
     void write(Entry entry) throws IOException;
 
     /**
+     * Remove the resume geometry of a retired episode before its shard can disappear. Keep all receipts
+     * intact so a failure before shard replacement can still reconcile the old shard without replay.
+     */
+    default void beforeShard(ContactEpisodeBook.ShardWrite shard, Collection<Entry> entries) throws IOException {
+        for (Entry entry : entries) {
+            if (entry.checkpoint().isEmpty() || !entry.a().ship().equals(shard.ship())) { continue; }
+            var id = entry.checkpoint().get().id();
+            if (shard.episodes().stream().noneMatch(record -> record.id().equals(id))) {
+                write(new Entry(entry.key(), entry.a(), entry.b(), entry.worldShare(), entry.ackVersion(),
+                        entry.settledTick(), Optional.empty(), entry.worldStage(), entry.worldConsumed()));
+            }
+        }
+    }
+
+    /**
      * Forgets one settled slice once the book's saved ledger holds its settlement.
      *
      * @param key the slice

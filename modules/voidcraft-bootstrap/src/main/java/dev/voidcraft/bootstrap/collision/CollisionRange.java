@@ -194,6 +194,7 @@ public final class CollisionRange {
         start.put("type", "start"); start.put("schema", 3); start.put("case", kind); start.put("command", command);
         start.put("speed", speed);
         start.put("plane", plane);
+        start.put("alignedCrushTicks", true);
         start.put("axis", axis);
         start.put("direction", direction);
         start.put("ticks", duration); start.put("bodies", selected.stream().map(b -> b.ship().ship().value()).toList());
@@ -219,7 +220,8 @@ public final class CollisionRange {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("type", "crush");
         row.put("ship", plan.ship().ship().value());
-        row.put("tick", ticks);
+        // Damage is committed before tick() increments the counter for this server tick.
+        row.put("tick", ticks + 1);
         row.put("episode", crush.slice().episode().text());
         row.put("slice", crush.slice().slice());
         row.put("spent", crush.spent().value());
@@ -247,6 +249,7 @@ public final class CollisionRange {
         if (writer != null) {
             writer.offer(gson.toJson(Map.of("type", "timing", "tick", ticks, "wholeNs", whole,
                     "collisionNs", collision)));
+            if (ticks >= duration) { finish("complete"); }
         }
     }
 
@@ -301,7 +304,6 @@ public final class CollisionRange {
         long elapsed = System.nanoTime() - began;
         cost += elapsed;
         maxCost = Math.max(maxCost, elapsed);
-        if (ticks >= duration) { finish("complete"); }
     }
 
     private void writeWitnesses() {

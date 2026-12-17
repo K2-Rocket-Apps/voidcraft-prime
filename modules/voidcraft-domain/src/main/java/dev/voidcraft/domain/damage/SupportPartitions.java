@@ -52,7 +52,7 @@ final class SupportPartitions {
             if (change.kind() == dev.voidcraft.model.block.StructureChangeKind.BLOCKS_REMOVED) {
                 state.support(ship).ifPresent(cut -> {
                     var seeds = new ArrayList<>(cut.seeds());
-                    if (seeds.size() < SupportCut.MAX_SEEDS) {
+                    if (seeds.size() < SupportCut.MAX_SEEDS && !seeds.contains(change.region().min())) {
                         seeds.add(change.region().min());
                     }
                     state.support(ship, Optional.of(new SupportCut(cut.generation(), cut.ordinal(), cut.tick(),

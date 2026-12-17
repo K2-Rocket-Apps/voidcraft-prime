@@ -73,7 +73,9 @@ public final class TerrainFracture {
         var velocity = witness.bodyA().preContactPointVelocity();
         double speed = velocity.length();
         if (!(speed > 0 && speed <= CollisionCaps.SPEED_CEILING) || available <= 0
-                || velocity.dot(witness.normal()) >= 0 || !patch.episode().terrain()) {
+                || !patch.episode().terrain() || velocity.dot(witness.normal()) > 0
+                || velocity.dot(witness.normal()) == 0 && (!patch.scrape()
+                || !(SlideMeasure.of(witness).normalForceNewtons() > 0))) {
             return Plan.NONE;
         }
         var direction = new ModelVector(velocity.x(), velocity.y(), velocity.z()).scaled(1 / speed);
@@ -93,6 +95,9 @@ public final class TerrainFracture {
                 continue;
             }
             var at = column.centroid();
+            if (patch.scrape() && velocity.dot(witness.normal()) == 0) {
+                at = at.plus(witness.normal().scaled(-1e-7));
+            }
             var entry = new ModelPoint(at.x(), at.y(), at.z());
             var start = new BlockCell(inside(at.x(), direction.x()), inside(at.y(), direction.y()),
                     inside(at.z(), direction.z()));

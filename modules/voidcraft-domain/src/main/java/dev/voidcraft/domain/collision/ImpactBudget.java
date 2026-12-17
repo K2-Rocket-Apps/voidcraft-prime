@@ -85,8 +85,15 @@ record ImpactBudget(double before, double after, double external, long loss, lon
     }
 
     /** Never borrow from a later pulse, slide credit, cap release or work already committed. */
+    long principal(EpisodeRecord episode) {
+        var ledger = episode.ledger();
+        if (ledger.released(WorkLedger.ReleaseReason.BACKPRESSURE) > 0) { return 0; }
+        return Math.min(normal, episode.entries().stream().filter(e -> e.type() == EpisodeRecord.EntryType.IMPACT)
+                .findFirst().map(e -> e.joules() - e.capped()).orElse(0L));
+    }
+
     long remaining(EpisodeRecord episode) {
-        return remaining(episode, normal);
+        return remaining(episode, principal(episode));
     }
 
     static long remaining(EpisodeRecord episode, long normal) {

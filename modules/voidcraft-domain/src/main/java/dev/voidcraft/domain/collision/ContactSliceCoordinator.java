@@ -380,7 +380,7 @@ public final class ContactSliceCoordinator {
             faults.at(FaultPoint.BEFORE_PUBLISH, slice);
         } else if (entry != null) {
             // Nothing committed: the book holds the whole answer, and a crash before its write rolls back the same way.
-            remove(key);
+            if (!remove(key)) { entries.put(key, entry.settledAt(ack.version(), now)); }
         }
         switch (receipt.outcome()) {
             case COMMITTED -> slicesCommitted++;
@@ -414,8 +414,7 @@ public final class ContactSliceCoordinator {
             boolean saved = id != null && book.durableVersion(id) >= entry.ackVersion();
             boolean gone = id == null && now - entry.settledTick() >= graceTicks;
             if (saved || gone) {
-                entries.remove(entry.key());
-                remove(entry.key());
+                if (remove(entry.key())) { entries.remove(entry.key()); }
             }
         }
     }
@@ -435,12 +434,14 @@ public final class ContactSliceCoordinator {
         }
     }
 
-    private void remove(Key key) {
+    private boolean remove(Key key) {
         try {
             journal.remove(key);
+            return true;
         } catch (IOException | RuntimeException failure) {
             journalFailures++;
             lastFault = "journal remove " + key.text() + ": " + failure.getMessage();
+            return false;
         }
     }
 

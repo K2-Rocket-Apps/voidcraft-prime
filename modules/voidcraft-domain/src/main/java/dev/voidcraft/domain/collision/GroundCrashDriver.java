@@ -329,10 +329,8 @@ public final class GroundCrashDriver {
         if (planner.isEmpty() || view.isEmpty() || damage.defenseUp(episode.a(), Optional.empty()).isPresent()) {
             return false;
         }
-        Optional<CollisionWitness> latest = book.latestWitness(episode.a().ship())
-                .flatMap(CollisionWitnessTracker.Result::witness).filter(w -> groundSlip(w, episode));
-        Optional<CollisionWitness> chosen = latest.isPresent() ? latest
-                : book.slideWitness(episode.id()).filter(w -> groundSlip(w, episode));
+        Optional<CollisionWitness> chosen = book.slideWitness(episode.id())
+                .filter(w -> groundSlip(w, episode));
         if (chosen.isEmpty()) {
             return scrapeMiss("no sliding witness");
         }
@@ -477,6 +475,15 @@ public final class GroundCrashDriver {
             if (cursor == null) {
                 return;
             }
+        }
+        // A refused reservation or deferred opening keeps the cursor, never a previous tick's
+        // world edits. Prepare those cuts again against resident blocks and current permissions.
+        if (!cursor.patch().scrape() && !excavation.containsKey(episode.id())
+                && episode.slices().stream().noneMatch(s -> s.state() == EpisodeRecord.SliceState.COMMITTED)
+                && terrain != null && config.get().allows(CollisionGate.TERRAIN_DEFORMATION, episode.id().dimension())
+                && book.diagnostic(episode.id()).isPresent()) {
+            cursor = start(episode, planner.get(), view.get(), tick, now);
+            if (cursor == null) { return; }
         }
         ContactDamagePlan plan = planner.get().plan(episode, cursor, limits, tick);
         Long share = shockShares.get(episode.id());
@@ -627,8 +634,8 @@ public final class GroundCrashDriver {
         var budget = ImpactBudget.measure(diagnostic.get());
         long pending = budget.remaining(episode);
         fronts.put(episode.id(), new StructuralFront(patch, mass * witness.closingSpeed()
-                / GroundContactColumns.STEP_SECONDS, budget.normal()));
-        book.checkpoint(episode.id(), new CrushProgress(budget.normal(),
+                / GroundContactColumns.STEP_SECONDS, budget.principal(episode)));
+        book.checkpoint(episode.id(), new CrushProgress(budget.principal(episode),
                 StructuralFront.save(fronts.get(episode.id())), Optional.empty()));
         long share = shockShare(episode, pending);
         if (share > 0) {

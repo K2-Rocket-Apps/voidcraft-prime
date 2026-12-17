@@ -32,6 +32,13 @@ public final class ContactFootprint {
      */
     public static Optional<ContactPatch.Column> measure(ShipFrame firstContact, Shape hullAtCompression,
             Shape intruderAtCompression, ModelPoint planePoint, ModelVector inward, double firstFraction) {
+        return measure(firstContact, hullAtCompression, intruderAtCompression, planePoint, inward,
+                firstFraction, false);
+    }
+
+    static Optional<ContactPatch.Column> measure(ShipFrame firstContact, Shape hullAtCompression,
+            Shape intruderAtCompression, ModelPoint planePoint, ModelVector inward, double firstFraction,
+            boolean supportedSlide) {
         var hull = hullAtCompression;
         var intruder = intruderAtCompression;
         if (!firstContact.isUnitScale() || !hull.frame().isUnitScale() || !intruder.frame().isUnitScale()
@@ -84,6 +91,14 @@ public final class ContactFootprint {
         double depth = Math.min(exit(otherCentre.x(), otherNormal.x(), box.minX(), box.maxX()),
                 Math.min(exit(otherCentre.y(), otherNormal.y(), box.minY(), box.maxY()),
                         exit(otherCentre.z(), otherNormal.z(), box.minZ(), box.maxZ())));
+        if (supportedSlide && Math.abs(depth) <= 1e-12) {
+            // Shear acts on the exposed material at the common plane. It has no normal penetration.
+            // Limit its path to the thickness of this hull shape along the inward normal.
+            var surface = hull.box();
+            depth = Math.min(exit(plane.x(), inward.x(), surface.minX(), surface.maxX()),
+                    Math.min(exit(plane.y(), inward.y(), surface.minY(), surface.maxY()),
+                            exit(plane.z(), inward.z(), surface.minZ(), surface.maxZ())));
+        }
         if (depth <= 1e-12) {
             return Optional.empty();
         }

@@ -1166,7 +1166,7 @@ public final class CollisionWitnessTracker {
     /**
      * A cliff edge and a thin floor cannot certify high-speed passage by thickness. A directly observed
      * stop on the swept face can. Require the actual loaded point to remain on the incident side, within
-     * the measured contact tolerance, and no longer close. A later rebound, a body passing through the
+     * the measured remaining travel after rebound, and no longer close. A later rebound, a body passing through the
      * wall, a tangential impulse, or an unrelated impulse in a delayed step cannot supply this evidence.
      * The normal reaction, residency, full-cell sweep and configured speed cap still apply independently.
      */
@@ -1174,7 +1174,7 @@ public final class CollisionWitnessTracker {
         if (swept != response) { return false; }
         var point = observedContact(swept, hit);
         double gap = point.minus(hit.point()).dot(hit.normal());
-        return Math.abs(gap) <= CONTACT_REACH_SLOP_METRES
+        return gap >= -CONTACT_REACH_SLOP_METRES && reachesContact(swept, null, hit, true)
                 && observedPointVelocity(response, point).dot(hit.normal()) >= -CollisionResponse.REST_SPEED;
     }
 

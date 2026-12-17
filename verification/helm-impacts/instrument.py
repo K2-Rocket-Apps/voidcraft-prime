@@ -26,6 +26,7 @@ source=source.replace('GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 12
                       '        GLFW.glfwSetWindowPos(client.getWindow().getWindow(), 0, 0);')
 source=source.replace('command(client, "time set noon");', 'command(client, "time set noon");\n'
                       '        if (mountain()) { command(client, "forceload add -2240 -2940 -2177 -2208"); }')
+source=source.replace('at.y - 64', 'at.y - 360').replace('at.y + 64', 'at.y + 360')
 source=source.replace('script(client);','STEPS.clear(); stepIndex=0; script(client);')
 source=source.replace('LOGGER.warn("{} TIMEOUT {} after {} attempts", TAG, step.label(), stepAttempts);',
                       'LOGGER.error("{} FAILED timeout at {}", TAG, step.label()); phase=Phase.DONE; return;')
@@ -68,7 +69,7 @@ source=source[:a]+'''        if (!pair() || second) {
                 first = endeavourId;
                 client.player.closeContainer();
                 command(client, "gamemode creative");
-                command(client, pair() ? "tp @s 0 -60 " + System.getenv("LAUNCH_Z") : "tp @s 0 -60 0");
+                command(client, pair() ? "tp @s 0 -60 " + System.getenv("LAUNCH_Z") : "tp @s 0 -60 16");
                 second = true;
                 watchTicks=0;
                 waitTicks=50;
