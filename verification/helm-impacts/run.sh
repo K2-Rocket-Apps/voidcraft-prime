@@ -34,5 +34,5 @@ until grep -qE 'ASCENTTOUR (DONE|FAILED)' "$out/client.log"; do
 done
 if [ -n "$video" ]; then kill -INT "$video" || true; wait "$video" || true; fi
 kill -TERM -- "-$launcher" || true
-grep -E 'ASCENTTOUR|HELMTRACE|HELMHIT|HELMSTEP' "$out/client.log" >"$out/trace.log"
+grep -E 'ASCENTTOUR|HELMTRACE|HELMHIT|HELMSTEP|HELMENERGY|HELMBALANCE|HELMPAID' "$out/client.log" >"$out/trace.log"
 grep 'ASCENTTOUR DONE' "$out/client.log"

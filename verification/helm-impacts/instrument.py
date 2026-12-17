@@ -119,7 +119,21 @@ inject(file('VoidcraftBootstrap'),anchor,anchor+'''
             }''')
 anchor='ShipKinematics b = after.sample().kinematics();'
 inject(file('CollisionWitnessTracker'),anchor,anchor+'''
-        if (a.linearVelocityMetresPerSecond().length() > 1 || b.linearVelocityMetresPerSecond().length() > 1) {
+        {
+            var fromSpin = a.frame().toModel(a.angularVelocityRadiansPerSecond());
+            var toSpin = b.frame().toModel(b.angularVelocityRadiansPerSecond());
+            var v0 = a.linearVelocityMetresPerSecond();
+            var v1 = b.linearVelocityMetresPerSecond();
+            double m0 = a.mass().massKg(), m1 = b.mass().massKg();
+            System.out.println("HELMENERGY " + callback + " " + ship.ship().value() + " "
+                    + .5 * m0 * v0.dot(v0) + " " + .5 * m1 * v1.dot(v1) + " "
+                    + .5 * fromSpin.dot(a.momentOfInertia().times(fromSpin)) + " "
+                    + .5 * toSpin.dot(b.momentOfInertia().times(toSpin)) + " "
+                    + before.knownLinearAcceleration().map(g ->
+                            .5 * m0 * before.deltaSeconds() * g.dot(v0.plus(v1))).orElse(Double.NaN)
+                    + " " + before.motionGeneration() + " " + after.motionGeneration() + " "
+                    + geometry.motionGeneration(ship) + " " + geometry.onlyHullRemovalsSince(ship,
+                            before.motionGeneration()) + " " + m0 + " " + m1);
             var com = a.frame().toWorld(a.mass().centreOfMassInModel());
             System.out.println("HELMSTEP " + callback + " " + ship.ship().value()
                     + " " + before.motionGeneration() + " " + after.motionGeneration()
@@ -129,3 +143,14 @@ inject(file('CollisionWitnessTracker'),anchor,anchor+'''
                     + " " + before.knownLinearAcceleration() + " " + a.frame().rotation()
                     + " " + b.frame().rotation() + " " + b.frame().toWorld(a.mass().centreOfMassInModel()));
         }''')
+anchor='    private void durable(Live episode) {'
+inject(file('ContactEpisodeBook'),anchor,anchor+'''
+        var balance = episode.ledger;
+        System.out.println("HELMBALANCE " + episode.id + " " + episode.first.callback() + " " + tick + " "
+                + episode.id.a().value() + " " + episode.id.b().map(k -> Long.toString(k.value())).orElse("ground")
+                + " " + balance.generated() + " " + balance.pending() + " " + balance.reserved() + " "
+                + balance.consumed() + " " + balance.releasedTotal() + " " + balance.released());''')
+anchor='\n        episode.ledger = next;\n'
+inject(file('ContactEpisodeBook'),anchor,anchor+'''
+        System.out.println("HELMPAID " + episode.id + " " + slice.sequence() + " " + tick + " "
+                + receipt.consumedA() + " " + receipt.consumedB() + " " + receipt.outcome());\n''')

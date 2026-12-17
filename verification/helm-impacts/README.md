@@ -562,6 +562,46 @@ largest velocity change was at 39452, with no matching witness. Two early cells
 and 36.22 MJ eventually became 474 hull cells and 14,229.02 MJ, zero terrain
 work. The stream lost 144 steps. This fails #1008 even with excavation enabled.
 
+### Trace individual receipts, including retired episodes
+
+Use a fresh disposable world and keep the full log, including HELMENERGY,
+HELMBALANCE and HELMPAID. The observer runs only in the instrumented checkout.
+It records every sampled step even if the target is initially stationary.
+
+```sh
+python3 verification/helm-impacts/impact_ledger.py ../helm-run/build/helm/test1/trace.log
+```
+
+The audit requires the same episode and source across snapshots. It checks each
+balance against generated work, both sides against consumed work and the sum of
+release reasons. A duplicate receipt, missing settlement or inconsistent balance
+fails the run. A nonzero pending or reserved balance means work remains. On
+terrain the B side represents excavation. Receipts may include shock or slip.
+The kinetic change sums translation, rotation and modeled external work at the
+opening callback. Shared bodies, unknown forces or changed inertia require
+separate investigation. A missing sample or changed mass or motion revision
+leaves the value unknown. This diagnostic never authorizes work.
+
+In removal4 the underside contact opened at 21350 with 78.81 m/s normal
+closure. In the same server tick the tracker rejected 21356, 21362 and 21368
+as INITIAL_OVERLAP with no prior provisional patch. At 21368 the lower ship
+changed velocity by 13.70 m/s. The revisions were stable. The two ships
+ultimately reported 48 and zero cells. Of 1,516,362,509 J generated including
+slip, 186,266,675 J went to A and 375,000 J to B. The ledger returned
+1,326,265,385 J at the response limit, 86,998 J as resisted and held
+3,368,451 J pending. The original speed filter omitted one slow sample on
+the opening callback. The audit correctly leaves kinetic change unknown there.
+
+The subsequent 43.58 m/s ground strike at 25982 lost 1,484,995,951 J including
+spin and external work. The ledger generated 929,661,083 J normal and 252,226,039 J
+sliding. The first tick paid 16,550,000 J. Nine receipts totaled 365,100,000 J
+and 93 cells. The front reported no connected backing. The final ledger released
+816,787,122 J as resisted, including the slide balance. The strongest velocity
+change came at 26000 with revisions 28/28/29 after a confirmed removal.
+Both admission checks failed with zero dropped steps. Breach field placements
+also advanced motion revisions in this flight. A restored or newly solid
+block must never be treated as a simple hull removal.
+
 ## Surviving geometry after experimental pair filtering (#995)
 
 Two disposable integrated clients in separate runs used the normal Survival helm
