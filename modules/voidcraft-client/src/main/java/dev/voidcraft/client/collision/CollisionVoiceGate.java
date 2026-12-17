@@ -12,7 +12,7 @@ import java.util.Objects;
  * Issue #684 (E2): one voice per event cluster, and a ceiling on how many clusters sound in one tick, so a 100-contact
  * burst is heard as one crash rather than a wall of samples and never exhausts the sound engine's channels.
  *
- * <p>A cluster is one episode on one ship and layer. Its first event sounds. Another event in that cluster within {@link
+ * <p>A cluster is one episode on one ship and layer. Its first event sounds. Another event in the cluster within {@link
  * #CLUSTER_TICKS} sounds only if it is harder than everything the cluster has sounded so far (an escalation, which the
  * listener should hear), and every scrape event of a cluster keeps its loop alive without sounding again. Past the
  * per-tick ceiling an event is dropped, not queued: a late crash sound is a lie about when it happened. Every drop is
