@@ -190,6 +190,29 @@ class ShipCrashDriverIntegrationTest {
     }
 
     @Test
+    void aBubbleThatRecoversAfterFailureCannotCancelWorkAlreadyTransmittedInsideTheHull() {
+        Rig control = new Rig(config(true), PLATE, PLATE, 180, 0);
+        Rig recovered = new Rig(config(true), PLATE, PLATE, 180, 0);
+        for (Rig rig : List.of(control, recovered)) {
+            rig.crash();
+            rig.tick();
+            assertTrue(rig.episode().ledger().consumed() > 0 && rig.episode().ledger().pending() > 0, rig.driver.recent().toString());
+        }
+        long opening = control.episode().ledger().consumed();
+        recovered.defenseB = Optional.of("shield");
+        for (int tick = 0; tick < 12; tick++) {
+            control.revision = recovered.revision = new ContactCrushView.Revision(1, tick + 2);
+            control.tick();
+            recovered.tick();
+        }
+        long paid = control.episodeOrRecent().ledger().consumed();
+        assertTrue(paid > opening);
+        assertEquals(paid, recovered.episodeOrRecent().ledger().consumed(), recovered.driver.recent().toString());
+        assertEquals(control.blocks(control.a), recovered.blocks(recovered.a));
+        assertEquals(control.blocks(control.b), recovered.blocks(recovered.b));
+    }
+
+    @Test
     void aShieldOnEitherHullGatesTheRam() {
         Rig rig = new Rig(config(true), PLATE, PLATE, 60, 0);
         rig.defenseB = Optional.of("shield");

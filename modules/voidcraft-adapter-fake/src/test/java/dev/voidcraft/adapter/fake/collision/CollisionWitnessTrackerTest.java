@@ -316,6 +316,40 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void holdingUpAnIdleKeelDoesNotRescanTheWholeHullButSlidingWakesIt() {
+        geometry.floor = true;
+        offer(1, List.of(slideBody(1, 0, 0, 9.80665)));
+        offer(2, List.of(slideBody(2, 0, 0, 9.80665)));
+        run();
+        assertReason(Reason.TOUCHING);
+        assertTrue(tracker.latest().cellsRead() > 0);
+        offer(3, List.of(slideBody(3, 0, 0, 9.80665)));
+        run();
+        assertReason(Reason.TOUCHING);
+        assertEquals(0, tracker.latest().sweptTests());
+        assertEquals(0, tracker.latest().cellsRead());
+        offer(4, List.of(slideBody(4, 0, 10, 9.80665)));
+        run();
+        assertTrue(tracker.latest().cellsRead() > 0);
+        offer(5, List.of(slideBody(5, 0.5, 9.8, 9.80665)));
+        run();
+        assertTrue(tracker.latest().counts().containsKey(Reason.SLIDING));
+    }
+
+    @Test
+    void removingSupportInvalidatesTheQuietKeel() {
+        geometry.floor = true;
+        offer(1, List.of(slideBody(1, 0, 0, 9.80665)));
+        offer(2, List.of(slideBody(2, 0, 0, 9.80665)));
+        run();
+        assertReason(Reason.TOUCHING);
+        geometry.floor = false;
+        offer(3, List.of(slideBody(3, 0, 0, 9.80665)));
+        run();
+        assertFalse(tracker.latest().counts().containsKey(Reason.TOUCHING));
+    }
+
+    @Test
     void aHullSlidingOnTheGroundIsWitnessedFromItsSlipAndSupport() {
         // Issue #676 (C9): the keel rests a centimetre into a floor and slides along it at 10 m/s. No cell newly meets
         // the ground, so only the standing overlap is seen; the ground holding her up makes it a slide.

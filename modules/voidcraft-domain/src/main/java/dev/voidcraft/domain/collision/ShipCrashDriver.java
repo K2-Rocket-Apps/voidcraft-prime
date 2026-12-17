@@ -332,7 +332,12 @@ public final class ShipCrashDriver {
         ShipHandle b = episode.b().orElseThrow();
         Optional<String> defense = damage.defenseUp(a, Optional.of(b)).map(layer -> "A " + layer)
                 .or(() -> damage.defenseUp(b, Optional.of(a)).map(layer -> "B " + layer));
-        if (defense.isPresent()) {
+        // The barrier determines whether an incoming body ever loads the hull. After a
+        // committed normal slice it cannot intercept the same pulse inside the material.
+        // Only the checkpoint's original allowance can continue. New scrapes check their
+        // own barrier, and protection and local polarization still apply per damage plan.
+        boolean transmitted = episode.progress().isPresent() && episode.ledger().consumed() > 0;
+        if (defense.isPresent() && !transmitted) {
             lastRefusal = defense.get() + " up: contact blocked";
             book.refusePending(episode.id());
             finish(episode.id(), now, "gated: " + defense.get() + " up");

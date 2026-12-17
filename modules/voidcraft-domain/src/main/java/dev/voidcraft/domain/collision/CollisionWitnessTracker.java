@@ -314,7 +314,9 @@ public final class CollisionWitnessTracker {
             boolean lostSupport = supportLost(a, work);
             if (!lostSupport) {
                 List<Patch> matched = matchProvisional(a, null, config, work);
-                if (moving(a)) {
+                if (matched.isEmpty() && supports.containsKey(a.ship()) && quietOnSupport(a)) {
+                    work.add(a, null, Classification.NON_DAMAGING_REST, Reason.TOUCHING);
+                } else if (moving(a)) {
                     terrain(a, tick, config, work, matched);
                 }
             }
@@ -511,6 +513,24 @@ public final class CollisionWitnessTracker {
     private static Optional<Body> refused(Work work, Reason reason, long callback, ShipHandle ship) {
         work.add(Classification.UNAVAILABLE, reason, callback, ship, null);
         return Optional.empty();
+    }
+
+    /**
+     * A stationary keel has gravitational free travel every step, even when the floor cancels
+     * it exactly. After supportLost revalidates the floor and generation, avoid rescanning
+     * the terrain if even the fastest tip is quiet at both ends. Ship pairs still run.
+     */
+    private static boolean quietOnSupport(Body body) {
+        if (!rest(body) || readiness(body) != null) { return false; }
+        var before = body.before.sample().kinematics();
+        var after = body.after.sample().kinematics();
+        WorldPoint pivot = before.frame().toWorld(body.motion.pivot());
+        double radius = body.bounds.max().minus(body.bounds.min()).length()
+                + body.bounds.min().minus(pivot).length();
+        return before.linearVelocityMetresPerSecond().length()
+                + radius * before.angularVelocityRadiansPerSecond().length() < MIN_SWEEP_SPEED
+                && after.linearVelocityMetresPerSecond().length()
+                + radius * after.angularVelocityRadiansPerSecond().length() < MIN_SWEEP_SPEED;
     }
 
     private static boolean moving(Body body) {
