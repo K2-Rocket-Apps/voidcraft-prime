@@ -74,3 +74,12 @@ class RidgeTest(unittest.TestCase):
         self.assertIn('frame().toWorld(body.point())', self.bootstrap)
         self.assertIn('angularVelocityRadiansPerSecond().cross', self.bootstrap)
         self.assertIn('w.impulseResidual()', self.bootstrap)
+
+    def test_space_pair_uses_voidcraft_keys_instead_of_engine_ids(self):
+        route = self.generate('--space-pair')
+        self.assertIn('execute in voidcraft:space run tp @s 0 120 0 0 0', route)
+        self.assertIn('voidcraftdev collide shields 1 off', route)
+        self.assertIn('voidcraftdev collide shields 2 off', route)
+        self.assertNotIn('collide shields " + endeavourId', route)
+        self.assertIn('System.getenv("WATCH_LENGTH")', route)
+        self.assertIn('voidcraft.helm.forward', route)

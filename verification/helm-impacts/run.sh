@@ -3,6 +3,7 @@
 set -eu
 export ASCENT_MODE="${1:?mountain, vertical or pair}" CRASH_TAG="${2:?run name}" DISPLAY="${3:-:84}"
 export LAUNCH_Z="${LAUNCH_Z:--100}"
+export WATCH_LENGTH="${WATCH_LENGTH:-1850}"
 out="$PWD/build/helm/$CRASH_TAG"
 mkdir -p "$out" run
 test ! -e "run/saves/helm-crash-$CRASH_TAG"

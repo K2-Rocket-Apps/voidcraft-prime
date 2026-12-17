@@ -1,7 +1,7 @@
 """Install the normal Helm regression tour in a disposable dev checkout only."""
 import pathlib as p, sys
-if sys.argv[2:] not in ([], ['--ridge'], ['--low-ridge']):
-    raise SystemExit('usage: instrument.py disposable-checkout [--ridge|--low-ridge]')
+if sys.argv[2:] not in ([], ['--ridge'], ['--low-ridge'], ['--space-pair']):
+    raise SystemExit('usage: instrument.py disposable-checkout [--ridge|--low-ridge|--space-pair]')
 root=p.Path(sys.argv[1]).resolve()
 assert (root/'.git').is_dir() and root != p.Path(__file__).resolve().parents[2]
 def file(name):
@@ -107,7 +107,27 @@ source=source[:a]+'''        if (!pair() || second) {
 '''+source[b:]
 if sys.argv[2:] == ['--low-ridge']:
     source=source.replace('mountain() ? 108 : -10', 'mountain() ? 96 : -10')
-if sys.argv[2:]:
+if sys.argv[2:] == ['--space-pair']:
+    # This fixture creates two ships in a fresh world. VS engine IDs still
+    # identify the render transforms. Only Voidcraft keys go to collide.
+    source=source.replace('"tp @s 0 -60 0 0 0"', '"execute in voidcraft:space run tp @s 0 120 0 0 0"')
+    source=source.replace(' 0 -60 ', ' 0 120 ')
+    source=source.replace('if (pair() && !second) {', '''if (pair()) {
+                    command(client, second ? "voidcraftdev collide shields 2 off"
+                            : "voidcraftdev collide shields 1 off");
+                }
+                if (pair() && !second) {''')
+    source=source.replace('add("survival"', '''add("defenses", 10, () -> {
+            command(client, "voidcraftdev collide shields 1 off");
+            command(client, "voidcraftdev collide shields 2 off");
+        });
+        add("survival"''')
+    source=source.replace('mountain() || pair() ? 1700 : 650',
+                          'Integer.parseInt(System.getenv("WATCH_LENGTH"))')
+    source=source.replace('watchTicks == 410)', 'watchTicks == 410 || watchTicks == 780)')
+    source=source.replace('if (mountain() && stopTick > 0 && watchTicks == stopTick + 60',
+                          'if (pair() && watchTicks == 60')
+elif sys.argv[2:]:
     source=source.replace('-2208 ', '-2172 ')
     source=source.replace('waitTicks = 100;', 'waitTicks = 720;', 1)
     source=source.replace('mouseOnSlider(client, 1,', 'mouseOnSlider(client, Double.parseDouble(System.getenv("POWER_SHARE")),')
@@ -140,7 +160,7 @@ inject(file('VoidcraftBootstrap'),anchor,anchor+'''
                             + " departure=" + velocityAfter.apply(w.bodyA()).minus(
                                     w.bodyB() instanceof dev.voidcraft.model.collision.CollisionWitness.Body other
                                             ? velocityAfter.apply(other)
-                                            : dev.voidcraft.model.space.WorldVector.ZERO).dot(w.normal())
+                                            : new dev.voidcraft.model.space.WorldVector(0, 0, 0)).dot(w.normal())
                             + " impulseResidual=" + w.impulseResidual()));
                 }
             }''')

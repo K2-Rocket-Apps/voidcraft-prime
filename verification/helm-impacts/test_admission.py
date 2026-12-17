@@ -306,3 +306,24 @@ class RotatingContactTest(unittest.TestCase):
         rows.append('HELMPAID ce-1-1 2 10 5 0 COMMITTED')
         with self.assertRaisesRegex(SystemExit, 'underside.*after rebound'):
             verify(rows, 'vertical', 30)
+
+
+class ShieldsDownTest(unittest.TestCase):
+    def test_both_voidcraft_ship_keys_must_be_confirmed_before_pilot_thrust(self):
+        ack = 'ASCENTTOUR reply overlay=false: collision shields ship={} up=false'
+        a, b = ack.format(1), ack.format(2)
+        verify([a, b] + trace(), 'pair', 90, require_shields_down=True)
+        for prefix in ([], [a], [b], [a, a], [ack.format(6), ack.format(7)],
+                       [a, b, a.replace('up=false', 'up=true')],
+                       ['ASCENTTOUR command /voidcraftdev collide shields 1 off',
+                        'ASCENTTOUR command /voidcraftdev collide shields 2 off']):
+            with self.subTest(prefix=prefix), self.assertRaisesRegex(SystemExit, 'shields'):
+                verify(prefix + trace() + [a, b], 'pair', 90, require_shields_down=True)
+
+    def test_later_shield_activity_invalidates_the_flight(self):
+        ack = 'ASCENTTOUR reply overlay=false: collision shields ship={} up=false'
+        for log in ('kinetic shields #672: held=0 overloaded=2', 'kinetic shields #672: held=1 overloaded=0',
+                    'collision shields ship=2 up=true'):
+            rows = [ack.format(1), ack.format(2)] + trace() + ['ASCENTTOUR reply overlay=false: ' + log]
+            with self.subTest(log=log), self.assertRaisesRegex(SystemExit, 'shields'):
+                verify(rows, 'pair', 90, require_shields_down=True)

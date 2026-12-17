@@ -52,7 +52,7 @@ def mountain_rebound_errors(context, frames):
     return []
 
 
-def verify(log, mode, minimum, require_excavation=False):
+def verify(log, mode, minimum, require_excavation=False, require_shields_down=False):
     samples, measured, steps, errors = [], [], [], []
     controls, frames, paid = [], {}, {}
     ship = ground = None
@@ -61,6 +61,9 @@ def verify(log, mode, minimum, require_excavation=False):
     missing = {}
     departures = {}
     excavation = {}
+    if require_shields_down and mode != 'pair':
+        raise ValueError('shield control check requires the two-ship helm run')
+    shields = set()
     cuts = {}
     tick = None
     drops = 0
@@ -82,7 +85,24 @@ def verify(log, mode, minimum, require_excavation=False):
                 paid_before_separation[key] = paid_before_separation.get(key, 0) + int(a) + int(b)
         if 'HELMBALANCE ' in line or 'HELMPAID ' in line or 'HELMENERGY ' in line:
             receipts.append(line)
+        if require_shields_down and 'ASCENTTOUR reply overlay=false: ' in line:
+            reply = line.split('ASCENTTOUR reply overlay=false: ', 1)[1].strip()
+            ack = re.match(r'collision shields ship=([12]) up=(true|false)\b', reply)
+            if ack:
+                if ack[2] == 'false':
+                    shields.add(ack[1])
+                else:
+                    shields.discard(ack[1])
+                    if controls:
+                        errors.append('shields raised after helm input')
+            activity = re.match(r'kinetic shields #672: held=(\d+) overloaded=(\d+)', reply)
+            if activity and any(map(int, activity.groups())):
+                failure = 'kinetic shields active during isolated run'
+                if failure not in errors:
+                    errors.append(failure)
         if 'ASCENTTOUR KEY ' in line and ' pressed' in line and 'not pressed' not in line:
+            if require_shields_down and not controls and shields != {'1', '2'}:
+                errors.append('shields not confirmed down for both Voidcraft ship keys before helm input')
             controls.append(line.split('KEY ')[1].split()[0])
         if 'HELMSTEP ' in line:
             fields = line.split('HELMSTEP ')[1].split()
@@ -256,6 +276,8 @@ if __name__ == '__main__':
     parser.add_argument('minimum', type=float)
     parser.add_argument('--require-excavation', action='store_true',
                         help='require fresh terrain work for an operator-enabled exposed-rock mountain run')
+    parser.add_argument('--require-shields-down', action='store_true',
+                        help='require server replies for both ships before the first pair flight input')
     args = parser.parse_args()
     with open(args.file) as log:
-        verify(log, args.mode, args.minimum, args.require_excavation)
+        verify(log, args.mode, args.minimum, args.require_excavation, args.require_shields_down)

@@ -1369,7 +1369,7 @@ Separation preceded the first payment in the same tick. The hull consumed
 30,136,056,674 J and released 14,881,855,294 J as resisted. Terrain work
 was zero. The full flight failed strict admission.
 
-The shields-down Survival helm retest at 30.280 m/s recorded 8.940 m/s
+The shield-overload Survival helm retest at 30.280 m/s recorded 8.940 m/s
 of separation, 6,184,000 J by reversal and 529,533,342 J eventually.
 The first plan on each hull removed one block. Each was followed by a
 breach field placement, which changes VS mass. The complete capture also
@@ -1386,3 +1386,30 @@ Run the tests with
 python3 -m unittest discover -s verification/helm-impacts
 ./gradlew test --tests '*VsShipRecordTest'
 ```
+
+### Confirm the shield setting in a fresh space helm run (#1005)
+
+The first 6bce6aede retests, helmPair30v and helmPair100v, incorrectly
+passed VS engine IDs 6 and 7 to the command which resolves Voidcraft
+ship keys. The server refused both and logged shield overloads. They
+are evidence of rebound with shield activity only. The older space30q
+and space100q recordings contain both server confirmations and no
+reported shield activity. They still fail the timing checks.
+
+Generate a disposable pair-only client. Start in a fresh world where
+the two ships receive Voidcraft keys 1 and 2. The VS IDs continue to
+select the render transforms. The two acknowledgement lines must occur
+before the pilot input. A shield coming back up, intercepting a ship or
+overloading invalidates the control.
+
+```sh
+python3 verification/helm-impacts/instrument.py ../helm-client --space-pair
+cd ../helm-client
+LAUNCH_Z=-130 WATCH_LENGTH=1200 bash verification/helm-impacts/run.sh pair stock30 :116
+LAUNCH_Z=-1300 WATCH_LENGTH=1850 bash verification/helm-impacts/run.sh pair stock100 :116
+python3 verification/helm-impacts/admission.py build/helm/stock30/client.log pair 25 --require-shields-down
+python3 verification/helm-impacts/admission.py build/helm/stock100/client.log pair 90 --require-shields-down
+```
+
+Use the original client log. The shorter trace can omit control replies.
+Report measured speed separately from the minimum admission threshold.
