@@ -14,7 +14,6 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,7 +49,7 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     private final Map<ShipHandle, Map<BlockPos, BlockState>> census = new HashMap<>();
     private final Map<ShipHandle, Set<BlockPos>> dirty = new HashMap<>();
     private final Map<ShipHandle, BlockRegion> regions = new HashMap<>();
-    private final Map<ShipHandle, String> fullDigests = new HashMap<>();
+    private final Map<ShipHandle, RangeDigest> fullDigests = new HashMap<>();
     /** Dirty cells the census follows between two ticks; above a carve's largest removal (#666). */
     private static final int CENSUS_DIRTY_CELLS = 16_384;
 
@@ -240,6 +239,16 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         for (var mutation : plan.mutations()) { pending.add(pos(mutation.cell())); }
     }
 
+    private void projected(ShipHandle ship, BlockPos at) {
+        if (!census.containsKey(ship)) { return; }
+        var pending = dirty.computeIfAbsent(ship, key -> new HashSet<>());
+        if (pending.size() >= CENSUS_DIRTY_CELLS && !pending.contains(at)) {
+            recount(ship);
+            return;
+        }
+        pending.add(at.immutable());
+    }
+
     private void recount(ShipHandle ship) {
         census.remove(ship);
         dirty.remove(ship);
@@ -265,7 +274,7 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         BlockRegion region = regions.get(body.ship());
         if (region == null) { throw new IllegalStateException("select the range face before recording"); }
         int cells = 0;
-        MessageDigest digest = sha256();
+        MessageDigest digest = RangeDigest.sha256();
         for (BlockPos at : BlockPos.betweenClosed(pos(region.min()), pos(region.max()))) {
             String value = at.toShortString() + "=" + level.getBlockState(at) + "\n";
             digest.update(value.getBytes(StandardCharsets.UTF_8));
@@ -289,14 +298,8 @@ public final class VsCollisionBodies implements CollisionBodyPort {
                 if (state.isAir()) { states.remove(at); } else { states.put(at, state); }
             }
         }
-        if (!fullDigests.containsKey(body.ship()) || (changed != null && !changed.isEmpty())) {
-            MessageDigest whole = sha256();
-            states.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry ->
-                    whole.update((entry.getKey().toShortString() + "=" + entry.getValue() + "\n")
-                            .getBytes(StandardCharsets.UTF_8)));
-            fullDigests.put(body.ship(), HexFormat.of().formatHex(whole.digest()));
-        }
-        return new Blocks(states.size(), fullDigests.get(body.ship()), cells,
+        var whole = fullDigests.computeIfAbsent(body.ship(), key -> new RangeDigest(8192, 1 << 20));
+        return new Blocks(states.size(), whole.digest(states, changed == null ? Set.of() : changed), cells,
                 HexFormat.of().formatHex(digest.digest()));
     }
 
@@ -310,6 +313,7 @@ public final class VsCollisionBodies implements CollisionBodyPort {
                     .orElseThrow(() -> new IllegalStateException("collision body has no engine ship: " + body)));
         }
         ships.observeCollisionPhysics(bodies.isEmpty() ? null : observations);
+        ships.observeRangeProjections(bodies.isEmpty() ? null : this::projected);
         observations.select(bodies);
         contacts.select(engineIds);
         census.clear();
@@ -429,11 +433,6 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         ResourceLocation key = new ResourceLocation(id);
         if (!BuiltInRegistries.BLOCK.containsKey(key)) { throw new IllegalArgumentException("missing block " + id); }
         return BuiltInRegistries.BLOCK.get(key).defaultBlockState();
-    }
-
-    private static MessageDigest sha256() {
-        try { return MessageDigest.getInstance("SHA-256"); }
-        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 
     private static BlockPos pos(BlockCell cell) { return new BlockPos(cell.x(), cell.y(), cell.z()); }

@@ -1189,3 +1189,41 @@ the book for that response. The later four suppressed contacts were
 on a different episode with normal ceilings of 0, 0, 963,858 and 0 J.
 The ground total was 23 cells for 85,100,000 J. Both flights failed.
 Reopening every episode or accepting stale geometry would be unsafe.
+
+### Recorder cost and stale state after hull loss (#995)
+
+Three isolated dedicated launches used stock Endeavours at 100 m/s relative, shields
+down, the experimental axial solver and Java Flight Recorder execution sampling every
+2 ms. Each started with 2,436 blocks per ship and saved 1,460 per ship. The range
+recorder saw the correct counts even when its state digest was wrong. Substituting
+the old engineering console alert level at one surviving coordinate on each ship
+reproduced the baseline hashes exactly. The range now tracks projected changes
+while recording, without publishing authored structure events for those changes.
+
+| Recording | Server thread samples in the block census | Final hashes vs saved blocks |
+|---|---:|---|
+| range-1797543984493-1 | 175 / 1,119 | Both differed |
+| range-1797544247151-1, cache alone | 112 / 1,513 | Mismatch |
+| range-1797544391279-1, including projections | 155 / 1,888 | Both matched |
+
+Samples run from the first observed solver stack until the receipt log drained.
+These are fractions of observed stacks on a shared host. Timing varied substantially.
+The third run still took up to 308.4 ms on a changed tick. Only 12 of 1,952 edits
+preceded the last inward force sample. This does not qualify the collision response.
+
+The recorder retains at most 8,192 encoded lines and 1 MiB of encoded bytes per
+observed hull, then falls back to the original sorted SHA-256 calculation. A replay
+of 976 missing coordinates in batches of up to 32 checked both digests at each batch.
+Over 372 timed batches the original median was 959 µs and the cached median 192 µs.
+These batches benchmark the recorder only and do not set the number of failures.
+
+To compare a final whole-census row with a stable save, export just the occupied
+blocks for that one ship as one line per cell, in the form
+`x,y,z=Block{namespace:block}[property=value]` with Minecraft's exact property order.
+Use a clean flush with no intervening edits. Incomplete regional observations fail.
+
+```sh
+python3 verification/helm-impacts/range_digest.py report.jsonl 1 ship-one.txt
+python3 -m unittest discover -s verification/helm-impacts
+./gradlew :test --tests '*RangeDigestTest'
+```

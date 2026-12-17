@@ -338,6 +338,14 @@ public final class VsShipAdapter {
         collisionObservations = observations;
     }
 
+    // Server thread only. Unlike an authored change, a projection can change a recorded block
+    // property without invalidating gameplay topology, wear or component discovery.
+    private BiConsumer<ShipHandle, BlockPos> rangeProjection;
+
+    void observeRangeProjections(BiConsumer<ShipHandle, BlockPos> listener) {
+        rangeProjection = listener;
+    }
+
     private final VsCollisionSettings collisionEngine;
     private final CollisionStepRing witnessSteps = new CollisionStepRing(CollisionStepRing.CAPACITY);
     private Set<CollisionDimension> witnessDimensions = Set.of();
@@ -2569,7 +2577,11 @@ public final class VsShipAdapter {
         // The transfer census fingerprints actual states, including system projections and edits while fenced.
         if (record != null) { record.transferCellChanged(); }
         capitalDragFor(managed.getId()).workload().changed();
-        if (record == null || PROJECTED_STATE_MUTATION_DEPTH.get() > 0) { return; }
+        if (record == null) { return; }
+        if (PROJECTED_STATE_MUTATION_DEPTH.get() > 0) {
+            if (rangeProjection != null) { rangeProjection.accept(record.handle(), position); }
+            return;
+        }
         BlockCell cell = new BlockCell(position.getX(), position.getY(), position.getZ());
         if (replacedType) {
             blockReplaced.accept(record.key(), cell);
