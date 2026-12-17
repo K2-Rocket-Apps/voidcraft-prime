@@ -125,6 +125,109 @@ final class CollisionWitnessTrackerTest {
         assertEquals(111, onlyWitness().closingSpeed(), 1e-6);
     }
 
+    // Helm flight alpiner: the swept point entered 0.65 m of rock at 140 m/s.
+    // The native response arrived one callback later. The first sample alone had no impulse.
+    private void enterRidge() {
+        offer(1, -5.35, 140);
+        offer(2, 1.65, 140);
+        run();
+        assertReason(Reason.NO_RESPONSE);
+    }
+
+    @Test
+    void aDelayedReversalInsideTheSameRidgeCarriesOneMeasuredImpulse() {
+        enterRidge();
+        offer(3, 1.31, -20);
+        run();
+        var witness = onlyWitness();
+        assertEquals(140, witness.closingSpeed(), 1e-6);
+        assertEquals(2, witness.bodyA().beforeResponse().kinematics().physTickIndex());
+        assertEquals(3, witness.bodyA().after().kinematics().physTickIndex());
+    }
+
+    @Test
+    void aDelayedReversalWithTwoVerifiedSolidLayersKeepsTheFirstContact() {
+        geometry.backing = 3;
+        enterRidge();
+        offer(3, 2.31, -20);
+        run();
+        assertEquals(140, onlyWitness().closingSpeed(), 1e-6);
+    }
+
+    @Test
+    void aDelayedReversalBeyondAnAirPocketIsNotEvidenceForTheFirstRidge() {
+        geometry.backing = 4;
+        enterRidge();
+        offer(3, 3.31, -20);
+        run();
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    @Test
+    void aDelayedThroughPassCannotBeRescuedByEntryAlone() {
+        enterRidge();
+        offer(3, 2.31, 70);
+        run();
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    @Test
+    void rockStillUnderLoadMustBeResweptUntilTheMeasuredStop() {
+        // On cutv, 130.98 m/s, the peak response at callback 8414 came several
+        // callbacks after the leading point first entered the hillside.
+        geometry.ridge = true;
+        offer(1, -.25, 130);
+        offer(2, 6.25, 130);
+        offer(3, 12.75, 130);
+        offer(4, 19.25, 130);
+        run();
+        assertReason(Reason.NO_RESPONSE);
+        offer(5, 19.35, 2);
+        run();
+        var hit = onlyWitness();
+        assertEquals(130, hit.closingSpeed(), 1e-6);
+        assertEquals(3, hit.bodyA().before().kinematics().physTickIndex());
+        assertEquals(4, hit.bodyA().beforeResponse().kinematics().physTickIndex());
+        assertEquals(5, hit.bodyA().after().kinematics().physTickIndex());
+        assertEquals(20, ((CollisionWitness.Terrain) hit.bodyB()).cell().x());
+    }
+
+    @Test
+    void aBreakInTheRockCannotCarryAFormerEntryToAnEmbeddedStop() {
+        geometry.ridge = true;
+        geometry.voidAt = 10;
+        offer(1, -.25, 130);
+        offer(2, 6.25, 130);
+        offer(3, 12.75, 130);
+        run();
+        assertReason(Reason.NO_RESPONSE);
+        offer(4, 12.85, 2);
+        run();
+        assertTrue(tracker.latest().results().stream().noneMatch(row -> row.witness().isPresent()));
+    }
+
+    @Test
+    void aSweepEndingInTheSecondSolidVoxelCanStillObserveTheNextImpulse() {
+        // repeatv, callback 8060 entered more than one cell before the response on 8066.
+        geometry.backing = 3;
+        offer(1, -4.2, 130);
+        offer(2, 2.3, 130);
+        run();
+        assertReason(Reason.NO_RESPONSE);
+        offer(3, 2.25, -1);
+        run();
+        assertEquals(130, onlyWitness().closingSpeed(), 1e-6);
+    }
+
+    @Test
+    void endPointInAnIsolatedSecondRockIsNotContinuousBacking() {
+        geometry.backing = 4;
+        offer(1, -3.2, 130);
+        offer(2, 3.3, 130);
+        run();
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
     @Test
     void aRidgeCannotClaimAnImpactWhenThePointLeftThroughTheBack() {
         offer(1, .8, 111);
@@ -350,6 +453,42 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void crossingAFloorSeamBeforeReachingARaisedRockCannotHideTheImpact() {
+        // The keel crosses x=1 along its supporting floor before hitting a step at x=2.
+        geometry.floor = true;
+        geometry.step = true;
+        assertRockImpact();
+    }
+
+    @Test
+    void aRaisedRockIsAlsoMeasuredWhenItsSectionComesAfterTheFloor() {
+        geometry.floor = true;
+        geometry.step = true;
+        geometry.floorFirst = true;
+        assertRockImpact();
+    }
+
+    private void assertRockImpact() {
+        offer(1, List.of(slideBody(1, -.5, 40, 9.80665)));
+        offer(2, List.of(slideBody(2, 1, 0, 9.80665)));
+        run();
+        var hit = onlyWitness();
+        assertEquals(40, hit.closingSpeed(), 1e-6);
+        assertEquals(WALL, ((CollisionWitness.Terrain) hit.bodyB()).cell());
+        assertEquals(0.75, hit.stepFraction(), 1e-6);
+    }
+
+    @Test
+    void crossingRepeatedFloorSeamsDoesNotTurnAHorizontalSlideIntoARam() {
+        geometry.floor = true;
+        offer(1, List.of(slideBody(1, -.5, 40, 9.80665)));
+        offer(2, List.of(slideBody(2, 1.5, 39.9, 9.80665)));
+        run();
+        assertTrue(tracker.latest().counts().containsKey(Reason.SLIDING), tracker.latest()::toString);
+        assertEquals(new WorldVector(0, 1, 0), onlyWitness().normal());
+    }
+
+    @Test
     void aHullSlidingOnTheGroundIsWitnessedFromItsSlipAndSupport() {
         // Issue #676 (C9): the keel rests a centimetre into a floor and slides along it at 10 m/s. No cell newly meets
         // the ground, so only the standing overlap is seen; the ground holding her up makes it a slide.
@@ -552,6 +691,11 @@ final class CollisionWitnessTrackerTest {
         /** Issue #676 (C9): a floor of full cells at y = -1 under the hull, x from -4 to 4. */
         private boolean floor;
         private boolean broad;
+        private boolean step;
+        private boolean floorFirst;
+        private boolean ridge;
+        private int voidAt = -1;
+        private int backing = -1;
         /** Issue #651: the floor's section reported as a region far larger than the per-tick query budget. */
         private boolean wideSection;
         private long motionGeneration = 1;
@@ -566,7 +710,16 @@ final class CollisionWitnessTrackerTest {
                         new BlockCell(63, -1, 63))));
             }
             if (floor) {
-                return ShipResult.of(List.of(BlockRegion.between(new BlockCell(-4, -1, 0), new BlockCell(4, -1, 0))));
+                var surface = BlockRegion.between(new BlockCell(-4, -1, 0), new BlockCell(4, -1, 0));
+                if (!step) { return ShipResult.of(List.of(surface)); }
+                var rock = BlockRegion.of(WALL);
+                return ShipResult.of(floorFirst ? List.of(surface, rock) : List.of(rock, surface));
+            }
+            if (ridge) {
+                return ShipResult.of(List.of(BlockRegion.between(WALL, new BlockCell(27, 0, 0))));
+            }
+            if (backing > 0) {
+                return ShipResult.of(List.of(BlockRegion.between(WALL, new BlockCell(backing, 0, 0))));
             }
             return ShipResult.of(query.contains(WALL) ? List.of(BlockRegion.of(WALL)) : List.of());
         }
@@ -574,7 +727,11 @@ final class CollisionWitnessTrackerTest {
         @Override
         public Cell terrainCell(DimensionKey dimension, BlockCell cell) {
             boolean ground = floor && cell.y() == -1 && cell.z() == 0 && Math.abs(cell.x()) <= 4;
-            return new Cell(cell.equals(WALL) || ground ? Shape.FULL_CELL : Shape.EMPTY, 1);
+            if (ridge && cell.y() == 0 && cell.z() == 0 && cell.x() >= 2 && cell.x() <= 27) {
+                return new Cell(cell.x() == voidAt ? Shape.EMPTY : Shape.FULL_CELL, 1);
+            }
+            boolean backed = backing > 0 && cell.equals(new BlockCell(backing, 0, 0));
+            return new Cell(cell.equals(WALL) || backed || ground ? Shape.FULL_CELL : Shape.EMPTY, 1);
         }
 
         @Override

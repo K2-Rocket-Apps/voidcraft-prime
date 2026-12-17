@@ -805,6 +805,11 @@ public final class CollisionWitnessTracker {
         private Cell overlapB;
         private Cell supportWorld;
         private double firstFraction = Double.POSITIVE_INFINITY;
+        // Support may be discovered after the earliest sweep. Keep the first wave excluding
+        // that potential seam too, under the same patch cap. No second geometry pass.
+        private List<Patch> beyondSeam;
+        private int seamHeight;
+        private double nextFraction;
 
         PairScan(Body a, Body b, Work work, List<Patch> matched) {
             this.a = a;
@@ -931,21 +936,44 @@ public final class CollisionWitnessTracker {
                     && previous.sweep.normal().dot(patch.sweep.normal()) > 0.95)) {
                 return;
             }
-            double fraction = patch.sweep.fraction();
-            if (fraction < firstFraction) {
-                firstFraction = fraction;
-                patches.removeIf(other -> other.sweep.fraction() > firstFraction + SIMULTANEOUS_FRACTION_TOLERANCE);
-            }
-            if (fraction <= firstFraction + SIMULTANEOUS_FRACTION_TOLERANCE) {
-                if (patches.size() >= MAX_PATCHES_PER_PAIR) {
-                    // A broad flat face lands on many cells in the same instant (a 7x7 keel off the block grid
-                    // touches up to 196 ground cells). The cells are visited in a fixed order, so the kept set is
-                    // deterministic; the impact is witnessed from them rather than discarded as over budget.
-                    work.truncatedPatches++;
-                } else {
-                    patches.add(patch);
+            if (b == null && !work.predicting) {
+                if (patch.sweep.fraction() < firstFraction && Math.abs(patch.sweep.normal().y()) < 0.02
+                        && (beyondSeam == null || seamHeight != patch.b.at.y())) {
+                    // A different layer just became earliest. The old first wave is the
+                    // earliest alternative to it, independent of section traversal order.
+                    seamHeight = patch.b.at.y();
+                    if (beyondSeam == null) { beyondSeam = new ArrayList<>(); }
+                    beyondSeam.clear();
+                    nextFraction = Double.POSITIVE_INFINITY;
+                    for (var old : patches) {
+                        if (!seam(old, seamHeight)) { nextFraction = retain(beyondSeam, nextFraction, old); }
+                    }
+                }
+                if (beyondSeam != null && !seam(patch, seamHeight)) {
+                    nextFraction = retain(beyondSeam, nextFraction, patch);
                 }
             }
+            firstFraction = retain(patches, firstFraction, patch);
+        }
+
+        private static boolean seam(Patch patch, int floor) {
+            return Math.abs(patch.sweep.normal().y()) < 0.02 && patch.b.at.y() == floor;
+        }
+
+        private double retain(List<Patch> wave, double first, Patch patch) {
+            double fraction = patch.sweep.fraction();
+            if (fraction < first) {
+                first = fraction;
+                wave.removeIf(other -> other.sweep.fraction() > fraction + SIMULTANEOUS_FRACTION_TOLERANCE);
+            }
+            if (fraction <= first + SIMULTANEOUS_FRACTION_TOLERANCE) {
+                if (wave.size() >= MAX_PATCHES_PER_PAIR) {
+                    if (wave == patches) { work.truncatedPatches++; }
+                } else {
+                    wave.add(patch);
+                }
+            }
+            return first;
         }
 
         void finish(CollisionConfig config) {
@@ -964,7 +992,10 @@ public final class CollisionWitnessTracker {
                 // cell of the same layer as it slides. That seam is the floor she is riding on, not an obstacle: a
                 // real step's top is above the supporting layer and is kept.
                 int floor = supportWorld.at.y();
-                patches.removeIf(patch -> Math.abs(patch.sweep.normal().y()) < 0.02 && patch.b.at.y() == floor);
+                patches.removeIf(patch -> seam(patch, floor));
+                if (patches.isEmpty() && beyondSeam != null && seamHeight == floor) {
+                    patches.addAll(beyondSeam);
+                }
             }
             if (contactWithoutHit == Reason.INITIAL_OVERLAP) {
                 if (b != null && matched.isEmpty()) {
@@ -1055,12 +1086,56 @@ public final class CollisionWitnessTracker {
             }
         }
         List<Patch> validated = new ArrayList<>();
+        List<Patch> advancing = new ArrayList<>();
         for (var patch : patches) {
-            if (admit(contact.a, contact.b, a, b, patch, config, work) == Reason.MEASURED) {
+            Reason reason = admit(contact.a, contact.b, a, b, patch, config, work);
+            if (reason == Reason.MEASURED) {
                 validated.add(patch);
+            } else if (b == null && reason == Reason.NO_RESPONSE) {
+                nextRock(contact.a, a, patch, work).ifPresent(advancing::add);
             }
         }
+        if (validated.isEmpty() && !advancing.isEmpty()) {
+            provisional.put(key(a, null), new PendingContact(a, null, List.copyOf(advancing), contact.revisionA, -1));
+        }
         return validated;
+    }
+
+    /**
+     * A fast bow can cross several layers before the native step reports resistance.
+     * An initial overlap alone is never a witness. From a revalidated entry, follow
+     * the same local point through solid rock and require a fresh full-cell sweep
+     * this step. Save only the new step, never an old velocity or impulse.
+     */
+    private Optional<Patch> nextRock(Body previous, Body body, Patch entry, Work work) {
+        var local = previous.motion.frame(entry.sweep.fraction()).toModel(entry.sweep.point());
+        var end = body.after.sample().kinematics().frame().toWorld(local);
+        var last = new BlockCell(floor(end.x()), floor(end.y()), floor(end.z()));
+        if (last.equals(entry.b.at) || end.minus(entry.sweep.point()).dot(entry.sweep.normal()) >= 0) {
+            return Optional.empty();
+        }
+        var dimension = body.bounds.dimension();
+        var cover = BlockRegion.between(entry.b.at, last);
+        var middle = observedContact(previous, entry.sweep);
+        if (!cover.contains(new BlockCell(floor(middle.x()), floor(middle.y()), floor(middle.z())))
+                || !work.read(cover)) { return Optional.empty(); }
+        var target = geometry.terrainCell(dimension, last);
+        if (target.shape() != CollisionGeometryPort.Shape.FULL_CELL
+                || !visit(cover, cell -> cell.equals(last)
+                        || geometry.terrainCell(dimension, cell).shape() == CollisionGeometryPort.Shape.FULL_CELL)
+                || !work.cellPair() || !work.test()) { return Optional.empty(); }
+        var grid = new ShipFrame(dimension, ModelPoint.ORIGIN, new WorldPoint(0, 0, 0), Rotation.IDENTITY, 1);
+        var ground = new CollisionSweep.Motion(grid, ModelPoint.ORIGIN, WorldVector.ZERO, WorldVector.ZERO);
+        var hull = BlockRegion.of(entry.a.at);
+        var rock = BlockRegion.of(last);
+        var hit = CollisionSweep.first(body.motion, hull, ground, rock);
+        if (hit.status() != CollisionSweep.Status.HIT || hit.normal().dot(entry.sweep.normal()) < 0.95
+                || !reachesContact(body, null, hit, false)) { return Optional.empty(); }
+        double closing = -pointVelocity(body, hit.point(), hit.fraction()).dot(hit.normal());
+        if (CollisionResponse.classify(closing, body.deltaVelocity, WorldVector.ZERO, hit.normal(),
+                body.before.fixed(), true) != CollisionResponse.NO_RESPONSE) { return Optional.empty(); }
+        return Optional.of(new Patch(new Cell(entry.a.at, entry.a.geometry, body.motion.bounds(hull)),
+                new Cell(last, target, ground.bounds(rock)), hit));
     }
 
     private static boolean phantomSpin(Body body, List<Patch> patches) {
@@ -1103,7 +1178,8 @@ public final class CollisionWitnessTracker {
         WorldVector velocityA = pointVelocity(sweptA, point, hit.fraction());
         WorldVector velocityB = b == null ? WorldVector.ZERO : pointVelocity(sweptB, point, hit.fraction());
         double closing = -velocityA.minus(velocityB).dot(normal);
-        double geometryLimit = b != null || loadedAtFace(sweptA, responseA, hit, patch.b.at)
+        double geometryLimit = b != null || closing <= MIN_WALL_SPEED
+                || loadedAtFace(sweptA, responseA, hit, patch.b.at, work)
                 ? 300 : wallLimit(a, patch.b.at, normal);
         double limit = Math.min(config.caps().maxImpactSpeed(), geometryLimit);
         if (closing > limit + 1.0e-5) {
@@ -1185,21 +1261,38 @@ public final class CollisionWitnessTracker {
 
     /**
      * On a thin or oblique surface, require same-step evidence that the struck point stayed in
-     * the witnessed solid, or rebounded within the available time. A partial stop within the voxel
-     * still carries load. No inferred backing, through passage or delayed response can qualify it.
+     * the witnessed solid, or rebounded within the available time. For an adjacent-step
+     * response recheck that the same hull point reversed within continuous solid backing.
      * The measured reaction test and configured ceiling still apply.
      */
-    private static boolean loadedAtFace(Body swept, Body response, CollisionSweep.Result hit, BlockCell rock) {
-        if (swept != response) { return false; }
+    private boolean loadedAtFace(Body swept, Body response, CollisionSweep.Result hit, BlockCell rock, Work work) {
         var point = observedContact(swept, hit);
         double gap = point.minus(hit.point()).dot(hit.normal());
-        if (gap <= 0 && point.x() >= rock.x() && point.x() < rock.x() + 1
-                && point.y() >= rock.y() && point.y() < rock.y() + 1
-                && point.z() >= rock.z() && point.z() < rock.z() + 1) {
-            return true;
+        var inside = new BlockCell(floor(point.x()), floor(point.y()), floor(point.z()));
+        if (gap < -CONTACT_REACH_SLOP_METRES || gap <= 0 && inside.equals(rock)) {
+            // A high speed, oblique entry can already have traversed the surface voxel.
+            // Require solid backing through the measured point, including the intervening layer.
+            if (!inside.equals(rock) && !solidCover(swept, rock, inside, work)) { return false; }
+            if (swept == response) { return true; }
+            // matchProvisional has checked adjacent samples, both original cells and the hull revision.
+            // Trace the very same material point. A change to centre velocity alone is insufficient.
+            ModelPoint local = swept.motion.frame(hit.fraction()).toModel(hit.point());
+            var end = response.after.sample().kinematics().frame().toWorld(local);
+            if (observedPointVelocity(response, end).dot(hit.normal()) <= CollisionResponse.REST_SPEED) {
+                return false;
+            }
+            var last = new BlockCell(floor(end.x()), floor(end.y()), floor(end.z()));
+            return last.equals(inside) || solidCover(response, inside, last, work);
         }
-        return gap >= -CONTACT_REACH_SLOP_METRES && reachesContact(swept, null, hit, true)
+        return swept == response && gap >= -CONTACT_REACH_SLOP_METRES && reachesContact(swept, null, hit, true)
                 && observedPointVelocity(response, point).dot(hit.normal()) >= -CollisionResponse.REST_SPEED;
+    }
+
+    // A rectangular cover is conservative on oblique tracks. No air or unavailable cells.
+    private boolean solidCover(Body body, BlockCell start, BlockCell end, Work work) {
+        var cover = BlockRegion.between(start, end);
+        return work.read(cover) && visit(cover, cell -> geometry.terrainCell(body.bounds.dimension(), cell)
+                .shape() == CollisionGeometryPort.Shape.FULL_CELL);
     }
 
     private double wallLimit(Body a, BlockCell front, WorldVector normal) {
