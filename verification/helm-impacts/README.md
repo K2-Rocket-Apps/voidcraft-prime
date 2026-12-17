@@ -357,6 +357,24 @@ include startup, chunk streaming and software rendering on the same host.
   was only 37,434,669 J. This single projected terrain cut does not establish
   excavation coupled to actual advancing geometry.
 
+### Edge contact at default timing
+
+The next helm drive, cutasync, reversed from +135.56 to −38.61 m/s on z at
+callback 38930. No witness reached the hull at tick 401. The tracked point
+ended 0.023 m beyond the side of the rock, 0.022 m behind its entry plane.
+One step was lost after the controls engaged. Three later episodes spent
+2,151,200,002 J and opened 86 cells. Later scrapes removed snow at 570 and
+834. None of this accounts for the main response. A synchronized repeat,
+cutcentre, registered only 49.95 m/s and cannot qualify the requested speed.
+
+A regression with the same point offsets failed with OUT_OF_ENVELOPE even
+when the original bow cell still overlapped the entry face. For a same-step
+reversal, re-test the two original full cells at the measured pose within
+the existing pair and sweep budgets. Require overlap with a normal aligned
+to the entry face. Controls for a lateral miss, a side contact and a rear
+exit remain refused. The recorded point alone cannot show that the actual
+flight retained that overlap. Keep the recorded failure.
+
 ### Solver boundary
 
 The pinned [Krunch wrapper sources](https://maven.valkyrienskies.org/org/valkyrienskies/physics_api_krunch/1.0.0+69647b99c1/physics_api_krunch-1.0.0+69647b99c1-sources.jar)

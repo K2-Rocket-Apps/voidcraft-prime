@@ -229,6 +229,40 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void aReversingBowCanStillBearOnTheRockAfterItsTrackedPointSlipsOffTheEdge() {
+        // cutasync callback 38930. The tracked point ended 23 mm past a side edge
+        // and 22 mm behind the face. Check the original pair in the measured pose.
+        offer(1, List.of(pairBody(ship, 1, .8, .8, 0, 135)));
+        offer(2, List.of(pairBody(ship, 2, 1.022, .923, 2.5, -39)));
+        run();
+        assertEquals(135, onlyWitness().closingSpeed(), 1e-6);
+    }
+
+    @Test
+    void aReversalOutsideTheSideOfTheRockDoesNotProveTheRockBoreLoad() {
+        offer(1, List.of(pairBody(ship, 1, .8, .8, 0, 135)));
+        offer(2, List.of(pairBody(ship, 2, 1.022, 1.001, 5, -39)));
+        run();
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    @Test
+    void touchingOnlyTheSideCannotSubstituteForTheEntryFace() {
+        offer(1, List.of(pairBody(ship, 1, .8, .8, 0, 135)));
+        offer(2, List.of(pairBody(ship, 2, 1.2, .923, 2.5, -39)));
+        run();
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    @Test
+    void aReversalAfterTheBowCrossedTheRearFaceCannotAuthorizeAnEntryHit() {
+        offer(1, .8, 135);
+        offer(2, 2.022, -39);
+        run();
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    @Test
     void aRidgeCannotClaimAnImpactWhenThePointLeftThroughTheBack() {
         offer(1, .8, 111);
         offer(2, 2.12, 2.3);

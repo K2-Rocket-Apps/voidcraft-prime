@@ -1179,7 +1179,7 @@ public final class CollisionWitnessTracker {
         WorldVector velocityB = b == null ? WorldVector.ZERO : pointVelocity(sweptB, point, hit.fraction());
         double closing = -velocityA.minus(velocityB).dot(normal);
         double geometryLimit = b != null || closing <= MIN_WALL_SPEED
-                || loadedAtFace(sweptA, responseA, hit, patch.b.at, work)
+                || loadedAtFace(sweptA, responseA, patch, work)
                 ? 300 : wallLimit(a, patch.b.at, normal);
         double limit = Math.min(config.caps().maxImpactSpeed(), geometryLimit);
         if (closing > limit + 1.0e-5) {
@@ -1265,14 +1265,19 @@ public final class CollisionWitnessTracker {
      * response recheck that the same hull point reversed within continuous solid backing.
      * The measured reaction test and configured ceiling still apply.
      */
-    private boolean loadedAtFace(Body swept, Body response, CollisionSweep.Result hit, BlockCell rock, Work work) {
+    private boolean loadedAtFace(Body swept, Body response, Patch patch, Work work) {
+        var hit = patch.sweep;
+        var rock = patch.b.at;
         var point = observedContact(swept, hit);
         double gap = point.minus(hit.point()).dot(hit.normal());
         var inside = new BlockCell(floor(point.x()), floor(point.y()), floor(point.z()));
         if (gap < -CONTACT_REACH_SLOP_METRES || gap <= 0 && inside.equals(rock)) {
             // A high speed, oblique entry can already have traversed the surface voxel.
             // Require solid backing through the measured point, including the intervening layer.
-            if (!inside.equals(rock) && !solidCover(swept, rock, inside, work)) { return false; }
+            if (!inside.equals(rock) && !solidCover(swept, rock, inside, work)) {
+                return swept == response && observedPointVelocity(swept, point).dot(hit.normal())
+                        > CollisionResponse.REST_SPEED && stillBearing(swept, patch, work);
+            }
             if (swept == response) { return true; }
             // matchProvisional has checked adjacent samples, both original cells and the hull revision.
             // Trace the very same material point. A change to centre velocity alone is insufficient.
@@ -1286,6 +1291,18 @@ public final class CollisionWitnessTracker {
         }
         return swept == response && gap >= -CONTACT_REACH_SLOP_METRES && reachesContact(swept, null, hit, true)
                 && observedPointVelocity(response, point).dot(hit.normal()) >= -CollisionResponse.REST_SPEED;
+    }
+
+    // A point can leave a side edge while the same two cells still bear on the entry face.
+    // Re-test those cells at the observed pose. Reject a near miss, side contact or exit.
+    private static boolean stillBearing(Body body, Patch patch, Work work) {
+        if (!work.cellPair() || !work.test()) { return false; }
+        var frame = body.after.sample().kinematics().frame();
+        var grid = new ShipFrame(frame.dimension(), ModelPoint.ORIGIN, new WorldPoint(0, 0, 0), Rotation.IDENTITY, 1);
+        var hull = new CollisionSweep.Motion(frame, ModelPoint.ORIGIN, WorldVector.ZERO, WorldVector.ZERO);
+        var ground = new CollisionSweep.Motion(grid, ModelPoint.ORIGIN, WorldVector.ZERO, WorldVector.ZERO);
+        var end = CollisionSweep.first(hull, BlockRegion.of(patch.a.at), ground, BlockRegion.of(patch.b.at));
+        return end.status() == CollisionSweep.Status.OVERLAP && end.normal().dot(patch.sweep.normal()) >= 0.95;
     }
 
     // A rectangular cover is conservative on oblique tracks. No air or unavailable cells.
