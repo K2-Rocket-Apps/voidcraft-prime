@@ -303,9 +303,23 @@ final class CollisionWitnessTrackerTest {
 
     @Test
     void broadUndersideKeepsRealContactsWithinPairBudget() {
+        checkUnderside(9, 56);
+    }
+
+    @Test
+    void fullEndeavourWidthUnderbellyFitsUnchangedBudget() {
+        checkUnderside(27, 48);
+    }
+
+    @Test
+    void wideTransverseContactCanSweepInTheOtherOrder() {
+        checkUnderside(48, 27);
+    }
+
+    private void checkUnderside(int width, int length) {
         var hull = new java.util.HashMap<BlockCell, BlockTypeId>();
-        for (int x = 0; x < 9; x++) {
-            for (int z = 0; z < 56; z++) {
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < length; z++) {
                 hull.put(new BlockCell(x, 0, z), PLATE);
             }
         }
@@ -322,6 +336,9 @@ final class CollisionWitnessTrackerTest {
         var counts = tracker.latest().counts();
         assertFalse(counts.containsKey(Reason.BUDGET), counts::toString);
         assertTrue(counts.containsKey(Reason.MEASURED), counts::toString);
+        // Each opposed cell and all neighbours touching its edges or corners must still be tested.
+        assertTrue(tracker.latest().sweptTests() >= (3 * width - 2) * (3 * length - 2),
+                tracker.latest()::toString);
     }
 
     private CollisionStepRing.Body vertical(ShipHandle handle, long step, double y, double speed) {

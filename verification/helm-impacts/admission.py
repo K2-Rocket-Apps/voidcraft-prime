@@ -76,6 +76,7 @@ def verify(log, mode, minimum):
         cases = [('pair', lambda s: s[3][2] > 0, ship)]
     if mode != 'vertical' and 'voidcraft.helm.forward' not in controls:
         errors.append('missing helm approach')
+    underside = None
     for label, eligible, receipt in cases:
         candidates = [(s, context) for s, context in samples if eligible(s)]
         if not candidates:
@@ -87,6 +88,19 @@ def verify(log, mode, minimum):
         # A ground hit in the same physics step must never stand in for a pair.
         is_ground = label in ('fall', 'mountain')
         target = {who, 'ground'} if is_ground else {'1', '2'}
+        if mode == 'vertical':
+            if label == 'underside':
+                underside = (step, context)
+            elif underside is None or step <= underside[0] or context < underside[1]:
+                errors.append('fall must follow the underside strike in the same flight')
+            # A valid pilot sample cannot certify the geometry of the other ship.
+            # Old openings can keep increasing the counters during a refused step.
+            for body in sorted(target - {'ground'}):
+                motion = [s for s, tick in samples if tick == context and s[1:3] == (step, body)]
+                if len(motion) != 1:
+                    errors.append(f'{label} missing or ambiguous motion for ship {body} at {step}')
+                elif len(set(motion[0][5])) != 1:
+                    errors.append(f'{label} geometry changed for ship {body} at {step}: {motion[0][5]}')
         speed = max((v for i, v, pair in measured if i == step and pair == target), default=0)
         if any(i == step and pair is None for i, _, pair in measured):
             print(label, 'legacy unbound witness', [v for i, v, pair in measured if i == step and pair is None])

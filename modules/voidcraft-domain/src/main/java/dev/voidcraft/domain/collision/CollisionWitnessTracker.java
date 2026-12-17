@@ -24,6 +24,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -40,6 +41,7 @@ public final class CollisionWitnessTracker {
     static final int MAX_PAIRS = 128;
     static final int MAX_PATCHES_PER_PAIR = 128;
     static final int MAX_TESTS = 16_384;
+    private static final int MAX_CELL_PAIRS = MAX_TESTS * 4;
     static final int MAX_QUERY_CELLS = 32_768;
     static final int MAX_TERRAIN_SECTIONS = 8_192;
     /**
@@ -829,14 +831,22 @@ public final class CollisionWitnessTracker {
             var ordered = new ArrayList<>(cellsB);
             // A long keel presented broadside can exhaust the entire pair budget on disjoint z rows
             // when sweeping along x. Use the widest distribution of cell origins for this pair.
-            int axis = widestAxis(ordered);
+            int axis = widestAxis(ordered, -1);
             ordered.sort(Comparator.comparingDouble(cell -> coordinate(cell.bounds.min(), axis)));
             double maxWidth = ordered.stream().mapToDouble(cell ->
                     coordinate(cell.bounds.max(), axis) - coordinate(cell.bounds.min(), axis))
                     .max().orElseThrow();
+            // Long parallel hulls can exhaust the candidate budget on disjoint rows
+            // before reaching the underside. A second projection skips those rows
+            // without changing sweep order or the limit on tested contacts.
+            var rows = b != null && (long) cellsA.size() * cellsB.size() > MAX_CELL_PAIRS
+                    ? new Rows(cellsA, ordered, widestAxis(ordered, axis)) : null;
             for (var left : cellsA) {
                 int from = firstPossible(ordered, coordinate(left.bounds.min(), axis) - maxWidth, axis);
-                for (int i = from; i < ordered.size(); i++) {
+                var candidates = rows == null ? null : rows.forCell(left);
+                for (int i = candidates == null ? from : candidates.nextSetBit(from);
+                        i >= 0 && i < ordered.size();
+                        i = candidates == null ? i + 1 : candidates.nextSetBit(i + 1)) {
                     var right = ordered.get(i);
                     if (coordinate(right.bounds.min(), axis) > coordinate(left.bounds.max(), axis)) {
                         break;
@@ -891,10 +901,62 @@ public final class CollisionWitnessTracker {
             }
         }
 
-        private static int widestAxis(List<Cell> cells) {
-            int axis = 0;
+        /** Index right cells by the possible lower endpoints of a left cell on a transverse axis. */
+        private static final class Rows {
+            private static final int COUNT = 64;
+            private final BitSet[] rows = new BitSet[COUNT];
+            private final int axis;
+            private final double origin;
+            private final double width;
+
+            Rows(List<Cell> left, List<Cell> right, int axis) {
+                this.axis = axis;
+                double low = Double.POSITIVE_INFINITY;
+                double high = Double.NEGATIVE_INFINITY;
+                double reach = 0;
+                for (var cell : left) {
+                    double min = coordinate(cell.bounds.min(), axis);
+                    low = Math.min(low, min);
+                    high = Math.max(high, min);
+                    reach = Math.max(reach, coordinate(cell.bounds.max(), axis) - min);
+                }
+                origin = low;
+                reach += CollisionSweep.EPSILON;
+                double widest = reach;
+                for (var cell : right) {
+                    widest = Math.max(widest, coordinate(cell.bounds.max(), axis) - coordinate(cell.bounds.min(), axis));
+                }
+                // Each right interval, expanded by the largest left span, covers at most
+                // eight row widths. The fixed row count bounds storage at eight bytes per
+                // right cell, rounded up to whole words in each row.
+                width = Math.max(widest / 4, (high - low) / (COUNT - 1));
+                for (int row = 0; row < COUNT; row++) {
+                    rows[row] = new BitSet(right.size());
+                }
+                for (int i = 0; i < right.size(); i++) {
+                    var bounds = right.get(i).bounds;
+                    int first = row(coordinate(bounds.min(), axis) - reach);
+                    int last = row(coordinate(bounds.max(), axis));
+                    for (int r = first; r <= last; r++) {
+                        rows[r].set(i);
+                    }
+                }
+            }
+
+            BitSet forCell(Cell left) {
+                return rows[row(coordinate(left.bounds.min(), axis))];
+            }
+
+            private int row(double value) {
+                return Math.max(0, Math.min(COUNT - 1, (int) Math.floor((value - origin) / width)));
+            }
+        }
+
+        private static int widestAxis(List<Cell> cells, int excluded) {
+            int axis = excluded == 0 ? 1 : 0;
             double greatest = 0;
             for (int i = 0; i < 3; i++) {
+                if (i == excluded) { continue; }
                 double low = Double.POSITIVE_INFINITY;
                 double high = Double.NEGATIVE_INFINITY;
                 for (var cell : cells) {
@@ -1503,7 +1565,7 @@ public final class CollisionWitnessTracker {
 
         boolean cellPair() {
             cellPairs++;
-            return ++stepCellPairs <= MAX_TESTS * 4 && cellPairs <= MAX_TESTS * 4 * MAX_STEPS_BUDGETED;
+            return ++stepCellPairs <= MAX_CELL_PAIRS && cellPairs <= MAX_CELL_PAIRS * MAX_STEPS_BUDGETED;
         }
 
         boolean test() {

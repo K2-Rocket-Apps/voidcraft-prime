@@ -208,9 +208,18 @@ while #599 is open.
 
 ### Work bounds
 
-The ring holds 32 complete dimension callbacks with up to 128 bodies per callback. Each game tick can inspect
-2,048 nearby bounds, process 128 candidate pairs, test 16,384 voxel sweeps and read at most 32,768 candidate cells.
-The coarse terrain query inspects up to 8,192 sections per pair.
+The ring retains 64 complete dimension callbacks with up to 128 bodies each. A game tick drains at most
+32 callbacks, checks 2,048 nearby bounds and processes up to 128 candidate body pairs. Per physics step the
+limits are 65,536 cell pairs, 16,384 detailed sweeps and 32,768 query cells. Those three limits also apply
+cumulatively at four times their per-step value per game tick. The coarse terrain query inspects up to 8,192
+sections per pair.
+
+For two ships whose candidate lists could exceed the cell-pair limit (#1006), a second spatial index
+filters the ordered sweep. Each of 64 rows represents a range of possible lower endpoints on another axis.
+A right cell can touch a left cell only if the left endpoint lies between the right minimum minus the
+maximum left span and the right maximum. Round outward and include boundary rows. Each row preserves
+the original order by storing bits at the ordered cell indices. Candidates still need the full overlap
+and contact checks. This removes disjoint rows from the budget without changing contact order.
 A pair preserves up to 128 simultaneous patches. An exhausted budget produces an explicit refusal. The tracker
 builds no whole-hull contact list, and the world queries take no chunk tickets.
 

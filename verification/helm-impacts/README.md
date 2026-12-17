@@ -490,6 +490,51 @@ python3 -m unittest discover -s verification/helm-impacts
 tini -s -- ./gradlew --offline --no-daemon --max-workers=3 --console=plain build --continue
 ```
 
+## Underside contact and subsequent fall (#1006, #1007)
+
+These are continuous flights using automated helm input in instrumented integrated Minecraft.
+The controls use the same stock ships as the damage runs. Gravity, attitude and actual
+contact speeds vary. Replays compare the same recorded cell bounds, not different flights.
+
+Moving discovery later in the tick (later1) still missed the main underside and fall
+responses after the geometry version changed. We discarded that change. With writes off
+and regular timing (off2), callback 21716 instead exhausted the 65,536 candidate limit
+at comparison 65,537, with only 1,161 detailed sweeps. The lower ship changed velocity by
+13.82 m/s. Its motion version stayed at 2. No qualifying ship-pair witness reached the gate.
+
+The new 27 by 48 regression produced BUDGET. A first attempt skipped groups of four.
+It passed the fixture but exceeded the limit on the full ships (off3, callback 22190).
+An earlier provisional witness still matched. Replaying that callback's 1,152 by 1,677
+swept cells gave 155,271 baseline comparisons and 76,791 with groups of four.
+The second-axis index used 36,307 and preserved all 3,153 overlapping pairs in order.
+The original, wider and transposed regressions include edge and corner neighbours.
+
+In off4, damage disabled, the main pair response at 22142 used 27,671 candidate checks
+and 2,075 detailed sweeps. The tracker measured 82.23 m/s there and 45.06 m/s on the
+fall at 26288. Zero edits in a disabled control are expected. These speeds are inferred
+normal velocities at contact, not commanded helm speeds.
+
+With damage restored (active4), the earlier 77.24 m/s contact at 22166 eventually
+accounted for 713.30 MJ across 227 upper cells and zero on the lower hull. The lower
+ship's largest upward-flight velocity change was 13.42 m/s at 22184. No pair witness
+was admitted there. The upper ship's version at the start and end of physics was 2
+but had reached 4 by discovery. The first ground contact was measured at 34.24 m/s
+at 26264. At 26306 the falling ship's velocity changed by 27.94 m/s. Its versions
+were 57/57/58 and there was no qualifying ground witness at that step. The earlier
+ground episode eventually paid 90.20 MJ for 26 hull cells and zero terrain work.
+
+Both main responses still fail admission.py. TELEPORTED also covers a stale hull
+after edits. Ignoring that check could charge a later structure for an earlier impact.
+The row index applies to ship pairs only. It does not address that failure, make
+the first opening change native motion or establish post-crash functionality.
+Keep both reports open. The earlier independent reviews predate this change.
+
+The targeted Gradle run passed all 46 adapter and 249 domain collision cases.
+Three new counterexamples initially passed the vertical flight gate incorrectly.
+The gate now requires both ship samples at the strike, matching motion versions
+and the fall after the strike. All 19 helm analysis cases passed. The recorded
+active4 flight still fails both checks under the stricter gate.
+
 ## Acceptance still required
 
 | Area | Required evidence before release |

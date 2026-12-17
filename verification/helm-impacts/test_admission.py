@@ -73,3 +73,38 @@ class ImmediateReboundTest(unittest.TestCase):
         del rows[1]
         with self.assertRaisesRegex(SystemExit, 'missing pair'):
             verify(rows, 'pair', 90)
+
+
+def vertical(pair_step=88, fall_step=101, target=True, stale=False):
+    def frame(tick, ship, ground):
+        return (f'HELMTRACE {tick} ship crash #669: committed={ship} joulesA={ship} joulesB={ship} '
+                f'cellsA={ship} cellsB={ship} ground crash #651: committed={ground} joules={ground} cells={ground}')
+
+    def step(callback, who, before, after, revision=2):
+        return (f'HELMSTEP {callback} {who} 2 2 {revision} 2000 p[x=0 y=0 z=0] '
+                f'v[x=0 y={before} z=0] v[x=0 y={after} z=0]')
+
+    rows = ['ASCENTTOUR KEY voidcraft.helm.up pressed'] * 2
+    if target:
+        rows.append(step(pair_step, 1, 10, 55, 4 if stale else 2))
+    rows += [step(pair_step, 2, 77, 58), frame(9, 0, 0), f'HELMHIT {pair_step} MEASURED 67 bodies=1/2',
+             frame(10, 2, 0), frame(11, 4, 0), step(fall_step, 1, -35, 1), frame(20, 4, 0),
+             f'HELMHIT {fall_step} MEASURED 35 bodies=1/ground', frame(21, 4, 2), frame(22, 4, 4)]
+    return rows
+
+
+class VerticalFlightTest(unittest.TestCase):
+    def test_both_impacts_in_order(self):
+        verify(vertical(), 'vertical', 30)
+
+    def test_pre_strike_ground_contact_cannot_stand_in_for_the_fall(self):
+        with self.assertRaisesRegex(SystemExit, 'fall must follow'):
+            verify(vertical(fall_step=70), 'vertical', 30)
+
+    def test_missing_upper_body_at_underside_response(self):
+        with self.assertRaisesRegex(SystemExit, 'missing or ambiguous motion'):
+            verify(vertical(target=False), 'vertical', 30)
+
+    def test_stale_upper_body_even_if_totals_increase(self):
+        with self.assertRaisesRegex(SystemExit, 'geometry changed'):
+            verify(vertical(stale=True), 'vertical', 30)
