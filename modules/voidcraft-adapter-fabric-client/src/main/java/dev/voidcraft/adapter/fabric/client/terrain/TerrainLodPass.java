@@ -46,6 +46,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -125,7 +126,7 @@ public final class TerrainLodPass {
         if (source == null) {
             var snapshot = IntegratedTerrainSnapshot.forServer(client.getSingleplayerServer());
             if (snapshot != null) {
-                source = new LocalTerrainSource(snapshot);
+                source = new LocalTerrainSource(snapshot, settings.samplingDutyPercent());
             }
         }
     }
@@ -154,7 +155,7 @@ public final class TerrainLodPass {
         double height = Math.max(Math.abs(eyeY - PASS.level.getMinBuildHeight()),
                 Math.abs(eyeY - PASS.level.getMaxBuildHeight()));
         double radius = PASS.settings.chunks() * TerrainLodPlan.CHUNK;
-        float far = (float) Math.hypot(radius * Math.sqrt(2.0) + 512.0, height + 128.0);
+        float far = (float) Math.hypot(radius + 512.0, height + 128.0);
         if (far > projection.perspectiveFar()) {
             projection.m22(-(far + NEAR) / (far - NEAR));
             projection.m32(-(2 * far * NEAR) / (far - NEAR));
@@ -341,6 +342,11 @@ public final class TerrainLodPass {
         boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean depthWrite = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
         boolean blending = GL11.glIsEnabled(GL11.GL_BLEND);
+        int sourceRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
+        int targetRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
+        int sourceAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
+        int targetAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
+        int blendEquation = GL11.glGetInteger(GL14.GL_BLEND_EQUATION);
         int depthFunction = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
@@ -350,6 +356,9 @@ public final class TerrainLodPass {
             program.safeGetUniform("ColorModulator").set(light, light, light, 1);
             program.safeGetUniform("FogColor").set(RenderSystem.getShaderFogColor());
             program.apply();
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
             for (GpuTile tile : visible) {
                 if (tile.tile().distance(centreX, centreZ) >= plan.overlap()) {
                     drawTile(context, eye, program, tile);
@@ -359,7 +368,8 @@ public final class TerrainLodPass {
             // paint over vanilla blocks or a ship, even where its sampled surface is higher.
             GL11.glDepthRange(1.0, 1.0);
             RenderSystem.depthMask(false);
-            for (GpuTile tile : visible) {
+            for (int i = visible.size() - 1; i >= 0; i--) {
+                GpuTile tile = visible.get(i);
                 if (tile.tile().distance(centreX, centreZ) < plan.overlap()) {
                     drawTile(context, eye, program, tile);
                 }
@@ -373,8 +383,12 @@ public final class TerrainLodPass {
             if (!depthTest) {
                 RenderSystem.disableDepthTest();
             }
+            RenderSystem.blendFuncSeparate(sourceRgb, targetRgb, sourceAlpha, targetAlpha);
+            RenderSystem.blendEquation(blendEquation);
             if (blending) {
                 RenderSystem.enableBlend();
+            } else {
+                RenderSystem.disableBlend();
             }
         }
     }

@@ -122,7 +122,9 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
         try {
             JsonObject lod = root.getAsJsonObject("terrainLod");
             return new TerrainLodSettings(integer(lod, "chunks"), integer(lod, "gpuMiB"),
-                    integer(lod, "uploadsPerFrame"), integer(lod, "pendingMeshes"), integer(lod, "drawsPerFrame"));
+                    integer(lod, "uploadsPerFrame"), integer(lod, "pendingMeshes"), integer(lod, "drawsPerFrame"),
+                    lod.has("samplingDutyPercent") ? integer(lod, "samplingDutyPercent")
+                            : TerrainLodSettings.DEFAULT_SAMPLING_DUTY);
         } catch (RuntimeException malformed) {
             return TerrainLodSettings.defaults();
         }
@@ -184,6 +186,7 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
         terrain.addProperty("uploadsPerFrame", terrainLod.uploadsPerFrame());
         terrain.addProperty("pendingMeshes", terrainLod.pendingMeshes());
         terrain.addProperty("drawsPerFrame", terrainLod.drawsPerFrame());
+        terrain.addProperty("samplingDutyPercent", terrainLod.samplingDutyPercent());
         root.add("terrainLod", terrain);
         root.add("profile", GSON.toJsonTree(profile));
         Path absolute = path.toAbsolutePath();

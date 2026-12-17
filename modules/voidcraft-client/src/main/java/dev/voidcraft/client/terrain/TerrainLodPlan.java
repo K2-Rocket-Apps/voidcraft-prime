@@ -54,7 +54,7 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
 
     private static void select(Tile tile, int x, int z, int core, int overlap, int radius, List<Tile> result) {
         int distance = tile.distance(x, z);
-        if (distance >= radius || tile.farthest(x, z) <= core) {
+        if (tile.outsideRadius(x, z, radius + CHUNK) || tile.farthest(x, z) <= core) {
             return;
         }
         // Split any tile at the vanilla handoff and refine tiles near the camera. The highest
@@ -75,6 +75,12 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
             int dx = Math.max(x - fromX, fromX - (x + blocks));
             int dz = Math.max(z - fromZ, fromZ - (z + blocks));
             return Math.max(0, Math.max(dx, dz));
+        }
+
+        private boolean outsideRadius(int fromX, int fromZ, int radius) {
+            double dx = Math.max(0, Math.max(x - fromX, fromX - (x + blocks)));
+            double dz = Math.max(0, Math.max(z - fromZ, fromZ - (z + blocks)));
+            return dx * dx + dz * dz > (double) radius * radius;
         }
 
         private int farthest(int fromX, int fromZ) {

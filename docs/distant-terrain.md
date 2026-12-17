@@ -16,6 +16,7 @@ local resource budgets.
 | `uploadsPerFrame` | 2 | 1–6 |
 | `pendingMeshes` | 16 | 4–32 |
 | `drawsPerFrame` | 640 | 128–1536 |
+| `samplingDutyPercent` | 35 | 10–75 |
 
 The GPU budget accounts for vertex and index payload bytes. Driver allocation overhead, Minecraft's own buffers,
 textures and framebuffer targets require separate VRAM telemetry. A budget that cannot fit fine tiles retains
@@ -33,7 +34,11 @@ darkness or blindness. The hand and secondary views keep their own projection.
 
 The integrated server thread publishes the noise generator, random state and immutable height bounds. A single
 bounded worker uses the generator's base-height and noise-biome queries to produce CPU meshes. Jobs can be
-cancelled or discarded when the selection changes. There are no chunk generation futures, chunk tickets or
+cancelled or discarded when the selection changes. The sampling duty cap leaves CPU time for the integrated
+server, and a bounded 16,384-column cache reuses samples across neighboring tiles and refinement tiers.
+The duty cap meters noise sampling. An individual column query can cross its time slice, and mesh assembly is
+bounded separately by tile size and the number of pending jobs.
+There are no chunk generation futures, chunk tickets or
 server payloads associated with the pass. The client render thread uploads and closes VBOs, and world exit
 clears all mesh work and GPU allocations. Camera-relative offsets are computed in double precision before
 conversion to the vertex pipeline.

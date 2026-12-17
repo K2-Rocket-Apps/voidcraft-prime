@@ -5,6 +5,7 @@ import dev.voidcraft.client.graphics.TerrainLodSettings;
 import dev.voidcraft.client.terrain.TerrainLodMesh.Sample;
 import dev.voidcraft.client.terrain.TerrainLodMesh.Vertex;
 import dev.voidcraft.client.terrain.TerrainLodPlan.Tile;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Map;
@@ -81,6 +82,17 @@ class TerrainLodTest {
         var saved = GraphicsSettings.defaults().withTerrainLod(budget).withMotes(false);
         saved.save(file);
         assertEquals(saved, GraphicsSettings.load(file));
+    }
+
+    @Test
+    void graphicsFilesFromBeforeTheDutySettingKeepTheirTerrainBudgets(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("graphics.json");
+        var original = new TerrainLodSettings(64, 24, 3, 9, 400);
+        GraphicsSettings.defaults().withTerrainLod(original).save(file);
+        String legacy = Files.readString(file).replaceAll(",\\s*\"samplingDutyPercent\": 35", "");
+        Files.writeString(file, legacy);
+        assertEquals(original, GraphicsSettings.load(file).terrainLod());
+        assertEquals(10, new TerrainLodSettings(64, 24, 3, 9, 400, -4).withChunks(96).samplingDutyPercent());
     }
 
     private static Map<Integer, Float> edge(TerrainLodMesh mesh, int x) {

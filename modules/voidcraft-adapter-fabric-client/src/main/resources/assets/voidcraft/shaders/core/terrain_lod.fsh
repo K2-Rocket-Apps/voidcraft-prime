@@ -11,7 +11,7 @@ in float terrainHeight;
 out vec4 fragColor;
 
 void main() {
-    float distanceFromCamera = max(abs(terrainPosition.x), abs(terrainPosition.y));
+    float distanceFromCamera = length(terrainPosition);
     if (distanceFromCamera > TerrainRadius) {
         discard;
     }
@@ -21,5 +21,5 @@ void main() {
     normal *= normal.y < 0.0 ? -1.0 : 1.0;
     float light = 0.86 + 0.14 * dot(normal, normalize(vec3(-0.4, 1.0, -0.3)));
     float fog = smoothstep(TerrainRadius * 0.72, TerrainRadius, distanceFromCamera);
-    fragColor = vec4(mix(terrainColor.rgb * ColorModulator.rgb * light, FogColor.rgb, fog), 1.0);
+    fragColor = vec4(mix(terrainColor.rgb * ColorModulator.rgb * light, FogColor.rgb, fog), 1.0 - fog);
 }
