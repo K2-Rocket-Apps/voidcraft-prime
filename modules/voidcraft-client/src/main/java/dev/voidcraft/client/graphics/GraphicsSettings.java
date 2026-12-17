@@ -178,7 +178,13 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
         root.addProperty("selected", selected.id());
         root.addProperty("lastNamed", lastNamed.id());
         root.addProperty("legacyShieldEffects", legacyShieldEffects);
-        root.add("terrainLod", GSON.toJsonTree(terrainLod));
+        JsonObject terrain = new JsonObject();
+        terrain.addProperty("chunks", terrainLod.chunks());
+        terrain.addProperty("gpuMiB", terrainLod.gpuMiB());
+        terrain.addProperty("uploadsPerFrame", terrainLod.uploadsPerFrame());
+        terrain.addProperty("pendingMeshes", terrainLod.pendingMeshes());
+        terrain.addProperty("drawsPerFrame", terrainLod.drawsPerFrame());
+        root.add("terrainLod", terrain);
         root.add("profile", GSON.toJsonTree(profile));
         Path absolute = path.toAbsolutePath();
         Files.createDirectories(absolute.getParent());
