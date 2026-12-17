@@ -131,7 +131,7 @@ public final class ShipEmissionSource {
         int loudest = 0;
         for (ComponentRecord array : arrays) {
             if (array.operatingState() == ComponentOperatingState.DESTROYED
-                    || array.operatingState() == ComponentOperatingState.INOPERATIVE) {
+                    || array.operatingState().inoperative()) {
                 // A wrecked dish radiates nothing, whatever mode it was left in. Counting it would
                 // make a ship loudest at the moment its sensors were shot off.
                 continue;

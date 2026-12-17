@@ -1942,7 +1942,7 @@ final class ShipSchematicView implements AutoCloseable {
         Condition condition = SystemsDisplayPresentation.conditionOf(row);
         lines.add(Component.translatable(SystemsDisplayPresentation.typeKey(projection.typeOf(row))));
         lines.add(Component.translatable("voidcraft.systems.tooltip.health", row.healthPermille() / 10)
-                .append(" ").append(Component.translatable(condition.key())));
+                .append(" ").append(Component.translatable(SystemsDisplayPresentation.conditionKey(row, condition))));
         row.power().ifPresent(feed -> lines.add(feed.fed()
                 ? Component.translatable("voidcraft.systems.tooltip.power", feed.servedPermille() / 10,
                         component(SystemsDisplayPresentation.watts(feed.demandWatts())))

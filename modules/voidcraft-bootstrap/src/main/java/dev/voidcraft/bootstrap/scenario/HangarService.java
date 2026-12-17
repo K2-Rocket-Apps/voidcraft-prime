@@ -575,7 +575,7 @@ public final class HangarService implements HangarControl, DevHangarControl, Tra
         for (ComponentRecord record : found.orElseThrow()) {
             if (HangarConsoleTypes.CONSOLE.equals(record.typeId()) && record.health().isIntact()
                     && record.operatingState() != ComponentOperatingState.DESTROYED
-                    && record.operatingState() != ComponentOperatingState.INOPERATIVE) {
+                    && !record.operatingState().inoperative()) {
                 return true;
             }
         }

@@ -130,6 +130,6 @@ public final class ViewscreenCameraResolver {
     private static boolean operable(ComponentRecord camera) {
         return camera.health().isIntact()
                 && camera.operatingState() != ComponentOperatingState.DESTROYED
-                && camera.operatingState() != ComponentOperatingState.INOPERATIVE;
+                && !camera.operatingState().inoperative();
     }
 }

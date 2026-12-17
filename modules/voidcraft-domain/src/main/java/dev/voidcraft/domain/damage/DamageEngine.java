@@ -89,6 +89,7 @@ public final class DamageEngine implements ShipLifecycleListener {
     private final dev.voidcraft.model.damage.DamageConfig damageConfig;
     private final ProtectionPolicy protection;
     private final DamageState state;
+    private final SupportPartitions support;
     private final DamageWorkBudget serverBudget;
     private final BoundedInvalidationQueue invalidations;
     private final Optional<BoundedCausalJournal> journal;
@@ -140,6 +141,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         this.invalidations = Objects.requireNonNull(invalidations, "invalidations");
         this.journal = Objects.requireNonNull(journal, "journal");
         this.serverBudget = new DamageWorkBudget(damageConfig);
+        this.support = new SupportPartitions(blocks, components, state);
     }
 
     public DamageState state() {
@@ -749,6 +751,8 @@ public final class DamageEngine implements ShipLifecycleListener {
                     break;
                 }
             }
+            support.advance(directory.activeShips(), pendingContacts.keySet(), tick,
+                    damageConfig.partitionVisitBudget());
         } finally {
             // A listener that threw must not leave a committed plan in the queue to be re-run
             // against state it has already changed. Found by independent review.
@@ -906,6 +910,7 @@ public final class DamageEngine implements ShipLifecycleListener {
      * set has been notified.
      */
     private void notifyCommitObservers(DamagePlan plan, ContactDamageRequest contact) {
+        support.committed(plan, contact, tick);
         RuntimeException failure = null;
         for (DamageCommitObserver observer : commitObservers) {
             try {
@@ -1015,6 +1020,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         Objects.requireNonNull(transition, "transition");
         if (transition.runsLifecycleFence()) {
             ShipKey ship = transition.after().ship();
+            support.invalidate(ship);
             pipelines.remove(ship);
             frames.remove(ship);
             pendingContacts.remove(ship);

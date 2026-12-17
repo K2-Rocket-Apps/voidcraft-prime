@@ -439,7 +439,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         List<ComponentRecord> drawing = new ArrayList<>();
         List<ComponentRecord> unpowerable = new ArrayList<>();
         for (ComponentRecord record : components.byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 unpowerable.add(record);
             } else {
@@ -492,7 +492,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // below preserve that rule while allowing continuous attached loads such as sensors and
         // hull cameras to run on ticks with no transient command demand.
         for (ComponentRecord record : reserving(ship, ShieldEmitterTypes.SHIELD_EMITTER, extra)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -511,7 +511,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // same-tick-transient idiom shield emitters use (ADR-0016 D7): an idle or fully-charged
         // weapon is not a load and does not churn generation.
         for (ComponentRecord record : reserving(ship, WeaponTypes.WEAPON_MOUNT, extra)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -532,7 +532,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // network by its placement rather than declared by the atmosphere system.
         for (ComponentRecord record
                 : reserving(ship, AtmosphereTypes.LIFE_SUPPORT_UNIT, extra)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -552,7 +552,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // than it asked for stalls its cycle in a reported state rather than finishing anyway.
         for (ComponentRecord record
                 : reserving(ship, AtmosphereTypes.AIRLOCK_CONTROL, extra)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -571,7 +571,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // watts only while a manual movement or automatic bulkhead retry is pending.
         for (ComponentRecord record
                 : reserving(ship, AtmosphereTypes.DOOR_CONTROLLABLE, extra)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -594,7 +594,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // delivered share in practice, and every mount would be permanently power-starved
         // regardless of how much generation the ship has.
         for (ComponentRecord record : reserving(ship, PointDefenseTypes.CAPABILITY, extra)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -614,7 +614,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // reserved demand this tick is not a load and does not churn generation.
         for (ComponentRecord record
                 : reserving(ship, LauncherTypes.LAUNCHER_CAPABILITY, extra)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -635,7 +635,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // the load that makes "the reactor browned out and we went blind" a real outcome rather
         // than a described one.
         for (ComponentRecord record : components.byCapability(ship, SensorTypes.SENSOR_ARRAY)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -656,7 +656,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // components without pretending that it is an extra power block at the same cell.
         for (ComponentRecord record
                 : components.byCapability(ship, HullCameraTypes.HULL_CAMERA_CAPABILITY)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -678,7 +678,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // not churn generation. NORMAL by default, with shields and sensors and below the guns and
         // thrusters; Engineering can raise it with power.set_priority, since isLoad knows the type.
         for (ComponentRecord record : reserving(ship, TractorTypes.TRACTOR_EMITTER, extra)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -730,7 +730,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // only while it is served, so a brown-out that drops it is a crew that loses the deck.
         for (ComponentRecord record
                 : components.byCapability(ship, GravityGeneratorTypes.GENERATOR_CAPABILITY)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -750,7 +750,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // A computer core is a continuous load for the same reason (ADR-0136): the ship's computer runs only
         // while a core is served, so a brown-out that drops every core is a crew whose computer goes silent.
         for (ComponentRecord record : components.byCapability(ship, ComputerCoreTypes.CORE_CAPABILITY)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED
                     || !ComputerCoreTypes.isCore(record)) {
                 continue;
@@ -769,7 +769,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         // two capabilities, and only for emitters actually commanded to emit — an emitter in
         // STANDBY is not trying to do anything and should not compete for watts.
         for (ComponentRecord record : emitters(ship)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
@@ -1008,7 +1008,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
 
     private static void addReserved(List<PowerAttachedLoad> loads, Map<PowerNodeId, PowerPriority> ranks,
             Map<PowerNodeId, Integer> extra, ComponentRecord record, PowerPriority fallback) {
-        if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+        if (record.operatingState().inoperative()
                 || record.operatingState() == ComponentOperatingState.DESTROYED) {
             return;
         }

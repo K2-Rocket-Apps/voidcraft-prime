@@ -142,7 +142,7 @@ public final class TransporterInstallations {
      */
     public static boolean inService(ComponentRecord record) {
         ComponentOperatingState state = record.operatingState();
-        return state != ComponentOperatingState.INOPERATIVE && state != ComponentOperatingState.DESTROYED;
+        return !state.inoperative() && state != ComponentOperatingState.DESTROYED;
     }
 
     private static Optional<ComponentRecord> nearestCore(List<ComponentRecord> cores, BlockCell cell) {

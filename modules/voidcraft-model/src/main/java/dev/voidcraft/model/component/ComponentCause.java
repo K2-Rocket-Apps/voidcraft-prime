@@ -39,5 +39,8 @@ public enum ComponentCause {
     REPAIR,
 
     /** A bounded split/merge reconciliation changed stable ship ownership. */
-    OWNERSHIP_RECONCILIATION
+    OWNERSHIP_RECONCILIATION,
+
+    /** Lost or regained a proven structural connection to the main hull. */
+    STRUCTURAL_SUPPORT
 }

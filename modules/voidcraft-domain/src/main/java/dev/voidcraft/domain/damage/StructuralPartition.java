@@ -46,6 +46,11 @@ public final class StructuralPartition {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
     };
 
+    static BlockCell neighbour(BlockCell cell, int face) {
+        int[] dir = DIRS[face];
+        return cell.offset(dir[0], dir[1], dir[2]);
+    }
+
     private StructuralPartition() {
     }
 

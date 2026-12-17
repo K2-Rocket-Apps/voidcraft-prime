@@ -1133,7 +1133,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
                 continue;
             }
             ComponentOperatingState operating = found.orElseThrow().operatingState();
-            if (operating == ComponentOperatingState.INOPERATIVE
+            if (operating.inoperative()
                     || operating == ComponentOperatingState.DESTROYED) {
                 continue;
             }

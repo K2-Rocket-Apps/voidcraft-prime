@@ -1159,7 +1159,7 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
         List<ComponentRecord> units = new ArrayList<>();
         for (ComponentRecord record
                 : components.byCapability(ship, AtmosphereTypes.LIFE_SUPPORT_UNIT)) {
-            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+            if (record.operatingState().inoperative()
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }

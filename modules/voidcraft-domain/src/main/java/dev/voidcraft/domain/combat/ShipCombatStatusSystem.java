@@ -526,7 +526,7 @@ public final class ShipCombatStatusSystem
             generatorsInstalled = power.coreInstalled();
             generatorsIntact = power.coreInstalled() - power.coreLost();
             for (ComponentConditionLedger.Impaired impaired : power.impaired()) {
-                if (impaired.core() && impaired.state() == ComponentOperatingState.INOPERATIVE) {
+                if (impaired.core() && impaired.state().inoperative()) {
                     generatorsInoperative++;
                 }
                 if (impaired.lost()) {
@@ -797,7 +797,7 @@ public final class ShipCombatStatusSystem
     }
 
     private static EquipmentLoss lossOf(ComponentOperatingState state) {
-        return state == ComponentOperatingState.INOPERATIVE ? EquipmentLoss.INOPERATIVE : EquipmentLoss.DESTROYED;
+        return state.inoperative() ? EquipmentLoss.INOPERATIVE : EquipmentLoss.DESTROYED;
     }
 
     @FunctionalInterface

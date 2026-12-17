@@ -52,7 +52,8 @@ class ComponentOperatingStateTest {
         assertEquals(1, ComponentOperatingState.DEGRADED.ordinal());
         assertEquals(2, ComponentOperatingState.INOPERATIVE.ordinal());
         assertEquals(3, ComponentOperatingState.DESTROYED.ordinal());
-        assertEquals(4, ComponentOperatingState.values().length);
+        assertEquals(4, ComponentOperatingState.DISCONNECTED.ordinal());
+        assertEquals(5, ComponentOperatingState.values().length);
     }
 }
 
@@ -69,6 +70,7 @@ class ComponentCauseTest {
         assertEquals(5, ComponentCause.DAMAGE.ordinal());
         assertEquals(6, ComponentCause.REPAIR.ordinal());
         assertEquals(7, ComponentCause.OWNERSHIP_RECONCILIATION.ordinal());
-        assertEquals(8, ComponentCause.values().length);
+        assertEquals(8, ComponentCause.STRUCTURAL_SUPPORT.ordinal());
+        assertEquals(9, ComponentCause.values().length);
     }
 }

@@ -332,7 +332,8 @@ public final class RepairSystem implements
         ComponentRecord record = found.get();
         ShipHandle handle = handles.get(ship);
         boolean damaged = record.health().current() < record.health().maximum()
-                || record.operatingState() != ComponentOperatingState.OPERATIONAL;
+                || record.operatingState() != ComponentOperatingState.OPERATIONAL
+                        && record.operatingState() != ComponentOperatingState.DISCONNECTED;
         RepairTarget target = new RepairTarget.Component(record.key(), record.revision(), record.placement().cell());
         int changed = 0;
         if (!damaged) {
@@ -939,6 +940,7 @@ public final class RepairSystem implements
         }
         return current.health().current() < current.health().maximum()
                         || current.operatingState() != ComponentOperatingState.OPERATIONAL
+                                && current.operatingState() != ComponentOperatingState.DISCONNECTED
                 ? Optional.empty()
                 : Optional.of(RepairFaultCode.TARGET_NOT_REPAIRABLE);
     }

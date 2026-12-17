@@ -89,7 +89,7 @@ public final class WarpCoilTypes {
      */
     public static boolean intact(ComponentRecord record) {
         return record.operatingState() != ComponentOperatingState.DESTROYED
-                && record.operatingState() != ComponentOperatingState.INOPERATIVE;
+                && !record.operatingState().inoperative();
     }
 
     /** @return the coil's descriptor, with no private extension payload */

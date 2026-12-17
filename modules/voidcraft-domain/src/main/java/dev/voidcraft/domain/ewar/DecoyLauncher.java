@@ -113,7 +113,7 @@ public final class DecoyLauncher {
     }
 
     private int launchOne(ShipKey ship, ComponentRecord launcher, TickStamp now) {
-        if (launcher.operatingState() == ComponentOperatingState.INOPERATIVE
+        if (launcher.operatingState().inoperative()
                 || launcher.operatingState() == ComponentOperatingState.DESTROYED) {
             return 0;
         }

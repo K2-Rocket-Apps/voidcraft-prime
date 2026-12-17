@@ -81,7 +81,7 @@ final class ShipLintShield {
                             faceCell(bank.geometry(), region)));
                     continue;
                 }
-                if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                if (record.operatingState().inoperative()
                         || record.operatingState() == ComponentOperatingState.DESTROYED) {
                     omitted += add(findings, finding(ShipLintSeverity.FAIL,
                             "shield.emitter_inoperative",

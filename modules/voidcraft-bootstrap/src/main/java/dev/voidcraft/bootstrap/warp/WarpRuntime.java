@@ -2212,7 +2212,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private boolean navigationOk(ShipKey ship) {
         for (ComponentRecord array : sources.registry().byCapability(ship, SensorTypes.SENSOR_ARRAY)) {
             if (array.operatingState() != ComponentOperatingState.DESTROYED
-                    && array.operatingState() != ComponentOperatingState.INOPERATIVE) {
+                    && !array.operatingState().inoperative()) {
                 return true;
             }
         }

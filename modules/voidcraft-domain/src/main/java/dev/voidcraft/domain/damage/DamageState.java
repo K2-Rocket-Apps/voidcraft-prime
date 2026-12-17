@@ -11,6 +11,7 @@ import dev.voidcraft.model.damage.DamageResult;
 import dev.voidcraft.model.damage.DamageRuntimeConfig;
 import dev.voidcraft.model.damage.DamageStateSnapshot;
 import dev.voidcraft.model.damage.QueuedDamage;
+import dev.voidcraft.model.damage.SupportCut;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
@@ -49,9 +50,37 @@ public final class DamageState {
     private final NavigableSet<ShipKey> dirty = new java.util.TreeSet<>(SHIP_ORDER);
     private final NavigableSet<ShipKey> retired = new java.util.TreeSet<>(SHIP_ORDER);
     private int queuedTotal;
+    private final Map<ShipKey, Integer> supportVisits = new LinkedHashMap<>();
+
+    /** Face and seed visits in the last committed tick, including misses and unavailable reads. */
+    public int supportVisits(ShipKey ship) {
+        return supportVisits.getOrDefault(ship, 0);
+    }
+
+    void beginSupportTick() {
+        supportVisits.clear();
+    }
+
+    void supportVisits(ShipKey ship, int visits) {
+        supportVisits.put(ship, visits);
+    }
 
     public DamageState(DamageRuntimeConfig config) {
         this.config = Objects.requireNonNull(config, "config");
+    }
+
+    /** Last committed unresolved cut, including the latest proven disconnected regions if available. */
+    public Optional<SupportCut> support(ShipKey ship) {
+        ShipState state = ships.get(ship);
+        return state == null ? Optional.empty() : state.support;
+    }
+
+    void support(ShipKey ship, Optional<SupportCut> next) {
+        ShipState state = state(ship);
+        if (!state.support.equals(next)) {
+            state.support = next;
+            changed(ship, state);
+        }
     }
 
     public DamageRuntimeConfig config() {
@@ -385,6 +414,7 @@ public final class DamageState {
         }
         ShipState state = new ShipState();
         state.generation = snapshot.generation();
+        state.support = snapshot.support();
         state.nextQueueId = snapshot.nextQueueId();
         state.nextAttemptSequence = snapshot.nextAttemptSequence();
         state.lastAcceptedSequence = snapshot.lastAcceptedSequence();
@@ -457,7 +487,7 @@ public final class DamageState {
                 state.lastAcceptedSequence,
                 state.lastCommittedQueueId,
                 state.integrity.size(),
-                state.queue.size()));
+                state.queue.size(), state.support));
     }
 
     /**
@@ -563,7 +593,7 @@ public final class DamageState {
                 state.lastAcceptedSequence,
                 state.lastCommittedQueueId,
                 integrity,
-                List.copyOf(state.queue.values()));
+                List.copyOf(state.queue.values()), state.support);
     }
 
     private ShipState requireHead(ShipKey ship, long id) {
@@ -615,7 +645,8 @@ public final class DamageState {
             long lastAcceptedSequence,
             long lastCommittedQueueId,
             int integrityCount,
-            int queueCount) {
+            int queueCount,
+            Optional<SupportCut> support) {
 
         public PersistenceTarget {
             Objects.requireNonNull(ship, "ship");
@@ -631,7 +662,7 @@ public final class DamageState {
         }
 
         static PersistenceTarget deleted(ShipKey ship) {
-            return new PersistenceTarget(ship, 0L, true, 1L, 1L, 0L, 0L, 0, 0);
+            return new PersistenceTarget(ship, 0L, true, 1L, 1L, 0L, 0L, 0, 0, Optional.empty());
         }
 
         public DamageStateSnapshot snapshot(
@@ -648,7 +679,7 @@ public final class DamageState {
                     lastAcceptedSequence,
                     lastCommittedQueueId,
                     integrity,
-                    queue);
+                    queue, support);
         }
     }
 
@@ -690,6 +721,7 @@ public final class DamageState {
         private final NavigableMap<BlockCell, DamageIntegrityEntry> integrity =
                 new TreeMap<>(CELL_ORDER);
         private final NavigableMap<Long, QueuedDamage> queue = new TreeMap<>();
+        private Optional<SupportCut> support = Optional.empty();
         private long generation;
         private long nextQueueId = 1L;
         private long nextAttemptSequence = 1L;

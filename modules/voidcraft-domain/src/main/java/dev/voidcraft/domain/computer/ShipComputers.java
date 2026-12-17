@@ -48,7 +48,7 @@ public final class ShipComputers {
     public static boolean inService(ComponentRecord core) {
         return core.health().isIntact()
                 && core.operatingState() != ComponentOperatingState.DESTROYED
-                && core.operatingState() != ComponentOperatingState.INOPERATIVE;
+                && !core.operatingState().inoperative();
     }
 
     /**

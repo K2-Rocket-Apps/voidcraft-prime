@@ -154,7 +154,7 @@ public final class ComponentConditionLedger implements ComponentListener, ShipLi
      * @return true when destroyed or inoperative
      */
     public static boolean lost(ComponentOperatingState state) {
-        return state == ComponentOperatingState.DESTROYED || state == ComponentOperatingState.INOPERATIVE;
+        return state == ComponentOperatingState.DESTROYED || state.inoperative();
     }
 
     /**

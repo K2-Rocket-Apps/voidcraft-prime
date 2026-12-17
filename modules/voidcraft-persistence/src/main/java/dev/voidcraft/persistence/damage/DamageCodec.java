@@ -11,6 +11,9 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.damage.DamageStateSnapshot;
 import dev.voidcraft.model.damage.QueuedDamage;
+import dev.voidcraft.model.damage.SupportCut;
+import dev.voidcraft.model.damage.PartitionVerdict;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -34,7 +37,7 @@ import java.util.zip.CRC32;
 /** Checksummed, bounded schema for partial integrity and queued authoritative interactions. */
 public final class DamageCodec {
 
-    static final int CURRENT_VERSION = 7;
+    static final int CURRENT_VERSION = 8;
     static final int MAX_INTEGRITY_ENTRIES = DamageStateSnapshot.MAX_INTEGRITY_ENTRIES;
     static final int MAX_QUEUE_ENTRIES = 4_096;
     static final int MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -45,9 +48,9 @@ public final class DamageCodec {
                 || snapshot.queued().size() > MAX_QUEUE_ENTRIES) {
             throw new IllegalArgumentException("damage snapshot exceeds persistence bounds");
         }
-        int version = snapshot.queued().stream()
+        int version = snapshot.support().isPresent() ? CURRENT_VERSION : snapshot.queued().stream()
                 .anyMatch(queued -> queued.request().provenance().flatMap(DamageProvenance::contact).isPresent())
-                        ? CURRENT_VERSION : 6;
+                        ? 7 : 6;
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(body)) {
             writeSnapshot(out, snapshot, version);
@@ -69,6 +72,7 @@ public final class DamageCodec {
                 && decoded.version() != 4
                 && decoded.version() != 5
                 && decoded.version() != 6
+                && decoded.version() != 7
                 && decoded.version() != CURRENT_VERSION) {
             throw new UnsupportedDamageSchemaException(
                     "unsupported damage schema " + decoded.version());
@@ -129,6 +133,22 @@ public final class DamageCodec {
         for (QueuedDamage queued : snapshot.queued()) {
             writeQueued(out, queued, version);
         }
+        if (version >= 8) {
+            SupportCut cut = snapshot.support().orElseThrow();
+            out.writeLong(cut.generation());
+            out.writeLong(cut.ordinal());
+            out.writeLong(cut.tick());
+            out.writeInt(cut.seeds().size());
+            for (BlockCell cell : cut.seeds()) {
+                writeCell(out, cell);
+            }
+            out.writeInt(cut.regions().size());
+            for (SupportCut.Region region : cut.regions()) {
+                writeCell(out, region.box().min());
+                writeCell(out, region.box().max());
+                out.writeInt(region.count());
+            }
+        }
     }
 
     private static DamageStateSnapshot readSnapshot(DataInputStream in, int version)
@@ -160,7 +180,25 @@ public final class DamageCodec {
                 lastAcceptedSequence,
                 lastCommittedQueueId,
                 integrity,
-                queue);
+                queue, version >= 8 ? Optional.of(readSupport(in)) : Optional.empty());
+    }
+
+    private static SupportCut readSupport(DataInputStream in) throws IOException {
+        long generation = in.readLong();
+        long ordinal = in.readLong();
+        long tick = in.readLong();
+        int count = boundedCount(in.readInt(), SupportCut.MAX_SEEDS, "support seed");
+        var seeds = new ArrayList<BlockCell>(count);
+        for (int i = 0; i < count; i++) {
+            seeds.add(readCell(in));
+        }
+        int size = boundedCount(in.readInt(), SupportCut.MAX_REGIONS, "support region");
+        var regions = new ArrayList<SupportCut.Region>(size);
+        for (int i = 0; i < size; i++) {
+            regions.add(new SupportCut.Region(BlockRegion.between(readCell(in), readCell(in)), in.readInt()));
+        }
+        return new SupportCut(generation, ordinal, tick, seeds,
+                size == 0 ? PartitionVerdict.INCONCLUSIVE : PartitionVerdict.DISCONNECTED, regions);
     }
 
     private static void writeQueued(DataOutputStream out, QueuedDamage queued, int version) throws IOException {

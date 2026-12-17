@@ -1333,6 +1333,7 @@
   "voidcraft.systems.condition.nominal": "nominal",
   "voidcraft.systems.condition.degraded": "degraded",
   "voidcraft.systems.condition.unfed": "unfed",
+  "voidcraft.systems.condition.disconnected": "support disconnected",
   "voidcraft.systems.condition.offline": "offline",
   "voidcraft.systems.condition.destroyed": "destroyed",
   "voidcraft.systems.tooltip.health": "Health %s%%",

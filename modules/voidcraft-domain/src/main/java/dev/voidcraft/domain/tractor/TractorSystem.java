@@ -778,7 +778,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             stageBreak(link, TractorFaultCode.EMITTER_DESTROYED);
             return;
         }
-        if (record.operatingState() == ComponentOperatingState.INOPERATIVE) {
+        if (record.operatingState().inoperative()) {
             stageBreak(link, TractorFaultCode.EMITTER_OFFLINE);
             return;
         }
@@ -1651,7 +1651,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         if (operating == ComponentOperatingState.DESTROYED) {
             return Optional.of(TractorFaultCode.EMITTER_DESTROYED);
         }
-        if (operating == ComponentOperatingState.INOPERATIVE) {
+        if (operating.inoperative()) {
             return Optional.of(TractorFaultCode.EMITTER_OFFLINE);
         }
         return Optional.empty();
