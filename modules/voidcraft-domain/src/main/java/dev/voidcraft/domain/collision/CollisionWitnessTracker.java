@@ -1083,7 +1083,7 @@ public final class CollisionWitnessTracker {
         WorldVector velocityA = pointVelocity(sweptA, point, hit.fraction());
         WorldVector velocityB = b == null ? WorldVector.ZERO : pointVelocity(sweptB, point, hit.fraction());
         double closing = -velocityA.minus(velocityB).dot(normal);
-        double geometryLimit = b != null || stoppedAtFace(sweptA, responseA, hit)
+        double geometryLimit = b != null || loadedAtFace(sweptA, responseA, hit, patch.b.at)
                 ? 300 : wallLimit(a, patch.b.at, normal);
         double limit = Math.min(config.caps().maxImpactSpeed(), geometryLimit);
         if (closing > limit + 1.0e-5) {
@@ -1164,16 +1164,20 @@ public final class CollisionWitnessTracker {
     }
 
     /**
-     * A cliff edge and a thin floor cannot certify high-speed passage by thickness. A directly observed
-     * stop on the swept face can. Require the actual loaded point to remain on the incident side, within
-     * the measured remaining travel after rebound, and no longer close. A later rebound, a body passing through the
-     * wall, a tangential impulse, or an unrelated impulse in a delayed step cannot supply this evidence.
-     * The normal reaction, residency, full-cell sweep and configured speed cap still apply independently.
+     * On a thin or oblique surface, require same-step evidence that the struck point stayed in
+     * the witnessed solid, or rebounded within the available time. A partial stop within the voxel
+     * still carries load. No inferred backing, through passage or delayed response can qualify it.
+     * The measured reaction test and configured ceiling still apply.
      */
-    private static boolean stoppedAtFace(Body swept, Body response, CollisionSweep.Result hit) {
+    private static boolean loadedAtFace(Body swept, Body response, CollisionSweep.Result hit, BlockCell rock) {
         if (swept != response) { return false; }
         var point = observedContact(swept, hit);
         double gap = point.minus(hit.point()).dot(hit.normal());
+        if (gap <= 0 && point.x() >= rock.x() && point.x() < rock.x() + 1
+                && point.y() >= rock.y() && point.y() < rock.y() + 1
+                && point.z() >= rock.z() && point.z() < rock.z() + 1) {
+            return true;
+        }
         return gap >= -CONTACT_REACH_SLOP_METRES && reachesContact(swept, null, hit, true)
                 && observedPointVelocity(response, point).dot(hit.normal()) >= -CollisionResponse.REST_SPEED;
     }

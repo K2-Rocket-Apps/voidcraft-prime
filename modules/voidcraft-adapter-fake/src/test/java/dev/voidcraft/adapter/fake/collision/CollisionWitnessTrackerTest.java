@@ -118,6 +118,22 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void directResponseWhileTheWitnessIsStillInsideTheRidgeIsNotTunnelling() {
+        offer(1, .8, 111);
+        offer(2, 1.12, 2.3);
+        run();
+        assertEquals(111, onlyWitness().closingSpeed(), 1e-6);
+    }
+
+    @Test
+    void aRidgeCannotClaimAnImpactWhenThePointLeftThroughTheBack() {
+        offer(1, .8, 111);
+        offer(2, 2.12, 2.3);
+        run();
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    @Test
     void aThinRidgeCrossedWithoutStoppingDoesNotClaimAnUnrelatedResponse() {
         offer(1, 0.8, 130);
         offer(2, 6.8, 105);
