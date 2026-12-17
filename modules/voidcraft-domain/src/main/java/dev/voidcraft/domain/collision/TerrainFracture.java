@@ -1,0 +1,137 @@
+package dev.voidcraft.domain.collision;
+
+import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
+import dev.voidcraft.domain.damage.MechanicalMaterialCatalog.Deformable;
+import dev.voidcraft.model.collision.CollisionCaps;
+import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.thread.CalledIn;
+import dev.voidcraft.model.thread.CalledOn;
+import dev.voidcraft.model.thread.ThreadRole;
+import dev.voidcraft.model.thread.TickPhase;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/** World side of one measured ground contact. No independent credit and no work after separation. */
+@CalledOn(ThreadRole.GAME)
+public final class TerrainFracture {
+    /** Capture the exact resident state at P7. A refusal stops the entire ray, including its backing. */
+    public interface World {
+        Optional<Edit> prepare(DimensionKey dimension, BlockCell cell, CollisionMaterialPort.Sample expected);
+    }
+
+    /** Compare state, recheck policy and remove one block without loot. Never valid beyond this tick. */
+    public interface Edit {
+        @CalledIn(TickPhase.P8_COMMIT)
+        boolean remove();
+    }
+
+    record Cell(Edit edit, long cost) { }
+
+    record Plan(List<List<Cell>> paths, long joules) {
+        static final Plan NONE = new Plan(List.of(), 0);
+
+        long commit() {
+            long spent = 0;
+            for (var path : paths) {
+                for (var cell : path) {
+                    if (!cell.edit().remove()) { break; }
+                    spent += cell.cost();
+                }
+            }
+            return spent;
+        }
+    }
+
+    // No inventory, machinery, portals, custom block hooks, or blocks with unusually large update costs.
+    private static final java.util.Set<String> STRATA = java.util.Set.of(
+            "stone", "deepslate", "granite", "diorite", "andesite", "tuff", "calcite", "dripstone_block",
+            "dirt", "coarse_dirt", "grass_block", "podzol", "clay", "sand", "red_sand", "gravel", "sandstone",
+            "red_sandstone", "terracotta", "snow_block", "packed_ice", "blue_ice", "basalt", "blackstone");
+
+    private final CollisionMaterialPort materials;
+    private final MechanicalMaterialCatalog catalog;
+    private final World world;
+
+    public TerrainFracture(CollisionMaterialPort materials, MechanicalMaterialCatalog catalog, World world) {
+        this.materials = Objects.requireNonNull(materials);
+        this.catalog = Objects.requireNonNull(catalog);
+        this.world = Objects.requireNonNull(world);
+    }
+
+    /** Each footprint centroid sweeps its pre-response velocity for the same step as GroundContactColumns.
+     * With nine columns and a maximum travel of five metres, at most 9 * (4 + ceil(sqrt(3) * 5)) cells
+     * can intersect. Charge full cells. Never let a grazing contact discount the cost of a whole block.
+     */
+    Plan plan(ContactPatch patch, CollisionWitness witness, long available, int limit) {
+        var velocity = witness.bodyA().preContactPointVelocity();
+        double speed = velocity.length();
+        if (!(speed > 0 && speed <= CollisionCaps.SPEED_CEILING) || available <= 0
+                || velocity.dot(witness.normal()) >= 0 || !patch.episode().terrain()) {
+            return Plan.NONE;
+        }
+        var direction = new ModelVector(velocity.x(), velocity.y(), velocity.z()).scaled(1 / speed);
+        double travel = speed * GroundContactColumns.STEP_SECONDS;
+        var claimed = new HashSet<BlockCell>();
+        var paths = new ArrayList<List<Cell>>();
+        long total = 0;
+        var dimension = witness.dimension();
+        // Start at the leading edge. Otherwise a trailing centroid claims the leading one's
+        // start cell and stops its ray before it can reach fresh ground, but only for one sign of slip.
+        var columns = new ArrayList<>(patch.columns());
+        columns.sort(java.util.Comparator.comparingDouble(column ->
+                -column.centroid().minus(witness.point()).dot(velocity)));
+        for (var column : columns) {
+            var source = materials.hullMaterial(patch.target(), column.exterior()).value();
+            if (source.isEmpty() || !(catalog.resolve(source.get(), false) instanceof Deformable hull)) {
+                continue;
+            }
+            var at = column.centroid();
+            var entry = new ModelPoint(at.x(), at.y(), at.z());
+            var start = new BlockCell(inside(at.x(), direction.x()), inside(at.y(), direction.y()),
+                    inside(at.z(), direction.z()));
+            var ray = new ContactPatch.Column(start, at, column.areaSquareMetres(), travel, column.firstFraction());
+            var path = new ContactPatch.Path(ray, entry, ContactPatch.trace(ray, entry, direction));
+            var cuts = new ArrayList<Cell>();
+            long load = (long) (available * (column.areaSquareMetres() / patch.areaSquareMetres()));
+            long spent = 0;
+            for (var span : path.spans()) {
+                var cell = span.cell();
+                if (claimed.size() >= limit || claimed.contains(cell)) { break; }
+                var sample = materials.terrainMaterial(dimension, cell).value();
+                if (sample.isEmpty() || !sample.get().type().namespace().equals("minecraft")
+                        || !STRATA.contains(sample.get().type().path())
+                        || !(catalog.resolve(sample.get(), false) instanceof Deformable rock)
+                        || sample.get().shape().stream().noneMatch(box -> path.intersects(span, direction, box))) {
+                    break;
+                }
+                // The two faces share displacement inversely to their yield under the common pressure.
+                var ground = rock.profile();
+                long strength = patch.scrape() ? ground.shearYieldPa() : ground.impactYieldPa();
+                long hullStrength = patch.scrape() ? hull.profile().shearYieldPa() : hull.profile().impactYieldPa();
+                long cost = (patch.scrape() ? ground.shearWork() : ground.crushWork()).value();
+                long share = (long) (load * ((double) hullStrength / (hullStrength + strength)));
+                if (patch.pressurePa() < strength || cost > share - spent || cost > available - total) { break; }
+                var edit = world.prepare(dimension, cell, sample.get());
+                if (edit.isEmpty()) { break; }
+                claimed.add(cell);
+                cuts.add(new Cell(() -> materials.terrainMaterial(dimension, cell).value().equals(sample)
+                        && edit.get().remove(), cost));
+                spent += cost;
+                total += cost;
+            }
+            if (!cuts.isEmpty()) { paths.add(List.copyOf(cuts)); }
+        }
+        return new Plan(List.copyOf(paths), total);
+    }
+
+    private static int inside(double at, double direction) {
+        return (int) Math.floor(direction < 0 ? Math.nextDown(at) : at);
+    }
+}

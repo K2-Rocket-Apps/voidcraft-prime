@@ -163,6 +163,22 @@ class ContactSliceCoordinatorTest {
         };
     }
 
+    @Test
+    void aMissingTerrainSideNeverTransfersItsReservedShareToHullDamage() {
+        World world = new World();
+        ContactEpisodeBook book = new ContactEpisodeBook(1, Set.of());
+        book.observe(report(impact(EpisodeFixtures.ontoGround(A, 1, 80))), 1, OPEN, ship -> true);
+        var id = book.snapshot().open().get(0).id();
+        var coordinator = new ContactSliceCoordinator(book, world.journal(), ContactSliceCoordinator.Faults.NONE);
+        var reserved = assertInstanceOf(Reserved.class, coordinator.reserve(id, 200, 90, 1));
+        var hull = side(world, A.ship(), 200, Preflight.PASS, false);
+        Result receipt = coordinator.settle(reserved.slice(), List.of(hull), 1);
+        assertEquals(200, receipt.consumedA());
+        assertEquals(0, receipt.consumedB());
+        assertEquals(90, receipt.refused());
+        assertEquals(90, world.journal.values().iterator().next().receipt(reserved.slice()).refused());
+    }
+
     private static ContactEpisodeBook rammed() {
         ContactEpisodeBook book = new ContactEpisodeBook(1, Set.of());
         book.observe(report(impact(shipOnShip(A, B, 1, 4.0, 80, new BlockCell(0, 0, 0)))), 1, OPEN, ship -> true);

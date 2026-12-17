@@ -12,7 +12,7 @@ import java.util.TreeMap;
  *
  * <p>{@link #IMPLEMENTED} is the single place an implementing issue records that its behaviour exists: ship against
  * terrain (B4 #651), ship against ship (C2 #669), scrapes against terrain (C9 #676), structural shock (D3 #679), crew
- * effects (D5 #681) and kinetic shields (C5 #672) so far.
+ * effects (D5 #681) and kinetic shields (C5 #672), plus opt-in world damage (B9 #667).
  */
 public enum CollisionGate {
     /** A ship against world blocks: crush damage to the hull (B4 #651, B9 #667). */
@@ -39,7 +39,7 @@ public enum CollisionGate {
      * lands the behaviour.
      */
     public static final Set<CollisionGate> IMPLEMENTED = Set.of(SHIP_TERRAIN_DAMAGE, SHIP_SHIP_DAMAGE, SCRAPE_DAMAGE,
-            STRUCTURAL_SHOCK, CREW_EFFECTS, KINETIC_SHIELDS);
+            STRUCTURAL_SHOCK, CREW_EFFECTS, KINETIC_SHIELDS, TERRAIN_DEFORMATION);
 
     private static final Map<String, CollisionGate> BY_KEY = index();
 

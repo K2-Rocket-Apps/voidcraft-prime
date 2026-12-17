@@ -226,6 +226,12 @@ public final class ContactSliceCoordinator {
      */
     @CalledIn(TickPhase.P8_COMMIT)
     public Result settle(SliceRef slice, List<Side> sides, long now) {
+        return settle(slice, sides, now, null);
+    }
+
+    /** World edits require a committed hull side in the same slice and a durable pre-write marker. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    Result settle(SliceRef slice, List<Side> sides, long now, java.util.function.LongSupplier terrain) {
         Key key = Key.of(slice);
         Result recorded = results.get(key);
         if (recorded != null) {
@@ -331,6 +337,24 @@ public final class ContactSliceCoordinator {
             if (committed.size() == 1 && passed.size() > 1) {
                 faults.at(FaultPoint.BETWEEN_COMMITS, slice);
             }
+        }
+        if (entry.worldShare() > 0 && entry.a().committed()) {
+            var marked = entry.world(ContactSliceJournal.Stage.COMMITTING, 0);
+            if (terrain == null || journal == ContactSliceJournal.NONE || !write(marked)) {
+                reasons.add("terrain refused: no durable plan");
+                entry = entry.world(ContactSliceJournal.Stage.REFUSED, 0);
+            } else {
+                faults.at(FaultPoint.BETWEEN_COMMITS, slice);
+                entry = marked;
+                try {
+                    entry = entry.world(ContactSliceJournal.Stage.COMMITTED, terrain.getAsLong());
+                } catch (RuntimeException uncertain) {
+                    reasons.add("terrain uncertain: " + uncertain);
+                }
+                write(entry);
+            }
+            entries.put(key, entry);
+            reasons.add("terrainJ=" + entry.worldConsumed() + "/" + entry.worldShare());
         }
         Receipt receipt = entry.receipt(slice);
         return finish(slice, receipt, committed, reasons.isEmpty() ? "committed" : String.join("; ", reasons), now);

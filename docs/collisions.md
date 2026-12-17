@@ -14,7 +14,7 @@ This is the living reference for the collision and destruction work (epic #643, 
 [`docs/design/collision-owner-decisions.md`](design/collision-owner-decisions.md), ADR-0161). It starts with what
 Issue #660 (A7) built: the configuration and the one joule-to-EU boundary every later collision issue reads.
 Later issues extend it with their own sections. **With the default settings collision damage is on** (owner decision
-D-18, wired 2026-12-12): every implemented gate, both dimensions and a default calibration. Before that date a stock jar
+D-18, wired 2026-12-12): hull damage in both dimensions and a default calibration. Before that date a stock jar
 had every gate off and no calibration, so ships flown into the ground or each other took nothing.
 
 The [Endeavour investigation](design/collision-impact-investigation.md) documents the live limits of
@@ -55,11 +55,9 @@ Collisions: OFF; gates on: none; no calibration (conversion refuses); ./config/v
 
 ### Gates
 
-Nine independent gates. Each implemented gate (`CollisionGate.IMPLEMENTED`) is **on** by default
-(`CollisionConfig.DEFAULT_GATES`); a file turns one off with `gate.<key>=false`. Turning one
-on before then is refused by name (`gate shipTerrainDamage cannot be turned on: its behaviour (B4 #651) is not in
-this build`). `CollisionGate.IMPLEMENTED` is the single place an implementing issue records that its behaviour exists;
-it is empty today.
+Nine independent gates. The survival defaults in `CollisionConfig.DEFAULT_GATES` include hull damage.
+World edits require `gate.terrainDeformation=true` in addition to hull damage. A file turns any gate off
+with `gate.<key>=false`. Configuring a gate outside `CollisionGate.IMPLEMENTED` to true refuses the file.
 
 | Key | Behaviour | Implemented by |
 |---|---|---|
@@ -79,7 +77,7 @@ a collision issue asks.
 
 **D-18 (owner, 2026-11-14; ADR-0161 D3):** collision damage is on for survival and off in Fleet Battle. Until
 2026-12-12 no implementing issue had flipped its default, so the owner's Windows playtest of the release jar crashed
-ships into the ground and saw nothing; every implemented gate is now on by default. A match or scenario may **narrow** what the server allows and never widen it: `CollisionConfig.narrowedTo(set)`
+ships into the ground and saw nothing. Survival now enables hull damage. A match or scenario may **narrow** what the server allows and never widen it: `CollisionConfig.narrowedTo(set)`
 keeps only gates that are on and permitted, and `forFleetBattle()` is the empty narrowing. `MatchRuntime` has no
 collision consumer yet, so nothing is wired to it.
 
@@ -605,7 +603,7 @@ against the materials #649 plans, and landing gear (#665) is where a mechanical 
 What B3 inherits rather than re-implements: a ship resting on the ground opens one episode and admits one pulse, and
 10,000 ticks of rest add none (A4's separation rule); a parked ship dropped or driven into the ground again opens a new
 episode with one new pulse; a teleport, assembly, pad, clamp, dock or bay contact is soft (B6); unloaded or unread
-ground is refused by the witness (A2), never treated as air. The world is never edited by a collision.
+ground is refused by the witness (A2), never treated as air. World edits require the extra B9 permission below.
 
 The range's `b3-*` cases (`scripts/collision-range-smoke.sh b3-drop-stone-10 …`) drop a hull at 10, 30 and 100 m/s
 onto stone, at 30 m/s onto dirt and at 10 m/s onto a slab pad, drive one up into an overhang at 30 m/s and along a
@@ -667,9 +665,33 @@ ledger until the book closes the episode.
 ### Not yet covered
 
 - Ship-against-ship damage: C1 and C2.
-- Terrain deformation: B9.
 - The issue's material matrix, three hull sizes, two-client and restart acceptance: these are tracked on #651
   itself.
+
+## Terrain fracture (Issue #667, B9, experimental)
+
+Set `gate.terrainDeformation=true` in `config/voidcraft-collision.properties` to allow excavation.
+Leave it off on servers whose land claims do not veto anonymous actors through Fabric's before-break event.
+A player-placed stone block is indistinguishable from natural stone. Protect builds even when made of plain rock.
+
+The opening ground slice and new slide witnesses can spend work on world cells. Each clipped hull column
+traces its centroid from contact along one 60 Hz step of pre-response point motion. Leading columns go first
+so a trailing column cannot hide fresh rock ahead. Stop on a gap, an unpaid block or unavailable data.
+Each column receives its area fraction of the available work. The terrain fraction of that share is the
+hull yield divided by the sum of the two yields. Both use the mechanical catalog. A block needs the full
+crush or shear work and enough pressure to yield. Only that integer cost comes out of hull work.
+
+The server checks resident, ordinary ground from the explicit `TerrainFracture` list. Shipyards, match
+arenas, protected spawn, outside the border, unbreakable blocks, fluids and block entities are excluded.
+Only a committed hull slice can spend a world reservation. The server rechecks the gate, exact block state,
+protection and Fabric break veto before each removal. Failure stops that ray. Vanilla replicates the air
+changes. Drops and neighbour cascades are suppressed. Journal schema 3 records the world stage and spent
+joules, reads versions 1 and 2, and refuses the remainder on partial or uncertain commits. A server crash
+can lose edits in unsaved chunks. Recovery never reapplies them to replacement terrain.
+
+`collision stats` includes `terrainJ`. The [test evidence](../verification/progressive-collisions/terrain.md)
+covers the transaction and footprint. This approximation uses a measured response after VS has already
+resolved motion. It does not couple excavation into the substep or simulate unsupported terrain collapse.
 
 ## The slice coordinator and its journal (Issue #668, C1)
 

@@ -36,9 +36,19 @@ class CollisionConfigTest {
     }
 
     @Test
-    void everyImplementedGateIsOnByDefaultAndOnlyImplementedGatesAreAvailable() {
+    void terrainRequiresAnExplicitOperatorOptIn() {
+        assertFalse(CollisionConfig.DEFAULTS.allows(CollisionGate.TERRAIN_DEFORMATION, OVERWORLD));
+        var on = CollisionConfigParser.parse(file("gate.terrainDeformation", "true"), CollisionGate.IMPLEMENTED);
+        assertTrue(on.allows(CollisionGate.TERRAIN_DEFORMATION, OVERWORLD));
+        assertFalse(on.allows(CollisionGate.TERRAIN_DEFORMATION, NETHER));
+    }
+
+    @Test
+    void survivalGatesAreOnByDefaultAndOnlyImplementedGatesAreAvailable() {
         // Owner decision D-18: collision damage is on for survival; a stock jar with no file deals it.
-        assertEquals(CollisionGate.IMPLEMENTED, CollisionConfig.DEFAULTS.gates());
+        var survival = EnumSet.copyOf(CollisionGate.IMPLEMENTED);
+        assertTrue(survival.remove(CollisionGate.TERRAIN_DEFORMATION));
+        assertEquals(survival, CollisionConfig.DEFAULTS.gates());
         assertTrue(CollisionConfig.DEFAULTS.anyGateOn());
         assertTrue(CollisionConfig.GATES_OFF.gates().isEmpty());
         assertTrue(CollisionConfig.GATES_OFF.calibration().isEmpty());
@@ -47,13 +57,13 @@ class CollisionConfigTest {
         // still refused.
         assertEquals(Set.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SHIP_SHIP_DAMAGE,
                 CollisionGate.SCRAPE_DAMAGE, CollisionGate.STRUCTURAL_SHOCK, CollisionGate.CREW_EFFECTS,
-                CollisionGate.KINETIC_SHIELDS),
+                CollisionGate.KINETIC_SHIELDS, CollisionGate.TERRAIN_DEFORMATION),
                 CollisionGate.IMPLEMENTED,
                 "update this test with the issue that lands a behaviour");
         assertEquals(9, CollisionGate.values().length);
         for (CollisionGate gate : CollisionGate.values()) {
-            assertEquals(CollisionGate.IMPLEMENTED.contains(gate), CollisionConfig.DEFAULTS.allows(gate, OVERWORLD));
-            assertEquals(CollisionGate.IMPLEMENTED.contains(gate), CollisionConfig.DEFAULTS.allows(gate, SPACE));
+            assertEquals(survival.contains(gate), CollisionConfig.DEFAULTS.allows(gate, OVERWORLD));
+            assertEquals(survival.contains(gate), CollisionConfig.DEFAULTS.allows(gate, SPACE));
             assertFalse(CollisionConfig.DEFAULTS.allows(gate, NETHER));
             assertEquals(gate, CollisionGate.byKey(gate.key()).orElseThrow());
         }

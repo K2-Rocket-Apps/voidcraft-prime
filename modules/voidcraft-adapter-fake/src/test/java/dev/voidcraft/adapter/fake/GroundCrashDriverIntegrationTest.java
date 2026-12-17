@@ -95,6 +95,108 @@ class GroundCrashDriverIntegrationTest {
                 CollisionConfig.GATES_OFF.caps(), calibrated ? Optional.of(CALIBRATION) : Optional.empty());
     }
 
+    private Rig excavator(double speed) {
+        return new Rig(new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE,
+                CollisionGate.TERRAIN_DEFORMATION), EnumSet.allOf(CollisionDimension.class),
+                CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION)), speed, 100_000);
+    }
+
+    @Test
+    void aTwoMetreIntrusionPaysForTwoLayersOfRockInsideTheActualKeel() {
+        Rig rig = excavator(120);
+        rig.crash();
+        rig.tick();
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(18 * 256_000L, slice.consumedB());
+        assertTrue(slice.consumedA() > 0);
+        assertEquals(slice.consumedA() + slice.consumedB(), rig.episodeOrRecent().ledger().consumed());
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                assertTrue(rig.dug.contains(new BlockCell(x, 63, z)));
+                assertTrue(rig.dug.contains(new BlockCell(x, 62, z)));
+            }
+        }
+        assertEquals(18, rig.dug.size());
+        rig.driver.commit(rig.world.tick());
+        assertEquals(18, rig.dug.size());
+    }
+
+    @Test
+    void aProtectedColumnOrARevocationBetweenPlanningAndCommitShieldsItsBacking() {
+        Rig rig = excavator(120);
+        rig.denied.add(new BlockCell(0, 63, 0));
+        rig.crash();
+        rig.driver.resolve(rig.world.tick());
+        assertTrue(rig.dug.isEmpty());
+        rig.denied.add(new BlockCell(1, 63, 1));
+        rig.driver.commit(rig.world.tick());
+        assertEquals(14, rig.dug.size());
+        assertTrue(rig.dug.stream().noneMatch(cell -> cell.x() == cell.z() && cell.x() >= 0));
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(14 * 256_000L, slice.consumedB());
+        assertEquals(2 * 256_000L, slice.refused());
+    }
+
+    @Test
+    void replacementUnknownConstructionAndBedrockAreNeverExcavated() {
+        Rig rig = excavator(120);
+        rig.geology.put(new BlockCell(0, 63, 0), new Sample(new BlockTypeId("minecraft", "bedrock"), true, -1, 0));
+        rig.geology.put(new BlockCell(1, 63, 0), new Sample(new BlockTypeId("mod", "machine"), true, 1, 0));
+        rig.crash();
+        rig.driver.resolve(rig.world.tick());
+        rig.geology.put(new BlockCell(-1, 63, 0), new Sample(new BlockTypeId("minecraft", "dirt"), true, 1, 0));
+        rig.driver.commit(rig.world.tick());
+        assertEquals(12, rig.dug.size());
+        assertTrue(rig.dug.stream().noneMatch(cell -> cell.z() == 0));
+    }
+
+    @Test
+    void aSlidingFootprintCutsTheLeadingEdgeWithoutChargingTheSameRockTwice() {
+        var cfg = new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE,
+                CollisionGate.SCRAPE_DAMAGE, CollisionGate.TERRAIN_DEFORMATION),
+                EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
+        for (int sign : List.of(-1, 1)) {
+            Rig rig = new Rig(cfg, 1.5, 100_000);
+            rig.crash();
+            rig.tick();
+            rig.slide(sign * 120, sign * 80, 300_000);
+            rig.tick();
+            assertEquals(15, rig.dug.size(), rig.driver.describe());
+            assertEquals(15, Set.copyOf(rig.dug).size());
+            for (int x = -1; x <= 3; x++) {
+                for (int z = -1; z <= 1; z++) {
+                    assertTrue(rig.dug.contains(new BlockCell(sign * x, 63, z)));
+                }
+            }
+            assertEquals(15 * 86_800L, rig.episodeOrRecent().slices().stream()
+                    .mapToLong(EpisodeRecord.Slice::consumedB).sum());
+        }
+    }
+
+    @Test
+    void aCommittedGroundSliceNeverReexcavatesAfterAReboot() throws Exception {
+        Rig rig = excavator(120);
+        rig.crash();
+        rig.tick();
+        long paid = rig.episodeOrRecent().ledger().consumed();
+        assertEquals(18, rig.dug.size());
+        rig.restart();
+        rig.dug.clear(); // replacement terrain in the same place
+        rig.tick();
+        assertTrue(rig.dug.isEmpty());
+        assertTrue(rig.episodeOrRecent().ledger().consumed() >= paid);
+    }
+
+    @Test
+    void excavationRequiresBothWorkAndAnOperatorGrant() {
+        for (Rig rig : List.of(new Rig(config(true, true), 120, 100_000), excavator(2),
+                new Rig(config(true, false), 120, 100_000))) {
+            rig.crash();
+            rig.tick();
+            assertTrue(rig.dug.isEmpty());
+        }
+    }
+
     @Test
     void aHardLandingCrushesTheKeelAndSettlesExactlyTheWorkItUsed() {
         Rig rig = new Rig(config(true, true), 60, 20_000);
@@ -435,6 +537,9 @@ class GroundCrashDriverIntegrationTest {
     }
 
     private static final class Rig implements ContactCrushView, CollisionMaterialPort {
+        final Map<BlockCell, Sample> geology = new LinkedHashMap<>();
+        final List<BlockCell> dug = new ArrayList<>();
+        final Set<BlockCell> denied = new java.util.HashSet<>();
         final FakeShipWorld world = new FakeShipWorld();
         final ShipKey ship;
         final ShipHandle handle;
@@ -562,6 +667,10 @@ class GroundCrashDriverIntegrationTest {
                             engine.abandonContact(plan);
                         }
                     });
+            driver.useTerrain(new dev.voidcraft.domain.collision.TerrainFracture(this,
+                    new MechanicalMaterialCatalog(new ComponentDiscoveryCatalog()), (dimension, cell, sample) ->
+                            denied.contains(cell) ? Optional.empty()
+                                    : Optional.of(() -> !denied.contains(cell) && dug.add(cell))));
         }
 
         void restart() throws Exception {
@@ -674,7 +783,8 @@ class GroundCrashDriverIntegrationTest {
 
         @Override
         public ShipResult<Sample> terrainMaterial(DimensionKey dimension, BlockCell cell) {
-            return ShipResult.of(cell.y() <= 63 ? new Sample(STONE, true, 1.5, 6) : Sample.EMPTY);
+            return ShipResult.of(!dug.contains(cell) && cell.y() <= 63
+                    ? geology.getOrDefault(cell, new Sample(STONE, true, 1.5, 6)) : Sample.EMPTY);
         }
     }
 }

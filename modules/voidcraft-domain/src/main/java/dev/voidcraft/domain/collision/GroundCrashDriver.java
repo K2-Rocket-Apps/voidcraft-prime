@@ -181,6 +181,25 @@ public final class GroundCrashDriver {
         });
     }
 
+    private TerrainFracture terrain;
+    private final Map<EpisodeId, TerrainFracture.Plan> excavation = new LinkedHashMap<>();
+    private long excavatedJoules;
+
+    public void useTerrain(TerrainFracture terrain) {
+        this.terrain = Objects.requireNonNull(terrain);
+    }
+
+    private long hullShare(EpisodeRecord episode, CollisionWitness witness, ContactPatch patch, long available) {
+        var settings = config.get();
+        if (terrain == null || episode.separated() || settings.calibration().isEmpty()
+                || !settings.allows(CollisionGate.TERRAIN_DEFORMATION, episode.id().dimension())) {
+            return available;
+        }
+        var quote = terrain.plan(patch, witness, available, settings.caps().maxCellsPerPatch());
+        excavation.put(episode.id(), quote);
+        return available - quote.joules();
+    }
+
     private CollisionCueBook cues;
     private final ContactEpisodeBook book;
     private final ContactSliceCoordinator coordinator;
@@ -248,6 +267,7 @@ public final class GroundCrashDriver {
     public void resolve(TickStamp tick) {
         long now = tick.tick();
         staged.clear();
+        excavation.clear();
         Set<EpisodeId> open = new HashSet<>();
         CollisionConfig current = config.get();
         int planned = 0;
@@ -365,6 +385,7 @@ public final class GroundCrashDriver {
         if (budget <= 0) {
             return scrapeMiss("no slide work since the crush");
         }
+        budget = hullShare(episode, witness, patch, budget);
         cursors.put(episode.id(), planner.get().start(episode, patch, revision.orElseThrow(), new Joules(budget),
                 Joules.ZERO));
         scrapes++;
@@ -505,7 +526,8 @@ public final class GroundCrashDriver {
             lastRefusal = "no bound frame for " + episode.a();
             return;
         }
-        var reservation = coordinator.reserve(episode.id(), spent, 0, now);
+        var terrainPlan = excavation.getOrDefault(episode.id(), TerrainFracture.Plan.NONE);
+        var reservation = coordinator.reserve(episode.id(), spent, terrainPlan.joules(), now);
         if (!(reservation instanceof Reserved reserved)) {
             lastRefusal = ((ContactEpisodeBook.ReserveRefused) reservation).reason();
             return;
@@ -612,7 +634,8 @@ public final class GroundCrashDriver {
         if (share > 0) {
             shockShares.put(episode.id(), share);
         }
-        var cursor = planner.start(episode, patch, revision.orElseThrow(), new Joules(pending - share), Joules.ZERO);
+        long hull = hullShare(episode, witness, patch, pending - share);
+        var cursor = planner.start(episode, patch, revision.orElseThrow(), new Joules(hull), Joules.ZERO);
         cursors.put(episode.id(), cursor);
         return cursor;
     }
@@ -632,17 +655,25 @@ public final class GroundCrashDriver {
         long now = tick.tick();
         for (Staged slice : staged) {
             long spent = slice.contact().spent().value();
-            var result = coordinator.settle(slice.slice(), List.of(side(slice)), now);
+            var cuts = excavation.getOrDefault(slice.episode(), TerrainFracture.Plan.NONE);
+            var result = coordinator.settle(slice.slice(), List.of(side(slice)), now, () -> {
+                var current = config.get();
+                var dimension = slice.episode().dimension();
+                if (!current.allows(CollisionGate.SHIP_TERRAIN_DAMAGE, dimension)
+                        || !current.allows(CollisionGate.TERRAIN_DEFORMATION, dimension)) { return 0L; }
+                return cuts.commit();
+            });
             switch (result.outcome()) {
                 case COMMITTED -> {
                     int cells = slice.contact().crushedCells().size();
                     committedSlices++;
                     committedJoules += result.consumedA();
+                    excavatedJoules += result.consumedB();
                     crushedCells += cells;
                     record(now, slice.episode(), "committed " + result.detail(), result.consumedA(),
                             slice.damage().energy().incoming(), cells);
                     if (slice.contact().patch().scrape()) {
-                        slideSpent.merge(slice.episode(), result.consumedA(), Long::sum);
+                        slideSpent.merge(slice.episode(), result.consumedA() + cuts.joules(), Long::sum);
                     }
                     if (cues != null) {
                         cues.committed(slice.contact(), result.consumedA(), now, CollisionCue.Against.GROUND);
@@ -669,6 +700,7 @@ public final class GroundCrashDriver {
             }
         }
         staged.clear();
+        excavation.clear();
     }
 
     private ContactSliceCoordinator.Side side(Staged slice) {
@@ -817,7 +849,7 @@ public final class GroundCrashDriver {
         return "ground crash #651: committed=" + committedSlices + " joules=" + committedJoules + " cells="
                 + crushedCells + " rolledBack=" + rolledBack + " cursors=" + cursors.size() + " scrapes=" + scrapes
                 + " shocks=" + shockStrikes + " shockJoules=" + shockJoules + " scrapeMisses=" + scrapeMisses
-                + " lastRefusal=" + lastRefusal;
+                + " terrainJ=" + excavatedJoules + " lastRefusal=" + lastRefusal;
     }
 
     /** The highest pressure a column is loaded with: twice the strongest yield the profiles can name. */

@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
 public final class FileContactSliceJournal implements ContactSliceJournal {
 
     /** The format's version; a newer one is set aside, never guessed at. */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
     /** Bound the encoded episode, two full queues, receipt and checksum before reading. */
     public static final int MAX_BYTES = 640 * 1024;
 
@@ -188,7 +188,8 @@ public final class FileContactSliceJournal implements ContactSliceJournal {
         Key key = entry.key();
         text.append("slice ").append(key.generation()).append(' ').append(key.ordinal()).append(' ')
                 .append(key.slice()).append('\n');
-        text.append("world ").append(entry.worldShare()).append('\n');
+        text.append("world ").append(entry.worldShare()).append(' ').append(entry.worldStage()).append(' ')
+                .append(entry.worldConsumed()).append('\n');
         text.append("settled ").append(entry.ackVersion()).append(' ').append(entry.settledTick()).append('\n');
         share(text, "a", entry.a());
         entry.b().ifPresent(b -> share(text, "b", b));
@@ -217,12 +218,13 @@ public final class FileContactSliceJournal implements ContactSliceJournal {
             int at = 0;
             String[] header = fields(lines[at++], HEADER, 2);
             int version = Integer.parseInt(header[1]);
-            if (version != VERSION && version != 1) {
+            if (version > VERSION || version < 1) {
                 throw new IOException("journal version " + version + ", this build reads " + VERSION);
             }
             String[] slice = fields(lines[at++], "slice", 4);
             Key key = new Key(Long.parseLong(slice[1]), Long.parseLong(slice[2]), Long.parseLong(slice[3]));
-            long world = Long.parseLong(fields(lines[at++], "world", 2)[1]);
+            String[] terrain = fields(lines[at++], "world", version >= 3 ? 4 : 2);
+            long world = Long.parseLong(terrain[1]);
             String[] settled = fields(lines[at++], "settled", 3);
             Share a = share(fields(lines[at++], "a", 7));
             Optional<Share> b = Optional.empty();
@@ -246,7 +248,8 @@ public final class FileContactSliceJournal implements ContactSliceJournal {
                 throw new IOException("trailing text after end");
             }
             return new Entry(key, a, b, world, Long.parseLong(settled[1]), Long.parseLong(settled[2]),
-                    checkpoint);
+                    checkpoint, version >= 3 ? Stage.valueOf(terrain[2]) : Stage.RESERVED,
+                    version >= 3 ? Long.parseLong(terrain[3]) : 0);
         } catch (ArrayIndexOutOfBoundsException truncated) {
             throw new IOException("truncated", truncated);
         } catch (IllegalArgumentException malformed) {

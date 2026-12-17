@@ -121,15 +121,15 @@ public interface ContactSliceJournal {
      *
      * @param key the slice
      * @param a A's share
-     * @param b B's share; empty when B is the world (its share is reserved and refused, never consumed here)
+     * @param b B's share; empty when B is the world
      * @param worldShare joules reserved for the world side (B terrain), {@code 0} otherwise
      * @param ackVersion the book version that holds the settlement, {@code -1} until acknowledged
      * @param settledTick the tick it was acknowledged, {@code -1} until then
      */
     record Entry(Key key, Share a, Optional<Share> b, long worldShare, long ackVersion, long settledTick,
-            Optional<EpisodeRecord> checkpoint) {
+            Optional<EpisodeRecord> checkpoint, Stage worldStage, long worldConsumed) {
         public Entry(Key key, Share a, Optional<Share> b, long worldShare, long ackVersion, long settledTick) {
-            this(key, a, b, worldShare, ackVersion, settledTick, Optional.empty());
+            this(key, a, b, worldShare, ackVersion, settledTick, Optional.empty(), Stage.RESERVED, 0);
         }
 
         public Entry {
@@ -144,6 +144,12 @@ public interface ContactSliceJournal {
             Objects.requireNonNull(key, "key");
             Objects.requireNonNull(a, "a");
             Objects.requireNonNull(b, "b");
+            Objects.requireNonNull(worldStage, "worldStage");
+            if (worldConsumed < 0 || worldConsumed > worldShare
+                    || worldStage != Stage.COMMITTED && worldConsumed != 0
+                    || worldStage != Stage.RESERVED && (worldShare == 0 || !a.committed())) {
+                throw new IllegalArgumentException("invalid world receipt");
+            }
             if (worldShare < 0 || b.isPresent() && worldShare != 0) {
                 throw new IllegalArgumentException("a world share belongs only to a terrain slice");
             }
@@ -159,7 +165,12 @@ public interface ContactSliceJournal {
         }
 
         public Entry checkpoint(EpisodeRecord record) {
-            return new Entry(key, a, b, worldShare, ackVersion, settledTick, Optional.of(record));
+            return new Entry(key, a, b, worldShare, ackVersion, settledTick, Optional.of(record),
+                    worldStage, worldConsumed);
+        }
+
+        public Entry world(Stage stage, long spent) {
+            return new Entry(key, a, b, worldShare, ackVersion, settledTick, checkpoint, stage, spent);
         }
 
         public boolean settled() {
@@ -172,16 +183,19 @@ public interface ContactSliceJournal {
 
         public Entry with(Share share) {
             if (share.ship().equals(a.ship())) {
-                return new Entry(key, share, b, worldShare, ackVersion, settledTick, checkpoint);
+                return new Entry(key, share, b, worldShare, ackVersion, settledTick, checkpoint,
+                        worldStage, worldConsumed);
             }
             if (b.isPresent() && b.get().ship().equals(share.ship())) {
-                return new Entry(key, a, Optional.of(share), worldShare, ackVersion, settledTick, checkpoint);
+                return new Entry(key, a, Optional.of(share), worldShare, ackVersion, settledTick, checkpoint,
+                        worldStage, worldConsumed);
             }
             throw new IllegalArgumentException(share.ship() + " is not a side of " + key.text());
         }
 
         public Entry settledAt(long version, long tick) {
-            return new Entry(key, a, b, worldShare, Math.max(0, version), tick, checkpoint);
+            return new Entry(key, a, b, worldShare, Math.max(0, version), tick, checkpoint,
+                    worldStage, worldConsumed);
         }
 
         /**
@@ -194,9 +208,14 @@ public interface ContactSliceJournal {
          */
         public Receipt receipt(SliceRef slice) {
             long consumedA = a.consumed();
-            long consumedB = b.map(Share::consumed).orElse(0L);
+            long consumedB = b.map(Share::consumed).orElse(worldConsumed);
             long refused = (a.stage().lost() ? a.reserved() : 0)
                     + b.map(side -> side.stage().lost() ? side.reserved() : 0L).orElse(0L);
+            // Terrain permits last only through this P8. After A may have committed, stale or ambiguous
+            // excavation work must not roll into a later hull wave or be applied to replacement terrain.
+            if (a.stage().touched()) {
+                refused += worldShare - worldConsumed;
+            }
             int calibration = Math.max(a.calibration(), b.map(Share::calibration).orElse(0));
             boolean committed = a.committed() || b.map(Share::committed).orElse(false);
             if (!committed && refused == 0) {

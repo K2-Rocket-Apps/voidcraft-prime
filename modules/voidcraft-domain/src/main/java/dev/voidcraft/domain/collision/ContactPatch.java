@@ -274,7 +274,7 @@ public final class ContactPatch {
         this.paths = List.copyOf(traces);
     }
 
-    private static List<Span> trace(Column column, ModelPoint entry, ModelVector normal) {
+    static List<Span> trace(Column column, ModelPoint entry, ModelVector normal) {
         BlockCell cell = column.exterior();
         requireInCell(entry.x(), cell.x());
         requireInCell(entry.y(), cell.y());

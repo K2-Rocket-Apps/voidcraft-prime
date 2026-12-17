@@ -36,6 +36,29 @@ class FileContactSliceJournalTest {
     }
 
     @Test
+    void aTerrainCommitAndAnInterruptedWriteBothPreventReplay() throws Exception {
+        var id = new dev.voidcraft.model.collision.EpisodeId(
+                new dev.voidcraft.model.space.DimensionKey("minecraft", "overworld"),
+                new ShipKey(7), Optional.empty(), 3, 18, 12, new dev.voidcraft.model.space.BlockCell(0, 0, 0));
+        var ref = new dev.voidcraft.domain.collision.ContactEpisodeBook.SliceRef(id, 1);
+        String input = "voidcraft-collision-slice 3\nslice 3 18 1\nworld 100 COMMITTED 60\n"
+                + "settled -1 -1\na 7 500 COMMITTED 500 2 1\nend\n";
+        var entry = FileContactSliceJournal.decode(input);
+        var journal = FileContactSliceJournal.open(directory);
+        journal.write(entry);
+        var receipt = journal.load().entries().get(0).receipt(ref);
+        assertEquals(500, receipt.consumedA());
+        assertEquals(60, receipt.consumedB());
+        assertEquals(40, receipt.refused());
+        var uncertain = FileContactSliceJournal.decode(input.replace("COMMITTED 60", "COMMITTING 0"));
+        assertEquals(100, uncertain.receipt(ref).refused());
+        assertEquals(0, uncertain.receipt(ref).consumedB());
+        var legacy = input.replace("slice 3\n", "slice 2\n").replace("100 COMMITTED 60", "0");
+        assertEquals(500, FileContactSliceJournal.decode(legacy).receipt(ref).consumedA());
+        assertThrows(IOException.class, () -> FileContactSliceJournal.decode(input.replace("60", "101")));
+    }
+
+    @Test
     void entriesRoundTripByteForByte() throws Exception {
         FileContactSliceJournal journal = FileContactSliceJournal.open(directory);
         journal.write(twoShip());
