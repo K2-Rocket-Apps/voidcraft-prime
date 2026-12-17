@@ -730,6 +730,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         });
         dev.voidcraft.bootstrap.drone.SurvivalDroneBays.listen(() -> survivalDroneBays);
+        dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot.register();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);

@@ -1,33 +1,21 @@
 package dev.voidcraft.adapter.fabric.client.terrain;
 
+import dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot;
 import dev.voidcraft.client.terrain.TerrainLodMesh.Sample;
 import dev.voidcraft.client.terrain.TerrainLodMesh.Surface;
-import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.QuartPos;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
-import net.minecraft.world.level.levelgen.RandomState;
 
 /** Base worldgen data only. No Level, chunk, region I/O or ticket is retained by the sampling worker. */
-record LocalTerrainSource(NoiseBasedChunkGenerator generator, LevelHeightAccessor height, RandomState random) implements Surface {
-    static LocalTerrainSource capture(IntegratedServer server) {
-        ServerLevel level = server.overworld();
-        if (!(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator)) {
-            return null;
-        }
-        return new LocalTerrainSource(generator, LevelHeightAccessor.create(level.getMinBuildHeight(), level.getHeight()),
-                level.getChunkSource().randomState());
-    }
-
+record LocalTerrainSource(IntegratedTerrainSnapshot inputs) implements Surface {
     @Override
     public Sample sample(int x, int z) {
-        int y = generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, height, random);
+        var generator = inputs.generator();
+        int y = generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, inputs.height(), inputs.randomState());
         var holder = generator.getBiomeSource().getNoiseBiome(
-                QuartPos.fromBlock(x), QuartPos.fromBlock(y), QuartPos.fromBlock(z), random.sampler());
+                QuartPos.fromBlock(x), QuartPos.fromBlock(y), QuartPos.fromBlock(z), inputs.randomState().sampler());
         Biome biome = holder.value();
         int colour;
         if (y <= generator.getSeaLevel()) {

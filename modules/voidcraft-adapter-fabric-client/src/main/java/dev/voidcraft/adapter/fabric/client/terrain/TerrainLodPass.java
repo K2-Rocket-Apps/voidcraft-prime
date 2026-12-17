@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot;
 import dev.voidcraft.client.graphics.TerrainLodSettings;
 import dev.voidcraft.client.terrain.TerrainLodMesh;
 import dev.voidcraft.client.terrain.TerrainLodPlan;
@@ -21,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -73,7 +73,6 @@ public final class TerrainLodPass {
     private final double[] depthRange = new double[2];
     private TerrainLodSettings settings = TerrainLodSettings.defaults();
     private ClientLevel level;
-    private CompletableFuture<LocalTerrainSource> sourceRequest;
     private LocalTerrainSource source;
     private View view;
     private TerrainLodPlan plan;
@@ -117,32 +116,16 @@ public final class TerrainLodPass {
             return;
         }
         if (!eligible(client)) {
-            if (sourceRequest != null || source != null) {
+            if (source != null) {
                 reset();
                 level = client.level;
             }
             return;
         }
-        if (sourceRequest == null) {
-            var server = client.getSingleplayerServer();
-            if (server == null) {
-                return;
-            }
-            var response = new CompletableFuture<LocalTerrainSource>();
-            sourceRequest = response;
-            server.execute(() -> {
-                try {
-                    response.complete(LocalTerrainSource.capture(server));
-                } catch (RuntimeException failure) {
-                    response.completeExceptionally(failure);
-                }
-            });
-        }
-        if (source == null && sourceRequest.isDone()) {
-            try {
-                source = sourceRequest.join();
-            } catch (RuntimeException failure) {
-                disable(failure);
+        if (source == null) {
+            var snapshot = IntegratedTerrainSnapshot.forServer(client.getSingleplayerServer());
+            if (snapshot != null) {
+                source = new LocalTerrainSource(snapshot);
             }
         }
     }
@@ -435,7 +418,6 @@ public final class TerrainLodPass {
         plan = null;
         view = null;
         source = null;
-        sourceRequest = null;
         level = null;
         failed = false;
     }

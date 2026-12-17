@@ -17,6 +17,9 @@ probe="${client_src}/bridge/TerrainFlightProbe.java"
 [[ ! -e "${fixture}" && ! -e "${probe}" ]] || exit 1
 cp "${bootstrap}" "${out}/bootstrap-backup"
 mkdir -p run/config
+if [[ -f run/screenshots/terrain-flight-final.png ]]; then
+    mv run/screenshots/terrain-flight-final.png "${out}/previous-frame.png"
+fi
 for file in options.txt config/voidcraft-graphics.json; do
     [[ ! -f "run/${file}" ]] || cp "run/${file}" "${out}/${file##*/}.backup"
 done
@@ -101,10 +104,10 @@ if [[ -n "${video_pid}" ]]; then
     video_pid=
 fi
 rg 'TERRAIN FLIGHT|ASCENTTOUR WATCH' "${out}/client.log" > "${out}/flight.txt"
+wait "${run_pid}"
+run_pid=
 if [[ -s run/screenshots/terrain-flight-final.png ]]; then
     cp run/screenshots/terrain-flight-final.png "${out}/"
 fi
-wait "${run_pid}"
-run_pid=
 mv run/saves/terrain-lod-flight "${out}/save"
 cat "${out}/flight.txt"
