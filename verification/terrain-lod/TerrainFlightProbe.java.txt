@@ -1,0 +1,96 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import com.mojang.blaze3d.platform.GlStateManager;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.client.Minecraft;
+import org.lwjgl.opengl.GL11;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Measures the existing ascent fixture using actual rendered frames and integrated server ticks. */
+final class TerrainFlightProbe {
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/terrain-flight");
+    private static final int WINDOW_SECONDS = 12;
+    private static final int START_Y = Integer.parseInt(System.getenv().getOrDefault("TERRAIN_FLIGHT_Y", "780"));
+    private static final AtomicLong SERVER_TICKS = new AtomicLong();
+    private static final long[] TIMES = new long[20_000];
+    private static long started;
+    private static long firstServerTick;
+    private static long lastFrame;
+    private static int count;
+    private static long rssHighKiB;
+    private static double firstY;
+    private static double lastY;
+    private static boolean finished;
+
+    private TerrainFlightProbe() {
+    }
+
+    static void register() {
+        WorldRenderEvents.END.register(ctx -> {
+            if (started != 0 && !finished && !RenderPass.secondary()) {
+                long now = System.nanoTime();
+                if (lastFrame != 0 && count < TIMES.length) {
+                    TIMES[count++] = now - lastFrame;
+                }
+                lastFrame = now;
+            }
+        });
+        ServerTickEvents.END_SERVER_TICK.register(server -> SERVER_TICKS.incrementAndGet());
+    }
+
+    static boolean observe(Minecraft client, boolean helmPresent) {
+        if (finished || !helmPresent || !HelmFlightView.chasing() || client.player == null) {
+            return false;
+        }
+        long now = System.nanoTime();
+        if (started == 0) {
+            firstY = client.player.getY();
+            if (firstY < START_Y) {
+                return false;
+            }
+            firstServerTick = SERVER_TICKS.get();
+            LOG.info("TERRAIN FLIGHT START y={} renderer={} view={} simulation={}",
+                    firstY, GlStateManager._getString(GL11.GL_RENDERER),
+                    client.options.getEffectiveRenderDistance(), client.options.simulationDistance().get());
+            started = now;
+        }
+        lastY = client.player.getY();
+        rssHighKiB = Math.max(rssHighKiB, rssKiB());
+        double seconds = (now - started) * 1e-9;
+        if (seconds < WINDOW_SECONDS || count == 0) {
+            return false;
+        }
+        finished = true;
+        Arrays.sort(TIMES, 0, count);
+        double frameSeconds = Arrays.stream(TIMES, 0, count).sum() / 1e9;
+        double tps = (SERVER_TICKS.get() - firstServerTick) / seconds;
+        LOG.info(String.format(Locale.ROOT,
+                "TERRAIN FLIGHT RESULT frames=%d fps=%.2f p50ms=%.2f p95ms=%.2f p99ms=%.2f "
+                + "ramPeakMiB=%.1f serverTPS=%.2f startY=%.1f endY=%.1f",
+                count, count / frameSeconds, ms(0.50), ms(0.95), ms(0.99), rssHighKiB / 1024.0,
+                tps, firstY, lastY));
+        return true;
+    }
+
+    private static double ms(double percentile) {
+        return TIMES[(int) Math.ceil(count * percentile) - 1] / 1e6;
+    }
+
+    private static long rssKiB() {
+        try (var lines = Files.lines(Path.of("/proc/self/status"))) {
+            return lines.filter(line -> line.startsWith("VmRSS:")).mapToLong(line ->
+                    Long.parseLong(line.substring(6).trim().split("\\s+")[0])).findFirst().orElse(0);
+        } catch (IOException unavailable) {
+            return 0;
+        }
+    }
+}

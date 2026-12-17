@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Installs the repository's ascent harness with a fixed seed, altitude and observation window.
+# Run from an isolated development checkout with no other Gradle tasks using its output.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "${here}/../.." && pwd)"
+out="$(realpath -m "${1:?usage: flight.sh OUTPUT_DIRECTORY VANILLA_CHUNKS LOD_CHUNKS}")"
+vanilla="${2:?vanilla view distance}"
+lod="${3:?LOD distance (0 for baseline)}"
+mkdir -p "${out}"
+cd "${root}"
+client_src=modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client
+bootstrap="${client_src}/VoidcraftClientBootstrap.java"
+fixture="${client_src}/bridge/PlanetAscentTour.java"
+probe="${client_src}/bridge/TerrainFlightProbe.java"
+[[ ! -e "${fixture}" && ! -e "${probe}" ]] || exit 1
+cp "${bootstrap}" "${out}/bootstrap-backup"
+mkdir -p run/config
+for file in options.txt config/voidcraft-graphics.json; do
+    [[ ! -f "run/${file}" ]] || cp "run/${file}" "${out}/${file##*/}.backup"
+done
+run_pid=
+video_pid=
+
+cleanup() {
+    if [[ -n "${video_pid}" ]]; then kill -INT "${video_pid}" 2>/dev/null || true; fi
+    if [[ -n "${run_pid}" ]]; then kill -TERM -- "-${run_pid}" 2>/dev/null || true; fi
+    cp "${out}/bootstrap-backup" "${bootstrap}"
+    rm -f "${out}/bootstrap-backup" "${fixture}" "${probe}"
+    for file in options.txt config/voidcraft-graphics.json; do
+        if [[ -f "${out}/${file##*/}.backup" ]]; then
+            mv "${out}/${file##*/}.backup" "run/${file}"
+        else
+            rm -f "run/${file}"
+        fi
+    done
+}
+trap cleanup EXIT
+if [[ -d run/saves/terrain-lod-flight ]]; then
+    echo "Move the previous terrain-lod-flight save out of run/saves before retrying." >&2
+    exit 1
+fi
+python3 "${here}/prepare-fixture.py" "${here}/../planet-ascent-helm/PlanetAscentTour.java.txt" "${fixture}"
+cp "${here}/TerrainFlightProbe.java.txt" "${probe}"
+python3 - "${bootstrap}" <<'PY'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+source = path.read_text()
+anchor = "        ClientTickEvents.END_CLIENT_TICK.register(client -> {"
+assert anchor in source
+path.write_text(source.replace(anchor,
+    "        dev.voidcraft.adapter.fabric.client.bridge.PlanetAscentTour.register();\n" + anchor, 1))
+PY
+cat > run/options.txt <<OPTIONS
+onboardAccessibility:false
+pauseOnLostFocus:false
+guiScale:2
+renderDistance:${vanilla}
+simulationDistance:5
+enableVsync:false
+maxFps:260
+tutorialStep:none
+OPTIONS
+python3 - "${lod}" <<'PY'
+import json
+from pathlib import Path
+import sys
+Path("run/config/voidcraft-graphics.json").write_text(json.dumps({
+    "schemaVersion": 1, "selected": "custom", "lastNamed": "medium",
+    "profile": {"viewscreenWidth": 1280, "viewscreenHeight": 720,
+                "motes": True, "sunlight": True, "workSharePercent": 7},
+    "terrainLod": {"chunks": int(sys.argv[1]), "gpuMiB": 32, "uploadsPerFrame": 2,
+                   "pendingMeshes": 16, "drawsPerFrame": 640},
+}))
+PY
+export ASCENT_MODE=view
+export ALSOFT_DRIVERS="${ALSOFT_DRIVERS:-null}"
+export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
+setsid "${TERRAIN_GRADLE:-./gradlew}" runClient --console=plain -Dvoidcraft.devCommands=true ${TERRAIN_GRADLE_FLAGS:-} \
+    > "${out}/client.log" 2>&1 &
+run_pid=$!
+deadline=$((SECONDS + ${TERRAIN_TIMEOUT:-600}))
+while ! rg -q 'ASCENTTOUR DONE terrain flight' "${out}/client.log"; do
+    if ! kill -0 "${run_pid}" 2>/dev/null || (( SECONDS >= deadline )); then
+        tail -60 "${out}/client.log" >&2
+        exit 1
+    fi
+    if [[ "${TERRAIN_VIDEO:-0}" == 1 && -z "${video_pid}" ]] && rg -q 'TERRAIN FLIGHT START' "${out}/client.log"; then
+        ffmpeg -nostdin -loglevel warning -f x11grab -thread_queue_size 128 -framerate 24 -video_size 960x540 \
+            -i "${DISPLAY}" -c:v libx264 -threads 1 -preset ultrafast -pix_fmt yuv420p "${out}/endeavour.mp4" \
+            > "${out}/capture.log" 2>&1 &
+        video_pid=$!
+    fi
+    sleep 0.4
+done
+if [[ -n "${video_pid}" ]]; then
+    kill -INT "${video_pid}" 2>/dev/null || true
+    wait "${video_pid}" || true
+    video_pid=
+fi
+rg 'TERRAIN FLIGHT|ASCENTTOUR WATCH' "${out}/client.log" > "${out}/flight.txt"
+if [[ -s run/screenshots/terrain-flight-final.png ]]; then
+    cp run/screenshots/terrain-flight-final.png "${out}/"
+fi
+wait "${run_pid}"
+run_pid=
+mv run/saves/terrain-lod-flight "${out}/save"
+cat "${out}/flight.txt"
