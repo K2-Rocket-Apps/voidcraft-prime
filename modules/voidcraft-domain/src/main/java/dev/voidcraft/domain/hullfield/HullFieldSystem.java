@@ -330,6 +330,7 @@ public final class HullFieldSystem
         final LinkedHashMap<ComponentKey, Device> devices = new LinkedHashMap<>();
         long coverageShell = -1;
         String coverageEmitters = "";
+        final Emitter[] covering = new Emitter[MAX_COVERING_EMITTERS];
         final HashMap<BlockCell, Long> coverMask = new HashMap<>();
         final EnumMap<ShieldRegion, Map<Long, Integer>> maskCounts = new EnumMap<>(ShieldRegion.class);
         StealthMode mode = StealthMode.OFF;
@@ -759,6 +760,7 @@ public final class HullFieldSystem
         state.coverageShell = generation;
         state.coverageEmitters = signature.toString();
         state.coverMask.clear();
+        java.util.Arrays.fill(state.covering, null);
         for (Map<Long, Integer> counts : state.maskCounts.values()) {
             counts.clear();
         }
@@ -787,6 +789,7 @@ public final class HullFieldSystem
             List<BlockCell> reach = exterior.within(emitter.cell, emitter.tuning.coverageRadiusBlocks());
             emitter.covered = new HashSet<>(reach);
             emitter.coveredCells = reach.size();
+            state.covering[emitter.slot] = emitter;
             long bit = 1L << emitter.slot;
             for (BlockCell cell : reach) {
                 state.coverMask.merge(cell, bit, (a, b) -> a | b);
@@ -1326,6 +1329,56 @@ public final class HullFieldSystem
             }
         }
         return Optional.ofNullable(best);
+    }
+
+    /**
+     * C7. The most a collision can draw at this exact exterior cell. Never search for a nearby plate or let a
+     * breach field stop a body. Walk only the set bits in the cached coverage mask. The strongest live projector
+     * limits access to the section reserve by delivered polarization power and present component integrity.
+     */
+    public Optional<PlannedFieldImpact> collisionCapacity(ShipHandle ship, BlockCell cell, TickStamp tick) {
+        Ship state = ships.get(ship.ship());
+        if (state == null || !state.handle.equals(ship) || !state.polarize) {
+            return Optional.empty();
+        }
+        long mask = state.coverMask.getOrDefault(cell, 0L);
+        if (mask == 0) {
+            return Optional.empty();
+        }
+        var shell = ports.shells().shell(ship.ship()).orElse(null);
+        if (shell == null || shell.generation() != state.coverageShell || !shell.isExterior(cell)) {
+            return Optional.empty();
+        }
+        ShieldRegion region = shell.sectionOf(cell);
+        Section section = state.sections.get(region);
+        if (section.charge < 1 || section.capacity <= 0) {
+            return Optional.empty();
+        }
+        double strength = 0;
+        while (mask != 0 && strength < 1) {
+            Emitter emitter = state.covering[Long.numberOfTrailingZeros(mask)];
+            mask &= mask - 1;
+            if (!emitter.online() || !(emitter.polarizationServed > 0) || emitter.activationTick < 0
+                    || (tick.tick() - emitter.activationTick) * SPREAD_BLOCKS_PER_TICK + 0.5
+                            < distance(emitter.cell, cell)) {
+                continue;
+            }
+            var current = ports.components().get(emitter.key, ship.ship());
+            if (!current.isAvailable()) {
+                continue;
+            }
+            var record = current.orElseThrow();
+            if (operational(record) && record.placement().cell().equals(emitter.cell)
+                    && HullFieldTypes.tuningOf(record).orElse(null) == emitter.tuning) {
+                strength = Math.max(strength, emitter.polarizationServed * record.health().current()
+                        / record.health().maximum());
+            }
+        }
+        int available = (int) Math.floor(section.charge * strength);
+        boolean stealthed = state.phase == StealthPhase.ENGAGING || state.phase == StealthPhase.ACTIVE
+                || state.phase == StealthPhase.DISENGAGING;
+        return available <= 0 ? Optional.empty() : Optional.of(new PlannedFieldImpact(ship, cell.centreInModel(),
+                Optional.of(region), Optional.empty(), section.charge, available, stealthed));
     }
 
     /** Whether the spreading energy of some online emitter has reached a covered cell. */

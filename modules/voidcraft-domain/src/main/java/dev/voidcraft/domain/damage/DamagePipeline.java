@@ -389,7 +389,7 @@ public final class DamagePipeline {
         if (patch.deferred()) {
             return DamageResult.unavailable(contactFault(ship, patch.stop(), Optional.empty()));
         }
-        if (patch.changes().isEmpty() && patch.shocks().isEmpty()) {
+        if (patch.changes().isEmpty() && patch.shocks().isEmpty() && patch.absorption().isEmpty()) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, ship, "CONTACT_READ_ONLY"));
         }
         if (patch.scannedCells() > config.maxScanCellsPerHit()
@@ -441,7 +441,8 @@ public final class DamagePipeline {
                 : StructuralPartition.observe(cell -> hull.sample(cell).map(BlockSample::solid),
                         emptied, config.partitionVisitBudget()).orElseThrow();
         int eu = request.hullEnergy();
-        EnergyAccount account = new EnergyAccount(eu, 0, 0, eu, 0, eu, 0, 0);
+        int absorbed = patch.absorption().stream().mapToInt(debit -> debit.eu()).sum();
+        EnergyAccount account = new EnergyAccount(Math.addExact(eu, absorbed), 0, 0, eu, 0, eu, 0, 0, absorbed);
         long sequence = damageState.nextAttemptSequence(ship.ship());
         var plan = new DamagePlan(DamagePlan.SCHEMA_VERSION, ship, sequence, sequence, DamageKind.CONTACT,
                 patch.causeRef(), mutations, strikes, integrity, List.copyOf(affectedMaterials), account, split,
@@ -625,7 +626,7 @@ public final class DamagePipeline {
         long nextVersion = Math.incrementExact(previousVersion);
         DamageCommit committed = new DamageCommit(plan, tick, DamageFanOut.topics(plan), plan.split());
         try {
-            if (contactInvalidations == null) {
+            if (contactInvalidations == null || plan.dirtyCells().isEmpty()) {
                 applyPlan(plan, tick, undo);
             } else {
                 var invalidation = invalidationFor(committed, nextVersion).orElseThrow();

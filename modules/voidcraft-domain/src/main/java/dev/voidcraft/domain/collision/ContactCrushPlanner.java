@@ -8,7 +8,9 @@ import dev.voidcraft.domain.collision.ContactEpisodeBook.SliceRef;
 import dev.voidcraft.domain.damage.MechanicalCellDamage;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog.Barrier;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog.Deformable;
+import dev.voidcraft.domain.hullfield.HullFieldSystem;
 import dev.voidcraft.domain.surface.SurfaceCellState;
+import dev.voidcraft.model.collision.CollisionCalibration;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.collision.EpisodeRecord;
@@ -162,6 +164,8 @@ public final class ContactCrushPlanner {
     private final MechanicalCellDamage mechanical;
     private final SupportWeight support;
     private final Backing backing;
+    private final java.util.function.Supplier<Optional<HullFieldSystem>> fields;
+    private final java.util.function.Supplier<Optional<CollisionCalibration>> calibration;
 
     public ContactCrushPlanner(ContactCrushView view, MechanicalCellDamage mechanical) {
         this(view, mechanical, (patch, column, cell) -> 1);
@@ -173,6 +177,15 @@ public final class ContactCrushPlanner {
 
     public ContactCrushPlanner(ContactCrushView view, MechanicalCellDamage mechanical, SupportWeight support,
             Backing backing) {
+        this(view, mechanical, support, backing, Optional::empty, Optional::empty);
+    }
+
+    /** Re-read the server calibration and field attachment once per slice, including after a config reload. */
+    public ContactCrushPlanner(ContactCrushView view, MechanicalCellDamage mechanical, SupportWeight support,
+            Backing backing, java.util.function.Supplier<Optional<HullFieldSystem>> fields,
+            java.util.function.Supplier<Optional<CollisionCalibration>> calibration) {
+        this.fields = Objects.requireNonNull(fields);
+        this.calibration = Objects.requireNonNull(calibration);
         this.view = Objects.requireNonNull(view);
         this.mechanical = Objects.requireNonNull(mechanical);
         this.support = Objects.requireNonNull(support);
@@ -362,6 +375,7 @@ public final class ContactCrushPlanner {
         private final Cursor before;
         private final Limits limits;
         private final TickStamp tick;
+        private final ContactPolarization polarization;
         private List<Allocation> wave;
         private List<Head> nextWave;
         private final List<Change> changes = new ArrayList<>();
@@ -378,6 +392,7 @@ public final class ContactCrushPlanner {
             this.before = before;
             this.limits = limits;
             this.tick = tick;
+            this.polarization = new ContactPolarization(fields.get(), calibration.get());
             this.wave = before.wave.isEmpty() ? apportion(before.patch, before.nextWave, before.normal) : before.wave;
             this.nextWave = before.wave.isEmpty() ? new ArrayList<>() : new ArrayList<>(before.nextWave);
             this.position = before.position;
@@ -455,8 +470,14 @@ public final class ContactCrushPlanner {
                 var load = new MechanicalWork.Load(before.patch.scrape() ? MechanicalWork.Mode.SHEAR
                         : MechanicalWork.Mode.COMPRESSION, MechanicalWork.Loading.DYNAMIC,
                         area * before.patch.pressurePa() / supported, area);
+                long offer = Math.min(allocation.work(), remaining);
+                Optional<ContactPolarization.Debit> absorption = head.offset() == 0 && head.expected() == null
+                        && !before.patch.transmitted()
+                        && cellData.surface() == SurfaceCellState.EXTERIOR
+                        ? polarization.preview(before.patch.target(), cell, sample, offer, tick) : Optional.empty();
+                long absorbed = absorption.map(ContactPolarization.Debit::joules).orElse(0L);
                 var prediction = mechanical.plan(before.patch.target().ship(), cell, sample, false, load,
-                        new Joules(Math.min(allocation.work(), remaining)));
+                        new Joules(offer - absorbed));
                 if (prediction.contact() == Barrier.NO_CONTACT) {
                     if (head.offset() == 0 && !before.reconciled) {
                         return stopped(slice, before, Stop.CHANGED_PROFILE, scanned, limits);
@@ -488,6 +509,12 @@ public final class ContactCrushPlanner {
                                 ? new Expected(remnant.type(), null) : new Expected(sample.type(), sample);
                         nextWave.add(new Head(head.column(), head.offset(), expected));
                     }
+                }
+                // Only accept a debit after the mutation budget admitted this entire cell.
+                if (prediction.contact() != Barrier.NO_CONTACT && absorption.isPresent()) {
+                    polarization.accept(absorption.get());
+                    remaining -= absorbed;
+                    progress = true;
                 }
                 position++;
             }
@@ -524,7 +551,7 @@ public final class ContactCrushPlanner {
                     before.reconciled, completeWave ? List.of() : wave, completeWave ? 0 : position, nextWave,
                     !completeWave && progress, exits, stops);
             return new ContactDamagePlan(slice, before.revision, changes, next, before.normal, stop, scanned, limits,
-                    exits, stops);
+                    exits, stops, polarization.debits());
         }
     }
 

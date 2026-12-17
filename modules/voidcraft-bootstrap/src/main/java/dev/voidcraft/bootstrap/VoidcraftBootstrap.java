@@ -1334,7 +1334,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // The engine passes the target and witnessed counterpart to the collision claim policy
         // before sampling. The resident view adds structural and material validation.
         damage.useContactView(ContactCrushView.resident(ships.directory(), surfaceIndex, collisionGeometry, registry,
-                (ship, cell) -> true), new MechanicalMaterialCatalog(discoveryCatalog));
+                (ship, cell) -> true), new MechanicalMaterialCatalog(discoveryCatalog),
+                () -> collisionConfig().calibration());
         damage.addCommitObserver(new DamageCommitObserver() {
             @Override
             public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
@@ -1403,9 +1404,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             }
                             // Issue #672 (C5): the bubble is a barrier now. A crash reaches this hull unless the
                             // bubble is holding that very hull off; it never holds terrain off.
-                            Optional<String> polarized = crushEngine.contactPolarizationUp(ship.ship());
-                            if (polarized.isPresent() || against.isEmpty()) {
-                                return polarized;
+                            if (against.isEmpty()) {
+                                return Optional.empty();
                             }
                             return barrier.holds(ship.ship(), against.get().ship(), ships.tick().tick())
                                     ? Optional.of("shield") : Optional.empty();

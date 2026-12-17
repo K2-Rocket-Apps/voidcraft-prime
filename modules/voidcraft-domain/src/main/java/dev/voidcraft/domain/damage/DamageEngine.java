@@ -1,6 +1,9 @@
 package dev.voidcraft.domain.damage;
 
 import dev.voidcraft.domain.collision.ContactCrushView;
+import dev.voidcraft.domain.collision.ContactPolarization;
+import dev.voidcraft.domain.hullfield.HullFieldSystem;
+import dev.voidcraft.model.collision.CollisionCalibration;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.BoundedInvalidationQueue;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -267,12 +270,18 @@ public final class DamageEngine implements ShipLifecycleListener {
 
     /** Installs authoritative resident material/revision reads. The collision producer owns planning. */
     public void useContactView(ContactCrushView view, MechanicalMaterialCatalog mechanical) {
+        useContactView(view, mechanical, () -> Optional.of(CollisionCalibration.SURVIVAL_DEFAULT));
+    }
+
+    /** The server supplies its current operator calibration on each contact preview. */
+    public void useContactView(ContactCrushView view, MechanicalMaterialCatalog mechanical,
+            java.util.function.Supplier<Optional<CollisionCalibration>> calibration) {
         contactInputs = Optional.of(new ContactInputs(Objects.requireNonNull(view, "view"),
                 new MechanicalCellDamage(mechanical, materials, state)));
         // Issue #677 (D1): the production planner reads each contact cell's bounded local support.
         contactPlanner = contactInputs.map(inputs -> new dev.voidcraft.domain.collision.ContactCrushPlanner(
                 inputs.view(), inputs.mechanical(), (patch, column, cell) -> 1,
-                new dev.voidcraft.domain.collision.LocalSupport()));
+                new dev.voidcraft.domain.collision.LocalSupport(), () -> hullFields, calibration));
     }
 
     /**
@@ -284,40 +293,13 @@ public final class DamageEngine implements ShipLifecycleListener {
         return contactPlanner;
     }
 
-    /**
-     * Issue #651 (B4): whether a defensive layer a contact would have to pass is up on this ship: a shield face that
-     * is enabled, not collapsed and holds charge, or hull polarization. Ground-crash damage is gated off while it is,
-     * because shield-against-body (#672) and polarization under impact (#674) are not in this build; a crash must not
-     * silently bypass either.
-     *
-     * @param ship the ship
-     * @return the layer that is up, or empty when contact would meet bare hull
-     */
+    /** The legacy shield gate. Polarization is a local layer of the crush plan itself. */
     public Optional<String> contactDefenseUp(ShipKey ship) {
         var snapshot = shields.snapshot(Objects.requireNonNull(ship, "ship")).value();
         if (snapshot.isPresent() && snapshot.get().regionList().stream()
                 .anyMatch(face -> !face.emitters().isEmpty() && face.capacity() > 0 && face.enabled()
                         && !face.collapsed() && face.charge() > 0)) {
             return Optional.of("shield");
-        }
-        if (hullFields.isPresent() && hullFields.get().polarizationPermille(ship) > 0) {
-            return Optional.of("hull polarization");
-        }
-        return Optional.empty();
-    }
-
-    /**
-     * Issue #672 (C5): hull polarization alone, for a contact a kinetic shield has already judged. With the
-     * {@code kineticShields} gate on, a raised bubble no longer stops a crash by being up: it either held the other
-     * hull off (and the collision code knows) or it did not.
-     *
-     * @param ship the hull
-     * @return {@code "hull polarization"} while the hull is polarized, else empty
-     */
-    public Optional<String> contactPolarizationUp(ShipKey ship) {
-        Objects.requireNonNull(ship, "ship");
-        if (hullFields.isPresent() && hullFields.get().polarizationPermille(ship) > 0) {
-            return Optional.of("hull polarization");
         }
         return Optional.empty();
     }
@@ -363,12 +345,14 @@ public final class DamageEngine implements ShipLifecycleListener {
             return admitted;
         }
         DamagePlan plan = admitted.orElseThrow();
-        BlockRegion region = plan.dirtyRegion().orElseThrow();
-        if (!canReserveDamageRegion(ship.ship(), region)) {
-            pipeline.abandon(plan);
-            return DamageResult.unavailable(DamageFault.of(DamageFaultCode.TOPOLOGY_DEFERRED, ship));
+        if (plan.dirtyRegion().isPresent()) {
+            BlockRegion region = plan.dirtyRegion().orElseThrow();
+            if (!canReserveDamageRegion(ship.ship(), region)) {
+                pipeline.abandon(plan);
+                return DamageResult.unavailable(DamageFault.of(DamageFaultCode.TOPOLOGY_DEFERRED, ship));
+            }
+            contactReservations.put(ship.ship(), region);
         }
-        contactReservations.put(ship.ship(), region);
         pendingContacts.put(ship.ship(), new PendingContact(plan, request));
         return admitted;
     }
@@ -394,7 +378,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         }
         BlockRegion region = contactReservations.remove(key);
         pendingContacts.remove(key);
-        if (!canReserveDamageRegion(key, region)) {
+        if (region != null && !canReserveDamageRegion(key, region)) {
             pipeline.abandon(plan);
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.TOPOLOGY_DEFERRED, ship));
         }
@@ -405,7 +389,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                     DamageFaultCode.INVALID_HIT, ship, "CONTACT_FRAME_UNAVAILABLE"));
         }
         long feedbackBefore = pipeline.publicationFailures();
-        var committed = pipeline.commitContact(plan, tick, invalidations);
+        var committed = commitContactLayers(pipeline, pending);
         if (!committed.isAvailable()) {
             return committed;
         }
@@ -439,13 +423,68 @@ public final class DamageEngine implements ShipLifecycleListener {
         }
         BlockRegion region = contactReservations.remove(key);
         try {
-            if (!canReserveDamageRegion(key, region)) {
+            if (region != null && !canReserveDamageRegion(key, region)) {
                 return Optional.of(DamageFault.of(DamageFaultCode.TOPOLOGY_DEFERRED, plan.ship()));
             }
         } finally {
-            contactReservations.put(key, region);
+            if (region != null) {
+                contactReservations.put(key, region);
+            }
+        }
+        if (!currentFields(pending)) {
+            return Optional.of(DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, plan.ship(), "CONTACT_FIELD_CHANGED"));
         }
         return pipeline.preflightContact(plan, tick);
+    }
+
+    private boolean currentFields(PendingContact pending) {
+        for (var debit : pending.request().plan().absorption()) {
+            if (hullFields.isEmpty() || !hullFields.get().collisionCapacity(pending.plan().ship(), debit.cell(), tick)
+                    .filter(debit.capacity()::equals).isPresent()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Keep depletion reversible until the same admitted, journalled contact has committed its material work. */
+    private DamageResult<DamageCommit> commitContactLayers(DamagePipeline pipeline, PendingContact pending) {
+        var plan = pending.plan();
+        var debits = pending.request().plan().absorption();
+        if (debits.isEmpty()) {
+            return pipeline.commitContact(plan, tick, invalidations);
+        }
+        if (!currentFields(pending)) {
+            pipeline.abandon(plan);
+            return DamageResult.unavailable(DamageFault.of(
+                    DamageFaultCode.BUDGET_DEFERRED, plan.ship(), "CONTACT_FIELD_CHANGED"));
+        }
+        HullFieldSystem fields = hullFields.orElseThrow();
+        List<HullFieldSystem.ImpactTransaction> applied = new java.util.ArrayList<>();
+        boolean committed = false;
+        try {
+            for (var impact : ContactPolarization.impacts(debits)) {
+                var transaction = fields.applyImpactTransaction(impact);
+                if (transaction.isEmpty()) {
+                    pipeline.abandon(plan);
+                    return DamageResult.unavailable(DamageFault.of(
+                            DamageFaultCode.BUDGET_DEFERRED, plan.ship(), "CONTACT_FIELD_CHANGED"));
+                }
+                applied.add(transaction.get());
+            }
+            var result = pipeline.commitContact(plan, tick, invalidations);
+            committed = result.isAvailable();
+            if (committed) {
+                applied.forEach(fields::publishImpactTransaction);
+            }
+            return result;
+        } finally {
+            if (!committed) {
+                for (int i = applied.size() - 1; i >= 0; i--) {
+                    fields.rollbackImpactTransaction(applied.get(i));
+                }
+            }
+        }
     }
 
     /**

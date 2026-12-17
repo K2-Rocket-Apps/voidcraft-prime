@@ -52,9 +52,8 @@ import java.util.function.Supplier;
  *   back so its work returns to pending for the next tick.</li>
  * </ol>
  *
- * <p>A hull whose shield faces or hull polarization are up takes no ground-crash damage at all: the contact would
- * have to pass that layer, and shield-against-body (#672) and polarization under impact (#674) are later slices. The
- * request therefore always names both layers {@code NOT_CONSULTED}, truthfully, because nothing reaches them.
+ * <p>The legacy shield gate can refuse a crash. Hull polarization instead absorbs the covered columns' share
+ * inside the contact transaction.
  *
  * <p>Nothing here applies damage without {@link CollisionGate#SHIP_TERRAIN_DAMAGE}, the dimension's switch and a
  * configured calibration: a refused conversion plans nothing and reserves nothing. The pressure each column is loaded
@@ -81,7 +80,7 @@ public final class GroundCrashDriver {
 
         /**
          * @param ship the crashed hull
-         * @return the defensive layer that is up (a charged shield face, hull polarization), empty for bare hull
+         * @return the shield barrier preventing contact, empty when the hull is reachable
          */
         Optional<String> defenseUp(ShipHandle ship);
 
@@ -395,9 +394,7 @@ public final class GroundCrashDriver {
         }
         Optional<String> defense = damage.defenseUp(episode.a(), Optional.empty());
         if (defense.isPresent()) {
-            // Shield-against-body (#672) and polarization under impact (#674) are later slices. Until they land, a
-            // crash into a raised defense deals nothing rather than reaching the hull through it.
-            lastRefusal = defense.get() + " up: contact through it is #672/#674";
+            lastRefusal = defense.get() + " up: contact blocked";
             book.refusePending(episode.id());
             finish(episode.id(), now, "gated: " + defense.get() + " up", 0);
             return;
@@ -497,7 +494,7 @@ public final class GroundCrashDriver {
             finish(episode.id(), now, "front checkpoint capacity exceeded", 0);
             return;
         }
-        var converted = energy.convert(plan.spent(), CollisionLayerKind.MATERIAL);
+        var converted = energy.convert(plan.materialWork(), CollisionLayerKind.MATERIAL);
         if (!(converted instanceof MechanicalToGameEnergy.Converted grant)) {
             lastRefusal = ((MechanicalToGameEnergy.Refused) converted).reason();
             return;
@@ -642,8 +639,8 @@ public final class GroundCrashDriver {
                     committedSlices++;
                     committedJoules += result.consumedA();
                     crushedCells += cells;
-                    record(now, slice.episode(), "committed " + result.detail(), result.consumedA(), slice.eu(),
-                            cells);
+                    record(now, slice.episode(), "committed " + result.detail(), result.consumedA(),
+                            slice.damage().energy().incoming(), cells);
                     if (slice.contact().patch().scrape()) {
                         slideSpent.merge(slice.episode(), result.consumedA(), Long::sum);
                     }
@@ -688,7 +685,7 @@ public final class GroundCrashDriver {
 
             @Override
             public long eu() {
-                return slice.eu();
+                return slice.damage().energy().incoming();
             }
 
             @Override

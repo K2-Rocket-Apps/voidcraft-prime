@@ -24,6 +24,9 @@ import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.damage.MechanicalCellDamage;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
+import dev.voidcraft.domain.hullfield.ExteriorShellService;
+import dev.voidcraft.domain.hullfield.HullFieldSystem;
+import dev.voidcraft.domain.hullfield.HullFieldTypes;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerLinkExtension;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
@@ -443,7 +446,163 @@ class ContactDamageIntegrationTest {
         return new BlockTypeId("voidcraft", path);
     }
 
-    private static final class Rig implements ContactCrushView {
+    @Test
+    void aFieldOnlyCommitConsumesExactlyTheLocalWorkOnceAndPausesRegeneration() {
+        Rig rig = new Rig(25, PLATE, DamageConfig.defaults(DamageTier.S));
+        Field field = new Field(rig, 10);
+        var before = field.charge();
+        var patch = rig.plan(1, 2_750);
+        assertEquals(2_000, patch.spent().value());
+        assertEquals(750, patch.remaining().value());
+        assertTrue(patch.changes().isEmpty());
+        var hit = rig.admit(patch, 0);
+        assertEquals(2, hit.energy().fieldAbsorbed());
+        assertEquals(2, hit.energy().incoming());
+        assertEquals(before, field.charge());
+        assertTrue(rig.engine.preflightContact(hit).isEmpty());
+        rig.commit(hit);
+        assertEquals(before - 2, field.charge());
+        assertTrue(rig.invalidations.snapshot(rig.ship, 4).isEmpty());
+        assertTrue(rig.engine.commitContact(DamageOrigin.SERVER, hit).fault().isPresent());
+        assertEquals(before - 2, field.charge());
+        var events = field.fields.drainEvents();
+        assertEquals(1, events.stream().filter(event ->
+                event instanceof dev.voidcraft.model.hullfield.HullFieldEvent.PolarizedImpact impact
+                        && impact.point().equals(ORIGIN.centreInModel()) && impact.absorbed() == 2).count());
+        assertEquals(before - 2, field.fields.drainDirty().get(0).charges().get(field.section));
+        field.step();
+        assertEquals(before - 2, field.charge());
+        for (int i = 0; i < 120; i++) {
+            field.step();
+        }
+        assertEquals(before, field.charge());
+    }
+
+    @Test
+    void overloadSpendsSectionOnceAndPassesTheRestToThePlateOrRollsBackBoth() {
+        for (boolean refuse : List.of(true, false)) {
+            Rig rig = new Rig(25, PLATE, DamageConfig.defaults(DamageTier.S));
+            Field field = new Field(rig, 10);
+            int charge = (int) field.charge();
+            var before = field.fields.snapshot(rig.ship).orElseThrow().charges();
+            var patch = rig.plan(1, PLATE_J + charge * 1000L);
+            assertEquals(PLATE_J + charge * 1000L, patch.spent().value());
+            assertEquals(1, patch.crushedCells().size());
+            var hit = rig.admit(patch, (int) (PLATE_J / 1000));
+            assertEquals(charge, hit.energy().fieldAbsorbed());
+            assertEquals(PLATE_J / 1000, hit.energy().residual());
+            if (refuse) {
+                rig.world.refuseNextSilentCommit(rig.ship);
+                assertTrue(rig.engine.commitContact(DamageOrigin.SERVER, hit).fault().isPresent());
+                assertEquals(before, field.fields.snapshot(rig.ship).orElseThrow().charges());
+                assertTrue(field.fields.drainEvents().isEmpty());
+                assertTrue(field.fields.drainDirty().isEmpty());
+                assertEquals(PLATE, rig.world.placedBlocks(rig.ship).get(ORIGIN));
+            } else {
+                rig.commit(hit);
+                assertEquals(0.0, field.charge());
+                var after = field.fields.snapshot(rig.ship).orElseThrow().charges();
+                before.forEach((section, value) -> {
+                    if (section != field.section) {
+                        assertEquals(value, after.get(section));
+                    }
+                });
+            }
+        }
+    }
+
+    @Test
+    void simultaneousColumnsCannotOverdrawAnySectionOrRepeatAnAlreadySpentHit() {
+        Rig rig = new Rig(25, PLATE, DamageConfig.defaults(DamageTier.S));
+        Field field = new Field(rig, 10);
+        var balances = field.fields.snapshot(rig.ship).orElseThrow().charges();
+        int total = balances.values().stream().mapToInt(Double::intValue).sum();
+        var patch = rig.plan(25, total * 1_000L);
+        assertEquals(total * 1_000L, patch.spent().value());
+        var hit = rig.admit(patch, 0);
+        assertEquals(total, hit.energy().fieldAbsorbed());
+        rig.commit(hit);
+        assertTrue(field.fields.snapshot(rig.ship).orElseThrow().charges().values().stream()
+                .allMatch(balance -> balance < 1));
+        assertEquals(0, rig.plan(25, total * 1_000L).spent().value());
+    }
+
+    @Test
+    void degradedEmitterLimitsAbsorptionAndADeadOrUnpoweredEmitterCannotSpendStoredCharge() {
+        Rig rig = new Rig(25, PLATE, DamageConfig.defaults(DamageTier.S));
+        Field field = new Field(rig, 5);
+        assertEquals((long) (field.charge() / 2) * 1_000, rig.plan(1, 150_000).spent().value());
+        field.watts = 0;
+        field.step();
+        assertTrue(field.charge() > 0);
+        assertEquals(0, rig.plan(1, 150_000).spent().value());
+        field.watts = 1_000_000;
+        field.step();
+        var hit = rig.admit(rig.plan(1, 2_000), 0);
+        rig.registry.remove(new ComponentKey(400), rig.ship, new ComponentRevision(1),
+                ComponentCause.FIXTURE, rig.world.tick()).orElseThrow();
+        assertTrue(rig.engine.preflightContact(hit).isPresent());
+        assertTrue(rig.engine.commitContact(DamageOrigin.SERVER, hit).fault().isPresent());
+        assertTrue(field.fields.drainEvents().isEmpty());
+        assertEquals(0, rig.plan(1, 150_000).spent().value());
+    }
+
+    /** Real shell scan, field power, spread and section storage on the fixture hull. */
+    private static final class Field implements HullFieldSystem.PowerPort, HullFieldSystem.ShieldPort {
+        final Rig rig;
+        final ExteriorShellService shells;
+        final HullFieldSystem fields;
+        final dev.voidcraft.model.shield.ShieldRegion section;
+        int watts = 1_000_000;
+
+        Field(Rig rig, int health) {
+            this.rig = rig;
+            rig.world.sectionReads(true);
+            var emitter = new ComponentRecord(new ComponentKey(400), rig.ship, HullFieldTypes.EMITTER,
+                    ComponentOrigin.EXPLICIT, new ComponentPlacement(rig.cells.get(rig.cells.size() - 1), UP),
+                    new ComponentHealth(health, 10), health < 10 ? ComponentOperatingState.DEGRADED
+                            : ComponentOperatingState.OPERATIONAL, new ComponentRevision(1),
+                    Optional.empty(), rig.world.tick(), ComponentCause.FIXTURE);
+            rig.registry.restoreShip(rig.ship, List.of(emitter)).orElseThrow();
+            shells = new ExteriorShellService(rig.world.directory(), rig.world.blocks());
+            fields = new HullFieldSystem(new HullFieldSystem.Ports(rig.world.directory(), rig.world.blocks(),
+                    rig.registry, shells, this, ship -> 1.0, this, ship -> 0, ship -> List.of()));
+            rig.engine.useHullFields(fields);
+            assertTrue(fields.setPolarization(rig.handle, true, rig.world.tick()).applied());
+            for (int i = 0; i < 140; i++) {
+                step();
+            }
+            section = shells.shell(rig.ship).orElseThrow().sectionOf(ORIGIN);
+            assertTrue(charge() >= 4);
+            fields.drainEvents();
+            fields.drainDirty();
+            rig.planner = rig.engine.contactPlanner().orElseThrow();
+        }
+
+        void step() {
+            rig.world.advanceTick();
+            var now = rig.world.tick();
+            shells.demand(rig.ship, now);
+            shells.tick(now);
+            fields.declareDemand(rig.handle, now);
+            fields.step(rig.handle, now);
+            rig.engine.beginTick(now);
+        }
+
+        double charge() {
+            return fields.snapshot(rig.ship).orElseThrow().charges().get(section);
+        }
+
+        @Override public void reserve(ShipHandle ship, ComponentKey component, int demand) { }
+        @Override public java.util.OptionalDouble served(ShipKey ship, ComponentKey component) {
+            return java.util.OptionalDouble.of(watts);
+        }
+        @Override public boolean raised(ShipKey ship) { return false; }
+        @Override public void lower(ShipHandle ship) { }
+        @Override public void raise(ShipHandle ship) { }
+    }
+
+    static final class Rig implements ContactCrushView {
         final FakeShipWorld world = new FakeShipWorld();
         final ShipKey ship;
         final ShipHandle handle;
@@ -453,7 +612,7 @@ class ContactDamageIntegrationTest {
         final BoundedInvalidationQueue invalidations = new BoundedInvalidationQueue(8);
         final DamageEngine engine;
         final ShieldSystem shields;
-        final ContactCrushPlanner planner;
+        ContactCrushPlanner planner;
         final List<BlockCell> cells;
         final List<BlockCell> reads = new ArrayList<>();
         final ShipAlertSystem alerts = new ShipAlertSystem();
@@ -471,6 +630,7 @@ class ContactDamageIntegrationTest {
             ship = world.addShip(FRAME, MASS, blocks);
             ComponentTypeCatalog types = new ComponentTypeCatalog();
             PowerTypes.registerInto(types);
+            HullFieldTypes.registerInto(types);
             registry = new ComponentRegistry(types);
             var topology = new PowerNetworkSystem(registry,
                     new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));

@@ -52,7 +52,7 @@ import java.util.function.Supplier;
  * </ol>
  *
  * <p>Nothing here reads a ship's name, class or block count: a hull's share follows from what is in front of it. A
- * raised shield face or hull polarization on either ship gates the episode off (#672, #673, #674 are later slices),
+ * shield can bar contact. Local polarization absorbs work on each hull after the split, before material yields,
  * so a ram never reaches a hull through a defence. Nothing is applied without {@link CollisionGate#SHIP_SHIP_DAMAGE},
  * the dimension's switch and a configured calibration.
  */
@@ -335,7 +335,7 @@ public final class ShipCrashDriver {
         Optional<String> defense = damage.defenseUp(a, Optional.of(b)).map(layer -> "A " + layer)
                 .or(() -> damage.defenseUp(b, Optional.of(a)).map(layer -> "B " + layer));
         if (defense.isPresent()) {
-            lastRefusal = defense.get() + " up: contact through it is #672/#673/#674";
+            lastRefusal = defense.get() + " up: contact blocked";
             book.refusePending(episode.id());
             finish(episode.id(), now, "gated: " + defense.get() + " up");
             return;
@@ -381,7 +381,7 @@ public final class ShipCrashDriver {
             if (plan == null) {
                 continue;
             }
-            var converted = energy.convert(plan.spent(), CollisionLayerKind.MATERIAL);
+            var converted = energy.convert(plan.materialWork(), CollisionLayerKind.MATERIAL);
             if (!(converted instanceof MechanicalToGameEnergy.Converted grant)) {
                 lastRefusal = ((MechanicalToGameEnergy.Refused) converted).reason();
                 return;
@@ -748,7 +748,7 @@ public final class ShipCrashDriver {
 
             @Override
             public long eu() {
-                return part.eu();
+                return part.damage().energy().incoming();
             }
 
             @Override

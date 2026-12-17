@@ -22,6 +22,9 @@ public record ContactDamageRequest(ContactDamagePlan plan, long frameVersion, in
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(shield, "shield");
         Objects.requireNonNull(hullField, "hullField");
+        if (!plan.absorption().isEmpty()) {
+            hullField = Layer.CONSULTED_UPSTREAM;
+        }
         if (frameVersion <= 0 || hullEnergy < 0 || hullEnergy > MaterialProfile.MAX_ENERGY) {
             throw new IllegalArgumentException("invalid CONTACT frame or energy");
         }
