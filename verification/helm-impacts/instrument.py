@@ -15,8 +15,8 @@ inject(bootstrap,anchor,'dev.voidcraft.adapter.fabric.client.bridge.PlanetAscent
 source=(root/'verification/planet-ascent-helm/PlanetAscentTour.java.txt').read_text()
 source=source.replace('creating a superflat world','creating seeded test world').replace('151L','659L').replace('WorldPresets.FLAT','mountain() ? WorldPresets.NORMAL : WorldPresets.FLAT')
 source=source.replace('"planet-ascent"', '"helm-crash-"+System.getenv("CRASH_TAG")')
-source=source.replace('"tp @s 0 -60 0 0 0"', 'mountain() ? "tp @s -2208 150 -3290 0 0" : "tp @s 0 -60 0 0 0"')
-source=source.replace('command(client, "voidcraftdev ship spawn endeavour 0 -60 30");','''command(client, mountain() ? "voidcraftdev ship spawn endeavour5 -2208 143 -3290"
+source=source.replace('"tp @s 0 -60 0 0 0"', 'mountain() ? "tp @s -2208 150 -3490 0 0" : "tp @s 0 -60 0 0 0"')
+source=source.replace('command(client, "voidcraftdev ship spawn endeavour 0 -60 30");','''command(client, mountain() ? "voidcraftdev ship spawn endeavour5 -2208 143 -3490"
             : pair() ? (second ? "voidcraftdev ship spawn endeavour 0 -60 " + System.getenv("LAUNCH_Z")
                     : "voidcraftdev ship spawn endeavour 0 -60 30")
             : second ? "voidcraftdev ship spawn endeavour5 0 -60 36" : "voidcraftdev ship spawn endeavour 0 -60 30");''')
@@ -25,12 +25,20 @@ source=source.replace('GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 12
                       'GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);\n'
                       '        GLFW.glfwSetWindowPos(client.getWindow().getWindow(), 0, 0);')
 source=source.replace('command(client, "time set noon");', 'command(client, "time set noon");\n'
-                      '        if (mountain()) { command(client, "forceload add -2240 -3290 -2177 -2432"); }')
+                      '        if (mountain()) { command(client, "forceload add -2240 -3490 -2177 -2490"); }')
 source=source.replace('at.y - 64', 'at.y - 360').replace('at.y + 64', 'at.y + 360')
-source=source.replace('script(client);','STEPS.clear(); stepIndex=0; script(client);')
+source=source.replace('script(client);','''if (pair() && !second) {
+                    first = endeavourId;
+                    second = true;
+                    command(client, "tp @s 0 -60 " + System.getenv("LAUNCH_Z"));
+                    phase = Phase.START;
+                    waitTicks = 80;
+                    return;
+                }
+                STEPS.clear(); stepIndex=0; script(client);''')
 source=source.replace('LOGGER.warn("{} TIMEOUT {} after {} attempts", TAG, step.label(), stepAttempts);',
                       'LOGGER.error("{} FAILED timeout at {}", TAG, step.label()); phase=Phase.DONE; return;')
-source=source.replace('mouseOnSlider(client, 1.0,','mouseOnSlider(client, mountain() ? 0.38 : pair() || second ? 1.0 : 0.65,')
+source=source.replace('mouseOnSlider(client, 1.0,','mouseOnSlider(client, mountain() ? 0.28 : pair() || second ? 1.0 : 0.65,')
 a=source.index('        add("up"')
 b=source.index('    private static void status',a)
 source=source[:a]+'''        if (!pair() || second) {
@@ -47,13 +55,13 @@ source=source[:a]+'''        if (!pair() || second) {
     private static void watch(Minecraft client) {
         if (client.player == null || client.level == null) { return; }
         watchTicks++;
-        if (watchTicks % 5 == 0) {
+        if (watchTicks % 5 == 0 || (mountain() && stopTick == 0)) {
             for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
                     new AABBd(-3000, -120, -3900, 3000, 2500, 3000))) {
                 var v = ship.getVelocity();
                 var p = ship.getTransform().getPositionInWorld();
                 if (ship.getId() == endeavourId && !pair() && !second && stopTick == 0
-                        && p.y() >= (mountain() ? 110 : -10)) {
+                        && p.y() >= (mountain() ? 108 : -10)) {
                     pressKey(client, "voidcraft.helm.all_stop");
                     stopTick = watchTicks;
                 }
@@ -101,7 +109,9 @@ inject(file('VoidcraftBootstrap'),anchor,anchor+'''
                         + " " + shipCrash.describe() + " " + groundCrash.describe());
                 for (var event : testReport.results()) {
                     event.witness().ifPresent(w -> System.out.println("HELMHIT " + event.callback() + " "
-                            + event.reason() + " " + w.closingSpeed() + " " + w.normal() + " " + w.point()));
+                            + event.reason() + " " + w.closingSpeed() + " " + w.normal() + " " + w.point()
+                            + " bodies=" + event.bodyA().ship().value() + "/"
+                            + event.shipB().map(h -> Long.toString(h.ship().value())).orElse("ground")));
                 }
             }''')
 anchor='ShipKinematics b = after.sample().kinematics();'

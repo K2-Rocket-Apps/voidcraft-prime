@@ -6,7 +6,7 @@ import re
 
 def verify(log, mode, minimum):
     samples, measured, steps, errors = [], [], [], []
-    controls = []
+    controls, frames = [], {}
     ship = ground = None
     for line in log:
         if 'ASCENTTOUR KEY ' in line and ' pressed' in line and 'not pressed' not in line:
@@ -18,13 +18,17 @@ def verify(log, mode, minimum):
                 steps.append((math.dist(xyz[3:6], xyz[6:9]), int(fields[0]), fields[1],
                               xyz[3:6], xyz[6:9], fields[2:5]))
         if 'HELMTRACE ' in line:
-            samples.extend((s, line.split('HELMTRACE ')[1].split('ship crash')[0]) for s in steps)
+            tick = int(line.split('HELMTRACE ')[1].split()[0])
+            samples.extend((s, tick) for s in steps)
             steps.clear()
             ship = re.search(r'ship crash #669: committed=(\d+).*?cellsA=(\d+) cellsB=(\d+)', line)
             ground = re.search(r'ground crash #651: committed=(\d+) joules=(\d+) cells=(\d+)', line)
+            if ship and ground:
+                frames[tick] = (tuple(map(int, ship.groups())), tuple(map(int, ground.groups())))
         if 'HELMHIT ' in line and ' MEASURED ' in line:
             step, _, speed, *_ = line.split('HELMHIT ')[1].split()
-            measured.append((int(step), float(speed)))
+            bodies = re.search(r' bodies=(\d+)/(\d+|ground)\b', line)
+            measured.append((int(step), float(speed), set(bodies.groups()) if bodies else None))
     if not samples or not ship or not ground:
         raise ValueError("incomplete server trace")
     if mode == 'vertical':
@@ -45,10 +49,23 @@ def verify(log, mode, minimum):
             continue
         sample, context = max(candidates, key=lambda pair: pair[0][0])
         delta, step, who, before, after, versions = sample
-        speed = max((v for i, v in measured if i == step), default=0)
+        # The disposable world assigns Voidcraft ids 1 (target) and 2 (pilot).
+        # A ground hit in the same physics step must never stand in for a pair.
+        is_ground = label in ('fall', 'mountain')
+        target = {who, 'ground'} if is_ground else {'1', '2'}
+        speed = max((v for i, v, pair in measured if i == step and pair == target), default=0)
+        if any(i == step and pair is None for i, _, pair in measured):
+            print(label, 'legacy unbound witness', [v for i, v, pair in measured if i == step and pair is None])
+        # HELMTRACE precedes driver execution. Give each ship one server turn
+        # to publish its first receipt. Refuse gaps and cumulative-only proof.
+        new_work = ()
+        if all(t in frames for t in range(context, context + 3)):
+            first = frames[context][int(is_ground)]
+            last = frames[context + 2][int(is_ground)]
+            new_work = tuple(end - start for start, end in zip(first, last))
         print(label, 'callback', step, 'ship', who, 'dv', delta, before, after, 'versions', versions,
-              'tick', context, 'witness', speed, 'totals', receipt.groups())
-        if speed < (minimum if label != 'fall' else 10) or any(int(x) == 0 for x in receipt.groups()):
+              'tick', context, 'witness', speed, 'new', new_work, 'totals', receipt.groups())
+        if speed < (minimum if label != 'fall' else 10) or not new_work or min(new_work) <= 0:
             errors.append(label + ' lacks a qualifying witness and committed work')
     if errors:
         raise SystemExit('FAIL ' + ', '.join(errors))
