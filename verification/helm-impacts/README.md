@@ -998,3 +998,26 @@ It requires the measured response, including at least the opposed face
 and edge and corner sweeps. All 70 focused tests passed with the same
 query, pair, test, patch and drain ceilings. This change does not give
 the game control over the native collision response.
+
+### Ridge impact and the Helm warning (#1008)
+
+Flight 5 with the dense row index (be2317c5a), stock Endeavour 5, 96 m climb
+cutoff and 0.68 power share admitted 138.226 m/s at callback 39200. Forward
+COM speed fell from 138.438 to 1.214 m/s. The first transaction opened one
+cell for 35,200,002 J. Across 153 commits the hull spent 62,534,579,002 J on
+1,930 openings, and resistance took the remaining 192,473 J. Terrain got zero.
+The tilted hull normal gave 2.089 mm clearance to the ground plane. The actual
+first air span ended at 8.506 mm, at the near face of snow block (-2177,143,-2603).
+TerrainFractureTest checks those coordinates and their reflection.
+GroundCrashDriverIntegrationTest checks excavation, voids and payment.
+
+In the same flight, a timing probe around server-thread getChunk calls over
+5 ms measured 3,020.53 ms for a synchronous full request at (-130,-164)
+from WorldTerrainProbe via the bridge readout. Flight 6 with the resident
+warning lookup (bfa817544) had no such recorded call from the warning.
+Other callers still blocked. This was a separate failure. At callback 39104,
+the server received +135.749 to −24.200 m/s forward but produced only a
+0.001 m/s SLIDING witness. No damage was paid at reversal. Later ground
+contacts must not satisfy the original impact. Both flights fail acceptance.
+These are instrumented automated Survival controls in a disposable integrated
+world, with terrain deformation enabled. Neither is manual multiplayer signoff.

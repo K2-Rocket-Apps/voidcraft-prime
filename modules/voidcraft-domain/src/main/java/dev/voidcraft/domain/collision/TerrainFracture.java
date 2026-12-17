@@ -9,6 +9,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.thread.CalledIn;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
@@ -104,7 +105,7 @@ public final class TerrainFracture {
             // travel. Never skip air behind the plane or after entering the first solid.
             double approach = -velocity.dot(witness.normal()) / speed;
             double clearance = approach > 0 && !patch.scrape()
-                    ? at.minus(witness.point()).dot(witness.normal()) / approach : 0;
+                    ? clearance(witness, at, direction, approach) : 0;
             var entry = new ModelPoint(at.x(), at.y(), at.z());
             var start = new BlockCell(inside(at.x(), direction.x()), inside(at.y(), direction.y()),
                     inside(at.z(), direction.z()));
@@ -145,6 +146,33 @@ public final class TerrainFracture {
             if (!cuts.isEmpty()) { paths.add(List.copyOf(cuts)); }
         }
         return new Plan(List.copyOf(paths), total);
+    }
+
+    // SAT may return a rotated hull normal at a terrain edge. When the witness lies
+    // on the corresponding voxel face, measure to that fixed face along the ray.
+    // Keep the measured plane for partial shapes and ambiguous interior contacts.
+    private static double clearance(CollisionWitness witness, WorldPoint at, ModelVector direction, double approach) {
+        var point = witness.point();
+        var n = witness.normal();
+        double measured = at.minus(point).dot(n) / approach;
+        if (!(witness.bodyB() instanceof CollisionWitness.Terrain terrain)) { return measured; }
+        var cell = terrain.cell();
+        if (Math.abs(n.x()) > Math.max(Math.abs(n.y()), Math.abs(n.z()))) {
+            return toFace(point.x(), at.x(), direction.x(), n.x(), cell.x(), measured);
+        }
+        if (Math.abs(n.y()) > Math.max(Math.abs(n.x()), Math.abs(n.z()))) {
+            return toFace(point.y(), at.y(), direction.y(), n.y(), cell.y(), measured);
+        }
+        if (Math.abs(n.z()) > Math.max(Math.abs(n.x()), Math.abs(n.y()))) {
+            return toFace(point.z(), at.z(), direction.z(), n.z(), cell.z(), measured);
+        }
+        return measured;
+    }
+
+    static double toFace(double point, double at, double direction, double normal, int cell, double measured) {
+        double face = normal > 0 ? cell + 1.0 : cell;
+        return normal * direction < 0 && Math.abs(point - face) <= CollisionSweep.EPSILON
+                ? (face - at) / direction : measured;
     }
 
     private static int inside(double at, double direction) {

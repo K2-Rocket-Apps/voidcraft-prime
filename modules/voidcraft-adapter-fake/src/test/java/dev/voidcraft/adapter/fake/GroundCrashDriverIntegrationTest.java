@@ -163,6 +163,22 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void aHullNormalAtTheRidgeStillLetsEachCentroidReachTheTerrainFace() {
+        // Ridge flight 5: contact on the terrain voxel face, SAT normal tilted by 0.0237 rad.
+        // Rotate the impact onto the ground and retain the tilt between the hull and the world.
+        Rig rig = excavator(138);
+        rig.tilt = Math.asin(.02370123378470349);
+        rig.hullNormal = true;
+        rig.geology.put(new BlockCell(1, 63, 0), Sample.EMPTY);
+        rig.crash();
+        rig.tick();
+        assertTrue(rig.dug.contains(new BlockCell(0, 63, 0)), rig.dug::toString);
+        assertTrue(rig.dug.contains(new BlockCell(0, 62, 0)), rig.dug::toString);
+        assertTrue(!rig.dug.contains(new BlockCell(1, 62, 0)), rig.dug::toString);
+        assertEquals(256_000L * rig.dug.size(), rig.episodeOrRecent().slices().get(0).consumedB());
+    }
+
+    @Test
     void airBeyondTheWitnessPlaneStillStopsTheExcavationRay() {
         Rig rig = excavator(120);
         rig.tilt = .02;
@@ -779,6 +795,7 @@ class GroundCrashDriverIntegrationTest {
             crash(0);
         }
 
+        private boolean hullNormal;
         private double tilt;
         private double offset = .25;
 
@@ -787,16 +804,17 @@ class GroundCrashDriverIntegrationTest {
                     new WorldPoint(offset, 64, 0),
                     Rotation.ofAxisAngle(0, 0, 1, tilt), 1);
             var entry = new ModelPoint(tilt == 0 ? .5 : 0, 0, .5);
+            var normal = hullNormal ? frame.toWorld(new ModelVector(0, 1, 0)) : new WorldVector(0, 1, 0);
             var velocity = new WorldVector(0, -speed, 0);
             var props = new MassProperties(mass, new ModelPoint(.5, 1.5, .5));
             var before = sample(props, velocity, callback);
             var after = sample(props, new WorldVector(0, rebound, 0), callback + 1);
             var body = new CollisionWitness.Body(before, before, after, frame, new BlockCell(0, 0, 0), entry,
-                    frame.toModel(new WorldVector(0, 1, 0)), velocity,
+                    frame.toModel(normal), velocity,
                     Optional.of(new WorldVector(0, mass * (speed + rebound), 0)));
             var witness = new CollisionWitness(FRAME.dimension(), body,
                     new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), frame.toWorld(entry),
-                    new WorldVector(0, 1, 0), .5, speed, Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                    normal, .5, -velocity.dot(normal), Optional.empty(), CollisionWitness.Confidence.MEASURED,
                     new CollisionWitness.Engine("fake", "test"),
                     CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
             var result = new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,
