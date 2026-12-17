@@ -1082,6 +1082,43 @@ final class CollisionWitnessTrackerTest {
         return witnesses.get(0);
     }
 
+    @Test
+    void flyingPastTheEdgeOfACliffClearsTheOldTerrainEpisode() {
+        flyPastCliff(true, 5);
+    }
+
+    @Test
+    void missingTerrainCannotProveClearancePastACliff() {
+        flyPastCliff(false, 5);
+    }
+
+    @Test
+    void skimmingOneCentimetreFromTheWallIsNotARelease() {
+        flyPastCliff(true, .5);
+    }
+
+    private void flyPastCliff(boolean loaded, double speed) {
+        var book = new ContactEpisodeBook(1, java.util.Set.of());
+        offer(1, List.of(pairBody(ship, 1, .8, 0, speed, 10)));
+        offer(2, List.of(pairBody(ship, 2, .99, .05 * speed, speed, 0)));
+        run();
+        onlyWitness();
+        book.observe(tracker.latest(), 2, CollisionConfig.DEFAULTS, key -> true);
+        tracker.watch(book.watched());
+        geometry.resident = loaded;
+        // Only one centimetre of normal clearance. The hull moves tangentially beyond
+        // the finite wall and keeps flying. No point on the old plane can prove that.
+        for (int step = 3; step <= 12; step++) {
+            offer(step, List.of(pairBody(ship, step, .99, .05 * speed * (step - 1), speed, 0)));
+            run();
+            book.observe(tracker.latest(), step, CollisionConfig.DEFAULTS, key -> true);
+            if (step <= 7 || !loaded) { assertFalse(book.snapshot().open().get(0).separated()); }
+        }
+        var opening = book.snapshot().open().get(0);
+        assertEquals(loaded && speed == 5, opening.separated(), "a distant wall cannot hold a flying ship");
+        assertEquals(1, opening.pulses());
+    }
+
     private static ShipFrame frame(double x) {
         return new ShipFrame(SPACE, ModelPoint.ORIGIN, new WorldPoint(x, 0, 0), Rotation.IDENTITY, 1);
     }

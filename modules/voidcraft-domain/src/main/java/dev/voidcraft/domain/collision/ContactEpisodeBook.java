@@ -52,7 +52,8 @@ import java.util.function.Predicate;
  * admission. Every later impact or touch of the same pair while it is not separated continues the episode and mints
  * nothing: resting contact, solver correction, gravity support, sleep and wake cannot create work. The pair separates
  * only on positive evidence: both bodies' poses on {@link #SEPARATION_STEPS} consecutive physics steps put every
- * contact anchor more than {@link #SEPARATION_METRES} apart along the contact normal. A step whose poses are missing
+ * contact anchor more than {@link #SEPARATION_METRES} apart along the contact normal, or the entire observed hull
+ * is clear of terrain by that margin on a terrain episode. A step whose poses are missing
  * (a skipped tick's overrun ring, an unloaded body) neither separates nor touches. A separated pair's next impact is a
  * new episode with a new identity.
  *
@@ -1125,7 +1126,8 @@ public final class ContactEpisodeBook {
         boolean consecutive = episode.lastJudgedStep >= 0 && poseA.dimensionStep() == episode.lastJudgedStep + 1;
         episode.lastJudgedStep = poseA.dimensionStep();
         episode.watermark = at;
-        if (gap > SEPARATION_METRES) {
+        boolean clearOfGround = poseB == null && !poseA.separationOnly() && poseA.terrainClear();
+        if (clearOfGround || gap > SEPARATION_METRES) {
             episode.apart = consecutive ? episode.apart + 1 : 1;
         } else {
             episode.apart = 0;

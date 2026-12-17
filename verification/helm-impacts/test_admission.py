@@ -259,4 +259,17 @@ class MountainCaptureTest(unittest.TestCase):
         verify(rows, 'mountain', 90)
         for i, v in zip((3, 5, 6, 7), (2, 3, 3, 4)):
             rows[i] += f' terrainJ={v}'
+        rows.insert(5, 'HELMEXCAVATION minecraft:stone 1')
         verify(rows, 'mountain', 90, require_excavation=True)
+
+    def test_require_excavation_needs_paid_rock_on_the_response(self):
+        for proof in ('', 'minecraft:oak_leaves 1', 'minecraft:oak_log 1', 'minecraft:snow_block 1',
+                      'mod:stone 1', 'minecraft:stone 2', 'minecraft:stone 0'):
+            rows = mountain(8, 10)
+            for i, v in zip((3, 5, 6, 7), (2, 3, 3, 4)):
+                rows[i] += f' terrainJ={v}'
+            if proof:
+                rows.insert(5, 'HELMEXCAVATION ' + proof)
+            rows.append('HELMEXCAVATION minecraft:stone 1')
+            with self.subTest(proof=proof), self.assertRaisesRegex(SystemExit, 'rock'):
+                verify(rows, 'mountain', 90, require_excavation=True)

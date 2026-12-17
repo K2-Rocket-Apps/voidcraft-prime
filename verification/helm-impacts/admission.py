@@ -6,6 +6,12 @@ import re
 from impact_ledger import audit
 
 
+ROCK = {'minecraft:' + material for material in (
+    'stone', 'deepslate', 'granite', 'diorite', 'andesite', 'tuff', 'calcite',
+    'dripstone_block', 'sandstone', 'red_sandstone', 'basalt', 'blackstone')}
+
+
+
 def rebound_errors(samples, step, context, paid):
     """Isolated +Z helm pair only. Credit the entire outward tick, including late work."""
     response = [s for s, tick in samples if tick == context and s[1] == step]
@@ -54,6 +60,8 @@ def verify(log, mode, minimum, require_excavation=False):
         raise ValueError('excavation check requires a terrain-enabled mountain flight')
     missing = {}
     excavation = {}
+    cuts = {}
+    tick = None
     drops = 0
     receipts = []
     separated = set()
@@ -81,6 +89,9 @@ def verify(log, mode, minimum, require_excavation=False):
             if len(xyz) >= 9:
                 steps.append((math.dist(xyz[3:6], xyz[6:9]), int(fields[0]), fields[1],
                               xyz[3:6], xyz[6:9], fields[2:5]))
+        if require_excavation and 'HELMEXCAVATION ' in line:
+            material, cost = line.split('HELMEXCAVATION ')[1].split()
+            cuts.setdefault(tick, []).append((material, int(cost)))
         if 'HELMTRACE ' in line:
             tick = int(line.split('HELMTRACE ')[1].split()[0])
             dropped = re.search(r'\bOVERRUN=(\d+)', line)
@@ -204,6 +215,18 @@ def verify(log, mode, minimum, require_excavation=False):
                 errors.append('excavation counters regressed')
             elif excavation[context + 2] <= excavation[context]:
                 errors.append('no fresh excavation by the next tick')
+            else:
+                # HELMTRACE precedes P8. Every successful edit between counters must
+                # be paid in that interval. A tree or a snow cap cannot prove rock failure.
+                rock = 0
+                for t in (context, context + 1):
+                    edits = cuts.get(t, [])
+                    if (any(j <= 0 for _, j in edits)
+                            or sum(j for _, j in edits) != excavation[t + 1] - excavation[t]):
+                        errors.append('rock excavation receipts disagree with terrain work')
+                    rock += sum(j for material, j in edits if material in ROCK)
+                if rock <= 0:
+                    errors.append('missing fresh rock excavation')
         if label == 'mountain' and after[2] < -0.35:
             errors.extend(mountain_rebound_errors(context, frames))
     if errors:

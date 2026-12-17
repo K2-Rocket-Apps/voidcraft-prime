@@ -1321,3 +1321,30 @@ Run the same tests above including GroundCrashDriverIntegrationTest and
 CollisionWitnessTrackerTest. The two measured areas and the alternative
 contact are replay results. Both original flights failed live acceptance.
 The native solver still controls the motion.
+
+### Leaving the side of a cliff (#1007, #1008)
+
+Flight 15 turned sideways after the first impact. The initial forward
+component fell from 136.38 to 54.92 m/s and the rightward component rose
+to 47.61 m/s. The first terrain reads showed oak leaves. The flight
+produced 40,011,168,669 J of hull receipts across 103 commits, zero
+terrain work, 24,740,918,967 J released and 4,460,554,960 J still pending.
+The later ground impacts were in the same episode. The trace had 392
+stale frames and 26 dropped steps. It failed acceptance.
+
+The original projected normal gap can stay small or negative indefinitely
+when the ship flies beyond the edge of the cliff. The new regression moves
+parallel to a finite wall, one centimetre off it. Three consecutive
+observations with the entire current hull clear by the existing separation
+margin can now establish release. The swept terrain query must first return
+empty and the measured response must be quiet. If that query does not
+cover the padded observed hull, a second bounded section query must also
+return empty. Missing chunks, motion changes, or staying alongside the
+wall give no such proof. This only affects terrain separation. It adds
+no impact credit and does not change the rules for continuing a crush.
+
+The instrumented client now prints HELMEXCAVATION after a successful
+world edit. For an exposed-rock run, --require-excavation reconciles
+prices against the two server counter changes and requires actual rock.
+Snow, foliage, a late edit or a positive counter alone cannot qualify.
+Earlier recordings lack this material proof and need a new flight.

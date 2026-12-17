@@ -91,7 +91,12 @@ public final class CollisionWitnessTracker {
      * (Issue #647: the contact episode book judges separation from these, never from the absence of a result).
      */
     public record Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame,
-            boolean separationOnly) {
+            boolean separationOnly, boolean terrainClear) {
+        public Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame,
+                boolean separationOnly) {
+            this(dimension, callback, dimensionStep, ship, frame, separationOnly, false);
+        }
+
         public Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame) {
             this(dimension, callback, dimensionStep, ship, frame, false);
         }
@@ -582,7 +587,8 @@ public final class CollisionWitnessTracker {
             work.add(a, null, Classification.UNAVAILABLE, blocked);
             return;
         }
-        var nearby = geometry.terrainSections(a.bounds.dimension(), grid(a.bounds), MAX_TERRAIN_SECTIONS);
+        var sweep = grid(a.bounds);
+        var nearby = geometry.terrainSections(a.bounds.dimension(), sweep, MAX_TERRAIN_SECTIONS);
         if (!nearby.isAvailable()) {
             Reason reason = nearby.fault().orElseThrow().code() == dev.voidcraft.model.fault.FaultCode.REQUEST_TOO_LARGE
                     ? Reason.BUDGET : Reason.UNLOADED;
@@ -590,6 +596,9 @@ public final class CollisionWitnessTracker {
             return;
         }
         if (nearby.orElseThrow().isEmpty()) {
+            if (matched.isEmpty() && a.deltaVelocity.length() <= CollisionResponse.RESPONSE_FLOOR) {
+                confirmTerrainClearance(a, sweep, work);
+            }
             work.noHit(a, null);
             return;
         }
@@ -647,6 +656,30 @@ public final class CollisionWitnessTracker {
             }
         }
         scan.finish(config);
+    }
+
+    // Passing the side of a finite cliff need never produce positive separation along
+    // its original normal. Prove a gap around the entire observed hull, not just the
+    // predicted sweep. Missing sections and speculative probes supply no evidence.
+    private void confirmTerrainClearance(Body body, BlockRegion sweep, Work work) {
+        for (int i = work.poses.size() - 1; i >= 0; i--) {
+            Pose pose = work.poses.get(i);
+            if (pose.callback() != body.after.sample().callback()) { break; }
+            if (!pose.ship().equals(body.ship()) || pose.separationOnly()) { continue; }
+            var current = new CollisionSweep.Motion(pose.frame(), ModelPoint.ORIGIN,
+                    WorldVector.ZERO, WorldVector.ZERO).bounds(body.extent);
+            double gap = ContactEpisodeBook.SEPARATION_METRES;
+            var pad = new WorldVector(gap, gap, gap);
+            var bounds = new WorldAabb(pose.dimension(), current.min().plus(pad.scaled(-1)), current.max().plus(pad));
+            var padded = grid(bounds);
+            if (!sweep.contains(padded.min()) || !sweep.contains(padded.max())) {
+                var terrain = geometry.terrainSections(pose.dimension(), padded, MAX_TERRAIN_SECTIONS);
+                if (!terrain.isAvailable() || !terrain.orElseThrow().isEmpty()) { return; }
+            }
+            work.poses.set(i, new Pose(pose.dimension(), pose.callback(), pose.dimensionStep(),
+                    pose.ship(), pose.frame(), false, true));
+            return;
+        }
     }
 
     private void ships(Body a, Body b, TickStamp tick, CollisionConfig config, Work work, List<Patch> matched) {

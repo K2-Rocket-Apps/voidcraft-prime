@@ -16,7 +16,7 @@ class RidgeTest(unittest.TestCase):
             template = 'verification/planet-ascent-helm/PlanetAscentTour.java.txt'
             files = [root / template]
             for name in ['VoidcraftClientBootstrap', 'VoidcraftBootstrap', 'CollisionWitnessTracker',
-                         'ContactEpisodeBook']:
+                         'TerrainFracture', 'ContactEpisodeBook']:
                 file, = (root / 'modules').glob(f'*/src/main/java/**/{name}.java')
                 files.append(file)
             for file in files:
@@ -28,6 +28,7 @@ class RidgeTest(unittest.TestCase):
             subprocess.run([sys.executable, str(Path(__file__).with_name('instrument.py')), tmp, *options],
                            check=True)
             self.book = (target / files[-1].relative_to(root)).read_text()
+            self.fracture = (target / files[-2].relative_to(root)).read_text()
             return (bridge / 'PlanetAscentTour.java').read_text()
 
     def test_east_ridge_replays_recorded_helm_settings(self):
@@ -59,3 +60,8 @@ class RidgeTest(unittest.TestCase):
                       'sharing', '.loss()', '.slide()', '.normal()', '.point()'):
             self.assertIn(field, trace)
         self.assertNotIn('admitPulse(', trace)
+
+    def test_rock_receipt_follows_a_successful_world_edit(self):
+        self.generate('--ridge')
+        self.assertIn('HELMEXCAVATION ', self.fracture)
+        self.assertLess(self.fracture.index('!edit.get().remove()'), self.fracture.index('HELMEXCAVATION '))

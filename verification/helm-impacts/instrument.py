@@ -186,3 +186,14 @@ inject(file('ContactEpisodeBook'),anchor,anchor+'''
                                 + later.bodyA().after().callback() + " " + ideal + " " + ceiling.loss() + " "
                                 + ceiling.slide() + " " + ceiling.normal() + " " + later.point());
                     }''')
+
+# Only a successful P8 removal can prove rock excavation. The driver counters
+# on the following server tick provide an independent check of its price.
+anchor = '''cuts.add(new Cell(() -> materials.terrainMaterial(dimension, cell).value().equals(sample)
+                        && edit.get().remove(), cost));'''
+inject(file('TerrainFracture'), anchor, '''cuts.add(new Cell(() -> {
+                    if (!materials.terrainMaterial(dimension, cell).value().equals(sample)
+                            || !edit.get().remove()) { return false; }
+                    System.out.println("HELMEXCAVATION " + sample.get().type() + " " + cost);
+                    return true;
+                }, cost));''')
