@@ -1374,7 +1374,10 @@ public final class HullFieldSystem
                         / record.health().maximum());
             }
         }
-        int available = (int) Math.floor(section.charge * strength);
+        // A damaged or underpowered projector cannot couple the bottom part of the reserve to a collision.
+        // Debiting a column must reduce the usable charge by exactly that debit even across a tick boundary.
+        int inaccessible = section.capacity - (int) Math.floor(section.capacity * strength);
+        int available = (int) Math.floor(section.charge) - inaccessible;
         boolean stealthed = state.phase == StealthPhase.ENGAGING || state.phase == StealthPhase.ACTIVE
                 || state.phase == StealthPhase.DISENGAGING;
         return available <= 0 ? Optional.empty() : Optional.of(new PlannedFieldImpact(ship, cell.centreInModel(),

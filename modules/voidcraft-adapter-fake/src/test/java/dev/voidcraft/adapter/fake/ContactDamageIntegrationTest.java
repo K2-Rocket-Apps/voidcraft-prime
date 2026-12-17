@@ -10,6 +10,7 @@ import dev.voidcraft.domain.collision.ContactCrushPlanner;
 import dev.voidcraft.domain.collision.ContactCrushView;
 import dev.voidcraft.domain.collision.ContactDamagePlan;
 import dev.voidcraft.domain.collision.ContactPatch;
+import dev.voidcraft.domain.collision.ImpactReport;
 import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.BoundedInvalidationQueue;
@@ -525,6 +526,28 @@ class ContactDamageIntegrationTest {
         assertTrue(field.fields.snapshot(rig.ship).orElseThrow().charges().values().stream()
                 .allMatch(balance -> balance < 1));
         assertEquals(0, rig.plan(25, total * 1_000L).spent().value());
+    }
+
+    @Test
+    void helmNamesAFieldOnlyContactAndNamesHullWhenWorkCrossesTheField() {
+        Rig rig = new Rig(25, PLATE, DamageConfig.defaults(DamageTier.S));
+        Field field = new Field(rig, 10);
+        var patch = rig.plan(1, 2_000);
+        assertEquals(ImpactReport.Layer.FIELD, ImpactReport.of(patch, patch.spent().value(), 1).orElseThrow().layer());
+        var through = rig.plan(1, PLATE_J + (long) field.charge() * 1000);
+        assertEquals(ImpactReport.Layer.HULL,
+                ImpactReport.of(through, through.spent().value(), 1).orElseThrow().layer());
+    }
+
+    @Test
+    void splittingTheOfferCannotUnlockAnotherShareOfADamagedEmittersReserve() {
+        Rig rig = new Rig(25, PLATE, DamageConfig.defaults(DamageTier.S));
+        new Field(rig, 5);
+        long full = rig.plan(1, 150_000).spent().value();
+        assertTrue(full > 10_000);
+        var first = rig.plan(1, 10_000);
+        rig.commit(rig.admit(first, 0));
+        assertEquals(full, first.spent().value() + rig.plan(1, 140_000).spent().value());
     }
 
     @Test

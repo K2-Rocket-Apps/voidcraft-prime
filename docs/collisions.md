@@ -534,7 +534,7 @@ barrier to another ship's hull, behind `gate.kineticShields`, per dimension, and
   against her own carrier. A spawn, teleport or pad grant never exempts a pair. A hull whose box already holds the
   centre of a bubble that was not holding it is inside-origin and passes.
 - **Crush gating.** With the gate on, a ship-against-ship crush is refused only while the barrier is holding that
-  pair (40 ticks of memory); a ground crush is never refused for a shield. Polarization still refuses both (#674).
+  pair (40 ticks of memory). A ground crush can reach a shielded hull. Local polarization applies there (#674).
 - **Order.** Contacts in a tick are resisted one after another on the velocities earlier impulses leave, starting
   from a rotating ship, and an impulse is counted as applied until physics has observed it (two steps), so lag does
   not push twice. A hull already through the shell is eased out at no more than 0.25 m/s. A face is remembered only
@@ -557,6 +557,24 @@ in ADR-0179. `VsActuatorFrameExpiryTest` pins the impulse to the first step of a
 
 - The live range cases and `verification/collision-kinetic-shield/`, the two-client stop position, and the shield
   smokes re-run with the gate on: not run (live Minecraft testing was skipped at the owner's request).
+
+## Local polarization (Issue #674, C7)
+
+Once contact reaches either hull, each exterior column offers its apportioned joules to the exact struck cell.
+A cached bit mask identifies at most 63 covering emitters. Only a working projector whose activation wave reached
+that cell and whose polarization demand received power can couple the blow to the section. Interior paths, transmitted
+structural loads, unpowered cells and empty breach seals bypass this check.
+
+The strongest covering projector's served fraction times its current health fraction determines the accessible
+fraction of the section's capacity. The inaccessible portion stays reserved at the bottom of the charge range,
+so splitting a hit across slices cannot unlock extra capacity. Each column draws whole EU using the operator's
+collision calibration. Unconverted joules and excess work continue to the material planner.
+
+P7 shares a tentative balance per section. P8 checks the cell, live emitter, coverage and charge again. The damage
+engine reverses all section withdrawals if the contact commit fails. Success publishes at most six section impacts
+using the existing heat, regeneration delay, power demand, persistence and ripple handling. A fully absorbed slice
+reports `FIELD` and queues no topology change. The coordinator records the combined work once. Polarization adds
+no second physics impulse.
 
 ## Ground contact policy (Issue #650, B3)
 
@@ -605,10 +623,8 @@ engine's contact ingress (B5, ADR-0177). It never calls `setBlock`, sends a blas
 
 1. It refuses while `shipTerrainDamage` is off, the dimension is switched off, or the episode is deferred, waiting
    for settlement or ended.
-2. It refuses while a defensive layer is up. That means a shield face with emitters, capacity and charge
-   (enabled and not collapsed), or hull polarization (`DamageEngine.contactDefenseUp`). Polarization under impact
-   (#674) is a later slice. With `kineticShields` on (#672) a raised shield no longer refuses a ground crash: a
-   bubble does not hold a ship off the ground.
+2. With `kineticShields` disabled, a charged, enabled shield face gates contact. With it enabled (#672),
+   the bubble does not hold a ship off the ground. Local polarization can still absorb work on the keel.
 3. It measures the footprint (`GroundContactColumns`). The witnessed exterior cell and the eight cells beside it on
    the contact plane are each clipped against the world cell beneath them, using both cells' resident collision
    shapes (a slab is half a cell). This is done at the compression pose: the first-contact pose advanced by the
@@ -650,7 +666,6 @@ ledger until the book closes the episode.
 
 ### Not yet covered
 
-- Contact through a polarized hull: gated off, #674. A raised shield gates it only while `kineticShields` is off.
 - Ship-against-ship damage: C1 and C2.
 - Terrain deformation: B9.
 - The issue's material matrix, three hull sizes, two-client and restart acceptance: these are tracked on #651
@@ -706,10 +721,10 @@ keeps the first 128 in its fixed visiting order and witnesses the impact from th
    commits returns to pending and both cursors retry. A hull that spent nothing in a slice its partner committed is
    carried to the next sequence (`ContactCrushPlanner.resequence`).
 
-A raised shield face or hull polarization on **either** ship gates the episode off (`gated: A shield up`). With
+A raised shield face on **either** ship gates the episode off (`gated: A shield up`). With
 `kineticShields` on (#672), a shield gates it only while that ship's bubble is holding the other hull off; once the
-face overloads and the hull reaches hull, the remainder crushes as an ordinary ram. Shield against shield (#673) and
-polarization under impact (#674) come later.
+face overloads and the hull reaches hull, the remainder crushes as an ordinary ram. Local polarization (#674)
+applies independently to each side.
 
 `collision stats` prints `ship crash #669: committed= joulesA= joulesB= cellsA= cellsB= rolledBack= cursors=
 lastRefusal=`, then each episode's split (`split <rule> retained= pressure= joulesA= joulesB=`) and each slice.
@@ -830,8 +845,7 @@ A committed collision is drawn on the struck hull, from authoritative outcomes o
 
 ### Not yet covered
 
-- `BREACH` and `CONTACT_CUE` are defined but not yet emitted. `SHIELD_CONTACT` and `FIELD_ABSORB` wait for C5 and
-  C7.
+- `BREACH` and `CONTACT_CUE` are defined but not yet emitted. `SHIELD_CONTACT` awaits C5.
 - Frame-time percentiles with effects on and off on an Endeavour and a Tempest crush.
 - The renderer matrix (vanilla, Sodium, Iris) needs a real GPU display, not this container's Xvfb.
 - A graphics-page switch: only the system property turns the effects off for now.

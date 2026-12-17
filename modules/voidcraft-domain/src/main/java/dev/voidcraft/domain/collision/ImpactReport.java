@@ -19,7 +19,7 @@ import java.util.Optional;
  * @param ship the hull that took the slice
  * @param episode its contact episode
  * @param side the face of the hull the blow came through
- * @param layer what took it: the hull, until C5 and C7 add the shield and the polarized field
+ * @param layer the innermost layer that took work
  * @param scrape whether it was a slide's surface track
  * @param speed closing speed (impact) or slip (scrape), m/s
  * @param joules the work the slice consumed on this hull
@@ -58,7 +58,9 @@ public record ImpactReport(ShipKey ship, EpisodeId episode, ShieldRegion side, L
         if (!Double.isFinite(speed)) {
             return Optional.empty();
         }
-        return Optional.of(new ImpactReport(patch.target().ship(), patch.episode(), side.get(), Layer.HULL,
+        Layer layer = !contact.absorption().isEmpty() && contact.materialWork().value() == 0
+                ? Layer.FIELD : Layer.HULL;
+        return Optional.of(new ImpactReport(patch.target().ship(), patch.episode(), side.get(), layer,
                 patch.scrape(), Math.abs(speed), Math.max(0, joules), contact.crushedCells().size(), tick));
     }
 
