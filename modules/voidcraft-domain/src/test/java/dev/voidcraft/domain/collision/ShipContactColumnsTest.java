@@ -55,6 +55,23 @@ class ShipContactColumnsTest {
     }
 
     @Test
+    void overlappingProbesReadEachOpposingCellOnceAndRereadOnTheNextMeasurement() {
+        var seen = new java.util.HashSet<BlockCell>();
+        var occupied = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var probe = new ShipContactColumns(new Port(c -> c.x() == 0, c -> {
+            assertTrue(seen.add(c), "duplicate read of " + c);
+            return occupied.get() && c.x() == 0;
+        }));
+        var hit = offsetHit(100, Rotation.IDENTITY, 0.25);
+        assertEquals(9, probe.measure(hit, true).size());
+        assertEquals(16, seen.size());
+        seen.clear();
+        occupied.set(false);
+        assertTrue(probe.measure(hit, true).isEmpty());
+        assertEquals(16, seen.size());
+    }
+
+    @Test
     void aFaceStraddlingFourBlocksIsOneColumnAtFullAreaOnBothHulls() {
         var one = new BlockCell(0, 4, 0);
         Predicate<BlockCell> sheet = c -> c.x() == 0 && Math.abs(c.y() - 4) <= 1 && Math.abs(c.z()) <= 1;
