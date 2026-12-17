@@ -172,6 +172,20 @@ def vertical_ledger(fall=101, spend=2, late=1):
 
 
 class ReceiptTimingTest(unittest.TestCase):
+    def test_a_balanced_partial_ledger_cannot_prove_final_damage(self):
+        for outstanding in ('7 0', '0 7'):
+            rows = vertical_ledger()
+            rows[-3] = rows[-3].replace('ground 3 0 0 3', f'ground 10 {outstanding} 3')
+            with self.subTest(outstanding=outstanding), self.assertRaisesRegex(SystemExit, 'fall.*unsettled'):
+                verify(rows, 'vertical', 30)
+
+    def test_a_final_release_can_settle_the_remaining_work(self):
+        rows = vertical_ledger()
+        rows[-3] = rows[-3].replace('ground 3 0 0 3', 'ground 10 7 0 3')
+        rows.append('HELMBALANCE ce-1-2 101 22 1 ground 10 0 0 3 7 {RESISTED=7}')
+        verify(rows, 'vertical', 30)
+
+
     def test_an_earlier_ground_episode_cannot_cover_a_different_impulse(self):
         with self.assertRaisesRegex(SystemExit, 'fall missing unique episode'):
             verify(vertical_ledger(fall=98), 'vertical', 30)

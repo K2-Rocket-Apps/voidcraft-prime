@@ -1059,3 +1059,28 @@ overlap on either cell, floor seam, shared hull cell, same terrain column or
 excessive speed can grant a second strike. At most one alternate is admitted
 under the existing read, sweep and output budgets. A second test where both
 rocks were left behind still refuses the contact.
+
+### Unsettled work at the end of a recording (#1008)
+
+Ridge flight 8 on the a4fb0ae8a calculation recorded a 112.109 m/s
+witness at callback 38864. The episode ledger started at 44,171,837,330 J.
+The independently measured change in kinetic energy including rotation
+and known linear work was 26,080,714,019 J. The ledger's starting amount
+is an ideal estimate. ImpactBudget applies the measured ceiling before
+deformation. It would be incorrect to report all pending work as available
+for destruction.
+
+Two cells opened on tick 334 for 130,666,669 J including shock. By tick
+345, 11 commits had spent 3,721,866,669 J on 104 openings. Both leading
+terrain rays encountered oak leaves outside the permitted strata. Ground
+work was zero. The final outstanding 40,449,970,661 J did not settle
+during the recording. The game dropped 3,190 samples after helm input.
+There were 35 server weather requests over 5 ms for projected terrain
+or biomes after forward input, the longest 6,471.56 ms.
+
+The standalone ledger audit still reports partial observations. When
+receipts are present, admission.py now fails if the matching episode
+retains pending or reserved work at the end, even if every payment adds
+up. A terminal explicit release can settle the remainder. Run
+`python3 -m unittest discover -s verification/helm-impacts` and repeat
+the mountain check with `--require-excavation`.

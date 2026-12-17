@@ -166,6 +166,9 @@ def verify(log, mode, minimum, require_excavation=False):
                 episode = matches[0]
                 if episode['kinetic_drop'] is None:
                     errors.append(f'{label} lacks stable pre/post energy samples')
+                outstanding = episode['pending'] + episode['reserved']
+                if outstanding:
+                    errors.append(f'{label} episode unsettled at end of capture ({outstanding} J)')
                 if episode['first_tick'] <= 0:
                     errors.append(f'{label} missing episode payment on the response tick')
                 if not is_ground and min(episode['by_next_tick_a'], episode['by_next_tick_b']) <= 0:
