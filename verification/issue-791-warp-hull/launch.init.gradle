@@ -1,0 +1,15 @@
+// Record Loom's game launches after compilation so the three JVMs run without concurrent Gradle daemons.
+gradle.projectsEvaluated {
+    rootProject.tasks.matching { it.name in ['runServer', 'runClient'] }.configureEach {
+        doFirst {
+            def output = new File(System.getProperty('voidcraft.warpHullReport'), name + '.json')
+            def vm = allJvmArgs + jvmArguments.get()
+            def program = (args ?: []) + argumentProviders.collectMany { it.asArguments().toList() }
+            def classpathArgs = vm.any { it.startsWith('@') } ? [] : ['-cp', classpath.asPath]
+            def command = [javaLauncher.get().executablePath.asFile.absolutePath] + vm +
+                    classpathArgs + [mainClass.get()] + program
+            output.text = groovy.json.JsonOutput.toJson([args: command, cwd: rootProject.projectDir.absolutePath])
+            throw new StopExecutionException()
+        }
+    }
+}

@@ -8,7 +8,7 @@
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 10 mixin configs, 87 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 10 mixin configs, 88 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -85,6 +85,7 @@
 -keep class dev.voidcraft.adapter.vs.client.mixin.LevelRendererHideMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.client.mixin.ParticleEngineHideMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.client.mixin.RaycastRenderBoundsMixin { *; }  # voidcraft.vs.client.mixins.json
+-keep class dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.AssemblerAttributionMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin { *; }  # voidcraft.mixins.json
