@@ -29,6 +29,9 @@ source=source.replace('command(client, "time set noon");', 'command(client, "tim
 source=source.replace('at.y - 64', 'at.y - 360').replace('at.y + 64', 'at.y + 360')
 source=source.replace('script(client);','''if (pair() && !second) {
                     first = endeavourId;
+                    if (Integer.parseInt(System.getenv("LAUNCH_Z")) < -300) {
+                        command(client, "forceload add -16 -1664 15 127");
+                    }
                     second = true;
                     command(client, "tp @s 0 -60 " + System.getenv("LAUNCH_Z"));
                     phase = Phase.START;
@@ -96,7 +99,7 @@ source=source[:a]+'''        if (!pair() || second) {
             grab(client, "impact-"+MODE+"-"+watchTicks);
         }
         if (watchTicks == 205 || watchTicks == 410) { command(client, "voidcraftdev collision stats"); }
-        if (watchTicks > (mountain() ? 1700 : 650)) { LOGGER.info("{} DONE", TAG); phase=Phase.DONE; }
+        if (watchTicks > (mountain() || pair() ? 1700 : 650)) { LOGGER.info("{} DONE", TAG); phase=Phase.DONE; }
     }
 
 '''+source[b:]

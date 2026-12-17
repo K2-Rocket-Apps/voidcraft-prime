@@ -8,6 +8,7 @@ def verify(log, mode, minimum):
     samples, measured, steps, errors = [], [], [], []
     controls, frames = [], {}
     ship = ground = None
+    drops = 0
     for line in log:
         if 'ASCENTTOUR KEY ' in line and ' pressed' in line and 'not pressed' not in line:
             controls.append(line.split('KEY ')[1].split()[0])
@@ -19,6 +20,9 @@ def verify(log, mode, minimum):
                               xyz[3:6], xyz[6:9], fields[2:5]))
         if 'HELMTRACE ' in line:
             tick = int(line.split('HELMTRACE ')[1].split()[0])
+            dropped = re.search(r'\bOVERRUN=(\d+)', line)
+            if controls and dropped:
+                drops += int(dropped.group(1))
             samples.extend((s, tick) for s in steps)
             steps.clear()
             ship = re.search(r'ship crash #669: committed=(\d+).*?cellsA=(\d+) cellsB=(\d+)', line)
@@ -31,6 +35,8 @@ def verify(log, mode, minimum):
             measured.append((int(step), float(speed), set(bodies.groups()) if bodies else None))
     if not samples or not ship or not ground:
         raise ValueError("incomplete server trace")
+    if drops:
+        errors.append(f'physics stream dropped {drops} steps after controls engaged')
     if mode == 'vertical':
         if controls.count('voidcraft.helm.up') != 2:
             errors.append('missing helm ascent')

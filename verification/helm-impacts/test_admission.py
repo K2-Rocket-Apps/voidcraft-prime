@@ -31,3 +31,12 @@ class AdmissionTest(unittest.TestCase):
     def test_unidentified_witness_is_inconclusive(self):
         with self.assertRaises(SystemExit):
             verify(trace(bodies=''), 'pair', 90)
+
+    def test_a_later_strike_cannot_hide_dropped_callbacks_during_approach(self):
+        rows = trace()
+        rows.insert(1, "HELMTRACE 8 {OVERRUN=125}")
+        with self.assertRaises(SystemExit):
+            verify(rows, 'pair', 90)
+
+    def test_initial_world_creation_overrun_does_not_invalidate_an_intact_flight(self):
+        verify(["HELMTRACE 2 {OVERRUN=9}"] + trace(), 'pair', 90)

@@ -196,7 +196,8 @@ class ShipCrashDriverIntegrationTest {
         for (Rig rig : List.of(control, recovered)) {
             rig.crash();
             rig.tick();
-            assertTrue(rig.episode().ledger().consumed() > 0 && rig.episode().ledger().pending() > 0, rig.driver.recent().toString());
+            assertTrue(rig.episode().ledger().consumed() > 0 && rig.episode().ledger().pending() > 0,
+                    rig.driver.recent().toString());
         }
         long opening = control.episode().ledger().consumed();
         recovered.defenseB = Optional.of("shield");
