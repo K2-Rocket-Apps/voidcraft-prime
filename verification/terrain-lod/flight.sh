@@ -14,8 +14,10 @@ client_src=modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/a
 bootstrap="${client_src}/VoidcraftClientBootstrap.java"
 fixture="${client_src}/bridge/PlanetAscentTour.java"
 probe="${client_src}/bridge/TerrainFlightProbe.java"
+chase="${client_src}/bridge/HelmFlightView.java"
 [[ ! -e "${fixture}" && ! -e "${probe}" ]] || exit 1
 cp "${bootstrap}" "${out}/bootstrap-backup"
+cp "${chase}" "${out}/chase-backup"
 mkdir -p run/config
 if [[ -f run/screenshots/terrain-flight-final.png ]]; then
     mv run/screenshots/terrain-flight-final.png "${out}/previous-frame.png"
@@ -25,12 +27,14 @@ for file in options.txt config/voidcraft-graphics.json; do
 done
 run_pid=
 video_pid=
+profile_started=0
 
 cleanup() {
     if [[ -n "${video_pid}" ]]; then kill -INT "${video_pid}" 2>/dev/null || true; fi
     if [[ -n "${run_pid}" ]]; then kill -TERM -- "-${run_pid}" 2>/dev/null || true; fi
     cp "${out}/bootstrap-backup" "${bootstrap}"
-    rm -f "${out}/bootstrap-backup" "${fixture}" "${probe}"
+    cp "${out}/chase-backup" "${chase}"
+    rm -f "${out}/bootstrap-backup" "${out}/chase-backup" "${fixture}" "${probe}"
     for file in options.txt config/voidcraft-graphics.json; do
         if [[ -f "${out}/${file##*/}.backup" ]]; then
             mv "${out}/${file##*/}.backup" "run/${file}"
@@ -46,7 +50,7 @@ if [[ -d run/saves/terrain-lod-flight ]]; then
 fi
 python3 "${here}/prepare-fixture.py" "${here}/../planet-ascent-helm/PlanetAscentTour.java.txt" "${fixture}"
 cp "${here}/TerrainFlightProbe.java.txt" "${probe}"
-python3 - "${bootstrap}" <<'PY'
+python3 - "${bootstrap}" "${chase}" <<'PY'
 from pathlib import Path
 import sys
 path = Path(sys.argv[1])
@@ -55,6 +59,14 @@ anchor = "        ClientTickEvents.END_CLIENT_TICK.register(client -> {"
 assert anchor in source
 path.write_text(source.replace(anchor,
     "        dev.voidcraft.adapter.fabric.client.bridge.PlanetAscentTour.register();\n" + anchor, 1))
+path = Path(sys.argv[2])
+source = path.read_text()
+anchor = """        return Optional.of(ChaseCamera.behind(centre.x, centre.y, centre.z,
+                forward.x, forward.y, forward.z, length, distance));"""
+assert source.count(anchor) == 1
+path.write_text(source.replace(anchor, """        return Optional.of(TerrainFlightProbe.lookDown(
+                ChaseCamera.behind(centre.x, centre.y, centre.z, forward.x, forward.y, forward.z, length, distance),
+                centre));"""))
 PY
 cat > run/options.txt <<OPTIONS
 onboardAccessibility:false
@@ -89,6 +101,16 @@ while ! rg -q 'ASCENTTOUR DONE terrain flight' "${out}/client.log"; do
     if ! kill -0 "${run_pid}" 2>/dev/null || (( SECONDS >= deadline )); then
         tail -60 "${out}/client.log" >&2
         exit 1
+    fi
+    if [[ "${TERRAIN_PROFILE:-0}" == 1 && "${profile_started}" == 0 ]] \
+        && rg -q 'ASCENTTOUR step stand' "${out}/client.log"; then
+        java_pid="$(ps -eo pid=,pgid=,args= | awk -v pgid="${run_pid}" \
+            '$2 == pgid && /net.fabricmc.devlaunchinjector.Main/ {print $1; exit}')"
+        if [[ -n "${java_pid}" ]]; then
+            "${JAVA_HOME:?set JAVA_HOME for JFR}/bin/jcmd" "${java_pid}" JFR.start \
+                settings=profile dumponexit=true filename="${out}/flight.jfr" > "${out}/jfr.log" 2>&1 || true
+        fi
+        profile_started=1
     fi
     if [[ "${TERRAIN_VIDEO:-0}" == 1 && -z "${video_pid}" ]] && rg -q 'TERRAIN FLIGHT START' "${out}/client.log"; then
         ffmpeg -nostdin -loglevel warning -f x11grab -thread_queue_size 128 -framerate 24 -video_size 960x540 \

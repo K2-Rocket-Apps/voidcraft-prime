@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.client.helm.ChaseCamera;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,6 +12,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.client.Minecraft;
+import org.joml.Vector3d;
 import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +47,17 @@ final class TerrainFlightProbe {
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> SERVER_TICKS.incrementAndGet());
+    }
+
+    /** Frame the actual moving hull against the terrain when it reaches clear air. */
+    static ChaseCamera.Pose lookDown(ChaseCamera.Pose chase, Vector3d centre) {
+        if (centre.y < 450) {
+            return chase;
+        }
+        double horizontal = Math.hypot(centre.x - chase.x(), centre.z - chase.z());
+        float pitch = 53;
+        double above = horizontal * Math.tan(Math.toRadians(pitch));
+        return new ChaseCamera.Pose(chase.x(), centre.y + above, chase.z(), chase.yaw(), pitch, chase.distance());
     }
 
     static boolean observe(Minecraft client, boolean helmPresent) {
