@@ -938,6 +938,12 @@ printf '%s\n' 'gate.terrainDeformation=true' > ../east-ridge/run/config/voidcraf
 python3 verification/helm-impacts/admission.py ../east-ridge/build/helm/east1/client.log mountain 120 --require-excavation
 ```
 
+For the later lower approach, substitute `--low-ridge` for `--ridge`
+when installing in a fresh clone. This changes only the altitude at which
+the harness presses all-stop, from 108 to 96 m. The ship still climbs while
+it slows. Flight 9 cleared the ridge near y=170. Keep such runs as negative
+controls and record the actual altitude, forward speed and surface.
+
 For the separate operator-disabled control omit the properties file and
 `--require-excavation`. Check that terrain remains intact. For the enabled
 case the new flag requires increasing terrain work by the following tick,

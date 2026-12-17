@@ -36,6 +36,13 @@ class RidgeTest(unittest.TestCase):
             self.assertIn(command, route)
         self.assertEqual(2, route.count('System.getenv("POWER_SHARE")'))
 
+    def test_lower_climb_reproduces_the_later_ridge_flights_without_changing_controls(self):
+        standard = self.generate('--ridge')
+        lower = self.generate('--low-ridge')
+        self.assertIn('mountain() ? 108 : -10', standard)
+        self.assertIn('mountain() ? 96 : -10', lower)
+        self.assertEqual(standard.replace('mountain() ? 108 : -10', 'mountain() ? 96 : -10'), lower)
+
     def test_original_route_unchanged(self):
         route = self.generate()
         self.assertIn('spawn endeavour5 -2208 143 -3490', route)

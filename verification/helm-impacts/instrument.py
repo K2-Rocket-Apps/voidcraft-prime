@@ -1,7 +1,7 @@
 """Install the normal Helm regression tour in a disposable dev checkout only."""
 import pathlib as p, sys
-if sys.argv[2:] not in ([], ['--ridge']):
-    raise SystemExit('usage: instrument.py disposable-checkout [--ridge]')
+if sys.argv[2:] not in ([], ['--ridge'], ['--low-ridge']):
+    raise SystemExit('usage: instrument.py disposable-checkout [--ridge|--low-ridge]')
 root=p.Path(sys.argv[1]).resolve()
 assert (root/'.git').is_dir() and root != p.Path(__file__).resolve().parents[2]
 def file(name):
@@ -105,7 +105,9 @@ source=source[:a]+'''        if (!pair() || second) {
     }
 
 '''+source[b:]
-if sys.argv[2:] == ['--ridge']:
+if sys.argv[2:] == ['--low-ridge']:
+    source=source.replace('mountain() ? 108 : -10', 'mountain() ? 96 : -10')
+if sys.argv[2:]:
     source=source.replace('-2208 ', '-2172 ')
     source=source.replace('waitTicks = 100;', 'waitTicks = 720;', 1)
     source=source.replace('mouseOnSlider(client, 1,', 'mouseOnSlider(client, Double.parseDouble(System.getenv("POWER_SHARE")),')
