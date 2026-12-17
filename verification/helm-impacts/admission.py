@@ -3,6 +3,8 @@ import argparse
 import math
 import re
 
+from impact_ledger import audit
+
 
 def rebound_errors(samples, step, context, paid):
     """Isolated +Z helm pair only. Credit the entire outward tick, including late work."""
@@ -49,7 +51,10 @@ def verify(log, mode, minimum):
     controls, frames, paid = [], {}, {}
     ship = ground = None
     drops = 0
+    receipts = []
     for line in log:
+        if 'HELMBALANCE ' in line or 'HELMPAID ' in line or 'HELMENERGY ' in line:
+            receipts.append(line)
         if 'ASCENTTOUR KEY ' in line and ' pressed' in line and 'not pressed' not in line:
             controls.append(line.split('KEY ')[1].split()[0])
         if 'HELMSTEP ' in line:
@@ -91,6 +96,14 @@ def verify(log, mode, minimum):
         cases = [('pair', lambda s: s[3][2] > 0, ship)]
     if mode != 'vertical' and 'voidcraft.helm.forward' not in controls:
         errors.append('missing helm approach')
+    # Historical recordings only support the cumulative checks below. Once any
+    # receipt telemetry appears, a partial trace must not silently downgrade.
+    episodes = []
+    if receipts:
+        try:
+            episodes = audit(receipts)
+        except ValueError as exc:
+            errors.append(f'invalid episode ledger: {exc}')
     underside = None
     for label, eligible, receipt in cases:
         candidates = [(s, context) for s, context in samples if eligible(s)]
@@ -132,6 +145,21 @@ def verify(log, mode, minimum):
               'tick', context, 'witness', speed, 'new', new_work, 'totals', receipt.groups())
         if speed < (minimum if label != 'fall' else 10) or not new_work or min(new_work) <= 0:
             errors.append(label + ' lacks a qualifying witness and committed work')
+        if receipts:
+            matches = [row for row in episodes if row['source'][0] == str(step)
+                       and set(row['source'][1:]) == target and row['opened'] == context]
+            if len(matches) != 1:
+                errors.append(f'{label} missing unique episode at {step}')
+            else:
+                episode = matches[0]
+                if episode['kinetic_drop'] is None:
+                    errors.append(f'{label} lacks stable pre/post energy samples')
+                if episode['first_tick'] <= 0:
+                    errors.append(f'{label} missing episode payment on the response tick')
+                if not is_ground and min(episode['by_next_tick_a'], episode['by_next_tick_b']) <= 0:
+                    errors.append(f'{label} needs payments on both hulls by the next tick')
+                if label == 'fall' and after[1] > 0.35 and 2 * episode['first_tick'] <= episode['consumed']:
+                    errors.append('fall paid at least half of episode work after rebound')
         if label == 'pair':
             errors.extend(rebound_errors(samples, step, context, paid))
         if label == 'mountain' and after[2] < -0.35:

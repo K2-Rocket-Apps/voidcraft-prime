@@ -53,6 +53,8 @@ def audit(lines):
             raise ValueError(f'{key} missing slice sequence')
         result.append(dict(record, kinetic_drop=None if None in changes else sum(changes),
                            opened=first, paid_a=paid_a, paid_b=paid_b,
+                           by_next_tick_a=sum(x for t, x, _ in payments if t <= first + 1),
+                           by_next_tick_b=sum(y for t, _, y in payments if t <= first + 1),
                            first_tick=sum(x + y for t, x, y in payments if t == first)))
     return result
 

@@ -156,3 +156,52 @@ class MountainTimingTest(unittest.TestCase):
     def test_mountain_work_cannot_regress(self):
         with self.assertRaisesRegex(SystemExit, 'mountain work counters regressed'):
             verify(mountain(10, 9), 'mountain', 90)
+
+
+def vertical_ledger(fall=101, spend=2, late=1):
+    return vertical() + [
+        'HELMENERGY 88 1 10 40 0 0 0 2 2 2 false 2000 2000',
+        'HELMENERGY 88 2 90 20 0 0 0 2 2 2 false 2000 2000',
+        'HELMBALANCE ce-1-1 88 9 1 2 4 0 0 4 0 {}',
+        'HELMPAID ce-1-1 1 9 2 2 COMMITTED',
+        f'HELMENERGY {fall} 1 50 1 0 0 0 2 2 2 false 2000 2000',
+        f'HELMBALANCE ce-1-2 {fall} 20 1 ground {spend+late} 0 0 {spend+late} 0 ' + '{}',
+        f'HELMPAID ce-1-2 1 20 {spend} 0 COMMITTED',
+        f'HELMPAID ce-1-2 2 21 {late} 0 COMMITTED',
+    ]
+
+
+class ReceiptTimingTest(unittest.TestCase):
+    def test_an_earlier_ground_episode_cannot_cover_a_different_impulse(self):
+        with self.assertRaisesRegex(SystemExit, 'fall missing unique episode'):
+            verify(vertical_ledger(fall=98), 'vertical', 30)
+
+    def test_two_ticks_of_work_cannot_hide_a_reversal_before_most_fall_damage(self):
+        with self.assertRaisesRegex(SystemExit, 'fall.*after rebound'):
+            verify(vertical_ledger(spend=1, late=3), 'vertical', 30)
+
+    def test_ledger_must_start_on_the_response_tick(self):
+        rows = vertical_ledger()
+        rows[-3] = rows[-3].replace('101 20 ', '101 19 ')
+        with self.assertRaisesRegex(SystemExit, 'fall missing unique episode'):
+            verify(rows, 'vertical', 30)
+
+    def test_a_correctly_scoped_reversal_still_needs_a_stable_energy_sample(self):
+        rows = vertical_ledger()
+        del rows[-4]
+        with self.assertRaisesRegex(SystemExit, 'fall lacks stable'):
+            verify(rows, 'vertical', 30)
+
+    def test_admission_accepts_complete_synchronized_receipts(self):
+        verify(vertical_ledger(spend=3, late=1), 'vertical', 30)
+
+    def test_unrelated_openings_cannot_stand_in_for_the_second_hull(self):
+        rows = [r.replace('1 9 2 2 COMMITTED', '1 9 4 0 COMMITTED') for r in vertical_ledger()]
+        with self.assertRaisesRegex(SystemExit, 'underside.*both hulls'):
+            verify(rows, 'vertical', 30)
+
+    def test_lower_hull_paid_five_ticks_later_does_not_count(self):
+        rows = [r.replace('1 9 2 2 COMMITTED', '1 9 2 0 COMMITTED') for r in vertical_ledger()]
+        rows.append('HELMPAID ce-1-1 2 14 0 2 COMMITTED')
+        with self.assertRaisesRegex(SystemExit, 'underside.*both hulls'):
+            verify(rows, 'vertical', 30)

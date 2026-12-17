@@ -601,6 +601,50 @@ three cells and spent 8,066,667 J of 2,655,753,057 J. The rest was
 released as resisted. The stream dropped 30 steps. Neither case passes
 gameplay acceptance.
 
+### The nose was disconnected before the fall (#1007, #678)
+
+Two independent flights (removal8 and removal10) each recorded only three
+openings on the first ground strike. Here is how to reproduce the connectivity
+check on the read-only saves in the pressure evidence archive.
+
+1. Compare the original block types by shipyard position with the no-impact
+   arena (removal11). The second console failed to open in that recording.
+   Both stock hulls had 2,436 cells and every cell of the upper ship was
+   reachable from the nose by a six-face walk.
+2. Count air and emergency seals at original positions. Flight 8 lost 197
+   upper cells to air and 10 to fields. Flight 10 lost 125 to air and 12 to
+   fields. The totals exactly match 204 + 3 and 134 + 3 credited by the
+   respective ship and ground drivers. Check the three actual ground cells
+   against the paid front changes. Restore only those three for this offline
+   observation. Do not extrapolate where the counts disagree or the trace
+   lacks the changed cells.
+3. Repeat the walk before the ground removals. The beam mount, camera and
+   power conduit at local offsets (0,131,0), (0,132,0) and (0,131,−1)
+   from shipyard (−28669952,0,12290073) form a component of exactly three.
+   Even counting all emergency seals as links does not reconnect them.
+
+The server still saw one body of 2,382,212 kg at callback 25082 in flight
+10. The first two openings cost 7,866,667 J. Only one adjacent power
+conduit remained in the backing and it took 200,000 J. Behind it the server
+read air. This explains the stop without a tick cap or refusal. It does not
+identify which native impulses decelerated the whole ship. D-11 keeps
+fragment bodies out of scope. Do not charge structural work across a void
+or silently delete the severed material. A coupled solve has to distinguish
+the loose section from independently arriving contacts on the main body.
+
+When receipt diagnostics are present, admission also checks the opening
+callback, body identities, tick, stable energy samples and initial payment.
+For the destructive unprotected pair runs both hulls need payments from
+that same episode by the next tick. A falling body that reverses upward
+must have spent most of its episode work by the response tick. These are
+necessary checks only. Historical logs without energy or receipt records
+cannot establish episode attribution. Four negative receipt tests and two
+more for unrelated or late second-hull damage failed before these checks.
+The complete verifier suite passed 51 tests. Flights 8, 9, 10 and 12 fail
+the stricter admission gate. In particular, the 946 ground openings on
+flight 9 cannot hide that most work arrived after reversal, and the 180 MJ
+of armor work on flight 10 began five ticks late.
+
 ## Two separate ground impacts in one flight (#1007)
 
 The removal2 pilot struck the underside and subsequently fell onto two different
