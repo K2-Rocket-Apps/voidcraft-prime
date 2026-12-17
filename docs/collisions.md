@@ -750,8 +750,11 @@ keeps the first 128 in its fixed visiting order and witnesses the impact from th
 (`gate.shipShipDamage`, `CollisionGate.SHIP_SHIP_DAMAGE`). For each open episode between two ships with pending work:
 
 1. **Measure both hulls.** `ShipContactColumns` clips the witnessed exterior cell of each hull, and the eight beside
-   it on the contact plane, against the other hull's resident cell beyond it (`ContactFootprint`), at the pose one
-   physics step of pre-contact *relative* point velocity would have reached. Each hull gets a patch of its own on the
+   it on the contact plane, against the other hull's resident shapes. For two full-cell faces, `ContactTiles`
+   clips the occupied pieces of the opposing layer at a common compression pose within one physics step of relative
+   motion. Each target cell contributes one column. Its area is the sum of the pieces, its centroid their area-weighted
+   centre and its depth the occupied volume divided by area. Gaps supply no load. The same calculation handles full
+   cells against terrain. Partial shapes retain the individual shape probes. Each hull gets its own patch on the
    same episode patch ordinal.
 2. **Divide the work once.** `ContactCrushPlanner.front` reads each layer’s remaining integrity work and
    lowest impact yield. Rigid and protected material cannot yield. The initial force estimate uses effective normal

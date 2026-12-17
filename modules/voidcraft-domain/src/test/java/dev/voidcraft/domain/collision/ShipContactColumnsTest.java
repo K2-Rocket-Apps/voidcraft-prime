@@ -16,6 +16,7 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.List;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 
@@ -40,6 +41,52 @@ class ShipContactColumnsTest {
 
     private static final Port SLABS = new Port(c -> c.x() == 0 && Math.abs(c.y() - 4) <= 1 && Math.abs(c.z()) <= 1,
             c -> c.x() >= 0 && c.x() <= 3 && Math.abs(c.y() - 4) <= 1 && Math.abs(c.z()) <= 1);
+
+    private static CollisionWitness offsetHit(double speed, Rotation roll, double shift) {
+        var hit = EpisodeFixtures.shipOnShip(A, B, 10, speed, 64, new BlockCell(0, 4, 0));
+        var old = (CollisionWitness.Body) hit.bodyB();
+        var point = new ModelPoint(0, 4 + shift, shift);
+        var frame = new ShipFrame(hit.dimension(), point, hit.point(), roll, 1);
+        var b = new CollisionWitness.Body(old.before(), old.beforeResponse(), old.after(), frame,
+                old.cell(), point, old.normal(), old.preContactPointVelocity(), old.derivedImpulse());
+        return new CollisionWitness(hit.dimension(), hit.bodyA(), b, hit.point(), hit.normal(), hit.stepFraction(),
+                hit.closingSpeed(), hit.engineImpulse(), hit.confidence(), hit.engine(), hit.provenance(),
+                hit.separationMetres());
+    }
+
+    @Test
+    void aFaceStraddlingFourBlocksIsOneColumnAtFullAreaOnBothHulls() {
+        var one = new BlockCell(0, 4, 0);
+        Predicate<BlockCell> sheet = c -> c.x() == 0 && Math.abs(c.y() - 4) <= 1 && Math.abs(c.z()) <= 1;
+        for (double speed : new double[] {10, 30, 100, 300}) {
+            for (var roll : List.of(Rotation.IDENTITY, Rotation.ofAxisAngle(1, 0, 0, 0.4))) {
+                var hit = offsetHit(speed, roll, 0.25);
+                for (boolean side : new boolean[]{true, false}) {
+                    var port = side ? new Port(one::equals, sheet) : new Port(sheet, one::equals);
+                    var result = new ShipContactColumns(port).measure(hit, side);
+                    assertEquals(1, result.size());
+                    var column = result.get(0);
+                    assertEquals(1, column.areaSquareMetres(), 1e-8);
+                    assertEquals(Math.min(1, speed / 60), column.depthMetres(), 1e-8);
+                    var frame = side ? hit.bodyA().contactFrame()
+                            : ((CollisionWitness.Body) hit.bodyB()).contactFrame();
+                    var centre = frame.toModel(column.centroid());
+                    assertEquals(4.5, centre.y(), 1e-8);
+                    assertEquals(.5, centre.z(), 1e-8);
+                }
+            }
+        }
+    }
+
+    @Test
+    void aMissingCornerDoesNotBecomeABearingFaceEvenWithBackingAcrossAir() {
+        var hit = offsetHit(100, Rotation.IDENTITY, 0.25);
+        var one = hit.bodyA().cell();
+        var port = new Port(one::equals, c -> c.x() == 0 && !(c.y() == 3 && c.z() == -1) || c.x() == 2);
+        var result = new ShipContactColumns(port).measure(hit, true);
+        assertEquals(1, result.size());
+        assertEquals(1 - .25 * .25, result.get(0).areaSquareMetres(), 1e-8);
+    }
 
     @Test
     void aSlowRamMeetsTheFacingCellsOfTheOtherHull() {

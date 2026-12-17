@@ -150,7 +150,8 @@ public final class GroundContactColumns {
         var inward = body.normal().scaled(1 / length);
         int axis = dominant(inward);
         List<ContactPatch.Column> columns = new ArrayList<>();
-        var half = extent(first);
+        var layer = new ContactTiles(first, compressed, world, inward, target.cell(), witness.stepFraction(),
+                tile -> material.terrainMaterial(first.dimension(), tile).value());
         var tiles = new HashMap<BlockCell, List<ContactPatch.Column>>();
         BlockCell witnessed = body.cell();
         ModelVector toPoint = body.point().minus(witnessed.cornerInModel());
@@ -160,9 +161,13 @@ public final class GroundContactColumns {
                 ModelPoint plane = cell.cornerInModel().plus(clamp(toPoint));
                 var source = material.hullMaterial(ship, cell).value().filter(CollisionMaterialPort.Sample::contact);
                 if (source.isEmpty()) { continue; }
-                if (!supported && full(source.get()) && tiled(half, first, compressed, world, cell, plane,
-                        inward, witness, target.cell(), columns, tiles)) {
-                    continue;
+                if (!supported && ContactTiles.full(source.get())) {
+                    var parts = layer.measure(cell, plane);
+                    if (!parts.isEmpty()) {
+                        columns.add(ContactTiles.combine(parts));
+                        if (parts.size() > 1) { tiles.put(cell, parts); }
+                        continue;
+                    }
                 }
                 column(source.get(), first, compressed, world, cell, plane, inward, witness.stepFraction(),
                         supported).ifPresent(columns::add);
@@ -192,79 +197,6 @@ public final class GroundContactColumns {
         // A reduced page budget must keep the cell that binds this patch to the witness.
         columns.sort(java.util.Comparator.comparing(c -> !c.exterior().equals(witnessed)));
         return new Footprint(List.copyOf(columns), Map.copyOf(tiles), Map.of());
-    }
-
-    private static WorldVector extent(ShipFrame frame) {
-        var x = frame.toWorld(new ModelVector(1, 0, 0));
-        var y = frame.toWorld(new ModelVector(0, 1, 0));
-        var z = frame.toWorld(new ModelVector(0, 0, 1));
-        return new WorldVector(Math.abs(x.x()) + Math.abs(y.x()) + Math.abs(z.x()),
-                Math.abs(x.y()) + Math.abs(y.y()) + Math.abs(z.y()),
-                Math.abs(x.z()) + Math.abs(y.z()) + Math.abs(z.z())).scaled(.5);
-    }
-
-    // A single keel cell may bear on several world cells. Clip full, coplanar tiles at one instant.
-    // The hull planner must see each exterior only once. Preserve the actual subareas for excavation.
-    private boolean tiled(WorldVector half, ShipFrame first, ShipFrame compressed, ShipFrame world, BlockCell cell,
-            ModelPoint plane, ModelVector inward, CollisionWitness witness, BlockCell ground,
-            List<ContactPatch.Column> columns, Map<BlockCell, List<ContactPatch.Column>> tiles) {
-        var normal = witness.normal();
-        int axis = dominant(world.toModel(normal));
-        var cut = ContactFootprint.section(first, new ContactFootprint.Shape(compressed, cell,
-                BlockCollisionBox.FULL_CELL), new ContactFootprint.Shape(world, ground, BlockCollisionBox.FULL_CELL),
-                plane, inward);
-        if (cut.isEmpty()) { return false; }
-        var section = cut.get();
-        var centre = section.hull().frame().toWorld(cell.centreInModel());
-        var grid = grid(centre);
-        var base = switch (axis) {
-            case 0 -> new BlockCell(ground.x(), grid.y(), grid.z());
-            case 1 -> new BlockCell(grid.x(), ground.y(), grid.z());
-            default -> new BlockCell(grid.x(), grid.y(), ground.z());
-        };
-        var parts = new ArrayList<ContactPatch.Column>();
-        // Even a rotated unit cube fits within sqrt(3)/2 metres of its centre in every axis.
-        for (int a = -1; a <= 1; a++) {
-            for (int b = -1; b <= 1; b++) {
-                var tile = lateral(base, axis, a, b);
-                if (tile.x() >= centre.x() + half.x() || tile.x() + 1.0 <= centre.x() - half.x()
-                        || tile.y() >= centre.y() + half.y() || tile.y() + 1.0 <= centre.y() - half.y()
-                        || tile.z() >= centre.z() + half.z() || tile.z() + 1.0 <= centre.z() - half.z()) {
-                    continue;
-                }
-                var shape = new ContactFootprint.Shape(world, tile, BlockCollisionBox.FULL_CELL);
-                var part = section.clip(first, shape, plane, inward, witness.stepFraction());
-                if (part.isEmpty()) { continue; }
-                var read = material.terrainMaterial(first.dimension(), tile).value();
-                if (read.isEmpty() || !read.get().contact()) { continue; }
-                if (!full(read.get())) { return false; }
-                parts.add(part.get());
-            }
-        }
-        if (parts.isEmpty()) { return false; }
-        var firstPart = parts.get(0);
-        if (parts.size() == 1) {
-            columns.add(firstPart);
-            return true;
-        }
-        double area = 0;
-        double volume = 0;
-        var offset = WorldVector.ZERO;
-        for (var part : parts) {
-            double weight = part.areaSquareMetres();
-            area += weight;
-            volume += weight * part.depthMetres();
-            offset = offset.plus(part.centroid().minus(firstPart.centroid()).scaled(weight));
-        }
-        var at = firstPart.centroid().plus(offset.scaled(1 / area));
-        columns.add(new ContactPatch.Column(cell, at, area, volume / area, witness.stepFraction()));
-        tiles.put(cell, List.copyOf(parts));
-        return true;
-    }
-
-    private static boolean full(CollisionMaterialPort.Sample sample) {
-        return sample.contact() && sample.shape().size() == 1
-                && sample.shape().get(0).equals(BlockCollisionBox.FULL_CELL);
     }
 
     private Optional<ContactPatch.Column> column(CollisionMaterialPort.Sample hull, ShipFrame first,

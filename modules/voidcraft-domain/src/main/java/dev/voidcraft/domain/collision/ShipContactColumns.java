@@ -20,9 +20,11 @@ import java.util.Optional;
  * Issue #669 (C2): the measured columns of one ship-against-ship contact on one of its two hulls, for
  * {@link ContactPatch#capture}. The same measurement {@link GroundContactColumns} makes against terrain, with the
  * other hull's resident cell in place of the world cell: the witnessed exterior cell of the target hull and the
- * eight cells beside it on the contact plane are each clipped against the other hull's cell beyond them
+ * eight cells beside it on the contact plane are each clipped against the other hull's facing cells
  * ({@link ContactFootprint#measure}), both with their own resident collision shapes. The target is advanced by the
  * pre-contact relative point velocity for up to one physics step, sampling inside the first bearing layer.
+ * Each full cell clips against all occupied pieces of the opposing layer at the same instant.
+ * Partial shapes use the original shape probes.
  * A neighbour that is empty, or that meets nothing of the other hull,
  * contributes nothing; unread or unloaded cells contribute nothing.
  */
@@ -67,6 +69,8 @@ public final class ShipContactColumns {
         }
         inward = inward.scaled(1 / length);
         int axis = dominant(inward);
+        var layer = new ContactTiles(first, compressed, otherFrame, inward, other.cell(), witness.stepFraction(),
+                tile -> material.hullMaterial(otherShip, tile).value());
         List<ContactPatch.Column> columns = new ArrayList<>();
         BlockCell witnessed = target.cell();
         ModelVector toPoint = target.point().minus(witnessed.cornerInModel());
@@ -74,7 +78,16 @@ public final class ShipContactColumns {
             for (int j = -1; j <= 1; j++) {
                 BlockCell cell = lateral(witnessed, axis, i, j);
                 ModelPoint plane = cell.cornerInModel().plus(clamp(toPoint));
-                column(targetShip, otherShip, first, compressed, otherFrame, cell, plane, inward,
+                var sample = material.hullMaterial(targetShip, cell).value();
+                if (sample.isEmpty() || !sample.get().contact()) { continue; }
+                if (ContactTiles.full(sample.get())) {
+                    var parts = layer.measure(cell, plane);
+                    if (!parts.isEmpty()) {
+                        columns.add(ContactTiles.combine(parts));
+                        continue;
+                    }
+                }
+                column(sample.get(), otherShip, first, compressed, otherFrame, cell, plane, inward,
                         witness.stepFraction(), Optional.empty()).ifPresent(columns::add);
             }
         }
@@ -85,17 +98,19 @@ public final class ShipContactColumns {
             var facing = other.cell();
             var point = witnessed.cornerInModel().plus(clamp(toPoint));
             double distance = travel.length();
-            if (distance > 0) {
+            var source = material.hullMaterial(targetShip, witnessed).value()
+                    .filter(CollisionMaterialPort.Sample::contact);
+            if (distance > 0 && source.isPresent()) {
                 double fraction = Math.min(1, 0.5 / distance);
                 var pose = new ShipFrame(first.dimension(), first.modelAnchor(),
                         first.worldAnchor().plus(travel.scaled(fraction)), first.rotation(), first.scale());
                 double depth = -first.toWorld(inward).dot(travel) * fraction;
                 if (depth > 0) {
                     var middle = witnessed.cornerInModel().plus(clamp(toPoint.plus(inward.scaled(depth / 2))));
-                    var measured = column(targetShip, otherShip, first, pose, otherFrame, witnessed, middle,
+                    var measured = column(source.get(), otherShip, first, pose, otherFrame, witnessed, middle,
                             inward, witness.stepFraction(), Optional.of(facing));
                     if (measured.isEmpty()) {
-                        measured = column(targetShip, otherShip, first, pose, otherFrame, witnessed, point,
+                        measured = column(source.get(), otherShip, first, pose, otherFrame, witnessed, point,
                                 inward, witness.stepFraction(), Optional.of(facing));
                     }
                     measured.ifPresent(columns::add);
@@ -107,13 +122,10 @@ public final class ShipContactColumns {
         return List.copyOf(columns);
     }
 
-    private Optional<ContactPatch.Column> column(ShipHandle targetShip, ShipHandle otherShip, ShipFrame first,
+    private Optional<ContactPatch.Column> column(CollisionMaterialPort.Sample hull, ShipHandle otherShip,
+            ShipFrame first,
             ShipFrame compressed, ShipFrame otherFrame, BlockCell cell, ModelPoint plane, ModelVector inward,
             double fraction, Optional<BlockCell> anchor) {
-        var hull = material.hullMaterial(targetShip, cell).value().filter(CollisionMaterialPort.Sample::contact);
-        if (hull.isEmpty()) {
-            return Optional.empty();
-        }
         // Probe just across the initial interface and inside its facing voxel. A later
         // layer beyond a void cannot carry this load merely because the step ended there.
         WorldVector outward = first.toWorld(inward).scaled(-1);
@@ -135,7 +147,7 @@ public final class ShipContactColumns {
             if (opposing.isEmpty()) {
                 continue;
             }
-            for (BlockCollisionBox hullBox : hull.get().shape()) {
+            for (BlockCollisionBox hullBox : hull.shape()) {
                 for (BlockCollisionBox otherBox : opposing.get().shape()) {
                     Optional<ContactPatch.Column> measured;
                     try {
