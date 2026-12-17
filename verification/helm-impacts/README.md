@@ -1038,3 +1038,24 @@ produces a 135.700 m/s measured hit with 162 sweeps across two intervals
 in both replays. The replay treats occupied hull cells as full and uses a
 proxy inertia tensor. It tests witness selection only. It cannot prove work
 paid, momentum exchange, sustained performance or gameplay acceptance.
+
+### Glancing corner before a distinct loaded column (#1008)
+
+Flight 7 with 0fe962679 at callback 41462 changed forward speed from
+124.975 to 31.112 m/s, with 54.182 m/s of lateral velocity after impact.
+The first corner left the side of a dirt block. It failed the high-speed
+geometry test and the tracker had already discarded later contacts. No
+work was paid. This still fails the live acceptance criteria.
+
+In a replay of the flight's recorded poses, the same early corner remains
+rejected. A different column at (-2185,131,-2633) passed the measured
+response and geometry checks at 124.913 m/s. This replay uses flight 6's
+terrain from the same seed and route because the region file in the flight
+7 save was empty. There were 705 sweeps before and 706 after the change.
+The alternate search retains at most MAX_PATCHES_PER_PAIR candidates from
+existing sweeps, ordered by arrival and both cell positions. Only a single
+rejected leading patch can trigger it. No matched contact, initial parallel
+overlap on either cell, floor seam, shared hull cell, same terrain column or
+excessive speed can grant a second strike. At most one alternate is admitted
+under the existing read, sweep and output budgets. A second test where both
+rocks were left behind still refuses the contact.

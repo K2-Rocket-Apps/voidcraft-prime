@@ -854,6 +854,11 @@ public final class CollisionWitnessTracker {
         // Support may be discovered after the earliest sweep. Keep the first wave excluding
         // that potential seam too, under the same patch cap. No second geometry pass.
         private List<Patch> beyondSeam;
+        private static final Comparator<Patch> ARRIVAL = Comparator
+                .comparingDouble((Patch p) -> p.sweep.fraction())
+                .thenComparing(p -> p.a.at, ContactPatch.CELL_ORDER)
+                .thenComparing(p -> p.b.at, ContactPatch.CELL_ORDER);
+        private java.util.PriorityQueue<Patch> alternatives;
         private int seamHeight;
         private double nextFraction;
 
@@ -1082,6 +1087,15 @@ public final class CollisionWitnessTracker {
                 return;
             }
             if (b == null && !work.predicting) {
+                if (a.deltaVelocity.length() > CollisionResponse.RESPONSE_FLOOR) {
+                    if (alternatives == null) { alternatives = new java.util.PriorityQueue<>(ARRIVAL.reversed()); }
+                    if (alternatives.size() < MAX_PATCHES_PER_PAIR) {
+                        alternatives.add(patch);
+                    } else if (ARRIVAL.compare(patch, alternatives.element()) < 0) {
+                        alternatives.remove();
+                        alternatives.add(patch);
+                    }
+                }
                 if (patch.sweep.fraction() < firstFraction && Math.abs(patch.sweep.normal().y()) < 0.02
                         && (beyondSeam == null || seamHeight != patch.b.at.y())) {
                     // A different layer just became earliest. The old first wave is the
@@ -1140,6 +1154,44 @@ public final class CollisionWitnessTracker {
             }
         }
 
+        private boolean alreadyEmbedded(Patch patch) {
+            var hull = hullOverlaps.get(patch.a.at);
+            var ground = groundOverlaps.get(patch.b.at);
+            return hull != null && hull.parallel(patch.sweep.normal())
+                    || ground != null && ground.parallel(patch.sweep.normal());
+        }
+
+        // A glancing corner can leave the surface while a different column takes
+        // the reaction. Never turn a rejected entry into a hit on its own backing.
+        private void checkOtherColumns(Patch first, CollisionConfig config) {
+            if (alternatives == null || !matched.isEmpty() || !work.roomFor(1)) { return; }
+            var normal = first.sweep.normal();
+            double speed = -pointVelocity(a, first.sweep.point(), first.sweep.fraction()).dot(normal);
+            if (speed > config.caps().maxImpactSpeed()) { return; }
+            var ordered = new ArrayList<>(alternatives);
+            ordered.sort(ARRIVAL);
+            for (var p : ordered) {
+                var hit = p.sweep;
+                if (hit.fraction() <= first.sweep.fraction() + SIMULTANEOUS_FRACTION_TOLERANCE
+                        || hit.normal().dot(normal) < 0.95 || p.a.at.equals(first.a.at)
+                        || supportWorld != null && seam(p, supportWorld.at.y()) || alreadyEmbedded(p)) {
+                    continue;
+                }
+                var offset = p.b.at.centreInModel().minus(first.b.at.centreInModel());
+                var separation = new WorldVector(offset.x(), offset.y(), offset.z()).cross(normal);
+                if (separation.length() < 1) { continue; }
+                var velocity = pointVelocity(a, hit.point(), hit.fraction());
+                double closing = -velocity.dot(hit.normal());
+                if (closing <= MIN_WALL_SPEED || closing > config.caps().maxImpactSpeed()
+                        || CollisionResponse.classify(closing, a.deltaVelocity, WorldVector.ZERO, hit.normal(),
+                                a.before.fixed(), true) != CollisionResponse.MEASURED
+                        || !reachesContact(a, null, hit, true) || !loadedAtFace(a, a, p, work)) { continue; }
+                // The rejected corner already passed readiness for this body and step.
+                recordMeasured(a, null, a, null, p, velocity, WorldVector.ZERO, closing, work);
+                return;
+            }
+        }
+
         private void finishContacts(CollisionConfig config, List<Patch> measured) {
             if (b == null && supportWorld != null && !patches.isEmpty()) {
                 // Issue #676 (C9): a keel resting a few centimetres into a flat floor meets the side of the next floor
@@ -1153,12 +1205,7 @@ public final class CollisionWitnessTracker {
             }
             if (contactWithoutHit == Reason.INITIAL_OVERLAP) {
                 if (b == null) {
-                    patches.removeIf(patch -> {
-                        var hull = hullOverlaps.get(patch.a.at);
-                        var ground = groundOverlaps.get(patch.b.at);
-                        return hull != null && hull.parallel(patch.sweep.normal())
-                                || ground != null && ground.parallel(patch.sweep.normal());
-                    });
+                    patches.removeIf(this::alreadyEmbedded);
                 } else if (matched.isEmpty()) {
                     // A newly swept layer may be struck while the original two cells still overlap.
                     // Only accept parallel, face-connected progression from a measured entry. A
@@ -1207,6 +1254,9 @@ public final class CollisionWitnessTracker {
             List<Patch> awaitingResponse = new ArrayList<>();
             for (var patch : patches) {
                 var reason = admit(a, b, a, b, patch, config, work);
+                if (b == null && patches.size() == 1 && reason == Reason.OUT_OF_ENVELOPE) {
+                    checkOtherColumns(patch, config);
+                }
                 if (reason == Reason.NO_RESPONSE) {
                     awaitingResponse.add(patch);
                 } else if (b != null && reason == Reason.MEASURED && measured.size() < MAX_PATCHES_PER_PAIR) {
@@ -1371,16 +1421,7 @@ public final class CollisionWitnessTracker {
             case NO_RESPONSE -> work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.NO_RESPONSE);
             case UNEXPLAINED_RESPONSE ->
                 work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.UNEXPLAINED_RESPONSE);
-            case MEASURED -> {
-                var bodyA = witnessBody(sweptA, a, patch.a.at, hit, velocityA);
-                CollisionWitness.Target target = b == null
-                        ? new CollisionWitness.Terrain(patch.b.at, patch.b.geometry.stateId())
-                        : witnessBody(sweptB, b, patch.b.at, hit, velocityB);
-                var witness = new CollisionWitness(a.bounds.dimension(), bodyA, target, point, normal,
-                        hit.fraction(), closing, Optional.empty(), CollisionWitness.Confidence.MEASURED, sweptA.engine,
-                        CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, hit.separation());
-                work.add(a, b, Classification.VALIDATED, Reason.MEASURED, witness);
-            }
+            case MEASURED -> recordMeasured(sweptA, sweptB, a, b, patch, velocityA, velocityB, closing, work);
         }
         return switch (response) {
             case MEASURED -> Reason.MEASURED;
@@ -1388,6 +1429,19 @@ public final class CollisionWitnessTracker {
             case UNEXPLAINED_RESPONSE -> Reason.UNEXPLAINED_RESPONSE;
             case NON_DAMAGING_REST -> Reason.TOUCHING;
         };
+    }
+
+    private void recordMeasured(Body sweptA, Body sweptB, Body a, Body b, Patch patch,
+            WorldVector velocityA, WorldVector velocityB, double closing, Work work) {
+        var hit = patch.sweep;
+        var bodyA = witnessBody(sweptA, a, patch.a.at, hit, velocityA);
+        CollisionWitness.Target target = b == null
+                ? new CollisionWitness.Terrain(patch.b.at, patch.b.geometry.stateId())
+                : witnessBody(sweptB, b, patch.b.at, hit, velocityB);
+        var witness = new CollisionWitness(a.bounds.dimension(), bodyA, target, hit.point(), hit.normal(),
+                hit.fraction(), closing, Optional.empty(), CollisionWitness.Confidence.MEASURED, sweptA.engine,
+                CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, hit.separation());
+        work.add(a, b, Classification.VALIDATED, Reason.MEASURED, witness);
     }
 
     private static boolean reachesContact(Body a, Body b, CollisionSweep.Result hit, boolean mayHaveRebounded) {

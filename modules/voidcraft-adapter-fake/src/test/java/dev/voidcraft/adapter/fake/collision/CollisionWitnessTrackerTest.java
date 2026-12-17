@@ -293,6 +293,35 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void leavingTheFirstRockCannotHideADistinctLoadedColumn() {
+        // Flight 7 had a glancing corner followed by other parallel sweeps during
+        // the same response. The first pair by itself failed the geometry check.
+        twoRocks(2.022);
+        var hit = onlyWitness();
+        assertEquals(new BlockCell(-1, 0, 4), hit.bodyA().cell());
+        assertEquals(geometry.stern, ((CollisionWitness.Terrain) hit.bodyB()).cell());
+        assertEquals(135, hit.closingSpeed(), 1e-6);
+    }
+
+    @Test
+    void leavingBothRocksCannotCreateAnImpactFromAnUnrelatedResponse() {
+        twoRocks(3.022);
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    private void twoRocks(double end) {
+        var hull = Map.of(HULL, PLATE, new BlockCell(-1, 0, 4), PLATE);
+        var other = world.directory().resolve(world.addShip(frame(.8), MASS, hull)).orElseThrow();
+        surfaces.demand(other.ship(), new TickStamp(2));
+        surfaces.tick(new TickStamp(2));
+        geometry.broad = true;
+        geometry.stern = new BlockCell(2, 0, 4);
+        offer(1, List.of(body(other, 1, .8, 135)));
+        offer(2, List.of(body(other, 2, end, -39)));
+        run();
+    }
+
+    @Test
     void aReversalAfterTheBowCrossedTheRearFaceCannotAuthorizeAnEntryHit() {
         offer(1, .8, 135);
         offer(2, 2.022, -39);
