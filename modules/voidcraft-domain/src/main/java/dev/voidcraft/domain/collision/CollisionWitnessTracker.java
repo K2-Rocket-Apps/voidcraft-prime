@@ -832,6 +832,19 @@ public final class CollisionWitnessTracker {
         private final List<Patch> bearing;
         private Reason contactWithoutHit;
         private WorldVector firstOverlapNormal;
+        // Only the cells actually intersecting at the start can invalidate a parallel
+        // entry. A single terrain pair spans the whole landscape around this ship.
+        private record Overlap(WorldVector normal, Overlap next) {
+            boolean parallel(WorldVector axis) {
+                for (var entry = this; entry != null; entry = entry.next) {
+                    if (Math.abs(axis.dot(entry.normal)) > 0.95) { return true; }
+                }
+                return false;
+            }
+        }
+
+        private final Map<BlockCell, Overlap> hullOverlaps = new HashMap<>();
+        private final Map<BlockCell, Overlap> groundOverlaps = new HashMap<>();
         private Cell supportHull;
         /** Issue #676 (C9): the first overlapping cells of a ship pair, where a flank slide is witnessed. */
         private Cell overlapA;
@@ -924,6 +937,10 @@ public final class CollisionWitnessTracker {
                                         && right.geometry.equals(prior.b.geometry)) {
                                     bearing.add(prior);
                                 }
+                            }
+                            if (b == null && !work.predicting) {
+                                hullOverlaps.put(left.at, new Overlap(sweep.normal(), hullOverlaps.get(left.at)));
+                                groundOverlaps.put(right.at, new Overlap(sweep.normal(), groundOverlaps.get(right.at)));
                             }
                             if (firstOverlapNormal == null) {
                                 firstOverlapNormal = sweep.normal();
@@ -1135,7 +1152,14 @@ public final class CollisionWitnessTracker {
                 }
             }
             if (contactWithoutHit == Reason.INITIAL_OVERLAP) {
-                if (b != null && matched.isEmpty()) {
+                if (b == null) {
+                    patches.removeIf(patch -> {
+                        var hull = hullOverlaps.get(patch.a.at);
+                        var ground = groundOverlaps.get(patch.b.at);
+                        return hull != null && hull.parallel(patch.sweep.normal())
+                                || ground != null && ground.parallel(patch.sweep.normal());
+                    });
+                } else if (matched.isEmpty()) {
                     // A newly swept layer may be struck while the original two cells still overlap.
                     // Only accept parallel, face-connected progression from a measured entry. A
                     // pre-existing intersection or an old contact elsewhere cannot authorize work.

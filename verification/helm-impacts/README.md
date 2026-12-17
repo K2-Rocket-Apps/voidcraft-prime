@@ -1021,3 +1021,20 @@ the server received +135.749 to −24.200 m/s forward but produced only a
 contacts must not satisfy the original impact. Both flights fail acceptance.
 These are instrumented automated Survival controls in a disposable integrated
 world, with terrain deformation enabled. Neither is manual multiplayer signoff.
+
+### A remote overlap hid the bow strike (#1008)
+
+For ridgeSolid6, replaying the stock occupied hull and saved ridge with
+the three poses around callback 39104 reproduced the 0.001 m/s slide.
+The first overlap at (-2186,138,-2646) had a normal almost parallel to
+the new contact at (-2177,135,-2607). The pair represented the entire
+mountain. The parallel-overlap filter discarded the bow sweep before
+checking its measured response.
+
+The terrain path now checks all starting overlaps on either participating
+cell. A parallel entry sharing a hull cell or world cell remains ineligible.
+Unrelated overlaps cannot suppress a new strike. The same motion now
+produces a 135.700 m/s measured hit with 162 sweeps across two intervals
+in both replays. The replay treats occupied hull cells as full and uses a
+proxy inertia tensor. It tests witness selection only. It cannot prove work
+paid, momentum exchange, sustained performance or gameplay acceptance.

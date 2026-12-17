@@ -783,6 +783,34 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void anOverlapAtTheSternCannotSuppressAParallelBowImpact() {
+        // Ridge flight 6, callback 39104. The first overlap was about 39 m behind
+        // the new snow-face contact. Both normals pointed against forward motion.
+        var hull = Map.of(HULL, PLATE, new BlockCell(-4, 0, 3), PLATE);
+        var other = world.directory().resolve(world.addShip(frame(.8), MASS, hull)).orElseThrow();
+        surfaces.demand(other.ship(), new TickStamp(2));
+        surfaces.tick(new TickStamp(2));
+        geometry.broad = true;
+        geometry.stern = new BlockCell(-3, 0, 3);
+        offer(1, List.of(body(other, 1, .8, 135)));
+        offer(2, List.of(body(other, 2, .99, -24)));
+        run();
+        var hit = onlyWitness();
+        assertEquals(135, hit.closingSpeed(), 1e-6);
+        assertEquals(HULL, hit.bodyA().cell());
+        assertEquals(WALL, ((CollisionWitness.Terrain) hit.bodyB()).cell());
+    }
+
+    @Test
+    void alreadyEmbeddedCellCannotCreateAnImpactWithItsBacking() {
+        geometry.backing = 3;
+        offer(1, 1.3, 15);
+        offer(2, 1.99, -1);
+        run();
+        assertReason(Reason.INITIAL_OVERLAP);
+    }
+
+    @Test
     void initialOverlapAndLostResidencyCannotProduceAWitness() {
         offer(1, 1.3, 10);
         offer(2, 1.25, -1);
@@ -1006,6 +1034,7 @@ final class CollisionWitnessTrackerTest {
         private boolean ridge;
         private int voidAt = -1;
         private int backing = -1;
+        private BlockCell stern;
         /** Issue #651: the floor's section reported as a region far larger than the per-tick query budget. */
         private boolean wideSection;
         private long motionGeneration = 1;
@@ -1018,6 +1047,7 @@ final class CollisionWitnessTrackerTest {
 
         @Override
         public ShipResult<List<BlockRegion>> terrainSections(DimensionKey dimension, BlockRegion query, int limit) {
+            if (stern != null) { return ShipResult.of(List.of(BlockRegion.of(stern), BlockRegion.of(WALL))); }
             if (rock != null) { return ShipResult.of(List.of(rock)); }
             if (!resident) {
                 return ShipResult.unavailable(FaultCode.REGION_NOT_RESIDENT);
@@ -1048,6 +1078,7 @@ final class CollisionWitnessTrackerTest {
             if (ridge && cell.y() == 0 && cell.z() == 0 && cell.x() >= 2 && cell.x() <= 27) {
                 return new Cell(cell.x() == voidAt ? Shape.EMPTY : Shape.FULL_CELL, 1);
             }
+            if (cell.equals(stern)) { return new Cell(Shape.FULL_CELL, 1); }
             boolean backed = backing > 0 && cell.equals(new BlockCell(backing, 0, 0));
             return new Cell(cell.equals(WALL) || backed || ground ? Shape.FULL_CELL : Shape.EMPTY, 1);
         }
