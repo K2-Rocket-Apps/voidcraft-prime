@@ -15,6 +15,7 @@ BOX = re.compile(
     r"worldBox=([-\d.]+),([-\d.]+),([-\d.]+)\.\.([-\d.]+),([-\d.]+),([-\d.]+)"
 )
 NETWORK = re.compile(r"network=\(([-\d.E]+),([-\d.E]+),([-\d.E]+)\)")
+MESHES = re.compile(r"meshReady=(\d+)")
 RENDER = re.compile(r"render=\(([-\d.E]+),([-\d.E]+),([-\d.E]+)\)")
 DRAW = re.compile(r"meshReady=[1-9]\d* draw=[1-9]\d*@(-?\d+),(-?\d+),(-?\d+)")
 EXPECTED = (20, 8, 2436)
@@ -37,6 +38,11 @@ def seconds(line):
 def relevant(path, keyword):
     return [line for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
             if keyword in line and re.match(STAMP, line)]
+
+
+def complete_meshes(line):
+    match = MESHES.search(line)
+    return match and int(match.group(1)) == EXPECTED[1]
 
 
 def external_hull(report, player, label):
@@ -84,8 +90,10 @@ def judge(report, *, baseline=False):
                 expected_rows.setdefault(match.group(1), set()).add(match.group(5))
                 centres[match.group(1)] = centre(box)
         is_arrival = "WARP-ARRIVE " in arrival
-        observers = ("WarpA", "WarpLate") if "WARP-HULL-LATE-JOIN " in arrival else ("WarpA", "WarpB")
+        late_join = "WARP-HULL-LATE-JOIN " in arrival
+        observers = ("WarpA", "WarpLate") if late_join else ("WarpA", "WarpB")
         for player in observers:
+            continuing_observer = late_join and player == "WarpA"
             trace = relevant(report / f"{player}.log", "SHIPCOLS-CLIENT t=")
             samples = []
             for line in trace:
@@ -105,13 +113,15 @@ def judge(report, *, baseline=False):
                 if tuple(map(int, match.groups()[1:4])) == EXPECTED
                 and match.group(5) in expected_rows.get(match.group(1), ())
                 and (near(DRAW.search(line), target)
-                     or (exterior_frame and "meshReady=8 " in line))
+                     or ((exterior_frame or continuing_observer) and complete_meshes(line)))
                 and (baseline or near(RENDER.search(line), target, 8))
                 and math.dist(centre(BOX.search(line)), centres[match.group(1)]) < 8
             ]
             late = [(line, match) for line, match in samples if seconds(line) - start >= 10]
             passed = bool(complete) and bool(late) and all(
-                tuple(map(int, match.groups()[1:4])) == EXPECTED for line, match in late
+                tuple(map(int, match.groups()[1:4])) == EXPECTED
+                and (not continuing_observer or complete_meshes(line))
+                for line, match in late
             )
             if is_arrival and samples:
                 # Early captured traces did not yet report the consumed network transform.
@@ -126,8 +136,11 @@ def judge(report, *, baseline=False):
             success &= passed
             if passed:
                 example = complete[0][0]
-                visual = " (exterior framebuffer)" if exterior_frame and not near(DRAW.search(example), target) else ""
-                print(f"PASS {player} recovered after {seconds(example) - start}s{visual} | {example}")
+                if continuing_observer:
+                    print(f"PASS {player} retained complete blocks and meshes during late join | {example}")
+                else:
+                    visual = " (exterior framebuffer)" if exterior_frame and not near(DRAW.search(example), target) else ""
+                    print(f"PASS {player} recovered after {seconds(example) - start}s{visual} | {example}")
             else:
                 print(f"FAIL {player} complete blocks and rendered sections within 14s | "
                       f"{samples[-1][0] if samples else 'no observer at the arrival point'}")

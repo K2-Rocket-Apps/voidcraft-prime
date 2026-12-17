@@ -220,7 +220,7 @@ try:
     x, y, z = at
     send(f'execute in voidcraft:space run tp {late_join} {x+40:.3f} {y+12:.3f} {z+15:.3f}')
     send(f'say WARP-HULL-LATE-JOIN ship=ship#{ship} at=WorldPoint[x={x}, y={y}, z={z}]')
-    shot((late_join,), 5, 'late-join', *at)
+    shot(('WarpA', late_join), 5, 'late-join', *at)
     time.sleep(17)
 finally:
     try:

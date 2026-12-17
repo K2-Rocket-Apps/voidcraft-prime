@@ -36,11 +36,24 @@ into the development build. Run other Gradle commands after the harness finishes
 index already exists and the installed assets are enough for the visual test.
 
 The first two phases carry both players on real warps to Mercury and Earth. The third stalls both render threads while
-the server drops and restores tracking interest. The last brings a fresh client into range beside the existing observer.
+the server drops and restores tracking interest. The last verifies a fresh observer's view and checks that the existing
+observer retains the full block and mesh census while the new client streams the same ship.
 The judge checks the active columns, sections, block-state digest, camera and rendered sections against the server's
 census. For an exterior view, it can also verify the textured hull in the captured framebuffer against the sky.
 It reports the time to recovery and requires complete blocks in a later sample. Re-run the judge on a saved trace
 with `python3 verification/issue-791-warp-hull/judge.py <report-directory>`. Each client's `screenshots` directory has
 the in-game framebuffer. The equipment count records render submissions.
 
-The pre-fix [trace](evidence/before.txt) and [Mercury arrival frame](evidence/before-arrival-WarpB.png) show the failure.
+## Captured results
+
+The [before trace](evidence/before.txt) records the failing arrival poses. The
+[after trace](evidence/after.txt) has 12 passing checks with two real Linux clients and a dedicated server.
+Both observers rendered the hull at Mercury and Earth in the first sampled second after arrival. After the forced
+tracking reload, both held all 2,436 blocks and rebuilt all eight populated sections. The fresh observer acquired and
+drew the complete hull within nine seconds of teleporting into range.
+
+| Capture | Observer A | Observer B |
+| --- | --- | --- |
+| Mercury arrival before the fix | [Bridge partly drawn](evidence/before-arrival-WarpA.png) | [Hull absent](evidence/before-arrival-WarpB.png) |
+| Mercury arrival after the fix | [Bridge visible](evidence/after-arrival-WarpA.png) | [Bridge visible](evidence/after-arrival-WarpB.png) |
+| Earth view after tracking reload | [Exterior visible](evidence/after-rewatch-WarpA.png) | [Exterior visible](evidence/after-rewatch-WarpB.png) |
