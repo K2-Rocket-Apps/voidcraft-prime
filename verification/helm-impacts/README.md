@@ -1280,7 +1280,8 @@ replace the native contact response or establish coupled excavation.
 Run the geometry, protection, persistence and response checks with
 
 ```sh
-./gradlew :test --tests '*GroundContactColumnsTest' --tests '*GroundCrashDriverIntegrationTest' --tests '*TerrainFractureTest'
+./gradlew :voidcraft-domain:test --tests '*GroundContactColumnsTest' --tests '*TerrainFractureTest' \
+  :voidcraft-adapter-fake:test --tests '*GroundCrashDriverIntegrationTest' --tests '*CollisionWitnessTrackerTest'
 ```
 
 The first instrumented retest of the changed geometry, before the
