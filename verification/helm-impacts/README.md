@@ -535,6 +535,71 @@ The gate now requires both ship samples at the strike, matching motion versions
 and the fall after the strike. All 19 helm analysis cases passed. The recorded
 active4 flight still fails both checks under the stricter gate.
 
+## Surviving geometry after experimental pair filtering (#995)
+
+Two disposable integrated clients in separate runs used the normal Survival helm
+and a stationary Endeavour target. The experimental physics callback filtered the
+ship pair, recomputed oriented cell contacts and applied resistance and torque.
+The setup disabled ordinary hull and shield damage to isolate the experiment.
+This code is absent from the player JAR. [Controlled dedicated comparison](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/995#issuecomment-7812196451)
+and [recorded helm outcomes](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1005#issuecomment-7812407580)
+explain why these runs do not establish acceptance.
+
+| Flight | First load | Removed before first outward sample, target / pilot | Missing in region files | Remaining full-cell overlaps | Deepest pair |
+|---|---:|---:|---:|---:|---:|
+| helmturn1, centred | 101.07 m/s | 528 / 734 | 900 / 1,174 | 222 | 0.664 m |
+| helmturn2, 6 m offset | 100.16 m/s | 640 / 630 | 932 / 975 | 109 | 0.954 m |
+
+The pair remained filtered through both recordings. The pilot suffocated in
+both. The worst block edit batches took 149.55 and 133.76 ms. A turn from closing
+to opening did not mean it was safe to give the original solver control.
+
+### Reproduce the negative clearance check
+
+From the repository root run the following two commands separately.
+
+```sh
+python3 -m unittest discover -s verification/helm-impacts
+python3 verification/helm-impacts/clearance.py
+```
+
+The unit tests verify the detector. The second command must exit nonzero on
+these captures. It tests the unit cubes used in the experiment. Actual native
+partial blocks, shape publication and future trajectories need separate proof.
+99 and 22 overlapping pairs respectively were hull plating on both sides.
+
+The fixture contains the last paired pre-step poses at callbacks 39071 and 39287.
+Each body stores its centre of mass in world coordinates, rotation as x/y/z/w,
+the mass-weighted pivot relative to the minimum occupied cell centres, and inclusive
+x/y/z-low/z-high runs from the surviving shipyard cells. Cell totals and masses
+match the final live measurements for all four hulls. Each started with 2,436
+occupied cells. The reconstruction used the VS 2.4.11 masses for stone, red stained
+glass, shroomlight and barrel and the default 1,000 kg for these Voidcraft blocks.
+The independent SciPy comparison used a spatial tree and 45 final paired poses
+per run. It found 221–224 and 101–109 intersecting pairs respectively.
+Depth is the smallest translation along a separating axis for one pair of boxes.
+It does not measure the total distance a ship travelled through the other hull.
+
+### Partial compression follow-up
+
+The experimental solver continued to charge pressure across material that
+already had partial work. A regression showed a contact under load even after
+the opposing face backed into the resulting void. The next isolated model
+reduced the struck face by the volume represented by paid material work,
+preserved the rear face and retested contacts against changed geometry.
+This did not change the native full cells.
+
+In helmturn3 at 101.07 m/s first load, 530 / 739 actual edits preceded the first
+outward sample and 877 / 1,137 were confirmed by the end. At callback 36695
+the game had caught up with all 2,014 removals. The volume and per-cell work
+checks agreed within 1 J. Yet 555 surviving full-cell pairs intersected, with
+115 deeper than 0.25 m. Even the reduced boxes had 364 intersections, 45
+deeper than 0.25 m. This snapshot precedes the force calculation at 36695.
+These figures are independent of the
+two original playback fixtures. The experimental handoff still failed.
+Edit latency p95 was 424 ms. The slowest batch alone took 168.57 ms.
+Neither a reversal nor empty edit queues suffice as handoff criteria.
+
 ## Acceptance still required
 
 | Area | Required evidence before release |
