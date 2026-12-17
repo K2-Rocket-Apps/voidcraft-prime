@@ -1251,3 +1251,46 @@ the pair lost 6,206,936,764 J in the physics response. The episode generated
 6,289,469,451 J, consumed 6,206,782,048 J and released 82,687,403 J, with
 82,532,687 J above the response limit and 154,716 J resisted. Nothing remained
 pending. A closed ledger can still represent a failed crash.
+
+### Contact across a terrain grid boundary (#1007, #1008)
+
+A full hull cube at a fractional position previously kept the largest of a
+few candidate intersections. A flat 1 m² face shifted by 0.375 and 0.5 m
+retained 0.3125 m². Moving a 3 × 3 keel by 0.375 m on both horizontal axes
+at 120 m/s left the terrain receipt at 4,608,000 J although the measured
+two-metre path spanned 16 stone blocks per layer. A ledger can balance
+even when the contact area is wrong.
+
+The new measurement clips against adjacent full cubes in the witnessed
+terrain layer at one compression pose. One area-weighted column per
+hull cell keeps hull paths disjoint. The world side uses the separate
+pieces of admitted columns, each carrying its own share of the available
+energy. Duplicate terrain coordinates can be paid only once. A missing,
+unloaded or protected block never grants a path to the material behind
+it. Partial shapes retain the individual shape measurement. Supported
+sliding still uses the existing track.
+
+The unrestricted shifted fixture now pays 8,192,000 J for 32 stone cells.
+Denying one shared surface tile and revoking another before commit leaves
+28 edits and 512,000 J refused at commit. These are geometry and payment
+regressions with abundant load. Neither count is a gameplay target. The
+pre-response sweep is still bounded to a physics step. This does not
+replace the native contact response or establish coupled excavation.
+
+Run the geometry, protection, persistence and response checks with
+
+```sh
+./gradlew :test --tests '*GroundContactColumnsTest' --tests '*GroundCrashDriverIntegrationTest' --tests '*TerrainFractureTest'
+```
+
+The first instrumented retest of the changed geometry, before the
+bounding-box optimization, used the seeded east ridge, automated Survival
+helm controls and opt-in terrain deformation. Flight 12 measured 136.891
+and 137.082 m/s on callback 39794. The driver chose one witness for the
+episode and measured just 0.0822 m² on one beam mount. Forward velocity
+changed from +137.105 to −18.555 m/s. Of 64,866,288,669 J committed to
+the hull, only 37,434,669 J had been paid by the outward tick. Three
+terrain edits consumed 632,200 J. The ledger released 2,828,746,349 J
+above the response ceiling and 252,458 J as resisted. No energy
+remained pending or reserved. The run failed the reversal, separation
+and physics continuity checks. It does not demonstrate a gameplay fix.

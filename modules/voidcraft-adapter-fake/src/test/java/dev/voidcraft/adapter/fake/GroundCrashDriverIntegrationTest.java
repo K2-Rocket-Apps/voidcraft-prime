@@ -120,6 +120,24 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void offsetKeelPaysForAllOverlappingGroundCellsOnceAcrossSharedSeams() {
+        Rig rig = excavator(120);
+        rig.shift = .375;
+        rig.crash();
+        rig.tick();
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(32 * 256_000L, slice.consumedB());
+        assertEquals(slice.consumedA() + slice.consumedB(), rig.episodeOrRecent().ledger().consumed());
+        assertEquals(32, rig.dug.size());
+        for (int x = -1; x <= 2; x++) {
+            for (int z = -1; z <= 2; z++) {
+                assertTrue(rig.dug.contains(new BlockCell(x, 63, z)));
+                assertTrue(rig.dug.contains(new BlockCell(x, 62, z)));
+            }
+        }
+    }
+
+    @Test
     void aTwoMetreIntrusionPaysForTwoLayersOfRockInsideTheActualKeel() {
         Rig rig = excavator(120);
         rig.crash();
@@ -186,6 +204,27 @@ class GroundCrashDriverIntegrationTest {
         rig.crash();
         rig.tick();
         assertTrue(!rig.dug.contains(new BlockCell(1, 62, 0)));
+    }
+
+    @Test
+    void overlappingRaysCannotCutAProtectedTileOrChargeTwiceForItsBacking() {
+        Rig rig = excavator(120);
+        rig.shift = .375;
+        rig.denied.add(new BlockCell(0, 63, 0));
+        rig.crash();
+        rig.driver.resolve(rig.world.tick());
+        assertTrue(rig.dug.isEmpty());
+        rig.denied.add(new BlockCell(1, 63, 1));
+        rig.driver.commit(rig.world.tick());
+        assertEquals(28, rig.dug.size());
+        for (int y = 62; y <= 63; y++) {
+            assertTrue(!rig.dug.contains(new BlockCell(0, y, 0)));
+            assertTrue(!rig.dug.contains(new BlockCell(1, y, 1)));
+        }
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(28 * 256_000L, slice.consumedB());
+        assertEquals(2 * 256_000L, slice.refused());
+        assertEquals(slice.consumedA() + slice.consumedB(), rig.episodeOrRecent().ledger().consumed());
     }
 
     @Test
@@ -797,11 +836,12 @@ class GroundCrashDriverIntegrationTest {
 
         private boolean hullNormal;
         private double tilt;
+        private double shift;
         private double offset = .25;
 
         void crash(double rebound) {
-            var frame = tilt == 0 ? FRAME : new ShipFrame(FRAME.dimension(), ModelPoint.ORIGIN,
-                    new WorldPoint(offset, 64, 0),
+            var frame = tilt == 0 && shift == 0 ? FRAME : new ShipFrame(FRAME.dimension(), ModelPoint.ORIGIN,
+                    new WorldPoint(tilt == 0 ? shift : offset, 64, shift),
                     Rotation.ofAxisAngle(0, 0, 1, tilt), 1);
             var entry = new ModelPoint(tilt == 0 ? .5 : 0, 0, .5);
             var normal = hullNormal ? frame.toWorld(new ModelVector(0, 1, 0)) : new WorldVector(0, 1, 0);

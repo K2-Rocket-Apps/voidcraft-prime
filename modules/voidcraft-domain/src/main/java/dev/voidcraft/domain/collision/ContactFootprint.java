@@ -41,6 +41,18 @@ public final class ContactFootprint {
     static Optional<ContactPatch.Column> entry(ShipFrame first, Shape hull, Shape other,
             ModelPoint plane, ModelVector inward, double fraction, boolean supported) {
         if (supported) { return measure(first, hull, other, plane, inward, fraction, true); }
+        return section(first, hull, other, plane, inward)
+                .flatMap(cut -> cut.clip(first, other, plane, inward, fraction));
+    }
+
+    record Section(Shape hull, double interior) {
+        Optional<ContactPatch.Column> clip(ShipFrame first, Shape other, ModelPoint plane, ModelVector inward,
+                double fraction) {
+            return slice(first, hull, other, plane, inward, fraction, false, interior);
+        }
+    }
+
+    static Optional<Section> section(ShipFrame first, Shape hull, Shape other, ModelPoint plane, ModelVector inward) {
         var outward = first.toWorld(inward).scaled(-1);
         var travel = hull.frame().worldAnchor().minus(first.worldAnchor());
         double approach = travel.dot(outward);
@@ -65,7 +77,7 @@ public final class ContactFootprint {
         double from = Math.max(a.near, approach - b.far);
         double to = Math.min(a.far, approach - b.near);
         if (to <= from) { return Optional.empty(); }
-        return slice(first, hull, other, plane, inward, fraction, false, (from + to) / 2);
+        return Optional.of(new Section(hull, (from + to) / 2));
     }
 
     private record Interval(double near, double far) { }

@@ -68,10 +68,11 @@ public final class TerrainFracture {
     }
 
     /** Each footprint centroid sweeps its pre-response velocity for the same step as GroundContactColumns.
-     * With nine columns and a maximum travel of five metres, at most 9 * (4 + ceil(sqrt(3) * 5)) cells
+     * With nine columns, each covering at most nine tiles, at most 81 * (4 + ceil(sqrt(3) * 5)) cells
      * can intersect. Charge full cells. Never let a grazing contact discount the cost of a whole block.
      */
-    Plan plan(ContactPatch patch, CollisionWitness witness, long available, int limit) {
+    Plan plan(ContactPatch patch, CollisionWitness witness, long available, int limit,
+            GroundContactColumns.Footprint footprint) {
         var velocity = witness.bodyA().preContactPointVelocity();
         double speed = velocity.length();
         if (!(speed > 0 && speed <= CollisionCaps.SPEED_CEILING) || available <= 0
@@ -88,7 +89,7 @@ public final class TerrainFracture {
         var dimension = witness.dimension();
         // Start at the leading edge. Otherwise a trailing centroid claims the leading one's
         // start cell and stops its ray before it can reach fresh ground, but only for one sign of slip.
-        var columns = new ArrayList<>(patch.columns());
+        var columns = new ArrayList<>(footprint.terrain(patch.columns()));
         columns.sort(java.util.Comparator.comparingDouble(column ->
                 -column.centroid().minus(witness.point()).dot(velocity)));
         for (var column : columns) {

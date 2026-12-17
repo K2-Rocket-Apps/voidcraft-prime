@@ -189,13 +189,14 @@ public final class GroundCrashDriver {
         this.terrain = Objects.requireNonNull(terrain);
     }
 
-    private long hullShare(EpisodeRecord episode, CollisionWitness witness, ContactPatch patch, long available) {
+    private long hullShare(EpisodeRecord episode, CollisionWitness witness, ContactPatch patch, long available,
+            GroundContactColumns.Footprint footprint) {
         var settings = config.get();
         if (terrain == null || episode.separated() || settings.calibration().isEmpty()
                 || !settings.allows(CollisionGate.TERRAIN_DEFORMATION, episode.id().dimension())) {
             return available;
         }
-        var quote = terrain.plan(patch, witness, available, settings.caps().maxCellsPerPatch());
+        var quote = terrain.plan(patch, witness, available, settings.caps().maxCellsPerPatch(), footprint);
         excavation.put(episode.id(), quote);
         return available - quote.joules();
     }
@@ -352,7 +353,8 @@ public final class GroundCrashDriver {
             return scrapeMiss("surface removed");
         }
         SlideMeasure slide = SlideMeasure.of(witness);
-        List<ContactPatch.Column> measured = columns.measure(witness);
+        var footprint = columns.footprint(witness);
+        List<ContactPatch.Column> measured = footprint.columns();
         if (measured.isEmpty()) {
             return scrapeMiss("no measured footprint");
         }
@@ -383,7 +385,7 @@ public final class GroundCrashDriver {
         if (budget <= 0) {
             return scrapeMiss("no slide work since the crush");
         }
-        budget = hullShare(episode, witness, patch, budget);
+        budget = hullShare(episode, witness, patch, budget, footprint);
         cursors.put(episode.id(), planner.get().start(episode, patch, revision.orElseThrow(), new Joules(budget),
                 Joules.ZERO));
         scrapes++;
@@ -573,7 +575,8 @@ public final class GroundCrashDriver {
             return null;
         }
         CollisionWitness witness = diagnostic.get().witness();
-        List<ContactPatch.Column> measured = columns.measure(witness);
+        var footprint = columns.footprint(witness);
+        List<ContactPatch.Column> measured = footprint.columns();
         if (measured.isEmpty()) {
             finish(episode.id(), now, "no measured footprint at " + witness.bodyA().cell() + " point "
                     + witness.point() + " normal " + witness.normal() + " closing "
@@ -641,7 +644,7 @@ public final class GroundCrashDriver {
         if (share > 0) {
             shockShares.put(episode.id(), share);
         }
-        long hull = hullShare(episode, witness, patch, pending - share);
+        long hull = hullShare(episode, witness, patch, pending - share, footprint);
         var cursor = planner.start(episode, patch, revision.orElseThrow(), new Joules(hull), Joules.ZERO);
         cursors.put(episode.id(), cursor);
         return cursor;

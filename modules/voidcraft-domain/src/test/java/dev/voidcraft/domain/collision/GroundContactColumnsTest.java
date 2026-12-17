@@ -11,6 +11,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -139,5 +140,98 @@ class GroundContactColumnsTest {
     void aShipAgainstAShipIsNotAGroundContact() {
         var witness = EpisodeFixtures.shipOnShip(A, EpisodeFixtures.ship(2), 10, 10, 64, new BlockCell(0, 0, 0));
         assertTrue(new GroundContactColumns(new Port(c -> true, c -> true, false)).measure(witness).isEmpty());
+    }
+
+    private static CollisionWitness shifted(double dx, double dz, double yaw) {
+        var initial = EpisodeFixtures.ontoGround(A, 10, 30);
+        var b = initial.bodyA();
+        var frame = new ShipFrame(initial.dimension(), ModelPoint.ORIGIN, new WorldPoint(dx, 64, dz),
+                Rotation.ofAxisAngle(0, 1, 0, yaw), 1);
+        var point = new ModelPoint(.125, 0, .125);
+        var body = new CollisionWitness.Body(b.before(), b.beforeResponse(), b.after(), frame, b.cell(), point,
+                frame.toModel(initial.normal()), b.preContactPointVelocity(), b.derivedImpulse());
+        return new CollisionWitness(initial.dimension(), body, initial.bodyB(), frame.toWorld(point),
+                initial.normal(), initial.stepFraction(), initial.closingSpeed(), initial.engineImpulse(),
+                initial.confidence(), initial.engine(), initial.provenance(), 0);
+    }
+
+    @Test
+    void crossingTileBoundariesCannotChangeTheBearingAreaOrTorqueOnAFlatLanding() {
+        var port = new Port(c -> c.y() == 0, c -> c.y() == 63, false);
+        for (double yaw : new double[] {0, .1, Math.PI / 4, Math.PI / 2, -Math.PI / 3}) {
+            var hit = shifted(.375, .5, yaw);
+            var footprint = new GroundContactColumns(port).measure(hit);
+            assertEquals(9, footprint.size());
+            for (var column : footprint) {
+                assertEquals(1, column.areaSquareMetres(), 1e-8);
+                var centre = hit.bodyA().contactFrame().toWorld(column.exterior().centreInModel());
+                assertEquals(centre.x(), column.centroid().x(), 1e-8);
+                assertEquals(centre.z(), column.centroid().z(), 1e-8);
+                assertEquals(.5, column.depthMetres(), 1e-8);
+            }
+        }
+    }
+
+    @Test
+    void aLedgeCanCarryALoadEvenWhenTheCentreOfTheKeelIsInAir() {
+        var hit = shifted(.75, .5, 0);
+        var port = new Port(hit.bodyA().cell()::equals, c -> c.x() == 0 && c.y() == 63, false);
+        var footprint = new GroundContactColumns(port).measure(hit);
+        assertEquals(1, footprint.size());
+        assertEquals(.25, footprint.get(0).areaSquareMetres(), 1e-8);
+        assertEquals(.875, footprint.get(0).centroid().x(), 1e-8);
+        assertEquals(1, footprint.get(0).centroid().z(), 1e-8);
+    }
+
+    @Test
+    void aSlightlyTiltedHullNormalStillLoadsAllPartsOfTheFirstRockLayerAtOneTime() {
+        var initial = EpisodeFixtures.ontoGround(A, 10, 138);
+        var b = initial.bodyA();
+        var frame = new ShipFrame(initial.dimension(), ModelPoint.ORIGIN, new WorldPoint(.35, 64, .45),
+                Rotation.ofAxisAngle(0, 0, 1, Math.asin(.02370123378470349)), 1);
+        var normal = frame.toWorld(b.normal());
+        var edge = new ModelPoint(0, 0, .25);
+        var body = new CollisionWitness.Body(b.before(), b.beforeResponse(), b.after(), frame, b.cell(), edge,
+                b.normal(), b.preContactPointVelocity(), b.derivedImpulse());
+        var hit = new CollisionWitness(initial.dimension(), body, initial.bodyB(), frame.toWorld(edge), normal,
+                initial.stepFraction(), -normal.dot(b.preContactPointVelocity()), initial.engineImpulse(),
+                initial.confidence(), initial.engine(), initial.provenance(), 0);
+        var port = new Port(b.cell()::equals, c -> c.y() == 63, false);
+        var footprint = new GroundContactColumns(port).footprint(hit);
+        assertEquals(1, footprint.columns().size());
+        assertEquals(1, footprint.columns().get(0).areaSquareMetres(), 1e-8);
+        var parts = footprint.terrain(footprint.columns());
+        assertEquals(4, parts.size());
+        assertEquals(1, parts.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum(), 1e-8);
+        assertTrue(footprint.terrain(List.of()).isEmpty());
+    }
+
+    @Test
+    void seamsWorkOnFloorsCeilingsAndWallsWithEitherNormalSign() {
+        var initial = EpisodeFixtures.ontoGround(A, 10, 100);
+        var b = initial.bodyA();
+        var point = new ModelPoint(.125, 0, .125);
+        for (var rotation : List.of(Rotation.IDENTITY, Rotation.ofAxisAngle(1, 0, 0, Math.PI),
+                Rotation.ofAxisAngle(1, 0, 0, Math.PI / 2), Rotation.ofAxisAngle(1, 0, 0, -Math.PI / 2),
+                Rotation.ofAxisAngle(0, 0, 1, Math.PI / 2), Rotation.ofAxisAngle(0, 0, 1, -Math.PI / 2))) {
+            var origin = new WorldPoint(-2175, 142, -2603);
+            var shift = rotation.rotate(new ModelVector(.25, 0, .375));
+            var pose = new ShipFrame(initial.dimension(), ModelPoint.ORIGIN, origin.plus(shift), rotation, 1);
+            var normal = pose.toWorld(b.normal());
+            var at = pose.toWorld(point);
+            var inside = at.plus(normal.scaled(-.5));
+            var tile = new BlockCell((int) Math.floor(inside.x()), (int) Math.floor(inside.y()),
+                    (int) Math.floor(inside.z()));
+            var body = new CollisionWitness.Body(b.before(), b.beforeResponse(), b.after(), pose, b.cell(), point,
+                    b.normal(), normal.scaled(-100), b.derivedImpulse());
+            var hit = new CollisionWitness(initial.dimension(), body, new CollisionWitness.Terrain(tile, 1), at,
+                    normal, initial.stepFraction(), 100, initial.engineImpulse(), initial.confidence(),
+                    initial.engine(), initial.provenance(), 0);
+            var port = new Port(b.cell()::equals, c -> true, false);
+            var footprint = new GroundContactColumns(port).footprint(hit);
+            assertEquals(1, footprint.columns().size());
+            assertEquals(1, footprint.columns().get(0).areaSquareMetres(), 1e-8);
+            assertEquals(4, footprint.terrain(footprint.columns()).size());
+        }
     }
 }
