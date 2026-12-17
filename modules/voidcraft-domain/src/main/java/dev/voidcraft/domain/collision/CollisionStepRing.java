@@ -2,7 +2,9 @@ package dev.voidcraft.domain.collision;
 
 import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -72,6 +74,34 @@ public final class CollisionStepRing {
         }
     }
 
+    public record Resistance(Body a, Body b, WorldPoint at, WorldVector impulse) { }
+
+    private volatile List<YieldContact.Plan> forecast = List.of();
+
+    void publishResistance(List<YieldContact.Plan> plans) {
+        forecast = List.copyOf(plans);
+    }
+
+    /** Physics thread. Never apply several independent estimates of one body's available momentum. */
+    public List<Resistance> resistance(List<Body> bodies) {
+        var current = forecast;
+        if (current.isEmpty()) { return List.of(); }
+        var result = new ArrayList<Resistance>();
+        for (var plan : current) {
+            var load = plan.solve(bodies).orElse(null);
+            if (load != null && result.stream().noneMatch(prior -> prior.a == load.a() || prior.b == load.a()
+                    || load.b() != null && (prior.a == load.b() || prior.b == load.b()))) {
+                result.add(new Resistance(load.a(), load.b(), load.at(), load.onA()));
+            }
+        }
+        return forecast == current ? List.copyOf(result) : List.of();
+    }
+
+    /** The published geometry is no longer the material under load. */
+    public void invalidateResistance() {
+        forecast = List.of();
+    }
+
     private final int capacity;
     private volatile Producer current;
 
@@ -88,6 +118,7 @@ public final class CollisionStepRing {
     }
 
     public void clear() {
+        invalidateResistance();
         current = new Producer(capacity);
     }
 

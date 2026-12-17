@@ -1331,10 +1331,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
         collisionWitnesses = new dev.voidcraft.domain.collision.CollisionWitnessTracker(
                 ships.collisionWitnessSteps(), surfaceIndex, ships.directory(), ships.state(), ships.blocks(),
                 collisionGeometry, propulsion::generationOf);
+        // The pre-solve load is opt-in pending full backend and fleet qualification (#995).
+        // The quote is a game-thread material read. Physics receives only the immutable projected cells.
+        var materials = new MechanicalMaterialCatalog(discoveryCatalog);
+        if (serverConfig.devCommands() && Boolean.getBoolean("voidcraft.collision.preSolve")) {
+            collisionWitnesses.useResistance((ship, cell) -> {
+                var sample = collisionGeometry.hullMaterial(ship, cell).value();
+                if (sample.isEmpty() || !sample.get().contact()) { return 0; }
+                var material = materials.resolve(sample.get(), false);
+                return material instanceof MechanicalMaterialCatalog.Deformable load
+                        ? load.profile().crushWork().value() : 0;
+            });
+            ships.blocks().addStructureListener(change -> ships.collisionWitnessSteps().invalidateResistance());
+            damage.addCommitObserver((plan, at) -> ships.collisionWitnessSteps().invalidateResistance());
+        }
         // The engine passes the target and witnessed counterpart to the collision claim policy
         // before sampling. The resident view adds structural and material validation.
         damage.useContactView(ContactCrushView.resident(ships.directory(), surfaceIndex, collisionGeometry, registry,
-                (ship, cell) -> true), new MechanicalMaterialCatalog(discoveryCatalog),
+                (ship, cell) -> true), materials,
                 () -> collisionConfig().calibration());
         damage.addCommitObserver(new DamageCommitObserver() {
             @Override
@@ -1445,7 +1459,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     new dev.voidcraft.domain.collision.GroundContactColumns(collisionGeometry), crushIngress);
             groundCrash.useTerrain(new dev.voidcraft.domain.collision.TerrainFracture(collisionGeometry,
                     new MechanicalMaterialCatalog(discoveryCatalog),
-                    new dev.voidcraft.adapter.fabric.collision.FabricTerrainFracture(server, ships::inShipyard)));
+                    new dev.voidcraft.bootstrap.collision.FabricTerrainFracture(server, ships::inShipyard)));
             if (serverConfig.devCommands() && "1".equals(System.getenv("COLLISION_RANGE_SMALL_SLICES"))) {
                 groundCrash.limitRangeSlice(2);
             }

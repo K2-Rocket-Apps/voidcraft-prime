@@ -5,10 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
 import java.util.function.Predicate;
@@ -37,6 +42,34 @@ class GroundContactColumnsTest {
                     ? new Sample(SLAB, true, 2, 6, List.of(new BlockCollisionBox(0, 0, 0, 1, .5, 1)))
                     : new Sample(STONE, true, 1.5, 6));
         }
+    }
+
+    @Test
+    void aFlippedHullsLeadingEdgeAcquiresAreaDuringCompression() {
+        var initial = EpisodeFixtures.ontoGround(A, 10, 46.18);
+        var b = initial.bodyA();
+        var frame = new ShipFrame(initial.dimension(), ModelPoint.ORIGIN, new WorldPoint(.5, 64, 0),
+                Rotation.ofAxisAngle(0, 0, 1, Math.PI / 4), 1);
+        var edge = new ModelPoint(0, 0, .5);
+        var body = new CollisionWitness.Body(b.before(), b.beforeResponse(), b.after(), frame, b.cell(), edge,
+                frame.toModel(initial.normal()), b.preContactPointVelocity(), b.derivedImpulse());
+        var witness = new CollisionWitness(initial.dimension(), body, initial.bodyB(), frame.toWorld(edge),
+                initial.normal(), initial.stepFraction(), initial.closingSpeed(), initial.engineImpulse(),
+                initial.confidence(), initial.engine(), initial.provenance(), 0);
+        var ground = ((CollisionWitness.Terrain) initial.bodyB()).cell();
+        var columns = new GroundContactColumns(new Port(b.cell()::equals, ground::equals, false)).measure(witness);
+        assertEquals(1, columns.size());
+        assertTrue(columns.get(0).areaSquareMetres() > 0 && columns.get(0).areaSquareMetres() <= 1);
+        assertEquals(b.cell(), columns.get(0).exterior());
+        assertTrue(new GroundContactColumns(new Port(b.cell()::equals, c -> false, false)).measure(witness).isEmpty());
+    }
+
+    @Test
+    void fastImpactCannotSkipTheSingleOccupiedRidgeCell() {
+        var w = EpisodeFixtures.ontoGround(A, 10, 130);
+        var ground = ((CollisionWitness.Terrain) w.bodyB()).cell();
+        var port = new Port(w.bodyA().cell()::equals, ground::equals, false);
+        assertEquals(1, new GroundContactColumns(port).measure(w).size());
     }
 
     @Test

@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.ToDoubleBiFunction;
 
 /** Server-side P1 ingestion and P3 contact discovery. No result authorizes a gameplay change. */
 public final class CollisionWitnessTracker {
@@ -124,6 +125,13 @@ public final class CollisionWitnessTracker {
     private Report latest = new Report(List.of(), Map.of(), 0, 0, 0, 0, 0, List.of(), 0, 0, List.of());
     private Set<ShipKey> watched = Set.of();
 
+    private ToDoubleBiFunction<ShipHandle, BlockCell> resistance;
+
+    /** Game-thread reading of the work needed to crush a full metre of each exposed cell. */
+    public void useResistance(ToDoubleBiFunction<ShipHandle, BlockCell> quote) {
+        resistance = quote;
+    }
+
     public CollisionWitnessTracker(CollisionStepRing ring, HullSurfaceIndex surfaces, ShipDirectory directory,
             ShipStatePort state, ShipBlockPort blocks, CollisionGeometryPort geometry,
             Function<ShipKey, ActuatorGeneration> actuatorGeneration) {
@@ -204,6 +212,9 @@ public final class CollisionWitnessTracker {
                     && support.afterCallback < after.callback());
             provisional.values().removeIf(value -> value.a.bounds.dimension().equals(after.dimension())
                     && value.a.after.sample().callback() < after.callback());
+        }
+        if (resistance != null) {
+            forecast(work, tick, config);
         }
         latest = new Report(work.results, work.counts, work.pairs, work.tests, work.cells, work.age,
                 System.nanoTime() - started, work.physicsCaptureCostsNanos, pending.highWater(), pending.dropped(),
@@ -295,6 +306,7 @@ public final class CollisionWitnessTracker {
             work.add(body, null, Classification.UNAVAILABLE, Reason.MISSING_PHYSICS);
             return true;
         });
+        if (resistance != null) { work.latest.put(after.dimension(), bodies); }
         bodies.sort(Comparator.comparingDouble((Body body) -> body.bounds.min().x())
                 .thenComparingLong(body -> body.ship().ship().value()));
         for (int i = 0; i < bodies.size(); i++) {
@@ -328,6 +340,69 @@ public final class CollisionWitnessTracker {
                     ships(first, second, tick, config, work, matched);
                 }
             }
+        }
+    }
+
+    /** Pre-fetch potential material pairs once per tick with a separate, bounded geometric budget.
+     * Forecasts never produce witnesses, cause damage, classify an episode, or infer a loaded cell from air.
+     */
+    private void forecast(Work observed, TickStamp tick, CollisionConfig config) {
+        var probe = new Work();
+        probe.predicting = true;
+        for (var entry : observed.latest.entrySet()) {
+            boolean world = config.allows(
+                    dev.voidcraft.model.collision.CollisionGate.SHIP_TERRAIN_DAMAGE, entry.getKey());
+            boolean pairs = config.allows(dev.voidcraft.model.collision.CollisionGate.SHIP_SHIP_DAMAGE, entry.getKey());
+            if ((!world && !pairs) || config.calibration().isEmpty()) { continue; }
+            List<Body> future = new ArrayList<>();
+            for (var current : entry.getValue()) {
+                if (readiness(current) != null || current.deltaVelocity.length() > CollisionResponse.RESPONSE_FLOOR) {
+                    continue;
+                }
+                var last = current.after;
+                var k = last.sample().kinematics();
+                double duration = last.fixed() ? 0 : Math.min(.15, last.deltaSeconds() * 8);
+                var motion = new CollisionSweep.Motion(k.frame(), k.mass().centreOfMassInModel(),
+                        k.linearVelocityMetresPerSecond().scaled(duration),
+                        k.angularVelocityRadiansPerSecond().scaled(duration));
+                var body = new Body(current.before, last, current.extent, motion, motion.bounds(current.extent),
+                        WorldVector.ZERO, current.engine);
+                if (world && motion.travel().length() > 2 * duration && probe.pairChecks++ < MAX_PAIRS) {
+                    terrain(body, tick, config, probe, List.of());
+                }
+                if (!pairs) { continue; }
+                for (var other : future) {
+                    if (probe.pairChecks++ >= MAX_PAIR_CHECKS) { break; }
+                    if (intersects(body.bounds, other.bounds) && (moving(body) || moving(other))) {
+                        ships(body, other, tick, config, probe, List.of());
+                    }
+                }
+                future.add(body);
+            }
+        }
+        ring.publishResistance(probe.plans);
+    }
+
+    private void quote(Body a, Body b, List<Patch> patches, Work work, double limit) {
+        if (patches.isEmpty() || work.plans.size() >= 8 || work.quoted >= MAX_PATCHES_PER_PAIR) { return; }
+        var faces = new ArrayList<YieldContact.Face>();
+        var seenA = new java.util.HashSet<BlockCell>();
+        var seenB = new java.util.HashSet<BlockCell>();
+        for (var patch : patches) {
+            if (work.quoted++ >= MAX_PATCHES_PER_PAIR) { break; }
+            if (seenA.contains(patch.a.at) || seenB.contains(patch.b.at)) { continue; }
+            double force = resistance.applyAsDouble(a.ship(), patch.a.at);
+            if (b != null) {
+                force = Math.min(force, resistance.applyAsDouble(b.ship(), patch.b.at));
+            }
+            if (force > 0 && Double.isFinite(force)) {
+                faces.add(new YieldContact.Face(patch.a.at, patch.b.at, force));
+                seenA.add(patch.a.at);
+                seenB.add(patch.b.at);
+            }
+        }
+        if (!faces.isEmpty()) {
+            work.plans.add(new YieldContact.Plan(a.after, b == null ? null : b.after, faces, limit));
         }
     }
 
@@ -727,14 +802,18 @@ public final class CollisionWitnessTracker {
                 return;
             }
             var ordered = new ArrayList<>(cellsB);
-            ordered.sort(Comparator.comparingDouble(cell -> cell.bounds.min().x()));
-            double maxWidth = ordered.stream().mapToDouble(cell -> cell.bounds.max().x() - cell.bounds.min().x())
+            // A long keel presented broadside can exhaust the entire pair budget on disjoint z rows
+            // when sweeping along x. Use the widest distribution of cell origins for this pair.
+            int axis = widestAxis(ordered);
+            ordered.sort(Comparator.comparingDouble(cell -> coordinate(cell.bounds.min(), axis)));
+            double maxWidth = ordered.stream().mapToDouble(cell ->
+                    coordinate(cell.bounds.max(), axis) - coordinate(cell.bounds.min(), axis))
                     .max().orElseThrow();
             for (var left : cellsA) {
-                int from = firstPossible(ordered, left.bounds.min().x() - maxWidth);
+                int from = firstPossible(ordered, coordinate(left.bounds.min(), axis) - maxWidth, axis);
                 for (int i = from; i < ordered.size(); i++) {
                     var right = ordered.get(i);
-                    if (right.bounds.min().x() > left.bounds.max().x()) {
+                    if (coordinate(right.bounds.min(), axis) > coordinate(left.bounds.max(), axis)) {
                         break;
                     }
                     if (!work.cellPair()) {
@@ -787,12 +866,35 @@ public final class CollisionWitnessTracker {
             }
         }
 
-        private static int firstPossible(List<Cell> ordered, double minX) {
+        private static int widestAxis(List<Cell> cells) {
+            int axis = 0;
+            double greatest = 0;
+            for (int i = 0; i < 3; i++) {
+                double low = Double.POSITIVE_INFINITY;
+                double high = Double.NEGATIVE_INFINITY;
+                for (var cell : cells) {
+                    double value = coordinate(cell.bounds.min(), i);
+                    low = Math.min(low, value);
+                    high = Math.max(high, value);
+                }
+                if (high - low > greatest) {
+                    axis = i;
+                    greatest = high - low;
+                }
+            }
+            return axis;
+        }
+
+        private static double coordinate(WorldPoint point, int axis) {
+            return axis == 0 ? point.x() : axis == 1 ? point.y() : point.z();
+        }
+
+        private static int firstPossible(List<Cell> ordered, double min, int axis) {
             int low = 0;
             int high = ordered.size();
             while (low < high) {
                 int mid = (low + high) >>> 1;
-                if (ordered.get(mid).bounds.min().x() < minX) {
+                if (coordinate(ordered.get(mid).bounds.min(), axis) < min) {
                     low = mid + 1;
                 } else {
                     high = mid;
@@ -827,6 +929,12 @@ public final class CollisionWitnessTracker {
         }
 
         void finish(CollisionConfig config) {
+            if (work.predicting) {
+                if (failure == null && contactWithoutHit == null) {
+                    quote(a, b, patches, work, config.caps().maxImpactSpeed());
+                }
+                return;
+            }
             if (failure != null) {
                 work.add(a, b, Classification.UNAVAILABLE, failure);
                 return;
@@ -975,7 +1083,8 @@ public final class CollisionWitnessTracker {
         WorldVector velocityA = pointVelocity(sweptA, point, hit.fraction());
         WorldVector velocityB = b == null ? WorldVector.ZERO : pointVelocity(sweptB, point, hit.fraction());
         double closing = -velocityA.minus(velocityB).dot(normal);
-        double geometryLimit = b == null ? wallLimit(a, patch.b.at, normal) : 300;
+        double geometryLimit = b != null || stoppedAtFace(sweptA, responseA, hit)
+                ? 300 : wallLimit(a, patch.b.at, normal);
         double limit = Math.min(config.caps().maxImpactSpeed(), geometryLimit);
         if (closing > limit + 1.0e-5) {
             work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.OUT_OF_ENVELOPE);
@@ -1052,6 +1161,21 @@ public final class CollisionWitnessTracker {
             supports.put(body.ship(), new FloorSupport(body.bounds.dimension(), hull.at, floor.at,
                     floor.geometry.stateId(), body.before.motionGeneration(), body.after.sample().callback()));
         }
+    }
+
+    /**
+     * A cliff edge and a thin floor cannot certify high-speed passage by thickness. A directly observed
+     * stop on the swept face can. Require the actual loaded point to remain on the incident side, within
+     * the measured contact tolerance, and no longer close. A later rebound, a body passing through the
+     * wall, a tangential impulse, or an unrelated impulse in a delayed step cannot supply this evidence.
+     * The normal reaction, residency, full-cell sweep and configured speed cap still apply independently.
+     */
+    private static boolean stoppedAtFace(Body swept, Body response, CollisionSweep.Result hit) {
+        if (swept != response) { return false; }
+        var point = observedContact(swept, hit);
+        double gap = point.minus(hit.point()).dot(hit.normal());
+        return Math.abs(gap) <= CONTACT_REACH_SLOP_METRES
+                && observedPointVelocity(response, point).dot(hit.normal()) >= -CollisionResponse.REST_SPEED;
     }
 
     private double wallLimit(Body a, BlockCell front, WorldVector normal) {
@@ -1205,6 +1329,10 @@ public final class CollisionWitnessTracker {
     }
 
     private static final class Work {
+        final Map<DimensionKey, List<Body>> latest = new java.util.LinkedHashMap<>();
+        final List<YieldContact.Plan> plans = new ArrayList<>();
+        int quoted;
+        boolean predicting;
         final List<Result> results = new ArrayList<>();
         final Map<Reason, Integer> counts = new EnumMap<>(Reason.class);
         int pairChecks;

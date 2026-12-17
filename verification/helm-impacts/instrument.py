@@ -1,0 +1,117 @@
+"""Install the normal Helm regression tour in a disposable dev checkout only."""
+import pathlib as p, sys
+root=p.Path(sys.argv[1]).resolve()
+assert (root/'.git').is_dir() and root != p.Path(__file__).resolve().parents[2]
+def file(name):
+    f,=list((root/'modules').glob('*/src/main/java/**/'+name+'.java'))
+    return f
+def inject(f,old,new):
+    s=f.read_text()
+    assert s.count(old)==1 and new not in s
+    f.write_text(s.replace(old,new))
+bootstrap=file('VoidcraftClientBootstrap')
+anchor='ClientTickEvents.END_CLIENT_TICK.register(client -> {'
+inject(bootstrap,anchor,'dev.voidcraft.adapter.fabric.client.bridge.PlanetAscentTour.register();\n        '+anchor)
+source=(root/'verification/planet-ascent-helm/PlanetAscentTour.java.txt').read_text()
+source=source.replace('creating a superflat world','creating seeded test world').replace('151L','659L').replace('WorldPresets.FLAT','mountain() ? WorldPresets.NORMAL : WorldPresets.FLAT')
+source=source.replace('"planet-ascent"', '"helm-crash-"+System.getenv("CRASH_TAG")')
+source=source.replace('"tp @s 0 -60 0 0 0"', 'mountain() ? "tp @s -2208 150 -2940 0 0" : "tp @s 0 -60 0 0 0"')
+source=source.replace('command(client, "voidcraftdev ship spawn endeavour 0 -60 30");','''command(client, mountain() ? "voidcraftdev ship spawn endeavour5 -2208 143 -2940"
+            : pair() ? (second ? "voidcraftdev ship spawn endeavour 0 -60 " + System.getenv("LAUNCH_Z")
+                    : "voidcraftdev ship spawn endeavour 0 -60 30")
+            : second ? "voidcraftdev ship spawn endeavour5 0 -60 36" : "voidcraftdev ship spawn endeavour 0 -60 30");''')
+source=source.replace('if (volume > biggestVolume)', 'if (ship.getId() != first && volume > biggestVolume)')
+source=source.replace('GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);',
+                      'GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);\n'
+                      '        GLFW.glfwSetWindowPos(client.getWindow().getWindow(), 0, 0);')
+source=source.replace('command(client, "time set noon");', 'command(client, "time set noon");\n'
+                      '        if (mountain()) { command(client, "forceload add -2240 -2940 -2177 -2208"); }')
+source=source.replace('script(client);','STEPS.clear(); stepIndex=0; script(client);')
+source=source.replace('LOGGER.warn("{} TIMEOUT {} after {} attempts", TAG, step.label(), stepAttempts);',
+                      'LOGGER.error("{} FAILED timeout at {}", TAG, step.label()); phase=Phase.DONE; return;')
+source=source.replace('mouseOnSlider(client, 1.0,','mouseOnSlider(client, mountain() ? 0.38 : pair() || second ? 1.0 : 0.65,')
+a=source.index('        add("up"')
+b=source.index('    private static void status',a)
+source=source[:a]+'''        if (!pair() || second) {
+            add("fly", 1, () -> pressKey(client, pair() ? "voidcraft.helm.forward" : "voidcraft.helm.up"));
+        }
+    }
+
+    private static boolean mountain() { return MODE.equals("mountain"); }
+    private static boolean pair() { return MODE.equals("pair"); }
+    private static long first;
+    private static int stopTick;
+    private static boolean second;
+
+    private static void watch(Minecraft client) {
+        if (client.player == null || client.level == null) { return; }
+        watchTicks++;
+        if (watchTicks % 5 == 0) {
+            for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                    new AABBd(-3000, -120, -3000, 3000, 2500, 3000))) {
+                var v = ship.getVelocity();
+                var p = ship.getTransform().getPositionInWorld();
+                if (ship.getId() == endeavourId && !pair() && !second && stopTick == 0
+                        && p.y() >= (mountain() ? 110 : -10)) {
+                    pressKey(client, "voidcraft.helm.all_stop");
+                    stopTick = watchTicks;
+                }
+                LOGGER.info("{} WATCH {} id={} pos={} {} {} velocity={} {} {}", TAG, watchTicks,
+                        ship.getId(), p.x(), p.y(), p.z(), v.x(), v.y(), v.z());
+            }
+        }
+        if (watchTicks == 3) {
+            grab(client, "helm-"+MODE+"-"+second);
+        }
+        if (!mountain() && !second) {
+            if (pair() || stopTick > 0 && watchTicks >= stopTick + 75) {
+                first = endeavourId;
+                client.player.closeContainer();
+                command(client, "gamemode creative");
+                command(client, pair() ? "tp @s 0 -60 " + System.getenv("LAUNCH_Z") : "tp @s 0 -60 0");
+                second = true;
+                watchTicks=0;
+                waitTicks=50;
+                phase=Phase.START;
+            }
+            return;
+        }
+        if (mountain() && stopTick > 0 && watchTicks == stopTick + 32) { mouseOnSlider(client, 1, "click"); }
+        if (mountain() && stopTick > 0 && watchTicks == stopTick + 36) { mouseOnSlider(client, 1, "release"); }
+        if (mountain() && stopTick > 0 && watchTicks == stopTick + 50) { pressKey(client, "voidcraft.helm.forward"); }
+        if (mountain() && stopTick > 0 && watchTicks == stopTick + 60 && client.screen instanceof HelmConsoleScreen screen) {
+            screen.keyPressed(GLFW.GLFW_KEY_V, 0, 0);
+            screen.keyReleased(GLFW.GLFW_KEY_V, 0, 0);
+        }
+        if (watchTicks == 34 || watchTicks == 82 || watchTicks == 175) {
+            grab(client, "impact-"+MODE+"-"+watchTicks);
+        }
+        if (watchTicks == 205 || watchTicks == 410) { command(client, "voidcraftdev collision stats"); }
+        if (watchTicks > (mountain() ? 1700 : 650)) { LOGGER.info("{} DONE", TAG); phase=Phase.DONE; }
+    }
+
+'''+source[b:]
+(bootstrap.parent/'bridge/PlanetAscentTour.java').write_text(source)
+anchor='collisionWitnesses.discover(active.ships().tick(), collisionSettings, System.nanoTime());'
+inject(file('VoidcraftBootstrap'),anchor,anchor+'''
+            var testReport = collisionWitnesses.latest();
+            if (!testReport.counts().isEmpty()) {
+                System.out.println("HELMTRACE " + active.ships().tick().tick() + " " + testReport.counts()
+                        + " " + shipCrash.describe() + " " + groundCrash.describe());
+                for (var event : testReport.results()) {
+                    event.witness().ifPresent(w -> System.out.println("HELMHIT " + event.callback() + " "
+                            + event.reason() + " " + w.closingSpeed() + " " + w.normal() + " " + w.point()));
+                }
+            }''')
+anchor='ShipKinematics b = after.sample().kinematics();'
+inject(file('CollisionWitnessTracker'),anchor,anchor+'''
+        if (a.linearVelocityMetresPerSecond().length() > 1 || b.linearVelocityMetresPerSecond().length() > 1) {
+            var com = a.frame().toWorld(a.mass().centreOfMassInModel());
+            System.out.println("HELMSTEP " + callback + " " + ship.ship().value()
+                    + " " + before.motionGeneration() + " " + after.motionGeneration()
+                    + " " + geometry.motionGeneration(ship) + " " + a.mass().massKg()
+                    + " " + com + " " + a.linearVelocityMetresPerSecond() + " " + b.linearVelocityMetresPerSecond()
+                    + " " + a.angularVelocityRadiansPerSecond() + " " + b.angularVelocityRadiansPerSecond()
+                    + " " + before.knownLinearAcceleration() + " " + a.frame().rotation()
+                    + " " + b.frame().rotation() + " " + b.frame().toWorld(a.mass().centreOfMassInModel()));
+        }''')

@@ -2122,10 +2122,37 @@ public final class VsShipAdapter {
         if (witnessOverflow) {
             witnessProducer.refuseStep();
         } else if (witnessBodies != null) {
+            long began = System.nanoTime();
+            for (var resistance : witnessSteps.resistance(witnessBodies)) {
+                PhysShip a = contactBody(level, views, resistance.a());
+                PhysShip b = resistance.b() == null ? null : contactBody(level, views, resistance.b());
+                if (a == null || resistance.b() != null && b == null) { continue; }
+                WorldPoint at = resistance.at();
+                var point = new Vector3d(at.x(), at.y(), at.z());
+                var force = resistance.impulse().scaled(1 / delta);
+                if (!a.isStatic()) {
+                    a.applyWorldForce(new Vector3d(force.x(), force.y(), force.z()), point);
+                }
+                if (b != null && !b.isStatic()) {
+                    b.applyWorldForce(new Vector3d(-force.x(), -force.y(), -force.z()), point);
+                }
+            }
+            witnessCaptureNanos += System.nanoTime() - began;
             witnessProducer.offer(new CollisionStepRing.Step(
                     witnessDimension, collisionStep, dimensionStep, capturedAt, witnessBodies,
                     collisionEngine.engine(), witnessCaptureNanos));
         }
+    }
+
+    private static PhysShip contactBody(PhysLevel level, List<PhysicsShipView> views, CollisionStepRing.Body body) {
+        var target = body.sample().kinematics().ship();
+        for (var view : views) {
+            if (view.bridge().incarnation().ship().equals(target)
+                    && view.collisionMotionGeneration().get() == body.motionGeneration()) {
+                return level.getShipById(view.engineId());
+            }
+        }
+        return null;
     }
 
     /**

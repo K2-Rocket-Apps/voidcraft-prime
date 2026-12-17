@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.fabric.collision;
+package dev.voidcraft.bootstrap.collision;
 
 import dev.voidcraft.adapter.fabric.match.MatchBlockGuard;
 import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;

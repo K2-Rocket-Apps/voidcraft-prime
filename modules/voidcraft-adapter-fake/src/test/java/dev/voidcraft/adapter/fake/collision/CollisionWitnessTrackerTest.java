@@ -66,6 +66,112 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void approachSuppliesOnlyOneLoadAtTheActualSubstepAndNeverOnRemovedGeometry() {
+        tracker.useResistance((who, cell) -> 400);
+        offer(1, -.2, 10);
+        offer(2, .3, 10);
+        tracker.ingest();
+        tracker.discover(new TickStamp(2), CollisionConfig.DEFAULTS, 11);
+        assertTrue(tracker.latest().results().stream().noneMatch(row -> row.witness().isPresent()));
+        assertTrue(ring.resistance(List.of(body(ship, 3, .3, 10))).isEmpty());
+        var current = List.of(body(ship, 4, .8, 10));
+        var loads = ring.resistance(current);
+        assertEquals(1, loads.size());
+        assertTrue(loads.get(0).impulse().x() < 0);
+        assertTrue(ring.resistance(current).isEmpty());
+
+        offer(3, .8, 10);
+        tracker.ingest();
+        tracker.discover(new TickStamp(3), CollisionConfig.DEFAULTS, 11);
+        ring.invalidateResistance();
+        assertTrue(ring.resistance(current).isEmpty());
+    }
+
+    @Test
+    void configuredSpeedCeilingAlsoFencesTheResistanceCallback() {
+        tracker.useResistance((who, cell) -> 400);
+        offer(1, -.2, 10);
+        offer(2, .3, 10);
+        tracker.ingest();
+        var cfg = CollisionConfig.DEFAULTS;
+        var caps = new dev.voidcraft.model.collision.CollisionCaps(100_000_000L, 256, 8, 64, 5);
+        tracker.discover(new TickStamp(2),
+                new CollisionConfig(cfg.gates(), cfg.dimensions(), caps, cfg.calibration()), 11);
+        assertTrue(ring.resistance(List.of(body(ship, 4, .8, 10))).isEmpty());
+    }
+
+    @Test
+    void reachedMountainLedgeAtHelmSpeedWithAResolvedStopIsAnImpact() {
+        offer(1, 0.8, 130);
+        offer(2, 0.99, -1);
+        run();
+        assertEquals(130, onlyWitness().closingSpeed(), 1e-6);
+    }
+
+    @Test
+    void aThinRidgeCrossedWithoutStoppingDoesNotClaimAnUnrelatedResponse() {
+        offer(1, 0.8, 130);
+        offer(2, 6.8, 105);
+        run();
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    @Test
+    void fallingOntoASingleExposedFloorLayerWithAMeasuredStop() {
+        geometry.floor = true;
+        offer(1, List.of(vertical(ship, 1, 0.3, -60)));
+        offer(2, List.of(vertical(ship, 2, 0.001, 1)));
+        run();
+        assertEquals(new WorldVector(0, 1, 0), onlyWitness().normal());
+    }
+
+    @Test
+    void upwardFlightStrikesTheUndersideAndTransfersMomentum() {
+        var target = world.directory().resolve(world.addShip(frame(0), MASS, Map.of(HULL, PLATE))).orElseThrow();
+        surfaces.demand(target.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        offer(1, List.of(vertical(ship, 1, 1, 60), vertical(target, 1, 2.5, 0)));
+        offer(2, List.of(vertical(ship, 2, 1.75, 30), vertical(target, 2, 2.75, 30)));
+        run();
+        var contact = onlyWitness();
+        assertEquals(new WorldVector(0, -1, 0), contact.normal());
+        assertEquals(60, contact.closingSpeed(), 1e-6);
+        assertEquals(0, ((CollisionWitness.Body) contact.bodyB()).point().y(), 1e-6);
+    }
+
+    @Test
+    void broadUndersideKeepsRealContactsWithinPairBudget() {
+        var hull = new java.util.HashMap<BlockCell, BlockTypeId>();
+        for (int x = 0; x < 9; x++) {
+            for (int z = 0; z < 56; z++) {
+                hull.put(new BlockCell(x, 0, z), PLATE);
+            }
+        }
+        var lower = world.directory().resolve(world.addShip(frame(0), MASS, hull)).orElseThrow();
+        var upper = world.directory().resolve(world.addShip(frame(0), MASS, hull)).orElseThrow();
+        for (var handle : List.of(lower, upper)) {
+            surfaces.demand(handle.ship(), new TickStamp(1));
+        }
+        surfaces.tick(new TickStamp(1));
+        geometry.broad = true;
+        offer(1, List.of(vertical(lower, 1, 1, 60), vertical(upper, 1, 2.5, 0)));
+        offer(2, List.of(vertical(lower, 2, 1.75, 30), vertical(upper, 2, 2.75, 30)));
+        run();
+        var counts = tracker.latest().counts();
+        assertFalse(counts.containsKey(Reason.BUDGET), counts::toString);
+        assertTrue(counts.containsKey(Reason.MEASURED), counts::toString);
+    }
+
+    private CollisionStepRing.Body vertical(ShipHandle handle, long step, double y, double speed) {
+        var pose = new ShipFrame(SPACE, ModelPoint.ORIGIN, new WorldPoint(0, y, 0), Rotation.IDENTITY, 1);
+        var state = new ShipKinematics(handle, pose, MASS, INERTIA, new WorldVector(0, speed, 0),
+                WorldVector.ZERO, new TickStamp(1), step);
+        var sample = new CollisionWitness.Sample(state, ActuatorGeneration.INITIAL, 1, step, step);
+        return new CollisionStepRing.Body(sample, 1.0 / 60, false, false, false, false,
+                geometry.motionGeneration, Optional.of(new WorldVector(0, -9.80665, 0)));
+    }
+
+    @Test
     void collisionNeedsGeometryAndResponse() {
         offer(1, 0.8, 10);
         offer(2, 0.99, -0.2);
@@ -364,6 +470,7 @@ final class CollisionWitnessTrackerTest {
         private boolean resident = true;
         /** Issue #676 (C9): a floor of full cells at y = -1 under the hull, x from -4 to 4. */
         private boolean floor;
+        private boolean broad;
         /** Issue #651: the floor's section reported as a region far larger than the per-tick query budget. */
         private boolean wideSection;
         private long motionGeneration = 1;
@@ -396,7 +503,7 @@ final class CollisionWitnessTrackerTest {
 
         @Override
         public Cell hullCell(ShipHandle handle, BlockCell cell) {
-            return new Cell(cell.equals(HULL) ? Shape.FULL_CELL : Shape.EMPTY, 2);
+            return new Cell(broad || cell.equals(HULL) ? Shape.FULL_CELL : Shape.EMPTY, 2);
         }
     }
 }

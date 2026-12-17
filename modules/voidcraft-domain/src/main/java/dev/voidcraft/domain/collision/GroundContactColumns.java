@@ -48,7 +48,7 @@ public final class GroundContactColumns {
      * @return the columns, empty when none could be measured
      */
     public List<ContactPatch.Column> measure(CollisionWitness witness) {
-        if (!(witness.bodyB() instanceof CollisionWitness.Terrain)) {
+        if (!(witness.bodyB() instanceof CollisionWitness.Terrain target)) {
             return List.of();
         }
         CollisionWitness.Body body = witness.bodyA();
@@ -79,15 +79,30 @@ public final class GroundContactColumns {
                         .ifPresent(columns::add);
             }
         }
+        if (columns.stream().noneMatch(c -> c.exterior().equals(witnessed))) {
+            // An overturned hull first bears on an edge or a vertex. Clipping through that
+            // extremum gives zero area even after a translation. A fast hull can also have
+            // passed the entire first world cell by the end of the step. Intersect the actual
+            // two witnessed shapes part way into compression, inside that first voxel.
+            double distance = travel.length();
+            if (distance > 0) {
+                double share = Math.min(1, 0.5 / distance);
+                var offset = travel.scaled(share);
+                double depth = -first.toWorld(inward).dot(offset);
+                if (depth > 0) {
+                    var pose = new ShipFrame(first.dimension(), first.modelAnchor(),
+                            first.worldAnchor().plus(offset), first.rotation(), first.scale());
+                    var middle = witnessed.cornerInModel().plus(clamp(toPoint.plus(inward.scaled(depth / 2))));
+                    clip(ship, first, pose, world, witnessed, middle, inward, witness.stepFraction(),
+                            List.of(target.cell())).ifPresent(c -> columns.add(0, c));
+                }
+            }
+        }
         return List.copyOf(columns);
     }
 
     private Optional<ContactPatch.Column> column(ShipHandle ship, ShipFrame first, ShipFrame compressed,
             ShipFrame world, BlockCell cell, ModelPoint plane, ModelVector inward, double fraction) {
-        var hull = material.hullMaterial(ship, cell).value().filter(CollisionMaterialPort.Sample::contact);
-        if (hull.isEmpty()) {
-            return Optional.empty();
-        }
         // The ground cells the slice can meet: the one half a block outward from the plane point at first contact,
         // and the one just hull-side of the plane point at the compression pose (a fast hull's slice has passed
         // below the first by the end of one step: 72 m/s moves it 1.2 m). Its depth is that one cell, so a deep
@@ -95,14 +110,25 @@ public final class GroundContactColumns {
         WorldVector outward = first.toWorld(inward).scaled(-1);
         WorldPoint atFirst = first.toWorld(plane).plus(outward.scaled(0.5));
         WorldPoint atCompression = compressed.toWorld(plane).plus(outward.scaled(-1e-6));
+        return clip(ship, first, compressed, world, cell, plane, inward, fraction,
+                List.of(grid(atFirst), grid(atCompression)));
+    }
+
+    private static BlockCell grid(WorldPoint point) {
+        return new BlockCell((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z()));
+    }
+
+    private Optional<ContactPatch.Column> clip(ShipHandle ship, ShipFrame first, ShipFrame compressed,
+            ShipFrame world, BlockCell cell, ModelPoint plane, ModelVector inward, double fraction,
+            List<BlockCell> candidates) {
+        var hull = material.hullMaterial(ship, cell).value().filter(CollisionMaterialPort.Sample::contact);
+        if (hull.isEmpty()) {
+            return Optional.empty();
+        }
         ContactPatch.Column best = null;
         BlockCell previous = null;
-        for (WorldPoint outside : List.of(atFirst, atCompression)) {
-            BlockCell ground = new BlockCell((int) Math.floor(outside.x()), (int) Math.floor(outside.y()),
-                    (int) Math.floor(outside.z()));
-            if (ground.equals(previous)) {
-                continue;
-            }
+        for (BlockCell ground : candidates) {
+            if (ground.equals(previous)) { continue; }
             previous = ground;
             var terrain = material.terrainMaterial(first.dimension(), ground).value()
                     .filter(CollisionMaterialPort.Sample::contact);
