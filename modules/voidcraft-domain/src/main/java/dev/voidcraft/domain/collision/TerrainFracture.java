@@ -2,6 +2,7 @@ package dev.voidcraft.domain.collision;
 
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog.Deformable;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.collision.CollisionCaps;
 import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.space.BlockCell;
@@ -98,6 +99,12 @@ public final class TerrainFracture {
             if (patch.scrape() && velocity.dot(witness.normal()) == 0) {
                 at = at.plus(witness.normal().scaled(-1e-7));
             }
+            // A tilted hull touches at an edge. Its column centroid can still be on the
+            // air side of the measured plane. Count that approach against the original
+            // travel. Never skip air behind the plane or after entering the first solid.
+            double approach = -velocity.dot(witness.normal()) / speed;
+            double clearance = approach > 0 && !patch.scrape()
+                    ? at.minus(witness.point()).dot(witness.normal()) / approach : 0;
             var entry = new ModelPoint(at.x(), at.y(), at.z());
             var start = new BlockCell(inside(at.x(), direction.x()), inside(at.y(), direction.y()),
                     inside(at.z(), direction.z()));
@@ -110,6 +117,10 @@ public final class TerrainFracture {
                 var cell = span.cell();
                 if (claimed.size() >= limit || claimed.contains(cell)) { break; }
                 var sample = materials.terrainMaterial(dimension, cell).value();
+                if (cuts.isEmpty() && span.to() <= clearance + 1e-7 && sample.isPresent()
+                        && !sample.get().contact() && sample.get().type().equals(BlockTypeId.AIR)) {
+                    continue;
+                }
                 if (sample.isEmpty() || !sample.get().type().namespace().equals("minecraft")
                         || !STRATA.contains(sample.get().type().path())
                         || !(catalog.resolve(sample.get(), false) instanceof Deformable rock)

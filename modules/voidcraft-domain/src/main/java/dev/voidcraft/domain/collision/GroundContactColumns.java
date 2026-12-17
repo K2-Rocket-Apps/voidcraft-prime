@@ -111,8 +111,12 @@ public final class GroundContactColumns {
         WorldVector outward = first.toWorld(inward).scaled(-1);
         WorldPoint atFirst = first.toWorld(plane).plus(outward.scaled(0.5));
         WorldPoint atInterface = ContactFootprint.alongSurface(first, compressed, plane, outward);
+        // Project the cell centre onto the facing plane. A pitched neighbour can
+        // otherwise inherit a witness on the far side of a grid edge.
+        var offset = first.toWorld(cell.centreInModel()).minus(first.toWorld(plane));
+        var facing = atFirst.plus(offset.minus(outward.scaled(offset.dot(outward))));
         return clip(ship, first, compressed, world, cell, plane, inward, fraction,
-                List.of(grid(atFirst), grid(atInterface)), supported);
+                List.of(grid(facing), grid(atInterface)), supported);
     }
 
     private static BlockCell grid(WorldPoint point) {

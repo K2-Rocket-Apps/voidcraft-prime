@@ -249,6 +249,114 @@ that missing side to justify further crushing would invent resistance. This
 does not account for the motion of the ejecta. The run preceded the final
 chord correction and fails the new timing criterion.
 
+### Stock ship repeats and natural terrain
+
+The following helm flights use the contact-area and chord corrections. Each
+pair used two stock Endeavours with both shields down. These are separate
+approaches with different offsets. They do not isolate speed as the only
+variable. Initial layer selection and later material failure still depend
+on alignment. Disabled means component health reached zero, not a thrust test.
+
+| Flight | Normal m/s | Outward m/s | Paid by response tick / observed MJ | Opened A/B | Deepest cell A/B | Disabled A/B |
+|---|---:|---:|---:|---:|---:|---:|
+| space30q | 30.47 | 8.95 | 6.184 / 533.800 | 19/148 | 8/10 | 5/36 |
+| space100s | 101.08 | 30.00 | 6.184 / 5870.418 | 180/1705 | 19/41 | 32/267 |
+| space298s, synchronized | 296.81 | 22.24 | 3.200 / 10045.479 | 876/2328 | 36/48 | 171/374 |
+
+All three recorded zero drops after throttle engagement and failed the new
+rebound test. At 101.08 m/s the normal allowance was 5,870,552,958 J. Receipts
+ran from 1932 to 2292. Connected backing ended at 2296 with 134,744 J unspent.
+At 296.81 m/s the allowance was 54,870,859,425 J and 44,825,380,085 J remained.
+These numbers audit the damage account only. They cannot explain where the
+native solver put the energy that did not reach the structure.
+
+In upwardq, the 77.15 m/s underside strike opened 188 cells and disabled 17
+components on the upper Endeavour for 578.6 MJ. The Endeavour 5 paid nothing.
+The next response at 22124 saw motion generations 2/2/4 on the upper ship.
+A subsequent 34.26 m/s ground witness opened 22 cells for 81.1 MJ. The
+larger fall response at 26204 saw 55/55/56. Both acceptance checks failed.
+We kept the revision fence. Observing damage at a different step does not
+justify charging an impulse against changed geometry.
+
+A natural mountain produced the following independent failures.
+
+* alpineq, callback 20564. Forward speed fell from 139.46 to −9.33 m/s.
+  The main impact was missed. Later receipts paid 5.175 MJ and opened one
+  cell. The recording lost 534 steps after input.
+* alpiner, 21572. The tracked point entered the first rock by 0.654 m with
+  140.45 m/s normal closure. At 21578 the pilot reversed from +140.35 to
+  −20.03 m/s along z. The delayed response inherited a 30 m/s limit even
+  though the preceding callback had admitted the geometry up to 300 m/s.
+  The old test also lost 3,058 steps elsewhere in the approach. The revised
+  tracker checks the same material point on an adjacent callback after
+  revalidating the original cells and revision. Only a reversal inside a
+  verified full-cell cover can extend this path. This is conservative at
+  oblique boundaries. The tests failed on one and two solid layers. Voids
+  and through passage remain refusals. The original flight cannot establish
+  the missing backing and has not been reclassified as a success.
+* alpines, synchronized. Ticks 557 and 558 contained stale physics frames.
+  No damage. In alpineu, callback 21968, +139.22 became −4.87 m/s. The scan
+  found overlap and a slide, with no normal patch on the peak step.
+  A separate regression found that an earlier seam on the supporting floor
+  could suppress a raised obstacle. A 40 m/s ram became a 0.001 m/s slide.
+  Retaining the earliest alternative outside that floor layer now finds
+  the step at fraction 0.75 in both section orders. The flat control slides.
+  This cannot recover a sweep with no candidate patch.
+
+In a second control the test client requested five 12 by 16 chunk strips
+along the natural route and waited 720 client ticks before starting. This
+reduces streaming disturbances and does not represent a cold approach.
+The server configuration for terrain deformation remained off. Neither
+test enabled the first-contact force. The controls and timing changed, so
+the improved capture cannot be attributed to any one code change.
+
+| Flight | Normal m/s | z immediately after (m/s) | Work MJ | Opened first / total | Components disabled | Receipt ticks |
+|---|---:|---:|---:|---:|---:|---|
+| alpinev, synchronized, before seam fix | 138.60 | −7.74 | 69182.839 | 1 / 2136 | 349 | 559–834 |
+| alpinew, default timing | 143.99 | −3.06 | 64490.171 | 2 / 1966 | 316 | 419–677 |
+
+Both warm flights passed the witness and early receipt check. Both still
+reversed before most crushing. Only 1.6 MJ of the first 37.435 MJ in
+alpinev went to the opening. The rest was shock. Neither excavated terrain.
+
+### Mountain retests with excavation enabled
+
+The next disposable worlds set `gate.terrainDeformation=true`. Every drive
+used the stock helm and a fresh seeded world. Flight paths varied. Timings
+include startup, chunk streaming and software rendering on the same host.
+
+* cutv stopped from 130.98 to 1.97 m/s on callback 8414 with no matching
+  normal witness. cutw went from 134.08 to 1.06 m/s at 37088. Both had
+  continuous input traces. Only later scrapes paid for one opening in cutw.
+  The original provisional entry had expired before the response. A new
+  regression stops after multiple layers. The tracker now follows a
+  revalidated point through full cells and requires a fresh sweep on each
+  intervening step. Only the most recent adjacent samples can authorize
+  the response. A gap breaks the path.
+* repeatv and repeatw still missed their largest responses at 131.44 and
+  135.39 m/s forward speed. The repeatv sweep ended more than two metres
+  into a hillside with a slightly oblique normal. The bare one-cell check
+  classified this as a possible exit. The updated check verifies the full
+  rectangular cover between the original rock and the measured point.
+  This does not relax the limit for unknown, partial or disconnected cells.
+* layerv and layerh measured 133.58 and 138.87 m/s, with 1,969 and 2,034
+  openings but no terrain work. In layerw, 132.20 m/s forward motion ended
+  at −0.56 m/s, and a lateral witness of just 1.83 m/s missed the main
+  response. The mechanism still fails for some approach geometries.
+* At layerh the first two rays started 0.006697 and 0.027945 m outside the
+  measured face. Both readings were air. The new tests cover a tilted keel
+  on and off a grid edge, and missing material behind the plane. Approach
+  consumes part of the same distance. The first probe projects the cell
+  centre onto the facing plane. A void behind it still stops a cut.
+* cutedge, synchronized. At 134.61 m/s normal closure the native response
+  at callback 9392 reversed z velocity from +134.76 to −5.54 m/s. At tick
+  524 the server replaced snow blocks at (−2209, 162, −2594) and (−2209,
+  162, −2593) with air. State reads confirmed both removals. Terrain work
+  totalled 240,400 J. Hull work totalled 65,227,688,670 J through tick 788,
+  with 2,003 openings and 308 disabled components. The first hull receipt
+  was only 37,434,669 J. This single projected terrain cut does not establish
+  excavation coupled to actual advancing geometry.
+
 ### Solver boundary
 
 The pinned [Krunch wrapper sources](https://maven.valkyrienskies.org/org/valkyrienskies/physics_api_krunch/1.0.0+69647b99c1/physics_api_krunch-1.0.0+69647b99c1-sources.jar)

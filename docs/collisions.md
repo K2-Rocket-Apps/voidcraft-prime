@@ -676,7 +676,9 @@ A player-placed stone block is indistinguishable from natural stone. Protect bui
 
 The opening ground slice and new slide witnesses can spend work on world cells. Each clipped hull column
 traces its centroid from contact along one 60 Hz step of pre-response point motion. Leading columns go first
-so a trailing column cannot hide fresh rock ahead. Stop on a gap, an unpaid block or unavailable data.
+so a trailing column cannot hide fresh rock ahead. A pitched hull may leave air between a
+column centre and the first contact plane. Count this approach against the same travel.
+Stop at gaps behind the plane, unpaid blocks or unavailable data.
 Each column receives its area fraction of the available work. The terrain fraction of that share is the
 hull yield divided by the sum of the two yields. Both use the mechanical catalog. A block needs the full
 crush or shear work and enough pressure to yield. Only that integer cost comes out of hull work.

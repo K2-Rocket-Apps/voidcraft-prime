@@ -140,6 +140,39 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void aPitchedKeelReachesRockAcrossTheClearanceBeforeTheContactPlane() {
+        // Flight layerh: two centroids still had 6.7 mm and 27.9 mm of clearance.
+        assertTiltedExcavation(.25);
+    }
+
+    @Test
+    void aPitchedKeelAtTheGridBoundaryStillFindsTheRockUnderEachColumn() {
+        assertTiltedExcavation(0);
+    }
+
+    private void assertTiltedExcavation(double offset) {
+        Rig rig = excavator(120);
+        rig.offset = offset;
+        rig.tilt = .02;
+        rig.crash();
+        rig.tick();
+        assertTrue(rig.dug.contains(new BlockCell(1, 63, 0)), rig.dug::toString);
+        assertTrue(rig.dug.contains(new BlockCell(1, 62, 0)), rig.dug::toString);
+        assertTrue(!rig.dug.contains(new BlockCell(1, 61, 0)));
+        assertEquals(256_000L * rig.dug.size(), rig.episodeOrRecent().slices().get(0).consumedB());
+    }
+
+    @Test
+    void airBeyondTheWitnessPlaneStillStopsTheExcavationRay() {
+        Rig rig = excavator(120);
+        rig.tilt = .02;
+        rig.geology.put(new BlockCell(1, 63, 0), Sample.EMPTY);
+        rig.crash();
+        rig.tick();
+        assertTrue(!rig.dug.contains(new BlockCell(1, 62, 0)));
+    }
+
+    @Test
     void aProtectedColumnOrARevocationBetweenPlanningAndCommitShieldsItsBacking() {
         Rig rig = excavator(120);
         rig.denied.add(new BlockCell(0, 63, 0));
@@ -746,16 +779,23 @@ class GroundCrashDriverIntegrationTest {
             crash(0);
         }
 
+        private double tilt;
+        private double offset = .25;
+
         void crash(double rebound) {
-            var entry = new ModelPoint(.5, 0, .5);
+            var frame = tilt == 0 ? FRAME : new ShipFrame(FRAME.dimension(), ModelPoint.ORIGIN,
+                    new WorldPoint(offset, 64, 0),
+                    Rotation.ofAxisAngle(0, 0, 1, tilt), 1);
+            var entry = new ModelPoint(tilt == 0 ? .5 : 0, 0, .5);
             var velocity = new WorldVector(0, -speed, 0);
             var props = new MassProperties(mass, new ModelPoint(.5, 1.5, .5));
             var before = sample(props, velocity, callback);
             var after = sample(props, new WorldVector(0, rebound, 0), callback + 1);
-            var body = new CollisionWitness.Body(before, before, after, FRAME, new BlockCell(0, 0, 0), entry,
-                    new ModelVector(0, 1, 0), velocity, Optional.of(new WorldVector(0, mass * (speed + rebound), 0)));
+            var body = new CollisionWitness.Body(before, before, after, frame, new BlockCell(0, 0, 0), entry,
+                    frame.toModel(new WorldVector(0, 1, 0)), velocity,
+                    Optional.of(new WorldVector(0, mass * (speed + rebound), 0)));
             var witness = new CollisionWitness(FRAME.dimension(), body,
-                    new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), FRAME.toWorld(entry),
+                    new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), frame.toWorld(entry),
                     new WorldVector(0, 1, 0), .5, speed, Optional.empty(), CollisionWitness.Confidence.MEASURED,
                     new CollisionWitness.Engine("fake", "test"),
                     CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
