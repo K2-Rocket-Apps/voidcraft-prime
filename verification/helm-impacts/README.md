@@ -1110,3 +1110,39 @@ HELMSEPARATED at confirmed separation. Admission checks the placement
 of HELMPAID relative to that notification or the older three-consecutive-step
 HELMAPART trace, scoped to the episode. Even a passing order check would
 not prove that a paid layer changed the native velocity.
+
+### Projected weather during the lower ridge approach (#1008)
+
+Use the east-ridge commands above with `--low-ridge`. Before running the
+tour, instrument only the disposable clone and after the tour audit the
+client log, including its integrated server output.
+
+```sh
+python3 verification/helm-impacts/weather_probe.py ../east-ridge
+(cd ../east-ridge && POWER_SHARE=0.68 bash verification/helm-impacts/run.sh mountain east11 :96)
+python3 verification/helm-impacts/weather.py ../east-ridge/build/helm/east11/client.log
+python3 verification/helm-impacts/admission.py ../east-ridge/build/helm/east11/client.log mountain 120 --require-excavation
+```
+
+In VS 2.4.11 a snow or freeze attempt on a shipyard chunk can wait
+for a distant world column twice, for occlusion and biome. The adapter
+checks the projected column and the biome manager's quart neighbours
+without requesting loads. Unavailable samples use the same below-world
+position as a sheltered ship. A sentinel never needs another projection.
+Priority 1100 wraps the VS operations from the outside. The lower-priority
+trial projected a world position again and produced shipyard coordinates.
+
+Between forward input and DONE, ridgeSolid11 saw 10,334 resident samples,
+14,483 deferred and 21,779 below-world biome calls including VS occlusion.
+No server chunk request in either VS weather wrapper crossed the 5 ms
+probe threshold. The timing probe cannot exclude shorter waits. The
+instrumented client and asynchronous simulation still lost 722 stale frames.
+
+The separate collision check **failed**. The measured normal speed at
+39446 was 138.273 m/s. Velocity along Z went from +138.326 to −19.639 m/s.
+Only 86,666,669 J of hull work was recorded by the outward tick. Through
+the last observation 153 commits opened 1,995 cells for 64,484,104,003 J
+including shock. Ground work was 1,580,100 J with deformation enabled.
+Of 64,501,585,159 J generated, 614,862 J was resisted and 15,286,194 J
+was still pending. This flight demonstrates the loading correction and
+continues to reject rigid reversal followed by late work.

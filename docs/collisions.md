@@ -728,6 +728,14 @@ refused in full. `collision stats` prints the coordinator line (`committed`, `ro
 flag only) blocks the server thread at that point of the first slice to reach it and logs
 `collision fault pause reached`, for a `kill -KILL` harness.
 
+## Terrain residency on approach (#1008)
+
+A server weather update in VS 2.4.11 projects a shipyard precipitation column into world space. The VS adapter's
+`ShipWeatherMixin` checks that the projected height and possible biome columns are already resident. Otherwise it
+skips that precipitation sample with VS's below-world marker. Checking the marker before biome lookup also
+prevents projecting an occluded sample a second time. Resident samples continue through VS. This changes neither
+terrain collision permissions nor physics ownership. See the [ridge probe](../verification/helm-impacts/README.md#projected-weather-during-the-lower-ridge-approach-1008).
+
 ## Broad flat landings (live finding, 2026-12-12)
 
 A flat keel that lands off the block grid touches up to four ground cells under every hull cell in the same instant.
