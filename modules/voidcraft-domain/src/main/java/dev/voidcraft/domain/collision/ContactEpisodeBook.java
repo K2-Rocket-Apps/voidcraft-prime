@@ -496,7 +496,8 @@ public final class ContactEpisodeBook {
                     pair.b.ifPresent(touching::add);
                 }
                 for (ShipKey ship : List.copyOf(authorizations.ships())) {
-                    if (stepPoses.containsKey(ship)) {
+                    var pose = stepPoses.get(ship);
+                    if (pose != null && !pose.separationOnly()) {
                         authorizations.stepObserved(ship, touching.contains(ship), tick);
                     }
                 }
@@ -510,7 +511,9 @@ public final class ContactEpisodeBook {
             }
         }
         Map<ShipKey, CollisionWitnessTracker.Pose> latest = new HashMap<>();
-        poses.values().forEach(latest::putAll);
+        poses.values().forEach(batch -> batch.forEach((ship, pose) -> {
+            if (!pose.separationOnly()) { latest.put(ship, pose); }
+        }));
         for (Live episode : List.copyOf(episodes.values())) {
             if (episode.progress.isPresent() && !episode.state.terminal()) {
                 refreshParticipants(episode, latest);
@@ -1075,6 +1078,13 @@ public final class ContactEpisodeBook {
         CollisionWitnessTracker.Pose poseA = poses.get(episode.id.a());
         CollisionWitnessTracker.Pose poseB = episode.id.b().map(poses::get).orElse(null);
         if (poseA == null || episode.id.b().isPresent() && poseB == null) {
+            return;
+        }
+        // A removal-only pose may measure an existing anchor. It cannot rebind an episode after a
+        // reload or across an incarnation change, or supply a quiet step for soft-contact recovery.
+        if ((poseA.separationOnly() || poseB != null && poseB.separationOnly())
+                && (episode.epochGeneration != generation || !episode.a.equals(poseA.ship())
+                || poseB != null && !episode.b.orElseThrow().equals(poseB.ship()))) {
             return;
         }
         if (!poseA.dimension().equals(episode.id.dimension())

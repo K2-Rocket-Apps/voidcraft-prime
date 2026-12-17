@@ -67,7 +67,9 @@ public final class CollisionWitnessTracker {
         INITIAL_OVERLAP, SWEEP_UNRESOLVED, PARTIAL_SHAPE, UNMODELLED_FORCES, BUDGET, OVERRUN, TOUCHING, SEPARATED,
         SUPPORT_LOST, SLEEPING, UNREACHED_GEOMETRY,
         /** Issue #676 (C9): a hull sliding on supporting ground: no new contact, measured slip and support. */
-        SLIDING
+        SLIDING,
+        /** A removal invalidated the sample without evidence of a teleport. */
+        HULL_REMOVED
     }
 
     public record Result(Classification classification, Reason reason, long callback, ShipHandle bodyA,
@@ -88,7 +90,12 @@ public final class CollisionWitnessTracker {
      * Where a {@linkplain #watch watched} ship was after one physics step the tracker checked with continuity
      * (Issue #647: the contact episode book judges separation from these, never from the absence of a result).
      */
-    public record Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame) { }
+    public record Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame,
+            boolean separationOnly) {
+        public Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame) {
+            this(dimension, callback, dimensionStep, ship, frame, false);
+        }
+    }
 
     /**
      * The most poses one report carries: every body of every step a drain can hold, so watching never truncates and
@@ -458,8 +465,11 @@ public final class CollisionWitnessTracker {
                 || !a.mass().equals(b.mass()) || !a.momentOfInertia().equals(b.momentOfInertia())) {
             return refused(work, Reason.STALE_FRAME, callback, ship);
         }
-        if (before.motionGeneration() != after.motionGeneration()
-                || after.motionGeneration() != geometry.motionGeneration(ship) || before.fixed() != after.fixed()) {
+        long liveGeneration = geometry.motionGeneration(ship);
+        boolean changed = before.motionGeneration() != liveGeneration;
+        if (before.fixed() != after.fixed() || after.motionGeneration() < before.motionGeneration()
+                || after.motionGeneration() > liveGeneration
+                || changed && !geometry.onlyHullRemovalsSince(ship, before.motionGeneration())) {
             return refused(work, Reason.TELEPORTED, callback, ship);
         }
 
@@ -484,6 +494,16 @@ public final class CollisionWitnessTracker {
         if (observed.length() > plausibleTravel
                 || angle(a.frame().rotation(), b.frame().rotation()) > plausibleRotation) {
             return refused(work, Reason.TELEPORTED, callback, ship);
+        }
+        if (changed) {
+            // A removal invalidates the old shape, not the measured rigid transform. The latter can still
+            // show three consecutive steps of clearance at an existing anchor. Never use it for fresh work.
+            if (watched.contains(ship.ship()) && work.poses.size() < MAX_POSES
+                    && !before.loadFreeze() && !after.loadFreeze()
+                    && velocity.length() <= 300.00001 && spin.length() <= CollisionSweep.MAX_STEP_ROTATION) {
+                work.poses.add(new Pose(dimension, callback, step.dimensionStep(), ship, b.frame(), true));
+            }
+            return refused(work, Reason.HULL_REMOVED, callback, ship);
         }
         if (velocity.length() > 300.00001 && !before.fixed()) {
             work.add(Classification.UNCERTAIN_DEFERRED, Reason.OUT_OF_ENVELOPE, callback, ship, null);

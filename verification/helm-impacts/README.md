@@ -197,8 +197,10 @@ to its callback and requires the correct body ids and increases in the correspon
 receipt counts within two server ticks. The logged counters are aggregate. A concurrent
 contact on the same bodies still needs manual episode attribution. Older recordings
 without body ids are diagnostic only. It may flag a later impulse even if a smaller earlier one qualified.
+All modes require positive, matching motion revisions for the participating ships.
 For the isolated +Z helm pair the check also requires both motion samples at that
-callback. If their centres are already separating faster than 0.35 m/s, it rejects
+callback. If their centres are already separating faster than 0.35 m/s, or the +Z
+mountain pilot has already reversed faster than 0.35 m/s, it rejects
 a missing next-tick work sample, regressing counters or at least half the observed
 work arriving after the response tick. This is deliberately generous. Same-tick
 work can still follow the impulse. The check cannot resolve rotational contact,
@@ -534,6 +536,31 @@ Three new counterexamples initially passed the vertical flight gate incorrectly.
 The gate now requires both ship samples at the strike, matching motion versions
 and the fall after the strike. All 19 helm analysis cases passed. The recorded
 active4 flight still fails both checks under the stricter gate.
+
+## Two separate ground impacts in one flight (#1007)
+
+The removal2 pilot struck the underside and subsequently fell onto two different
+parts of the ground. The first contact at step 26330 measured 40.05 m/s. At 26360
+a second witness 35.8 m away measured 51.21 m/s with motion revisions 56/56/56.
+The latter response removed about 1,383 MJ after spin and external work. This
+is a ceiling, not permission to spend it. The saved episode had only the initial
+impact and slide at 26330. Of 408,842,411 J generated, 70,510,000 J was consumed,
+207,800,676 J resisted and 130,531,735 J remained pending. No second pulse was
+admitted. The book had no proof of three consecutive steps of clearance.
+
+The tracker previously treated a damage edit as a teleport. It now distinguishes
+uninterrupted removal-only edits within one incarnation. Old shapes still cannot
+generate a witness. A continuous rigid transform can only measure clearance at an
+existing anchor. It grants no recovery credit, participant refresh or rebinding.
+Additions, replacement, warps, uncertain frames and gaps retain the safeguards.
+The regression splits two contacts only with measured clearance and keeps the
+single episode when a required sample is lost. This does not establish that the
+native solver ever yielded to the failing material.
+
+The ridgeRemoved terrain-enabled pilot had a 136.12 m/s witness at 39428. Its
+largest velocity change was at 39452, with no matching witness. Two early cells
+and 36.22 MJ eventually became 474 hull cells and 14,229.02 MJ, zero terrain
+work. The stream lost 144 steps. This fails #1008 even with excavation enabled.
 
 ## Surviving geometry after experimental pair filtering (#995)
 

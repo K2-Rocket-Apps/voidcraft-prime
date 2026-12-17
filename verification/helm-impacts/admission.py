@@ -29,6 +29,21 @@ def rebound_errors(samples, step, context, paid):
     return []
 
 
+def mountain_rebound_errors(context, frames):
+    """Only the isolated +Z mountain approach. The trace precedes each tick's commits."""
+    if context not in frames or context + 1 not in frames:
+        return ['missing mountain response tick work counters']
+    paid = [frame[1][1] for tick, frame in sorted(frames.items()) if tick >= context]
+    if any(b < a for a, b in zip(paid, paid[1:])):
+        return ['mountain work counters regressed']
+    first = paid[1] - paid[0]
+    total = paid[-1] - paid[0]
+    print('mountain by outward tick J', first, 'observed J', total)
+    if total <= 0 or 2 * first <= total:
+        return ['at least half of mountain work missing or paid after rebound']
+    return []
+
+
 def verify(log, mode, minimum):
     samples, measured, steps, errors = [], [], [], []
     controls, frames, paid = [], {}, {}
@@ -93,14 +108,16 @@ def verify(log, mode, minimum):
                 underside = (step, context)
             elif underside is None or step <= underside[0] or context < underside[1]:
                 errors.append('fall must follow the underside strike in the same flight')
-            # A valid pilot sample cannot certify the geometry of the other ship.
-            # Old openings can keep increasing the counters during a refused step.
-            for body in sorted(target - {'ground'}):
-                motion = [s for s, tick in samples if tick == context and s[1:3] == (step, body)]
-                if len(motion) != 1:
-                    errors.append(f'{label} missing or ambiguous motion for ship {body} at {step}')
-                elif len(set(motion[0][5])) != 1:
-                    errors.append(f'{label} geometry changed for ship {body} at {step}: {motion[0][5]}')
+        # A valid pilot sample cannot certify the geometry of the other ship.
+        # Old openings can keep increasing the counters during a refused step.
+        for body in sorted(target - {'ground'}):
+            motion = [s for s, tick in samples if tick == context and s[1:3] == (step, body)]
+            if len(motion) != 1:
+                errors.append(f'{label} missing or ambiguous motion for ship {body} at {step}')
+            elif any(not v.isdecimal() or int(v) == 0 for v in motion[0][5]):
+                errors.append(f'{label} invalid geometry revision for ship {body} at {step}')
+            elif len(set(motion[0][5])) != 1:
+                errors.append(f'{label} geometry changed for ship {body} at {step}: {motion[0][5]}')
         speed = max((v for i, v, pair in measured if i == step and pair == target), default=0)
         if any(i == step and pair is None for i, _, pair in measured):
             print(label, 'legacy unbound witness', [v for i, v, pair in measured if i == step and pair is None])
@@ -117,6 +134,8 @@ def verify(log, mode, minimum):
             errors.append(label + ' lacks a qualifying witness and committed work')
         if label == 'pair':
             errors.extend(rebound_errors(samples, step, context, paid))
+        if label == 'mountain' and after[2] < -0.35:
+            errors.extend(mountain_rebound_errors(context, frames))
     if errors:
         raise SystemExit('FAIL ' + ', '.join(errors))
 

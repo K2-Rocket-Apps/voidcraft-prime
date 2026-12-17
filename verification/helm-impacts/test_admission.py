@@ -108,3 +108,51 @@ class VerticalFlightTest(unittest.TestCase):
     def test_stale_upper_body_even_if_totals_increase(self):
         with self.assertRaisesRegex(SystemExit, 'geometry changed'):
             verify(vertical(stale=True), 'vertical', 30)
+
+
+class RevisionTest(unittest.TestCase):
+    def test_stale_stationary_target_cannot_validate_a_ram(self):
+        rows = trace()
+        rows[1] = rows[1].replace('88 1 2 2 2', '88 1 2 2 4')
+        with self.assertRaisesRegex(SystemExit, 'geometry changed for ship 1'):
+            verify(rows, 'pair', 90)
+
+    def test_zero_generation_is_unavailable_even_if_all_three_fields_match(self):
+        rows = trace()
+        rows[2] = rows[2].replace('88 2 2 2 2', '88 2 0 0 0')
+        with self.assertRaisesRegex(SystemExit, 'invalid geometry revision'):
+            verify(rows, 'pair', 90)
+
+    def test_changed_mountain_ship_at_response_cannot_use_increasing_totals(self):
+        rows = trace(bodies='2/ground')
+        rows[2] = rows[2].replace('88 2 2 2 2', '88 2 57 58 58')
+        rows[3] = rows[3].replace('committed=1 joules=1 cells=1', 'committed=0 joules=0 cells=0')
+        with self.assertRaisesRegex(SystemExit, 'geometry changed'):
+            verify(rows, 'mountain', 90)
+
+
+def mountain(first, last):
+    rows = trace(bodies='2/ground')
+    for i, amount in ((3, 0), (5, first), (6, first), (7, last)):
+        rows[i] = rows[i].replace('committed=1 joules=1 cells=1',
+                                  f'committed={amount} joules={amount} cells={amount}')
+    return rows
+
+
+class MountainTimingTest(unittest.TestCase):
+    def test_rock_reversal_with_almost_all_work_late_is_a_failure(self):
+        with self.assertRaisesRegex(SystemExit, 'mountain work.*after rebound'):
+            verify(mountain(181333336, 60060971672), 'mountain', 90)
+
+    def test_credit_only_the_response_tick(self):
+        rows = mountain(1, 100)
+        rows[6] = rows[7].replace('HELMTRACE 29', 'HELMTRACE 11')
+        with self.assertRaisesRegex(SystemExit, 'mountain work.*after rebound'):
+            verify(rows, 'mountain', 90)
+
+    def test_new_work_during_response_meets_only_the_timing_check(self):
+        verify(mountain(8, 10), 'mountain', 90)
+
+    def test_mountain_work_cannot_regress(self):
+        with self.assertRaisesRegex(SystemExit, 'mountain work counters regressed'):
+            verify(mountain(10, 9), 'mountain', 90)

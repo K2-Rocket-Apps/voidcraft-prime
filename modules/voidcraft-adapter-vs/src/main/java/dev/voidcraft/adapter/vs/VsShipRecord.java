@@ -32,6 +32,9 @@ final class VsShipRecord {
     private final long engineId;
     private final ShipPhysicsBridge bridge;
     private final AtomicLong collisionMotionGeneration = new AtomicLong(1);
+    // Game thread only. An intervening teleport, replacement or authored edit breaks the interval.
+    private long removalStart;
+    private long removalEnd;
     private long collisionActiveAtNanos;
 
 
@@ -93,6 +96,18 @@ final class VsShipRecord {
 
     AtomicLong collisionMotionGeneration() {
         return collisionMotionGeneration;
+    }
+
+    void recordHullRemoval(long generation) {
+        if (removalEnd != generation - 1) {
+            removalStart = generation - 1;
+        }
+        removalEnd = generation;
+    }
+
+    boolean onlyHullRemovalsSince(long generation) {
+        return generation > 0 && generation >= removalStart && generation < removalEnd
+                && removalEnd == collisionMotionGeneration.get();
     }
 
     long collisionActiveAtNanos() {
@@ -268,6 +283,8 @@ final class VsShipRecord {
         ShipLifecycleTransition transition =
                 new ShipLifecycleTransition(before, after, state, target, reason, tick);
         handle = after;
+        removalStart = 0;
+        removalEnd = 0;
         state = target;
         stateEnteredAt = tick;
         lastTransitionReason = reason;

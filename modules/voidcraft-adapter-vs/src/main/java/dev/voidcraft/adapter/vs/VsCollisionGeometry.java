@@ -104,6 +104,11 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
     }
 
     @Override
+    public boolean onlyHullRemovalsSince(ShipHandle ship, long generation) {
+        return ships.onlyHullRemovalsSince(ship, generation);
+    }
+
+    @Override
     public Cell hullCell(ShipHandle ship, BlockCell cell) {
         var dimension = ships.collisionDimension(ship);
         return dimension == null ? UNAVAILABLE : read(ships.levelOf(dimension), cell);

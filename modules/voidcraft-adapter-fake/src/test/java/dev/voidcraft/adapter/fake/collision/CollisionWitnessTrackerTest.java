@@ -650,6 +650,108 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void anObservedRemovalCannotGrantTeleportRecoveryForTheNextStrike() {
+        offer(1, 0.8, 10);
+        offer(2, 0.99, -0.2);
+        geometry.removalsOnly = true;
+        geometry.motionGeneration += 2;
+        run();
+        var book = new ContactEpisodeBook(1, java.util.Set.of());
+        book.observe(tracker.latest(), 2, CollisionConfig.DEFAULTS, ignored -> true);
+        assertTrue(book.authorizations().isEmpty(), "removing a block granted recovery against every body");
+        assertTrue(tracker.latest().results().stream().noneMatch(row -> row.witness().isPresent()));
+        assertFalse(tracker.latest().counts().containsKey(Reason.TELEPORTED));
+        assertReason(Reason.HULL_REMOVED);
+    }
+
+    @Test
+    void aConfirmedRemovalDuringTheStepStillFencesTheWitnessWithoutGrantingRecovery() {
+        offer(1, 0.8, 10);
+        geometry.removalsOnly = true;
+        geometry.motionGeneration++;
+        offer(2, 0.99, -0.2);
+        run();
+        assertReason(Reason.HULL_REMOVED);
+        assertFalse(tracker.latest().counts().containsKey(Reason.TELEPORTED));
+    }
+
+    @Test
+    void removalsCannotConcealAPoseJump() {
+        offer(1, 0.8, 10);
+        offer(2, 18, -0.2);
+        geometry.removalsOnly = true;
+        geometry.motionGeneration++;
+        offer(3, 18, -0.2);
+        run();
+        assertReason(Reason.TELEPORTED);
+    }
+
+    @Test
+    void confirmedRemovalsPreserveSeparationBeforeTheSecondGroundResponse() {
+        checkSeparationDuringRemoval(false);
+    }
+
+    @Test
+    void ringOverrunCannotInventMissingSeparationDuringRemovals() {
+        checkSeparationDuringRemoval(true);
+    }
+
+    private void checkSeparationDuringRemoval(boolean overrun) {
+        var book = new ContactEpisodeBook(1, java.util.Set.of());
+        offer(1, 0.8, 10);
+        offer(2, 0.99, -0.2);
+        run();
+        book.observe(tracker.latest(), 2, CollisionConfig.DEFAULTS, key -> true);
+        tracker.watch(book.watched());
+        offer(3, 0.88, -2);
+        offer(4, 0.78, -2);
+        offer(5, 0.68, 15);
+        geometry.removalsOnly = true;
+        geometry.motionGeneration++;
+        offer(6, 0.8, 15);
+        if (!overrun) {
+            run();
+            assertReason(Reason.HULL_REMOVED);
+            assertEquals(0, tracker.latest().ringDropped());
+            book.observe(tracker.latest(), 3, CollisionConfig.DEFAULTS, key -> true);
+        }
+        offer(7, 0.99, -0.2);
+        run();
+        assertEquals(1, tracker.latest().results().stream().filter(r -> r.witness().isPresent()).count());
+        book.observe(tracker.latest(), 3, CollisionConfig.DEFAULTS, key -> true);
+        var episodes = book.snapshot().open();
+        if (overrun) {
+            assertEquals(1, tracker.latest().ringDropped());
+            assertEquals(1, episodes.size());
+            assertEquals(1, episodes.get(0).continuing());
+            return;
+        }
+        assertEquals(2, episodes.size(), "loss of separation folded the second strike into the first");
+        assertTrue(episodes.stream().anyMatch(e -> e.separated() && e.first().callback() == 2));
+        var next = episodes.stream().filter(e -> !e.separated()).findFirst().orElseThrow();
+        assertEquals(7, next.first().callback());
+        assertEquals(1, next.pulses());
+        assertTrue(next.ledger().generated() > 0);
+        book.observe(tracker.latest(), 4, CollisionConfig.DEFAULTS, key -> true);
+        assertEquals(2, book.snapshot().open().size(), "replaying a report cannot add another strike");
+    }
+
+    @Test
+    void unknownEditOrJumpCannotProvideSeparationPoses() {
+        tracker.watch(java.util.Set.of(ship.ship()));
+        offer(1, 0.8, 10);
+        offer(2, 0.99, -0.2);
+        geometry.motionGeneration++;
+        run();
+        assertTrue(tracker.latest().poses().isEmpty());
+        geometry.removalsOnly = true;
+        offer(3, 18, -1);
+        geometry.motionGeneration++;
+        run();
+        assertTrue(tracker.latest().poses().isEmpty());
+    }
+
+    @Test
     void lateMotionGenerationAndStaleActuatorsFailClosed() {
         offer(1, 0.8, 10);
         offer(2, 0.99, -0.2);
@@ -750,6 +852,12 @@ final class CollisionWitnessTrackerTest {
         /** Issue #651: the floor's section reported as a region far larger than the per-tick query budget. */
         private boolean wideSection;
         private long motionGeneration = 1;
+        private boolean removalsOnly;
+
+        @Override
+        public boolean onlyHullRemovalsSince(ShipHandle handle, long generation) {
+            return removalsOnly && generation < motionGeneration;
+        }
 
         @Override
         public ShipResult<List<BlockRegion>> terrainSections(DimensionKey dimension, BlockRegion query, int limit) {

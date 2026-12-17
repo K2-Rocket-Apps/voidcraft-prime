@@ -28,5 +28,13 @@ public interface CollisionGeometryPort {
     /** Current motion/geometry generation for this incarnation, or zero when it is unavailable. */
     long motionGeneration(ShipHandle ship);
 
+    /**
+     * True only for a nonempty, uninterrupted sequence of confirmed damage removals since this sample.
+     * A stale sample is still unusable. Unknown changes must retain the normal recovery safeguards.
+     */
+    default boolean onlyHullRemovalsSince(ShipHandle ship, long generation) {
+        return false;
+    }
+
     Cell hullCell(ShipHandle ship, BlockCell cell);
 }

@@ -378,6 +378,11 @@ public final class VsShipAdapter {
         return record != null && record.handle().equals(ship) ? record.collisionMotionGeneration().get() : 0;
     }
 
+    boolean onlyHullRemovalsSince(ShipHandle ship, long generation) {
+        VsShipRecord record = byKey.get(ship.ship());
+        return record != null && record.handle().equals(ship) && record.onlyHullRemovalsSince(generation);
+    }
+
     DimensionKey collisionDimension(ShipHandle ship) {
         VsShipRecord record = byKey.get(ship.ship());
         return record != null && record.handle().equals(ship) ? record.dimension() : null;
@@ -3403,8 +3408,11 @@ public final class VsShipAdapter {
                                 "live block mutation did not take effect at " + pos);
                     }
                 }
-                record.collisionMotionGeneration().incrementAndGet();
+                long generation = record.collisionMotionGeneration().incrementAndGet();
                 record.capitalDrag().workload().changed();
+                if (!notifyStructure && removed && !added && !replaced) {
+                    record.recordHullRemoval(generation);
+                }
                 if (notifyStructure) {
                     ShipStructureChange change = new ShipStructureChange(
                             record.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),
