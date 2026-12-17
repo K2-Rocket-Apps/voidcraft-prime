@@ -197,8 +197,85 @@ to its callback and requires the correct body ids and increases in the correspon
 receipt counts within two server ticks. The logged counters are aggregate. A concurrent
 contact on the same bodies still needs manual episode attribution. Older recordings
 without body ids are diagnostic only. It may flag a later impulse even if a smaller earlier one qualified.
+For the isolated +Z helm pair the check also requires both motion samples at that
+callback. If their centres are already separating faster than 0.35 m/s, it rejects
+a missing next-tick work sample, regressing counters or at least half the observed
+work arriving after the response tick. This is deliberately generous. Same-tick
+work can still follow the impulse. The check cannot resolve rotational contact,
+secondary contacts, a later rebound or a truncated capture. Earlier results marked
+as passing admission predate this stricter check.
 Passing it is necessary evidence only. Inspect contact coordinates, actual receipts,
 separation, propulsion, server timings and the synchronized movie as well.
+
+## Additional failure analysis after the first shields-down series
+
+The first shields-down replay at 101.07 m/s (space100p) paid 6,384,000 J by
+the end of tick 1834. Even this optimistic allowance was only 0.101% of
+6,343,267,553 J paid by tick 2226. The original admission check passed. The new
+immediate rebound regression fails on the same recording. The target moved
+at 55.57 m/s and the pilot at 44.66 m/s immediately after callback 33395.
+Both had mass 2,516,200 kg. The driver measured 6,361,717,738 J of loss and
+allowed 6,343,312,121 J of normal work. Neither the 18,405,617 J outside that
+allowance nor the 44,568 J left when connected backing ended is a receipt.
+
+Three independent measurement defects had failing regressions before correction.
+
+* A step longer than a voxel could select the back wall of a cavity or miss the
+  first skin. The new tests cover nine bearing cells, holes, a thin ridge,
+  a buried layer across air and a budget of one column. The witness goes first.
+* A small pitch left only a tangent sliver on one side. At the first opening
+  space100p reported 0.887603 and 0.00000328 square metres. A 0.00075 radian
+  fixture lost one face entirely. Both sides now sample inside the common volume.
+  The projected stroke is only a contact measurement. It cannot prove penetration.
+* Overflow used to discard the surviving samples too. A 189-step stall regression
+  lost all evidence, including a fresh 130 m/s ground response in a separate
+  tracker test. Stamped slots retain up to 64 recent steps in pages of 32. Reset,
+  refusal and discontinuity still fence cross-gap comparisons. The earlier 125
+  overwritten steps remain lost. A complete live trace still requires zero drops.
+
+In the synchronized 201.03 and 296.81 m/s tests the two sides agreed to within
+0.000001 square metres at the first opening (0.939087 and 0.616283 respectively).
+These captures exposed another test gap. The intermediate implementation sampled
+halfway through the crossing whenever the projected travel exceeded a layer.
+For a full cube its measured axial chord fell from 1 m at 60 m/s to 0.5 m at
+60.01 m/s. The regression now covers 30 to 300 m/s on both sides. Sample at
+the first full projected overlap and continue to clip the common section inside it.
+
+At 296.81 m/s, callback 51149 separated the pair at 14.22 m/s. Tick 2844 paid
+3.2 MJ. Of 54,866,174,712 J of normal allowance, 10,045,479,340 J reached the
+hulls and 44,820,695,372 J remained at the last split. The episode closed at
+3449 with no connected backing. One side had already lost 2,328 cells. Reusing
+that missing side to justify further crushing would invent resistance. This
+does not account for the motion of the ejecta. The run preceded the final
+chord correction and fails the new timing criterion.
+
+### Solver boundary
+
+The pinned [Krunch wrapper sources](https://maven.valkyrienskies.org/org/valkyrienskies/physics_api_krunch/1.0.0+69647b99c1/physics_api_krunch-1.0.0+69647b99c1-sources.jar)
+have SHA-256 `f7593ce0f38566e596bbe3ea56cc11152e2d83a612ac1bad4e592ad5803ce5e9`.
+KrunchNativePhysicsThreadPoolReference passes world handles, gravities and a
+time step to native simulateMultipleWorlds and receives completion futures.
+KrunchNativePhysicsWorldIsland exposes preStep, subStep and postStep. Neither
+interface exposes a writable normal constraint or a notification that a particular
+voxel stopped resisting before the next solve. The artifact contains Java and
+Kotlin bindings. The native solver implementation was unavailable.
+
+A whole-body pair switch also suppresses other simultaneous contacts between
+those bodies. Against the ground this includes every other ground contact.
+A shape upload gives no transactional link between a material debit, the
+geometry and mass version actually in use, and an impulse. The server thread
+cannot safely mutate an active native world. The earlier D-02 decision in
+[ADR-0166](../../docs/decisions/0166-engine-contact-feasibility.md) supports
+measuring resolved motion. It does not implement the requested interaction.
+
+A replacement must own each affected constraint before the rigid solve.
+Reserve authoritative material work against a versioned hull and defense snapshot.
+Integrate resistance over the actual stroke, debit the resulting loss once and
+refresh the manifold, inertia and mass as each paid layer yields. Stage the same
+changes durably for server commits. Without a valid reservation, keep the solid
+constraint. A shared step receipt must identify the loaded cells, stroke, impulse,
+resulting velocities and consumed geometry version. Until this contract exists,
+the force experiment remains disabled and the gameplay test remains red.
 
 ## Review, regressions and open risks
 

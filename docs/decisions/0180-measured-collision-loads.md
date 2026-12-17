@@ -37,7 +37,14 @@ RESISTED. A policy veto is REFUSED. None of those is a debit from a shield bank.
 
 ### Propagation and authority
 
-P7 measures and splits the opening load as before. P8 receipts advance the corresponding front.
+P7 measures the facing layer while both collision shapes still bear. At high speed the
+projected end of the step can be behind the first skin, even across a void. Intersect
+the projected intervals of both shapes and clip a common section midway through their
+overlap. Use the occupied chord at the section centroid. Keep the measured witness
+first when paging. A supported slide keeps its surface measurement. This estimates
+contact area and thickness, not an actual trajectory or an instruction to advance a hull.
+
+P7 splits the opening load as before. P8 receipts advance the corresponding front.
 A removed cell can load face neighbours within a local one-to-one spread from the original
 footprint, up to the existing 64 m depth bound. A surviving cell or remnant must be paid for
 before transmission. Empty space cannot transfer load. The planner checks current resident
@@ -78,6 +85,12 @@ enable destructive terrain writes on the strength of this decision.
 The 95.7 m/s mountain recording saw 47 physics callbacks between drains. Allow 64 slots for
 the handoff, up to 32 frames per drain. This preserves the existing maximum pose count and
 geometric budget. Preserve ordering over wraparound and keep the 1.5 s age fence. If the
-queue really overflows, discard the uncertain batch. A larger handoff cannot repair a slow tick.
+queue overflows, detach that writer and invalidate existing pose pairs, support, provisional
+contacts and forecasts. Read only published slots with the expected sequence number. A gap,
+including a refused body batch, discards the prefix of that page. The contiguous suffix
+can still contain both halves of a fresh response. Drain the detached window in up to two
+pages. A late publication cannot extend this window. A lifecycle fence also discards its
+unread tail. Report lost callbacks even when a later witness qualifies. This cannot
+reconstruct a response that was overwritten or expired during a stall.
 Check checkpoint capacity before reservation. If the worst-case successors will not fit, record
 BACKPRESSURE before touching either ship. This explicit bound still needs fleet-scale qualification.

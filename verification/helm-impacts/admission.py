@@ -4,9 +4,34 @@ import math
 import re
 
 
+def rebound_errors(samples, step, context, paid):
+    """Isolated +Z helm pair only. Credit the entire outward tick, including late work."""
+    response = [s for s, tick in samples if tick == context and s[1] == step]
+    by_ship = {s[2]: s for s in response}
+    if len(response) != 2 or set(by_ship) != {'1', '2'}:
+        return ['missing pair motion or ambiguous callback']
+    target, pilot = by_ship['1'], by_ship['2']
+    if pilot[3][2] <= target[3][2]:
+        return ['no axial approach at the response']
+    separating = target[4][2] - pilot[4][2]
+    if separating <= 0.35:
+        return []  # No immediate axial rebound. This does not certify coupling.
+    if context not in paid or context + 1 not in paid:
+        return ['missing response tick work counters']
+    counters = [v for t, v in sorted(paid.items()) if t >= context]
+    if any(a > b for left, right in zip(counters, counters[1:]) for a, b in zip(left, right)):
+        return ['pair work counters regressed']
+    first = sum(paid[context + 1]) - sum(paid[context])
+    total = sum(counters[-1]) - sum(paid[context])
+    print('axial separation m/s', separating, 'by outward tick J', first, 'observed J', total)
+    if total <= 0 or 2 * first <= total:
+        return ['at least half of pair work missing or paid after rebound']
+    return []
+
+
 def verify(log, mode, minimum):
     samples, measured, steps, errors = [], [], [], []
-    controls, frames = [], {}
+    controls, frames, paid = [], {}, {}
     ship = ground = None
     drops = 0
     for line in log:
@@ -27,6 +52,9 @@ def verify(log, mode, minimum):
             steps.clear()
             ship = re.search(r'ship crash #669: committed=(\d+).*?cellsA=(\d+) cellsB=(\d+)', line)
             ground = re.search(r'ground crash #651: committed=(\d+) joules=(\d+) cells=(\d+)', line)
+            work = re.search(r'ship crash #669: committed=\d+ joulesA=(\d+) joulesB=(\d+)', line)
+            if work:
+                paid[tick] = tuple(map(int, work.groups()))
             if ship and ground:
                 frames[tick] = (tuple(map(int, ship.groups())), tuple(map(int, ground.groups())))
         if 'HELMHIT ' in line and ' MEASURED ' in line:
@@ -73,6 +101,8 @@ def verify(log, mode, minimum):
               'tick', context, 'witness', speed, 'new', new_work, 'totals', receipt.groups())
         if speed < (minimum if label != 'fall' else 10) or not new_work or min(new_work) <= 0:
             errors.append(label + ' lacks a qualifying witness and committed work')
+        if label == 'pair':
+            errors.extend(rebound_errors(samples, step, context, paid))
     if errors:
         raise SystemExit('FAIL ' + ', '.join(errors))
 
